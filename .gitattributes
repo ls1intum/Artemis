@@ -22,8 +22,6 @@
 *.json          text
 *.less          text
 *.properties    text
-*.sass          text
-*.scss          text
 *.sh            text eol=lf
 *.sql           text
 *.txt           text
@@ -149,3 +147,6 @@ Procfile        text
 *.otf           binary
 *.woff          binary
 *.woff2         binary
+
+# Documentation trailers are stored in Git LFS
+documentation/docs/**/trailer-*.mp4 filter=lfs diff=lfs merge=lfs -text
