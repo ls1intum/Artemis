@@ -24,9 +24,9 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
-import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisSupportLevel;
+import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisCourseSettingsWithRateLimitDTO;
 import de.tum.cit.aet.artemis.iris.service.settings.IrisSettingsService;
 
@@ -71,9 +71,9 @@ public class IrisSettingsResource {
     }
 
     private static IrisCourseSettingsWithRateLimitDTO withoutConfiguration(IrisCourseSettingsWithRateLimitDTO settings) {
-        IrisCourseSettings current = settings.settings();
-        IrisCourseSettings reduced = current == null ? null
-                : new IrisCourseSettings(current.enabled(), null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, current.proactiveStruggleEnabled(), null);
+        IrisCourseSettingsDTO current = settings.settings();
+        IrisCourseSettingsDTO reduced = current == null ? null
+                : new IrisCourseSettingsDTO(current.enabled(), null, IrisPipelineVariant.DEFAULT, IrisSupportLevel.MODERATE, null, current.proactiveStruggleEnabled(), null);
         return new IrisCourseSettingsWithRateLimitDTO(settings.courseId(), reduced, settings.effectiveRateLimit(), settings.applicationRateLimitDefaults());
     }
 
@@ -86,10 +86,10 @@ public class IrisSettingsResource {
      */
     @PutMapping("courses/{courseId}/iris-settings")
     @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<IrisCourseSettingsWithRateLimitDTO> updateCourseSettings(@PathVariable Long courseId, @Valid @RequestBody IrisCourseSettings update) {
+    public ResponseEntity<IrisCourseSettingsWithRateLimitDTO> updateCourseSettings(@PathVariable Long courseId, @Valid @RequestBody IrisCourseSettingsDTO update) {
         courseRepository.findByIdElseThrow(courseId);
         var isAdmin = authorizationCheckService.isCurrentUserAdminAccessEnabled();
-        var saved = irisSettingsService.updateCourseSettings(courseId, update, isAdmin);
+        var saved = irisSettingsService.updateCourseSettings(courseId, update.toDomain(), isAdmin);
         return ResponseEntity.ok(saved);
     }
 }
