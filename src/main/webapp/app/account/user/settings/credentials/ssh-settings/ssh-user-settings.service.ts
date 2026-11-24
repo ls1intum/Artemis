@@ -2,13 +2,13 @@ import { Service, inject } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable, lastValueFrom, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
+import { CreateUserSshPublicKeyDTO } from './dto/create-user-ssh-public-key.dto';
 
 export interface IASshUserSettingsService {
-    getCachedSshKeys: () => Promise<UserSshPublicKey[] | undefined>;
-    getSshPublicKeys: () => Observable<UserSshPublicKey[]>;
-    getSshPublicKey: (keyId: number) => Observable<UserSshPublicKey>;
-    addNewSshPublicKey: (userKey: UserSshPublicKey) => Observable<HttpResponse<UserSshPublicKey>>;
+    getCachedSshKeys: () => Promise<GetUserSshPublicKeyDTO[] | undefined>;
+    getSshPublicKeys: () => Observable<GetUserSshPublicKeyDTO[]>;
+    addNewSshPublicKey: (userKey: CreateUserSshPublicKeyDTO) => Observable<HttpResponse<void>>;
     deleteSshPublicKey: (keyId: number) => Observable<void>;
 }
 
@@ -16,21 +16,21 @@ export interface IASshUserSettingsService {
 export class SshUserSettingsService implements IASshUserSettingsService {
     private http = inject(HttpClient);
 
-    private userSshKeysValue?: UserSshPublicKey[];
-    private sshKeysRequest?: Promise<UserSshPublicKey[] | undefined>;
+    private userSshKeysValue?: GetUserSshPublicKeyDTO[];
+    private sshKeysRequest?: Promise<GetUserSshPublicKeyDTO[] | undefined>;
 
     get sshKeys() {
         return this.userSshKeysValue;
     }
 
-    set sshKeys(sshKeys: UserSshPublicKey[] | undefined) {
+    set sshKeys(sshKeys: GetUserSshPublicKeyDTO[] | undefined) {
         this.userSshKeysValue = sshKeys;
     }
 
     /**
      * Gets all ssh keys of a user from the server, but only if they have not yet been requested before, or aren't already present
      */
-    getCachedSshKeys(): Promise<UserSshPublicKey[] | undefined> {
+    getCachedSshKeys(): Promise<GetUserSshPublicKeyDTO[] | undefined> {
         // check and see if we have retrieved the sshKeys data from the server already
         // if we have, reuse it by immediately resolving
         if (this.sshKeys) {
@@ -44,7 +44,7 @@ export class SshUserSettingsService implements IASshUserSettingsService {
 
         this.sshKeysRequest = lastValueFrom(
             this.getSshPublicKeys().pipe(
-                map((keys: UserSshPublicKey[]) => {
+                map((keys: GetUserSshPublicKeyDTO[]) => {
                     if (keys) {
                         this.sshKeys = keys ? keys : undefined;
                         this.sshKeysRequest = undefined;
@@ -65,15 +65,8 @@ export class SshUserSettingsService implements IASshUserSettingsService {
     /**
      * Retrieves all public SSH keys of a user
      */
-    getSshPublicKeys(): Observable<UserSshPublicKey[]> {
-        return this.http.get<UserSshPublicKey[]>('api/programming/ssh-settings/public-keys');
-    }
-
-    /**
-     * Retrieves a specific public SSH keys of a user
-     */
-    getSshPublicKey(keyId: number): Observable<UserSshPublicKey> {
-        return this.http.get<UserSshPublicKey>(`api/programming/ssh-settings/public-keys/${keyId}`);
+    getSshPublicKeys(): Observable<GetUserSshPublicKeyDTO[]> {
+        return this.http.get<GetUserSshPublicKeyDTO[]>('api/programming/ssh-settings/public-keys');
     }
 
     /**
@@ -81,8 +74,8 @@ export class SshUserSettingsService implements IASshUserSettingsService {
      *
      * @param userSshPublicKey The userSshPublicKey DTO containing the details for the new key which should be created
      */
-    addNewSshPublicKey(userSshPublicKey: UserSshPublicKey): Observable<HttpResponse<UserSshPublicKey>> {
-        return this.http.post<UserSshPublicKey>('api/programming/ssh-settings/public-keys', userSshPublicKey, { observe: 'response' });
+    addNewSshPublicKey(userSshPublicKey: CreateUserSshPublicKeyDTO): Observable<HttpResponse<void>> {
+        return this.http.post<void>('api/programming/ssh-settings/public-keys', userSshPublicKey, { observe: 'response' });
     }
 
     /**

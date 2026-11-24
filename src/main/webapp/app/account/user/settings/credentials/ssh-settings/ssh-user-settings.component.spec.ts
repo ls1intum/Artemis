@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
@@ -17,33 +17,37 @@ describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
     let comp: SshUserSettingsComponent;
     const mockKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxKWdvcbNTWl4vBjsijoY5HN5dpjxU40huy1PFpdd2o comment';
-    const mockedUserSshKeys = [
+    const mockedUserSshKeys: GetUserSshPublicKeyDTO[] = [
         {
             id: 3,
             publicKey: mockKey,
             label: 'Key label',
             keyHash: 'Key hash',
-        } as UserSshPublicKey,
+            creationDate: '2026-01-01T00:00:00Z',
+        },
         {
             id: 4,
             publicKey: mockKey,
             label: 'Key label',
             keyHash: 'Key hash 2',
-        } as UserSshPublicKey,
+            creationDate: '2026-01-01T00:00:00Z',
+        },
     ];
     let alertServiceMock: {
         error: ReturnType<typeof vi.fn>;
         success: ReturnType<typeof vi.fn>;
     };
     let sshServiceMock: {
+        addNewSshPublicKey: ReturnType<typeof vi.fn>;
         deleteSshPublicKey: ReturnType<typeof vi.fn>;
         getSshPublicKeys: ReturnType<typeof vi.fn>;
-        sshKeys: UserSshPublicKey[];
+        sshKeys: GetUserSshPublicKeyDTO[];
     };
     let translateService: TranslateService;
 
     beforeEach(async () => {
         sshServiceMock = {
+            addNewSshPublicKey: vi.fn(),
             deleteSshPublicKey: vi.fn(),
             getSshPublicKeys: vi.fn(),
             sshKeys: [],
@@ -78,14 +82,14 @@ describe('SshUserSettingsComponent', () => {
     });
 
     it('should initialize with User without keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of([] as UserSshPublicKey[]));
+        sshServiceMock.getSshPublicKeys.mockReturnValue(of([] as GetUserSshPublicKeyDTO[]));
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
         expect(comp.keyCount()).toBe(0);
     });
 
     it('should initialize with User with keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[]));
+        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
         expect(comp.sshPublicKeys()).toHaveLength(2);
@@ -94,7 +98,7 @@ describe('SshUserSettingsComponent', () => {
     });
 
     it('should delete SSH key', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[]));
+        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
         sshServiceMock.deleteSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
         comp.ngOnInit();
         comp.deleteSshKey(mockedUserSshKeys[0]);
@@ -112,15 +116,16 @@ describe('SshUserSettingsComponent', () => {
      * The row actions live in a menu whose content is destroyed the moment an item is activated, so the
      * confirmation the item opens has to outlive it.
      */
-    describe('delete from the row menu', () => {
+    describe('SSH key actions', () => {
         let templateFixture: ComponentFixture<SshUserSettingsComponent>;
         let deleteDialogService: DeleteDialogService;
 
         beforeEach(async () => {
             TestBed.resetTestingModule();
             sshServiceMock = {
+                addNewSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 201 }))),
                 deleteSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 200 }))),
-                getSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys as UserSshPublicKey[])),
+                getSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys)),
                 sshKeys: [],
             };
             alertServiceMock = { error: vi.fn(), success: vi.fn() };
@@ -173,16 +178,76 @@ describe('SshUserSettingsComponent', () => {
             expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalledWith(mockedUserSshKeys[0].id);
         });
 
-        it('links to the canonical SSH detail routes', () => {
-            const fingerprintsLink = templateFixture.nativeElement.querySelector('a[href$="/fingerprints"]') as HTMLAnchorElement;
-            const addLink = templateFixture.nativeElement.querySelector('[data-testid="addNewSshKeyButton"]') as HTMLAnchorElement;
+        async function renderDialog() {
+            templateFixture.detectChanges();
+            await templateFixture.whenStable();
+            templateFixture.detectChanges();
+            return document.querySelector<HTMLElement>('[role="dialog"]')!;
+        }
 
+        it('opens a blank form and refreshes the key list after adding a key', async () => {
+            const addButton = templateFixture.nativeElement.querySelector('[data-testid="addNewSshKeyButton"]') as HTMLButtonElement;
+            addButton.click();
+            const dialog = await renderDialog();
+            const keyField = dialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')!;
+            expect(keyField.value).toBe('');
+            expect(keyField.readOnly).toBe(false);
+
+            const save = () => dialog.querySelector<HTMLButtonElement>('.tumaet-ui-dialog-footer [data-testid="saveSshKeyButton"] button')!;
+            keyField.value = mockKey.padEnd(1001, 'x');
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
+            expect(keyField.getAttribute('aria-invalid')).toBe('true');
+            const errorId = keyField.getAttribute('aria-describedby');
+            const error = document.getElementById(errorId!);
+            expect(error?.getAttribute('role')).toBe('alert');
+            expect(error?.hidden).toBe(false);
+
+            keyField.value = mockKey.padEnd(1000, 'x');
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(false);
+            expect(keyField.hasAttribute('aria-invalid')).toBe(false);
+            expect(keyField.hasAttribute('aria-describedby')).toBe(false);
+
+            keyField.value = mockKey;
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+
+            const expiryInput = dialog.querySelector<HTMLInputElement>('#ssh-key-expiry-date')!;
+            expiryInput.value = 'invalid date';
+            expiryInput.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
+
+            expiryInput.value = '';
+            expiryInput.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(false);
+            save().click();
+            await renderDialog();
+
+            expect(sshServiceMock.addNewSshPublicKey).toHaveBeenCalledWith(expect.objectContaining({ publicKey: mockKey, expiryDate: undefined }));
+            expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalledTimes(2);
+            expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+            addButton.click();
+            const reopenedDialog = await renderDialog();
+            expect(reopenedDialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')?.value).toBe('');
+        });
+
+        it('opens the selected key read-only and keeps the fingerprints link', async () => {
+            const fingerprintsLink = templateFixture.nativeElement.querySelector('a[href$="/fingerprints"]') as HTMLAnchorElement;
             expect(fingerprintsLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/fingerprints');
-            expect(addLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/add');
 
             openRowMenu();
-            const viewLink = menuItem('viewExistingSshKey') as HTMLAnchorElement;
-            expect(viewLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/view/3');
+            menuItem('viewExistingSshKey')!.click();
+            const dialog = await renderDialog();
+
+            expect(dialog.querySelector('[data-testid="sshKeyValue"]')?.textContent?.trim()).toBe(mockedUserSshKeys[0].publicKey);
+            expect(dialog.querySelector('input, textarea')).toBeNull();
+            expect(dialog.querySelector('.tumaet-ui-dialog-footer')).toBeNull();
         });
     });
 });

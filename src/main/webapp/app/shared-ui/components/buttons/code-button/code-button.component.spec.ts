@@ -17,7 +17,7 @@ import { SshUserSettingsService } from 'app/account/user/settings/credentials/ss
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { CodeButtonComponent, RepositoryAuthenticationMethod, type VcsAccessTokenSourceInfo } from './code-button.component';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { GetUserSshPublicKeyDTO } from 'app/account/user/settings/credentials/ssh-settings/dto/get-user-ssh-public-key.dto';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import dayjs from 'dayjs/esm';
@@ -502,15 +502,23 @@ describe('CodeButtonComponent', () => {
             expect(repositoryUrl).toContain('ssh://git@vcs.example.com:7999/course/exercise.git');
         });
 
+        const sshKey: GetUserSshPublicKeyDTO = {
+            id: 1,
+            label: 'Key 1',
+            publicKey: 'ssh-rsa AAAA1',
+            keyHash: 'hash1',
+            creationDate: '2026-01-01T00:00:00Z',
+        };
+
         it.each([
             {
                 description: 'none of the configured keys are expired',
-                sshKeys: [new UserSshPublicKey(), Object.assign(new UserSshPublicKey(), { expiryDate: dayjs().add(1, 'day') })],
+                sshKeys: [sshKey, { ...sshKey, id: 2, expiryDate: dayjs().add(1, 'day').toISOString() }],
                 hasExpiredKeys: false,
             },
             {
                 description: 'a configured key is expired',
-                sshKeys: [Object.assign(new UserSshPublicKey(), { expiryDate: dayjs().subtract(1, 'day') })],
+                sshKeys: [{ ...sshKey, expiryDate: dayjs().subtract(1, 'day').toISOString() }],
                 hasExpiredKeys: true,
             },
         ])('should expose configured SSH keys when $description', async ({ sshKeys, hasExpiredKeys }) => {

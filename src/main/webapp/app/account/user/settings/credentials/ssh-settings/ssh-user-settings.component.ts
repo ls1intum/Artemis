@@ -1,10 +1,10 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Subject, tap } from 'rxjs';
 import { faEllipsis, faPlus } from '@fortawesome/free-solid-svg-icons';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { UserSshPublicKey } from 'app/programming/shared/entities/user-ssh-public-key.model';
+import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { RouterLink } from '@angular/router';
@@ -24,7 +24,8 @@ import { DocumentationLinkComponent } from 'app/shared-ui/components/documentati
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { CreateSshKeyDialogComponent } from './dialog/create-ssh-key-dialog.component';
+import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.component';
 
 @Component({
     selector: 'jhi-ssh-user-settings',
@@ -38,6 +39,8 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
+        CreateSshKeyDialogComponent,
+        ViewSshKeyDialogComponent,
         TumAetUiListComponent,
         TumAetUiListItemDirective,
         TumAetUiMenuComponent,
@@ -57,7 +60,11 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
     readonly faPlus = faPlus;
     private dialogErrorSource = new Subject<string>();
 
-    readonly sshPublicKeys = signal<UserSshPublicKey[]>([]);
+    protected readonly createKeyDialogVisible = signal(false);
+    protected readonly selectedKey = signal<GetUserSshPublicKeyDTO | undefined>(undefined);
+
+    readonly sshPublicKeys = signal<GetUserSshPublicKeyDTO[]>([]);
+    protected readonly expiredByKeyId = computed(() => this.computeExpiryByKeyId());
     readonly keyCount = signal(0);
     readonly isLoading = signal(true);
 
@@ -78,7 +85,7 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
      * `jhiDeleteButton` in the row menu, because activating a menu item destroys the menu content: the
      * directive - and with it the handler the dialog calls on confirm - would be gone before the user answers.
      */
-    confirmDeleteSshKey(key: UserSshPublicKey) {
+    confirmDeleteSshKey(key: GetUserSshPublicKeyDTO) {
         this.deleteDialogService.openDeleteDialog({
             deleteQuestion: 'artemisApp.userSettings.sshSettingsPage.deleteSshKeyQuestion',
             translateValues: {},
@@ -90,7 +97,7 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
         });
     }
 
-    deleteSshKey(key: UserSshPublicKey) {
+    deleteSshKey(key: GetUserSshPublicKeyDTO) {
         this.sshUserSettingsService.deleteSshPublicKey(key.id).subscribe({
             next: () => {
                 this.alertService.success('artemisApp.userSettings.sshSettingsPage.deleteSuccess');
@@ -107,9 +114,9 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
         this.sshUserSettingsService
             .getSshPublicKeys()
             .pipe(
-                tap((publicKeys: UserSshPublicKey[]) => {
+                tap((publicKeys: GetUserSshPublicKeyDTO[]) => {
                     this.sshUserSettingsService.sshKeys = publicKeys;
-                    this.sshPublicKeys.set(publicKeys.map((key) => cloneWith(key, { hasExpired: key.expiryDate && dayjs().isAfter(dayjs(key.expiryDate)) })));
+                    this.sshPublicKeys.set(publicKeys);
                     this.keyCount.set(publicKeys.length);
                     this.isLoading.set(false);
                 }),
@@ -120,5 +127,10 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
                     this.alertService.error('artemisApp.userSettings.sshSettingsPage.loadKeyFailure');
                 },
             });
+    }
+
+    private computeExpiryByKeyId(): Record<number, boolean> {
+        const now = dayjs();
+        return Object.fromEntries(this.sshPublicKeys().map(({ id, expiryDate }) => [id, !!expiryDate && now.isAfter(dayjs(expiryDate))]));
     }
 }

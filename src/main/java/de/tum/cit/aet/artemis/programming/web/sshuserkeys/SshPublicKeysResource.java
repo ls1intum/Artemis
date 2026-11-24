@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.List;
 
+import jakarta.validation.Valid;
+
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +31,8 @@ import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 
 @Profile(PROFILE_LOCALVC)
 @Lazy
@@ -59,9 +62,9 @@ public class SshPublicKeysResource {
      */
     @GetMapping("public-keys")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<UserSshPublicKeyDTO>> getSshPublicKeys() {
+    public ResponseEntity<List<GetUserSshPublicKeyDTO>> getSshPublicKeys() {
         // The service only reads the id off the user, so the id-only lookup is enough.
-        List<UserSshPublicKeyDTO> keys = userSshPublicKeyService.getAllSshKeysForUser(userRepository.getUserIdElseThrow());
+        List<GetUserSshPublicKeyDTO> keys = userSshPublicKeyService.getAllSshKeysForUser(userRepository.getUserIdElseThrow());
         return ResponseEntity.ok(keys);
     }
 
@@ -75,10 +78,10 @@ public class SshPublicKeysResource {
      */
     @GetMapping("public-keys/{keyId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<UserSshPublicKeyDTO> getSshPublicKey(@PathVariable Long keyId) {
+    public ResponseEntity<GetUserSshPublicKeyDTO> getSshPublicKey(@PathVariable Long keyId) {
         User user = userRepository.getUser();
         UserSshPublicKey key = userSshPublicKeyService.getSshKeyForUser(user, keyId);
-        return ResponseEntity.ok(UserSshPublicKeyDTO.of(key));
+        return ResponseEntity.ok(GetUserSshPublicKeyDTO.of(key));
     }
 
     /**
@@ -92,7 +95,7 @@ public class SshPublicKeysResource {
      */
     @PostMapping({ "public-keys", "public-key" })
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
+    public ResponseEntity<Void> addSshPublicKey(@Valid @RequestBody CreateUserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
         log.debug("REST request to add SSH key to user {}", user.getLogin());
@@ -101,7 +104,7 @@ public class SshPublicKeysResource {
             keyEntry = AuthorizedKeyEntry.parseAuthorizedKeyEntry(sshPublicKey.publicKey());
         }
         catch (IllegalArgumentException e) {
-            throw new BadRequestAlertException("Invalid SSH key format", "SSH key", "invalidKeyFormat", true);
+            throw new BadRequestAlertException("Invalid SSH key format", "SSH key", "invalidKeyFormat");
         }
         userSshPublicKeyService.createSshKeyForUser(user, keyEntry, sshPublicKey);
         return ResponseEntity.ok().build();

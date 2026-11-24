@@ -21,7 +21,8 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.CreateUserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 @Profile(PROFILE_CORE)
@@ -49,15 +50,15 @@ public class UserSshPublicKeyService {
      * @param keyEntry     the {@link AuthorizedKeyEntry} containing the SSH public key details, used to resolve the {@link PublicKey}.
      * @param sshPublicKey the {@link UserSshPublicKey} object containing metadata about the SSH key such as the key itself, label, and expiry date.
      */
-    public void createSshKeyForUser(User user, AuthorizedKeyEntry keyEntry, UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
+    public void createSshKeyForUser(User user, AuthorizedKeyEntry keyEntry, CreateUserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
         PublicKey publicKey = keyEntry.resolvePublicKey(null, null, null);
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
 
         if (sshPublicKey.expiryDate() != null && sshPublicKey.expiryDate().isBefore(ZonedDateTime.now())) {
-            throw new BadRequestAlertException("The expiry date of the key must not lie in the past", "SSH key", "keyExpiryDateInPast", true);
+            throw new BadRequestAlertException("The expiry date of the key must not lie in the past", "SSH key", "keyExpiryDateInPast");
         }
         if (userSshPublicKeyRepository.findByKeyHash(keyHash).isPresent()) {
-            throw new BadRequestAlertException("The key cannot be added", "SSH key", "keyNotAccepted", true);
+            throw new BadRequestAlertException("The key cannot be added", "SSH key", "keyNotAccepted");
         }
 
         UserSshPublicKey newUserSshPublicKey = new UserSshPublicKey();
@@ -100,7 +101,7 @@ public class UserSshPublicKeyService {
             newSshPublicKey.setLabel(label);
         }
         else {
-            throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong", true);
+            throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong");
         }
     }
 
@@ -123,7 +124,7 @@ public class UserSshPublicKeyService {
      * @param user the {@link User} whose SSH keys are to be retrieved.
      * @return a list of {@link UserSshPublicKey} objects for the user.
      */
-    public List<UserSshPublicKeyDTO> getAllSshKeysForUser(User user) {
+    public List<GetUserSshPublicKeyDTO> getAllSshKeysForUser(User user) {
         return getAllSshKeysForUser(user.getId());
     }
 
@@ -133,8 +134,8 @@ public class UserSshPublicKeyService {
      * @param userId the id of the user
      * @return the user's SSH public keys
      */
-    public List<UserSshPublicKeyDTO> getAllSshKeysForUser(long userId) {
-        return userSshPublicKeyRepository.findAllByUserId(userId).stream().map(UserSshPublicKeyDTO::of).toList();
+    public List<GetUserSshPublicKeyDTO> getAllSshKeysForUser(long userId) {
+        return userSshPublicKeyRepository.findAllByUserId(userId).stream().map(GetUserSshPublicKeyDTO::of).toList();
     }
 
     /**

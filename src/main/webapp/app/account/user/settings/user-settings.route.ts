@@ -4,7 +4,7 @@ import { IS_AT_LEAST_STUDENT } from 'app/foundation/constants/authority.constant
 import { DataGuard } from 'app/account/user/settings/ai-experience/data-guard.service';
 import { learnerProfileGuard } from 'app/account/user/settings/learning/learner-profile.guard';
 
-type SettingsPage = 'profile' | 'credentials' | 'credentials/ssh/add' | 'credentials/ssh/fingerprints' | 'credentials/ssh/view/:keyId' | 'ai-experience' | 'exercises';
+type SettingsPage = 'profile' | 'credentials' | 'credentials/ssh/fingerprints' | 'ai-experience' | 'exercises';
 
 const legacySettingsAliases: readonly (readonly [alias: string, target: SettingsPage])[] = [
     ['account', 'profile'],
@@ -12,9 +12,11 @@ const legacySettingsAliases: readonly (readonly [alias: string, target: Settings
     ['science', 'profile'],
     ['passkeys', 'credentials'],
     ['ssh', 'credentials'],
-    ['ssh/add', 'credentials/ssh/add'],
+    ['ssh/add', 'credentials'],
+    ['credentials/ssh/add', 'credentials'],
     ['ssh/fingerprints', 'credentials/ssh/fingerprints'],
-    ['ssh/view/:keyId', 'credentials/ssh/view/:keyId'],
+    ['ssh/view/:keyId', 'credentials'],
+    ['credentials/ssh/view/:keyId', 'credentials'],
     ['vcs-token', 'credentials'],
     ['access-tokens', 'credentials'],
     ['agent-access', 'credentials'],
@@ -57,27 +59,11 @@ export const routes: Routes = [
                 },
             },
             {
-                path: 'credentials/ssh/add',
-                loadComponent: () =>
-                    import('app/account/user/settings/credentials/ssh-settings/details/ssh-user-settings-key-details.component').then((m) => m.SshUserSettingsKeyDetailsComponent),
-                data: {
-                    pageTitle: 'artemisApp.userSettings.categories.SSH_SETTINGS',
-                },
-            },
-            {
                 path: 'credentials/ssh/fingerprints',
                 loadComponent: () =>
                     import('app/account/user/settings/credentials/ssh-settings/fingerprints/ssh-user-settings-fingerprints.component').then(
                         (m) => m.SshUserSettingsFingerprintsComponent,
                     ),
-                data: {
-                    pageTitle: 'artemisApp.userSettings.categories.SSH_SETTINGS',
-                },
-            },
-            {
-                path: 'credentials/ssh/view/:keyId',
-                loadComponent: () =>
-                    import('app/account/user/settings/credentials/ssh-settings/details/ssh-user-settings-key-details.component').then((m) => m.SshUserSettingsKeyDetailsComponent),
                 data: {
                     pageTitle: 'artemisApp.userSettings.categories.SSH_SETTINGS',
                 },
