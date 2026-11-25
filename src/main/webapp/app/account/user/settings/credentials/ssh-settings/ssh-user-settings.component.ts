@@ -1,6 +1,7 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { Subject, Subscription, tap } from 'rxjs';
-import { faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { tap } from 'rxjs';
+import { faCircleExclamation, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
@@ -32,34 +33,27 @@ import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.componen
         TumAetUiTooltipDirective,
     ],
 })
-export class SshUserSettingsComponent implements OnInit, OnDestroy {
+export class SshUserSettingsComponent {
     private sshUserSettingsService = inject(SshUserSettingsService);
     private alertService = inject(AlertService);
     private deleteDialogService = inject(DeleteDialogService);
 
+    protected readonly faCircleExclamation = faCircleExclamation;
     protected readonly faEye = faEye;
     protected readonly faTrash = faTrash;
-    private sshKeysRequest?: Subscription;
-    private dialogErrorSource = new Subject<string>();
 
     protected readonly createKeyDialogVisible = signal(false);
     protected readonly serverFingerprintsDialogVisible = signal(false);
     protected readonly selectedKey = signal<GetUserSshPublicKeyDTO | undefined>(undefined);
 
-    readonly sshPublicKeys = signal<GetUserSshPublicKeyDTO[]>([]);
-    readonly keyCount = signal(0);
-    readonly isLoading = signal(true);
-
-    dialogError$ = this.dialogErrorSource.asObservable();
-
-    ngOnInit() {
-        this.refreshSshKeys();
-    }
-
-    ngOnDestroy() {
-        this.sshKeysRequest?.unsubscribe();
-        this.dialogErrorSource.complete();
-    }
+    protected readonly sshKeysResource = rxResource({
+        stream: () =>
+            this.sshUserSettingsService.getSshPublicKeys().pipe(
+                tap((keys) => {
+                    this.sshUserSettingsService.sshKeys = keys;
+                }),
+            ),
+    });
 
     confirmDeleteSshKey(key: GetUserSshPublicKeyDTO) {
         this.deleteDialogService.openDeleteDialog({
@@ -68,7 +62,6 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
             actionType: ActionType.Delete,
             buttonType: ButtonType.ERROR,
             delete: () => this.deleteSshKey(key),
-            dialogError: this.dialogError$,
             requireConfirmationOnlyForAdditionalChecks: false,
         });
     }
@@ -83,26 +76,9 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
                 this.alertService.error('artemisApp.userSettings.sshSettingsPage.deleteFailure');
             },
         });
-        this.dialogErrorSource.next('');
     }
 
     refreshSshKeys() {
-        this.sshKeysRequest?.unsubscribe();
-        this.sshKeysRequest = this.sshUserSettingsService
-            .getSshPublicKeys()
-            .pipe(
-                tap((publicKeys: GetUserSshPublicKeyDTO[]) => {
-                    this.sshUserSettingsService.sshKeys = publicKeys;
-                    this.sshPublicKeys.set(publicKeys);
-                    this.keyCount.set(publicKeys.length);
-                    this.isLoading.set(false);
-                }),
-            )
-            .subscribe({
-                error: () => {
-                    this.isLoading.set(false);
-                    this.alertService.error('artemisApp.userSettings.sshSettingsPage.loadKeyFailure');
-                },
-            });
+        this.sshKeysResource.reload();
     }
 }

@@ -84,33 +84,28 @@ describe('SshUserSettingsComponent', () => {
 
     it('should initialize with User without keys', async () => {
         sshServiceMock.getSshPublicKeys.mockReturnValue(of([] as GetUserSshPublicKeyDTO[]));
-        comp.ngOnInit();
+        fixture.detectChanges();
+        await fixture.whenStable();
         expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(comp.keyCount()).toBe(0);
+        expect(sshServiceMock.sshKeys).toHaveLength(0);
     });
 
     it('should initialize with User with keys', async () => {
         sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
-        comp.ngOnInit();
+        fixture.detectChanges();
+        await fixture.whenStable();
         expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(comp.sshPublicKeys()).toHaveLength(2);
-        expect(comp.sshPublicKeys()[0].publicKey).toEqual(mockKey);
-        expect(comp.keyCount()).toBe(2);
+        expect(sshServiceMock.sshKeys).toHaveLength(2);
+        expect(sshServiceMock.sshKeys[0].publicKey).toEqual(mockKey);
     });
 
     it('should delete SSH key', async () => {
         sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
         sshServiceMock.deleteSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
-        comp.ngOnInit();
+        fixture.detectChanges();
+        await fixture.whenStable();
         comp.deleteSshKey(mockedUserSshKeys[0]);
         expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalled();
-    });
-
-    it('should fail to load SSH keys', () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(throwError(() => new HttpResponse({ body: new Blob() })));
-        comp.ngOnInit();
-        expect(comp.keyCount()).toBe(0);
-        expect(alertServiceMock.error).toHaveBeenCalled();
     });
 
     describe('SSH key actions', () => {
@@ -150,6 +145,17 @@ describe('SshUserSettingsComponent', () => {
         });
 
         afterEach(() => templateFixture?.destroy());
+
+        it('shows a load failure in the table', async () => {
+            sshServiceMock.getSshPublicKeys.mockReturnValue(throwError(() => new Error('Load failed')));
+            templateFixture.componentInstance.refreshSshKeys();
+            templateFixture.detectChanges();
+            await templateFixture.whenStable();
+            templateFixture.detectChanges();
+
+            const status = (templateFixture.nativeElement as HTMLElement).querySelector('tbody [role="status"]');
+            expect(status?.textContent).toContain('loadKeyFailure');
+        });
 
         it('deletes the key after confirming the row action', () => {
             const deleteButton = templateFixture.nativeElement.querySelector('[data-testid="deleteSshKeyButton"]') as HTMLButtonElement;
