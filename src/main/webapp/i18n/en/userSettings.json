@@ -53,7 +53,7 @@
                 "neverUsed": "Never",
                 "actions": "Actions",
                 "noTokens": "You have no active access tokens.",
-                "addToken": "Create token",
+                "addToken": "Add",
                 "addTokenTitle": "Create a new access token",
                 "lifetimeInDays": "Lifetime in days",
                 "create": "Create",

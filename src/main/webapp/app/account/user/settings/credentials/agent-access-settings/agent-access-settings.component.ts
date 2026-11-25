@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { faBan, faPlus, faSave, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faBan, faSave, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import {
     TumAetUiButtonComponent,
@@ -7,8 +7,6 @@ import {
     TumAetUiCheckboxComponent,
     TumAetUiFormFieldComponent,
     TumAetUiInputDirective,
-    TumAetUiListComponent,
-    TumAetUiListItemDirective,
     TumAetUiTableDirective,
 } from '@tumaet/ui-angular';
 import { Subject } from 'rxjs';
@@ -35,8 +33,6 @@ const DEFAULT_LIFETIME_IN_DAYS = 30;
         TumAetUiCheckboxComponent,
         TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
-        TumAetUiListComponent,
-        TumAetUiListItemDirective,
         TumAetUiTableDirective,
         ArtemisDatePipe,
         ArtemisTranslatePipe,
@@ -47,7 +43,6 @@ export class AgentAccessSettingsComponent implements OnInit {
     private readonly api = inject(PersonalAccessTokenApiService);
     private readonly alertService = inject(AlertService);
 
-    protected readonly faPlus = faPlus;
     protected readonly faSave = faSave;
     protected readonly faTrash = faTrash;
     protected readonly faBan = faBan;
