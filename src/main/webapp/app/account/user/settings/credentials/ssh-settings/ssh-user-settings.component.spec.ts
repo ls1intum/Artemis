@@ -12,6 +12,7 @@ import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-
 import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { provideRouter } from '@angular/router';
+import { SshUserSettingsFingerprintsService } from './fingerprints/ssh-user-settings-fingerprints.service';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
@@ -119,6 +120,8 @@ describe('SshUserSettingsComponent', () => {
     describe('SSH key actions', () => {
         let templateFixture: ComponentFixture<SshUserSettingsComponent>;
         let deleteDialogService: DeleteDialogService;
+        const fingerprints = { RSA: 'SHA256:rsa', EdDSA: 'SHA256:ed25519', EC: 'SHA256:ecdsa' };
+        const getSshFingerprints = vi.fn().mockResolvedValue(fingerprints);
 
         beforeEach(async () => {
             TestBed.resetTestingModule();
@@ -136,6 +139,7 @@ describe('SshUserSettingsComponent', () => {
                     { provide: SshUserSettingsService, useValue: sshServiceMock },
                     { provide: AlertService, useValue: alertServiceMock },
                     { provide: TranslateService, useClass: MockTranslateService },
+                    { provide: SshUserSettingsFingerprintsService, useValue: { getSshFingerprints } },
                     provideRouter([]),
                 ],
             }).compileComponents();
@@ -237,10 +241,7 @@ describe('SshUserSettingsComponent', () => {
             expect(reopenedDialog.querySelector<HTMLTextAreaElement>('[data-testid="sshKeyField"]')?.value).toBe('');
         });
 
-        it('opens the selected key read-only and keeps the fingerprints link', async () => {
-            const fingerprintsLink = templateFixture.nativeElement.querySelector('a[href$="/fingerprints"]') as HTMLAnchorElement;
-            expect(fingerprintsLink.getAttribute('href')).toBe('/user-settings/credentials/ssh/fingerprints');
-
+        it('opens the selected key read-only', async () => {
             openRowMenu();
             menuItem('viewExistingSshKey')!.click();
             const dialog = await renderDialog();
@@ -248,6 +249,29 @@ describe('SshUserSettingsComponent', () => {
             expect(dialog.querySelector('[data-testid="sshKeyValue"]')?.textContent?.trim()).toBe(mockedUserSshKeys[0].publicKey);
             expect(dialog.querySelector('input, textarea')).toBeNull();
             expect(dialog.querySelector('.tumaet-ui-dialog-footer')).toBeNull();
+        });
+
+        it('opens the server fingerprints dialog even when the user has no SSH keys', async () => {
+            sshServiceMock.getSshPublicKeys.mockReturnValue(of([]));
+            templateFixture.componentInstance.refreshSshKeys();
+            templateFixture.detectChanges();
+
+            const button = templateFixture.nativeElement.querySelector('[data-testid="displayServerFingerprintsButton"]') as HTMLButtonElement;
+            expect(getSshFingerprints).toHaveBeenCalledOnce();
+            button.click();
+
+            const dialog = await renderDialog();
+            expect(getSshFingerprints).toHaveBeenCalledOnce();
+            expect(Array.from(dialog.querySelectorAll('dt'), (label) => label.textContent.trim())).toEqual(['RSA', 'Ed25519', 'ECDSA']);
+            expect(Array.from(dialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
+
+            dialog.querySelector<HTMLButtonElement>('button')!.click();
+            expect(await renderDialog()).toBeNull();
+            button.click();
+
+            const reopenedDialog = await renderDialog();
+            expect(Array.from(reopenedDialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
+            expect(getSshFingerprints).toHaveBeenCalledOnce();
         });
     });
 });

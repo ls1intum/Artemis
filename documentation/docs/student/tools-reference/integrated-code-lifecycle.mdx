@@ -221,11 +221,11 @@ laptop costs you one key, not all of them. Remove a key with the **…** menu be
 The first time you connect over SSH, your Git client shows the server's fingerprint and asks whether to trust it.
 That is the one moment in SSH where you are trusting something you have not checked, so check it.
 
-**Show SSH fingerprints**, which the SSH settings page offers once you have added a key, lists Artemis's own.
+In the SSH keys section of **Credentials**, select **Display server fingerprints** to see Artemis's fingerprints.
 Compare the one your client shows against that list; if they match, you are talking to Artemis. If they do not,
 stop, and tell your instructor.
 
-<Image src={sshFingerprints} alt="The SSH Fingerprints page, listing the fingerprint of the server's host key" size={ImageSize.large} caption="Artemis's fingerprints, to check against what your client shows you" />
+<Image src={sshFingerprints} alt="The SSH Fingerprints dialog showing the server’s ECDSA fingerprint" size={ImageSize.large} caption="Compare the fingerprint for the matching algorithm with the one your Git client shows." />
 
 Your client only asks once per server. After you have accepted a fingerprint it is remembered, and a later warning
 that it has changed is worth taking seriously rather than clicking past.

@@ -7,7 +7,6 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { RouterLink } from '@angular/router';
 import {
     TumAetUiButtonDirective,
     TumAetUiListComponent,
@@ -25,6 +24,7 @@ import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
 import { CreateSshKeyDialogComponent } from './dialog/create-ssh-key-dialog.component';
+import { ServerFingerprintsDialogComponent } from './dialog/server-fingerprints-dialog.component';
 import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.component';
 
 @Component({
@@ -34,12 +34,12 @@ import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.componen
     imports: [
         TranslateDirective,
         DocumentationLinkComponent,
-        RouterLink,
         FaIconComponent,
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
         CreateSshKeyDialogComponent,
+        ServerFingerprintsDialogComponent,
         ViewSshKeyDialogComponent,
         TumAetUiListComponent,
         TumAetUiListItemDirective,
@@ -61,6 +61,7 @@ export class SshUserSettingsComponent implements OnInit, OnDestroy {
     private dialogErrorSource = new Subject<string>();
 
     protected readonly createKeyDialogVisible = signal(false);
+    protected readonly serverFingerprintsDialogVisible = signal(false);
     protected readonly selectedKey = signal<GetUserSshPublicKeyDTO | undefined>(undefined);
 
     readonly sshPublicKeys = signal<GetUserSshPublicKeyDTO[]>([]);

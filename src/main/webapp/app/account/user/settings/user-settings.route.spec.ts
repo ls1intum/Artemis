@@ -10,18 +10,14 @@ describe('user settings routes', () => {
         expect(root.path).toBe('user-settings');
         expect(root.data?.usesModuleBackground).toBe(false);
         expect(root.children?.find((route) => route.path === '')?.redirectTo).toBe('profile');
-        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual([
-            'profile',
-            'credentials',
-            'credentials/ssh/fingerprints',
-            'learning',
-            'ai-experience',
-            'exercises',
-        ]);
+        expect(root.children?.filter((route) => route.loadComponent).map((route) => route.path)).toEqual(['profile', 'credentials', 'learning', 'ai-experience', 'exercises']);
     });
 
     it('keeps legacy redirects after canonical pages in their original order', () => {
-        expect(routes[0].children?.slice(7).map((route) => route.path)).toEqual([
+        const children = routes[0].children ?? [];
+        const lastCanonicalPage = children.findLastIndex((route) => route.loadComponent);
+
+        expect(children.slice(lastCanonicalPage + 1).map((route) => route.path)).toEqual([
             'account',
             'notifications',
             'science',
@@ -30,6 +26,7 @@ describe('user settings routes', () => {
             'ssh/add',
             'credentials/ssh/add',
             'ssh/fingerprints',
+            'credentials/ssh/fingerprints',
             'ssh/view/:keyId',
             'credentials/ssh/view/:keyId',
             'vcs-token',
@@ -39,13 +36,6 @@ describe('user settings routes', () => {
             'ide-preferences',
             'quiz-training',
         ]);
-    });
-
-    it('keeps the standalone SSH fingerprints page', () => {
-        const sshRoute = routes[0].children?.find((route) => route.path === 'credentials/ssh/fingerprints');
-
-        expect(sshRoute?.data?.pageTitle).toBe('artemisApp.userSettings.categories.SSH_SETTINGS');
-        expect(sshRoute?.loadComponent).toBeDefined();
     });
 
     it('protects conditional tabs with their existing availability guards', () => {
@@ -66,7 +56,8 @@ describe('user settings routes', () => {
             ssh: 'credentials',
             'ssh/add': 'credentials',
             'credentials/ssh/add': 'credentials',
-            'ssh/fingerprints': 'credentials/ssh/fingerprints',
+            'ssh/fingerprints': 'credentials',
+            'credentials/ssh/fingerprints': 'credentials',
             'ssh/view/:keyId': 'credentials',
             'credentials/ssh/view/:keyId': 'credentials',
             'vcs-token': 'credentials',
