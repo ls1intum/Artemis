@@ -7,12 +7,11 @@ import { TranslateService } from '@ngx-translate/core';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { provideRouter } from '@angular/router';
-import { SshUserSettingsFingerprintsService } from './fingerprints/ssh-user-settings-fingerprints.service';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
@@ -39,19 +38,21 @@ describe('SshUserSettingsComponent', () => {
         success: ReturnType<typeof vi.fn>;
     };
     let sshServiceMock: {
-        addNewSshPublicKey: ReturnType<typeof vi.fn>;
-        deleteSshPublicKey: ReturnType<typeof vi.fn>;
-        getSshPublicKeys: ReturnType<typeof vi.fn>;
-        sshKeys: GetUserSshPublicKeyDTO[];
+        addUserSshPublicKey: ReturnType<typeof vi.fn>;
+        deleteUserSshPublicKey: ReturnType<typeof vi.fn>;
+        getUserSshPublicKeys: ReturnType<typeof vi.fn>;
+        getServerSshFingerprints: ReturnType<typeof vi.fn>;
+        setCachedUserSshPublicKeys: ReturnType<typeof vi.fn>;
     };
     let translateService: TranslateService;
 
     beforeEach(async () => {
         sshServiceMock = {
-            addNewSshPublicKey: vi.fn(),
-            deleteSshPublicKey: vi.fn(),
-            getSshPublicKeys: vi.fn(),
-            sshKeys: [],
+            addUserSshPublicKey: vi.fn(),
+            deleteUserSshPublicKey: vi.fn(),
+            getUserSshPublicKeys: vi.fn(),
+            getServerSshFingerprints: vi.fn(),
+            setCachedUserSshPublicKeys: vi.fn(),
         };
         alertServiceMock = {
             error: vi.fn(),
@@ -60,7 +61,7 @@ describe('SshUserSettingsComponent', () => {
         await TestBed.configureTestingModule({
             imports: [SshUserSettingsComponent],
             providers: [
-                { provide: SshUserSettingsService, useValue: sshServiceMock },
+                { provide: SshService, useValue: sshServiceMock },
                 { provide: AlertService, useValue: alertServiceMock },
                 { provide: TranslateService, useClass: MockTranslateService },
             ],
@@ -83,54 +84,53 @@ describe('SshUserSettingsComponent', () => {
     });
 
     it('should initialize with User without keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of([] as GetUserSshPublicKeyDTO[]));
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of([] as GetUserSshPublicKeyDTO[]));
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(sshServiceMock.sshKeys).toHaveLength(0);
+        expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalled();
+        expect(sshServiceMock.setCachedUserSshPublicKeys).toHaveBeenCalledWith([]);
     });
 
     it('should initialize with User with keys', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalled();
-        expect(sshServiceMock.sshKeys).toHaveLength(2);
-        expect(sshServiceMock.sshKeys[0].publicKey).toEqual(mockKey);
+        expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalled();
+        expect(sshServiceMock.setCachedUserSshPublicKeys).toHaveBeenCalledWith(mockedUserSshKeys);
     });
 
     it('should delete SSH key', async () => {
-        sshServiceMock.getSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
-        sshServiceMock.deleteSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
+        sshServiceMock.getUserSshPublicKeys.mockReturnValue(of(mockedUserSshKeys));
+        sshServiceMock.deleteUserSshPublicKey.mockReturnValue(of(new HttpResponse({ status: 200 })));
         fixture.detectChanges();
         await fixture.whenStable();
         comp.deleteSshKey(mockedUserSshKeys[0]);
-        expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalled();
+        expect(sshServiceMock.deleteUserSshPublicKey).toHaveBeenCalled();
     });
 
     describe('SSH key actions', () => {
         let templateFixture: ComponentFixture<SshUserSettingsComponent>;
         let deleteDialogService: DeleteDialogService;
         const fingerprints = { RSA: 'SHA256:rsa', EdDSA: 'SHA256:ed25519', EC: 'SHA256:ecdsa' };
-        const getSshFingerprints = vi.fn().mockResolvedValue(fingerprints);
+        const getServerSshFingerprints = vi.fn().mockResolvedValue(fingerprints);
 
         beforeEach(async () => {
             TestBed.resetTestingModule();
             sshServiceMock = {
-                addNewSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 201 }))),
-                deleteSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 200 }))),
-                getSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys)),
-                sshKeys: [],
+                addUserSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 201 }))),
+                deleteUserSshPublicKey: vi.fn().mockReturnValue(of(new HttpResponse({ status: 200 }))),
+                getUserSshPublicKeys: vi.fn().mockReturnValue(of(mockedUserSshKeys)),
+                getServerSshFingerprints,
+                setCachedUserSshPublicKeys: vi.fn(),
             };
             alertServiceMock = { error: vi.fn(), success: vi.fn() };
 
             await TestBed.configureTestingModule({
                 imports: [SshUserSettingsComponent, FontAwesomeTestingModule],
                 providers: [
-                    { provide: SshUserSettingsService, useValue: sshServiceMock },
+                    { provide: SshService, useValue: sshServiceMock },
                     { provide: AlertService, useValue: alertServiceMock },
                     { provide: TranslateService, useClass: MockTranslateService },
-                    { provide: SshUserSettingsFingerprintsService, useValue: { getSshFingerprints } },
                     provideRouter([]),
                 ],
             }).compileComponents();
@@ -147,7 +147,7 @@ describe('SshUserSettingsComponent', () => {
         afterEach(() => templateFixture?.destroy());
 
         it('shows a load failure in the table', async () => {
-            sshServiceMock.getSshPublicKeys.mockReturnValue(throwError(() => new Error('Load failed')));
+            sshServiceMock.getUserSshPublicKeys.mockReturnValue(throwError(() => new Error('Load failed')));
             templateFixture.componentInstance.refreshSshKeys();
             templateFixture.detectChanges();
             await templateFixture.whenStable();
@@ -166,7 +166,7 @@ describe('SshUserSettingsComponent', () => {
             const [dialogData] = vi.mocked(deleteDialogService.openDeleteDialog).mock.calls[0];
             triggerDeleteDialogDelete(dialogData.delete);
 
-            expect(sshServiceMock.deleteSshPublicKey).toHaveBeenCalledWith(mockedUserSshKeys[0].id);
+            expect(sshServiceMock.deleteUserSshPublicKey).toHaveBeenCalledWith(mockedUserSshKeys[0].id);
         });
 
         async function renderDialog() {
@@ -219,8 +219,8 @@ describe('SshUserSettingsComponent', () => {
             save().click();
             await renderDialog();
 
-            expect(sshServiceMock.addNewSshPublicKey).toHaveBeenCalledWith(expect.objectContaining({ publicKey: mockKey, expiryDate: undefined }));
-            expect(sshServiceMock.getSshPublicKeys).toHaveBeenCalledTimes(2);
+            expect(sshServiceMock.addUserSshPublicKey).toHaveBeenCalledWith(expect.objectContaining({ publicKey: mockKey, expiryDate: undefined }));
+            expect(sshServiceMock.getUserSshPublicKeys).toHaveBeenCalledTimes(2);
             expect(document.querySelector('[role="dialog"]')).toBeNull();
 
             addButton.click();
@@ -239,16 +239,16 @@ describe('SshUserSettingsComponent', () => {
         });
 
         it('opens the server fingerprints dialog even when the user has no SSH keys', async () => {
-            sshServiceMock.getSshPublicKeys.mockReturnValue(of([]));
+            sshServiceMock.getUserSshPublicKeys.mockReturnValue(of([]));
             templateFixture.componentInstance.refreshSshKeys();
             templateFixture.detectChanges();
 
             const button = templateFixture.nativeElement.querySelector('[data-testid="displayServerFingerprintsButton"]') as HTMLButtonElement;
-            expect(getSshFingerprints).toHaveBeenCalledOnce();
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
             button.click();
 
             const dialog = await renderDialog();
-            expect(getSshFingerprints).toHaveBeenCalledOnce();
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
             expect(Array.from(dialog.querySelectorAll('dt'), (label) => label.textContent.trim())).toEqual(['RSA', 'Ed25519', 'ECDSA']);
             expect(Array.from(dialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
 
@@ -258,7 +258,7 @@ describe('SshUserSettingsComponent', () => {
 
             const reopenedDialog = await renderDialog();
             expect(Array.from(reopenedDialog.querySelectorAll('dd'), (value) => value.textContent.trim())).toEqual(Object.values(fingerprints));
-            expect(getSshFingerprints).toHaveBeenCalledOnce();
+            expect(getServerSshFingerprints).toHaveBeenCalledOnce();
         });
     });
 });

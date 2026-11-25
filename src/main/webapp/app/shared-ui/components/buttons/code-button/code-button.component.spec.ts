@@ -13,7 +13,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { Ide } from 'app/account/user/settings/exercises/ide-preferences/ide.model';
 import { IdeSettingsService } from 'app/account/user/settings/exercises/ide-preferences/ide-settings.service';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { User } from 'app/account/user/user.model';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { CodeButtonComponent, RepositoryAuthenticationMethod, type VcsAccessTokenSourceInfo } from './code-button.component';
@@ -31,7 +31,7 @@ describe('CodeButtonComponent', () => {
     let profileService: Mocked<ProfileService>;
     let programmingExerciseService: Mocked<ProgrammingExerciseService>;
     let ideSettingsService: Mocked<IdeSettingsService>;
-    let sshUserSettingsService: Mocked<SshUserSettingsService>;
+    let sshService: Mocked<SshService>;
     let featureToggleService: FeatureToggleService;
     let mediumBreakpoint: BehaviorSubject<BreakpointState>;
     let extraLargeBreakpoint: BehaviorSubject<BreakpointState>;
@@ -71,7 +71,7 @@ describe('CodeButtonComponent', () => {
                         isModuleFeatureActive: vi.fn(),
                     },
                 },
-                { provide: SshUserSettingsService, useValue: { getCachedSshKeys: vi.fn() } },
+                { provide: SshService, useValue: { getCachedUserSshPublicKeys: vi.fn() } },
                 {
                     provide: ProgrammingExerciseService,
                     useValue: {
@@ -95,7 +95,7 @@ describe('CodeButtonComponent', () => {
         profileService = TestBed.inject(ProfileService) as Mocked<ProfileService>;
         programmingExerciseService = TestBed.inject(ProgrammingExerciseService) as Mocked<ProgrammingExerciseService>;
         ideSettingsService = TestBed.inject(IdeSettingsService) as Mocked<IdeSettingsService>;
-        sshUserSettingsService = TestBed.inject(SshUserSettingsService) as Mocked<SshUserSettingsService>;
+        sshService = TestBed.inject(SshService) as Mocked<SshService>;
         featureToggleService = TestBed.inject(FeatureToggleService);
 
         theiaFeatureActive = true;
@@ -463,7 +463,7 @@ describe('CodeButtonComponent', () => {
                 ],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
             createComponent(false, ProgrammingLanguage.JAVA, 'https://old-user@vcs.example.com/course/exercise.git');
             await fixture.whenStable();
 
@@ -493,7 +493,7 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
             accountService.getVcsAccessToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
             createComponent(false);
             await fixture.whenStable();
@@ -527,7 +527,7 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue(sshKeys);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue(sshKeys);
             createComponent(false);
             await fixture.whenStable();
 
@@ -553,7 +553,7 @@ describe('CodeButtonComponent', () => {
         it('should expose an error when the SSH clone URL template is missing', async () => {
             profileInfo = { ...profileInfo, repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH] };
             Reflect.deleteProperty(profileInfo, 'sshCloneURLTemplate');
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            sshService.getCachedUserSshPublicKeys.mockResolvedValue([]);
             createComponent(false);
             await fixture.whenStable();
 
@@ -566,20 +566,7 @@ describe('CodeButtonComponent', () => {
                 repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
                 sshCloneURLTemplate,
             };
-            sshUserSettingsService.getCachedSshKeys.mockRejectedValue(new Error('SSH key request failed'));
-            createComponent(false);
-            await fixture.whenStable();
-
-            expect(component['loadingState']()).toEqual({ status: 'error' });
-        });
-
-        it('should expose an error when loading SSH keys returns no result', async () => {
-            profileInfo = {
-                ...profileInfo,
-                repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH],
-                sshCloneURLTemplate,
-            };
-            sshUserSettingsService.getCachedSshKeys.mockResolvedValue(undefined);
+            sshService.getCachedUserSshPublicKeys.mockRejectedValue(new Error('SSH key request failed'));
             createComponent(false);
             await fixture.whenStable();
 

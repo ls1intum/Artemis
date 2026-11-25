@@ -12,7 +12,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import { CreateSshKeyDialogComponent } from './dialog/create-ssh-key-dialog.component';
 import { ServerFingerprintsDialogComponent } from './dialog/server-fingerprints-dialog.component';
 import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.component';
@@ -34,7 +34,7 @@ import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.componen
     ],
 })
 export class SshUserSettingsComponent {
-    private sshUserSettingsService = inject(SshUserSettingsService);
+    private sshService = inject(SshService);
     private alertService = inject(AlertService);
     private deleteDialogService = inject(DeleteDialogService);
 
@@ -48,9 +48,9 @@ export class SshUserSettingsComponent {
 
     protected readonly sshKeysResource = rxResource({
         stream: () =>
-            this.sshUserSettingsService.getSshPublicKeys().pipe(
+            this.sshService.getUserSshPublicKeys().pipe(
                 tap((keys) => {
-                    this.sshUserSettingsService.sshKeys = keys;
+                    this.sshService.setCachedUserSshPublicKeys(keys);
                 }),
             ),
     });
@@ -67,7 +67,7 @@ export class SshUserSettingsComponent {
     }
 
     deleteSshKey(key: GetUserSshPublicKeyDTO) {
-        this.sshUserSettingsService.deleteSshPublicKey(key.id).subscribe({
+        this.sshService.deleteUserSshPublicKey(key.id).subscribe({
             next: () => {
                 this.alertService.success('artemisApp.userSettings.sshSettingsPage.deleteSuccess');
                 this.refreshSshKeys();

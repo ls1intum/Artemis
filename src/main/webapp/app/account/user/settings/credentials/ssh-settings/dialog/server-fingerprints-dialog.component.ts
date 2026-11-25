@@ -4,14 +4,14 @@ import { faCircleExclamation, faCircleNotch, faGhost } from '@fortawesome/free-s
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { SshUserSettingsFingerprintsService } from '../fingerprints/ssh-user-settings-fingerprints.service';
+import { SshService } from '../ssh.service';
 
 const ALGORITHM_LABELS: Readonly<Record<string, string>> = {
     EdDSA: 'Ed25519',
     EC: 'ECDSA',
 };
 
-interface ServerFingerprint {
+interface ServerSshFingerprint {
     algorithm: string;
     label: string;
     value: string;
@@ -23,7 +23,7 @@ interface ServerFingerprint {
     imports: [TumAetUiDialogComponent, TranslateDirective, ArtemisTranslatePipe, FaIconComponent],
 })
 export class ServerFingerprintsDialogComponent {
-    private readonly fingerprintsService = inject(SshUserSettingsFingerprintsService);
+    private readonly sshService = inject(SshService);
 
     readonly visible = model(false);
 
@@ -35,8 +35,8 @@ export class ServerFingerprintsDialogComponent {
         loader: () => this.loadFingerprints(),
     });
 
-    private async loadFingerprints(): Promise<ServerFingerprint[]> {
-        const fingerprints = await this.fingerprintsService.getSshFingerprints();
+    private async loadFingerprints(): Promise<ServerSshFingerprint[]> {
+        const fingerprints = await this.sshService.getServerSshFingerprints();
         return Object.entries(fingerprints).map(([algorithm, value]) => ({ algorithm, label: ALGORITHM_LABELS[algorithm] ?? algorithm, value }));
     }
 }

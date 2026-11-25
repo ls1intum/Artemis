@@ -4,50 +4,31 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import dayjs from 'dayjs/esm';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 
-describe('SshUserSettingsService', () => {
-    let sshUserSettingsService: SshUserSettingsService;
+describe('SshService', () => {
+    let sshService: SshService;
     let httpMock: HttpTestingController;
 
     beforeEach(() => {
         TestBed.configureTestingModule({
             providers: [provideHttpClient(), provideHttpClientTesting()],
         });
-        sshUserSettingsService = TestBed.inject(SshUserSettingsService);
+        sshService = TestBed.inject(SshService);
         httpMock = TestBed.inject(HttpTestingController);
     });
 
     afterEach(() => {
         httpMock.verify();
         vi.restoreAllMocks();
-        // Reset the service state
-        sshUserSettingsService.sshKeys = undefined;
     });
 
-    describe('sshKeys getter and setter', () => {
-        it('should get and set sshKeys correctly', () => {
-            const testKeys: GetUserSshPublicKeyDTO[] = [
-                { id: 1, label: 'key1', publicKey: 'ssh-rsa AAAA1', keyHash: 'hash1', creationDate: dayjs().toISOString() },
-                { id: 2, label: 'key2', publicKey: 'ssh-rsa AAAA2', keyHash: 'hash2', creationDate: dayjs().toISOString() },
-            ];
-
-            sshUserSettingsService.sshKeys = testKeys;
-
-            expect(sshUserSettingsService.sshKeys).toEqual(testKeys);
-        });
-
-        it('should return undefined when sshKeys not set', () => {
-            expect(sshUserSettingsService.sshKeys).toBeUndefined();
-        });
-    });
-
-    describe('getCachedSshKeys', () => {
+    describe('getCachedUserSshPublicKeys', () => {
         it('should return cached keys immediately if already available', async () => {
             const testKeys: GetUserSshPublicKeyDTO[] = [{ id: 1, label: 'key1', publicKey: 'ssh-rsa AAAA1', keyHash: 'hash1', creationDate: dayjs().toISOString() }];
-            sshUserSettingsService.sshKeys = testKeys;
+            sshService.setCachedUserSshPublicKeys(testKeys);
 
-            const result = await sshUserSettingsService.getCachedSshKeys();
+            const result = await sshService.getCachedUserSshPublicKeys();
 
             expect(result).toEqual(testKeys);
         });
@@ -55,7 +36,7 @@ describe('SshUserSettingsService', () => {
         it('should fetch keys from server if not cached', async () => {
             const testKeys: GetUserSshPublicKeyDTO[] = [{ id: 1, label: 'key1', publicKey: 'ssh-rsa AAAA1', keyHash: 'hash1', creationDate: dayjs().toISOString() }];
 
-            const promise = sshUserSettingsService.getCachedSshKeys();
+            const promise = sshService.getCachedUserSshPublicKeys();
 
             const req = httpMock.expectOne({ method: 'GET', url: 'api/programming/ssh-settings/public-keys' });
             req.flush(testKeys);
@@ -67,8 +48,8 @@ describe('SshUserSettingsService', () => {
         it('should return the same promise if a request is already in progress', async () => {
             const testKeys: GetUserSshPublicKeyDTO[] = [{ id: 1, label: 'key1', publicKey: 'ssh-rsa AAAA1', keyHash: 'hash1', creationDate: dayjs().toISOString() }];
 
-            const promise1 = sshUserSettingsService.getCachedSshKeys();
-            const promise2 = sshUserSettingsService.getCachedSshKeys();
+            const promise1 = sshService.getCachedUserSshPublicKeys();
+            const promise2 = sshService.getCachedUserSshPublicKeys();
 
             expect(promise1).toBe(promise2);
 
@@ -80,19 +61,17 @@ describe('SshUserSettingsService', () => {
             expect(result1).toEqual(result2);
         });
 
-        it('should handle error and return undefined', async () => {
-            const promise = sshUserSettingsService.getCachedSshKeys();
+        it('should reject when loading fails', async () => {
+            const promise = sshService.getCachedUserSshPublicKeys();
 
             const req = httpMock.expectOne({ method: 'GET', url: 'api/programming/ssh-settings/public-keys' });
             req.error(new ProgressEvent('error'));
 
-            const result = await promise;
-            expect(result).toBeUndefined();
-            expect(sshUserSettingsService.sshKeys).toBeUndefined();
+            await expect(promise).rejects.toMatchObject({ status: 0 });
         });
 
         it('should handle empty keys response', async () => {
-            const promise = sshUserSettingsService.getCachedSshKeys();
+            const promise = sshService.getCachedUserSshPublicKeys();
 
             const req = httpMock.expectOne({ method: 'GET', url: 'api/programming/ssh-settings/public-keys' });
             req.flush([]);
@@ -101,15 +80,13 @@ describe('SshUserSettingsService', () => {
             expect(result).toEqual([]);
         });
 
-        it('should handle null keys response', async () => {
-            const promise = sshUserSettingsService.getCachedSshKeys();
+        it('should reject a null keys response', async () => {
+            const promise = sshService.getCachedUserSshPublicKeys();
 
             const req = httpMock.expectOne({ method: 'GET', url: 'api/programming/ssh-settings/public-keys' });
             req.flush(null);
 
-            const result = await promise;
-            // When keys is falsy, it returns the existing sshKeys (undefined)
-            expect(result).toBeUndefined();
+            await expect(promise).rejects.toThrow('Expected an array of SSH public keys');
         });
     });
 
@@ -124,7 +101,7 @@ describe('SshUserSettingsService', () => {
                 label: 'key 1',
                 expiryDate: dayjs().add(5, 'day').toISOString(),
             };
-            sshUserSettingsService.addNewSshPublicKey(body).subscribe((response) => {
+            sshService.addUserSshPublicKey(body).subscribe((response) => {
                 expect(response.body).toBeNull();
             });
 
@@ -134,20 +111,29 @@ describe('SshUserSettingsService', () => {
         });
 
         it('should retrieve all SSH public keys', () => {
-            sshUserSettingsService.getSshPublicKeys().subscribe(() => {});
+            sshService.getUserSshPublicKeys().subscribe(() => {});
 
             const req = httpMock.expectOne({ method: 'GET', url: 'api/programming/ssh-settings/public-keys' });
-            req.flush({});
+            req.flush([]);
             expect(req.request.method).toBe('GET');
         });
 
         it('should delete a specific SSH public key', () => {
             const keyId = 1;
 
-            sshUserSettingsService.deleteSshPublicKey(keyId).subscribe(() => {});
+            sshService.deleteUserSshPublicKey(keyId).subscribe(() => {});
 
             const req = httpMock.expectOne({ method: 'DELETE', url: `api/programming/ssh-settings/public-keys/${keyId}` });
             req.flush(null);
         });
+    });
+
+    it('retrieves the server fingerprints', async () => {
+        const fingerprints = { RSA: 'SHA256:rsa' };
+        const promise = sshService.getServerSshFingerprints();
+
+        httpMock.expectOne({ method: 'GET', url: 'api/localvc/ssh-fingerprints' }).flush(fingerprints);
+
+        await expect(promise).resolves.toEqual(fingerprints);
     });
 });

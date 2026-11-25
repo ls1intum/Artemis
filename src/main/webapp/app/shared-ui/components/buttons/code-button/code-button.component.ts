@@ -7,7 +7,7 @@ import { TumAetUiButtonDirective, TumAetUiButtonSeverity, TumAetUiPopoverCompone
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AuthenticationMethodData, CodeButtonPopoverContentComponent, NonEmptyArray, SshKeyState, TheiaLinkData } from './code-button-popover-content.component';
-import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshService } from 'app/account/user/settings/credentials/ssh-settings/ssh.service';
 import dayjs from 'dayjs/esm';
 import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -63,7 +63,7 @@ type CodeButtonLoadingState =
 export class CodeButtonComponent {
     private readonly accountService = inject(AccountService);
     private readonly profileService = inject(ProfileService);
-    private readonly sshUserSettingsService = inject(SshUserSettingsService);
+    private readonly sshService = inject(SshService);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly ideSettingsService = inject(IdeSettingsService);
     private readonly breakpointObserver = inject(BreakpointObserver);
@@ -354,10 +354,7 @@ export class CodeButtonComponent {
 
     private async getSshKeyState(): Promise<SshKeyState | undefined> {
         try {
-            const sshKeys = await this.sshUserSettingsService.getCachedSshKeys();
-            if (!sshKeys) {
-                return undefined;
-            }
+            const sshKeys = await this.sshService.getCachedUserSshPublicKeys();
 
             const now = dayjs();
             return sshKeys.length === 0

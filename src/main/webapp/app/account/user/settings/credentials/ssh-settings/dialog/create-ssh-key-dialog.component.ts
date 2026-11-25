@@ -15,7 +15,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { finalize } from 'rxjs';
-import { SshUserSettingsService } from '../ssh-user-settings.service';
+import { SshService } from '../ssh.service';
 
 @Component({
     selector: 'jhi-create-ssh-key-dialog',
@@ -33,7 +33,7 @@ import { SshUserSettingsService } from '../ssh-user-settings.service';
     ],
 })
 export class CreateSshKeyDialogComponent {
-    private readonly sshUserSettingsService = inject(SshUserSettingsService);
+    private readonly sshService = inject(SshService);
     private readonly alertService = inject(AlertService);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -68,8 +68,8 @@ export class CreateSshKeyDialogComponent {
         }
 
         this.isSaving.set(true);
-        this.sshUserSettingsService
-            .addNewSshPublicKey({
+        this.sshService
+            .addUserSshPublicKey({
                 label: this.label(),
                 publicKey: this.publicKey(),
                 expiryDate: this.expiryDate()?.endOf('day').toISOString(),
