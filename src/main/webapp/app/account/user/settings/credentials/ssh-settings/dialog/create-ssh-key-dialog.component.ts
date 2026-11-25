@@ -1,6 +1,5 @@
 import { Component, DestroyRef, computed, inject, model, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormField, form, maxLength, maxLengthError, required, requiredError, validate } from '@angular/forms/signals';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
 import {
@@ -22,7 +21,6 @@ import { SshUserSettingsService } from '../ssh-user-settings.service';
     selector: 'jhi-create-ssh-key-dialog',
     templateUrl: './create-ssh-key-dialog.component.html',
     imports: [
-        FormField,
         FaIconComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
@@ -44,37 +42,22 @@ export class CreateSshKeyDialogComponent {
 
     protected readonly faCircleInfo = faCircleInfo;
     protected readonly earliestExpiryDay = dayjs().add(1, 'day').startOf('day');
+    protected readonly maxLabelLength = 50;
+
     protected readonly isSaving = signal(false);
+    protected readonly canSave = computed(() => this.computeCanSave());
+
+    protected readonly publicKey = signal('');
+    protected readonly label = signal('');
+    protected readonly expiryDate = signal<dayjs.Dayjs | undefined>(undefined);
+
+    protected readonly publicKeyTooLong = computed(() => this.publicKey().length > 1000);
+    protected readonly expiryDateTooEarly = computed(() => this.expiryDateInputValid() && (this.expiryDate()?.isBefore(this.earliestExpiryDay, 'day') ?? false));
     protected readonly expiryDateInputValid = signal(true);
 
-    protected readonly expiryDate = signal<dayjs.Dayjs | undefined>(undefined);
-    protected readonly expiryDateTooEarly = computed(() => this.expiryDateInputValid() && (this.expiryDate()?.isBefore(this.earliestExpiryDay, 'day') ?? false));
-
-    private readonly keyDraft = signal({ label: '', publicKey: '' });
-    protected readonly keyForm = form(this.keyDraft, (schema) => {
-        maxLength(schema.label, 50);
-        required(schema.publicKey);
-        // Keep the entire pasted key visible instead of letting the native maxlength truncate it.
-        validate(schema.publicKey, ({ value }) => {
-            const key = value();
-            if (key.length > 1000) {
-                return maxLengthError(1000);
-            }
-            return key && !key.trim() ? requiredError() : undefined;
-        });
-        validate(schema, () => {
-            if (!this.expiryDateInputValid()) {
-                return { kind: 'invalidDate' };
-            }
-            return this.expiryDateTooEarly() ? { kind: 'expiryDateTooEarly' } : undefined;
-        });
-    });
-
-    protected readonly publicKeyTooLong = computed(() => !!this.keyForm.publicKey().getError('maxLength'));
-    protected readonly canSave = computed(() => !this.isSaving() && this.keyForm().valid());
-
-    protected resetForm(): void {
-        this.keyForm().reset({ label: '', publicKey: '' });
+    protected resetDraft(): void {
+        this.label.set('');
+        this.publicKey.set('');
         this.expiryDate.set(undefined);
         this.expiryDateInputValid.set(true);
     }
@@ -84,12 +67,11 @@ export class CreateSshKeyDialogComponent {
             return;
         }
 
-        const { label, publicKey } = this.keyDraft();
         this.isSaving.set(true);
         this.sshUserSettingsService
             .addNewSshPublicKey({
-                label,
-                publicKey,
+                label: this.label(),
+                publicKey: this.publicKey(),
                 expiryDate: this.expiryDate()?.endOf('day').toISOString(),
             })
             .pipe(
@@ -108,5 +90,16 @@ export class CreateSshKeyDialogComponent {
                     }
                 },
             });
+    }
+
+    private computeCanSave(): boolean {
+        return (
+            !this.isSaving() &&
+            !!this.publicKey().trim() &&
+            !this.publicKeyTooLong() &&
+            this.label().length <= this.maxLabelLength &&
+            this.expiryDateInputValid() &&
+            !this.expiryDateTooEarly()
+        );
     }
 }
