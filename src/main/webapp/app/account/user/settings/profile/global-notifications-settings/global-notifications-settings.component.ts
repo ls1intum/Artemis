@@ -37,7 +37,6 @@ interface NotificationTypeLink {
     selector: 'jhi-email-notifications-settings',
     imports: [TranslateDirective, FaIconComponent, FormsModule, RouterLink, TumAetUiListComponent, TumAetUiListItemDirective, TumAetUiToggleSwitchComponent, ArtemisTranslatePipe],
     templateUrl: './global-notifications-settings.component.html',
-    styleUrls: ['../../user-settings.scss'],
 })
 export class GlobalNotificationsSettingsComponent implements OnInit, OnDestroy {
     private globalNotificationSettingsService = inject(GlobalNotificationSettingsService);

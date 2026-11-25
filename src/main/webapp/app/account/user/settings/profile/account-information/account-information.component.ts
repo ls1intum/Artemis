@@ -35,7 +35,6 @@ const GENERIC_ERROR_MESSAGE_KEY = 'settings.messages.error.fail';
 @Component({
     selector: 'jhi-account-information',
     templateUrl: './account-information.component.html',
-    styleUrls: ['../../user-settings.scss'],
     providers: [TumAetUiConfirmationService],
     imports: [
         TranslateDirective,

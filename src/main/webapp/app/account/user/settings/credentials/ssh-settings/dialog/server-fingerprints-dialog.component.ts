@@ -4,7 +4,6 @@ import { faCircleExclamation, faCircleNotch, faGhost } from '@fortawesome/free-s
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { DocumentationLinkComponent } from 'app/shared-ui/components/documentation-link/documentation-link.component';
 import { SshUserSettingsFingerprintsService } from '../fingerprints/ssh-user-settings-fingerprints.service';
 
 const ALGORITHM_LABELS: Readonly<Record<string, string>> = {
@@ -21,7 +20,7 @@ interface ServerFingerprint {
 @Component({
     selector: 'jhi-server-fingerprints-dialog',
     templateUrl: './server-fingerprints-dialog.component.html',
-    imports: [TumAetUiDialogComponent, TranslateDirective, ArtemisTranslatePipe, DocumentationLinkComponent, FaIconComponent],
+    imports: [TumAetUiDialogComponent, TranslateDirective, ArtemisTranslatePipe, FaIconComponent],
 })
 export class ServerFingerprintsDialogComponent {
     private readonly fingerprintsService = inject(SshUserSettingsFingerprintsService);

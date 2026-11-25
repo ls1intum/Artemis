@@ -25,7 +25,6 @@ import {
 @Component({
     selector: 'jhi-science-settings',
     templateUrl: 'science-settings.component.html',
-    styleUrls: ['../../user-settings.scss'],
     providers: [TumAetUiConfirmationService],
     imports: [
         FormsModule,

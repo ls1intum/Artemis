@@ -53,7 +53,6 @@ export interface DisplayedPasskey extends PasskeyDTO {
         TumAetUiTagComponent,
     ],
     templateUrl: './passkey-settings.component.html',
-    styleUrls: ['../../user-settings.scss'],
 })
 export class PasskeySettingsComponent implements OnDestroy {
     protected readonly alertService = inject(AlertService);

@@ -113,10 +113,6 @@ describe('SshUserSettingsComponent', () => {
         expect(alertServiceMock.error).toHaveBeenCalled();
     });
 
-    /**
-     * The row actions live in a menu whose content is destroyed the moment an item is activated, so the
-     * confirmation the item opens has to outlive it.
-     */
     describe('SSH key actions', () => {
         let templateFixture: ComponentFixture<SshUserSettingsComponent>;
         let deleteDialogService: DeleteDialogService;
@@ -155,25 +151,10 @@ describe('SshUserSettingsComponent', () => {
 
         afterEach(() => templateFixture?.destroy());
 
-        const openRowMenu = () => {
-            const trigger = templateFixture.nativeElement.querySelector('tbody button[aria-haspopup="menu"]') as HTMLButtonElement;
-            expect(trigger).not.toBeNull();
-            trigger.click();
-            templateFixture.detectChanges();
-        };
+        it('deletes the key after confirming the row action', () => {
+            const deleteButton = templateFixture.nativeElement.querySelector('[data-testid="deleteSshKeyButton"]') as HTMLButtonElement;
+            deleteButton.click();
 
-        const menuItem = (label: string) => [...document.querySelectorAll('[role="menuitem"]')].find((item) => (item.textContent ?? '').includes(label)) as HTMLElement | undefined;
-
-        it('deletes the key after the menu that opened the confirmation is gone', () => {
-            openRowMenu();
-
-            const deleteItem = menuItem('deleteSshKey');
-            expect(deleteItem).toBeDefined();
-            deleteItem!.click();
-            templateFixture.detectChanges();
-
-            // Activating the item closes the menu, which is exactly what used to take the delete handler with it.
-            expect(document.querySelector('[role="menu"]')).toBeNull();
             expect(deleteDialogService.openDeleteDialog).toHaveBeenCalledOnce();
 
             const [dialogData] = vi.mocked(deleteDialogService.openDeleteDialog).mock.calls[0];
@@ -242,8 +223,8 @@ describe('SshUserSettingsComponent', () => {
         });
 
         it('opens the selected key read-only', async () => {
-            openRowMenu();
-            menuItem('viewExistingSshKey')!.click();
+            const viewButton = templateFixture.nativeElement.querySelector('[data-testid="viewSshKeyButton"]') as HTMLButtonElement;
+            viewButton.click();
             const dialog = await renderDialog();
 
             expect(dialog.querySelector('[data-testid="sshKeyValue"]')?.textContent?.trim()).toBe(mockedUserSshKeys[0].publicKey);
