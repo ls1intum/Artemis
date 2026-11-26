@@ -179,19 +179,14 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "addTokenTitle": "Add personal access token",
-                "infoText": "You can generate a personal access token to interact with the Artemis Local Version Control System. You can use it to authenticate to Git over HTTP.",
+                "copyToken": "Copy Token",
+                "infoText": "Existing VCS tokens can be used to authenticate to Artemis Git repositories over HTTPS.",
                 "deleteVcsAccessTokenQuestion": "Do you really want to delete your version control system access token? You will not be able to authenticate to local repositories cloned with this token any more.",
-                "createAccessToken": "Create new VCS access token",
-                "noTokenSet": "You do not have any user tokens",
-                "addToken": "Add new token",
+                "noTokenSet": "No VCS token is set.",
                 "deleteFailure": "Deleting the VCS access token failed",
                 "deleteSuccess": "Successfully deleted the VCS access token",
-                "addFailure": "Failed to set new VCS access token",
-                "addSuccess": "Successfully created a new VCS access token",
-                "vcsAccessToken": "VCS Access Token",
-                "expiryDate": "Expiry Date",
-                "actions": "Actions"
+                "vcsAccessToken": "Token",
+                "expiryDate": "Expiry Date"
             },
             "passkeySettingsPage": {
                 "infoText": "Passkeys offer a modern, secure, and convenient alternative to passwords. They protect your account from phishing, credential theft, and password reuse.",

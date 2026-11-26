@@ -179,19 +179,14 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "addTokenTitle": "Neues Zugriffstoken erzeugen",
-                "infoText": "Du kannst ein persönliches Zugriffstoken generieren, um mit dem Artemis Local Version Control System zu interagieren. Verwende es um dich über HTTP bei Git zu authentifizieren.",
+                "copyToken": "Token kopieren",
+                "infoText": "Bestehende VCS-Token können zur Authentifizierung bei Artemis-Git-Repositories über HTTPS verwendet werden.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
-                "createAccessToken": "Neues VCS Zugriffstoken generieren",
-                "noTokenSet": "Du hast kein Zugriffstoken",
-                "addToken": "Neues Token hinzufügen",
+                "noTokenSet": "Es ist kein VCS-Token vorhanden.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",
                 "deleteSuccess": "Das VCS-Zugriffstoken wurde erfolgreich gelöscht",
-                "addFailure": "Neues VCS-Zugriffstoken konnte nicht gespeichert werden",
-                "addSuccess": "Neues VCS-Zugriffstoken erfolgreich erstellt",
-                "vcsAccessToken": "VCS-Zugriffstoken",
-                "expiryDate": "Ablaufdatum",
-                "actions": "Aktionen"
+                "vcsAccessToken": "Token",
+                "expiryDate": "Ablaufdatum"
             },
             "passkeySettingsPage": {
                 "infoText": "Passkeys bieten eine moderne, sichere und bequeme Alternative zu Passwörtern. Sie schützen dein Konto vor Phishing, Diebstahl von Zugangsdaten und der Wiederverwendung von Passwörtern.",

@@ -840,17 +840,6 @@ describe('AccountService', () => {
             req.flush(null);
         });
 
-        it('should add a new VCS access token', () => {
-            const expiryDate = '2024-10-10';
-
-            accountService.addNewVcsAccessToken(expiryDate).subscribe((response) => {
-                expect(response.status).toBe(200);
-            });
-
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/user-vcs-access-token?expiryDate=${expiryDate}` });
-            req.flush({ status: 200 });
-        });
-
         it('should get VCS access token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
