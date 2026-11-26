@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { tap } from 'rxjs';
-import { faCircleExclamation, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faCircleExclamation, faCircleNotch, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
@@ -39,6 +39,7 @@ export class SshUserSettingsComponent {
     private deleteDialogService = inject(DeleteDialogService);
 
     protected readonly faCircleExclamation = faCircleExclamation;
+    protected readonly faCircleNotch = faCircleNotch;
     protected readonly faEye = faEye;
     protected readonly faTrash = faTrash;
 

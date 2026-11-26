@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -226,9 +227,13 @@ public class PersonalAccessTokenService {
         return Arrays.stream(joinedScopes.split(",")).map(AgentScope::fromValue).flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
+    /**
+     * Maps a token to its API representation, returning exercise scopes according to their declaration sequence in the enum.
+     */
     private static PersonalAccessTokenDTO toDTO(PersonalAccessToken token) {
-        return new PersonalAccessTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), List.of(token.getScopes().split(",")), token.getCreatedDate(),
-                token.getExpiryDate(), token.getLastUsedDate());
+        List<String> scopes = Arrays.stream(token.getScopes().split(","))
+                .sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE))).toList();
+        return new PersonalAccessTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), scopes, token.getCreatedDate(), token.getExpiryDate(), token.getLastUsedDate());
     }
 
     private static String hash(String secret) {

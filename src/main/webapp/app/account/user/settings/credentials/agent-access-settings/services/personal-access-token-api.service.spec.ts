@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { PersonalAccessTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/personal-access-token-api.service';
+import { PersonalAccessTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/personal-access-token-api.service';
 import { CreatedPersonalAccessTokenDTO, PersonalAccessTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/personal-access-token.dto';
 
 const token: PersonalAccessTokenDTO = {

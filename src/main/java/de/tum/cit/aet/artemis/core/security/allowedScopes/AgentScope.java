@@ -9,11 +9,12 @@ import java.util.Optional;
  * A scope narrows what a token may do; it never widens it. A request authenticated with a token is authorized as the
  * token's owner (their role in the course) and, on top of that, only reaches endpoints that declare the scope with
  * {@link AllowedScopes}. There is deliberately no scope for grades, exams, student data, deletion or publishing.
+ *
  */
 public enum AgentScope {
 
-    COURSES_READ("courses:read"), COMPETENCIES_READ("competencies:read"), COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"),
-    EXERCISES_DRAFT("exercises:draft"), PROGRAMMING_DRAFT("programming:draft"), LECTURES_WRITE("lectures:write");
+    PROGRAMMING_DRAFT("programming:draft"), EXERCISES_DRAFT("exercises:draft"), COURSES_READ("courses:read"), COMPETENCIES_READ("competencies:read"),
+    COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"), LECTURES_WRITE("lectures:write");
 
     private final String value;
 
