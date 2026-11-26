@@ -43,6 +43,7 @@ import de.tum.cit.aet.artemis.core.config.DistributedDataProviderResolver;
 import de.tum.cit.aet.artemis.core.config.InternalAccessConfiguration;
 import de.tum.cit.aet.artemis.core.config.LicenseConfiguration;
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
+import de.tum.cit.aet.artemis.core.config.StartupTrace;
 import de.tum.cit.aet.artemis.core.config.TheiaConfiguration;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 
@@ -116,6 +117,7 @@ public class ArtemisApp {
      */
     public static void configureApplication(SpringApplication app) {
         DefaultProfileUtil.addDefaultProfile(app);
+        StartupTrace.register(app);
         app.addListeners((ApplicationEnvironmentPreparedEvent event) -> {
             Environment environment = event.getEnvironment();
             if (environment.acceptsProfiles(Profiles.of(PROFILE_AIWORKER)) && environment.acceptsProfiles(Profiles.of(PROFILE_CORE))) {
