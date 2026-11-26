@@ -191,11 +191,14 @@
             "passkeySettingsPage": {
                 "infoText": "Passkeys offer a modern, secure, and convenient alternative to passwords. They protect your account from phishing, credential theft, and password reuse.",
                 "learnMore": "Learn more about passkeys.",
-                "noneRegistered": "You have not registered any passkeys with Artemis yet.",
+                "noneRegistered": "No passkeys have been added.",
+                "addFirstPasskey": "Add First",
                 "deletePasskeyQuestion": "Do you really want to delete your passkey for passwordless authentication with Artemis?",
                 "noPasskeyRegistered": "You have not registered any passkeys with Artemis yet.",
-                "addNewPasskey": "Add new passkey",
-                "yourPasskeys": "Your passkeys",
+                "addNewPasskey": "Add",
+                "name": "Name",
+                "creationDate": "Creation Date",
+                "lastUsedColumn": "Last Used",
                 "created": "Created on",
                 "lastUsed": "Last used on",
                 "label": "label",
@@ -208,6 +211,7 @@
                     "registration": "Your passkey has been successfully registered. You can manage your passkeys in the user settings."
                 },
                 "error": {
+                    "load": "Failed to load passkeys. Please refresh the page.",
                     "invalidCredential": "An invalid passkey was provided. Please try again with a different authenticator (e.g. Apple Keychain, Windows Hello, Google Password Manager, etc.).",
                     "login": "Login with Passkey failed. Please reload the page and try again.",
                     "loginDeactivated": "Login with Passkey failed because your account has been deactivated.",

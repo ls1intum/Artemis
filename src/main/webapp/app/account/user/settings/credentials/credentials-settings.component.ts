@@ -36,7 +36,7 @@ export class CredentialsSettingsComponent {
 
     onCredentialsRevoked(choice: CredentialRevocationChoice): void {
         if (choice.passkeys) {
-            void this.passkeySettings()?.updateRegisteredPasskeys();
+            void this.passkeySettings()?.reloadRegisteredPasskeys();
         }
         if (choice.sshKeys) {
             this.sshSettings()?.refreshSshKeys();

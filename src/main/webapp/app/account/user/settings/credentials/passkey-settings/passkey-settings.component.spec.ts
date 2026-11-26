@@ -62,6 +62,7 @@ describe('PasskeySettingsComponent', () => {
         fixture = TestBed.createComponent(PasskeySettingsComponent);
         component = fixture.componentInstance;
         passkeySettingsApiService = TestBed.inject(PasskeySettingsApiService);
+        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
         webauthnApiService = TestBed.inject(WebauthnApiService);
         accountService = TestBed.inject(AccountService);
         alertService = TestBed.inject(AlertService);
@@ -71,15 +72,35 @@ describe('PasskeySettingsComponent', () => {
         vi.restoreAllMocks();
     });
 
-    it('should load the current user on initialization', () => {
-        vi.spyOn(accountService, 'getAuthenticationState');
-        expect(component.currentUser()).toEqual({ id: 99 });
+    it('should load the current user on initialization', async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.currentUserResource.value()).toEqual({ id: 99 });
     });
 
     it('should update registered passkeys', async () => {
         vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue(mockPasskeys);
-        await component.updateRegisteredPasskeys();
-        expect(component.registeredPasskeys()).toEqual(mockPasskeys);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.registeredPasskeys.value()).toEqual(mockPasskeys);
+    });
+
+    it('shows a refresh message in the table when passkeys cannot be loaded', async () => {
+        vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockRejectedValue(new Error('Load failed'));
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const status = (fixture.nativeElement as HTMLElement).querySelector('tbody [role="status"]');
+        expect(status?.textContent).toContain('passkeySettingsPage.error.load');
+    });
+
+    it('keeps Add visible and disabled when there is no user', () => {
+        component.currentUserResource.set(undefined);
+        fixture.detectChanges();
+
+        const addButton = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#add-new-token-button button');
+        expect(addButton?.disabled).toBe(true);
     });
 
     it('should update userIdentity when no passkeys are registered', async () => {
@@ -92,14 +113,20 @@ describe('PasskeySettingsComponent', () => {
             internal: true,
         };
         accountService.userIdentity.set(initialUser);
+        component.currentUserResource.set(initialUser);
 
         // Mock getRegisteredPasskeys to return empty array
         vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
 
-        await component.updateRegisteredPasskeys();
+        fixture.detectChanges();
+        await fixture.whenStable();
 
         // Verify that registeredPasskeys is empty
-        expect(component.registeredPasskeys()).toEqual([]);
+        expect(component.registeredPasskeys.value()).toEqual([]);
+        fixture.detectChanges();
+        const emptyRow = (fixture.nativeElement as HTMLElement).querySelector('tbody');
+        expect(emptyRow?.textContent).toContain('passkeySettingsPage.noneRegistered');
+        expect(emptyRow?.querySelector('button')?.textContent).toContain('passkeySettingsPage.addFirstPasskey');
 
         // Verify that userIdentity has been updated with askToSetupPasskey: true
         const updatedUser = accountService.userIdentity();
@@ -115,6 +142,8 @@ describe('PasskeySettingsComponent', () => {
     it('should handle errors when adding a new passkey', async () => {
         vi.spyOn(alertService, 'addErrorAlert');
         vi.spyOn(webauthnApiService, 'getRegistrationOptions').mockRejectedValue(new Error('Test Error'));
+        fixture.detectChanges();
+        await fixture.whenStable();
         await expect(component.addPasskey()).rejects.toThrow('Test Error');
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.registration');
     });
@@ -150,9 +179,12 @@ describe('PasskeySettingsComponent', () => {
         vi.spyOn(passkeySettingsApiService, 'deletePasskey').mockResolvedValue(undefined);
         vi.spyOn(passkeySettingsApiService, 'getRegisteredPasskeys').mockResolvedValue([]);
 
+        fixture.detectChanges();
+        await fixture.whenStable();
         await component.deletePasskey(mockPasskeys[0]);
+        await fixture.whenStable();
         expect(passkeySettingsApiService.deletePasskey).toHaveBeenCalledWith(mockPasskeys[0].credentialId);
-        expect(component.registeredPasskeys()).toEqual([]);
+        expect(component.registeredPasskeys.value()).toEqual([]);
     });
 
     it('should handle errors when deleting a passkey', async () => {
@@ -216,11 +248,10 @@ describe('PasskeySettingsComponent', () => {
             isSuperAdminApproved: true,
         };
 
-        component.registeredPasskeys.set([passkey]);
-
         // Test with user (editing disabled)
         const user: User = { id: 1, login: 'user', authorities: [Authority.STUDENT], internal: true };
-        component.currentUser.set(user);
+        component.currentUserResource.set(user);
+        component.registeredPasskeys.set([passkey]);
         fixture.detectChanges();
 
         let editingInput = fixture.nativeElement.querySelector('input[type="text"]');
@@ -245,11 +276,10 @@ describe('PasskeySettingsComponent', () => {
             isSuperAdminApproved: true,
         };
 
-        component.registeredPasskeys.set([approvedPasskey]);
-
         // Set user as admin
         const adminUser: User = { id: 1, login: 'admin', authorities: [Authority.ADMIN], internal: true };
-        component.currentUser.set(adminUser);
+        component.currentUserResource.set(adminUser);
+        component.registeredPasskeys.set([approvedPasskey]);
         fixture.detectChanges();
 
         // The approval state is carried by the tag's severity, which is a component input rather than a class.
@@ -268,11 +298,10 @@ describe('PasskeySettingsComponent', () => {
             isSuperAdminApproved: false,
         };
 
-        component.registeredPasskeys.set([notApprovedPasskey]);
-
         // Set user as admin
         const adminUser: User = { id: 1, login: 'admin', authorities: [Authority.ADMIN], internal: true };
-        component.currentUser.set(adminUser);
+        component.currentUserResource.set(adminUser);
+        component.registeredPasskeys.set([notApprovedPasskey]);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.directive(TumAetUiTagComponent));
@@ -290,11 +319,10 @@ describe('PasskeySettingsComponent', () => {
             isSuperAdminApproved: true,
         };
 
-        component.registeredPasskeys.set([passkey]);
-
         // Set user as regular user (not admin)
         const regularUser: User = { id: 1, login: 'user', authorities: [Authority.STUDENT], internal: true };
-        component.currentUser.set(regularUser);
+        component.currentUserResource.set(regularUser);
+        component.registeredPasskeys.set([passkey]);
         fixture.detectChanges();
 
         // Check that the approval tag does not exist
