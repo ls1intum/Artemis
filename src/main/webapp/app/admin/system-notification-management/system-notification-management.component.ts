@@ -18,6 +18,7 @@ import {
     TumAetUiButtonDirective,
     TumAetUiPaginatorComponent,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTableSortEvent,
     TumAetUiTableSortableColumnComponent,
@@ -47,6 +48,7 @@ enum NotificationState {
     selector: 'jhi-system-notification-management',
     templateUrl: './system-notification-management.component.html',
     imports: [
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TranslateDirective,
         RouterLink,

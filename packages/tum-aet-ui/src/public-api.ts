@@ -29,6 +29,7 @@ export { TumAetUiConfirmationService, type TumAetUiConfirmationRequest } from '.
 export { TumAetUiDatePickerComponent } from './lib/date-picker/tumaet-ui-date-picker.component';
 export { TumAetUiDialogComponent, type TumAetUiDialogSize } from './lib/dialog/tumaet-ui-dialog.component';
 export { TumAetUiEmptyStateComponent } from './lib/empty-state/tumaet-ui-empty-state.component';
+export { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDirective } from './lib/empty-state/tumaet-ui-empty-state-slot.directive';
 export type { TumAetUiEmptyStateVariant } from './lib/empty-state/tumaet-ui-empty-state.variants';
 export { TumAetUiFormFieldComponent } from './lib/form-field/tumaet-ui-form-field.component';
 export { TUM_AET_UI_FORM_FIELD, type TumAetUiFormFieldContext } from './lib/form-field/tumaet-ui-form-field.token';
@@ -70,6 +71,7 @@ export { TumAetUiTableSortableColumnComponent } from './lib/table-directive/tuma
 export { TumAetUiTableVirtualScrollComponent } from './lib/table-directive/tumaet-ui-table-virtual-scroll.component';
 export { TumAetUiTableDirective, type TumAetUiTableSize, type TumAetUiTableSortEvent } from './lib/table-directive/tumaet-ui-table.directive';
 export { TumAetUiTableLayoutComponent } from './lib/table-layout/tumaet-ui-table-layout.component';
+export { TumAetUiTableEmptyLayoutActionsDirective } from './lib/table-layout/tumaet-ui-table-empty-layout-actions.directive';
 export { TumAetUiTableComponent } from './lib/table/tumaet-ui-table.component';
 export type { CellRendererParams, CellTemplateRef, ColumnDef, TumAetUiSortDirection, TumAetUiSortState, TumAetUiTableQueryEvent } from './lib/table/tumaet-ui-table.types';
 export { TumAetUiTabListComponent } from './lib/tabs/tumaet-ui-tab-list.component';

@@ -22,7 +22,7 @@
                     "exercise": "Exercise",
                     "type": "Type",
                     "repository": "Repository",
-                    "empty": "You do not have any VCS access tokens yet."
+                    "empty": "No Access Tokens yet."
                 },
                 "type": {
                     "participation": "Participation",
@@ -57,7 +57,8 @@
                 "neverUsed": "Never",
                 "actions": "Actions",
                 "noTokens": "No agent tokens have been created.",
-                "createFirstToken": "Create First",
+                "add": "Add",
+                "addFirstToken": "Add First",
                 "createTokenTitle": "Create a new access token",
                 "lifetimeInDays": "Lifetime in days",
                 "create": "Create",

@@ -157,21 +157,21 @@
             [title]="(hasFaqs() ? 'artemisApp.faq.home.empty.noMatchingTitle' : 'artemisApp.faq.home.empty.title') | artemisTranslate"
             [description]="(hasFaqs() ? 'artemisApp.faq.noMatching' : 'artemisApp.faq.noExisting') | artemisTranslate"
         >
-            <ng-container tumAetUiEmptyStateActions>
+            <ng-template tumAetUiEmptyStateActions>
                 @if (!hasFaqs()) {
                     <a tumAetUiButton size="small" severity="primary" [routerLink]="['new']">
                         <fa-icon [icon]="faPlus" />
                         <span jhiTranslate="{{ isAtLeastInstructor() ? 'artemisApp.faq.home.createLabel' : 'artemisApp.faq.home.proposeLabel' }}"></span>
                     </a>
                 }
-            </ng-container>
-            <ng-container tumAetUiEmptyStateDocumentation>
+            </ng-template>
+            <ng-template tumAetUiEmptyStateDocumentation>
                 @if (!hasFaqs()) {
                     <a href="https://docs.artemis.tum.de/instructor/communication-support/faq" target="_blank" rel="noopener noreferrer">
                         <span jhiTranslate="artemisApp.faq.home.empty.documentation"></span>
                     </a>
                 }
-            </ng-container>
+            </ng-template>
         </tumaet-ui-empty-state>
     }
 </div>

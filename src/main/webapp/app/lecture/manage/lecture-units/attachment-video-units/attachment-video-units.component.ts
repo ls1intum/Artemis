@@ -28,6 +28,7 @@ import {
     TumAetUiInputDirective,
     TumAetUiMessageComponent,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTooltipDirective,
 } from '@tumaet/ui-angular';
@@ -69,6 +70,7 @@ interface SplitNavigationState {
         TumAetUiInputDirective,
         TumAetUiMessageComponent,
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TumAetUiTooltipDirective,
         ArtemisTranslatePipe,

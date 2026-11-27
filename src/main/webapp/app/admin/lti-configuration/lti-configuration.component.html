@@ -2,13 +2,15 @@
     <h5 *adminTitleBarTitle id="lti-configuration-heading" class="mb-0" jhiTranslate="artemisApp.lti.version13Configuration"></h5>
     <tumaet-ui-message severity="info" class="mt-4 w-full" data-testid="lti-documentation-message">
         <span jhiTranslate="artemisApp.lti.edit.documentationLink"></span>
-        <a
-            href="https://docs.artemis.tum.de/instructor/integrations/lti-configuration"
-            target="_blank"
-            rel="external noopener noreferrer"
-            jhiTranslate="artemisApp.lti.edit.documentationLinkText"
-        ></a
-        >.
+        <span>
+            <a
+                href="https://docs.artemis.tum.de/instructor/integrations/lti-configuration"
+                target="_blank"
+                rel="external noopener noreferrer"
+                jhiTranslate="artemisApp.lti.edit.documentationLinkText"
+            ></a>
+        </span>
+        .
     </tumaet-ui-message>
     <tumaet-ui-tabs [value]="activeTab()" (valueChange)="setActiveTab($event)" class="mt-6">
         <tumaet-ui-tab-list>
@@ -26,7 +28,7 @@
                     <jhi-copy-to-clipboard-button [copyText]="getDynamicRegistrationUrl()" />
                 </dd>
                 <tumaet-ui-table-layout class="mt-4" [empty]="platforms().length === 0">
-                    <a tumAetUiTableEmptyActions tumAetUiButton size="small" [routerLink]="['/admin', 'lti-configuration', 'new']" data-testid="add-platform-empty-button">
+                    <a tumAetUiTableEmptyLayoutActions tumAetUiButton size="small" [routerLink]="['/admin', 'lti-configuration', 'new']" data-testid="add-platform-empty-button">
                         <fa-icon [icon]="faPlus" />
                         <span jhiTranslate="artemisApp.lti13.addNewPlatform"></span>
                     </a>

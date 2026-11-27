@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -14,11 +14,11 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
             [title]="titleKey() | artemisTranslate: titleParams()"
             [description]="descriptionKey() | artemisTranslate: descriptionParams()"
         >
-            <ng-container tumAetUiEmptyStateActions><ng-content /></ng-container>
+            <ng-template tumAetUiEmptyStateActions><ng-content /></ng-template>
         </tumaet-ui-empty-state>
     `,
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ArtemisTranslatePipe, TumAetUiEmptyStateComponent],
+    imports: [ArtemisTranslatePipe, TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent],
 })
 export class HyperionEmptyComponent {
     readonly titleKey = input.required<string>();

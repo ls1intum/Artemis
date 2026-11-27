@@ -21,6 +21,7 @@ import {
     TumAetUiTabPanelComponent,
     TumAetUiTabPanelsComponent,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTableSortEvent,
     TumAetUiTableSortableColumnComponent,
@@ -42,6 +43,7 @@ import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-ti
     templateUrl: './lti-configuration.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         FormsModule,
         TranslateDirective,

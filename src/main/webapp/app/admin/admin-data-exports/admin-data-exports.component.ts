@@ -16,6 +16,7 @@ import {
     TumAetUiButtonDirective,
     TumAetUiPaginatorComponent,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTagComponent,
 } from '@tumaet/ui-angular';
@@ -37,6 +38,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
     templateUrl: './admin-data-exports.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TranslateDirective,
         FaIconComponent,

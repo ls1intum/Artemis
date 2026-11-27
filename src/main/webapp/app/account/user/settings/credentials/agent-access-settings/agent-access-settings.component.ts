@@ -1,7 +1,14 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { faCircleExclamation, faCircleNotch, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TumAetUiButtonComponent, TumAetUiButtonDirective, TumAetUiTableDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import {
+    TumAetUiButtonComponent,
+    TumAetUiButtonDirective,
+    TumAetUiEmptyStateActionsDirective,
+    TumAetUiEmptyStateComponent,
+    TumAetUiTableDirective,
+    TumAetUiTooltipDirective,
+} from '@tumaet/ui-angular';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -22,6 +29,8 @@ import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.compone
         DeleteButtonDirective,
         TumAetUiButtonComponent,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
+        TumAetUiEmptyStateComponent,
         TumAetUiTableDirective,
         TumAetUiTooltipDirective,
         ArtemisDatePipe,

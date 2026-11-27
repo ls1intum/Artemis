@@ -58,8 +58,14 @@
     display: flex;
     box-sizing: border-box;
     width: 100%;
+    min-height: calc(7rem - 30px);
+    align-items: center;
     justify-content: center;
     padding: 1.5rem 1rem;
+}
+
+.tumaet-ui-table-layout-empty-striped {
+    background-color: var(--tumaet-ui-table-striped-background);
 }
 
 .tumaet-ui-table-layout-loading {

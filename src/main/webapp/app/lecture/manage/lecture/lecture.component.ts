@@ -33,7 +33,9 @@ import {
     TumAetUiButtonDirective,
     TumAetUiCheckboxComponent,
     TumAetUiDialogComponent,
+    TumAetUiEmptyStateActionsDirective,
     TumAetUiEmptyStateComponent,
+    TumAetUiEmptyStateDocumentationDirective,
     TumAetUiPopoverComponent,
     TumAetUiPopoverTriggerDirective,
     TumAetUiTableDirective,
@@ -73,7 +75,9 @@ export enum LectureDateFilter {
         PdfDropZoneComponent,
         PdfUploadTargetDialogComponent,
         ArtemisTranslatePipe,
+        TumAetUiEmptyStateActionsDirective,
         TumAetUiEmptyStateComponent,
+        TumAetUiEmptyStateDocumentationDirective,
     ],
 })
 export class LectureComponent implements OnInit, OnDestroy {

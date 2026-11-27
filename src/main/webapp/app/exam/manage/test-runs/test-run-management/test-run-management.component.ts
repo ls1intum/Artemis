@@ -28,6 +28,7 @@ import {
     TumAetUiButtonDirective,
     TumAetUiMessageComponent,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTableSortEvent,
     TumAetUiTableSortableColumnComponent,
@@ -53,6 +54,7 @@ import {
         TumAetUiTableSortableColumnComponent,
         TumAetUiTooltipDirective,
         CreateTestRunModalComponent,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
     ],
 })

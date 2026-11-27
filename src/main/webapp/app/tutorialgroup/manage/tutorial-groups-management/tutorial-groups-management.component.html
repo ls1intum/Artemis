@@ -71,7 +71,7 @@
             [title]="'artemisApp.pages.tutorialGroupsManagement.noTutorialGroupsTitle' | artemisTranslate"
             [description]="'artemisApp.pages.tutorialGroupsManagement.intro' | artemisTranslate"
         >
-            <div tumAetUiEmptyStateActions class="flex flex-wrap! items-center justify-center gap-2!">
+            <ng-template tumAetUiEmptyStateActions class="flex flex-wrap! items-center justify-center gap-2!">
                 @if (isAtLeastEditor()) {
                     <jhi-tutorial-groups-import-button [courseId]="currentCourseId" (importFinished)="loadTutorialGroups()" />
                     <a
@@ -84,7 +84,7 @@
                         <span jhiTranslate="artemisApp.pages.tutorialGroupsManagement.actions.create"></span>
                     </a>
                 }
-            </div>
+            </ng-template>
         </tumaet-ui-empty-state>
     } @else {
         <tumaet-ui-table

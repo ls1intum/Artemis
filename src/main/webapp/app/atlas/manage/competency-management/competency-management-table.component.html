@@ -144,7 +144,7 @@
             }
         </tbody>
     </table>
-    <div tumAetUiTableEmptyActions>
+    <div tumAetUiTableEmptyLayoutActions>
         @if (!courseCompetencies().length) {
             <a tumAetUiButton size="small" severity="primary" [routerLink]="['/course-management', courseId(), competencyType() + '-management', 'create']">
                 <fa-icon [icon]="faPlus" />

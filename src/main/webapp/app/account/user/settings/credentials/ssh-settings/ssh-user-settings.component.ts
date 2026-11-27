@@ -6,7 +6,7 @@ import { ButtonType } from 'app/shared-ui/components/buttons/button/button.compo
 import { AlertService } from 'app/foundation/service/alert.service';
 import { GetUserSshPublicKeyDTO } from './dto/get-user-ssh-public-key.dto';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { TumAetUiButtonDirective, TumAetUiTableDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective, TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent, TumAetUiTableDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
@@ -26,6 +26,8 @@ import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.componen
         ArtemisDatePipe,
         ArtemisTranslatePipe,
         TumAetUiButtonDirective,
+        TumAetUiEmptyStateActionsDirective,
+        TumAetUiEmptyStateComponent,
         CreateSshKeyDialogComponent,
         ServerFingerprintsDialogComponent,
         ViewSshKeyDialogComponent,

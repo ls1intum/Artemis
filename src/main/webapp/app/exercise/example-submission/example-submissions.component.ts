@@ -4,6 +4,7 @@ import {
     TumAetUiDialogRef,
     TumAetUiDialogService,
     TumAetUiTableDirective,
+    TumAetUiTableEmptyLayoutActionsDirective,
     TumAetUiTableLayoutComponent,
     TumAetUiTooltipDirective,
 } from '@tumaet/ui-angular';
@@ -34,6 +35,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
         TumAetUiTooltipDirective,
         TumAetUiButtonDirective,
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         TranslateDirective,
         RouterLink,

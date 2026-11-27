@@ -2,14 +2,15 @@ import { Component, signal } from '@angular/core';
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TumAetUiTableLayoutComponent } from './tumaet-ui-table-layout.component';
+import { TumAetUiTableEmptyLayoutActionsDirective } from './tumaet-ui-table-empty-layout-actions.directive';
 
 @Component({
-    imports: [TumAetUiTableLayoutComponent],
+    imports: [TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent],
     template: `
-        <tumaet-ui-table-layout [loading]="loading()" [fill]="fill()" [empty]="empty()" [emptyTitle]="emptyTitle()" [emptyDescription]="emptyDescription()">
+        <tumaet-ui-table-layout [loading]="loading()" [fill]="fill()" [striped]="striped()" [empty]="empty()" [emptyTitle]="emptyTitle()" [emptyDescription]="emptyDescription()">
             <div tumAetUiTableToolbar [hidden]="!withToolbar()" data-testid="toolbar-content">toolbar</div>
             <table data-testid="table-content"></table>
-            <div tumAetUiTableEmptyActions data-testid="empty-action">Create</div>
+            <div tumAetUiTableEmptyLayoutActions data-testid="empty-action">Create</div>
             <div tumAetUiTableFooter data-testid="footer-content">footer</div>
         </tumaet-ui-table-layout>
     `,
@@ -17,6 +18,7 @@ import { TumAetUiTableLayoutComponent } from './tumaet-ui-table-layout.component
 class HostComponent {
     readonly loading = signal(false);
     readonly fill = signal(false);
+    readonly striped = signal(false);
     readonly withToolbar = signal(true);
     readonly empty = signal(false);
     readonly emptyTitle = signal('tumAetUi.table.empty');
@@ -207,6 +209,14 @@ describe('TumAetUiTableLayoutComponent', () => {
             expect(empty()?.textContent).toContain('No results found');
             expect(empty()?.textContent).toContain('Search');
             expect(empty()?.querySelector('[data-testid="empty-action"]')?.textContent).toBe('Create');
+        });
+
+        it('applies the striped-row background when requested', () => {
+            fixture.componentInstance.empty.set(true);
+            fixture.componentInstance.striped.set(true);
+            fixture.detectChanges();
+
+            expect(empty()?.classList).toContain('tumaet-ui-table-layout-empty-striped');
         });
     });
 });

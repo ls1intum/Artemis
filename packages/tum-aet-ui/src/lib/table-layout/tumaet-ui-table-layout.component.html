@@ -4,12 +4,16 @@
 <div class="tumaet-ui-table-layout-body" data-testid="table-scroll-body">
     <ng-content />
     @if (empty()) {
-        <div class="tumaet-ui-table-layout-empty" data-testid="table-empty">
+        <div class="tumaet-ui-table-layout-empty" [class.tumaet-ui-table-layout-empty-striped]="striped()" data-testid="table-empty">
             @let description = emptyDescription();
-            <tumaet-ui-empty-state variant="plain" [title]="emptyTitle() | tumAetUiTranslate" [description]="description ? (description | tumAetUiTranslate) : undefined">
-                <div tumAetUiEmptyStateActions>
-                    <ng-content select="[tumAetUiTableEmptyActions]" />
-                </div>
+            <tumaet-ui-empty-state
+                variant="plain"
+                [title]="description ? (emptyTitle() | tumAetUiTranslate) : undefined"
+                [description]="description ?? emptyTitle() | tumAetUiTranslate"
+            >
+                @if (emptyActions().length > 0) {
+                    <ng-template tumAetUiEmptyStateActions><ng-content select="[tumAetUiTableEmptyLayoutActions]" /></ng-template>
+                }
             </tumaet-ui-empty-state>
         </div>
     }

@@ -174,7 +174,7 @@
             [title]="(lectures().length === 0 ? 'artemisApp.lecture.home.empty.title' : 'artemisApp.lecture.home.empty.noMatchingTitle') | artemisTranslate"
             [description]="(lectures().length === 0 ? 'artemisApp.lecture.home.empty.description' : 'artemisApp.lecture.home.empty.noMatchingDescription') | artemisTranslate"
         >
-            <ng-container tumAetUiEmptyStateActions>
+            <ng-template tumAetUiEmptyStateActions>
                 @if (lectures().length === 0) {
                     <button tumAetUiButton severity="secondary" variant="solid" size="small" type="button" (click)="openImportModal()">
                         <fa-icon [icon]="faFileImport" />
@@ -185,8 +185,8 @@
                         <span jhiTranslate="artemisApp.lecture.home.createLabel"></span>
                     </button>
                 }
-            </ng-container>
-            <ng-container tumAetUiEmptyStateDocumentation>
+            </ng-template>
+            <ng-template tumAetUiEmptyStateDocumentation>
                 @if (lectures().length === 0) {
                     <a
                         href="https://docs.artemis.tum.de/instructor/lectures/"
@@ -195,7 +195,7 @@
                         jhiTranslate="artemisApp.lecture.home.empty.documentation"
                     ></a>
                 }
-            </ng-container>
+            </ng-template>
         </tumaet-ui-empty-state>
     }
 </div>
