@@ -1,30 +1,25 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { Subscription, tap } from 'rxjs';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
-import { TumAetUiButtonDirective, TumAetUiTableDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons/copy-to-clipboard-button/copy-to-clipboard-button.component';
 
+/**
+ * Shows the deprecation notice of the personal VCS access token and lets the user revoke a token that still exists.
+ * New personal tokens cannot be created any more; the repository access tokens replace them.
+ */
 @Component({
     selector: 'jhi-vcs-access-tokens-settings',
     templateUrl: './vcs-access-tokens-settings.component.html',
-    imports: [
-        TranslateDirective,
-        FaIconComponent,
-        DeleteButtonDirective,
-        TumAetUiButtonDirective,
-        TumAetUiTableDirective,
-        ArtemisDatePipe,
-        ArtemisTranslatePipe,
-        CopyToClipboardButtonComponent,
-    ],
+    imports: [TranslateDirective, FaIconComponent, DeleteButtonDirective, TumAetUiButtonDirective, TumAetUiTableDirective, ArtemisDatePipe, ArtemisTranslatePipe],
 })
 export class VcsAccessTokensSettingsComponent implements OnInit, OnDestroy {
     private accountService = inject(AccountService);
@@ -32,8 +27,10 @@ export class VcsAccessTokensSettingsComponent implements OnInit, OnDestroy {
 
     protected readonly faTrash = faTrash;
 
-    // `equal: () => false` so re-setting the same reference emits after the token fields are assigned in place.
+    // `equal: () => false` so re-setting the same reference emits after the token fields are cleared in place.
     readonly currentUser = signal<User | undefined>(undefined, { equal: () => false });
+    /** The server only sends the expiry date of the personal token, which is set exactly when the user still has one (even an expired one). */
+    readonly hasPersonalToken = computed(() => !!this.currentUser()?.vcsAccessTokenExpiryDate);
 
     private authStateSubscription!: Subscription; // assigned in ngOnInit(), before ngOnDestroy() unsubscribes
 
@@ -69,7 +66,6 @@ export class VcsAccessTokensSettingsComponent implements OnInit, OnDestroy {
         const current = this.currentUser();
         if (current) {
             current.vcsAccessTokenExpiryDate = undefined;
-            current.vcsAccessToken = undefined;
             this.currentUser.set(current);
         }
     }

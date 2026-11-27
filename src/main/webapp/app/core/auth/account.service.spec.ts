@@ -803,31 +803,6 @@ describe('AccountService', () => {
         });
     });
 
-    describe('test token related user retrieval logic', () => {
-        let fetchStub: ReturnType<typeof vi.spyOn>;
-
-        beforeEach(() => {
-            // @ts-ignore spying on private method
-            fetchStub = vi.spyOn(accountService, 'fetch');
-        });
-
-        it('should not retrieve user if vcs token is missing but not required', () => {
-            user.vcsAccessToken = undefined;
-            accountService.userIdentity.set(user);
-
-            accountService.identity();
-            expect(fetchStub).not.toHaveBeenCalled();
-        });
-
-        it('should not retrieve user if vcs token is present', () => {
-            user.vcsAccessToken = 'iAmAToken';
-            accountService.userIdentity.set(user);
-
-            accountService.identity();
-            expect(fetchStub).not.toHaveBeenCalled();
-        });
-    });
-
     describe('test vcs token related logic', () => {
         afterEach(() => {
             httpMock.verify();

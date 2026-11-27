@@ -1,20 +1,16 @@
 import { Component, inject, resource, signal } from '@angular/core';
 import { faCircleExclamation, faCircleNotch, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import {
-    TumAetUiButtonComponent,
-    TumAetUiButtonDirective,
-    TumAetUiEmptyStateActionsDirective,
-    TumAetUiEmptyStateComponent,
-    TumAetUiTableDirective,
-    TumAetUiTooltipDirective,
-} from '@tumaet/ui-angular';
+import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { PersonalAccessTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/personal-access-token-api.service';
+import { PersonalAccessTokenApiService } from './services/personal-access-token-api.service';
 import { PersonalAccessTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/personal-access-token.dto';
 
 import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.component';

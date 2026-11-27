@@ -13,7 +13,7 @@
                 "collapse": "Einstellungsmenü einklappen",
                 "expand": "Einstellungsmenü ausklappen"
             },
-            "vcsAccessTokenSettings": "VCS Token",
+            "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
             "vcsAccessTokensOverview": {
                 "title": "Zugriffstokens",
                 "description": "Eine Übersicht der VCS-Zugriffstokens, mit denen du Repositories über HTTPS klonen kannst. Jedes Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert es sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
@@ -77,6 +77,7 @@
                     "announcements_post": "Ankündigungen erstellen",
                     "exercises_draft": "Unveröffentl. Text-/Modellierungsaufgaben erstellen/bearbeiten",
                     "programming_draft": "Unveröffentl. Programmieraufgaben erstellen/bearbeiten",
+                    "programming_repositories": "Template-, Lösungs- und Test-Repositories mit Git klonen und, solange unveröffentlicht, pushen",
                     "lectures_write": "Vorlesungen/Folien erstellen/bearbeiten"
                 }
             },
@@ -180,10 +181,9 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "copyToken": "Token kopieren",
-                "infoText": "Bestehende VCS-Token können zur Authentifizierung bei Artemis-Git-Repositories über HTTPS verwendet werden.",
+                "infoText": "Das persönliche VCS-Zugriffstoken ist veraltet. Es funktioniert noch bis zu seinem Ablauf, aber du kannst kein neues mehr erstellen. Verwende stattdessen Repository-Zugriffstokens: Der Klon-Dialog eines Repositories erstellt ein Token für genau dieses Repository, und die Übersicht aller deiner Repository-Zugriffstokens findest du weiter unten auf dieser Seite.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
-                "noTokenSet": "Es ist kein VCS-Token vorhanden.",
+                "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken, es gibt also nichts zu widerrufen.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",
                 "deleteSuccess": "Das VCS-Zugriffstoken wurde erfolgreich gelöscht",
                 "vcsAccessToken": "Token",

@@ -13,7 +13,7 @@ import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateDocumentationDire
 @Component({
     selector: 'tumaet-ui-empty-state',
     templateUrl: './tumaet-ui-empty-state.component.html',
-    styleUrl: './tumaet-ui-empty-state.component.scss',
+    styleUrl: './tumaet-ui-empty-state.component.css',
     imports: [FaIconComponent, NgTemplateOutlet],
     host: {
         class: 'tumaet-ui-empty-state tumaet:flex tumaet:flex-col tumaet:items-center tumaet:gap-4 tumaet:text-center',

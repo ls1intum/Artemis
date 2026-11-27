@@ -13,8 +13,8 @@ import java.util.Optional;
  */
 public enum AgentScope {
 
-    PROGRAMMING_DRAFT("programming:draft"), EXERCISES_DRAFT("exercises:draft"), COURSES_READ("courses:read"), COMPETENCIES_READ("competencies:read"),
-    COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"), LECTURES_WRITE("lectures:write");
+    PROGRAMMING_DRAFT("programming:draft"), EXERCISES_DRAFT("exercises:draft"), PROGRAMMING_REPOSITORIES("programming:repositories"), COURSES_READ("courses:read"),
+    COMPETENCIES_READ("competencies:read"), COMPETENCIES_WRITE("competencies:write"), ANNOUNCEMENTS_POST("announcements:post"), LECTURES_WRITE("lectures:write");
 
     private final String value;
 
