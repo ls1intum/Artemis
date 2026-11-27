@@ -11,14 +11,13 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
-
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { TranslateService } from '@ngx-translate/core';
-import { firstValueFrom } from 'rxjs';
 import { Authority } from 'app/foundation/constants/authority.constants';
 import { User } from 'app/account/user/user.model';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
+import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 
 describe('PasskeySettingsComponent', () => {
     let component: PasskeySettingsComponent;
@@ -27,6 +26,7 @@ describe('PasskeySettingsComponent', () => {
     let webauthnApiService: WebauthnApiService;
     let accountService: AccountService;
     let alertService: AlertService;
+    let deleteDialogService: DeleteDialogService;
 
     const mockPasskeys: DisplayedPasskey[] = [
         {
@@ -66,6 +66,7 @@ describe('PasskeySettingsComponent', () => {
         webauthnApiService = TestBed.inject(WebauthnApiService);
         accountService = TestBed.inject(AccountService);
         alertService = TestBed.inject(AlertService);
+        deleteDialogService = TestBed.inject(DeleteDialogService);
     });
 
     afterEach(() => {
@@ -195,30 +196,19 @@ describe('PasskeySettingsComponent', () => {
         expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.userSettings.passkeySettingsPage.error.delete');
     });
 
-    it('should return undefined when no passkey is provided', () => {
-        const result = component.getDeleteSummary(undefined);
-        expect(result).toBeUndefined();
-    });
+    it('opens a text-only confirmation dialog before deleting a passkey', async () => {
+        const openDeleteDialog = vi.spyOn(deleteDialogService, 'openDeleteDialog').mockImplementation(() => {});
+        const deletePasskey = vi.spyOn(component, 'deletePasskey').mockResolvedValue();
 
-    it('should return a valid EntitySummary for a given passkey', async () => {
-        const passkey: PasskeyDTO = {
-            credentialId: '123',
-            label: 'Test Passkey',
-            created: '2023-10-01T12:00:00Z',
-            lastUsed: '2023-10-02T12:00:00Z',
-            isSuperAdminApproved: true,
-        };
+        component.confirmDeletePasskey(mockPasskeys[0]);
 
-        const result = component.getDeleteSummary(passkey);
+        expect(openDeleteDialog).toHaveBeenCalledOnce();
+        const [dialogData] = openDeleteDialog.mock.calls[0];
+        expect(dialogData.deleteQuestion).toBe('artemisApp.userSettings.passkeySettingsPage.deletePasskeyQuestion');
+        expect(dialogData.fetchEntitySummary).toBeUndefined();
 
-        if (result) {
-            const summary = await firstValueFrom(result);
-            expect(summary).toEqual({
-                'artemisApp.userSettings.passkeySettingsPage.label': 'Test Passkey',
-                'artemisApp.userSettings.passkeySettingsPage.created': '2023-10-01T12:00:00Z',
-                'artemisApp.userSettings.passkeySettingsPage.lastUsed': '2023-10-02T12:00:00Z',
-            });
-        }
+        triggerDeleteDialogDelete(dialogData.delete);
+        await expect(deletePasskey).toHaveBeenCalledWith(mockPasskeys[0]);
     });
 
     it('should cancel editing a passkey label', () => {

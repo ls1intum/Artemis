@@ -5,12 +5,9 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { faCircleExclamation, faCircleNotch, faPencil, faSave, faTimes, faTrash } from '@fortawesome/free-solid-svg-icons';
-import { Observable, of } from 'rxjs';
 import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
 import { PasskeySettingsApiService } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings-api.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
-import { EntitySummary } from 'app/shared-ui/delete-dialog/delete-dialog.model';
-import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { CustomMaxLengthDirective } from 'app/foundation/validators/custom-max-length-validator/custom-max-length-validator.directive';
@@ -23,6 +20,9 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { Authority, IS_AT_LEAST_ADMIN } from 'app/foundation/constants/authority.constants';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
+import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
+import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 
 export interface DisplayedPasskey extends PasskeyDTO {
     isEditingLabel?: boolean;
@@ -34,7 +34,6 @@ export interface DisplayedPasskey extends PasskeyDTO {
     imports: [
         TranslateDirective,
         FaIconComponent,
-        DeleteButtonDirective,
         ArtemisDatePipe,
         CommonModule,
         FormsModule,
@@ -55,6 +54,7 @@ export class PasskeySettingsComponent {
     protected readonly webauthnService = inject(WebauthnService);
     private readonly accountService = inject(AccountService);
     private readonly passkeySettingsApiService = inject(PasskeySettingsApiService);
+    private readonly deleteDialogService = inject(DeleteDialogService);
 
     protected readonly faCircleExclamation = faCircleExclamation;
     protected readonly faCircleNotch = faCircleNotch;
@@ -84,20 +84,6 @@ export class PasskeySettingsComponent {
         this.registeredPasskeys.reload();
     }
 
-    getDeleteSummary(passkey: PasskeyDTO | undefined): Observable<EntitySummary> | undefined {
-        if (!passkey) {
-            return undefined;
-        }
-
-        const summary: EntitySummary = {
-            'artemisApp.userSettings.passkeySettingsPage.label': passkey.label,
-            'artemisApp.userSettings.passkeySettingsPage.created': passkey.created,
-            'artemisApp.userSettings.passkeySettingsPage.lastUsed': passkey.lastUsed,
-        };
-
-        return of(summary);
-    }
-
     editPasskeyLabel(passkey: DisplayedPasskey) {
         passkey.labelBeforeEdit = passkey.label ?? '';
         passkey.isEditingLabel = true;
@@ -117,6 +103,17 @@ export class PasskeySettingsComponent {
     cancelEditPasskeyLabel(passkey: DisplayedPasskey) {
         passkey.isEditingLabel = false;
         passkey.label = passkey.labelBeforeEdit ?? '';
+    }
+
+    confirmDeletePasskey(passkey: PasskeyDTO) {
+        this.deleteDialogService.openDeleteDialog({
+            deleteQuestion: 'artemisApp.userSettings.passkeySettingsPage.deletePasskeyQuestion',
+            translateValues: {},
+            actionType: ActionType.Delete,
+            buttonType: ButtonType.ERROR,
+            delete: () => this.deletePasskey(passkey),
+            requireConfirmationOnlyForAdditionalChecks: false,
+        });
     }
 
     async deletePasskey(passkey: PasskeyDTO) {
