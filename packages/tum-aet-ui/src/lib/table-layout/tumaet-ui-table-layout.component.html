@@ -1,10 +1,15 @@
 <div class="tumaet-ui-table-layout-toolbar" data-testid="table-toolbar">
     <ng-content select="[tumAetUiTableToolbar]" />
 </div>
-<div class="tumaet-ui-table-layout-body" data-testid="table-scroll-body">
+<div
+    class="tumaet-ui-table-layout-body tumaet:rounded-md tumaet:border tumaet:border-border tumaet:[&>*:not(.tumaet-ui-table-layout-empty)]:flex-none"
+    [class.tumaet:flex]="empty()"
+    [class.tumaet:flex-col]="empty()"
+    data-testid="table-scroll-body"
+>
     <ng-content />
     @if (empty()) {
-        <div class="tumaet-ui-table-layout-empty" [class.tumaet-ui-table-layout-empty-striped]="striped()" data-testid="table-empty">
+        <div class="tumaet-ui-table-layout-empty tumaet:flex-auto tumaet:items-center" [class.tumaet-ui-table-layout-empty-striped]="striped()" data-testid="table-empty">
             @let description = emptyDescription();
             <tumaet-ui-empty-state
                 variant="plain"
