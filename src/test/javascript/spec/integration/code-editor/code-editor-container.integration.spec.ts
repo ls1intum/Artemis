@@ -366,6 +366,7 @@ describe('CodeEditorContainerIntegration', () => {
 
         // emit saving result
         saveFilesSubject.next({ [selectedFile]: undefined, [otherFileWithUnsavedChanges]: undefined });
+        saveFilesSubject.complete();
         containerFixture.changeDetectorRef.detectChanges();
 
         // check if saving result updates comps as expected
@@ -472,7 +473,11 @@ describe('CodeEditorContainerIntegration', () => {
 
         // saving before commit
         expect(saveFilesStub).toHaveBeenCalledOnce();
-        expect(saveFilesStub).toHaveBeenCalledWith([{ fileName: unsavedFile, fileContent: 'lorem ipsum' }], true);
+        expect(saveFilesStub).toHaveBeenCalledWith(
+            [{ fileName: unsavedFile, fileContent: 'lorem ipsum' }],
+            true,
+            TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl(),
+        );
         expect(container.editorState).toBe(EditorState.SAVING);
         expect(container.fileBrowser()!.status()!.editorState()).toBe(EditorState.SAVING);
         // committing
@@ -480,6 +485,7 @@ describe('CodeEditorContainerIntegration', () => {
         expect(container.commitState).toBe(CommitState.COMMITTING);
         expect(container.fileBrowser()!.status()!.commitState()).toBe(CommitState.COMMITTING);
         saveFilesSubject.next({ [unsavedFile]: undefined });
+        saveFilesSubject.complete();
 
         expect(container.editorState).toBe(EditorState.CLEAN);
         subscribeForLatestResultOfParticipationSubject.next(successfulResult);
