@@ -15,8 +15,8 @@
             },
             "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
             "vcsAccessTokensOverview": {
-                "title": "Zugriffstokens",
-                "description": "Eine Übersicht der VCS-Zugriffstokens, mit denen du Repositories über HTTPS klonen kannst. Jedes Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert es sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
+                "title": "Repository-Git-Tokens",
+                "description": "Eine Übersicht der Repository-Git-Tokens, mit denen du Repositories über HTTPS klonen kannst. Jedes Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert es sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
                 "table": {
                     "course": "Kurs",
                     "exercise": "Aufgabe",
@@ -41,8 +41,8 @@
             },
             "passkeys": "Passkeys",
             "agentAccess": {
-                "title": "Agentenzugriff",
-                "infoText": "Mit persönlichen Zugriffstoken kann ein Coding-Agent über die Artemis-REST-API in deinem Namen handeln. Ein Token kann nie mehr als du selbst und nur das, was seine Berechtigungen erlauben. Behandle es wie ein Passwort: Wer es besitzt, kann es nutzen, bis du es widerrufst oder es abläuft.",
+                "title": "Agenten-Token",
+                "infoText": "Mit Agenten-Token kann ein Coding-Agent über die Artemis-REST-API in deinem Namen handeln. Ein Token kann nie mehr als du selbst und nur das, was seine Berechtigungen erlauben. Behandle es wie ein Passwort: Wer es besitzt, kann es nutzen, bis du es widerrufst oder es abläuft.",
                 "tokenCreatedTitle": "Agenten-Token erstellt",
                 "secretWarning": "Kopiere dein neues Token jetzt. Es wird nur einmal angezeigt und kann später nicht mehr abgerufen werden.",
                 "name": "Name",

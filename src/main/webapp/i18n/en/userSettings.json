@@ -15,8 +15,8 @@
             },
             "vcsAccessTokenSettings": "Personal VCS Token (deprecated)",
             "vcsAccessTokensOverview": {
-                "title": "Access Tokens",
-                "description": "An overview of the VCS access tokens you can use to clone repositories over HTTPS. Each token is limited to a single repository. Revoking a token disables it immediately; a new token is created automatically the next time you open that repository's clone dialog.",
+                "title": "Repository Git Tokens",
+                "description": "An overview of the Repository Git Tokens you can use to clone repositories over HTTPS. Each token is limited to a single repository. Revoking a token disables it immediately; a new token is created automatically the next time you open that repository's clone dialog.",
                 "table": {
                     "course": "Course",
                     "exercise": "Exercise",
@@ -41,8 +41,8 @@
             },
             "passkeys": "Passkeys",
             "agentAccess": {
-                "title": "Agent Access",
-                "infoText": "Personal access tokens let a coding agent act on your behalf through the Artemis REST API. A token can do no more than you can, and only what its scopes allow. Treat it like a password: anyone who has it can use it until you revoke it or it expires.",
+                "title": "Agent Tokens",
+                "infoText": "Agent Tokens let a coding agent act on your behalf through the Artemis REST API. A token can do no more than you can, and only what its scopes allow. Treat it like a password: anyone who has it can use it until you revoke it or it expires.",
                 "tokenCreatedTitle": "Agent Token Created",
                 "secretWarning": "Copy your new token now. It is shown only once and cannot be retrieved later.",
                 "name": "Name",
@@ -133,10 +133,10 @@
                 "key": "Key",
                 "addFirstKey": "Add First",
                 "noKeysHaveBeenAdded": "No SSH keys have been added.",
-                "whatToUseSSHForInfo": "Use SSH keys to connect simply and securely to repositories.",
-                "learnMore": "Learn more about SSH keys",
+                "whatToUseSSHForInfo": "Use SSH Keys to connect simply and securely to repositories.",
+                "learnMore": "Learn more about SSH Keys",
                 "alreadyHaveKey": "Already have a key? Copy your key to the clipboard:",
-                "keysTablePageTitle": "SSH keys",
+                "keysTablePageTitle": "SSH Keys",
                 "keys": "Keys",
                 "actions": "Actions",
                 "label": "Label",
@@ -380,7 +380,7 @@
                 "updateSuccess": "Leaderboard settings updated successfully."
             },
             "credentialRevocation": {
-                "title": "Revoke credentials",
+                "title": "Revoke Credentials",
                 "explanation": "Passkeys, SSH keys and repository access tokens each let someone use your account on their own, and they keep working after a password change. Revoke them here if any of them may have been copied or if you no longer need them. This does not change your password.",
                 "passkeys": "Delete all passkeys. You will have to register your devices again the next time you sign in with one.",
                 "sshKeys": "Delete all SSH keys. Repository access over SSH stops working until you add a key again.",
