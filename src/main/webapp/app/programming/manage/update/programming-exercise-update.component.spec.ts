@@ -546,7 +546,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.isEdit = true;
             comp.isImportFromExistingExercise = false;
             comp.isImportFromFile = false;
-            comp.isImportFromSharing = false;
+            comp['externalImport'].set(undefined);
         });
 
         it('is available when an instructor edits an existing exercise and the sandbox module is enabled', () => {
@@ -576,6 +576,11 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.sandboxCardAvailable()).toBe(false);
 
             comp.isImportFromExistingExercise = false;
+            comp['externalImport'].set({ exercise: comp.programmingExercise, save: vi.fn() });
+            comp['updateSandboxCardAvailability']();
+            expect(comp.sandboxCardAvailable()).toBe(false);
+
+            comp['externalImport'].set(undefined);
             comp.programmingExercise.id = undefined;
             comp['updateSandboxCardAvailability']();
             expect(comp.sandboxCardAvailable()).toBe(false);

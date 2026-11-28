@@ -718,7 +718,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
     private updateSandboxCardAvailability(): void {
         const editsExistingExercise =
-            this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isImportFromSharing && this.programmingExercise?.id !== undefined;
+            this.isEdit && !this.isImportFromExistingExercise && !this.isImportFromFile && !this.isExternalImport && this.programmingExercise?.id !== undefined;
         this.sandboxCardAvailable.set(
             editsExistingExercise &&
                 this.profileService.isModuleFeatureActive(MODULE_FEATURE_SANDBOX) &&
