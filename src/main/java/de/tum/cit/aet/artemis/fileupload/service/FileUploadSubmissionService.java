@@ -1,17 +1,11 @@
 package de.tum.cit.aet.artemis.fileupload.service;
 
-import java.io.File;
 import java.io.IOException;
-import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.HashSet;
 import java.util.Optional;
 
-import org.apache.commons.codec.digest.DigestUtils;
-import org.apache.commons.io.FileUtils;
-import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
@@ -32,17 +26,17 @@ import de.tum.cit.aet.artemis.athena.api.AthenaApi;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EmptyFileException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.FileService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
-import de.tum.cit.aet.artemis.core.util.PublicFileUrl;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
+import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
+import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
-import de.tum.cit.aet.artemis.exercise.dto.StudentParticipationSubmitTargetDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
@@ -61,60 +55,66 @@ public class FileUploadSubmissionService extends SubmissionService {
 
     private final FileUploadSubmissionRepository fileUploadSubmissionRepository;
 
-    private final FileService fileService;
+    private final FileUploadService fileUploadService;
 
     private final ExerciseDateService exerciseDateService;
 
+    private final DistributedDataProvider distributedDataProvider;
+
+    private final Optional<ExamSubmissionApi> examSubmissionApi;
+
     public FileUploadSubmissionService(FileUploadSubmissionRepository fileUploadSubmissionRepository, SubmissionRepository submissionRepository, ResultRepository resultRepository,
-            ParticipationService participationService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository, FileService fileService,
-            AuthorizationCheckService authCheckService, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
+            ParticipationService participationService, UserRepository userRepository, StudentParticipationRepository studentParticipationRepository,
+            FileUploadService fileUploadService, AuthorizationCheckService authCheckService, FeedbackRepository feedbackRepository, ExerciseDateService exerciseDateService,
             ParticipationRepository participationRepository, ComplaintRepository complaintRepository, FeedbackService feedbackService, Optional<AthenaApi> athenaApi,
-            TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository) {
+            TestCaseFeedbackRepository testCaseFeedbackRepository, ScaFeedbackRepository scaFeedbackRepository, DistributedDataProvider distributedDataProvider,
+            Optional<ExamSubmissionApi> examSubmissionApi) {
         super(submissionRepository, userRepository, authCheckService, resultRepository, studentParticipationRepository, participationService, feedbackRepository,
                 exerciseDateService, participationRepository, complaintRepository, feedbackService, athenaApi, testCaseFeedbackRepository, scaFeedbackRepository);
         this.fileUploadSubmissionRepository = fileUploadSubmissionRepository;
-        this.fileService = fileService;
+        this.fileUploadService = fileUploadService;
         this.exerciseDateService = exerciseDateService;
+        this.distributedDataProvider = distributedDataProvider;
+        this.examSubmissionApi = examSubmissionApi;
     }
 
     /**
      * Handles file upload submissions sent from the client and saves them in the database.
      *
-     * @param fileUploadSubmission      the file upload submission that should be saved
-     * @param exercise                  the corresponding file upload exercise
-     * @param file                      the file that will be stored on the server
-     * @param user                      the user who initiated the save/submission
-     * @param participationFromExamGate the participation the exam submission gate already resolved, or null when the
-     *                                      caller has none and it has to be looked up here
+     * @param fileUploadSubmission the file upload submission that should be saved
+     * @param exercise             the corresponding file upload exercise
+     * @param file                 the file that will be stored on the server
+     * @param user                 the user who initiated the save/submission
      * @return the saved file upload submission
      * @throws IOException        if file can't be saved
      * @throws EmptyFileException if file is empty
      */
-    public FileUploadSubmission handleFileUploadSubmission(FileUploadSubmission fileUploadSubmission, MultipartFile file, FileUploadExercise exercise, User user,
-            @Nullable StudentParticipationSubmitTargetDTO participationFromExamGate) throws IOException, EmptyFileException {
-        // Don't allow submissions after the due date (except if the exercise was started after the due date)
-        // Reuse the participation the exam submission gate already resolved, when the caller passed one. It only does
-        // so for a single, non test run participation of an exam exercise, which is exactly the case where this lookup
-        // would return the same row. Every other caller passes null and the participation is resolved here.
-        // The gate never hands one over for a file upload: this reads the previous file off participation.submissions,
-        // which the gate's projection does not carry, so the participation is resolved here with them.
-        final var optionalParticipation = participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user);
-        if (optionalParticipation.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.FAILED_DEPENDENCY, "No participation found for " + user.getLogin() + " in exercise " + exercise.getId());
+    public FileUploadSubmission handleFileUploadSubmission(FileUploadSubmission fileUploadSubmission, MultipartFile file, FileUploadExercise exercise, User user)
+            throws IOException, EmptyFileException {
+        var owner = participationService.findSubmitParticipant(exercise, user);
+        if (owner == null) {
+            throw new ResponseStatusException(HttpStatus.FAILED_DEPENDENCY, "No participant found for " + user.getLogin() + " in exercise " + exercise.getId());
         }
-        final var participation = optionalParticipation.get();
-        final var dueDate = ExerciseDateService.getDueDate(participation);
-        // Important: for exam exercises, we should NOT check the exercise due date, we only check if for course exercises
-        if (dueDate.isPresent() && exerciseDateService.isAfterDueDate(participation) && participation.getInitializationDate().isBefore(dueDate.get())) {
-            throw new AccessForbiddenException();
+        // All members of a team use the same lock. Read the current submission after acquiring it, since another upload might have replaced its file while we waited.
+        var lock = distributedDataProvider.getLock("file-upload-submission:" + exercise.getId() + ":" + owner.getId());
+        if (!lock.tryLock(Duration.ofSeconds(10))) {
+            throw new ServiceUnavailableException("Another file upload is in progress. Please retry the submission.");
         }
-        // NOTE: from now on we always set submitted to true to prevent problems here! Except for late submissions of course exercises to prevent issues in auto-save
-        if (exercise.isExamExercise() || exerciseDateService.isBeforeDueDate(participation)) {
-            fileUploadSubmission.setSubmitted(true);
+        try {
+            if (exercise.isExamExercise()) {
+                examSubmissionApi.orElseThrow(() -> new ExamApiNotPresentException(ExamSubmissionApi.class)).preventMultipleSubmissions(exercise, fileUploadSubmission, user);
+            }
+            var participation = participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user).orElseThrow(
+                    () -> new ResponseStatusException(HttpStatus.FAILED_DEPENDENCY, "No participation found for " + user.getLogin() + " in exercise " + exercise.getId()));
+            var resolvedOwner = participation.getParticipant();
+            if (resolvedOwner == null || !owner.getId().equals(resolvedOwner.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The participation changed. Please retry the submission.");
+            }
+            return save(fileUploadSubmission, file, participation, exercise);
         }
-
-        fileUploadSubmission = save(fileUploadSubmission, file, participation, exercise);
-        return fileUploadSubmission;
+        finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -137,8 +137,7 @@ public class FileUploadSubmissionService extends SubmissionService {
     }
 
     /**
-     * Saves the given submission. Is used for creating and updating file upload submissions. Rolls back if inserting fails - occurs for concurrent createFileUploadSubmission()
-     * calls.
+     * Saves a new or updated file upload submission and retires the previous file after the submission has been saved.
      *
      * @param fileUploadSubmission the submission that should be saved
      * @param file                 the file that will be saved on the server
@@ -148,10 +147,38 @@ public class FileUploadSubmissionService extends SubmissionService {
      * @throws IOException        if file can't be saved
      * @throws EmptyFileException if file is empty
      */
-    public FileUploadSubmission save(FileUploadSubmission fileUploadSubmission, MultipartFile file, StudentParticipation participation, FileUploadExercise exercise)
+    private FileUploadSubmission save(FileUploadSubmission fileUploadSubmission, MultipartFile file, StudentParticipation participation, FileUploadExercise exercise)
             throws IOException, EmptyFileException {
 
-        URI newFilePath = storeFile(fileUploadSubmission, participation, file, exercise);
+        final var dueDate = ExerciseDateService.getDueDate(participation);
+        // Important: for exam exercises, we should NOT check the exercise due date, we only check if for course exercises
+        if (dueDate.isPresent() && exerciseDateService.isAfterDueDate(participation) && participation.getInitializationDate().isBefore(dueDate.get())) {
+            throw new AccessForbiddenException();
+        }
+        // NOTE: from now on we always set submitted to true to prevent problems here! Except for late submissions of course exercises to prevent issues in auto-save
+        if (exercise.isExamExercise() || exerciseDateService.isBeforeDueDate(participation)) {
+            fileUploadSubmission.setSubmitted(true);
+        }
+
+        if (file.isEmpty()) {
+            throw new EmptyFileException(file.getOriginalFilename());
+        }
+        Long submissionId = fileUploadSubmission.getId();
+        Optional<FileUploadSubmission> previousSubmission;
+        if (submissionId == null) {
+            previousSubmission = participation.findLatestSubmission();
+            // The submission id is part of both the directory on disk and the public path.
+            fileUploadSubmission = fileUploadSubmissionRepository.save(fileUploadSubmission);
+        }
+        else {
+            previousSubmission = participation.getSubmissions().stream().filter(submission -> submissionId.equals(submission.getId())).map(FileUploadSubmission.class::cast)
+                    .findFirst();
+            if (previousSubmission.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The submission no longer belongs to this participation.");
+            }
+        }
+        boolean replacingFile = submissionId != null && previousSubmission.map(FileUploadSubmission::getFilePath).isPresent();
+        String newFilePath = fileUploadService.saveSubmissionFile(file, exercise.getId(), fileUploadSubmission.getId(), replacingFile);
 
         // update submission properties
         fileUploadSubmission.setSubmissionDate(ZonedDateTime.now());
@@ -168,79 +195,13 @@ public class FileUploadSubmissionService extends SubmissionService {
         // remove result from submission (in the unlikely case it is passed here), so that students cannot inject a result
         fileUploadSubmission.setResults(new HashSet<>());
 
-        // Note: we save before the new file path is set to potentially remove the old file on the file system
+        fileUploadSubmission.setFilePath(newFilePath);
         fileUploadSubmission = fileUploadSubmissionRepository.save(fileUploadSubmission);
-        fileUploadSubmission.setFilePath(newFilePath.toString());
-        // Note: the path is written on its own so that the new file is recorded. Only this column changed and the row
-        // exists, so it is an update rather than a save, which would read the submission back first.
-        fileUploadSubmissionRepository.updateFilePath(fileUploadSubmission.getId(), fileUploadSubmission.getFilePath());
-
+        // The previous submission came from the participation, so its stored value still names the file being replaced.
+        var newLocation = new FileSystemLocation.FileUploadSubmission(exercise.getId(), fileUploadSubmission.getId(), newFilePath);
+        previousSubmission.filter(previous -> previous.getFilePath() != null && !newFilePath.equals(previous.getFilePath()))
+                .ifPresent(previous -> previous.deleteReplacedFile(newLocation.path()));
         return fileUploadSubmission;
-    }
-
-    private URI storeFile(FileUploadSubmission fileUploadSubmission, StudentParticipation participation, MultipartFile file, FileUploadExercise exercise)
-            throws EmptyFileException, IOException {
-        if (file.isEmpty()) {
-            throw new EmptyFileException(file.getOriginalFilename());
-        }
-
-        final String multipartFileHash = DigestUtils.sha256Hex(file.getInputStream());
-        // We need to set id for newly created submissions
-        if (fileUploadSubmission.getId() == null) {
-            fileUploadSubmission = fileUploadSubmissionRepository.save(fileUploadSubmission);
-        }
-        final Path savePath = saveFileForSubmission(file, fileUploadSubmission, exercise);
-        final URI newFilePath = URI.create(new PublicFileUrl.FileUploadSubmission(exercise.getId(), fileUploadSubmission.getId(), savePath.getFileName().toString()).clientPath());
-
-        // We need to ensure that we can access the store file and the stored file is the same as was passed to us in the request
-        // Reviewed false positive (CodeQL java/path-injection): savePath comes from saveFileForSubmission, which builds it from a sanitized file name.
-        final var storedFileHash = DigestUtils.sha256Hex(Files.newInputStream(savePath)); // codeql[java/path-injection]
-        if (!multipartFileHash.equals(storedFileHash)) {
-            throw new IOException("The file " + file.getName() + "could not be stored");
-        }
-
-        // Note: we can only delete the file, if the file name was changed (i.e. the new file name is different), otherwise this will cause issues
-        Optional<FileUploadSubmission> previousFileUploadSubmission = participation.findLatestSubmission();
-
-        previousFileUploadSubmission.filter(previousSubmission -> previousSubmission.getFilePath() != null).ifPresent(previousSubmission -> {
-            // Compared as strings rather than as URIs: a value stored before filenames were sanitized may contain a space, which URI.create rejects outright, and a submission
-            // is not the place to find that out.
-            final String oldFilePath = previousSubmission.getFilePath();
-            // check if we already had a file associated with this submission
-            if (!oldFilePath.equals(newFilePath.toString())) { // different name
-                // IMPORTANT: only delete the file when it has changed the name
-                previousSubmission.onDelete();
-            }
-            else { // same name
-                   // IMPORTANT: invalidate the cache so that the new file with the same name will be downloaded (and not a potentially cached one)
-                fileService.evictCacheForPath(savePath);
-            }
-        });
-        return newFilePath;
-    }
-
-    private Path saveFileForSubmission(final MultipartFile file, final Submission submission, FileUploadExercise exercise) throws IOException {
-        final var exerciseId = exercise.getId();
-        final var submissionId = submission.getId();
-        var filename = file.getOriginalFilename();
-        if (filename.contains("\\")) {
-            // this can happen on Windows computers, then we want to take the last element of the file path
-            var components = filename.split("\\\\");
-            filename = components[components.length - 1];
-        }
-        filename = FileUtil.sanitizeFilename(filename);
-        // if the filename is now too short, we prepend "file"
-        // this prevents potential problems when users call their file e.g. ßßß.pdf
-        if (filename.length() < 5) {
-            filename = "file" + filename;
-        }
-        final Path dirPath = FilePathConverter.buildFileUploadSubmissionPath(exerciseId, submissionId);
-        final Path filePath = dirPath.resolve(filename);
-        final File savedFile = filePath.toFile();
-
-        FileUtils.copyInputStreamToFile(file.getInputStream(), savedFile);
-
-        return filePath;
     }
 
     /**

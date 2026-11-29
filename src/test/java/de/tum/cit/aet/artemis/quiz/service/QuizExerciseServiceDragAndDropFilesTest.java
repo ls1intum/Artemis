@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.quiz.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
 import java.nio.charset.StandardCharsets;
@@ -21,6 +22,7 @@ import org.springframework.web.multipart.MultipartFile;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
@@ -55,7 +57,8 @@ class QuizExerciseServiceDragAndDropFilesTest {
         quizExerciseService = new QuizExerciseService(mock(QuizExerciseRepository.class), mock(ResultRepository.class), mock(QuizSubmissionRepository.class),
                 mock(InstanceMessageSendService.class), Optional.empty(), mock(QuizStatisticsService.class), mock(QuizBatchService.class), mock(ExerciseSpecificationService.class),
                 mock(ExerciseService.class), mock(UserRepository.class), mock(QuizBatchRepository.class), mock(ChannelService.class), mock(GroupNotificationScheduleService.class),
-                Optional.empty(), Optional.empty(), mock(CompetencyExerciseLinkService.class), Optional.empty(), Optional.empty(), mock(ExerciseConfigurationService.class));
+                Optional.empty(), Optional.empty(), mock(CompetencyExerciseLinkService.class), Optional.empty(), Optional.empty(), mock(ExerciseConfigurationService.class),
+                mock(FileUploadService.class, CALLS_REAL_METHODS));
     }
 
     @AfterEach

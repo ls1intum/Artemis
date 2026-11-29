@@ -5,10 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatRuntimeException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -65,7 +61,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.util.ResourceUtils;
-import org.springframework.web.multipart.MultipartFile;
 
 import de.jplag.ParsingException;
 import de.tum.cit.aet.artemis.core.FilePathType;
@@ -327,14 +322,6 @@ class FileUtilUnitTest {
         catch (IOException ex) {
             fail("Failed while copying test files", ex);
         }
-    }
-
-    @Test
-    void testHandleSaveFile_noOriginalFilename() {
-        MultipartFile file = mock(MultipartFile.class);
-        doAnswer(invocation -> null).when(file).getOriginalFilename();
-        assertThatThrownBy(() -> FileUtil.handleSaveFile(file, false, false)).isInstanceOf(IllegalArgumentException.class);
-        verify(file, times(1)).getOriginalFilename();
     }
 
     @Test

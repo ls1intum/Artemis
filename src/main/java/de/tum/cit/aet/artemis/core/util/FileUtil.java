@@ -47,7 +47,6 @@ import com.ibm.icu.text.CharsetDetector;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.FilePathType;
-import de.tum.cit.aet.artemis.core.domain.FilePathInformation;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.FilePathParsingException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
@@ -67,8 +66,6 @@ public class FileUtil {
 
     /** A line ending, in either of the two forms that need normalizing to a line feed. */
     private static final Pattern LINE_ENDING = Pattern.compile("\\r\\n?");
-
-    public static final String DEFAULT_FILE_SUBPATH = "temp/";
 
     /**
      * The width of a column that stores a filename this class generates in full, rather than one that carries the name the user gave the uploaded file.
@@ -126,8 +123,6 @@ public class FileUtil {
 
     private static final byte[] JPEG_SIGNATURE = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF };
 
-    private static final String MARKDOWN_FILE_SUBPATH = "markdown/";
-
     /**
      * These directories get falsely marked as files and should be ignored during copying.
      */
@@ -145,58 +140,6 @@ public class FileUtil {
      */
     public static String sanitizeFilename(String filename) {
         return DOT_RUN.matcher(UNSAFE_FILENAME_CHARACTER.matcher(filename).replaceAll("_")).replaceAll(".");
-    }
-
-    /**
-     * Helper method which handles the file creation for both normal file uploads and for markdown
-     *
-     * @param file         The file to be uploaded with a maximum file size set in resources/config/application.yml
-     * @param keepFilename specifies if original file name should be kept
-     * @param markdown     boolean which is set to true, when we are uploading a file within the markdown editor
-     * @return The external URI of the file
-     */
-    @NonNull
-    public static URI handleSaveFile(MultipartFile file, boolean keepFilename, boolean markdown) {
-        // check for file type
-        String filename = checkAndSanitizeFilename(file.getOriginalFilename());
-
-        validateExtension(filename, markdown);
-
-        final String filenamePrefix = markdown ? "Markdown_" : "Temp_";
-        final Path path = markdown ? FilePathConverter.getMarkdownFilePath() : FilePathConverter.getTempFilePath();
-
-        String generatedFilename = generateFilename(filenamePrefix, filename, keepFilename);
-        Path filePath = path.resolve(generatedFilename);
-
-        copyFile(file, filePath);
-
-        String currentFilename = filePath.getFileName().toString();
-        return URI.create(markdown ? MARKDOWN_FILE_SUBPATH : DEFAULT_FILE_SUBPATH).resolve(currentFilename);
-    }
-
-    /**
-     * Handles the saving of a file in a conversation.
-     *
-     * @param file           The file to be uploaded.
-     * @param courseId       The ID of the course.
-     * @param conversationId The ID of the conversation.
-     * @return The URI of the saved file.
-     */
-    public static FilePathInformation handleSaveFileInConversation(MultipartFile file, Long courseId, Long conversationId) {
-        // TODO: Improve the access check. The course is already checked, but the user might not be a member of the conversation. The course may not belong to the conversation
-        String sanitizedOriginalFilename = checkAndSanitizeFilename(file.getOriginalFilename());
-
-        validateExtension(sanitizedOriginalFilename, true);
-
-        final Path path = FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId);
-
-        String fileName = generateFilename("", sanitizedOriginalFilename, true);
-        Path filePath = path.resolve(fileName);
-
-        copyFile(file, filePath);
-
-        String currentFilename = filePath.getFileName().toString();
-        return new FilePathInformation(filePath, URI.create("courses/" + courseId + "/conversations/" + conversationId + "/").resolve(currentFilename), sanitizedOriginalFilename);
     }
 
     /**

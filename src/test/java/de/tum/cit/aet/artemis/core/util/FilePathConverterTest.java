@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.io.InputStream;
 import java.nio.file.Path;
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.yaml.snakeyaml.Yaml;
@@ -68,5 +71,20 @@ class FilePathConverterTest {
         long conversationId = 99L;
         assertThat(FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId))
                 .isEqualTo(rootPath.resolve("markdown").resolve("communication").resolve("42").resolve("99"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "/api/core/files/", "/api/files/" })
+    void resolvesTrackedConversationUrisUnderTheConfiguredRoot(String prefix) {
+        assertThat(FilePathConverter.conversationFilePath(prefix + "courses/42/conversations/99/notes.pdf"))
+                .isEqualTo(rootPath.resolve("markdown/communication/42/99/notes.pdf").normalize());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "courses/42/conversations/99/..", "courses/42/conversations/99/.", "courses/42/conversations/99/nested/notes.pdf",
+            "courses/42/conversations/99/%2fnotes.pdf", "courses/42/conversations/99/notes.pdf?x", "https://example.org/api/core/files/courses/42/conversations/99/notes.pdf",
+            "courses/12345678901234567890123/conversations/99/notes.pdf", "/etc/file.pdf" })
+    void rejectsInvalidTrackedConversationUris(String uri) {
+        assertThatIllegalArgumentException().isThrownBy(() -> FilePathConverter.conversationFilePath(uri));
     }
 }

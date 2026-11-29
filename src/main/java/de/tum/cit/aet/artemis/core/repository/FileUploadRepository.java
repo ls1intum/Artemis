@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -20,14 +21,7 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface FileUploadRepository extends ArtemisJpaRepository<FileUpload, Long> {
 
-    /***
-     * Get a single file upload entity by its path
-     *
-     * @param path path of the file upload
-     *
-     * @return The file upload if exists, null otherwise.
-     */
-    FileUpload findFileUploadByPath(String path);
+    Optional<FileUpload> findFirstByPathInOrderByIdDesc(List<String> paths);
 
     /***
      * The value "f.entityType = 0" represents a conversation, given by the enum {{@link FileUploadEntityType}}

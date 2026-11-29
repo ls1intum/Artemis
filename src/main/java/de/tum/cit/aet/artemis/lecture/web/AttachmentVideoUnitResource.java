@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.globalsearch.config.schema.entityschemas.SearchableEntitySchema;
@@ -125,11 +126,13 @@ public class AttachmentVideoUnitResource {
 
     private final YouTubeUrlService youTubeUrlService;
 
+    private final FileUploadService fileUploadService;
+
     public AttachmentVideoUnitResource(AttachmentVideoUnitRepository attachmentVideoUnitRepository, LectureRepository lectureRepository,
             LectureUnitProcessingService lectureUnitProcessingService, AuthorizationCheckService authorizationCheckService, GroupNotificationService groupNotificationService,
             AttachmentVideoUnitService attachmentVideoUnitService, Optional<CompetencyProgressApi> competencyProgressApi, SlideSplitterService slideSplitterService,
             FileService fileService, LectureUnitService lectureUnitService, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            YouTubeUrlService youTubeUrlService) {
+            YouTubeUrlService youTubeUrlService, FileUploadService fileUploadService) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.lectureUnitProcessingService = lectureUnitProcessingService;
         this.lectureRepository = lectureRepository;
@@ -142,6 +145,7 @@ public class AttachmentVideoUnitResource {
         this.lectureUnitService = lectureUnitService;
         this.searchableEntityWeaviateService = searchableEntityWeaviateServiceOptional;
         this.youTubeUrlService = youTubeUrlService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -414,7 +418,7 @@ public class AttachmentVideoUnitResource {
         }
         try {
             lectureUnitProcessingService.validatePdfElseThrow(file);
-            String filename = lectureUnitProcessingService.saveTempFileForProcessing(lectureId, file, minutesUntilDeletion);
+            String filename = fileUploadService.saveTemporaryLectureFile(lectureId, file, minutesUntilDeletion);
             // Explicitly set JSON content type to prevent XSS — the filename derives from user input
             return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(JsonObjectMapper.get().writeValueAsString(filename));
         }
@@ -439,7 +443,7 @@ public class AttachmentVideoUnitResource {
             @RequestBody LectureUnitSplitInformationDTO lectureUnitSplitInformationDTO, @PathVariable String filename) {
         log.debug("REST request to create AttachmentVideoUnits {} with lectureId {} for file {}", lectureUnitSplitInformationDTO, lectureId, filename);
         checkLectureElseThrow(lectureId);
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
+        Path filePath = fileUploadService.getTemporaryLectureFilePath(lectureId, filename);
         checkFile(filePath);
 
         try {
@@ -478,7 +482,7 @@ public class AttachmentVideoUnitResource {
     public ResponseEntity<LectureUnitSplitInformationDTO> getAttachmentVideoUnitsData(@PathVariable Long lectureId, @PathVariable String filename) {
         log.debug("REST request to split lecture file : {}", filename);
 
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
+        Path filePath = fileUploadService.getTemporaryLectureFilePath(lectureId, filename);
         checkFile(filePath);
 
         try {
@@ -505,7 +509,7 @@ public class AttachmentVideoUnitResource {
     @EnforceAtLeastEditorInLecture
     public ResponseEntity<List<Integer>> getSlidesToRemove(@PathVariable Long lectureId, @PathVariable String filename, @RequestParam String commaSeparatedKeyPhrases) {
         log.debug("REST request to get slides to remove for lecture file : {} and keywords : {}", filename, commaSeparatedKeyPhrases);
-        Path filePath = lectureUnitProcessingService.getPathForTempFilename(lectureId, filename);
+        Path filePath = fileUploadService.getTemporaryLectureFilePath(lectureId, filename);
         checkFile(filePath);
 
         try {

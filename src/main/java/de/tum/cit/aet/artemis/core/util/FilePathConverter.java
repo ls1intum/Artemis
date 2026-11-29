@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.util;
 
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -10,13 +11,16 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * This converter provides static methods to generate base paths for the various file storage locations (e.g. attachments, profile pictures, uploads). Neither direction of the
  * translation between a file and its identity lives here any more: to locate a stored file, build the {@link FileSystemLocation} record of its type from the owning entity, and
- * to name the URL it is served under, build the {@link PublicFileUrl} record of its type. Nothing reads an entity id out of a path or URI segment.
+ * to name the URL it is served under, build the {@link PublicFileUrl} record of its type. Conversation upload records carry only their public URI, resolved by
+ * {@link #conversationFilePath(String)}.
  * </p>
  *
  * @see FileSystemLocation for the file system location of a stored file
  * @see PublicFileUrl for the REST URL a stored file is served under
  */
 public final class FilePathConverter {
+
+    private static final Pattern CONVERSATION_FILE_URI = Pattern.compile("(?:/api/(?:core/)?files/)?courses/(\\d++)/conversations/(\\d++)/([A-Za-z0-9_.-]++)");
 
     /**
      * The base path for file uploads, set from application properties.
@@ -171,6 +175,22 @@ public final class FilePathConverter {
     @NonNull
     public static Path getMarkdownFilePathForConversation(long courseId, long conversationId) {
         return getMarkdownFilePath().resolve("communication").resolve(String.valueOf(courseId)).resolve(String.valueOf(conversationId));
+    }
+
+    /**
+     * Resolves a tracked conversation upload against the configured storage root. Older rows may include the API prefix that was current when they were written.
+     *
+     * @param publicPath the URI stored with the upload
+     * @return the file under the conversation's upload directory
+     * @throws IllegalArgumentException if the URI does not identify a conversation file
+     */
+    public static Path conversationFilePath(String publicPath) {
+        var matcher = CONVERSATION_FILE_URI.matcher(publicPath);
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("Invalid conversation file URI: " + publicPath);
+        }
+        Path directory = getMarkdownFilePathForConversation(Long.parseLong(matcher.group(1)), Long.parseLong(matcher.group(2)));
+        return FileUtil.resolveWithinDirectoryElseThrow(directory, matcher.group(3));
     }
 
     /**

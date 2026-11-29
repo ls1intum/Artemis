@@ -59,9 +59,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
@@ -140,6 +143,15 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private ConversationService conversationService;
+
+    @Autowired
+    private FileUploadRepository fileUploadRepository;
+
+    @Autowired
+    private FileUploadScheduleService fileUploadScheduleService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -981,6 +993,28 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var fileResponse = mockMvc.perform(get(responsePath)).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(fileResponse.getHeader(HttpHeaders.CACHE_CONTROL)).contains("private").doesNotContain("public");
         assertThat(fileResponse.getHeaders(HttpHeaders.VARY)).anySatisfy(value -> assertThat(value).containsIgnoringCase("Cookie"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void orphanCleanupUsesTheConversationUploadUriAfterTheConversationIsDeleted() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        var conversation = conversationUtilService.createGroupChat(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        var file = new MockMultipartFile("file", "notes.pdf", "application/pdf", new byte[] { 1, 2, 3 });
+        var upload = mockMvc.perform(multipart("/api/core/files/courses/{courseId}/conversations/{conversationId}", course.getId(), conversation.getId()).file(file))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
+        var tracked = fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(publicPath)).orElseThrow();
+        assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
+        assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
+        Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
+        assertThat(storedFile).hasBinaryContent(file.getBytes());
+
+        conversationService.deleteConversation(conversation.getId());
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+
+        assertThat(storedFile).doesNotExist();
+        assertThat(fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(publicPath))).isEmpty();
     }
 
     @Test

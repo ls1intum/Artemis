@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.core.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,32 +18,12 @@ import java.util.Map;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.Resource;
-import org.springframework.mock.web.MockMultipartFile;
 
 class FileUtilBoundaryTest {
 
     @TempDir
     private Path temporaryDirectory;
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void uploadsSelectCorrectStorageAndPreserveFileContents(boolean markdown) throws Exception {
-        Path temp = temporaryDirectory.resolve("temp");
-        Path markdownDirectory = temporaryDirectory.resolve("markdown");
-        var file = new MockMultipartFile("upload", "my file.png", "image/png", "uploaded bytes".getBytes(StandardCharsets.UTF_8));
-        try (var paths = mockStatic(FilePathConverter.class)) {
-            paths.when(FilePathConverter::getTempFilePath).thenReturn(temp);
-            paths.when(FilePathConverter::getMarkdownFilePath).thenReturn(markdownDirectory);
-            URI uri = FileUtil.handleSaveFile(file, true, markdown);
-            assertThat(uri.toString()).startsWith(markdown ? "markdown/Markdown_" : "temp/Temp_").endsWith("_my_file.png");
-            Path destination = (markdown ? markdownDirectory : temp).resolve(Path.of(uri.toString()).getFileName());
-            assertThat(destination).hasContent("uploaded bytes");
-            assertThat(Files.exists(markdown ? temp : markdownDirectory)).isFalse();
-        }
-    }
 
     @Test
     void transformsTextRecursivelyButPreservesBinaryIgnoredFilesAndGitMetadata() throws Exception {

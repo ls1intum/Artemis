@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -258,6 +258,14 @@ feature-toggle overrides do not transfer between providers.
 If you need to roll back, stop the new processes first. Restore the pre-upgrade configuration and any backups required
 by the [database recovery instructions](#if-a-migration-fails) and the [Redis rollback procedure](/admin/production-setup/distributed-data#rollback).
 Work created in the new provider has no automatic transfer back to the old provider.
+
+### Rolling Back 10.9 Conversation Uploads
+
+Back up the database and the upload directory together before upgrading. Artemis 10.9 locates conversation
+attachments from their public paths. Existing attachments stay in place, and new upload rows leave
+`file_upload.server_file_path` empty. Earlier releases read that column during cleanup. If users have uploaded
+conversation attachments since the upgrade, restore the matching pre-upgrade backups before restarting the
+previous release. This returns the database and uploaded files to the time of the backup.
 
 ### 10.9: Personal VCS Access Tokens Are Deprecated
 

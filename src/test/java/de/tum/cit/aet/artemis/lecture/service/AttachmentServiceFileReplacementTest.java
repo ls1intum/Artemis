@@ -11,6 +11,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -41,8 +42,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -104,7 +107,8 @@ class AttachmentServiceFileReplacementTest {
     void setUp() {
         originalFileUploadPath = FilePathConverter.getFileUploadPath();
         FilePathConverter.setFileUploadPath(tempDirectory);
-        attachmentService = new AttachmentService(attachmentRepository, slideRepository, fileService, tempFileUtilService);
+        var fileUploadService = new FileUploadService(mock(FileUploadRepository.class), fileService, tempFileUtilService);
+        attachmentService = new AttachmentService(attachmentRepository, slideRepository, fileService, fileUploadService);
         var attachmentVideoUnit = new AttachmentVideoUnit();
         attachmentVideoUnit.setId(ATTACHMENT_VIDEO_UNIT_ID);
         attachment = new Attachment();

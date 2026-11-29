@@ -1,11 +1,9 @@
 package de.tum.cit.aet.artemis.core.web;
 
-import static de.tum.cit.aet.artemis.core.config.Constants.ARTEMIS_FILE_PATH_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -40,10 +38,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.communication.api.ConversationFileAccessApi;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.config.CoreLegacyFileRestPaths;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.dto.FileUploadResponseDTO;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ApiProfileNotPresentException;
@@ -129,6 +127,8 @@ public class FileResource {
 
     private final FileUploadService fileUploadService;
 
+    private final ConversationFileAccessApi conversationFileAccessApi;
+
     private final Optional<LectureRepositoryApi> lectureRepositoryApi;
 
     private final Optional<FileUploadApi> fileUploadApi;
@@ -154,8 +154,10 @@ public class FileResource {
     public FileResource(FileUploadService fileUploadService, AuthorizationCheckService authorizationCheckService, FileService fileService, FileDownloadService fileDownloadService,
             Optional<LectureRepositoryApi> lectureRepositoryApi, Optional<FileUploadApi> fileUploadApi, Optional<LectureAttachmentApi> lectureAttachmentApi,
             Optional<SlideApi> slideApi, UserRepository userRepository, Optional<ExamUserApi> examUserApi, QuizQuestionRepository quizQuestionRepository,
-            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi) {
+            CourseRepository courseRepository, Optional<LectureUnitApi> lectureUnitApi, Optional<ExamAccessApi> examAccessApi,
+            ConversationFileAccessApi conversationFileAccessApi) {
         this.fileUploadService = fileUploadService;
+        this.conversationFileAccessApi = conversationFileAccessApi;
         this.fileService = fileService;
         this.fileDownloadService = fileDownloadService;
         this.lectureRepositoryApi = lectureRepositoryApi;
@@ -178,19 +180,15 @@ public class FileResource {
      * @param keepFileName specifies if original file name should be kept
      * @param courseId     The id of the course in which the file is used, the user needs at least the tutor role there
      * @return The path of the file
-     * @throws URISyntaxException if response path can't be converted into URI
      */
     @FeatureUsage(UserFeature.MARKDOWN_UPLOADS)
     @PostMapping(value = "markdown-file-upload", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<FileUploadResponseDTO> saveMarkdownFile(@RequestParam(value = "file") MultipartFile file, @RequestParam(defaultValue = "false") boolean keepFileName,
-            @RequestParam Long courseId) throws URISyntaxException {
+            @RequestParam Long courseId) {
         log.debug("REST request to upload file for markdown: {}", file.getOriginalFilename());
-        String publicPath = FileUtil.handleSaveFile(file, keepFileName, true).toString();
-        String responsePath = ARTEMIS_FILE_PATH_PREFIX + publicPath;
-
-        // return path for getting the file
-        return ResponseEntity.created(new URI(responsePath)).body(new FileUploadResponseDTO(responsePath));
+        URI uri = fileUploadService.saveMarkdownFile(file, keepFileName);
+        return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));
     }
 
     /**
@@ -200,27 +198,19 @@ public class FileResource {
      * @param courseId       The ID of the course the conversation belongs to.
      * @param conversationId The ID of the conversation the file is used in.
      * @return The path of the file.
-     * @throws URISyntaxException If the response path can't be converted into a URI.
      */
     @FeatureUsage(UserFeature.MESSAGING)
     @PostMapping(value = "files/courses/{courseId}/conversations/{conversationId}", produces = MediaType.APPLICATION_JSON_VALUE)
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<FileUploadResponseDTO> saveMarkdownFileForConversation(@RequestParam(value = "file") MultipartFile file, @PathVariable Long courseId,
-            @PathVariable Long conversationId) throws URISyntaxException {
+            @PathVariable Long conversationId) {
         log.debug("REST request to upload file for markdown in conversation: {} for conversation {} in course {}", file.getOriginalFilename(), conversationId, courseId);
         if (file.getSize() > Constants.MAX_FILE_SIZE_COMMUNICATION) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "The file is too large. Maximum file size is " + Constants.MAX_FILE_SIZE_COMMUNICATION + " bytes.");
         }
-        fileUploadService.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUser().getId());
-        var filePathInformation = FileUtil.handleSaveFileInConversation(file, courseId, conversationId);
-        String publicPath = filePathInformation.publicPath().toString();
-
-        fileUploadService.createFileUpload(publicPath, filePathInformation.serverPath().toString(), filePathInformation.filename(), conversationId,
-                FileUploadEntityType.CONVERSATION);
-
-        // return path for getting the file
-        String responsePath = ARTEMIS_FILE_PATH_PREFIX + publicPath;
-        return ResponseEntity.created(new URI(responsePath)).body(new FileUploadResponseDTO(responsePath));
+        conversationFileAccessApi.checkCanAccessConversationFilesElseThrow(courseId, conversationId, userRepository.getUser().getId());
+        URI uri = fileUploadService.saveConversationFile(file, courseId, conversationId);
+        return ResponseEntity.created(uri).body(new FileUploadResponseDTO(uri.toString()));
     }
 
     /**
@@ -237,18 +227,12 @@ public class FileResource {
     @EnforceAtLeastStudentInCourse
     public ResponseEntity<byte[]> getMarkdownFileForConversation(@PathVariable Long courseId, @PathVariable Long conversationId, @PathVariable String filename) {
         sanitizeFilenameElseThrow(filename);
-        fileUploadService.checkCanReadConversationFileElseThrow(courseId, conversationId, filename, userRepository.getUser());
+        conversationFileAccessApi.checkCanReadConversationFileElseThrow(courseId, conversationId, filename, userRepository.getUser());
         log.debug("REST request to get file for markdown in conversation: File {} for conversation {} in course {}", filename, conversationId, courseId);
 
         var serverFilePath = FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId);
-        var publicPath = "courses/" + courseId + "/conversations/" + conversationId + "/" + filename;
-        var fileUpload = fileUploadService.findByPath(publicPath);
-
-        if (fileUpload.isPresent()) {
-            return buildFileResponse(serverFilePath, filename, Optional.ofNullable(fileUpload.get().getFilename()), CONVERSATION_FILE_CACHE_CONTROL, true);
-        }
-
-        return buildFileResponse(serverFilePath, filename, Optional.empty(), CONVERSATION_FILE_CACHE_CONTROL, true);
+        var downloadName = fileUploadService.conversationDownloadName(courseId, conversationId, filename);
+        return buildFileResponse(serverFilePath, filename, downloadName, CONVERSATION_FILE_CACHE_CONTROL, true);
     }
 
     /**

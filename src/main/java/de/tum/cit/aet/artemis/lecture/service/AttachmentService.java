@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.lecture.service;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
@@ -20,11 +19,10 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.service.FileService;
-import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
@@ -43,12 +41,6 @@ public class AttachmentService {
 
     private static final Logger log = LoggerFactory.getLogger(AttachmentService.class);
 
-    /**
-     * Only the extension of this name ends up in a student version filename; the rest is a timestamp and a random part. No part of a name an instructor chose reaches the
-     * file system.
-     */
-    private static final String STUDENT_VERSION_FILENAME_TEMPLATE = "student_version.pdf";
-
     /** How often a regeneration starts over because the attachment changed while it ran, before it gives up and fails closed. */
     private static final int MAX_REGENERATION_ATTEMPTS = 3;
 
@@ -58,13 +50,13 @@ public class AttachmentService {
 
     private final FileService fileService;
 
-    private final TempFileUtilService tempFileUtilService;
+    private final FileUploadService fileUploadService;
 
-    public AttachmentService(AttachmentRepository attachmentRepository, SlideRepository slideRepository, FileService fileService, TempFileUtilService tempFileUtilService) {
+    public AttachmentService(AttachmentRepository attachmentRepository, SlideRepository slideRepository, FileService fileService, FileUploadService fileUploadService) {
         this.attachmentRepository = attachmentRepository;
         this.slideRepository = slideRepository;
         this.fileService = fileService;
-        this.tempFileUtilService = tempFileUtilService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -150,9 +142,9 @@ public class AttachmentService {
                     return;
                 }
 
-                String filename = newStudentVersionFilename();
+                String filename;
                 try {
-                    writeStudentVersionFile(generateStudentVersionPdf(fileLocation.get().path().toFile(), hiddenSlides), attachmentVideoUnit.getId(), filename);
+                    filename = fileUploadService.saveStudentVersion(attachmentVideoUnit.getId(), generateStudentVersionPdf(fileLocation.get().path().toFile(), hiddenSlides));
                 }
                 catch (Exception e) {
                     throw new InternalServerErrorException("Failed to regenerate student version: " + e.getMessage(), e);
@@ -359,9 +351,7 @@ public class AttachmentService {
             // PDFBox reports some malformed files with runtime exceptions instead of IOException
             throw new BadRequestAlertException("The student version is not a readable PDF", "attachment", "studentVersionNotReadablePdf");
         }
-        String filename = newStudentVersionFilename();
-        writeStudentVersionFile(pdfData, attachmentVideoUnitId, filename);
-        return filename;
+        return fileUploadService.saveStudentVersion(attachmentVideoUnitId, pdfData);
     }
 
     /**
@@ -374,18 +364,8 @@ public class AttachmentService {
         deleteStudentVersionFile(attachmentVideoUnitId, studentVersionFilename);
     }
 
-    private static String newStudentVersionFilename() {
-        return FileUtil.generateFilename(FileUtil.generateTargetFilenameBase(FilePathType.STUDENT_VERSION_SLIDES), STUDENT_VERSION_FILENAME_TEMPLATE, false);
-    }
-
     private static Path studentVersionDirectory(long attachmentVideoUnitId) {
         return FilePathConverter.getAttachmentVideoUnitFileSystemPath().resolve(String.valueOf(attachmentVideoUnitId)).resolve("student");
-    }
-
-    private void writeStudentVersionFile(byte[] pdfData, long attachmentVideoUnitId, String filename) throws IOException {
-        Path basePath = studentVersionDirectory(attachmentVideoUnitId);
-        Files.createDirectories(basePath);
-        tempFileUtilService.replaceFileAtomically(FilePathConverter.getAttachmentVideoUnitFileSystemPath(), basePath.resolve(filename), pdfData);
     }
 
     /**

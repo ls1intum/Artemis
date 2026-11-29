@@ -5,22 +5,32 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.repository.ComplaintRepository;
 import de.tum.cit.aet.artemis.assessment.service.ResultService;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
+import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadExercise;
+import de.tum.cit.aet.artemis.fileupload.domain.FileUploadSubmission;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseExportService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
@@ -81,6 +91,43 @@ class DataExportExerciseCreationServiceTest {
         dataExportExerciseCreationService.createProgrammingExerciseExport(programmingExercise, exercisesDir, student);
 
         assertThat(exerciseDirectory().resolve(NOTE)).as("a complete export must not worry the student").doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void exportsOnlyTheRecordedSubmissionFile(boolean submittedFileExists, @TempDir Path storage) throws Exception {
+        var exercise = new FileUploadExercise();
+        exercise.setId(12L);
+        exercise.setTitle("Portfolio");
+        exercise.setCourse(new Course());
+        var participation = new StudentParticipation();
+        participation.setId(15L);
+        participation.setExercise(exercise);
+        exercise.setStudentParticipations(Set.of(participation));
+        var submission = new FileUploadSubmission();
+        submission.setId(18L);
+        submission.setFilePath("file-upload-exercises/12/submissions/18/final.pdf");
+        participation.addSubmission(submission);
+
+        FileUtils.writeStringToFile(storage.resolve(".submission-pending.tmp").toFile(), "incomplete upload", StandardCharsets.UTF_8);
+        if (submittedFileExists) {
+            FileUtils.writeStringToFile(storage.resolve("final.pdf").toFile(), "submitted bytes", StandardCharsets.UTF_8);
+        }
+        try (var paths = mockStatic(FilePathConverter.class)) {
+            paths.when(() -> FilePathConverter.buildFileUploadSubmissionPath(12L, 18L)).thenReturn(storage);
+            dataExportExerciseCreationService.createNonProgrammingExerciseExport(exercise, exercisesDir, student);
+        }
+
+        Path export = exerciseDirectory();
+        assertThat(export.resolve(".submission-pending.tmp")).doesNotExist();
+        if (submittedFileExists) {
+            assertThat(export.resolve("final.pdf")).hasContent("submitted bytes");
+            assertThat(export.resolve("submission_file_no_longer_exists.md")).doesNotExist();
+        }
+        else {
+            assertThat(export.resolve("final.pdf")).doesNotExist();
+            assertThat(export.resolve("submission_file_no_longer_exists.md")).isRegularFile();
+        }
     }
 
     /**

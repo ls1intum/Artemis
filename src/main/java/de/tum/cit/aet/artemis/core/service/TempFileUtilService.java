@@ -155,7 +155,14 @@ public class TempFileUtilService {
         }
     }
 
-    void moveReplacing(Path source, Path target) throws IOException {
+    /**
+     * Installs a staged file in place of its target, using an atomic rename where supported.
+     *
+     * @param source the temporary file in the target directory
+     * @param target the destination to create or replace
+     * @throws IOException if the file could not be moved
+     */
+    public void moveReplacing(Path source, Path target) throws IOException {
         try {
             source.getFileSystem().provider().move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         }

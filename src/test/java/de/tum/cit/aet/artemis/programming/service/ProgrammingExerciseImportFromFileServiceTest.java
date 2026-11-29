@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,10 +24,12 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.mock.web.MockMultipartFile;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localci.service.LegacyBuildPlanConverterService;
@@ -76,9 +79,10 @@ class ProgrammingExerciseImportFromFileServiceTest {
 
     @BeforeEach
     void setUp() {
+        var fileUploadService = new FileUploadService(mock(FileUploadRepository.class), fileService, tempFileUtilService);
         programmingExerciseImportFromFileService = new ProgrammingExerciseImportFromFileService(programmingExerciseCreationUpdateService, programmingExerciseValidationService,
                 new ZipFileService(fileService), staticCodeAnalysisService, programmingExerciseProjectNameService, programmingExerciseImportRepositoryService, fileService,
-                profileService, buildPlanRepository, tempFileUtilService, Optional.of(legacyBuildPlanConverterService), JsonObjectMapper.get());
+                profileService, buildPlanRepository, tempFileUtilService, Optional.of(legacyBuildPlanConverterService), JsonObjectMapper.get(), fileUploadService);
     }
 
     @Test
@@ -176,6 +180,7 @@ class ProgrammingExerciseImportFromFileServiceTest {
             verify(staticCodeAnalysisService).createDefaultCategories(imported);
             org.assertj.core.api.Assertions.assertThat(Files.readString(markdown.resolve("new.png"))).isEqualTo("Imported asset");
             org.assertj.core.api.Assertions.assertThat(Files.readString(markdown.resolve("existing.png"))).isEqualTo("Existing asset must remain");
+            org.assertj.core.api.Assertions.assertThat(markdown.resolve("page.html")).doesNotExist();
         }
     }
 
