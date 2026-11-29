@@ -35,9 +35,9 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ProgrammingExerciseCreationUpdateServiceTest {
@@ -49,7 +49,7 @@ class ProgrammingExerciseCreationUpdateServiceTest {
     private UserTestRepository userRepository;
 
     @Mock
-    private ProgrammingExerciseRepository exercises;
+    private ProgrammingExerciseTestRepository exercises;
 
     @Mock
     private VersionControlService vcs;
