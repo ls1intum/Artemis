@@ -1,0 +1,119 @@
+package de.tum.cit.aet.artemis.localvc.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalTime;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.Locale;
+import java.util.Set;
+
+import org.eclipse.jgit.api.Git;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+
+import de.tum.cit.aet.artemis.core.util.TimeUtil;
+import de.tum.cit.aet.artemis.localvc.config.RepositoryArchiveScheduleProperties;
+import de.tum.cit.aet.artemis.localvc.domain.RepositoryArchiveCursor.Source;
+import de.tum.cit.aet.artemis.localvc.repository.RepositoryArchiveCursorRepository;
+import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
+import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
+import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationLocalCILocalVCTest;
+
+class RepositoryArchiveScheduleIntegrationTest extends AbstractSpringIntegrationLocalCILocalVCTest {
+
+    @Value("${artemis.version-control.url}")
+    private URI baseUri;
+
+    @Autowired
+    private RepositoryArchiveCursorRepository inventory;
+
+    @Autowired
+    private ProgrammingExerciseUtilService exercises;
+
+    @Autowired
+    private ProgrammingExerciseTestRepository exerciseRepository;
+
+    @Autowired
+    private AuxiliaryRepositoryRepository auxiliaries;
+
+    @Test
+    void publishesEligibleRepositoriesAndResumesFromPersistedWindows(@TempDir Path volume) throws Exception {
+        var opening = ZonedDateTime.parse("2026-11-10T02:00:00Z");
+        var old = exercises.addCourseWithOneProgrammingExercise(false, "Old", "ARCHOLD");
+        var recent = exercises.addCourseWithOneProgrammingExercise(false, "Recent", "ARCHNEW");
+        old.setStartDate(opening.minusDays(90));
+        old.setEndDate(opening.minusDays(30));
+        recent.setStartDate(opening.minusDays(60));
+        recent.setEndDate(opening.minusDays(15).plusMinutes(30));
+        courseRepository.saveAndFlush(old);
+        courseRepository.saveAndFlush(recent);
+        var eligible = createTestsRepository(volume, old.getId());
+        var deferred = createTestsRepository(volume, recent.getId());
+        var settings = new RepositoryArchiveScheduleProperties(false, 1, Duration.ofDays(15), LocalTime.of(2, 0), LocalTime.of(6, 0), ZoneOffset.UTC,
+                Set.of(old.getId(), recent.getId()));
+        var storage = new LocalVCRepositoryStorageService(volume);
+        storage.start();
+        try {
+            TimeUtil.setClock(Clock.fixed(opening.toInstant(), ZoneOffset.UTC));
+            new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri).archive();
+            assertThat(eligible).doesNotExist();
+            assertThat(RepositoryArchive.zipPath(eligible)).isRegularFile();
+            assertThat(deferred.resolve("HEAD")).isRegularFile();
+            assertThat(RepositoryArchive.zipPath(deferred)).doesNotExist();
+            assertThat(inventory.findAll()).hasSize(Source.values().length).allSatisfy(cursor -> assertThat(cursor.getCompletedWindow()).isEqualTo(opening.toLocalDate()));
+
+            // A fresh worker must see the completed window, even when another repository becomes eligible within it.
+            var restarted = new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri);
+            TimeUtil.setClock(Clock.fixed(opening.plusHours(1).toInstant(), ZoneOffset.UTC));
+            restarted.archive();
+            assertThat(deferred.resolve("HEAD")).isRegularFile();
+
+            // A legacy hostname on another owner can address the same physical repository after the base URL changed.
+            var exercise = exerciseRepository.findAllWithCategoriesByCourseId(recent.getId()).getFirst();
+            var alias = new AuxiliaryRepository();
+            alias.setName("legacy");
+            alias.setCheckoutDirectory("legacy");
+            alias.setExercise(exercise);
+            alias.setRepositoryUri("https://old.example" + URI.create(exercise.getTestRepositoryUri()).getPath());
+            auxiliaries.saveAndFlush(alias);
+            TimeUtil.setClock(Clock.fixed(opening.plusDays(1).toInstant(), ZoneOffset.UTC));
+            restarted.archive();
+            assertThat(deferred.resolve("HEAD")).isRegularFile();
+            assertThat(RepositoryArchive.zipPath(deferred)).doesNotExist();
+
+            auxiliaries.deleteById(alias.getId());
+            TimeUtil.setClock(Clock.fixed(opening.plusDays(2).toInstant(), ZoneOffset.UTC));
+            restarted.archive();
+            assertThat(deferred).doesNotExist();
+            assertThat(RepositoryArchive.zipPath(deferred)).isRegularFile();
+            assertThat(inventory.findAll()).allSatisfy(cursor -> assertThat(cursor.getCompletedWindow()).isEqualTo(opening.plusDays(2).toLocalDate()));
+        }
+        finally {
+            TimeUtil.resetClock();
+            storage.stop();
+            inventory.deleteAllInBatch();
+        }
+    }
+
+    private Path createTestsRepository(Path volume, long courseId) throws Exception {
+        var exercise = exerciseRepository.findAllWithCategoriesByCourseId(courseId).getFirst();
+        var uri = new LocalVCRepositoryUri(baseUri, exercise.getProjectKey(), exercise.getProjectKey().toLowerCase(Locale.ROOT) + "-tests");
+        exercise.setTestRepositoryUri(uri.toString());
+        exercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
+        exerciseRepository.saveAndFlush(exercise);
+        Path live = uri.getLocalRepositoryPath(volume);
+        try (var repository = Git.init().setBare(true).setDirectory(live.toFile()).setInitialBranch("main").call()) {
+            assertThat(repository.getRepository().isBare()).isTrue();
+        }
+        return live;
+    }
+}

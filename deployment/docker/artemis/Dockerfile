@@ -171,13 +171,13 @@ ARG UID=1337
 ARG GID=1337
 
 # Docker Compose: wget (healthcheck docker compose)
-# Artemis: graphviz, locales
+# Artemis: graphviz, locales, attr (LocalVC archive metadata inspection)
 # JDK: ca-certificates, fontconfig, tzdata (the Temurin base image shipped them)
 # Not pinning apt versions (DL3008): these are base-image system packages whose pinned versions age
 # out of the Debian repos and would break the image build over time.
 # hadolint ignore=DL3008
 RUN echo "Installing needed dependencies" \
-  && apt-get update && apt-get install -y --no-install-recommends locales graphviz wget ca-certificates fontconfig tzdata \
+  && apt-get update && apt-get install -y --no-install-recommends locales graphviz wget ca-certificates fontconfig tzdata attr \
   && apt-get clean \
   && rm -rf /var/lib/apt/lists/*
 

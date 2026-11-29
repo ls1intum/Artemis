@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,6 +18,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,8 +46,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository.RefPublication;
 import de.tum.cit.aet.artemis.programming.repository.VcsAccessLogRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
@@ -161,8 +167,28 @@ class ProgrammingExerciseParticipationResourceResetTest {
         var response = resource.resetRepository(PARTICIPATION_ID, null);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        verify(programmingExerciseParticipationService).resetRepository(participation.getVcsRepositoryUri(), exercise.getVcsTemplateRepositoryUri());
+        verify(programmingExerciseParticipationService).resetRepository(eq(participation.getVcsRepositoryUri()), eq(exercise.getVcsTemplateRepositoryUri()), any());
         verify(continuousIntegrationTriggerService).triggerBuild(participation, true);
+    }
+
+    @Test
+    void deadlineClosingWhileCopyingFilesPreventsPublishingTheReset() throws Exception {
+        withAResettableParticipation();
+        var currentScope = mock(GitRepositoryAccessDTO.class);
+        when(currentScope.exerciseId()).thenReturn(EXERCISE_ID);
+        doNothing().when(repositoryAccessService).checkAccessRepositoryElseThrow(participation, user, exercise, RepositoryActionType.RESET);
+        doThrow(new AccessForbiddenException()).when(repositoryAccessService).checkAccessRepositoryElseThrow(participation, user, currentScope, RepositoryActionType.RESET);
+        Runnable refs = mock(Runnable.class);
+        doAnswer(invocation -> invocation.<RefPublication<Void, RuntimeException>>getArgument(2).publish(currentScope, List.of(PARTICIPATION_ID)))
+                .when(programmingExerciseRepository).publishRepositoryRefs(eq("ABC"), eq(participation.getRepositoryUri()), any());
+        doAnswer(invocation -> {
+            invocation.<Consumer<Runnable>>getArgument(2).accept(refs);
+            return null;
+        }).when(programmingExerciseParticipationService).resetRepository(any(), any(), any());
+
+        assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> resource.resetRepository(PARTICIPATION_ID, null));
+        verify(refs, never()).run();
+        verify(continuousIntegrationTriggerService, never()).triggerBuild(any(), anyBoolean());
     }
 
     @Test
@@ -174,7 +200,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
         var response = resource.resetRepository(PARTICIPATION_ID, null);
 
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
-        verify(programmingExerciseParticipationService).resetRepository(participation.getVcsRepositoryUri(), exercise.getVcsTemplateRepositoryUri());
+        verify(programmingExerciseParticipationService).resetRepository(eq(participation.getVcsRepositoryUri()), eq(exercise.getVcsTemplateRepositoryUri()), any());
         verify(continuousIntegrationTriggerService, never()).triggerBuild(any(), anyBoolean());
     }
 
@@ -193,7 +219,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
 
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> resource.resetRepository(PARTICIPATION_ID, null));
 
-        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any());
+        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any(), any());
     }
 
     @Test
@@ -204,7 +230,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
 
         assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> resource.resetRepository(PARTICIPATION_ID, null));
 
-        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any());
+        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any(), any());
     }
 
     @Test
@@ -218,7 +244,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> resource.resetRepository(PARTICIPATION_ID, null));
 
-        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any());
+        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any(), any());
     }
 
     @Test
@@ -233,7 +259,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
 
         org.assertj.core.api.Assertions.assertThatCode(() -> resource.resetRepository(PARTICIPATION_ID, 20L)).doesNotThrowAnyException();
 
-        verify(programmingExerciseParticipationService).resetRepository(participation.getVcsRepositoryUri(), gradedParticipation.getVcsRepositoryUri());
+        verify(programmingExerciseParticipationService).resetRepository(eq(participation.getVcsRepositoryUri()), eq(gradedParticipation.getVcsRepositoryUri()), any());
     }
 
     @Test
@@ -253,7 +279,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
 
         // the refusal comes before the exercise of that participation is looked at, so it is the same wherever the participation belongs to
         verify(programmingExerciseRepository, never()).getProgrammingExerciseFromParticipationElseThrow(otherStudentsParticipation);
-        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any());
+        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any(), any());
     }
 
     @Test
@@ -270,7 +296,7 @@ class ProgrammingExerciseParticipationResourceResetTest {
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> resource.resetRepository(PARTICIPATION_ID, 20L))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("gradedParticipationMismatch"));
 
-        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any());
+        verify(programmingExerciseParticipationService, never()).resetRepository(any(), any(), any());
     }
 
     @Test

@@ -3,7 +3,8 @@ import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.serv
 import { finalize } from 'rxjs/operators';
 import { faPlayCircle } from '@fortawesome/free-solid-svg-icons';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
-import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { repositoryDeadlinePassed } from 'app/programming/shared/utils/repository-deadline';
+import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
@@ -50,6 +51,7 @@ export class StartPracticeModeButtonComponent {
     readonly startingPracticeMode = computed(() => this._startingPracticeMode());
     readonly gradedStudentParticipation = computed(() => this._gradedStudentParticipation());
     readonly isProgrammingExercise = computed(() => this.exercise().type === ExerciseType.PROGRAMMING);
+    readonly practiceClosed = repositoryDeadlinePassed(() => (this.isProgrammingExercise() ? getCourseFromExercise(this.exercise())?.endDate : undefined));
     /** Practice of a team exercise is individual, which the button explains. */
     readonly isTeamExercise = computed(() => !!this.exercise().teamMode);
     /** Unique per button, because the header and the exercise list can show a button of the same exercise at once. */
@@ -75,7 +77,7 @@ export class StartPracticeModeButtonComponent {
 
     startPractice(useGradedParticipation: boolean): void {
         // The buttons are only disabled after the next render, so ignore a second click that arrives before that
-        if (this._startingPracticeMode()) {
+        if (this._startingPracticeMode() || this.practiceClosed()) {
             return;
         }
         const exercise = this.exercise();

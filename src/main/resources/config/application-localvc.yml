@@ -10,6 +10,15 @@ artemis:
         # In a multi node setup, this folder should be in a shared file system area (e.g. based on NFS), so that user can access the same files over multiple nodes.
         local-vcs-repo-path: ./local-vcs-repos
         url: http://localhost:8000
+        repository-archive:
+            scheduling-enabled: true # Only the LocalVC scheduling node runs the nightly conversion.
+            dry-run: false # Set to true for an inventory without converting repositories.
+            start: "02:00"
+            end: "06:00"
+            zone: UTC
+            page-size: 20
+            delay: 15d
+            course-ids: [] # An empty list includes every course.
         # ------------------------------------------------------------------------------------------------------------------------------------------------------------
         # How build agents authenticate when they clone from this node. Pick the first option that is possible for you;
         # the first two need no secret from you at all, because the agents establish their own credentials.

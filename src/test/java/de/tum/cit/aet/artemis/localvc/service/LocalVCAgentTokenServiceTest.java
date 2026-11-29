@@ -65,7 +65,7 @@ class LocalVCAgentTokenServiceTest {
     }
 
     private static GitRepositoryAccessDTO exercise(Long examId) {
-        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
+        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null, null, null, null);
     }
 
     @Test
@@ -76,7 +76,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void anAuxiliaryRepositoryIsOpenedAndTheRepositoryOfAStudentIsNot() {
-        when(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("extras", EXERCISE_ID)).thenReturn(true);
+        when(auxiliaryRepositoryService.hasRepositoryUri(EXERCISE_ID, uri("proj-extras").toString())).thenReturn(true);
 
         assertThatCode(() -> service.authorize(token, owner, exercise(null), uri("proj-extras"), RepositoryActionType.WRITE)).doesNotThrowAnyException();
         assertThatExceptionOfType(LocalVCForbiddenException.class)
@@ -109,6 +109,14 @@ class LocalVCAgentTokenServiceTest {
         assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> service.authorize(token, owner, exercise(null), uri("proj12-tests"), RepositoryActionType.READ))
                 .withMessageContaining("not those of students");
         assertThatCode(() -> service.authorize(token, owner, exercise(null), uri("PROJ-Tests"), RepositoryActionType.READ)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void onlyTheRegisteredBaseRepositoryCanBeReadWithTheToken() {
+        var exercise = new GitRepositoryAccessDTO(EXERCISE_ID, 3L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, null, null, null, null, null,
+                uri("proj-Tests").toString());
+        assertThatCode(() -> service.authorize(token, owner, exercise, uri("proj-Tests"), RepositoryActionType.READ)).doesNotThrowAnyException();
+        assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> service.authorize(token, owner, exercise, uri("proj-tests"), RepositoryActionType.READ));
     }
 
     @Test

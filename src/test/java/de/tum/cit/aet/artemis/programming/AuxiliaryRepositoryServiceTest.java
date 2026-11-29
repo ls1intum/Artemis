@@ -42,14 +42,14 @@ class AuxiliaryRepositoryServiceTest extends AbstractProgrammingIntegrationIndep
     void shouldReturnTrueIfAuxiliaryRepositoryOfExercise() {
         auxiliaryRepositoryRepository.save(createAuxiliaryRepository("test", "test", "test", programmingExerciseBeforeUpdate, null));
 
-        assertThat(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("test", programmingExerciseBeforeUpdate)).isTrue();
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(programmingExerciseBeforeUpdate.getId(), "test")).isTrue();
     }
 
     @Test
     void shouldReturnFalseIfNotAuxiliaryRepositoryOfExercise() {
         auxiliaryRepositoryRepository.save(createAuxiliaryRepository("test", "test", "test", programmingExerciseBeforeUpdate, null));
 
-        assertThat(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("asd", programmingExerciseBeforeUpdate)).isFalse();
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(programmingExerciseBeforeUpdate.getId(), "asd")).isFalse();
     }
 
     @Test

@@ -21,13 +21,13 @@
     <div class="bg-(--module-bg) p-4 pt-1">
         <jhi-code-editor-container
             [participation]="selectedParticipation!"
-            [editable]="!isProblemStatementEditingLocked()"
+            [editable]="!isProblemStatementEditingLocked() && (selectedRepository === RepositoryType.ASSIGNMENT || !courseEnded())"
             [buildable]="selectedRepository !== RepositoryType.TESTS"
             [selectedRepository]="selectedRepository"
             [selectedAuxiliaryRepositoryId]="selectedRepository === RepositoryType.AUXILIARY ? selectedRepositoryId : undefined"
             [course]="course"
             [allowHiddenFiles]="true"
-            [fileSyncService]="fileSyncService"
+            [fileSyncService]="courseEnded() ? undefined : fileSyncService"
             [enableExerciseReviewComments]="true"
             (onFileLoad)="onFileLoad($event)"
             (onRepositoryFilesLoaded)="onRepositoryFilesLoaded()"
@@ -243,6 +243,9 @@
                 }
             </div>
             <div editorToolbar class="ms-auto flex items-center">
+                @if (courseEnded() && selectedRepository !== RepositoryType.ASSIGNMENT) {
+                    <jhi-code-editor-repository-is-locked class="me-2" />
+                }
                 @if (selectedParticipation && selectedRepository !== RepositoryType.TESTS) {
                     <jhi-updating-result
                         [exercise]="exercise"

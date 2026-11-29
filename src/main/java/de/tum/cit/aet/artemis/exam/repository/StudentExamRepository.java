@@ -437,6 +437,20 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     Set<Long> findUserIdsWithStudentExamByExamIdAndUserIdIn(@Param("examId") long examId, @Param("userIds") Collection<Long> userIds);
 
     /**
+     * Read the working period of the specific exam attempt associated with a participation.
+     *
+     * @param examId          the owning exam
+     * @param participationId the participation belonging to the attempt
+     * @return the working period when that association exists
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO(se.submitted, se.testRun, se.started, se.startedDate, se.workingTime)
+            FROM StudentExam se JOIN se.studentParticipations p
+            WHERE se.exam.id = :examId AND p.id = :participationId
+            """)
+    Optional<StudentExamWorkingPeriodDTO> findWorkingPeriodForParticipation(@Param("examId") long examId, @Param("participationId") long participationId);
+
+    /**
      * Finds which of the given users have the exercise in their newest student exam of an exam, ignoring instructor test runs. An earlier attempt of a test exam does not
      * count, because the exercises of an attempt are assigned to it alone.
      *

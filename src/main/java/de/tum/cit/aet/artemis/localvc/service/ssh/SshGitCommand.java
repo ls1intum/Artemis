@@ -16,12 +16,10 @@ import org.apache.sshd.git.pack.GitPackCommand;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.channel.ChannelSession;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.lib.RepositoryCache;
 import org.eclipse.jgit.transport.GitProtocolConstants;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.UploadPack;
-import org.eclipse.jgit.util.FS;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -34,9 +32,11 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCPostPushHook;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPrePushHook;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryStorageService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCServletService;
 import de.tum.cit.aet.artemis.localvc.service.PasswordAuthenticationNoticeService;
 import de.tum.cit.aet.artemis.localvc.service.QuarantinedReceivePack;
+import de.tum.cit.aet.artemis.localvc.service.RepositoryArchive;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 
 /**
@@ -163,10 +163,9 @@ public class SshGitCommand extends GitPackCommand {
                     pushHook = new LocalVCPostPushHook(localVCServletService, pushProcessingService, passwordAuthenticationNoticeService, getServerSession(), user, audit);
                 }
             }
-            RepositoryCache.FileKey key = RepositoryCache.FileKey.lenient(rootDir.toFile(), FS.DETECTED);
 
             // Open the Git repository
-            try (Repository repository = key.open(true)) {
+            try (Repository repository = LocalVCRepositoryStorageService.openRead(rootDir)) {
                 String subCommand = args[0];
 
                 try {
@@ -192,13 +191,12 @@ public class SshGitCommand extends GitPackCommand {
                             uploadPack.upload(getInputStream(), getOutputStream(), getErrorStream());
                         }
                         case RemoteConfig.DEFAULT_RECEIVE_PACK -> {
-                            try (var _ = pushProcessingService.claimProgrammingExerciseMutation(repository, exercise)) {
+                            try (var _ = RepositoryArchive.isArchived(repository)
+                                    ? pushProcessingService.claimMutationForUri(localVCServletService.repositoryAt(rootDir), exercise.getId())
+                                    : pushProcessingService.claimProgrammingExerciseMutation(repository, exercise)) {
                                 LocalVCPrePushHook prePushHook = new LocalVCPrePushHook(localVCServletService, user, audit);
                                 // The objects of the push are stored in a place of their own, and they reach the repository only if the push is accepted.
-                                ReceivePack receivePack = LocalVCReceivePackLimits.apply(QuarantinedReceivePack.create(repository, prePushHook::examineBeforeObjects));
-
-                                receivePack.setPreReceiveHook(prePushHook);
-                                receivePack.setPostReceiveHook(pushHook);
+                                ReceivePack receivePack = QuarantinedReceivePack.forPush(repository, rootDir, prePushHook, pushHook);
 
                                 receivePack.receive(getInputStream(), getOutputStream(), getErrorStream());
                             }

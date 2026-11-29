@@ -16,6 +16,7 @@ import {
 } from 'app/programming/manage/code-editor/instructor-and-editor-container/code-editor-instructor-base-container.component';
 import { ProgrammingExerciseEditableInstructionComponent } from 'app/programming/manage/instructions-editor/programming-exercise-editable-instruction.component';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
+import { CodeEditorRepositoryIsLockedComponent } from 'app/programming/shared/code-editor/layout/code-editor-repository-is-locked.component';
 import { IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { faArrowLeft, faArrowRight, faCaretDown, faCheckDouble, faCircleNotch, faPlus, faSpinner, faTimes, faTimesCircle } from '@fortawesome/free-solid-svg-icons';
 import { MarkdownEditorHeight } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
@@ -100,6 +101,7 @@ interface ConsistencyIssueNavigationIssue {
         TranslateDirective,
         ArtemisTranslatePipe,
         CodeEditorContainerComponent,
+        CodeEditorRepositoryIsLockedComponent,
         IncludedInScoreBadgeComponent,
         ProgrammingExerciseInstructorExerciseStatusComponent,
         TumAetUiMenuComponent,
@@ -131,6 +133,7 @@ export class CodeEditorInstructorAndEditorContainerComponent extends CodeEditorI
     private generationService = inject(HyperionExerciseGenerationService);
     private reviewRouter = inject(Router);
     private readonly editorDestroyRef = inject(DestroyRef);
+
     /** Shared helper that encapsulates all AI-powered problem statement operations. */
     readonly aiOps = new ProblemStatementAiOperationsHelper(
         inject(ProblemStatementService),

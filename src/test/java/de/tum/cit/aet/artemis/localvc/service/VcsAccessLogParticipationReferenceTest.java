@@ -53,7 +53,8 @@ class VcsAccessLogParticipationReferenceTest extends AbstractProgrammingIntegrat
         long expectedId = solutionParticipationRepository.findByProgrammingExerciseIdElseThrow(exercise.getId()).getId();
 
         // A test repository has no participation of its own and no uri that identifies one, so it resolves by project key.
-        var reference = programmingExerciseParticipationService.getParticipationReferenceForRepository(RepositoryType.TESTS.toString(), "not read for this type",
+        var reference = programmingExerciseParticipationService.getParticipationReferenceForRepository(RepositoryType.TESTS.toString(),
+                "https://artemis.example/git/" + exercise.getProjectKey() + "/" + exercise.getProjectKey().toLowerCase(java.util.Locale.ROOT) + "-tests.git",
                 exercise.getProjectKey());
 
         assertThat(reference).isPresent();
@@ -76,8 +77,8 @@ class VcsAccessLogParticipationReferenceTest extends AbstractProgrammingIntegrat
 
     @Test
     void findsNothingForAProjectKeyThatBelongsToNoExercise() {
-        assertThat(programmingExerciseParticipationService.getParticipationReferenceForRepository(RepositoryType.TESTS.toString(), "not read for this type", "NOSUCHPROJECTKEY"))
-                .isEmpty();
+        assertThat(programmingExerciseParticipationService.getParticipationReferenceForRepository(RepositoryType.TESTS.toString(),
+                "https://artemis.example/git/NOSUCHPROJECTKEY/nosuchprojectkey-tests.git", "NOSUCHPROJECTKEY")).isEmpty();
     }
 
     @Test

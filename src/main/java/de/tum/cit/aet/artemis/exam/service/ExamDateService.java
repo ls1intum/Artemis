@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamDateUtil;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -98,7 +99,28 @@ public class ExamDateService {
      * @return <code>true</code> if the working period is over, <code>false</code> otherwise
      */
     public boolean isIndividualExerciseWorkingPeriodOver(Exam exam, StudentParticipation studentParticipation) {
+        if (studentParticipation instanceof ProgrammingExerciseStudentParticipation && !studentParticipation.isTestRun() && !exam.getExamMode().isReal()) {
+            // Several attempts of one user may have different deadlines. A later start cannot reopen this repository.
+            return studentExamRepository.findWorkingPeriodForParticipation(exam.getId(), studentParticipation.getId())
+                    .map(period -> period.startedDate() == null || period.workingTime() == null || period.isWorkingPeriodOver(exam)).orElse(true);
+        }
         return isIndividualExerciseWorkingPeriodOver(exam, studentParticipation.isTestRun(), studentParticipation.getParticipant().getId(), studentParticipation.getId());
+    }
+
+    /**
+     * Find the editor deadline for the exact exam participation. Real exams have one working period per student.
+     *
+     * @param exam          the owning exam
+     * @param participation the programming participation
+     * @return the individual deadline when the working period is known
+     */
+    public Optional<ZonedDateTime> individualProgrammingDeadline(Exam exam, StudentParticipation participation) {
+        if (exam.getStartDate() == null) {
+            return Optional.empty();
+        }
+        var period = exam.getExamMode().isReal() ? studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(exam.getId(), participation.getParticipant().getId())
+                : studentExamRepository.findWorkingPeriodForParticipation(exam.getId(), participation.getId());
+        return period.map(p -> new de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingTimeDTO(p.workingTime(), p.startedDate()).individualEndDate(exam));
     }
 
     /**

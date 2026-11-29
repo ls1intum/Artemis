@@ -148,7 +148,7 @@ export abstract class StudentExerciseActionsDirective {
      * Resuming an exercise is not possible in the exam, otherwise see exercise.utils -> isResumeExerciseAvailable
      */
     isResumeExerciseAvailable(participation?: StudentParticipation): boolean {
-        return !this.examMode() && isResumeExerciseAvailable(this.exercise(), participation);
+        return !this.examMode() && isResumeExerciseAvailable(this.exercise(), participation, this._gradedParticipation());
     }
 
     /**

@@ -676,6 +676,7 @@
                 "warningLeakFeedback": "Wenn du diese Option deaktivierst, können Testergebnisse und Feedback während der Prüfung für Studierende sichtbar werden. Bist du sicher, dass du fortfahren möchtest?"
             },
             "repositoryIsLocked": {
+                "practiceClosed": "Die Übungsphase ist mit dem Kursende abgeschlossen.",
                 "title": "Dein Repository ist gesperrt.",
                 "tooltip": "Dein Repository ist gesperrt, weil die Einreichungsfrist abgelaufen ist oder du das Einreichungslimit erreicht hast. Du kannst weiterhin deinen Code einsehen, aber keine Änderungen vornehmen."
             },

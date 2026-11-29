@@ -2,7 +2,7 @@
 id: programming-exercise-adjustments
 title: Programming Exercise Adjustments
 sidebar_label: Programming Exercise Adjustments
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -46,6 +46,71 @@ There are variables for several paths:
   `templates` folder itself.
 
 
+
+## Nightly LocalVC repository archiving
+
+LocalVC automatically replaces each eligible inactive bare repository with a verified sibling `<slug>.git.zip` on the volume configured by
+`artemis.version-control.local-vcs-repo-path`. The clone URL stays the same. Archiving reduces the number of files to
+copy during a storage migration. Editor working copies under `artemis.repo-clone-path` are a separate part of a backup.
+
+The worker runs on the single scheduling node, which must have both the `scheduling` and `localvc` profiles.
+By default it converts eligible repositories across all courses between **02:00 and 06:00 UTC**, with a 15-day delay
+and pages of 20. Existing installations pick up the historical backlog on their next nightly run. The database upgrade
+adds a stored URI prefix and indexes the repository URLs and participation types used by this scan. On large installations,
+schedule the upgrade in a maintenance window and allow space for the participation table rewrite and its indexes.
+
+To preview eligibility for a single course during a local maintenance window, override these settings on the scheduling node.
+
+```yaml
+artemis:
+    version-control:
+        repository-archive:
+            dry-run: true
+            course-ids: [123]
+            start: "02:00"
+            end: "06:00"
+            zone: Europe/Berlin
+```
+
+Remove the example overrides to resume the defaults. Use `page-size` and `delay` to adjust the batch size and
+waiting period. The worker visits each repository inventory in pages and records its position in the database. Each completed inventory restarts
+from its oldest ID in a subsequent window, so a changed deadline or a busy repository is reconsidered. The worker
+logs the number of eligible candidates per page. A shared URI must be eligible for every owner. The worker defers
+a project and logs its key if several exercises share that key or a repository has a historical hostname or ambiguous
+URL spelling. Check the owning exercise and reconcile its repository URLs with the current LocalVC URLs.
+
+For graded course repositories, the 15 elapsed days start at the individual or team deadline, then at the exercise
+deadline if no individual deadline exists, and finally at course end if neither deadline exists. Practice, template,
+solution, test and auxiliary repositories use course end. Real exams account for the longest working period and grace
+period. For a repeated test exam, the worker checks the specific attempt. Shared exam repositories also wait for
+course end. Indeterminate deadlines, active builds and future scheduled builds defer conversion.
+
+The repository mount must support cross-process POSIX byte-range locks, durable directory writes and atomic
+same-volume renames. Run all Artemis processes serving this volume under the same filesystem user ID. Archive files
+and transition directories are private to that account, and restoration preserves the original ownership. Follow the [multi-node upgrade procedure](./multiple-artemis-instances) so every process
+serving the volume runs an archive-capable version before the first conversion. Keep the shared
+`.artemis-repository-locks` file in place. Stop all processes serving the volume before replacing it or remounting the store. Use standalone repositories with no
+external Git writers or consumers of their object stores through Git alternates. Leave room for both staging and a
+trial restoration of the largest candidate. The worker checks the original and trial trees for access control lists,
+including inherited directory defaults. Repositories with extended ACLs stay live. Install the `attr` package
+on Linux archive and restore nodes (included in the Artemis image), or provide `/usr/bin/python3` with Linux
+extended-attribute support. On macOS the check uses the system `find` and `/usr/bin/python3`. It defers
+repositories with native extended attributes except for `com.apple.provenance`, which macOS manages on newly
+created files. Back up the database and the entire repository volume at a consistent
+point, including in-progress transition directories.
+
+A live Git request pins its project and repository with shared byte-range locks. Concurrent clones, fetches and
+pushes share these locks. The worker tries once for exclusive access and skips a busy repository. If a request
+arrives during ZIP staging, the worker checks for waiting requests and yields at its next staging checkpoint.
+A node reuses its shared locks for up to 250 milliseconds and caches the live directory and journal checks while
+those locks protect the same repository. A cold access needs filesystem calls. A thread already holding a repository
+lease can acquire another immediately available lease. It fails immediately if it would have to wait. The first
+foreground acquisition has a 30-second contention budget. A timed-out operation reports an error and releases its partial acquisition so it can be retried.
+
+To pause nightly conversion, set `artemis.version-control.repository-archive.scheduling-enabled: false` on the
+scheduling node. All serving nodes continue to read existing ZIPs and restore them on an authorized content write.
+Before starting an older version, restore a coordinated pre-conversion backup or fully restore and verify every
+archived repository.
 
 ## Templates
 

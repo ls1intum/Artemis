@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.submissionpolicy.LockRepository
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SubmissionPolicyRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -299,20 +300,13 @@ public class ParticipationAuthorizationCheckService {
      * @return true if the participation is locked
      */
     public boolean isLocked(ProgrammingExerciseStudentParticipation participation, GitRepositoryAccessDTO exercise) {
-        if (participation.isPracticeMode()) {
-            return false;
-        }
-
-        if (exerciseDateService.isAfterDueDate(participation, exercise)) {
-            return true;
-        }
-
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise::isTestExamExercise, () -> exercise.examId());
+        return isLocked(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise.courseEndDate(), exercise.dueDate(),
+                () -> isExamSubmitted(participation, exercise::isTestExamExercise, () -> exercise.examId()) || exerciseDateService.isAfterDueDate(participation, exercise));
     }
 
     /**
      * Determines whether a given programming exercise participation is locked.
-     * A practice mode participation is never locked.
+     * A course practice participation or instructor exam test run stays open through course end.
      * Otherwise, a participation is considered locked if:
      * <ul>
      * <li>The due date of the exercise has passed.</li>
@@ -331,25 +325,33 @@ public class ParticipationAuthorizationCheckService {
      * @return {@code true} if the participation is locked based on the conditions above; {@code false} otherwise.
      */
     public boolean isLocked(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise exercise) {
-        if (participation.isPracticeMode()) {
-            return false;
-        }
-
-        if (exerciseDateService.isAfterDueDate(participation, exercise)) {
-            return true;
-        }
-
-        return isLockedByExamOrSubmissionPolicy(participation, exercise.getId(), exercise.isExamExercise(), exercise::isTestExamExercise, () -> exercise.getExam().getId());
+        var course = exercise.getCourseViaExerciseGroupOrCourseMember();
+        return isLocked(participation, exercise.getId(), exercise.isExamExercise(), course == null ? null : course.getEndDate(), exercise.getDueDate(),
+                () -> isExamSubmitted(participation, exercise::isTestExamExercise, () -> exercise.getExam().getId())
+                        || exerciseDateService.isAfterDueDate(participation, exercise));
     }
 
-    /** Resolves the exam id lazily because repeated test exams only require the participation id. */
-    private boolean isLockedByExamOrSubmissionPolicy(ProgrammingExerciseStudentParticipation participation, Long exerciseId, boolean examExercise,
-            java.util.function.BooleanSupplier testExam, java.util.function.Supplier<Long> examId) {
-        if (examExercise) {
-            var api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-            Optional<Boolean> submitted = testExam.getAsBoolean() ? api.isSubmitted(participation.getId()) : api.isSubmitted(examId.get(), participation.getParticipant().getId());
-            // A missing student exam cannot have an unlocked participation.
-            return submitted.orElse(true);
+    private boolean isExamSubmitted(ProgrammingExerciseStudentParticipation participation, java.util.function.BooleanSupplier testExam, java.util.function.Supplier<Long> examId) {
+        var api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
+        Optional<Boolean> submitted = testExam.getAsBoolean() ? api.isSubmitted(participation.getId()) : api.isSubmitted(examId.get(), participation.getParticipant().getId());
+        return submitted.orElse(true);
+    }
+
+    private boolean isLocked(ProgrammingExerciseStudentParticipation participation, Long exerciseId, boolean exam, ZonedDateTime courseEnd, ZonedDateTime exerciseDue,
+            java.util.function.BooleanSupplier examLocked) {
+        if (exam && !participation.isTestRun()) {
+            return examLocked.getAsBoolean();
+        }
+        var deadline = ProgrammingRepositoryDeadline.courseDeadline(participation.isPracticeMode(), participation.getIndividualDueDate(), exerciseDue, courseEnd);
+        boolean expired = ProgrammingRepositoryDeadline.hasPassed(deadline, ZonedDateTime.now());
+        if (expired) {
+            return true;
+        }
+        if (participation.isPracticeMode()) {
+            if (exam) {
+                return false;
+            }
+            return !studentParticipationRepository.isCoursePracticeWindowOpen(participation, exerciseId, exerciseDue);
         }
         var policy = submissionPolicyRepository.findByProgrammingExerciseId(exerciseId);
         return policy != null && policy.isActive() && policy instanceof LockRepositoryPolicy

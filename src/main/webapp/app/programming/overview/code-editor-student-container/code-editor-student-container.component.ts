@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, input, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
 import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
@@ -13,6 +13,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { ActivatedRoute } from '@angular/router';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
+import { repositoryDeadlinePassed } from 'app/programming/shared/utils/repository-deadline';
 import { isPracticeMode } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { getManualUnreferencedFeedback } from 'app/exercise/result/result.utils';
 import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
@@ -79,7 +80,15 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
     // Fatal error state: when the participation can't be retrieved, the code editor is unusable for the student
     readonly loadingParticipation = signal(false);
     readonly participationCouldNotBeFetched = signal(false);
-    readonly repositoryIsLocked = signal(false);
+    private readonly deadlinePassed = repositoryDeadlinePassed(() => {
+        const participation = this.participation();
+        if (participation?.repositoryWriteAccess) {
+            return participation.repositoryWriteAccess.deadline;
+        }
+        const exercise = this.exercise();
+        return isPracticeMode(participation) ? this.course()?.endDate : (participation?.individualDueDate ?? exercise?.dueDate ?? this.course()?.endDate);
+    });
+    readonly repositoryIsLocked = computed(() => this.participation()?.repositoryWriteAccess?.writable === false || this.deadlinePassed());
     // Written only in a template event handler, which schedules change detection itself — may stay plain.
     showEditorInstructions = true;
     readonly latestResult = signal<Result | undefined>(undefined);
@@ -110,8 +119,6 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                         // The exercise page shows the instructions next to this editor, so there it leaves out its own. As a page of its own it brings them.
                         this.lightweight.set(!exercise?.exerciseGroup && !this.fullPage());
                         const dueDateHasPassed = hasExerciseDueDatePassed(exercise, participationWithResults);
-                        // TODO: load this information from the server in case submission policies are enabled for programming exercises
-                        this.repositoryIsLocked.set(dueDateHasPassed && !isPracticeMode(participationWithResults));
                         const allResults = getAllResultsOfAllSubmissions(participationWithResults.submissions);
                         this.latestResult.set(allResults.length >= 1 ? allResults.first() : undefined);
                         this.checkForTutorAssessment(dueDateHasPassed);

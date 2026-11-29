@@ -10,6 +10,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 
 /**
  * Represents a URI for a local version control (VC) repository. This class extends {@link VcsRepositoryUri} by adding specific properties
@@ -327,6 +328,20 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      */
     public boolean isSlugCanonical() {
         return repositorySlug.toLowerCase(Locale.ROOT).equals(projectKey.toLowerCase(Locale.ROOT) + "-" + repositoryTypeOrUserName);
+    }
+
+    /** Match the registered base repository; legacy exercises without a stored address use their canonical slug. */
+    boolean isBaseRepositoryOf(GitRepositoryAccessDTO exercise) {
+        String registered;
+        switch (repositoryTypeOrUserName) {
+            case "exercise" -> registered = exercise.templateRepositoryUri();
+            case "solution" -> registered = exercise.solutionRepositoryUri();
+            case "tests" -> registered = exercise.testRepositoryUri();
+            default -> {
+                return false;
+            }
+        }
+        return registered == null ? isSlugCanonical() : registered.equals(toString());
     }
 
     /**

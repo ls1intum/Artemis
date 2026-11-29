@@ -39,6 +39,13 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
  */
 class RepositoryAccessServiceTest {
 
+    @Test
+    void readOnlyCapabilityIncludesFalseInEditorResponse() {
+        var json = new tools.jackson.databind.json.JsonMapper().valueToTree(new de.tum.cit.aet.artemis.programming.dto.RepositoryWriteAccessDTO(false, null));
+        assertThat(json.has("writable")).isTrue();
+        assertThat(json.get("writable").booleanValue()).isFalse();
+    }
+
     private AuthorizationCheckService authorizationCheckService;
 
     private RepositoryAccessService repositoryAccessService;
@@ -349,6 +356,36 @@ class RepositoryAccessServiceTest {
         when(authorizationCheckService.isTeachingAssistantInCourse(course, user)).thenReturn(false);
         assertThatExceptionOfType(AccessForbiddenException.class)
                 .isThrownBy(() -> repositoryAccessService.checkAccessRepositoryForAssessmentElseThrow(participation, user, exercise));
+    }
+
+    @Test
+    void courseEndClosesStaffRepositoriesAndTestRunsWhileAllowingReadsAndGradedCorrections() {
+        var course = new Course();
+        course.setId(1L);
+        course.setEndDate(ZonedDateTime.now().minusDays(1));
+        var exercise = exerciseWithCourse(course);
+        var dto = GitRepositoryAccessDTO.of(exercise);
+        when(authorizationCheckService.isAtLeastEditorInCourse(course, user)).thenReturn(true);
+        when(authorizationCheckService.isAtLeastEditorInCourse(course.getId(), user)).thenReturn(true);
+        when(authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)).thenReturn(true);
+        var testRun = new ProgrammingExerciseStudentParticipation();
+        testRun.setTestRun(true);
+        for (ProgrammingExerciseParticipation repository : java.util.List.of(new TemplateProgrammingExerciseParticipation(),
+                new de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation(), testRun)) {
+            assertThatCode(() -> repositoryAccessService.checkAccessRepositoryElseThrow(repository, user, dto, RepositoryActionType.READ)).doesNotThrowAnyException();
+            for (var action : java.util.List.of(RepositoryActionType.WRITE, RepositoryActionType.RESET)) {
+                assertThatExceptionOfType(AccessForbiddenException.class)
+                        .isThrownBy(() -> repositoryAccessService.checkAccessRepositoryElseThrow(repository, user, exercise, action));
+                assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> repositoryAccessService.checkAccessRepositoryElseThrow(repository, user, dto, action));
+            }
+        }
+        for (String type : java.util.List.of("tests", "auxiliary")) {
+            assertThatCode(() -> repositoryAccessService.checkAccessTestOrAuxRepositoryElseThrow(false, exercise, user, type)).doesNotThrowAnyException();
+            assertThatExceptionOfType(AccessForbiddenException.class).isThrownBy(() -> repositoryAccessService.checkAccessTestOrAuxRepositoryElseThrow(true, exercise, user, type));
+        }
+        assertThatCode(() -> repositoryAccessService.checkAccessRepositoryElseThrow(new ProgrammingExerciseStudentParticipation(), user, dto, RepositoryActionType.WRITE))
+                .doesNotThrowAnyException();
+        assertThat(repositoryAccessService.checkHasAccessToForcePush(exercise, user, "solution")).isFalse();
     }
 
     @Test

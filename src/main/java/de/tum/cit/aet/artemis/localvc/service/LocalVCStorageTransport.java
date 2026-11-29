@@ -1,0 +1,301 @@
+package de.tum.cit.aet.artemis.localvc.service;
+
+import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.EnumSet;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.errors.TransportException;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.transport.BasePackFetchConnection;
+import org.eclipse.jgit.transport.BasePackPushConnection;
+import org.eclipse.jgit.transport.FetchConnection;
+import org.eclipse.jgit.transport.PackTransport;
+import org.eclipse.jgit.transport.PushConnection;
+import org.eclipse.jgit.transport.ReceivePack;
+import org.eclipse.jgit.transport.Transport;
+import org.eclipse.jgit.transport.TransportProtocol;
+import org.eclipse.jgit.transport.URIish;
+import org.eclipse.jgit.transport.UploadPack;
+import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/** JGit transport used only by trusted server-side working copies, including copies created before archival was enabled. */
+final class LocalVCStorageTransport extends Transport implements PackTransport {
+
+    private static final String SCHEME = "artemis-localvc";
+
+    static final TransportProtocol PROTOCOL = new TransportProtocol() {
+
+        @Override
+        public String getName() {
+            return "Artemis repository storage";
+        }
+
+        @Override
+        public Set<String> getSchemes() {
+            return java.util.Collections.singleton(SCHEME);
+        }
+
+        @Override
+        public Set<URIishField> getRequiredFields() {
+            return EnumSet.of(URIishField.PATH);
+        }
+
+        @Override
+        public Transport open(URIish uri, Repository local, String remoteName) throws TransportException {
+            Path path = Path.of(uri.getPath());
+            if (!path.isAbsolute() || !path.normalize().equals(path) || !LocalVCRepositoryStorageService.managed(path) || !path.getFileName().toString().endsWith(".git")
+                    || Files.isSymbolicLink(path.getParent()) || Files.isSymbolicLink(path)) {
+                throw new TransportException(uri, "Invalid LocalVC repository path");
+            }
+            return local == null ? new LocalVCStorageTransport(uri, path) : new LocalVCStorageTransport(local, uri, path);
+        }
+
+        @Override
+        public Transport open(URIish uri) throws TransportException {
+            return open(uri, null, null);
+        }
+    };
+
+    private static final ScopedValue<Publication> PUBLICATION = ScopedValue.newInstance();
+
+    // Existing checkouts can still use file:// URLs. Intercept only the exact
+    // trusted checkout and destination of the synchronous push; ordinary JGit file transports remain untouched.
+    private static final TransportProtocol GUARDED_FILE = new TransportProtocol() {
+
+        @Override
+        public String getName() {
+            return "Artemis authorized working-copy push";
+        }
+
+        @Override
+        public boolean canHandle(URIish uri, Repository local, String remoteName) {
+            return PUBLICATION.isBound() && "file".equals(uri.getScheme()) && PUBLICATION.get().matches(local, uri);
+        }
+
+        @Override
+        public Transport open(URIish uri, Repository local, String remoteName) throws TransportException {
+            if (!canHandle(uri, local, remoteName)) {
+                throw new TransportException(uri, "Unrecognized local publication destination");
+            }
+            return new LocalVCStorageTransport(local, uri, PUBLICATION.get().path());
+        }
+    };
+
+    static {
+        Transport.register(GUARDED_FILE);
+    }
+
+    private record Publication(Repository checkout, Path path, Consumer<Runnable> guard) {
+
+        boolean matches(Repository local, URIish target) {
+            return local == checkout && path != null && target.getPath() != null && path.equals(Path.of(target.getPath()).toAbsolutePath().normalize());
+        }
+    }
+
+    static String scopedPush(Repository checkout, URI destination, Consumer<Runnable> guard, WorkingCopyCommit.Commit push) throws GitAPIException {
+        var failure = new AtomicReference<RuntimeException>();
+        var context = SecurityContextHolder.getContext();
+        Consumer<Runnable> reauthorize = refs -> new DelegatingSecurityContextRunnable(() -> {
+            try {
+                guard.accept(refs);
+            }
+            catch (RuntimeException e) {
+                failure.set(e);
+                throw e;
+            }
+        }, context).run();
+        var path = destination == null ? null : Path.of(destination.getPath()).toAbsolutePath().normalize();
+        try {
+            return ScopedValue.where(PUBLICATION, new Publication(checkout, path, reauthorize)).call(push::run);
+        }
+        finally {
+            // Preserve the endpoint's access-denied response even though Git carries authorization failure as a ref status.
+            if (failure.get() != null) {
+                throw failure.get();
+            }
+        }
+    }
+
+    static boolean guardedPush() {
+        return PUBLICATION.isBound();
+    }
+
+    static void verifyGuardedTransport(Transport transport) {
+        if (!(transport instanceof LocalVCStorageTransport local) || !PUBLICATION.get().matches(local.local, local.getURI())) {
+            throw new IllegalStateException("Cannot apply repository publication authorization to this destination");
+        }
+    }
+
+    private final Path live;
+
+    private Transport delegate;
+
+    private RepositoryStorageLocks.Lease lease;
+
+    private LocalVCStorageTransport(Repository local, URIish uri, Path live) {
+        super(local, uri);
+        this.live = live;
+    }
+
+    private LocalVCStorageTransport(URIish uri, Path live) {
+        super(uri);
+        this.live = live;
+    }
+
+    static URI uri(Path path) {
+        URI file = path.toAbsolutePath().normalize().toUri();
+        return LocalVCRepositoryStorageService.managed(path) ? URI.create(SCHEME + "://" + file.getRawPath()) : file;
+    }
+
+    private Transport fileTransport() throws Exception {
+        URIish file = new URIish(live.toUri().toString());
+        delegate = local == null ? Transport.open(file) : Transport.open(local, file);
+        return delegate;
+    }
+
+    @Override
+    public FetchConnection openFetch() throws TransportException {
+        try {
+            lease = LocalVCRepositoryStorageService.admit(live);
+            if (!LocalVCRepositoryStorageService.archived(live, lease)) {
+                if (PUBLICATION.isBound() && PUBLICATION.get().matches(local, uri)) {
+                    // A failed force-with-lease can fetch the origin to reset its checkout before leaving the scope.
+                    return new VirtualFetch(this, LocalVCRepositoryStorageService.openRead(live));
+                }
+                return fileTransport().openFetch();
+            }
+            Repository archived = RepositoryArchive.open(live);
+            lease.close();
+            lease = null;
+            return new VirtualFetch(this, archived);
+        }
+        catch (Exception e) {
+            close();
+            throw new TransportException(uri, "Could not fetch the LocalVC repository", e);
+        }
+    }
+
+    @Override
+    public PushConnection openPush() throws TransportException {
+        try {
+            lease = LocalVCRepositoryStorageService.admit(live);
+            if (!LocalVCRepositoryStorageService.archived(live, lease)) {
+                if (PUBLICATION.isBound()) {
+                    verifyGuardedTransport(this);
+                    return new VirtualPush(this, LocalVCRepositoryStorageService.openRead(live), PUBLICATION.get().guard(), false);
+                }
+                return fileTransport().openPush();
+            }
+            Repository archived = RepositoryArchive.open(live);
+            lease.close();
+            lease = null;
+            return new VirtualPush(this, archived, PUBLICATION.isBound() ? PUBLICATION.get().guard() : null, true);
+        }
+        catch (Exception e) {
+            close();
+            throw new TransportException(uri, "Could not push to the LocalVC repository", e);
+        }
+    }
+
+    @Override
+    public void close() {
+        try {
+            if (delegate != null) {
+                delegate.close();
+                delegate = null;
+            }
+        }
+        finally {
+            if (lease != null) {
+                lease.close();
+                lease = null;
+            }
+        }
+    }
+
+    /** Bounded pipes connect JGit’s ordinary negotiation to the read-only repository on a virtual thread. */
+    private record ProtocolStreams(PipedInputStream input, PipedOutputStream output) {
+
+        static ProtocolStreams connect(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
+            var offers = new PipedInputStream(65536);
+            var requests = new PipedInputStream(65536);
+            var toClient = new PipedOutputStream(offers);
+            var toServer = new PipedOutputStream(requests);
+            Thread.startVirtualThread(() -> {
+                try (repository; toClient; requests) {
+                    if (push) {
+                        ArchivedReceivePack.Factory factory = destination -> {
+                            if (guard == null) {
+                                return new StorageReceivePack(destination);
+                            }
+                            ReceivePack receive = QuarantinedReceivePack.create(destination, (pack, commands) -> {
+                            });
+                            if (!(receive instanceof QuarantinedReceivePack quarantined)) {
+                                throw new IOException("Guarded local publication requires a file repository");
+                            }
+                            quarantined.guardPublication(guard);
+                            return quarantined;
+                        };
+                        var receiver = archived ? new ArchivedReceivePack(repository, live, factory) : factory.create(repository);
+                        try {
+                            receiver.receive(requests, toClient, null);
+                        }
+                        finally {
+                            receiver.getRevWalk().close();
+                        }
+                    }
+                    else {
+                        try (var upload = new UploadPack(repository)) {
+                            upload.upload(requests, toClient, null);
+                        }
+                    }
+                }
+                catch (IOException ignored) {
+                    // Closing the pipes propagates a failed transfer or cancelled client to the other end.
+                }
+            });
+            return new ProtocolStreams(offers, toServer);
+        }
+    }
+
+    private static final class VirtualFetch extends BasePackFetchConnection {
+
+        VirtualFetch(LocalVCStorageTransport transport, Repository repository) throws IOException {
+            super(transport);
+            var streams = ProtocolStreams.connect(repository, transport.live, false, null, true);
+            init(streams.input(), streams.output());
+            try {
+                readAdvertisedRefs();
+            }
+            catch (TransportException e) {
+                close();
+                throw e;
+            }
+        }
+    }
+
+    private static final class VirtualPush extends BasePackPushConnection {
+
+        VirtualPush(LocalVCStorageTransport transport, Repository repository, Consumer<Runnable> guard, boolean archived) throws IOException {
+            super(transport);
+            var streams = ProtocolStreams.connect(repository, transport.live, true, guard, archived);
+            init(streams.input(), streams.output());
+            try {
+                readAdvertisedRefs();
+            }
+            catch (TransportException e) {
+                close();
+                throw e;
+            }
+        }
+    }
+}

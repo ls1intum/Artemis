@@ -170,7 +170,7 @@ public class GitRepositoryExportService {
             // DirectoryRepositoryContentSink only creates and overwrites the entries of the current repository, so a
             // file that is no longer in it would survive and be published by the move below.
             FileUtils.deleteDirectory(partialPath.toFile());
-            try (Repository bareRepository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
+            try (var bareRepository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
                 InMemoryRepositoryBuilder.writeToDirectory(bareRepository, partialPath);
             }
             FileUtil.publishAtomically(partialPath, repositoryPath);
@@ -210,7 +210,7 @@ public class GitRepositoryExportService {
         Path partialFilePath = targetDirectory.resolve(zipFilePath.getFileName() + PARTIAL_EXPORT_SUFFIX);
 
         try {
-            try (Repository bareRepository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false);
+            try (var bareRepository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false);
                     OutputStream outputStream = Files.newOutputStream(partialFilePath)) {
                 if (content == RepositoryExportContent.WITH_HISTORY) {
                     InMemoryRepositoryBuilder.writeZip(bareRepository, outputStream);
@@ -243,7 +243,7 @@ public class GitRepositoryExportService {
      * @throws IOException     if IO operations fail
      */
     public InputStreamResource exportRepositorySnapshot(VcsRepositoryUri repositoryUri, String filename) throws GitAPIException, IOException {
-        try (Repository repository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
+        try (var repository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
             return createZipInputStreamResource(createInMemoryZipArchive(repository), filename);
         }
     }
@@ -259,7 +259,7 @@ public class GitRepositoryExportService {
      * @throws IOException if IO operations fail
      */
     public InputStreamResource exportRepositoryWithFullHistoryToMemory(VcsRepositoryUri repositoryUri, String filename) throws IOException {
-        try (Repository repository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
+        try (var repository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
             return createZipInputStreamResource(InMemoryRepositoryBuilder.buildZip(repository), filename);
         }
     }
@@ -362,7 +362,7 @@ public class GitRepositoryExportService {
      * @throws GitAPIException if the git operation fails
      * @throws IOException     if IO operations fail
      */
-    public byte[] createInMemoryZipArchive(Repository repository) throws GitAPIException, IOException {
+    public byte[] createInMemoryZipArchive(org.eclipse.jgit.lib.Repository repository) throws GitAPIException, IOException {
         ByteArrayOutputStream archiveData = new ByteArrayOutputStream();
         writeSnapshotArchive(repository, archiveData);
         return archiveData.toByteArray();
@@ -382,10 +382,10 @@ public class GitRepositoryExportService {
      * @throws GitAPIException if the archive command fails
      * @throws IOException     if the repository has no commits or cannot be read
      */
-    private void writeSnapshotArchive(Repository repository, OutputStream outputStream) throws GitAPIException, IOException {
+    private void writeSnapshotArchive(org.eclipse.jgit.lib.Repository repository, OutputStream outputStream) throws GitAPIException, IOException {
         ObjectId treeId = repository.resolve(Constants.HEAD);
         if (treeId == null) {
-            throw new IOException("Cannot archive the repository " + repository.getRemoteRepositoryUri() + " because HEAD does not resolve, so it has no commits");
+            throw new IOException("Cannot archive the repository " + repository + " because HEAD does not resolve, so it has no commits");
         }
         try (Git git = new Git(repository)) {
             // Close-shielded because ArchiveCommand closes the stream it is handed, which is not this method's contract.

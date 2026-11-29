@@ -25,6 +25,7 @@ import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectIdRef;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.ObjectWalk;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
@@ -33,8 +34,6 @@ import org.eclipse.jgit.storage.pack.PackConfig;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 
 /**
  * Builds a checkout-ready Git repository straight from a bare repository on disk, either as a single ZIP archive or
@@ -237,13 +236,12 @@ public class InMemoryRepositoryBuilder {
         // put the entry somewhere other than where the person extracting the archive asked for it.
         boolean leavesRoot = normalized.startsWith("/") || WINDOWS_DRIVE_PREFIX.matcher(normalized).find() || List.of(normalized.split("/")).contains("..");
         if (leavesRoot) {
-            throw new IOException(
-                    "Cannot export the repository " + bareRepository.getRemoteRepositoryUri() + " because it contains the path " + path + ", which leaves the repository root");
+            throw new IOException("Cannot export the repository " + bareRepository + " because it contains the path " + path + ", which leaves the repository root");
         }
         // A tree entry that names the metadata directory would become configuration and hooks of the extracted repository
         if (GitPathNames.containsGitMetadataName(normalized)) {
-            throw new IOException("Cannot export the repository " + bareRepository.getRemoteRepositoryUri() + " because it contains the path " + path
-                    + ", which names the metadata directory of a repository");
+            throw new IOException(
+                    "Cannot export the repository " + bareRepository + " because it contains the path " + path + ", which names the metadata directory of a repository");
         }
     }
 
@@ -279,8 +277,8 @@ public class InMemoryRepositoryBuilder {
                 if (!refs.isEmpty()) {
                     // The repository has commits, just not where HEAD says. Exporting a working tree for that would
                     // mean inventing one, so this is reported rather than papered over.
-                    throw new IOException("Cannot export the repository " + bareRepository.getRemoteRepositoryUri() + " because neither branch " + branch
-                            + " nor HEAD resolves, although it has other refs");
+                    throw new IOException(
+                            "Cannot export the repository " + bareRepository + " because neither branch " + branch + " nor HEAD resolves, although it has other refs");
                 }
                 // Nothing was ever pushed, so HEAD names a branch that does not exist yet. An empty repository is a
                 // legitimate thing to export; the caller gets one back rather than an error.

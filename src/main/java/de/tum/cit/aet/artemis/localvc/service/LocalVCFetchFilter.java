@@ -49,7 +49,9 @@ public class LocalVCFetchFilter extends OncePerRequestFilter {
         servletResponse.setHeader("WWW-Authenticate", "Basic");
 
         try {
-            localVCServletService.authenticateAndAuthorizeGitRequest(servletRequest, RepositoryActionType.READ);
+            if (servletRequest.getAttribute(ArtemisGitServletService.AUTHENTICATED_ACTION) != RepositoryActionType.READ) {
+                localVCServletService.authenticateAndAuthorizeGitRequest(servletRequest, RepositoryActionType.READ);
+            }
         }
         catch (LocalVCAuthException | LocalVCForbiddenException | LocalVCInternalException e) {
             int status = localVCServletService.getHttpStatusForException(e, servletRequest.getRequestURI());

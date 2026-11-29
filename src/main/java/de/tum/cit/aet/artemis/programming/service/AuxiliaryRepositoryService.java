@@ -218,53 +218,24 @@ public class AuxiliaryRepositoryService {
     }
 
     /**
-     * Checks if the given repository is an auxiliary repository of the given exercise.
+     * Look up an auxiliary repository by its precise URI within its owning exercise.
      *
-     * @param repositoryName the name of the repository to check.
-     * @param exercise       the exercise to check.
-     * @return true if the repository is an auxiliary repository of the exercise, false otherwise.
+     * @param exerciseId the owning exercise
+     * @param uri        the canonical repository URI
+     * @return whether the repository is registered
      */
-    public boolean isAuxiliaryRepositoryOfExercise(String repositoryName, ProgrammingExercise exercise) {
-        return isAuxiliaryRepositoryOfExercise(repositoryName, exercise.getId());
+    public boolean hasRepositoryUri(long exerciseId, String uri) {
+        return findIdByRepositoryUri(exerciseId, uri).isPresent();
     }
 
     /**
-     * Whether the exercise has an auxiliary repository by that name, for a caller that holds only the exercise's id.
+     * Resolve the repository that was actually pushed, including when its display name differs from its URI.
      *
-     * @param repositoryName the name of the auxiliary repository, as it appears in its repository uri
-     * @param exerciseId     the exercise the repository would belong to
-     * @return true if the exercise has such an auxiliary repository
+     * @param exerciseId the owning exercise ID
+     * @param uri        the registered repository URI
+     * @return the matching auxiliary repository ID, if present
      */
-    public boolean isAuxiliaryRepositoryOfExercise(String repositoryName, long exerciseId) {
-        return findAuxiliaryRepositoryIdOfExercise(repositoryName, exerciseId).isPresent();
-    }
-
-    /**
-     * Finds the id of the auxiliary repository of the given exercise that carries the given name.
-     *
-     * @param repositoryName the name of the auxiliary repository, as it appears in its repository uri
-     * @param exercise       the exercise the repository belongs to
-     * @return the id of that auxiliary repository, or empty if the exercise has none by that name
-     */
-    public Optional<Long> findAuxiliaryRepositoryIdOfExercise(String repositoryName, ProgrammingExercise exercise) {
-        return findAuxiliaryRepositoryIdOfExercise(repositoryName, exercise.getId());
-    }
-
-    /**
-     * Finds the id of the auxiliary repository of the given exercise that carries the given name, for a caller that
-     * holds only the exercise's id.
-     *
-     * @param repositoryName the name of the auxiliary repository, as it appears in its repository uri
-     * @param exerciseId     the exercise the repository belongs to
-     * @return the id of that auxiliary repository, or empty if the exercise has none by that name
-     */
-    public Optional<Long> findAuxiliaryRepositoryIdOfExercise(String repositoryName, long exerciseId) {
-        List<AuxiliaryRepository> auxiliaryRepositories = auxiliaryRepositoryRepository.findByExerciseId(exerciseId);
-        for (AuxiliaryRepository repo : auxiliaryRepositories) {
-            if (repo.getName().equals(repositoryName)) {
-                return Optional.ofNullable(repo.getId());
-            }
-        }
-        return Optional.empty();
+    public Optional<Long> findIdByRepositoryUri(long exerciseId, String uri) {
+        return auxiliaryRepositoryRepository.findIdByExerciseIdAndRepositoryUri(exerciseId, uri);
     }
 }

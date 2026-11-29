@@ -81,16 +81,19 @@ public record LocalVCPrePushHook(LocalVCServletService localVCServletService, Us
     public void onPreReceive(ReceivePack receivePack, Collection<ReceiveCommand> commands) {
         markPushReceived(receivePack, commands);
         examine(receivePack, commands);
-        // JGit passes only the commands that it did not reject itself, so these alone cannot tell: a push whose only command JGit rejected passes none. The objects are stored
-        // only for a push that has commands, all of which, also those that JGit rejected on its own, are still to be applied.
-        if (receivePack instanceof QuarantinedReceivePack quarantinedReceivePack && !commands.isEmpty()
-                && receivePack.getAllCommands().stream().allMatch(command -> command.getResult() == ReceiveCommand.Result.NOT_ATTEMPTED)) {
+        if (commands.isEmpty() || commands.stream().anyMatch(command -> command.getResult() != ReceiveCommand.Result.NOT_ATTEMPTED)) {
+            return;
+        }
+        if (receivePack instanceof QuarantinedReceivePack quarantined) {
+            quarantined.guardPublication(publish -> localVCServletService.publishRefs(user, receivePack.getRepository(), publish));
+        }
+        else {
             try {
-                quarantinedReceivePack.storeObjects();
+                localVCServletService.publishRefs(user, receivePack.getRepository(), () -> {
+                });
             }
-            catch (IOException e) {
-                log.warn("Could not store the objects of a push to {}", receivePack.getRepository().getDirectory(), e);
-                commands.forEach(command -> command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "An error occurred while storing the push."));
+            catch (RuntimeException e) {
+                commands.forEach(command -> command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "Write access to this repository is closed."));
             }
         }
     }

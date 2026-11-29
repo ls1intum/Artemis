@@ -10,7 +10,6 @@ import java.util.Optional;
 
 import org.apache.sshd.git.GitLocationResolver;
 import org.apache.sshd.server.session.ServerSession;
-import org.eclipse.jgit.lib.Repository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -130,9 +129,7 @@ public class SshGitLocationResolverService implements GitLocationResolver {
 
         // we cannot trust unvalidated user input
         final var localRepositoryPath = localVCRepositoryUri.getRelativeRepositoryPath().toString();
-        try (Repository repo = repositoryResolver.resolveRepository(localRepositoryPath)) {
-            return repo.getDirectory().toPath();
-        }
+        return repositoryResolver.checkedRepositoryPath(localRepositoryPath);
     }
 
     /**

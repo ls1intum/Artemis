@@ -141,6 +141,15 @@ class LocalVCPrePushHookTest {
         };
     }
 
+    @Test
+    void rejectsARefWhenWritePermissionExpiresAfterAdvertisement() throws Exception {
+        var command = receive(commitWithRegularFile("answer.txt", new byte[] { 1 }), DEFAULT_REF);
+        org.mockito.Mockito.doThrow(new de.tum.cit.aet.artemis.core.exception.AccessForbiddenException()).when(localVCServletService).publishRefs(any(), eq(repository), any());
+        run(command);
+        assertThat(command.getResult()).isEqualTo(ReceiveCommand.Result.REJECTED_OTHER_REASON);
+        assertThat(command.getMessage()).contains("Write access");
+    }
+
     private void run(ReceiveCommand... commands) {
         hook.onPreReceive(receivePackOf(commands), List.of(commands));
     }

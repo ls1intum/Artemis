@@ -134,6 +134,7 @@ public class ProgrammingExerciseImportFromFileService {
      **/
     public ProgrammingExercise importProgrammingExerciseFromFile(ProgrammingExercise originalProgrammingExercise, ProgrammingExerciseBuildConfig buildConfig, MultipartFile zipFile,
             Course course, User user) throws IOException, GitAPIException {
+        ProgrammingRepositoryDeadline.checkCourseOpen(course.getEndDate());
         if (!"zip".equals(FilenameUtils.getExtension(zipFile.getOriginalFilename()))) {
             throw new BadRequestAlertException("The file is not a zip file", "programmingExercise", "fileNotZip");
         }

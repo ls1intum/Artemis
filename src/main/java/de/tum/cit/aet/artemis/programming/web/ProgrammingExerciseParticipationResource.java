@@ -194,7 +194,8 @@ public class ProgrammingExerciseParticipationResource {
         // the editor tells the student why a push is not built, which needs the build time window of the exercise
         ProgrammingExerciseResponseDTO exerciseDTO = ProgrammingExerciseResponseDTO.ofForStudent(participation.getProgrammingExercise(),
                 programmingExerciseBuildConfigRepository.getBuildTimeWindowByProgrammingExerciseId(participation.getProgrammingExercise().getId()));
-        var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs);
+        var writeAccess = repositoryAccessService.editorWriteAccess(participation, userRepository.getUserWithAuthorities());
+        var response = ProgrammingExerciseStudentParticipationDTO.of(participation, exerciseDTO, submissionDTOs, writeAccess);
         return ResponseEntity.ok(canSeeParticipantInformation(participation) ? response : response.withoutParticipantInformation());
     }
 
@@ -445,7 +446,17 @@ public class ProgrammingExerciseParticipationResource {
             sourceUri = exercise.getVcsTemplateRepositoryUri();
         }
 
-        programmingExerciseParticipationService.resetRepository(participation.getVcsRepositoryUri(), sourceUri);
+        var targetUri = participation.getVcsRepositoryUri();
+        programmingExerciseParticipationService.resetRepository(targetUri, sourceUri,
+                refs -> programmingExerciseRepository.publishRepositoryRefs(targetUri.getProjectKey(), targetUri.toString(), (scope, lockedParticipations) -> {
+                    if (scope.exerciseId() != exercise.getId() || !lockedParticipations.contains(participationId)) {
+                        throw new AccessForbiddenException("The participation changed during the reset.");
+                    }
+                    var current = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
+                    repositoryAccessService.checkAccessRepositoryElseThrow(current, user, scope, RepositoryActionType.RESET);
+                    refs.run();
+                    return null;
+                }));
 
         // like a push, the reset is kept in the repository but not built outside the build time window, otherwise the reset commit would be graded
         if (isBuildOutsideTimeWindow(participation, ZonedDateTime.now())) {

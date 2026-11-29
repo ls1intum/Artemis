@@ -5,17 +5,21 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.transport.ServiceMayNotContinueException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,10 +61,10 @@ public class LocalVCRepositoryResolverService {
      *
      * @param repositoryPath the path of the repository, as parsed out of the URL (everything after /git).
      * @return the opened repository instance.
-     * @throws RepositoryNotFoundException if the repository could not be found.
+     * @throws RepositoryNotFoundException    if the repository could not be found.
+     * @throws ServiceMayNotContinueException if storage is temporarily busy
      */
-    public Repository resolveRepository(String repositoryPath) throws RepositoryNotFoundException {
-
+    public Repository resolveRepository(String repositoryPath) throws RepositoryNotFoundException, ServiceMayNotContinueException {
         long timeNanoStart = System.nanoTime();
         // Sanitize once for all log statements to prevent CRLF injection
         String sanitizedPath = LINE_BREAK.matcher(repositoryPath).replaceAll("_");
@@ -76,35 +80,9 @@ public class LocalVCRepositoryResolverService {
         }
 
         log.debug("Path to resolve repository from: {}", sanitizedPath);
-        if (!Files.exists(repositoryDir)) {
-            // A client asking for a path that does not exist is not a server error: students' tools poll the predictable URL of their repository before they have started
-            // the exercise. A storage that is gone or unreadable is one. Files.exists is also false then, so the repository only counts as missing for the client if the
-            // base path is a directory and the repository is known not to exist.
-            if (Files.isDirectory(normalizedBasePath) && Files.notExists(repositoryDir)) {
-                log.warn("Could not find local repository with name {}", sanitizedPath);
-            }
-            else {
-                log.error("Could not find local repository with name {}, the storage of the repositories may be unavailable", sanitizedPath);
-            }
-            throw new RepositoryNotFoundException(repositoryPath);
-        }
-
-        // After confirming the path exists, resolve symlinks and verify the real path is still within the base
         try {
-            Path realBasePath = localVCBasePath.toRealPath();
-            Path realRepositoryDir = repositoryDir.toRealPath();
-            if (!realRepositoryDir.startsWith(realBasePath)) {
-                log.error("Blocked symlink-based path traversal for repository path: {}", sanitizedPath);
-                throw new RepositoryNotFoundException(repositoryPath);
-            }
-        }
-        catch (IOException e) {
-            throw new RepositoryNotFoundException(repositoryPath, e);
-        }
-
-        log.debug("Opening local repository {}", sanitizedPath);
-        try {
-            Repository repository = FileRepositoryBuilder.create(repositoryDir.toFile());
+            Path live = checkedRepositoryPath(repositoryPath);
+            Repository repository = LocalVCRepositoryStorageService.openRead(live);
             // Enable pushing without credentials, authentication is handled by the LocalVCPushFilter.
             repository.getConfig().setBoolean("http", null, "receivepack", true);
 
@@ -113,10 +91,52 @@ public class LocalVCRepositoryResolverService {
             }
             return repository;
         }
+        catch (RepositoryStorageLocks.BusyException e) {
+            throw new ServiceMayNotContinueException("Repository is busy. Retry the Git request.", e, HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        }
+        catch (NoSuchFileException e) {
+            if (Files.isDirectory(normalizedBasePath)) {
+                log.warn("Could not find local repository with name {}", sanitizedPath);
+            }
+            else {
+                log.error("Could not find local repository with name {}, the storage of the repositories may be unavailable", sanitizedPath);
+            }
+            throw new RepositoryNotFoundException(repositoryPath, e);
+        }
         catch (IOException e) {
             log.error("Unable to open local repository {}", sanitizedPath);
             throw new RepositoryNotFoundException(repositoryPath, e);
         }
+    }
+
+    /** Distinguish a missing remote from an authorization inventory error without opening either representation. */
+    boolean isMissing(String name) {
+        try {
+            Path live = checkedRepositoryPath(name);
+            return Files.isDirectory(localVCBasePath) && Files.notExists(live) && Files.notExists(RepositoryArchive.zipPath(live));
+        }
+        catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Validate the public key for a live or archived repository.
+     *
+     * @param name project and repository name relative to the store
+     * @return path of the repository on the configured volume
+     */
+    public Path checkedRepositoryPath(String name) throws IOException {
+        Path relative = Path.of(name);
+        if (relative.isAbsolute() || !relative.normalize().equals(relative) || relative.getNameCount() != 2 || !name.endsWith(".git")) {
+            throw new RepositoryNotFoundException(name);
+        }
+        Path base = localVCBasePath.toAbsolutePath().normalize();
+        Path live = base.resolve(relative);
+        if (Files.isSymbolicLink(live.getParent()) || Files.isSymbolicLink(live)) {
+            throw new RepositoryNotFoundException(name);
+        }
+        return live;
     }
 
     /**
@@ -154,8 +174,32 @@ public class LocalVCRepositoryResolverService {
                 return getLatestCommitHash(repository);
             }
         }
-        catch (GitAPIException | RepositoryNotFoundException e) {
+        catch (GitAPIException | IOException e) {
             log.warn("Failed to obtain commit hash for repository {}. Error: {}", localVCRepositoryUri.getRelativeRepositoryPath(), e.getMessage());
+        }
+        return "";
+    }
+
+    /**
+     * Read the live HEAD for a refused transfer without opening any archive.
+     *
+     * @param uri URI from the access audit
+     * @return commit hash, or an empty string if unavailable
+     */
+    public String getLiveCommitHash(LocalVCRepositoryUri uri) {
+        try {
+            Path live = checkedRepositoryPath(uri.getRelativeRepositoryPath().toString());
+            try (var pin = LocalVCRepositoryStorageService.tryAdmitForAudit(live)) {
+                if (pin != null && !pin.needsRecovery(live) && pin.isLiveDirectory(live)) {
+                    try (var repository = FileRepositoryBuilder.create(live.toFile())) {
+                        var head = repository.resolve(Constants.HEAD);
+                        return head == null ? "" : head.name();
+                    }
+                }
+            }
+        }
+        catch (IOException e) {
+            log.debug("Could not read HEAD for a refused transfer", e);
         }
         return "";
     }

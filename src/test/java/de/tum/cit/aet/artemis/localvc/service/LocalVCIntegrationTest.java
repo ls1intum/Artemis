@@ -26,7 +26,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
@@ -108,7 +112,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     @Autowired
     private ProxyManager<String> rateLimitProxyManager;
 
-    private LocalVCTestRepository assignmentRepository;
+    protected LocalVCTestRepository assignmentRepository;
 
     private LocalVCTestRepository templateRepository;
 
@@ -126,6 +130,34 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         templateRepository = baseRepositories.templateRepository();
         solutionRepository = baseRepositories.solutionRepository();
         testsRepository = baseRepositories.testsRepository();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void archivedParticipationStaysVirtualOnFetchAndRestoresOnPushAfterExtension(@org.junit.jupiter.api.io.TempDir Path checkout) throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        programmingExercise.setDueDate(ZonedDateTime.now().minusDays(20));
+        programmingExerciseRepository.save(programmingExercise);
+        Path live = assignmentRepository.bareRepositoryPath();
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        String remote = localVCLocalCITestService.buildLocalVCUri(student1Login, projectKey1, assignmentRepositorySlug);
+        try (var clone = Git.cloneRepository().setURI(remote).setDirectory(checkout.toFile()).setCredentialsProvider(LocalVCLocalCITestService.ONLY_THE_CREDENTIALS_IN_THE_URI)
+                .call()) {
+            assertThat(clone.getRepository().resolve("HEAD")).isEqualTo(assignmentRepository.workingCopy().getRepository().resolve("HEAD"));
+            localVCLocalCITestService.testPushReturnsError(clone, student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
+            assertThat(live).doesNotExist();
+            programmingExercise.setDueDate(ZonedDateTime.now().plusDays(2));
+            programmingExerciseRepository.save(programmingExercise);
+            localVCLocalCITestService.testFetchSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            localVCLocalCITestService.testPushSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            assertThat(live).doesNotExist();
+            localVCLocalCITestService.commitFile(checkout, clone, "after-extension.txt");
+            localVCLocalCITestService.testPushSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            try (var restored = Git.open(live.toFile())) {
+                assertThat(restored.getRepository().resolve("HEAD")).isEqualTo(clone.getRepository().resolve("HEAD"));
+            }
+            assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        }
     }
 
     @Override
@@ -893,6 +925,123 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         MockHttpServletRequest request = createGitRequest("/git/" + projectKey1 + "/" + testsRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
 
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
+    }
+
+    @Test
+    void courseEndClosesBaseRepositoryWritesAndAnExtensionReopensThem() throws Exception {
+        course.setEndDate(ZonedDateTime.now().minusHours(1));
+        courseRepository.save(course);
+        for (String slug : List.of(templateRepositorySlug, solutionRepositorySlug, testsRepositorySlug)) {
+            var fetch = createGitRequest("/git/" + projectKey1 + "/" + slug + ".git/git-upload-pack", instructor1Login, USER_PASSWORD);
+            localVCServletService.authenticateAndAuthorizeGitRequest(fetch, RepositoryActionType.READ);
+            var push = createGitRequest("/git/" + projectKey1 + "/" + slug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+            assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(push, RepositoryActionType.WRITE));
+        }
+        course.setEndDate(ZonedDateTime.now().plusHours(1));
+        courseRepository.save(course);
+        var push = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+        localVCServletService.authenticateAndAuthorizeGitRequest(push, RepositoryActionType.WRITE);
+    }
+
+    @Test
+    void courseEditWaitsForRefPublication() throws Exception {
+        var scope = programmingExerciseRepository.findAccessProjectionByProjectKey(projectKey1).getFirst();
+        var publishing = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var editing = new CountDownLatch(1);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var publication = executor.submit(() -> programmingExerciseRepository.publishRepositoryRefs(projectKey1, scope.templateRepositoryUri(), (current, ignored) -> {
+                publishing.countDown();
+                try {
+                    assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                }
+                catch (InterruptedException e) {
+                    throw new AssertionError(e);
+                }
+                return null;
+            }));
+            try {
+                assertThat(publishing.await(10, TimeUnit.SECONDS)).isTrue();
+                var edit = executor.submit(() -> {
+                    var changing = courseRepository.findByIdElseThrow(course.getId());
+                    changing.setEndDate(ZonedDateTime.now().minusDays(1));
+                    editing.countDown();
+                    courseRepository.saveAndFlush(changing);
+                });
+                assertThat(editing.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> edit.get(250, TimeUnit.MILLISECONDS));
+                release.countDown();
+                edit.get(10, TimeUnit.SECONDS);
+                publication.get(10, TimeUnit.SECONDS);
+            }
+            finally {
+                release.countDown();
+            }
+        }
+        programmingExerciseRepository.publishRepositoryRefs(projectKey1, scope.templateRepositoryUri(), (current, ignored) -> {
+            assertThat(current.courseEndDate()).isBefore(ZonedDateTime.now());
+            return null;
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    void courseEditCommitsWhileAnEditorPushTransfersItsPack(boolean archived) throws Exception {
+        var scope = programmingExerciseRepository.findAccessProjectionByProjectKey(projectKey1).getFirst();
+        var source = templateRepository.workingCopy();
+        Path live = templateRepository.bareRepositoryPath();
+        var before = templateRepository.bareRepository().getRepository().resolve("HEAD");
+        String branch = source.getRepository().getBranch();
+        localVCLocalCITestService.commitFile(templateRepository.workingCopyPath(), source, "slow-push.txt");
+        var writingObjects = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var monitor = mock(org.eclipse.jgit.lib.ProgressMonitor.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            writingObjects.countDown();
+            assertThat(resume.await(12, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(monitor).beginTask(org.mockito.ArgumentMatchers.eq(org.eclipse.jgit.internal.JGitText.get().writingObjects), org.mockito.ArgumentMatchers.anyInt());
+
+        byte[] originalArchive = null;
+        if (archived) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+            originalArchive = Files.readAllBytes(RepositoryArchive.zipPath(live));
+        }
+        var destination = LocalVCStorageTransport.uri(live);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var sender = executor.submit(() -> LocalVCStorageTransport.scopedPush(source.getRepository(), destination,
+                    refs -> programmingExerciseRepository.publishRepositoryRefs(projectKey1, scope.templateRepositoryUri(), (current, ignored) -> {
+                        de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline.checkCourseOpen(current.courseEndDate());
+                        refs.run();
+                        return null;
+                    }), () -> {
+                        source.push().add(branch).setRemote(destination.toString()).setProgressMonitor(monitor)
+                                .setTransportConfigCallback(LocalVCStorageTransport::verifyGuardedTransport).call();
+                        return null;
+                    }));
+            try {
+                assertThat(writingObjects.await(10, TimeUnit.SECONDS)).isTrue();
+                var edit = executor.submit(() -> {
+                    var changed = courseRepository.findByIdElseThrow(course.getId());
+                    changed.setEndDate(ZonedDateTime.now().minusHours(1));
+                    courseRepository.saveAndFlush(changed);
+                });
+                edit.get(5, TimeUnit.SECONDS);
+            }
+            finally {
+                resume.countDown();
+            }
+            assertThatExceptionOfType(java.util.concurrent.ExecutionException.class).isThrownBy(() -> sender.get(10, TimeUnit.SECONDS))
+                    .withCauseInstanceOf(de.tum.cit.aet.artemis.core.exception.AccessForbiddenException.class);
+        }
+        // openRead waits for the receive thread's recovery, then reads the original generation.
+        try (var accepted = LocalVCRepositoryStorageService.openRead(live)) {
+            assertThat(accepted.resolve("HEAD")).isEqualTo(before);
+        }
+        if (archived) {
+            assertThat(live).doesNotExist();
+            assertThat(Files.readAllBytes(RepositoryArchive.zipPath(live))).isEqualTo(originalArchive);
+        }
     }
 
     // == Consistency: all URL patterns are authenticated the same way ==

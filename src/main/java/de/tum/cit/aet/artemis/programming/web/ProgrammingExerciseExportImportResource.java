@@ -93,6 +93,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseImportServi
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseValidationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeature;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingLanguageFeatureService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.programming.service.SubmissionPolicyService;
 
 /**
@@ -241,6 +242,7 @@ public class ProgrammingExerciseExportImportResource {
         Course course = courseService.retrieveCourseOverExerciseGroupOrCourseId(newExercise);
         log.debug("REST request to import programming exercise {} into course {}", sourceExerciseId, course.getId());
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, user);
+        ProgrammingRepositoryDeadline.checkCourseOpen(course.getEndDate());
 
         // Validate course settings
         newExercise.validatePointPrecision(course, null, null);

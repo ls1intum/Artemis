@@ -170,7 +170,8 @@ class LocalVCPushProcessingServiceTest {
         Repository repository = mock(Repository.class);
         Path repositoryPath = Path.of("/tmp/test-repos", testExercise.getProjectKey(), testExercise.getProjectKey().toLowerCase(java.util.Locale.ROOT) + "-customrepo.git");
         when(repository.getDirectory()).thenReturn(repositoryPath.toFile());
-        when(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("customrepo", testExercise.getId())).thenReturn(true);
+        when(auxiliaryRepositoryService.hasRepositoryUri(org.mockito.ArgumentMatchers.eq(testExercise.getId()), org.mockito.ArgumentMatchers.endsWith("-customrepo.git")))
+                .thenReturn(true);
         when(exerciseVersionService.isRepositoryTypeVersionable(RepositoryType.AUXILIARY)).thenReturn(true);
         when(hyperionMutationApi.isCoordinationEnabled()).thenReturn(true);
         when(hyperionMutationApi.claimExternalMutationSlot(testExercise.getId())).thenReturn("staff-token");

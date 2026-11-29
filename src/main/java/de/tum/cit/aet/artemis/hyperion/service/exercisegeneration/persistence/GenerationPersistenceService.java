@@ -62,6 +62,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseTestCase
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationScheduleService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseTaskService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 
@@ -239,6 +240,7 @@ public class GenerationPersistenceService {
         }
         requirePersistenceInputsSafe(outcome);
         ProgrammingExercise current = programmingExerciseRepository.findByIdWithAuxiliaryRepositoriesElseThrow(exercise.getId());
+        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExerciseRepository.findCourseEndForAuthoring(exercise.getId()));
         if (!LanguageGenerationProfile.isSupported(current, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
                 !current.getAuxiliaryRepositories().isEmpty()) || current.getProjectType() != exercise.getProjectType()) {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
@@ -696,8 +698,15 @@ public class GenerationPersistenceService {
             // The ownership guard must stay adjacent to the push: if eligibility changes while it is in flight, the post-push check throws into the reconciliation path, which
             // resets this exact leased commit before the outer compensation handles the earlier repositories.
             assertStillOwnsMutationSlot(stillOwnsMutationSlot);
-            beforeFirstDurableMutation.run();
-            gitService.pushCommitWithLease(repository, postHash, repositoryBranch, prePersistHead);
+            ProgrammingRepositoryDeadline.checkCourseOpen(programmingExerciseRepository.findCourseEndForAuthoring(exercise.getId()));
+            var destination = repository;
+            var expectedHead = prePersistHead;
+            de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit.pushWithPublicationGuard(gitService, destination,
+                    refs -> programmingExerciseRepository.publishAuthoringRefs(exercise.getId(), uri.getProjectKey(), uri.toString(), refs), () -> {
+                        beforeFirstDurableMutation.run();
+                        gitService.pushCommitWithLease(destination, postHash, repositoryBranch, expectedHead);
+                        return postHash;
+                    });
             assertStillOwnsMutationSlot(stillOwnsMutationSlot);
             if (postHash != null) {
                 postPersistHashes.put(repositoryType, postHash);

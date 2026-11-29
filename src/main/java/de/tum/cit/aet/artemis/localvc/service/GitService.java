@@ -37,12 +37,14 @@ import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.NoHeadException;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.PushResult;
 import org.eclipse.jgit.transport.RefLeaseSpec;
 import org.eclipse.jgit.transport.RefSpec;
@@ -94,7 +96,7 @@ public class GitService extends AbstractGitService {
      */
     @Override
     protected URI getGitUri(@NonNull LocalVCRepositoryUri vcsRepositoryUri) {
-        return vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath).toUri();
+        return LocalVCStorageTransport.uri(vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath));
     }
 
     /**
@@ -333,6 +335,141 @@ public class GitService extends AbstractGitService {
                 throw new GitException(e);
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
+        }
+    }
+
+    /**
+     * Checks whether this process coordinates access to the repository's volume.
+     *
+     * @param uri the LocalVC repository location
+     * @return whether archive storage fencing is active on this volume
+     */
+    public boolean archiveAccessEnabled(LocalVCRepositoryUri uri) {
+        return uri != null && LocalVCRepositoryStorageService.managed(uri.getLocalRepositoryPath(localVCBasePath));
+    }
+
+    @FunctionalInterface
+    public interface EditorWrite extends AutoCloseable {
+
+        @Override
+        void close();
+    }
+
+    /**
+     * Pin a live destination to stream editor writes directly. A cold destination needs content validation before restoration.
+     *
+     * @param checkout editor working copy
+     * @return a live write lease, or null if the destination is archived
+     * @throws IOException if admission or recovery fails
+     */
+    public @Nullable EditorWrite tryAdmitLiveEditorWrite(Repository checkout) throws IOException {
+        var uri = checkout.getRemoteRepositoryUri();
+        if (!archiveAccessEnabled(uri)) {
+            return RepositoryStorageLocks.UNGUARDED::close;
+        }
+        Path path = uri.getLocalRepositoryPath(localVCBasePath);
+        var lease = LocalVCRepositoryStorageService.admit(path);
+        if (!LocalVCRepositoryStorageService.archived(path, lease)) {
+            return lease::close;
+        }
+        lease.close();
+        return null;
+    }
+
+    /**
+     * Admits a validated editor change, restoring the bare repository when necessary.
+     *
+     * @param checkout the working copy receiving the edit
+     * @return the lease to close after the edit
+     * @throws IOException if the repository cannot be admitted or restored
+     */
+    public EditorWrite admitEditorWrite(Repository checkout) throws IOException {
+        LocalVCRepositoryUri uri = checkout.getRemoteRepositoryUri();
+        if (!archiveAccessEnabled(uri)) {
+            return () -> {
+            };
+        }
+        return LocalVCRepositoryStorageService.admitWrite(uri.getLocalRepositoryPath(localVCBasePath))::close;
+    }
+
+    @FunctionalInterface
+    public interface EditorCheckout {
+
+        Repository open() throws GitAPIException;
+    }
+
+    /** The caller owns the selected handle. A retained working copy can contain local commits as well as unstaged changes. */
+    public record EditorRead(org.eclipse.jgit.lib.Repository repository, boolean retainedLocalChanges) implements AutoCloseable {
+
+        @Override
+        public void close() {
+            repository.close();
+        }
+    }
+
+    /**
+     * Opens the authorized editor view, preserving unpublished changes when a working copy exists.
+     *
+     * @param uri      the authoritative repository location
+     * @param checkout opens the working copy when the bare repository is live
+     * @return the editor view to close after reading
+     * @throws GitAPIException if the checkout fails
+     * @throws IOException     if the archive or working copy cannot be read
+     */
+    public EditorRead openEditorRead(LocalVCRepositoryUri uri, EditorCheckout checkout) throws GitAPIException, IOException {
+        Path localPath = getDefaultLocalCheckOutPathOfRepo(uri);
+        // Checkout, pull and push already acquire the working-copy lock before accessing the bare volume. Follow that order here too.
+        try {
+            return workingCopyLocks.withLock(localPath, () -> {
+                try {
+                    return openEditorReadLocked(uri, localPath, checkout);
+                }
+                catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        }
+        catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+    }
+
+    private EditorRead openEditorReadLocked(LocalVCRepositoryUri uri, Path localPath, EditorCheckout checkout) throws IOException, GitAPIException {
+        Path live = uri.getLocalRepositoryPath(localVCBasePath);
+        try (var pin = LocalVCRepositoryStorageService.admit(live)) {
+            if (!LocalVCRepositoryStorageService.archived(live, pin)) {
+                return new EditorRead(checkout.open(), false);
+            }
+            try (var archive = LocalVCRepositoryStorageService.openRead(live)) {
+                if (!Files.notExists(localPath)) {
+                    // Open directly: an unreadable working copy must be reported and must never enter checkout's repair/deletion path.
+                    try (var existing = linkRepositoryForExistingGit(localPath, uri, defaultBranch, false, false)) {
+                        if (!isWorkingCopyClean(existing) || hasUnpublishedHead(existing, archive)) {
+                            existing.incrementOpen();
+                            return new EditorRead(existing, true);
+                        }
+                    }
+                }
+                archive.incrementOpen();
+                return new EditorRead(archive, false);
+            }
+        }
+    }
+
+    private static boolean hasUnpublishedHead(Repository checkout, org.eclipse.jgit.lib.Repository archive) throws IOException {
+        var localHead = checkout.resolve(Constants.HEAD);
+        if (localHead == null) {
+            return false;
+        }
+        var published = archive.resolve(Constants.HEAD);
+        if (published == null || localHead.equals(published)) {
+            return published == null;
+        }
+        try (var walk = new RevWalk(archive)) {
+            return !walk.isMergedInto(walk.parseCommit(localHead), walk.parseCommit(published));
+        }
+        catch (MissingObjectException e) {
+            return true;
         }
     }
 
@@ -978,7 +1115,11 @@ public class GitService extends AbstractGitService {
     }
 
     private PushCommand pushCommand(Git git) {
-        return git.push();
+        var command = git.push();
+        if (LocalVCStorageTransport.guardedPush()) {
+            command.setTransportConfigCallback(LocalVCStorageTransport::verifyGuardedTransport);
+        }
+        return command;
     }
 
     private FetchCommand fetchCommand(Git git) {

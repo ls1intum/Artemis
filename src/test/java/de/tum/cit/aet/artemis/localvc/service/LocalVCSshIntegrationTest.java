@@ -333,6 +333,31 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
         }
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archivedSshCloneAndNoOpPushStayColdUntilARefUpdate(@TempDir Path tempDir) throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        Path live = assignmentRepository.bareRepositoryPath();
+        try (var sessions = sshSessionFactory(setupKeyPairAndAddToUser(), tempDir)) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+            var remote = "ssh://git@" + URI.create(artemisServerUrl).getHost() + ":" + sshPort + "/git/" + projectKey1 + "/" + assignmentRepositorySlug + ".git";
+            org.eclipse.jgit.api.TransportConfigCallback ssh = transport -> ((SshTransport) transport).setSshSessionFactory(sessions);
+            Path working = tempDir.resolve("clone");
+            try (Git clone = Git.cloneRepository().setURI(remote).setDirectory(working.toFile()).setTransportConfigCallback(ssh).call()) {
+                var branch = new RefSpec("HEAD:refs/heads/" + localVCLocalCITestService.getDefaultBranch());
+                clone.fetch().setTransportConfigCallback(ssh).call();
+                clone.push().setRefSpecs(branch).setTransportConfigCallback(ssh).call();
+                assertThat(live).doesNotExist();
+                String commit = localVCLocalCITestService.commitFile(working, clone, "reopened.txt");
+                clone.push().setRefSpecs(branch).setTransportConfigCallback(ssh).call();
+                try (var restored = Git.open(live.toFile())) {
+                    assertThat(restored.getRepository().resolve("HEAD").name()).isEqualTo(commit);
+                }
+                assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+            }
+        }
+    }
+
     /**
      * An instructor who pushes commits into the repository of a student over ssh, as in the report that a push was recorded as a clone. Every operation writes one entry of its
      * own kind, and the push carries the commit it delivered.

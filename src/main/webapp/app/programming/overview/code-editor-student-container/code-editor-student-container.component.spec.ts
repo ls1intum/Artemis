@@ -49,6 +49,7 @@ describe('CodeEditorStudentContainerComponent', () => {
                 MockProvider(AlertService),
             ],
         });
+        TestBed.overrideComponent(CodeEditorStudentContainerComponent, { set: { template: '' } });
         fixture = TestBed.createComponent(CodeEditorStudentContainerComponent);
         comp = fixture.componentInstance;
         programmingExerciseParticipationService = TestBed.inject(ProgrammingExerciseParticipationService);
@@ -80,6 +81,31 @@ describe('CodeEditorStudentContainerComponent', () => {
             expect(comp.fullPage()).toBe(true);
             expect(comp.lightweight()).toBe(false);
         });
+    });
+
+    it('locks an open editor immediately after its authorized deadline', () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date('2026-11-28T12:00:00Z'));
+            const deadline = '2026-11-28T12:00:01Z';
+            vi.spyOn(programmingExerciseParticipationService, 'getStudentParticipationWithLatestResult').mockReturnValue(
+                of({ ...studentParticipation, repositoryWriteAccess: { writable: true, deadline } }),
+            );
+            vi.spyOn(submissionPolicyService, 'getSubmissionPolicyOfProgrammingExercise').mockReturnValue(of(undefined));
+            fixture.detectChanges();
+            TestBed.tick();
+            expect(comp.repositoryIsLocked()).toBe(false);
+            vi.advanceTimersByTime(1000);
+            expect(comp.repositoryIsLocked()).toBe(false);
+            vi.advanceTimersByTime(1);
+            expect(comp.repositoryIsLocked()).toBe(true);
+            comp.participation.set({ ...studentParticipation, repositoryWriteAccess: { writable: true } });
+            expect(comp.repositoryIsLocked()).toBe(false);
+            comp.participation.set({ ...studentParticipation, repositoryWriteAccess: { writable: false } });
+            expect(comp.repositoryIsLocked()).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('should correctly initialize the number of submissions for submission policy', () => {

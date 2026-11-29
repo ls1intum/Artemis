@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
@@ -21,6 +22,9 @@ import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 @Lazy
 @Repository
 public interface AuxiliaryRepositoryRepository extends ArtemisJpaRepository<AuxiliaryRepository, Long> {
+
+    @Query("SELECT a.id FROM AuxiliaryRepository a WHERE a.exercise.id = :exerciseId AND a.repositoryUri = :uri")
+    Optional<Long> findIdByExerciseIdAndRepositoryUri(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
 
     List<AuxiliaryRepository> findByExerciseId(Long exerciseId);
 

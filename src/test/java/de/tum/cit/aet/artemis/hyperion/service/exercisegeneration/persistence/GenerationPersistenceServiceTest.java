@@ -710,7 +710,7 @@ class GenerationPersistenceServiceTest {
         assertThatThrownBy(() -> service.persist(exercise, user, outcome)).isInstanceOf(GenerationIncompleteException.class)
                 .hasMessageContaining("changed after Hyperion verified");
 
-        verify(repositoryService, never()).commitChanges(any(), any());
+        verify(repositoryService, never()).commitChanges(any(), any(), any());
     }
 
     @Test
@@ -885,7 +885,7 @@ class GenerationPersistenceServiceTest {
             // Plain IllegalStateException, never GenerationIncompleteException: that pins the guard ahead of the commit block, whose catch would report a half-saved exercise.
             assertThatThrownBy(() -> service.persist(exercise, user, outcome, expectedProblemStatement, expectedTitle)).isInstanceOf(IllegalStateException.class)
                     .isNotInstanceOf(GenerationIncompleteException.class).hasMessageContaining("problem statement");
-            verify(repositoryService, never()).commitChanges(any(), any());
+            verify(repositoryService, never()).commitChanges(any(), any(), any());
             verify(programmingExerciseRepository, never()).updateProblemStatementAndTitleIfUnchanged(anyLong(), any(), any(), any(), any());
             return;
         }
@@ -1314,7 +1314,7 @@ class GenerationPersistenceServiceTest {
 
         assertThatThrownBy(() -> service.persist(exercise, user, outcome)).isInstanceOf(GenerationIncompleteException.class).hasMessageContaining("orphaned");
 
-        verify(repositoryService, never()).commitChanges(any(), any());
+        verify(repositoryService, never()).commitChanges(any(), any(), any());
         verify(exerciseVersionService, never()).createExerciseVersionOrThrow(any(), any());
     }
 

@@ -438,6 +438,39 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             """)
     Set<ExamGradeScoreDTO> findGradesByExamIdAndStudentIdForTestRun(@Param("examId") long examId, @Param("studentId") long studentId);
 
+    /**
+     * An extension on graded individual or team work postpones practice even when its repository already exists.
+     *
+     * @param participation the individual practice participation
+     * @param exerciseId    the course exercise
+     * @param exerciseDue   the shared exercise deadline
+     * @return whether the student has passed both graded deadlines
+     */
+    default boolean isCoursePracticeWindowOpen(StudentParticipation participation, long exerciseId, ZonedDateTime exerciseDue) {
+        var now = ZonedDateTime.now();
+        var student = participation.getStudent().orElse(null);
+        if (exerciseDue == null || !now.isAfter(exerciseDue) || student == null) {
+            return false;
+        }
+        var extension = findGradedExtensionForStudent(exerciseId, student.getId());
+        return extension.map(now::isAfter).orElse(true);
+    }
+
+    /**
+     * Find the individual or team accommodation for a student in a course exercise.
+     *
+     * @param exerciseId the course exercise
+     * @param studentId  the owner of the individual practice participation
+     * @return the latest applicable graded extension
+     */
+    @Query("""
+            SELECT MAX(p.individualDueDate) FROM StudentParticipation p
+                LEFT JOIN p.team.students teamStudent
+            WHERE p.exercise.id = :exerciseId AND (p.testRun = FALSE OR p.testRun IS NULL)
+                AND (p.student.id = :studentId OR teamStudent.id = :studentId)
+            """)
+    Optional<ZonedDateTime> findGradedExtensionForStudent(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
+
     // NOTE: in an exam there is only one submission for file upload, text, modeling and quiz and there is no team support
     @Query("""
             SELECT DISTINCT NEW de.tum.cit.aet.artemis.exercise.dto.ExamGradeScoreDTO(p.id, u.id, ex.id, r.score, ex.maxPoints, ex.includedInOverallScore)

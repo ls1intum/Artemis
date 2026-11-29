@@ -41,13 +41,14 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
  * @param team                  the team participant including its members; {@code null} for individual participations
  * @param submissionCount       the number of submissions, when the endpoint sends the count instead of the submissions
  * @param exercise              the nested exercise; {@code null} when the participation is embedded under an exercise
+ * @param repositoryWriteAccess the requesting editor user's current write permission and deadline, when requested
  * @param submissions           the participation's submissions with their results; {@code null} when not loaded
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, InitializationState initializationState, ZonedDateTime initializationDate,
         ZonedDateTime individualDueDate, Boolean testRun, String repositoryUri, String branch, String buildPlanId, String participantName, String participantIdentifier,
-        UserNameDTO student, TeamDTO team, Integer submissionCount, ProgrammingExerciseResponseDTO exercise, List<ProgrammingSubmissionWithResultsDTO> submissions)
-        implements Serializable {
+        UserNameDTO student, TeamDTO team, Integer submissionCount, ProgrammingExerciseResponseDTO exercise, List<ProgrammingSubmissionWithResultsDTO> submissions,
+        RepositoryWriteAccessDTO repositoryWriteAccess) implements Serializable {
 
     /**
      * The constant Jackson subtype id of {@link ProgrammingExerciseStudentParticipation}.
@@ -93,6 +94,12 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
      */
     public static ProgrammingExerciseStudentParticipationDTO of(ProgrammingExerciseStudentParticipation participation, ProgrammingExerciseResponseDTO exercise,
             List<ProgrammingSubmissionWithResultsDTO> submissions) {
+        return of(participation, exercise, submissions, null);
+    }
+
+    /** Builds the editor response including the write permission for the authenticated viewer. */
+    public static ProgrammingExerciseStudentParticipationDTO of(ProgrammingExerciseStudentParticipation participation, ProgrammingExerciseResponseDTO exercise,
+            List<ProgrammingSubmissionWithResultsDTO> submissions, RepositoryWriteAccessDTO repositoryWriteAccess) {
         if (participation == null || !Hibernate.isInitialized(participation)) {
             return null;
         }
@@ -102,7 +109,8 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
         UserNameDTO student = participation.getStudent().filter(Hibernate::isInitialized).map(UserNameDTO::of).orElse(null);
         return new ProgrammingExerciseStudentParticipationDTO(participation.getId(), TYPE, participation.getInitializationState(), participation.getInitializationDate(),
                 participation.getIndividualDueDate(), participation.isTestRun(), participation.getRepositoryUri(), participation.getBranch(), participation.getBuildPlanId(),
-                participation.getParticipantName(), participation.getParticipantIdentifier(), student, team, participation.getSubmissionCount(), exercise, submissions);
+                participation.getParticipantName(), participation.getParticipantIdentifier(), student, team, participation.getSubmissionCount(), exercise, submissions,
+                repositoryWriteAccess);
     }
 
     /**
@@ -112,7 +120,7 @@ public record ProgrammingExerciseStudentParticipationDTO(Long id, String type, I
      */
     public ProgrammingExerciseStudentParticipationDTO withoutParticipantInformation() {
         return new ProgrammingExerciseStudentParticipationDTO(id, type, initializationState, initializationDate, individualDueDate, testRun, null, null, null, null, null, null,
-                null, submissionCount, exercise, submissions);
+                null, submissionCount, exercise, submissions, repositoryWriteAccess);
     }
 
     private static List<ProgrammingSubmissionWithResultsDTO> mapSubmissions(ProgrammingExerciseStudentParticipation participation) {

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, effect, inject, signal, viewChild } from '@angular/core';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
 import { EMPTY, Observable, Subject, Subscription, of, throwError } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -10,7 +10,8 @@ import { Participation } from 'app/exercise/shared/entities/participation/partic
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { TemplateProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/template-programming-exercise-participation.model';
-import { ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { repositoryDeadlinePassed } from 'app/programming/shared/utils/repository-deadline';
 import { ProgrammingExerciseService } from 'app/programming/manage/services/programming-exercise.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
@@ -82,6 +83,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     // back-references to it), so it cannot be replaced with a fresh copy on every change. Instead the signal is
     // configured to notify on every write and in-place mutations re-publish via `notifyExerciseChanged()`.
     readonly exercise = signal<ProgrammingExercise | undefined>(undefined, { equal: () => false });
+    readonly courseEnded = repositoryDeadlinePassed(() => getCourseFromExercise(this.exercise())?.endDate);
     course!: Course; // set in ngOnInit() from the loaded exercise
     // Can only be undefined when the test repository is selected.
     selectedParticipation?: TemplateProgrammingExerciseParticipation | SolutionProgrammingExerciseParticipation | ProgrammingExerciseStudentParticipation;
@@ -104,6 +106,14 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     readonly loadingState = signal(LOADING_STATE.CLEAR);
 
     protected isCreateAssignmentRepoDisabled!: boolean; // set in ngOnInit()'s participation-fetch subscribe
+    constructor() {
+        effect(() => {
+            if (this.courseEnded()) {
+                this.stopFileSynchronization();
+            }
+        });
+    }
+
     /** Debounced tick stream consumed by the sidebar preview */
     previewEvents$ = this.problemStatementChanges$.pipe(
         debounceTime(200),
@@ -225,8 +235,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
         if (this.paramSub) {
             this.paramSub.unsubscribe();
         }
-        this.teardownFileBinding();
-        this.fileSyncService.reset();
+        this.stopFileSynchronization();
         this.exerciseEditorSyncService.disconnect();
     }
 
@@ -285,8 +294,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
         if (this.codeEditorContainer() != undefined) {
             this.codeEditorContainer()!.initializeProperties();
         }
-        this.teardownFileBinding();
-        this.fileSyncService.reset();
+        this.stopFileSynchronization();
         if (domainType === DomainType.AUXILIARY_REPOSITORY) {
             this.selectedRepository = RepositoryType.AUXILIARY;
             this.selectedRepositoryId = domainValue.id!;
@@ -297,7 +305,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
             this.selectedRepository = RepositoryType.TESTS;
         }
         const exerciseId = this.exercise()?.id;
-        if (exerciseId && this.selectedRepository) {
+        if (exerciseId && this.selectedRepository && !this.courseEnded()) {
             const syncTarget = repositoryTypeToSyncTarget(this.selectedRepository);
             if (syncTarget) {
                 const auxId = this.selectedRepository === RepositoryType.AUXILIARY ? this.selectedRepositoryId : undefined;
@@ -481,7 +489,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
             this.previousSyncedFile = undefined;
         }
 
-        if (!this.fileSyncService.isInitialized()) {
+        if (this.courseEnded() || !this.fileSyncService.isInitialized()) {
             return;
         }
 
@@ -565,6 +573,12 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
             originalDestroy();
         };
         this.currentFileBinding = binding;
+    }
+
+    private stopFileSynchronization(): void {
+        this.teardownFileBinding();
+        this.fileSyncService.reset();
+        this.previousSyncedFile = undefined;
     }
 
     /**

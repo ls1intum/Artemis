@@ -19,7 +19,6 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardService;
@@ -133,7 +132,8 @@ public class LocalVCAgentTokenService {
         }
         // The name that the URI yields leaves out a "practice-" marker and digits after the project key, which would let the repository of a student whose login is
         // "tests" pass for the tests repository. The slug has to be exactly the project key and the name.
-        if (!repositoryUri.isSlugCanonical() || !isStaffRepository(exercise, repositoryUri.getRepositoryTypeOrUserName())) {
+        if (!repositoryUri.isSlugCanonical()
+                || !(repositoryUri.isBaseRepositoryOf(exercise) || auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), repositoryUri.toString()))) {
             throw new LocalVCForbiddenException(
                     "A personal access token opens only the template, solution, tests and auxiliary repositories of an exercise, not those of students.");
         }
@@ -171,9 +171,4 @@ public class LocalVCAgentTokenService {
                 newCommit);
     }
 
-    private boolean isStaffRepository(GitRepositoryAccessDTO exercise, String repositoryTypeOrUserName) {
-        return repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString()) || repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString())
-                || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())
-                || auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise(repositoryTypeOrUserName, exercise.exerciseId());
-    }
 }

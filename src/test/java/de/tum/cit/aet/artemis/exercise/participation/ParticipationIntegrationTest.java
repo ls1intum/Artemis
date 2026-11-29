@@ -1089,6 +1089,22 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         assertNoPracticeParticipation(textExercise, OTHER_STUDENT_LOGIN);
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1")
+    void programmingPracticeClosesBeforeProvisioningOrResuming() throws Exception {
+        course.setEndDate(ZonedDateTime.now().minusHours(1));
+        courseRepository.save(course);
+        programmingExercise.setDueDate(ZonedDateTime.now().minusDays(2));
+        programmingExercise = exerciseRepository.save(programmingExercise);
+        String path = "/api/exercise/exercises/" + programmingExercise.getId() + "/participations";
+        request.post(path + "/practice", null, HttpStatus.FORBIDDEN);
+        request.post(path + "/practice?useGradedParticipation=true", null, HttpStatus.FORBIDDEN);
+        assertNoPracticeParticipation(programmingExercise, TEST_PREFIX + "student1");
+        var practice = createStudentParticipation(programmingExercise, InitializationState.INACTIVE, true);
+        request.putWithResponseBody(path + "/" + practice.getId() + "/resume-programming-participation", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
+        assertThat(initializationStateOf(practice.getId())).isEqualTo(InitializationState.INACTIVE);
+    }
+
     private void assertNoPracticeParticipation(Exercise exercise, String login) {
         assertThat(participationRepo.findWithEagerSubmissionsByExerciseIdAndStudentIdAndTestRun(exercise.getId(), userUtilService.getUserByLogin(login).getId(), true))
                 .as("a rejected request must not create the practice participation").isEmpty();

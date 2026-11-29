@@ -3,10 +3,12 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
 import java.io.IOException;
+import java.nio.file.Path;
 
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.eclipse.jgit.http.server.GitServlet;
 import org.eclipse.jgit.http.server.resolver.AsIsFileService;
@@ -20,10 +22,15 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCOperationException;
+import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
  * This class configures the JGit Servlet, which is used to receive Git push and fetch requests for local VC.
@@ -66,6 +73,72 @@ public class ArtemisGitServletService extends GitServlet {
         this.pushProcessingService = pushProcessingService;
         this.passwordAuthenticationNoticeService = passwordAuthenticationNoticeService;
         this.usageTrackingService = usageTrackingService;
+    }
+
+    static final String AUTHENTICATED_ACTION = ArtemisGitServletService.class.getName() + ".action";
+
+    /** Authenticate smart-HTTP before JGit resolves or opens the repository. */
+    @Override
+    protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        String suffix = request.getPathInfo();
+        if (suffix == null || suffix.lastIndexOf('/') < 0) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String service = null;
+        if ("GET".equals(request.getMethod()) && suffix.endsWith("/info/refs")) {
+            service = request.getParameter("service");
+        }
+        else if ("POST".equals(request.getMethod())) {
+            service = suffix.substring(suffix.lastIndexOf('/') + 1);
+        }
+        if (!"git-receive-pack".equals(service) && !"git-upload-pack".equals(service)) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String ending = "GET".equals(request.getMethod()) ? "/info/refs" : "/" + service;
+        if (!suffix.startsWith("/") || suffix.length() <= 1 + ending.length()) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String name = suffix.substring(1, suffix.length() - ending.length());
+        try {
+            if (!name.equals(repositoryResolver.parseRepositoryUri(request).getRelativeRepositoryPath().toString())) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+        }
+        catch (LocalVCInternalException | IllegalArgumentException e) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        RepositoryActionType action = "git-receive-pack".equals(service) ? RepositoryActionType.WRITE : RepositoryActionType.READ;
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic");
+        try {
+            localVCServletService.authenticateAndAuthorizeGitRequest(request, action);
+        }
+        catch (RateLimitExceededException e) {
+            response.setStatus(429);
+            if (e.getRetryAfterSeconds() > 0) {
+                response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()));
+            }
+            return;
+        }
+        catch (LocalVCOperationException | LocalVCInternalException e) {
+            int status = e instanceof LocalVCInternalException && repositoryResolver.isMissing(name) ? HttpServletResponse.SC_NOT_FOUND
+                    : localVCServletService.getHttpStatusForException(e, request.getRequestURI());
+            if (!(e instanceof LocalVCAuthException auth && auth.isExpectedDuringHandshake())) {
+                log.warn("LocalVC {} rejected for {} with HTTP {}: {}", action, request.getRequestURI(), status, e.getMessage());
+            }
+            response.setStatus(status);
+            return;
+        }
+        catch (AuthenticationException e) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return;
+        }
+        request.setAttribute(AUTHENTICATED_ACTION, action);
+        super.service(request, response);
     }
 
     /**
@@ -130,20 +203,14 @@ public class ArtemisGitServletService extends GitServlet {
             // The hook prevents illegal actions on push (delete branch, rename branch, force push), and examines the content of the push.
             GitOperationAudit audit = accessLogRecorder.auditOf(request);
             LocalVCPrePushHook prePushHook = new LocalVCPrePushHook(localVCServletService, user, audit, () -> localVCServletService.getAuthenticationMechanism(request));
-            final ReceivePack receivePack;
             try {
-                // The objects of the push are stored in a place of their own, and they reach the repository only if the push is accepted.
-                receivePack = LocalVCReceivePackLimits.apply(QuarantinedReceivePack.create(repository, prePushHook::examineBeforeObjects));
+                Path live = repositoryResolver.checkedRepositoryPath(repositoryResolver.parseRepositoryUri(request).getRelativeRepositoryPath().toString());
+                return QuarantinedReceivePack.forPush(repository, live, prePushHook, new LocalVCPostPushHook(localVCServletService, pushProcessingService,
+                        passwordAuthenticationNoticeService, user, () -> localVCServletService.getAuthenticationMechanism(request), audit::onPushAccepted));
             }
             catch (IOException e) {
-                log.warn("Could not prepare the receipt of a push to {}", repository.getDirectory(), e);
-                throw new ServiceNotEnabledException("Could not prepare the push");
+                throw new ServiceNotEnabledException("Could not prepare the push", e);
             }
-            receivePack.setPreReceiveHook(prePushHook);
-            // Add a hook that triggers the creation of a new submission after the push went through successfully.
-            receivePack.setPostReceiveHook(new LocalVCPostPushHook(localVCServletService, pushProcessingService, passwordAuthenticationNoticeService, user,
-                    () -> localVCServletService.getAuthenticationMechanism(request), audit::onPushAccepted));
-            return receivePack;
         });
 
         this.setUploadPackFactory((request, repository) -> {

@@ -13,6 +13,8 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -145,6 +147,46 @@ class LocalVCServicePathValidationTest {
         assertThat(Files.readString(repositoryPath.resolve("HEAD"))).as("HEAD points at the configured default branch").isEqualTo("ref: refs/heads/main\n");
         assertThat(repositoryPath.resolve("objects")).as("a bare repository has an object database").isDirectory();
         assertThat(repositoryPath.resolve(".git")).as("the repository is bare, so it has no nested .git directory").doesNotExist();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void inventoryChecksRecoverInterruptedArchivePublication(boolean checkValidity) throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
+        var live = uri.getLocalRepositoryPath(baseDir);
+        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
+        var storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        try {
+            localVCService.createRepository("ABC", "abc-first");
+            // An interrupted conversion can leave the original generation in the transaction directory.
+            var journal = Files.createDirectory(live.resolveSibling("abc-first.git.archive-transition"));
+            Files.createFile(journal.resolve("archive"));
+            FileUtils.moveDirectory(live.toFile(), journal.resolve("retired").toFile());
+            assertThat(checkValidity ? localVCService.isValidGitRepository(uri) : localVCService.repositoryExists(uri)).isTrue();
+            assertThat(live.resolve("HEAD")).isRegularFile();
+            assertThat(journal).doesNotExist();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void firstRepositoryCanProvisionANewStorageVolume() throws Exception {
+        Path root = baseDir.resolve("new-volume");
+        ReflectionTestUtils.setField(localVCService, "localVCBasePath", root);
+        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            localVCService.createRepository("ABC", "abc-first");
+            assertThat(root.resolve("ABC/abc-first.git/HEAD")).isRegularFile();
+            assertThat(root.resolve(".artemis-repository-locks")).isRegularFile();
+        }
+        finally {
+            storage.stop();
+        }
     }
 
     @Test

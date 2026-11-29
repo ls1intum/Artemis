@@ -419,7 +419,7 @@ class ProgrammingExerciseParticipationServiceTest {
         var source = checkoutWith(baseDir.resolve("template"), "Template.java", "the template");
         withCheckouts(target, source);
 
-        participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
+        participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri(), Runnable::run);
 
         assertThat(baseDir.resolve("student/Template.java")).content(java.nio.charset.StandardCharsets.UTF_8).isEqualTo("the template");
         assertThat(baseDir.resolve("student/Main.java")).as("the student's own files are gone").doesNotExist();
@@ -442,7 +442,7 @@ class ProgrammingExerciseParticipationServiceTest {
         withLoggedInUser("ge12abc");
 
         try {
-            participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
+            participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri(), Runnable::run);
         }
         finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
@@ -461,7 +461,7 @@ class ProgrammingExerciseParticipationServiceTest {
         withCheckouts(target, source);
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
 
-        participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri());
+        participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri(), Runnable::run);
 
         var message = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(gitService).commitAndPush(org.mockito.ArgumentMatchers.eq(target), message.capture(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());

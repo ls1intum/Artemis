@@ -4,6 +4,8 @@ import static de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguratio
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.HashMap;
@@ -39,7 +41,7 @@ final class RepositoryContentReader {
     static final int MAX_TREE_ENTRIES = 100_000;
 
     enum BinaryFileFilter {
-        NONE, EXTENSION, CONTENT
+        NONE, EXTENSION, CONTENT, EDITOR, EDITOR_OMIT_BINARIES
     }
 
     private RepositoryContentReader() {
@@ -95,7 +97,8 @@ final class RepositoryContentReader {
                     continue;
                 }
                 if (treeWalk.getFileMode(0) == FileMode.SYMLINK || treeWalk.getFileMode(0).getObjectType() != Constants.OBJ_BLOB
-                        || binaryFileFilter == BinaryFileFilter.EXTENSION && isBinaryFile(path) || pathFilter != null && !pathFilter.test(path)) {
+                        || (binaryFileFilter == BinaryFileFilter.EXTENSION || binaryFileFilter == BinaryFileFilter.EDITOR_OMIT_BINARIES) && isBinaryFile(path)
+                        || pathFilter != null && !pathFilter.test(path)) {
                     continue;
                 }
 
@@ -132,7 +135,18 @@ final class RepositoryContentReader {
                     if (binaryFileFilter == BinaryFileFilter.CONTENT && RawText.isBinary(bytes)) {
                         continue;
                     }
-                    filesWithContent.put(path, new String(bytes, StandardCharsets.UTF_8));
+                    if (binaryFileFilter == BinaryFileFilter.EDITOR || binaryFileFilter == BinaryFileFilter.EDITOR_OMIT_BINARIES) {
+                        // Match Files.readString in the working-copy editor, which skips files that cannot be represented as UTF-8.
+                        try {
+                            filesWithContent.put(path, StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
+                        }
+                        catch (CharacterCodingException ignored) {
+                            continue;
+                        }
+                    }
+                    else {
+                        filesWithContent.put(path, new String(bytes, StandardCharsets.UTF_8));
+                    }
                     totalSize += blobSize;
                 }
                 catch (MissingObjectException e) {

@@ -111,6 +111,10 @@ class QuarantinedReceivePackProtocolTest {
         User user = new User();
         user.setId(1L);
         user.setLogin("ge12abc");
+        lenient().doAnswer(invocation -> {
+            invocation.getArgument(2, Runnable.class).run();
+            return null;
+        }).when(localVCServletService).publishRefs(any(), any(), any());
         hook = new LocalVCPrePushHook(localVCServletService, user, new GitOperationAudit());
     }
 

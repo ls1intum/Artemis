@@ -59,7 +59,9 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
         servletResponse.setHeader("WWW-Authenticate", "Basic");
 
         try {
-            localVCServletService.authenticateAndAuthorizeGitRequest(servletRequest, RepositoryActionType.WRITE);
+            if (servletRequest.getAttribute(ArtemisGitServletService.AUTHENTICATED_ACTION) != RepositoryActionType.WRITE) {
+                localVCServletService.authenticateAndAuthorizeGitRequest(servletRequest, RepositoryActionType.WRITE);
+            }
         }
         catch (LocalVCAuthException | LocalVCForbiddenException | LocalVCInternalException e) {
             servletResponse.setStatus(localVCServletService.getHttpStatusForException(e, servletRequest.getRequestURI()));
@@ -94,7 +96,9 @@ public class LocalVCPushFilter extends OncePerRequestFilter {
         GitRepositoryAccessDTO exercise = (GitRepositoryAccessDTO) servletRequest.getAttribute(LocalVCServletService.AUTHORIZED_EXERCISE_ATTRIBUTE);
         final ProgrammingExerciseMutationGuardService.MutationLease mutationLease;
         try {
-            mutationLease = pushProcessingService.claimProgrammingExerciseMutation(repository, exercise.exerciseId());
+            mutationLease = RepositoryArchive.isArchived(repository)
+                    ? pushProcessingService.claimMutationForUri(localVCServletService.requestRepository(servletRequest), exercise.exerciseId())
+                    : pushProcessingService.claimProgrammingExerciseMutation(repository, exercise.exerciseId());
         }
         catch (HttpStatusException e) {
             servletResponse.sendError(e.getStatusCode().value(), e.getMessage() + " Please retry the push later.");

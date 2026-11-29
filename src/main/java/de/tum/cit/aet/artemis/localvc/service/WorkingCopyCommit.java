@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import java.util.function.Consumer;
+
 import org.eclipse.jgit.api.errors.GitAPIException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -15,6 +17,18 @@ public final class WorkingCopyCommit {
         // utility class
     }
 
+    @FunctionalInterface
+    public interface Commit {
+
+        String run() throws GitAPIException;
+    }
+
+    @FunctionalInterface
+    public interface Publication {
+
+        void publish(Runnable refs);
+    }
+
     /**
      * Stages all changes of a working copy, checks the staged content against the limits for the files of a repository, commits it and pushes the commit.
      *
@@ -23,17 +37,35 @@ public final class WorkingCopyCommit {
      * @param repository               the working copy
      * @param message                  the commit message
      * @param user                     the user who has committed the changes
+     * @param authorizePublication     recheck access after staging and validation
      * @return the id of the commit that was created
      * @throws GitAPIException if staging, committing or pushing fails
      */
-    public static String commitChanges(GitService gitService, BareGitRepositoryService bareGitRepositoryService, Repository repository, String message, User user)
-            throws GitAPIException {
+    public static String commitChanges(GitService gitService, BareGitRepositoryService bareGitRepositoryService, Repository repository, String message, User user,
+            Publication authorizePublication) throws GitAPIException {
         return WorkingCopyLocks.shared().withLock(AbstractGitService.workingCopyPath(repository), () -> {
             gitService.stageAllChanges(repository);
-            try (Repository destination = bareGitRepositoryService.getBareRepository(repository.getRemoteRepositoryUri(), false)) {
+            try (var destination = bareGitRepositoryService.getBareRepository(repository.getRemoteRepositoryUri(), false)) {
                 StagedContentValidator.validate(repository, destination, bareGitRepositoryService.getMaxRepositorySizeBytes(repository));
             }
-            return gitService.commitAndPush(repository, message, true, user);
+            return pushWithPublicationGuard(gitService, repository, authorizePublication::publish, () -> gitService.commitAndPush(repository, message, true, user));
         });
     }
+
+    /**
+     * Let the local transport select the destination from its advertisement. The receive thread calls the guard only to install its final refs.
+     *
+     * @param gitService the working-copy service
+     * @param checkout   the local source of the push
+     * @param guard      the final authorization and ref-publication section
+     * @param push       the trusted local Git operation
+     * @return the caller's commit identifier, if applicable
+     * @throws GitAPIException if restoring, transferring or publishing fails
+     */
+    public static String pushWithPublicationGuard(GitService gitService, Repository checkout, Consumer<Runnable> guard, Commit push) throws GitAPIException {
+        var remote = checkout.getRemoteRepositoryUri();
+        var uri = remote == null ? null : gitService.getGitUri(remote);
+        return LocalVCStorageTransport.scopedPush(checkout, uri, guard, push);
+    }
+
 }

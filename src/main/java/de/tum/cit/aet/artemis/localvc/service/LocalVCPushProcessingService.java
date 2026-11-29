@@ -132,8 +132,18 @@ public class LocalVCPushProcessingService {
      * @return mutation lease for staff repositories, otherwise a no-op lease
      */
     public ProgrammingExerciseMutationGuardService.MutationLease claimProgrammingExerciseMutation(Repository repository, long exerciseId) {
-        LocalVCRepositoryUri repositoryUri = repositoryResolver.parseRepositoryUri(repository.getDirectory().toPath());
-        RepositoryType repositoryType = getRepositoryType(repositoryUri.getRepositoryTypeOrUserName(), exerciseId);
+        return claimMutationForUri(repositoryResolver.parseRepositoryUri(repository.getDirectory().toPath()), exerciseId);
+    }
+
+    /**
+     * Claim the authoring slot for the authorized repository URI.
+     *
+     * @param repositoryUri the repository named by the push
+     * @param exerciseId    the exercise already authorized for this request
+     * @return the lease held through post-receive processing
+     */
+    public ProgrammingExerciseMutationGuardService.MutationLease claimMutationForUri(LocalVCRepositoryUri repositoryUri, long exerciseId) {
+        RepositoryType repositoryType = getRepositoryType(repositoryUri, exerciseId);
         if (exerciseVersionService.isRepositoryTypeVersionable(repositoryType) && hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false)
                 && !programmingExerciseRepository.existsByIdAndExerciseGroupIsNotNull(exerciseId)) {
             HyperionExerciseMutationApi api = hyperionMutationApi.orElseThrow();
@@ -185,18 +195,17 @@ public class LocalVCPushProcessingService {
 
         LocalVCRepositoryUri localVCRepositoryUri = getLocalVCRepositoryUri(repositoryFolderPath);
 
-        String repositoryTypeOrUserName = localVCRepositoryUri.getRepositoryTypeOrUserName();
         String projectKey = localVCRepositoryUri.getProjectKey();
         ProgrammingExercise exercise = cachedExercise.orElseGet(() -> getProgrammingExercise(projectKey));
         ProgrammingExerciseParticipation participation;
-        RepositoryType repositoryType = getRepositoryTypeWithoutAuxiliary(repositoryTypeOrUserName);
+        RepositoryType repositoryType = getRepositoryTypeWithoutAuxiliary(localVCRepositoryUri);
 
         try {
             participation = cachedParticipation.orElseGet(() -> programmingExerciseParticipationService
                     .fetchParticipationWithSubmissionsByRepository(localVCRepositoryUri.getRepositoryTypeOrUserName(), localVCRepositoryUri.toString(), exercise));
         }
         catch (EntityNotFoundException e) {
-            repositoryType = getRepositoryType(repositoryTypeOrUserName, exercise);
+            repositoryType = getRepositoryType(localVCRepositoryUri, exercise.getId());
             if (repositoryType.equals(RepositoryType.AUXILIARY) || repositoryType.equals(RepositoryType.TESTS)) {
                 participation = retrieveSolutionParticipation(exercise);
             }
@@ -206,7 +215,7 @@ public class LocalVCPushProcessingService {
         }
 
         try {
-            createExerciseVersionIfVersionable(exercise, user, repositoryType, repositoryTypeOrUserName, triggeringCommitHash);
+            createExerciseVersionIfVersionable(exercise, user, repositoryType, localVCRepositoryUri, triggeringCommitHash);
 
             if (repositoryType.equals(RepositoryType.TESTS)) {
                 processNewPushToTestOrAuxRepository(exercise, commitHash, (SolutionProgrammingExerciseParticipation) participation, repositoryType);
@@ -257,19 +266,19 @@ public class LocalVCPushProcessingService {
      * An exercise whose changes are coordinated with Hyperion, and that is no exam exercise, is versioned synchronously, so that the version exists before the push is processed
      * any further. Every other exercise is versioned asynchronously.
      *
-     * @param exercise                 the exercise the repository belongs to
-     * @param user                     the user who pushed
-     * @param repositoryType           the type of the repository that was pushed to
-     * @param repositoryTypeOrUserName the repository type or the user name taken from the repository URI, to find an auxiliary repository
-     * @param triggeringCommitHash     the id of the commit this request created, or null when the caller does not know it
+     * @param exercise             the exercise the repository belongs to
+     * @param user                 the user who pushed
+     * @param repositoryType       the type of the repository that was pushed to
+     * @param repositoryUri        the repository that received the push
+     * @param triggeringCommitHash the id of the commit this request created, or null when the caller does not know it
      */
-    private void createExerciseVersionIfVersionable(ProgrammingExercise exercise, User user, RepositoryType repositoryType, String repositoryTypeOrUserName,
+    private void createExerciseVersionIfVersionable(ProgrammingExercise exercise, User user, RepositoryType repositoryType, LocalVCRepositoryUri repositoryUri,
             @Nullable String triggeringCommitHash) {
         if (!exerciseVersionService.isRepositoryTypeVersionable(repositoryType)) {
             return;
         }
         Long triggeringAuxiliaryRepositoryId = repositoryType == RepositoryType.AUXILIARY
-                ? auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exercise).orElse(null)
+                ? auxiliaryRepositoryService.findIdByRepositoryUri(exercise.getId(), repositoryUri.toString()).orElse(null)
                 : null;
         if (hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false) && !exercise.isExamExercise()) {
             exerciseVersionService.createExerciseVersionSynchronously(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
@@ -390,47 +399,26 @@ public class LocalVCPushProcessingService {
         return submission;
     }
 
-    /**
-     * Determines the type of a repository, including the auxiliary repositories of the exercise.
-     *
-     * @param repositoryTypeOrUserName the repository type or the user name taken from the repository URI
-     * @param exercise                 the exercise the repository belongs to
-     * @return the type of the repository
-     */
-    private RepositoryType getRepositoryType(String repositoryTypeOrUserName, ProgrammingExercise exercise) {
-        return getRepositoryType(repositoryTypeOrUserName, exercise.getId());
-    }
-
-    /**
-     * Determines the type of a repository, including the auxiliary repositories of the exercise.
-     *
-     * @param repositoryTypeOrUserName the repository type or the user name taken from the repository URI
-     * @param exerciseId               the id of the exercise the repository belongs to
-     * @return the type of the repository
-     */
-    private RepositoryType getRepositoryType(String repositoryTypeOrUserName, long exerciseId) {
-        RepositoryType type = getRepositoryTypeWithoutAuxiliary(repositoryTypeOrUserName);
-        if (type == RepositoryType.USER && auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise(repositoryTypeOrUserName, exerciseId)) {
+    private RepositoryType getRepositoryType(LocalVCRepositoryUri uri, long exerciseId) {
+        RepositoryType type = getRepositoryTypeWithoutAuxiliary(uri);
+        if (type == RepositoryType.USER && auxiliaryRepositoryService.hasRepositoryUri(exerciseId, uri.toString())) {
             return RepositoryType.AUXILIARY;
         }
         return type;
     }
 
-    /**
-     * Determines the type of a repository from its name alone. Every name that is no template, solution or tests repository counts as a user repository, because telling an
-     * auxiliary repository from one needs a lookup, which {@link #getRepositoryType(String, long)} makes.
-     *
-     * @param repositoryTypeOrUserName the repository type or the user name taken from the repository URI
-     * @return the type of the repository
-     */
-    private RepositoryType getRepositoryTypeWithoutAuxiliary(String repositoryTypeOrUserName) {
-        if (repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString())) {
+    private RepositoryType getRepositoryTypeWithoutAuxiliary(LocalVCRepositoryUri uri) {
+        if (!uri.isSlugCanonical()) {
+            return RepositoryType.USER;
+        }
+        String name = uri.getRepositoryTypeOrUserName();
+        if (name.equals(RepositoryType.TEMPLATE.toString())) {
             return RepositoryType.TEMPLATE;
         }
-        else if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString())) {
+        if (name.equals(RepositoryType.SOLUTION.toString())) {
             return RepositoryType.SOLUTION;
         }
-        else if (repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
+        if (name.equals(RepositoryType.TESTS.toString())) {
             return RepositoryType.TESTS;
         }
         return RepositoryType.USER;

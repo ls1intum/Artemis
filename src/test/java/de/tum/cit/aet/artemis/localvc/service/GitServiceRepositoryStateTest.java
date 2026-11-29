@@ -61,6 +61,18 @@ class GitServiceRepositoryStateTest {
     }
 
     @Test
+    void repairRechecksTheCurrentGenerationBeforeRemovingIt() throws Exception {
+        var uri = uriFor("abc-repaired");
+        var service = new LocalVCService(null, bareGitRepositoryService, null, null, null, null);
+        ReflectionTestUtils.setField(service, "localVCBasePath", baseDir);
+        assertThat(bareGitRepositoryService.isBareRepositoryHealthy(uri)).isFalse();
+        // Another request has finished publishing the correct repository since the initial health check.
+        checkoutOf("abc-repaired").close();
+        assertThat(service.quarantineBrokenRepository(uri)).isFalse();
+        assertThat(bareGitRepositoryService.isBareRepositoryHealthy(uri)).isTrue();
+    }
+
+    @Test
     void isBareRepositoryHealthy_withABranchAndACommit_isHealthy() throws Exception {
         // A bare repository only gets a branch once something is pushed to it.
         checkoutOf("abc-exercise").close();

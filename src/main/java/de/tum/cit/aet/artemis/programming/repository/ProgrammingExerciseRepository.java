@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
@@ -298,6 +299,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT pe
             FROM ProgrammingExercise pe
                 LEFT JOIN FETCH pe.submissionPolicy
+                LEFT JOIN FETCH pe.templateParticipation
+                LEFT JOIN FETCH pe.solutionParticipation
                 LEFT JOIN FETCH pe.course
                 LEFT JOIN FETCH pe.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam e
@@ -342,6 +345,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT new de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO(
                 pe.id,
                 CASE WHEN eg.id IS NOT NULL THEN ec.id ELSE c.id END,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
                 pe.mode,
                 pe.allowOfflineIde,
                 pe.startDate,
@@ -350,8 +354,10 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 pe.assessmentType,
                 e.id,
                 e.startDate,
-                e.examMode)
+                e.examMode, template.repositoryUri, solution.repositoryUri, pe.testRepositoryUri)
             FROM ProgrammingExercise pe
+                LEFT JOIN pe.templateParticipation template
+                LEFT JOIN pe.solutionParticipation solution
                 LEFT JOIN pe.course c
                 LEFT JOIN pe.exerciseGroup eg
                 LEFT JOIN eg.exam e
@@ -359,6 +365,123 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE pe.projectKey = :projectKey
             """)
     List<GitRepositoryAccessDTO> findAccessProjectionByProjectKey(@Param("projectKey") String projectKey);
+
+    @FunctionalInterface
+    interface RefPublication<T, E extends Exception> {
+
+        T publish(GitRepositoryAccessDTO exercise, List<Long> participationIds) throws E;
+    }
+
+    /**
+     * Hold shared locks on the academic records while publishing final refs. An update of a date obtains a conflicting database lock.
+     * READ COMMITTED refreshes dates after waiting for an update. The network transfer, archive restore and content checks finish before this transaction starts.
+     *
+     * @param <T>         the result of the Git publication
+     * @param <E>         the exception raised by the Git operation
+     * @param projectKey  the project of the authorized repository
+     * @param uri         the exact repository URI
+     * @param publication the final authorization and ref update
+     * @return the result of publishing the refs
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    default <T, E extends Exception> T publishRepositoryRefs(String projectKey, String uri, RefPublication<T, E> publication) throws E {
+        var scope = getPublicationScope(projectKey);
+        lockCourseForRefPublication(scope.courseId());
+        lockExerciseForRefPublication(scope.exerciseId());
+        List<Long> participations = lockParticipationForRefPublication(scope.exerciseId(), uri);
+        if (scope.examId() != null) {
+            lockExamForRefPublication(scope.examId());
+            if (!participations.isEmpty()) {
+                lockAttemptForRefPublication(scope.examId(), participations.getFirst());
+            }
+        }
+        else if (!participations.isEmpty()) {
+            lockGradedOwnerForPracticePublication(participations.getFirst());
+            lockSubmissionPolicyForRefPublication(scope.exerciseId());
+        }
+        var current = getPublicationScope(projectKey);
+        if (scope.courseId() != current.courseId() || scope.exerciseId() != current.exerciseId() || !java.util.Objects.equals(scope.examId(), current.examId())) {
+            throw new AccessForbiddenException("The repository changed during publication.");
+        }
+        return publication.publish(current, participations);
+    }
+
+    /**
+     * Publish a delegated change to a registered staff repository in its course authoring period.
+     *
+     * @param exerciseId  the exercise authorized for this job
+     * @param projectKey  the project of the target repository
+     * @param uri         the exact repository URI
+     * @param publication the final, local Git operation
+     */
+    default void publishAuthoringRefs(long exerciseId, String projectKey, String uri, Runnable publication) {
+        publishRepositoryRefs(projectKey, uri, (scope, ignored) -> {
+            if (scope.exerciseId() != exerciseId
+                    || !(uri.equals(scope.templateRepositoryUri()) || uri.equals(scope.solutionRepositoryUri()) || uri.equals(scope.testRepositoryUri()))) {
+                throw new AccessForbiddenException("The authoring job's repository changed.");
+            }
+            de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline.checkCourseOpen(scope.courseEndDate());
+            publication.run();
+            return null;
+        });
+    }
+
+    private GitRepositoryAccessDTO getPublicationScope(String projectKey) {
+        var exercises = findAccessProjectionByProjectKey(projectKey);
+        if (exercises.size() != 1) {
+            throw new AccessForbiddenException("The owning programming exercise could not be determined.");
+        }
+        return exercises.getFirst();
+    }
+
+    @Query(value = "SELECT id FROM course WHERE id = :courseId FOR SHARE", nativeQuery = true)
+    List<Long> lockCourseForRefPublication(@Param("courseId") long courseId);
+
+    @Query(value = "SELECT id FROM exercise WHERE id = :exerciseId FOR SHARE", nativeQuery = true)
+    List<Long> lockExerciseForRefPublication(@Param("exerciseId") long exerciseId);
+
+    @Query(value = "SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri FOR SHARE", nativeQuery = true)
+    List<Long> lockParticipationForRefPublication(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
+
+    @Query(value = "SELECT id FROM exam WHERE id = :examId FOR SHARE", nativeQuery = true)
+    List<Long> lockExamForRefPublication(@Param("examId") long examId);
+
+    @Query(value = """
+            SELECT se.id FROM student_exam se JOIN student_exam_participation sp ON sp.student_exam_id = se.id
+            WHERE se.exam_id = :examId AND sp.participation_id = :participationId FOR SHARE
+            """, nativeQuery = true)
+    List<Long> lockAttemptForRefPublication(@Param("examId") long examId, @Param("participationId") long participationId);
+
+    @Query(value = """
+            SELECT graded.id FROM participation practice
+                JOIN participation graded ON graded.exercise_id = practice.exercise_id
+            WHERE practice.id = :participationId AND practice.test_run = TRUE
+                AND (graded.test_run = FALSE OR graded.test_run IS NULL)
+                AND (graded.student_id = practice.student_id OR EXISTS (
+                    SELECT 1 FROM team_student ts WHERE ts.team_id = graded.team_id AND ts.student_id = practice.student_id))
+            FOR SHARE
+            """, nativeQuery = true)
+    List<Long> lockGradedOwnerForPracticePublication(@Param("participationId") long participationId);
+
+    @Query(value = "SELECT sp.id FROM submission_policy sp JOIN exercise e ON e.submission_policy_id = sp.id WHERE e.id = :exerciseId FOR SHARE", nativeQuery = true)
+    List<Long> lockSubmissionPolicyForRefPublication(@Param("exerciseId") long exerciseId);
+
+    /**
+     * Read the current course deadline for an asynchronous authoring job.
+     *
+     * @param exerciseId the programming exercise
+     * @return the course end, or null when unset
+     */
+    @Query("""
+            SELECT CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE pe.id = :exerciseId
+            """)
+    ZonedDateTime findCourseEndForAuthoring(@Param("exerciseId") long exerciseId);
 
     /**
      * Reads the titles of an exercise and of its course, for messages that name the exercise a user accessed. As for the access projection, the course is taken from the

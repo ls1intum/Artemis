@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
@@ -63,6 +64,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseReposito
 import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 import inet.ipaddr.IPAddress;
@@ -289,7 +291,7 @@ public class LocalVCServletService {
             // A request that advertises the references is refused before the repository is reached, so the entry carries no commit. That is what lets the log tell it from a
             // transfer that was refused after an advertisement was stored, see VcsAccessLogOperations.
             boolean refusedBeforeAdvertisement = context instanceof AuthenticationContext.Request(var request) && "GET".equals(request.getMethod());
-            var commitHash = refusedBeforeAdvertisement ? "" : repositoryResolver.getCommitHash(localVCRepositoryUri);
+            var commitHash = refusedBeforeAdvertisement ? "" : repositoryResolver.getLiveCommitHash(localVCRepositoryUri);
             var authenticationMechanism = accessLogRecorder.resolveAuthenticationMechanismFromSessionOrRequest(context, user, localVCRepositoryUri);
             var action = repositoryAction == RepositoryActionType.WRITE ? RepositoryActionType.PUSH_FAIL : RepositoryActionType.CLONE_FAIL;
             var ipAddress = context.getIpAddress();
@@ -502,6 +504,31 @@ public class LocalVCServletService {
     }
 
     /**
+     * Reauthorize immediately before Git publishes the received refs. The publication guard serializes concurrent changes to the relevant academic dates.
+     *
+     * @param user       the authenticated pusher
+     * @param repository the destination named by the Git request
+     * @param publish    the accepted object and ref updates
+     */
+    public void publishRefs(User user, Repository repository, Runnable publish) {
+        var uri = repositoryResolver.parseRepositoryUri(repository.getDirectory().toPath());
+        programmingExerciseRepository.publishRepositoryRefs(uri.getProjectKey(), uri.toString(), (exercise, lockedParticipations) -> {
+            var name = uri.getRepositoryTypeOrUserName();
+            try {
+                var participant = authorizeUser(name, user, exercise, RepositoryActionType.WRITE, uri, false, participationResolver(name, uri, exercise.exerciseId()));
+                if (participant.orElse(null) instanceof ProgrammingExerciseStudentParticipation student && !lockedParticipations.contains(student.getId())) {
+                    throw new AccessForbiddenException("The participation changed during the push.");
+                }
+            }
+            catch (LocalVCForbiddenException e) {
+                throw new AccessForbiddenException("Write access to this repository is closed.");
+            }
+            publish.run();
+            return null;
+        });
+    }
+
+    /**
      * Determines whether a user is allowed to force-push to a certain repository.
      *
      * @param user       The user that wants to force-push to the repository.
@@ -515,7 +542,7 @@ public class LocalVCServletService {
 
         ProgrammingExercise exercise = getProgrammingExerciseOrThrow(projectKey);
 
-        return repositoryAccessService.checkHasAccessToForcePush(exercise, user, repositoryTypeOrUserName);
+        return localVCRepositoryUri.isSlugCanonical() && repositoryAccessService.checkHasAccessToForcePush(exercise, user, repositoryTypeOrUserName);
     }
 
     /**
@@ -696,7 +723,10 @@ public class LocalVCServletService {
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCForbiddenException {
 
-        if (checkAccessToStaffRepository(exercise, repositoryTypeOrUserName, repositoryActionType, user)) {
+        if (checkAccessToStaffRepository(exercise, repositoryTypeOrUserName, repositoryActionType, user, localVCRepositoryUri)) {
+            if (repositoryActionType != RepositoryActionType.READ && ProgrammingRepositoryDeadline.hasPassed(exercise.courseEndDate(), java.time.ZonedDateTime.now())) {
+                throw new LocalVCForbiddenException("The course has ended. This repository is read-only.");
+            }
             // For tests and auxiliary repos, no participation is needed (they don't have dedicated participations).
             // For template and solution repos, load the participation so callers can use it for access logging.
             if (repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString()) || repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString())) {
@@ -715,9 +745,21 @@ public class LocalVCServletService {
         ProgrammingExerciseParticipation participation = tryToLoadParticipation(usingSSH, repositoryTypeOrUserName, localVCRepositoryUri, exercise.exerciseId(),
                 participationForRepository);
 
+        if (!(participation instanceof ProgrammingExerciseStudentParticipation) || !localVCRepositoryUri.toString().equals(participation.getRepositoryUri())
+                || !java.util.Objects.equals(participation.getProgrammingExercise().getId(), exercise.exerciseId())) {
+            throw new LocalVCForbiddenException("The requested repository does not belong to this participation.");
+        }
         checkAccessForRepository(participation, user, exercise, repositoryActionType);
 
         return Optional.of(participation);
+    }
+
+    public LocalVCRepositoryUri repositoryAt(java.nio.file.Path live) {
+        return repositoryResolver.parseRepositoryUri(live);
+    }
+
+    LocalVCRepositoryUri requestRepository(HttpServletRequest request) {
+        return repositoryResolver.parseRepositoryUri(request);
     }
 
     /**
@@ -761,7 +803,7 @@ public class LocalVCServletService {
         }
         catch (EntityNotFoundException e) {
             // If the repository was not found, this could mean it is an auxiliary repository (which do not have participations)
-            if (auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise(repositoryTypeOrUserName, exerciseId)) {
+            if (auxiliaryRepositoryService.hasRepositoryUri(exerciseId, localVCRepositoryUri.toString())) {
                 return programmingExerciseParticipationService.findSolutionParticipationByProgrammingExerciseId(exerciseId);
             }
             throw new LocalVCInternalException("No participation found for repository with repository type or username " + repositoryTypeOrUserName + " in exercise " + exerciseId,
@@ -799,15 +841,13 @@ public class LocalVCServletService {
      *         {@code false} if the repository is not a known staff-only type (caller should proceed with student participation checks).
      * @throws LocalVCForbiddenException if the user does not have the required permissions for the requested repository
      */
-    private boolean checkAccessToStaffRepository(GitRepositoryAccessDTO exercise, String repositoryTypeOrUserName, RepositoryActionType repositoryActionType, User user)
-            throws LocalVCForbiddenException {
+    private boolean checkAccessToStaffRepository(GitRepositoryAccessDTO exercise, String repositoryTypeOrUserName, RepositoryActionType repositoryActionType, User user,
+            LocalVCRepositoryUri requested) throws LocalVCForbiddenException {
 
-        boolean isTemplateOrSolutionOrTestsRepo = repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())
-                || repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString()) || repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString());
-
+        String uri = requested.toString();
         long courseId = exercise.courseId();
 
-        if (isTemplateOrSolutionOrTestsRepo) {
+        if (requested.isBaseRepositoryOf(exercise)) {
             // For WRITE operations, check editor permission first (avoids a second role check later)
             if (repositoryActionType == RepositoryActionType.WRITE) {
                 if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
@@ -822,7 +862,7 @@ public class LocalVCServletService {
 
         // For auxiliary repositories, only check if the user is at least TA (avoids unnecessary DB query for students)
         boolean isAtLeastTA = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
-        boolean isAuxiliaryRepo = isAtLeastTA && auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise(repositoryTypeOrUserName, exercise.exerciseId());
+        boolean isAuxiliaryRepo = isAtLeastTA && auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), uri);
 
         if (!isAuxiliaryRepo) {
             // Not a staff-only repository — proceed with student participation checks

@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
@@ -204,10 +206,11 @@ public class ProgrammingExerciseParticipationService {
     /**
      * Replaces all files except the .git folder of the target repository with the files from the source repository
      *
-     * @param targetUri the repository where all files should be replaced
-     * @param sourceUri the repository that should be used as source for all files
+     * @param targetUri            the repository where all files should be replaced
+     * @param sourceUri            the repository that should be used as source for all files
+     * @param authorizePublication recheck the reset permission before publishing the replacement
      */
-    public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri) throws GitAPIException, IOException {
+    public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri, Consumer<Runnable> authorizePublication) throws GitAPIException, IOException {
         Repository sourceRepo = gitService.getOrCheckoutRepository(sourceUri, true, true);
         // Everything in the target is replaced, so its working copy on the server must not block the reset because of a local modification that conflicts with the remote.
         // The lock of the target is held until the reset is committed, so that two resets of the same repository cannot interleave.
@@ -237,7 +240,8 @@ public class ProgrammingExerciseParticipationService {
             }
 
             gitService.stageAllChanges(targetRepo);
-            gitService.commitAndPush(targetRepo, commitMessage, true, null);
+            String message = commitMessage;
+            WorkingCopyCommit.pushWithPublicationGuard(gitService, targetRepo, authorizePublication, () -> gitService.commitAndPush(targetRepo, message, true, null));
         });
 
         log.info("Reset repo by {}", SecurityUtils.getCurrentUserLogin().orElse("unknown"));
@@ -267,6 +271,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public ProgrammingExerciseParticipation fetchParticipationWithSubmissionsByRepository(String repositoryTypeOrUserName, String repositoryURI, long exerciseId) {
         var repositoryURL = repositoryURI.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryURL)) {
+            return studentParticipationRepository.findWithSubmissionsByRepositoryUriElseThrow(repositoryURL);
+        }
 
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(exerciseId);
@@ -301,6 +308,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public Optional<ProgrammingExerciseParticipation> getParticipationReferenceForRepository(String repositoryTypeOrUserName, String repositoryUri, String projectKey) {
         String repositoryUriWithoutService = repositoryUri.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryUriWithoutService)) {
+            return studentParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(studentParticipationRepository::getReferenceById);
+        }
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findIdByProjectKey(projectKey).map(solutionParticipationRepository::getReferenceById);
         }
@@ -308,6 +318,11 @@ public class ProgrammingExerciseParticipationService {
             return templateParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(templateParticipationRepository::getReferenceById);
         }
         return studentParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(studentParticipationRepository::getReferenceById);
+    }
+
+    private static boolean isStudentRepositoryWithStaffSuffix(String name, String uri) {
+        return (name.equals(RepositoryType.SOLUTION.toString()) || name.equals(RepositoryType.TESTS.toString()) || name.equals(RepositoryType.TEMPLATE.toString()))
+                && !new LocalVCRepositoryUri(uri).isSlugCanonical();
     }
 
     public ProgrammingExerciseParticipation retrieveSolutionParticipation(Exercise exercise) {
@@ -337,6 +352,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public ProgrammingExerciseParticipation fetchParticipationByRepository(String repositoryTypeOrUserName, String repositoryURI, long exerciseId) {
         var repositoryURL = repositoryURI.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryURL)) {
+            return studentParticipationRepository.findByRepositoryUriElseThrow(repositoryURL);
+        }
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(exerciseId);
         }

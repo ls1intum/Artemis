@@ -15,7 +15,6 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseDateService;
 import de.tum.cit.aet.artemis.exercise.service.ParticipationAuthorizationCheckService;
 import de.tum.cit.aet.artemis.plagiarism.api.PlagiarismAccessApi;
@@ -24,6 +23,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipatio
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
+import de.tum.cit.aet.artemis.programming.dto.RepositoryWriteAccessDTO;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
@@ -82,6 +82,9 @@ public class RepositoryAccessService {
         // Each of these resolves in memory when the user was loaded with its course roles, and costs a query otherwise, so
         // none of them is evaluated before its answer is actually needed. A student, the overwhelmingly common caller on
         // this path, reaches only isAtLeastStudentInCourse.
+        if (repositoryActionType != RepositoryActionType.READ && (!(programmingParticipation instanceof ProgrammingExerciseStudentParticipation student) || student.isTestRun())) {
+            ProgrammingRepositoryDeadline.checkCourseOpen(course.getEndDate());
+        }
         if (authorizationCheckService.isAtLeastEditorInCourse(course, user)) {
             return;
         }
@@ -127,6 +130,9 @@ public class RepositoryAccessService {
         // Each of these resolves in memory when the user was loaded with its course roles, and costs a query otherwise, so
         // none of them is evaluated before its answer is actually needed. A student, the overwhelmingly common caller on
         // this path, reaches only isAtLeastStudentInCourse.
+        if (repositoryActionType != RepositoryActionType.READ && (!(programmingParticipation instanceof ProgrammingExerciseStudentParticipation student) || student.isTestRun())) {
+            ProgrammingRepositoryDeadline.checkCourseOpen(exercise.courseEndDate());
+        }
         if (authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
             return;
         }
@@ -143,6 +149,34 @@ public class RepositoryAccessService {
         }
 
         throw new AccessForbiddenException("You are not allowed to access the repository of this programming exercise.");
+    }
+
+    /**
+     * Compute editor write access through the same authorization used for a file save.
+     *
+     * @param participation the requested participation
+     * @param user          the current editor user
+     * @return the current capability and its known expiry
+     */
+    public RepositoryWriteAccessDTO editorWriteAccess(ProgrammingExerciseStudentParticipation participation, User user) {
+        var exercise = participation.getProgrammingExercise();
+        try {
+            checkAccessRepositoryElseThrow(participation, user, exercise, RepositoryActionType.WRITE);
+        }
+        catch (AccessForbiddenException e) {
+            return new RepositoryWriteAccessDTO(false, null);
+        }
+        var course = getCourseOrThrow(exercise);
+        if (!participation.isTestRun()) {
+            if (authorizationCheckService.isAtLeastEditorInCourse(course, user)) {
+                return new RepositoryWriteAccessDTO(true, null);
+            }
+            if (exercise.isExamExercise()) {
+                return new RepositoryWriteAccessDTO(true, exerciseDateService.getIndividualDueDate(exercise, participation));
+            }
+        }
+        return new RepositoryWriteAccessDTO(true,
+                ProgrammingRepositoryDeadline.courseDeadline(participation.isTestRun(), participation.getIndividualDueDate(), exercise.getDueDate(), course.getEndDate()));
     }
 
     /**
@@ -228,33 +262,7 @@ public class RepositoryAccessService {
             return true;
         }
 
-        if (participationAuthorizationCheckService.isLocked(studentParticipation, programmingExercise)) {
-            // The user does not have write or reset permissions if the participation is locked.
-            return false;
-        }
-
-        // Check if the user has write or reset permissions.
-        return hasWriteOrResetPermissionsForUnlockedParticipation(studentParticipation);
-    }
-
-    /**
-     * Helper method that checks if the student or teaching assistant has write or reset permissions
-     * for the given programming participation.
-     *
-     * @param studentParticipation The student participation.
-     * @return True if the user has write or reset permissions, false otherwise.
-     */
-    private boolean hasWriteOrResetPermissionsForUnlockedParticipation(StudentParticipation studentParticipation) {
-        boolean beforeDueDate = exerciseDateService.isBeforeDueDate(studentParticipation);
-        boolean isPracticeMode = studentParticipation.isPracticeMode();
-
-        // The user has write or reset permissions if the due date has not passed yet.
-        if (beforeDueDate) {
-            return true;
-        }
-
-        // The user has write or reset permissions if due date has passed, but the participation is in practice mode.
-        return isPracticeMode;
+        return !participationAuthorizationCheckService.isLocked(studentParticipation, programmingExercise);
     }
 
     /**
@@ -268,6 +276,7 @@ public class RepositoryAccessService {
      */
     public void checkAccessTestOrAuxRepositoryElseThrow(boolean atLeastEditor, ProgrammingExercise exercise, User user, String repositoryType) {
         if (atLeastEditor) {
+            ProgrammingRepositoryDeadline.checkCourseOpen(getCourseOrThrow(exercise).getEndDate());
             if (!authorizationCheckService.isAtLeastEditorInCourse(getCourseOrThrow(exercise), user)) {
                 throw new AccessForbiddenException("You are not allowed to push to the " + repositoryType + " repository of this programming exercise.");
             }
@@ -333,11 +342,20 @@ public class RepositoryAccessService {
         }
     }
 
+    /**
+     * Check staff permission for a force push during the course authoring period.
+     *
+     * @param exercise                 the owning programming exercise
+     * @param user                     the authenticated pusher
+     * @param repositoryTypeOrUserName the canonical base repository type
+     * @return whether a force push is authorized
+     */
     public boolean checkHasAccessToForcePush(ProgrammingExercise exercise, User user, String repositoryTypeOrUserName) {
         boolean isAllowedRepository = repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString()) || repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString())
                 || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString());
 
-        return isAllowedRepository && authorizationCheckService.isAtLeastEditorInCourse(getCourseOrThrow(exercise), user);
+        return isAllowedRepository && authorizationCheckService.isAtLeastEditorInCourse(getCourseOrThrow(exercise), user)
+                && !ProgrammingRepositoryDeadline.hasPassed(getCourseOrThrow(exercise).getEndDate(), ZonedDateTime.now());
     }
 
 }

@@ -67,8 +67,11 @@ public class IncomingObjectsCleanupService {
         try (DirectoryStream<Path> places = Files.newDirectoryStream(repository, PushQuarantine.DIRECTORY_PREFIX + "*")) {
             for (Path place : places) {
                 if (Files.isDirectory(place) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold)) {
-                    FileUtils.deleteQuietly(place.toFile());
-                    removed++;
+                    try (var ignored = LocalVCRepositoryStorageService.admit(repository)) {
+                        if (Files.isDirectory(place) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold) && FileUtils.deleteQuietly(place.toFile())) {
+                            removed++;
+                        }
+                    }
                 }
             }
         }

@@ -423,7 +423,7 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void commitChanges_commitsAndLetsTheServerProcessThePush() throws Exception {
         withAccessibleParticipation();
         when(userRepository.getUser()).thenReturn(user);
-        when(repositoryService.commitChanges(repository, user)).thenReturn("commit-hash");
+        when(repositoryService.commitChanges(eq(repository), eq(user), any())).thenReturn("commit-hash");
         when(repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, PARTICIPATION_ID)).thenReturn(Optional.empty());
 
         assertThat(resource.commitChanges(PARTICIPATION_ID).getStatusCode()).isEqualTo(HttpStatus.OK);

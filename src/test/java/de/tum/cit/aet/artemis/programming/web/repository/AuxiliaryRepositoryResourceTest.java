@@ -12,16 +12,20 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.Principal;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.CanceledException;
 import org.eclipse.jgit.api.errors.CheckoutConflictException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -274,11 +278,25 @@ class AuxiliaryRepositoryResourceTest {
     }
 
     @Test
+    void refreshingArchivedFilesDoesNotCreateAWorkingCopy() throws Exception {
+        var uri = auxiliaryRepository.getVcsRepositoryUri();
+        var archive = org.mockito.Mockito.mock(org.eclipse.jgit.lib.Repository.class);
+        when(gitService.archiveAccessEnabled(uri)).thenReturn(true);
+        when(gitService.openEditorRead(eq(uri), any())).thenReturn(new GitService.EditorRead(archive, false));
+
+        assertThat(auxiliaryRepositoryResource.pullChanges(AUXILIARY_REPOSITORY_ID).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        verify(archive).close();
+        verify(gitService, never()).getOrCheckoutRepository(any(LocalVCRepositoryUri.class), anyBoolean(), anyBoolean());
+        verify(repositoryService, never()).pullChanges(any());
+    }
+
+    @Test
     void commitChanges_commitsAndLetsTheServerProcessThePush() throws Exception {
         // Without the push being processed no build is triggered, so the instructor would commit and never get a result.
         withAccessibleRepository();
         when(userRepository.getUser()).thenReturn(user);
-        when(repositoryService.commitChanges(repository, user)).thenReturn("commit-hash");
+        when(repositoryService.commitChanges(eq(repository), eq(user), any())).thenReturn("commit-hash");
         when(repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, AUXILIARY_REPOSITORY_ID)).thenReturn(Optional.empty());
 
         var response = auxiliaryRepositoryResource.commitChanges(AUXILIARY_REPOSITORY_ID);
@@ -374,7 +392,7 @@ class AuxiliaryRepositoryResourceTest {
     void anOperationOnARepositoryThatConflictsIsReportedAsAConflict() throws Exception {
         withAccessibleRepository();
         when(userRepository.getUser()).thenReturn(user);
-        when(repositoryService.commitChanges(repository, user)).thenThrow(new WrongRepositoryStateException("mid rebase"));
+        when(repositoryService.commitChanges(eq(repository), eq(user), any())).thenThrow(new WrongRepositoryStateException("mid rebase"));
 
         assertThat(auxiliaryRepositoryResource.commitChanges(AUXILIARY_REPOSITORY_ID).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
@@ -408,6 +426,21 @@ class AuxiliaryRepositoryResourceTest {
 
         assertThat(response.getBody()).containsEntry("Saved.java", null).containsEntry("Missing.java", "File could not be found.");
         assertThat(onDisk).content(java.nio.charset.StandardCharsets.UTF_8).isEqualTo("content");
+    }
+
+    @Test
+    void identicalFileSaveKeepsArchiveCold(@TempDir Path temp) throws Exception {
+        withPrincipalUser();
+        when(gitService.getOrCheckoutRepository(any(LocalVCRepositoryUri.class), anyBoolean(), anyBoolean())).thenReturn(repository);
+        var saved = new FileSubmission();
+        saved.setFileName("Saved.java");
+        saved.setFileContent("unchanged");
+        var path = temp.resolve("Saved.java");
+        FileUtils.writeStringToFile(path.toFile(), "unchanged", StandardCharsets.UTF_8);
+        when(gitService.getFileByName(repository, "Saved.java")).thenReturn(Optional.of(new de.tum.cit.aet.artemis.programming.domain.File(path, repository)));
+
+        assertThat(auxiliaryRepositoryResource.updateAuxiliaryFiles(AUXILIARY_REPOSITORY_ID, List.of(saved), false, principal).getBody()).containsEntry("Saved.java", null);
+        verify(gitService, never()).admitEditorWrite(any());
     }
 
     private void withPrincipalUser() {

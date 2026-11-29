@@ -206,8 +206,21 @@ public class ProgrammingExerciseUpdateMappingService {
      * @throws BadRequestAlertException if the request adds, removes or edits an auxiliary repository
      */
     public void validateAuxiliaryRepositoriesUnchanged(UpdateProgrammingExerciseDTO updateDTO, ProgrammingExercise programmingExercise) {
+        if (auxiliaryRepositoriesChanged(updateDTO, programmingExercise)) {
+            throw new BadRequestAlertException("The auxiliary repositories cannot be changed while the results are re-evaluated", ENTITY_NAME, "auxiliaryRepositoriesChanged");
+        }
+    }
+
+    /**
+     * Compare the auxiliary repositories in an update with their stored definitions.
+     *
+     * @param updateDTO           the requested changes
+     * @param programmingExercise the stored exercise with its auxiliary repositories
+     * @return whether a repository would be added, removed or edited
+     */
+    public boolean auxiliaryRepositoriesChanged(UpdateProgrammingExerciseDTO updateDTO, ProgrammingExercise programmingExercise) {
         if (updateDTO.auxiliaryRepositories() == null) {
-            return;
+            return false;
         }
         Set<AuxiliaryRepositoryValues> stored = new HashSet<>();
         if (programmingExercise.getAuxiliaryRepositories() != null) {
@@ -218,9 +231,7 @@ public class ProgrammingExerciseUpdateMappingService {
         updateDTO.auxiliaryRepositories()
                 .forEach(repository -> requested.add(new AuxiliaryRepositoryValues(repository.id(), repository.name(), repository.checkoutDirectory(), repository.description())));
         // a repeated entry makes the lists differ in length without making the sets differ
-        if (updateDTO.auxiliaryRepositories().size() != stored.size() || !stored.equals(requested)) {
-            throw new BadRequestAlertException("The auxiliary repositories cannot be changed while the results are re-evaluated", ENTITY_NAME, "auxiliaryRepositoriesChanged");
-        }
+        return updateDTO.auxiliaryRepositories().size() != stored.size() || !stored.equals(requested);
     }
 
     /**

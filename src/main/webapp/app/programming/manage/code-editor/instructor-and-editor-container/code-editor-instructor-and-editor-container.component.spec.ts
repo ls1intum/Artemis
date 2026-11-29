@@ -1300,6 +1300,22 @@ describe('CodeEditorInstructorBaseContainerComponent - file sync binding', () =>
         };
     }
 
+    it('keeps a closed repository file independent of changes arriving from a collaborative peer', () => {
+        const course = new Course();
+        course.endDate = dayjs().subtract(1, 'minute');
+        comp.exercise.set(createMockExercise({ course }));
+        const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
+        const sync = makeFileSyncStub(stateReplaced$);
+        internals(comp).fileSyncService = sync;
+        const { model } = makeMonacoDoubles();
+        setCodeEditorContainer(comp, makeContainerStub(model, 'committed contents'));
+
+        internals(comp).onFileSyncLoad('src/Main.java');
+
+        expect(sync.openFile).not.toHaveBeenCalled();
+        expect(model.setValue).not.toHaveBeenCalled();
+    });
+
     it('normalizes CRLF fallback content and enforces LF EOL before binding', () => {
         const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
         const { model } = makeMonacoDoubles();

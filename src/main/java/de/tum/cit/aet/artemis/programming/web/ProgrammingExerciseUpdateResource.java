@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDraftGuardS
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseUpdateMappingService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import io.swagger.v3.oas.annotations.Operation;
 
 /**
@@ -187,6 +189,10 @@ public class ProgrammingExerciseUpdateResource {
             // Hibernate L1 cache means any second lookup returns the same object, so we
             // must capture scalar values rather than relying on a separate entity reference.
             final String originalBranch = buildConfig.getBranch();
+            if (ProgrammingRepositoryDeadline.hasPassed(programmingExerciseBeforeUpdate.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate(), ZonedDateTime.now())
+                    && programmingExerciseUpdateMappingService.auxiliaryRepositoriesChanged(updateDTO, programmingExerciseBeforeUpdate)) {
+                throw new AccessForbiddenException("The course has ended. Its repositories are read-only.");
+            }
             final var originalSettings = ProgrammingExerciseUpdateMappingService.OriginalSettings.of(programmingExerciseBeforeUpdate, buildConfig);
             final ZonedDateTime originalDueDate = programmingExerciseBeforeUpdate.getDueDate();
             final ZonedDateTime originalReleaseDate = programmingExerciseBeforeUpdate.getReleaseDate();

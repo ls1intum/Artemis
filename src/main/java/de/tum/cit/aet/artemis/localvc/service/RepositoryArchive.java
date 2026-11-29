@@ -1,0 +1,432 @@
+package de.tum.cit.aet.artemis.localvc.service;
+
+import static de.tum.cit.aet.artemis.core.util.FileUtil.publishAtomically;
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+import static java.nio.file.StandardOpenOption.READ;
+
+import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Duration;
+import java.util.function.BooleanSupplier;
+
+import org.apache.commons.io.file.PathUtils;
+import org.eclipse.jgit.errors.MissingObjectException;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.revwalk.ObjectWalk;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.util.FS;
+
+/**
+ * Publishes a complete bare repository between two sibling representations. Callers hold exclusive storage admission during
+ * transitions and recovery and pin the selected generation throughout every read. The transaction directory resides on the
+ * repository volume, so recovery does not rely on another volume or a database transaction surviving the same crash.
+ */
+public final class RepositoryArchive {
+
+    private RepositoryArchive() {
+    }
+
+    public static Path zipPath(Path live) {
+        return live.resolveSibling(live.getFileName() + ".zip");
+    }
+
+    private static Path transaction(Path live) {
+        return live.resolveSibling(live.getFileName() + ".archive-transition");
+    }
+
+    public static boolean needsRecovery(Path live) throws IOException {
+        return exists(transaction(live));
+    }
+
+    public static boolean isArchived(Repository repository) {
+        return repository instanceof ArchivedGitRepository;
+    }
+
+    public static Repository open(Path live, Runnable onClose) throws IOException {
+        return ArchivedGitRepository.open(zipPath(live), onClose);
+    }
+
+    public static Repository open(Path live) throws IOException {
+        return open(live, () -> {
+        });
+    }
+
+    /**
+     * Writes a verified archive of an exclusively held bare repository.
+     *
+     * @param live canonical path of the bare directory
+     * @return true when this call published the archive
+     * @throws IOException if staging, verification or cutover fails
+     */
+    public static boolean archive(Path live) throws IOException {
+        return archive(live, () -> true);
+    }
+
+    /**
+     * Archives a repository while the owning participation or exercise remains eligible.
+     *
+     * @param live          canonical path of the bare directory
+     * @param stillEligible checks the current policy during staging and immediately before publication
+     * @return true when this call published the archive
+     * @throws IOException if staging, verification or cutover fails
+     */
+    public static boolean archive(Path live, BooleanSupplier stillEligible) throws IOException {
+        return archive(live, stillEligible, () -> false);
+    }
+
+    /**
+     * Archives an eligible repository and yields staging to foreground access on the same storage volume.
+     *
+     * @param live          canonical path of the exclusively held bare directory
+     * @param stillEligible checks the current policy during staging and immediately before publication
+     * @param readerWaiting checks whether a foreground operation needs this repository
+     * @return true when the verified ZIP replaced its bare directory
+     * @throws IOException if staging, verification or cutover fails
+     */
+    public static boolean archive(Path live, BooleanSupplier stillEligible, BooleanSupplier readerWaiting) throws IOException {
+        recover(live);
+        if (exists(zipPath(live))) {
+            if (exists(live)) {
+                throw new IOException("Conflicting repository generations at " + live);
+            }
+            return false;
+        }
+        if (!exists(live) || !Files.isDirectory(live, NOFOLLOW_LINKS) || readerWaiting.getAsBoolean() || !stillEligible.getAsBoolean()) {
+            return false;
+        }
+        var guard = new StagingGuard(stillEligible, readerWaiting);
+        var tx = begin(live, "archive");
+        var staging = tx.resolve("staging.zip");
+        var trial = tx.resolve("trial");
+        try {
+            try (var source = openFileRepository(live)) {
+                ArchiveContents.write(source, live, staging, guard);
+                try (var contents = ArchiveContents.open(staging)) {
+                    contents.extract(trial, guard);
+                    contents.verifyTree(trial, guard);
+                    contents.verifyTree(live, guard);
+                }
+                try (var extracted = openFileRepository(trial); var virtual = ArchivedGitRepository.open(staging, () -> {
+                })) {
+                    ArchiveContents.compareRefs(source, extracted);
+                    ArchiveContents.compareRefs(source, virtual);
+                }
+            }
+            deleteTree(trial);
+            force(staging);
+            guard.recheck();
+            move(staging, zipPath(live));
+            move(live, tx.resolve("retired"));
+        }
+        catch (ArchiveContents.UnsupportedRepositoryException ignored) {
+            recover(live);
+            return false;
+        }
+        catch (IOException | RuntimeException e) {
+            tryRecover(live, e);
+            throw e;
+        }
+        finish(tx, "archive");
+        return true;
+    }
+
+    static void prepareReceive(Path live, Repository advertised) throws IOException {
+        recover(live);
+        if (exists(live) || !(advertised instanceof ArchivedGitRepository archived) || !archived.isGenerationAt(zipPath(live))) {
+            throw new IOException("Repository generation changed since advertisement; retry the push");
+        }
+        var tx = begin(live, "receive");
+        try {
+            stageRestore(live, tx.resolve("trial"));
+            move(tx.resolve("trial"), live);
+        }
+        catch (IOException | RuntimeException e) {
+            tryRecover(live, e);
+            throw e;
+        }
+    }
+
+    /**
+     * Publishes the verified bare directory for an authorized write. The caller holds exclusive admission until the operation completes.
+     *
+     * @param live canonical path where the writable directory belongs
+     * @throws IOException if the archive cannot be verified or published
+     */
+    public static void restore(Path live) throws IOException {
+        recover(live);
+        if (exists(live)) {
+            if (exists(zipPath(live))) {
+                throw new IOException("Conflicting repository generations at " + live);
+            }
+            return;
+        }
+        if (!exists(zipPath(live))) {
+            throw new NoSuchFileException(live.toString());
+        }
+        var tx = begin(live, "restore");
+        var trial = tx.resolve("trial");
+        try {
+            stageRestore(live, trial);
+            move(trial, live);
+            Files.delete(zipPath(live));
+            force(live.getParent());
+        }
+        catch (IOException | RuntimeException e) {
+            tryRecover(live, e);
+            throw e;
+        }
+        finish(tx, "restore");
+    }
+
+    private static void stageRestore(Path live, Path trial) throws IOException {
+        try (var contents = ArchiveContents.open(zipPath(live))) {
+            var guard = new StagingGuard(() -> true, () -> false);
+            contents.extract(trial, guard);
+            contents.verifyTree(trial, guard);
+        }
+        try (var virtual = open(live); var extracted = openFileRepository(trial)) {
+            ArchiveContents.compareRefs(virtual, extracted);
+        }
+    }
+
+    /**
+     * Finishes an interrupted transition under exclusive admission, retaining its last complete generation.
+     *
+     * @param live canonical path of the bare repository recorded in the transition
+     * @throws IOException if recovery cannot identify a complete generation
+     */
+    public static void recover(Path live) throws IOException {
+        var tx = transaction(live);
+        if (!exists(tx)) {
+            return;
+        }
+        if (!Files.isDirectory(tx, NOFOLLOW_LINKS)) {
+            throw new IOException("Invalid transition directory " + tx);
+        }
+        var zip = zipPath(live);
+        if (exists(tx.resolve("archive"))) {
+            var retired = tx.resolve("retired");
+            if (exists(live)) {
+                if (exists(retired)) {
+                    throw new IOException("Conflicting retired generation at " + live);
+                }
+                // Live was never retired. Discard only the ZIP published by this transaction.
+                Files.deleteIfExists(zip);
+            }
+            else if (exists(zip)) {
+                try (var contents = ArchiveContents.open(zip)) {
+                    contents.verify();
+                }
+            }
+            else if (exists(retired)) {
+                move(retired, live);
+            }
+            else {
+                throw new IOException("Missing archive generations at " + live);
+            }
+            force(live.getParent());
+            finish(tx, "archive");
+        }
+        else if (exists(tx.resolve("receive"))) {
+            if (exists(live) && exists(zip)) {
+                try (var before = open(live); var after = openFileRepository(live)) {
+                    if (!ArchiveContents.sameRefs(before, after)) {
+                        finishAcceptedReceive(live);
+                        return;
+                    }
+                }
+                catch (MissingObjectException incomplete) {
+                    // A host crash may persist a ref before its pack or a child object. Keep the complete, verified baseline.
+                    try (var contents = ArchiveContents.open(zip)) {
+                        contents.verify();
+                    }
+                }
+                move(live, tx.resolve("retired"));
+            }
+            if (!exists(live) && !exists(zip)) {
+                throw new IOException("Missing receive generations at " + live);
+            }
+            finish(tx, "receive");
+        }
+        else if (exists(tx.resolve("restore"))) {
+            if (!exists(live) && !exists(zip)) {
+                throw new IOException("Missing restore generations at " + live);
+            }
+            if (exists(live) && exists(zip)) {
+                try (var contents = ArchiveContents.open(zip)) {
+                    contents.verifyTree(live, new StagingGuard(() -> true, () -> false));
+                }
+                Files.delete(zip);
+                force(live.getParent());
+            }
+            finish(tx, "restore");
+        }
+        else {
+            // Marker creation was interrupted, or cleanup reached its final directory unlink.
+            Files.delete(tx);
+            force(live.getParent());
+        }
+    }
+
+    /** Make a changed generation durable before acknowledging the first push or retiring the only cold copy. */
+    static void finishAcceptedReceive(Path live) throws IOException {
+        try (var repository = openFileRepository(live); var walk = new ObjectWalk(repository)) {
+            for (var ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_REFS)) {
+                if (ref.getObjectId() != null) {
+                    walk.markStart(walk.parseAny(ref.getObjectId()));
+                }
+            }
+            var head = repository.resolve(Constants.HEAD);
+            if (head != null) {
+                walk.markStart(walk.parseAny(head));
+            }
+            walk.checkConnectivity();
+        }
+        Files.walkFileTree(live, new SimpleFileVisitor<>() {
+
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                // Public receive packs can still hold temporary object files here. Their accepted objects have already migrated.
+                return live.equals(dir.getParent()) && dir.getFileName().toString().startsWith(PushQuarantine.DIRECTORY_PREFIX) ? FileVisitResult.SKIP_SUBTREE
+                        : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) throws IOException {
+                if (!attrs.isRegularFile()) {
+                    throw new IOException("Unexpected file in restored repository: " + path);
+                }
+                force(path);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException error) throws IOException {
+                if (error != null) {
+                    throw error;
+                }
+                force(dir);
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        Files.delete(zipPath(live));
+        force(live.getParent());
+        finish(transaction(live), "receive");
+    }
+
+    private static Repository openFileRepository(Path dir) throws IOException {
+        return new FileRepositoryBuilder().setGitDir(dir.toFile()).setBare().setMustExist(true).build();
+    }
+
+    private static void tryRecover(Path live, Throwable failure) {
+        try {
+            recover(live);
+        }
+        catch (IOException recoveryFailure) {
+            failure.addSuppressed(recoveryFailure);
+        }
+    }
+
+    static final class StagingGuard {
+
+        private static final long ACCESS_INTERVAL = Duration.ofMillis(200).toNanos();
+
+        private static final long ELIGIBILITY_INTERVAL = Duration.ofSeconds(5).toNanos();
+
+        private final BooleanSupplier eligibility;
+
+        private final BooleanSupplier readerWaiting;
+
+        private long lastEligibility = System.nanoTime();
+
+        private long lastAccess = lastEligibility;
+
+        StagingGuard(BooleanSupplier eligibility, BooleanSupplier readerWaiting) {
+            this.eligibility = eligibility;
+            this.readerWaiting = readerWaiting;
+        }
+
+        void checkpoint() throws IOException {
+            long now = System.nanoTime();
+            if (Thread.currentThread().isInterrupted() || now - lastAccess >= ACCESS_INTERVAL) {
+                checkAccess();
+            }
+            if (now - lastEligibility >= ELIGIBILITY_INTERVAL) {
+                recheck();
+            }
+        }
+
+        private void checkAccess() throws IOException {
+            if (Thread.currentThread().isInterrupted() || readerWaiting.getAsBoolean()) {
+                throw new ArchiveContents.UnsupportedRepositoryException("Interactive request cancelled archive staging");
+            }
+            lastAccess = System.nanoTime();
+        }
+
+        void recheck() throws IOException {
+            checkAccess();
+            if (!eligibility.getAsBoolean()) {
+                throw new ArchiveContents.UnsupportedRepositoryException("Repository is no longer eligible for archival");
+            }
+            lastEligibility = System.nanoTime();
+        }
+    }
+
+    private static Path begin(Path live, String operation) throws IOException {
+        // JGit measures a new filesystem by creating temporary files. Probe the project before opening a bare repository
+        // so neither the original tree nor a restored tree acquires a different directory modification time.
+        FS.getFileStoreAttributes(live.getParent());
+        var tx = Files.createDirectory(transaction(live), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        force(live.getParent());
+        Files.createFile(tx.resolve(operation));
+        force(tx);
+        return tx;
+    }
+
+    private static void finish(Path tx, String operation) throws IOException {
+        deleteTree(tx.resolve("retired"));
+        deleteTree(tx.resolve("trial"));
+        Files.deleteIfExists(tx.resolve("staging.zip"));
+        force(tx);
+        Files.delete(tx.resolve(operation));
+        force(tx);
+        Files.delete(tx);
+        force(tx.getParent());
+    }
+
+    private static void deleteTree(Path path) throws IOException {
+        if (exists(path)) {
+            PathUtils.delete(path);
+        }
+    }
+
+    private static void move(Path from, Path to) throws IOException {
+        publishAtomically(from, to);
+        force(to.getParent());
+        force(from.getParent());
+    }
+
+    static void force(Path path) throws IOException {
+        try (var channel = FileChannel.open(path, READ)) {
+            channel.force(true);
+        }
+    }
+
+    private static boolean exists(Path path) throws IOException {
+        try {
+            Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            return true;
+        }
+        catch (NoSuchFileException ignored) {
+            return false;
+        }
+    }
+}

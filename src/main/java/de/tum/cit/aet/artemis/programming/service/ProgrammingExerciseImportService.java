@@ -247,6 +247,7 @@ public class ProgrammingExerciseImportService {
      */
     public ProgrammingExercise prepareImport(ProgrammingExercise sourceExercise, ProgrammingExerciseBuildConfig sourceBuildConfig, ProgrammingExercise newExercise,
             @Nullable ProgrammingExerciseBuildConfig newBuildConfig) {
+        ProgrammingRepositoryDeadline.checkCourseOpen(newExercise);
         newExercise.validatePointPrecision(newExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow(), null, null);
         // remove all non-alphanumeric characters from the short name. This gets already done in the client, but we do it again here to be sure
         newExercise.setShortName(NON_ALPHANUMERIC.matcher(newExercise.getShortName()).replaceAll(""));

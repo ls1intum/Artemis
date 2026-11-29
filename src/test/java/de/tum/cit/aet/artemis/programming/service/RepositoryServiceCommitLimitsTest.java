@@ -66,7 +66,7 @@ class RepositoryServiceCommitLimitsTest {
 
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout,
                 new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise"), "main", false, true)) {
-            assertThatThrownBy(() -> repositoryService.commitChanges(repository, new User())).isInstanceOf(BadRequestAlertException.class);
+            assertThatThrownBy(() -> repositoryService.commitChanges(repository, new User(), commitAction -> commitAction.run())).isInstanceOf(BadRequestAlertException.class);
             assertThat(repository.resolve(org.eclipse.jgit.lib.Constants.HEAD)).as("no commit is created for rejected content").isNull();
         }
     }
@@ -118,7 +118,7 @@ class RepositoryServiceCommitLimitsTest {
 
         LocalVCRepositoryUri uri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise");
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true); Git destination = Git.open(barePath.toFile())) {
-            repositoryService.commitChanges(repository, null);
+            repositoryService.commitChanges(repository, null, commitAction -> commitAction.run());
             assertThat(destination.getRepository().resolve("refs/heads/main").getName()).as("the editor push was rejected after the remote advanced").isEqualTo(remoteCommit);
             assertThat(committedBytes(repository)).isEqualTo(18L);
             assertThat(committedBytes(destination.getRepository())).isEqualTo(18L);
@@ -127,7 +127,7 @@ class RepositoryServiceCommitLimitsTest {
             String mergedCommit = repository.resolve(org.eclipse.jgit.lib.Constants.HEAD).getName();
             assertThat(committedBytes(repository)).as("the pull merges both independently valid additions").isEqualTo(26L);
 
-            assertThatThrownBy(() -> repositoryService.commitChanges(repository, null)).isInstanceOf(BadRequestAlertException.class);
+            assertThatThrownBy(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run())).isInstanceOf(BadRequestAlertException.class);
 
             assertThat(destination.getRepository().resolve("refs/heads/main").getName()).as("retrying must not publish the oversized merged tree").isEqualTo(remoteCommit);
             assertThat(committedBytes(destination.getRepository())).isEqualTo(18L);
@@ -189,7 +189,7 @@ class RepositoryServiceCommitLimitsTest {
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 Repository competingRepository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 var executor = Executors.newFixedThreadPool(2)) {
-            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null));
+            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run()));
             try {
                 assertThat(validated.await(10, TimeUnit.SECONDS)).isTrue();
                 FileUtils.writeStringToFile(checkout.resolve("rejected.txt").toFile(), "This exceeds the repository size limit", StandardCharsets.UTF_8);
@@ -273,7 +273,7 @@ class RepositoryServiceCommitLimitsTest {
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 Repository pullingRepository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 var executor = Executors.newFixedThreadPool(2)) {
-            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null));
+            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run()));
             try {
                 assertThat(validated.await(10, TimeUnit.SECONDS)).isTrue();
                 var pull = executor.submit(() -> {

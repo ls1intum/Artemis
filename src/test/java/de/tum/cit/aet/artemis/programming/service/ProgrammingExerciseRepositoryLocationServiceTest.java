@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -18,6 +19,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -43,6 +45,7 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
         programmingExerciseRepository = mock(ProgrammingExerciseTestRepository.class);
         draftGuard = mock(ProgrammingExerciseDraftGuardService.class);
         exercise = mock(ProgrammingExercise.class);
+        when(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow()).thenReturn(new Course());
         when(programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(EXERCISE_ID)).thenReturn(exercise);
         when(programmingExerciseRepository.findBranchByExerciseId(EXERCISE_ID)).thenReturn("main");
         when(draftGuard.repositoryPushBlockedReason(EXERCISE_ID, null, null)).thenReturn(Optional.empty());
@@ -82,6 +85,19 @@ class ProgrammingExerciseRepositoryLocationServiceTest {
         assertThat(located.username()).isEqualTo("editor");
         assertThat(located.branch()).isEqualTo("main");
         assertThat(located.writable()).isTrue();
+    }
+
+    @Test
+    void aDraftRepositoryIsReadOnlyAfterTheCourseEnds() {
+        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        course.setEndDate(ZonedDateTime.now().minusHours(1));
+
+        var located = service.locate(EXERCISE_ID, "editor");
+
+        assertThat(located.writable()).isFalse();
+        assertThat(located.readOnlyReason()).contains("course has ended");
+        course.setEndDate(ZonedDateTime.now().plusHours(1));
+        assertThat(service.locate(EXERCISE_ID, "editor").writable()).isTrue();
     }
 
     @Test
