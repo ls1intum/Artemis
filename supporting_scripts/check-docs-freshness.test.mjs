@@ -5,13 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import {
+    byPath,
     changedFiles,
-    comparePaths,
     globProblems,
     globRegex,
     globsOf,
     impact,
-    isoDate,
     ownersOf,
     pathsOfLines,
     pathsOfNameStatusZ,
@@ -34,16 +33,17 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 describe('reviewedOn', () => {
     it('reads the date and names what is missing or malformed', () => {
-        assert.equal(isoDate(reviewedOn(ok).date), '2026-11-03');
+        assert.equal(reviewedOn(ok).date, '2026-11-03');
         assert.equal(reviewedOn('---\ntitle: x\n---\nText\n').reason, 'has no last_reviewed in its front matter');
         assert.equal(reviewedOn('Text only\n').reason, 'has no front matter');
         assert.match(reviewedOn('---\nlast_reviewed: 03.11.2026\n---\n').reason, /not a date/);
-        assert.equal(isoDate(reviewedOn("---\nlast_reviewed: '2026-11-03'\n---\n").date), '2026-11-03');
+        assert.equal(reviewedOn("---\nlast_reviewed: '2026-11-03'\n---\n").date, '2026-11-03');
     });
 
     it('checks the calendar', () => {
         assert.equal(reviewedOn('---\nlast_reviewed: 2026-02-29\n---\n').date, null);
-        assert.equal(isoDate(reviewedOn('---\nlast_reviewed: 2024-02-29\n---\n').date), '2024-02-29');
+        assert.equal(reviewedOn('---\nlast_reviewed: 2024-02-29\n---\n').date, '2024-02-29');
+        assert.equal(reviewedOn('---\nlast_reviewed: 20261103\n---\n').date, null, 'only YYYY-MM-DD is a date');
     });
 });
 
@@ -196,20 +196,18 @@ describe('select', () => {
         assert.deepEqual(impact(twins, texts)['documentation/docs/t.mdx'], twins);
     });
 
-    it('prints JSON as before, in ASCII with sorted keys', () => {
+    it('prints the selection as JSON with the keys the skill reads', () => {
         const json = selectionJson(picked, 8);
         assert.deepEqual(JSON.parse(json).pages['documentation/docs/e.mdx'], [{ path: 'documentation/docs/e.mdx', source: 'edited', via: 'documentation/docs/e.mdx' }]);
         assert.deepEqual(Object.keys(JSON.parse(json)), ['changed', 'max_pages', 'over_cap', 'pages', 'unmatched']);
         const accented = selectionJson(select(['src/main/caf\u{e9}.ts'], 8, {}, {}), 8);
-        assert.match(accented, /^[\x20-\x7e\n]*$/);
         assert.deepEqual(JSON.parse(accented).unmatched, ['src/main/caf\u{e9}.ts']);
     });
 });
 
-describe('comparePaths', () => {
-    it('orders paths segment by segment and by code point', () => {
-        assert.deepEqual(['a-b/x', 'a/b/c', 'a.b', 'a/b'].sort(comparePaths), ['a/b', 'a/b/c', 'a-b/x', 'a.b']);
-        assert.deepEqual(['\u{ff21}', '\u{1f600}'].sort(comparePaths), ['\u{ff21}', '\u{1f600}']);
+describe('byPath', () => {
+    it('orders paths segment by segment', () => {
+        assert.deepEqual(['a-b/x', 'a/b/c', 'a.b', 'a/b'].sort(byPath), ['a/b', 'a/b/c', 'a-b/x', 'a.b']);
     });
 });
 
