@@ -1,16 +1,26 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.OutputStream;
 import java.net.URI;
+import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.nio.file.attribute.UserPrincipalLookupService;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
@@ -26,6 +36,21 @@ import org.springframework.test.util.ReflectionTestUtils;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 
 class BuildAgentSshKeyServiceTest {
+
+    @Test
+    void createsPrivateKeysWithAnOwnerOnlyAclOnNonPosixFileSystems() throws Exception {
+        FileSystem fileSystem = mock(FileSystem.class);
+        UserPrincipalLookupService lookup = mock(UserPrincipalLookupService.class);
+        UserPrincipal owner = () -> "build-agent";
+        when(fileSystem.supportedFileAttributeViews()).thenReturn(Set.of("acl"));
+        when(fileSystem.getUserPrincipalLookupService()).thenReturn(lookup);
+        when(lookup.lookupPrincipalByName(System.getProperty("user.name"))).thenReturn(owner);
+
+        var attribute = BuildAgentSshKeyService.ownerOnlyPermissions(fileSystem);
+        var expected = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner).setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+        assertThat(attribute.name()).isEqualTo("acl:acl");
+        assertThat(attribute.value()).isEqualTo(List.of(expected));
+    }
 
     @Test
     void jgitAuthenticatesWithOnlyTheNewlyPublishedKeyAfterRestart(@TempDir Path keyDirectory) throws Exception {

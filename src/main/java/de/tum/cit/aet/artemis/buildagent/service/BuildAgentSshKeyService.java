@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.file.FileSystem;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
@@ -90,7 +91,7 @@ public class BuildAgentSshKeyService {
     }
 
     private void writePrivateKey(Path directory, KeyPair newKeyPair) throws IOException, GeneralSecurityException {
-        Path temporaryKey = tempFileUtilService.createTempFile(directory, ".build-agent-key-", ".tmp", ownerOnlyPermissions(directory));
+        Path temporaryKey = tempFileUtilService.createTempFile(directory, ".build-agent-key-", ".tmp", ownerOnlyPermissions(directory.getFileSystem()));
         try {
             try (OutputStream outputStream = Files.newOutputStream(temporaryKey)) {
                 new OpenSSHKeyPairResourceWriter().writePrivateKey(newKeyPair, null, new OpenSSHKeyEncryptionContext(), outputStream);
@@ -102,8 +103,7 @@ public class BuildAgentSshKeyService {
         }
     }
 
-    private static FileAttribute<?> ownerOnlyPermissions(Path directory) throws IOException {
-        var fileSystem = directory.getFileSystem();
+    static FileAttribute<?> ownerOnlyPermissions(FileSystem fileSystem) throws IOException {
         if (fileSystem.supportedFileAttributeViews().contains("posix")) {
             return PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
         }
