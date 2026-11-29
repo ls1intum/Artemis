@@ -15,6 +15,12 @@ services:
             - ./nginx/artemis-upstream-single-node.conf:/etc/nginx/includes/artemis-upstream.conf:ro
             - ./nginx/artemis-ssh-upstream-single-node.conf:/etc/nginx/includes/artemis-ssh-upstream.conf:ro
             - ./nginx/artemis-server.conf:/etc/nginx/includes/artemis-server.conf:ro
+            - type: bind
+              source: ${PLANTUML_NGINX_CLIENTS_FILE:-./nginx/plantuml-clients.conf}
+              target: /etc/nginx/plantuml-clients/hosts.conf
+              read_only: true
+              bind:
+                  create_host_path: false
             - ./nginx/dhparam.pem:/etc/nginx/dhparam.pem:ro
             - ./nginx/nginx_503.html:/usr/share/nginx/html/503.html:ro
             - ./nginx/70-artemis-setup.sh:/docker-entrypoint.d/70-artemis-setup.sh
