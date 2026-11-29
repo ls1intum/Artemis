@@ -116,6 +116,12 @@ info:
         syncUserData: false
 ```
 
+## Requiring ECDSA Signatures
+
+By default, Artemis accepts every signature algorithm that the signing certificate of your identity provider supports. The identity provider decides which algorithm it signs with. If it signs with ECDSA, administrators can turn on the feature toggle **SAML2: Require ECDSA Signatures** under Administration > Feature Toggles. Artemis then refuses a SAML2 response or assertion whose signature does not use ECDSA (`ecdsa-sha256`, `ecdsa-sha384` or `ecdsa-sha512`). The identity provider's certificate in the metadata must contain an EC key.
+
+The toggle takes effect on all nodes at once, for the next login, and needs no restart. Turn it on only after the identity provider signs with ECDSA, because login with SAML2 fails while the provider still signs with another algorithm. Other login methods are not affected.
+
 ## Accounts With a Password of Their Own
 
 An external login only works for accounts that the identity provider manages. If the login name of an external login belongs to an internal account, one with a password of its own, Artemis refuses the login and writes a warning with the login name to the server log. Users of such an account keep signing in with their password. Artemis does not merge the two kinds of accounts. Accounts that an LTI launch created and, for SAML2, accounts that Artemis created before version 9.9 and that were never converted are internal accounts too. See [Accounts Provisioned Through SAML2](./upgrade-guide.mdx#99-accounts-provisioned-through-saml2) for the conversion of the latter.

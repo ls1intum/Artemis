@@ -120,7 +120,7 @@ public class FeatureToggleService {
                 continue;
             }
             boolean enabledByDefault = switch (feature) {
-                case SmartQuizzes, AtlasAgent, TutorSuggestions, AutonomousTutor, Deimos -> false;
+                case SmartQuizzes, OidcEs256IdTokens, Saml2EcdsaSignatures, AtlasAgent, TutorSuggestions, AutonomousTutor, Deimos -> false;
                 case Science -> scienceEnabledOnStart;
                 case GlobalSearch -> globalSearchEnabledOnStart;
                 case GlobalSearchReconcile -> globalSearchReconcileEnabledOnStart;

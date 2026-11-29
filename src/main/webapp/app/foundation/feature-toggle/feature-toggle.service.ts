@@ -29,6 +29,8 @@ export enum FeatureToggle {
     GlobalSearchReconcile = 'GlobalSearchReconcile',
     GlobalSearchReconcileOrphan = 'GlobalSearchReconcileOrphan',
     SmartQuizzes = 'SmartQuizzes',
+    OidcEs256IdTokens = 'OidcEs256IdTokens',
+    Saml2EcdsaSignatures = 'Saml2EcdsaSignatures',
 }
 export type ActiveFeatureToggles = Array<FeatureToggle>;
 

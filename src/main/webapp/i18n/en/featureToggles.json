@@ -220,6 +220,16 @@
                     "name": "Smart Quizzes",
                     "description": "Lets course staff manage quiz question pools and start manual or scheduled builds. Requires Hyperion and Atlas.",
                     "disableWarning": "Course staff lose access to Smart Quizzes, and new builds stop. Builds already underway can finish. Existing questions and course settings are kept."
+                },
+                "OidcEs256IdTokens": {
+                    "name": "OIDC: Require ES256 ID Tokens",
+                    "description": "Makes OpenID Connect login accept only ID tokens signed with ES256 instead of RS256. Switch it on at the moment the login provider changes the signature algorithm of the Artemis client. It takes effect at the next login on all nodes.",
+                    "disableWarning": "OpenID Connect login accepts only RS256 ID tokens again. Login fails while the login provider still signs with ES256."
+                },
+                "Saml2EcdsaSignatures": {
+                    "name": "SAML2: Require ECDSA Signatures",
+                    "description": "Makes SAML2 login refuse responses and assertions whose signature does not use ECDSA. Switch it on only after the identity provider signs with ECDSA. It takes effect at the next login on all nodes.",
+                    "disableWarning": "SAML2 login accepts every signature algorithm of the identity provider again."
                 }
             }
         }

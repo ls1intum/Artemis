@@ -16,8 +16,8 @@ import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTe
 class FeatureToggleServiceTest extends AbstractSpringIntegrationIndependentTest {
 
     // science, TutorSuggestions, AtlasAgent, RateLimit, GlobalSearch, AutonomousTutor, Deimos,
-    // GlobalSearchReconcileOrphan, SmartQuizzes disabled by default
-    private static final int FEATURES_DISABLED_DEFAULT = 9;
+    // GlobalSearchReconcileOrphan, SmartQuizzes, OidcEs256IdTokens, Saml2EcdsaSignatures disabled by default
+    private static final int FEATURES_DISABLED_DEFAULT = 11;
 
     // Retired features are never reported as enabled or disabled
     private static final int FEATURES_RETIRED = 2;
@@ -47,6 +47,8 @@ class FeatureToggleServiceTest extends AbstractSpringIntegrationIndependentTest 
         assertThat(featureToggleService.isFeatureEnabled(Feature.GlobalSearchReconcile)).isTrue();
         assertThat(featureToggleService.isFeatureEnabled(Feature.GlobalSearchReconcileOrphan)).isFalse();
         assertThat(featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)).isFalse();
+        assertThat(featureToggleService.isFeatureEnabled(Feature.OidcEs256IdTokens)).isFalse();
+        assertThat(featureToggleService.isFeatureEnabled(Feature.Saml2EcdsaSignatures)).isFalse();
     }
 
     private void resetToDefaultState() {
@@ -69,6 +71,8 @@ class FeatureToggleServiceTest extends AbstractSpringIntegrationIndependentTest 
         featureToggleService.disableFeature(Feature.Deimos);
         featureToggleService.disableFeature(Feature.GlobalSearchReconcileOrphan);
         featureToggleService.disableFeature(Feature.SmartQuizzes);
+        featureToggleService.disableFeature(Feature.OidcEs256IdTokens);
+        featureToggleService.disableFeature(Feature.Saml2EcdsaSignatures);
     }
 
     @Test

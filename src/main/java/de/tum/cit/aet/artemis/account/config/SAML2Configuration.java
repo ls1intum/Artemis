@@ -3,14 +3,20 @@ package de.tum.cit.aet.artemis.account.config;
 import java.security.Security;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
+import org.opensaml.xmlsec.signature.Signature;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.saml2.core.Saml2Error;
+import org.springframework.security.saml2.core.Saml2ErrorCodes;
+import org.springframework.security.saml2.core.Saml2ResponseValidatorResult;
+import org.springframework.security.saml2.provider.service.authentication.OpenSaml5AuthenticationProvider;
 import org.springframework.security.saml2.provider.service.metadata.OpenSaml5MetadataResolver;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrationRepository;
 import org.springframework.security.saml2.provider.service.registration.RelyingPartyRegistrations;
@@ -19,6 +25,9 @@ import org.springframework.security.saml2.provider.service.web.RelyingPartyRegis
 import org.springframework.security.saml2.provider.service.web.Saml2MetadataFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
+
 /**
  * Describes the security configuration for SAML2.
  */
@@ -26,6 +35,11 @@ import org.springframework.security.web.SecurityFilterChain;
 @Lazy
 @Conditional(Saml2Enabled.class)
 public class SAML2Configuration {
+
+    /**
+     * The XML signature algorithm URIs for ECDSA (ecdsa-sha256, ecdsa-sha384 and ecdsa-sha512) share this prefix.
+     */
+    private static final String ECDSA_SIGNATURE_ALGORITHM_PREFIX = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-";
 
     /**
      * Constructs a new instance.
@@ -58,16 +72,48 @@ public class SAML2Configuration {
     }
 
     /**
+     * Creates the authentication provider that validates SAML2 responses.
+     * <p>
+     * It applies the default checks of Spring Security. While {@link Feature#Saml2EcdsaSignatures} is turned on, it additionally refuses a response or assertion whose
+     * signature does not use ECDSA. The identity provider decides which algorithm it signs with, so Artemis can only refuse the others: an administrator turns the toggle on
+     * once the provider signs with ECDSA. The toggle is read for every login, so switching it takes effect on all nodes without a restart.
+     *
+     * @param featureToggleService the service that holds the runtime feature toggles
+     * @return the provider used by the SAML2 login
+     */
+    @Bean
+    OpenSaml5AuthenticationProvider saml2AuthenticationProvider(FeatureToggleService featureToggleService) {
+        var provider = new OpenSaml5AuthenticationProvider();
+        var defaultResponseValidator = OpenSaml5AuthenticationProvider.createDefaultResponseValidator();
+        var defaultAssertionValidator = OpenSaml5AuthenticationProvider.createDefaultAssertionValidator();
+        provider.setResponseValidator(token -> defaultResponseValidator.convert(token).concat(requireEcdsa(featureToggleService, token.getResponse().getSignature())));
+        provider.setAssertionValidator(token -> defaultAssertionValidator.convert(token).concat(requireEcdsa(featureToggleService, token.getAssertion().getSignature())));
+        return provider;
+    }
+
+    static Saml2ResponseValidatorResult requireEcdsa(FeatureToggleService featureToggleService, Signature signature) {
+        if (signature == null || !featureToggleService.isFeatureEnabled(Feature.Saml2EcdsaSignatures)) {
+            return Saml2ResponseValidatorResult.success();
+        }
+        String algorithm = signature.getSignatureAlgorithm();
+        if (algorithm != null && algorithm.startsWith(ECDSA_SIGNATURE_ALGORITHM_PREFIX)) {
+            return Saml2ResponseValidatorResult.success();
+        }
+        return Saml2ResponseValidatorResult.failure(new Saml2Error(Saml2ErrorCodes.INVALID_SIGNATURE, "The SAML2 signature does not use ECDSA, which is required"));
+    }
+
+    /**
      * Since this configuration is annotated with {@link Order} and {@link de.tum.cit.aet.artemis.core.config.SecurityConfiguration}
      * is not, this configuration is evaluated first when the SAML2 Profile is active.
      *
-     * @param http The Spring http security configurer.
+     * @param http                        The Spring http security configurer.
+     * @param saml2AuthenticationProvider the provider that validates SAML2 responses.
      * @return The configured http security filter chain.
      * @throws Exception Thrown in case Spring detects an issue with the security configuration.
      */
     @Bean
     @Order(1)
-    protected SecurityFilterChain saml2FilterChain(final HttpSecurity http) throws Exception {
+    protected SecurityFilterChain saml2FilterChain(final HttpSecurity http, final OpenSaml5AuthenticationProvider saml2AuthenticationProvider) throws Exception {
         // @formatter:off
         http
             // This filter chain is only applied if the URL matches
@@ -86,7 +132,7 @@ public class SAML2Configuration {
             )
             // Processes the RelyingPartyRegistrationRepository Bean and installs the filters for SAML2
             // Redirect back to the root
-            .saml2Login((config) -> config.defaultSuccessUrl("/", true));
+            .saml2Login((config) -> config.authenticationManager(new ProviderManager(saml2AuthenticationProvider)).defaultSuccessUrl("/", true));
         // @formatter:on
 
         return http.build();

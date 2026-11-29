@@ -63,6 +63,12 @@ info:
     buttonLabel: "${ARTEMIS_OIDC_DISPLAY_NAME:TUM Login}"
 ```
 
+## ID Token Signature Verification
+
+Artemis verifies ID tokens from the login provider with `RS256` by default. If your provider signs the ID tokens of the Artemis client with `ES256`, administrators turn on the feature toggle **OIDC: Require ES256 ID Tokens** under Administration > Feature Toggles. Artemis then accepts only `ES256` ID tokens for OIDC login. Turning the toggle off returns to `RS256`.
+
+The provider must publish the matching public key at the configured `jwk-set-uri` (an RSA key for `RS256` or a P-256 EC key for `ES256`). The toggle takes effect on all nodes at once, for the next login, and needs no restart. This lets you switch at the moment the provider changes the signature algorithm of your client: login with OIDC fails while the two sides differ, and other login methods are not affected. Plan the change with the provider, switch the toggle right after the provider's change, and switch it back if the provider reverts its change.
+
 ## Requested Scopes
 
 Artemis requests the scopes `openid`, `profile` and `email` unless you configure others. The property `spring.security.oauth2.client.registration.oidc.scope` accepts every form Spring Boot supports:

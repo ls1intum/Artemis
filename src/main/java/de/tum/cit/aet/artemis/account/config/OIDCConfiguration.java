@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -15,11 +16,14 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.oidc.authentication.OidcIdTokenDecoderFactory;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -28,6 +32,8 @@ import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizati
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationFailureHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationSuccessHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCService;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 
 /**
  * Describes the security configuration for OpenID Connect (OIDC) authentication.
@@ -41,6 +47,8 @@ import de.tum.cit.aet.artemis.account.security.OIDCService;
 public class OIDCConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(OIDCConfiguration.class);
+
+    private static final String OIDC_REGISTRATION_ID = "oidc";
 
     private static final String SCOPE_PROPERTY = "spring.security.oauth2.client.registration.oidc.scope";
 
@@ -100,12 +108,34 @@ public class OIDCConfiguration {
     public ClientRegistrationRepository clientRegistrationRepository() {
         List<String> configuredScopes = resolveScopes();
         log.info("OIDC login requests the scopes {}", configuredScopes);
-        ClientRegistration oidcRegistration = ClientRegistration.withRegistrationId("oidc").clientId(clientId).clientSecret(clientSecret)
+        ClientRegistration oidcRegistration = ClientRegistration.withRegistrationId(OIDC_REGISTRATION_ID).clientId(clientId).clientSecret(clientSecret)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri("{baseUrl}/login/oauth2/code/{registrationId}").scope(configuredScopes)
                 .issuerUri(issuerUri).authorizationUri(authorizationUri).tokenUri(tokenUri).userInfoUri(userInfoUri).jwkSetUri(jwkSetUri).userNameAttributeName(usernameClaimKey)
                 .clientName("TUM Login").build();
 
         return new InMemoryClientRegistrationRepository(oidcRegistration);
+    }
+
+    /**
+     * Configures Spring Security's ID token verification for the Artemis OIDC login registration.
+     * <p>
+     * The login provider decides which algorithm signs the ID tokens of the Artemis client. By default the tokens are verified with RS256. Once an administrator turns on
+     * {@link Feature#OidcEs256IdTokens}, only ES256 tokens are accepted. The toggle is read for every login, so switching it takes effect on all nodes without a restart and
+     * can be switched back at once, which lets the change be timed to the moment the provider changes its side.
+     *
+     * @param featureToggleService the service that holds the runtime feature toggles; resolved only when a token is verified
+     * @return the decoder factory used by Spring Security for OIDC login
+     */
+    @Bean
+    @Lazy(false)
+    static JwtDecoderFactory<ClientRegistration> idTokenDecoderFactory(ObjectProvider<FeatureToggleService> featureToggleService) {
+        var rsaFactory = new OidcIdTokenDecoderFactory();
+        var ellipticCurveFactory = new OidcIdTokenDecoderFactory();
+        ellipticCurveFactory.setJwsAlgorithmResolver(registration -> SignatureAlgorithm.ES256);
+        return registration -> {
+            boolean ellipticCurve = OIDC_REGISTRATION_ID.equals(registration.getRegistrationId()) && featureToggleService.getObject().isFeatureEnabled(Feature.OidcEs256IdTokens);
+            return (ellipticCurve ? ellipticCurveFactory : rsaFactory).createDecoder(registration);
+        };
     }
 
     /**
