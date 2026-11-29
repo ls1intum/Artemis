@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -30,7 +30,8 @@ class DedicatedRoleLauncherTest {
     @CsvSource({ "CoreApp,prod,'prod,core',true", "buildagent.BuildAgentApplication,prod,'prod,buildagent',true",
             "aiworker.AiWorkerApplication,'prod,aiworker','prod,aiworker',false", "ArtemisApp,'prod,core,buildagent','prod,core,buildagent',true" })
     void preparesExpectedProfilesAndWebContext(String launcher, String profiles, String expectedProfiles, boolean web) {
-        var prepared = assertThrows(SpringApplication.AbandonedRunException.class, () -> launch(launcher, profiles, "Redis"));
+        var prepared = catchThrowableOfType(SpringApplication.AbandonedRunException.class, () -> launch(launcher, profiles, "Redis"));
+        assertThat(prepared).isNotNull();
         try (var context = prepared.getApplicationContext()) {
             assertThat(context.getEnvironment().getActiveProfiles()).containsExactlyInAnyOrder(expectedProfiles.split(","));
             assertThat(context instanceof WebApplicationContext).isEqualTo(web);
