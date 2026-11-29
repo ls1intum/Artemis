@@ -5,26 +5,35 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.NoSuchAlgorithmException;
+import java.security.spec.NamedParameterSpec;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.annotation.PostConstruct;
 
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
+
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.util.FileUtil;
 
 @Lazy(false)
 @Service
@@ -33,6 +42,10 @@ public class BuildAgentSshKeyService {
 
     private static final Logger log = LoggerFactory.getLogger(BuildAgentSshKeyService.class);
 
+    static final String PRIVATE_KEY_FILENAME = "artemis-build-agent-ed25519";
+
+    private final TempFileUtilService tempFileUtilService;
+
     private KeyPair keyPair;
 
     @Value("${artemis.version-control.ssh-private-key-folder-path:#{null}}")
@@ -40,6 +53,10 @@ public class BuildAgentSshKeyService {
 
     @Value("${artemis.version-control.build-agent-use-ssh:false}")
     private boolean useSshForBuildAgent;
+
+    public BuildAgentSshKeyService(TempFileUtilService tempFileUtilService) {
+        this.tempFileUtilService = tempFileUtilService;
+    }
 
     /**
      * Generates the SSH key pair and writes the private key when the application is started and the build agents should use SSH for their git operations.
@@ -58,42 +75,55 @@ public class BuildAgentSshKeyService {
             throw new RuntimeException("No SSH private key folder was set but should use SSH for build agent authentication.");
         }
 
-        if (!Files.exists(gitSshPrivateKeyPath.get())) {
-            Files.createDirectories(gitSshPrivateKeyPath.get());
-        }
-
+        Path keyDirectory = gitSshPrivateKeyPath.orElseThrow();
         try {
-            generateKeyPair();
-            writePrivateKey();
+            // Use the SSHD provider so the OpenSSH writer can encode the generated private key.
+            KeyPairGenerator generator = SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA);
+            generator.initialize(NamedParameterSpec.ED25519);
+            KeyPair newKeyPair = generator.generateKeyPair();
+            writePrivateKey(keyDirectory, newKeyPair);
+            keyPair = newKeyPair;
         }
-        catch (IOException | GeneralSecurityException e) {
-            throw new RuntimeException(e);
+        catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Could not generate the build agent SSH identity", e);
         }
     }
 
-    private void generateKeyPair() throws NoSuchAlgorithmException {
-        KeyPairGenerator keyGen = KeyPairGenerator.getInstance("RSA");
-        keyGen.initialize(4096);
-        keyPair = keyGen.generateKeyPair();
+    private void writePrivateKey(Path directory, KeyPair newKeyPair) throws IOException, GeneralSecurityException {
+        Path temporaryKey = tempFileUtilService.createTempFile(directory, ".build-agent-key-", ".tmp", ownerOnlyPermissions(directory));
+        try {
+            try (OutputStream outputStream = Files.newOutputStream(temporaryKey)) {
+                new OpenSSHKeyPairResourceWriter().writePrivateKey(newKeyPair, null, new OpenSSHKeyEncryptionContext(), outputStream);
+            }
+            FileUtil.publishAtomically(temporaryKey, directory.resolve(PRIVATE_KEY_FILENAME));
+        }
+        finally {
+            Files.deleteIfExists(temporaryKey);
+        }
     }
 
-    private void writePrivateKey() throws IOException, GeneralSecurityException {
-        Path privateKeyPath = gitSshPrivateKeyPath.orElseThrow().resolve("id_rsa");
-        OpenSSHKeyPairResourceWriter writer = new OpenSSHKeyPairResourceWriter();
-
-        try (OutputStream outputStream = Files.newOutputStream(privateKeyPath)) {
-            writer.writePrivateKey(keyPair, null, new OpenSSHKeyEncryptionContext(), outputStream);
+    private static FileAttribute<?> ownerOnlyPermissions(Path directory) throws IOException {
+        var fileSystem = directory.getFileSystem();
+        if (fileSystem.supportedFileAttributeViews().contains("posix")) {
+            return PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
         }
 
-        // Avoid an UnsupportedOperationException on Windows
-        boolean posixSupported = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
-        if (posixSupported) {
-            Files.setPosixFilePermissions(privateKeyPath, PosixFilePermissions.fromString("rw-------"));
+        // Windows uses an access-control list in place of a POSIX mode.
+        var owner = fileSystem.getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty("user.name"));
+        var ownerAccess = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner).setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+        return new InitialAcl(List.of(ownerAccess));
+    }
+
+    private record InitialAcl(List<AclEntry> value) implements FileAttribute<List<AclEntry>> {
+
+        @Override
+        public String name() {
+            return "acl:acl";
         }
     }
 
     /**
-     * Returns the formated SSH public key.
+     * Returns the formatted SSH public key.
      * If SSH is not used for the build agent, it returns {@code null}.
      *
      * @return the public key
