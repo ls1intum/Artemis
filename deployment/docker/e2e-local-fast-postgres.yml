@@ -1,4 +1,4 @@
-# Minimal Postgres-only compose file for fast local E2E testing.
+# PostgreSQL and PlantUML services for fast local E2E testing.
 # Used by supporting_scripts/e2e/run-e2e-tests-local-fast.sh — the server and client run on the host.
 
 include:

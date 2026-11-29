@@ -861,7 +861,7 @@ public class StageChecks {
         if (!hiddenMentions.isEmpty()) {
             return StageCheckResult.failed(ProblemStatementBindingChecker.hiddenTestMentionsRejection(hiddenMentions));
         }
-        if (verifier.hasInvalidDiagramSyntax(statement)) {
+        if (hasInvalidDiagramSyntaxWithRetry(statement)) {
             return StageCheckResult.failed("The PlantUML diagram has invalid syntax. Quote styled class/enum labels and give them plain aliases for relationships.");
         }
         if (ProblemStatementBindingChecker.hasStrayPlantUmlDirectives(statement)) {
@@ -925,4 +925,18 @@ public class StageChecks {
             return "";
         }
     }
+
+    private boolean hasInvalidDiagramSyntaxWithRetry(String statement) {
+        try {
+            return verifier.hasInvalidDiagramSyntax(statement);
+        }
+        catch (DifferentialVerifier.VerificationInfrastructureException exception) {
+            if (!exception.isRetryableInSameSession()) {
+                throw exception;
+            }
+            log.warn("Retrying statement diagram validation after a temporary renderer failure", exception);
+            return verifier.hasInvalidDiagramSyntax(statement);
+        }
+    }
+
 }
