@@ -172,7 +172,8 @@ network can be replayed by someone watching, which is what makes SSH worth the s
 ### Creating a Key Pair
 
 If you already have a key — `~/.ssh/id_ed25519.pub` on macOS and Linux, `%USERPROFILE%\.ssh\id_ed25519.pub` on
-Windows — use it. One key can serve any number of sites and repositories.
+Windows — use it. Artemis does not accept RSA keys, so use an Ed25519 key (`ssh-keygen -t ed25519`). One key can
+serve any number of sites and repositories.
 
 To create one, run `ssh-keygen` in a terminal, or in Git Bash on Windows:
 

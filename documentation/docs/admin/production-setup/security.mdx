@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-01
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -291,6 +291,12 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     None of this applies to [Jenkins with LocalVC](/admin/jenkins-localvc), which runs localvc without local CI: there
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
+
+#### RSA keys of users
+
+Users can no longer add RSA keys, including certificates for an RSA key. The settings page tells them to create an Ed25519 key. RSA keys that users added earlier keep working, so that nobody loses access without a reason.
+
+If you want to stop these keys, switch off the feature toggle **Git over SSH with RSA keys** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key is an RSA key cannot authenticate over SSH and uses HTTPS with a token instead, or adds an Ed25519 key. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
 
 #### Host key of the SSH server
 

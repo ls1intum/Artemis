@@ -115,7 +115,7 @@ describe('SshUserSettingsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it.each([{ errorKey: 'keyExpiryDateInPast' }, { errorKey: 'tooManyKeys' }])('should show the message of the error $errorKey', ({ errorKey }) => {
+    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'rsaKeyNotAllowed'])('should show the message of the error %s', (errorKey) => {
         sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
         comp.ngOnInit();
         comp.displayedSshKey = mockKey;

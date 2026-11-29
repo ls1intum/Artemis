@@ -44,11 +44,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly alertService = inject(AlertService);
 
     readonly documentationType: DocumentationType = 'SshSetup';
-    readonly invalidKeyFormat = 'invalidKeyFormat';
-    readonly keyNotAccepted = 'keyNotAccepted';
-    readonly keyExpiryDateInPast = 'keyExpiryDateInPast';
-    readonly tooManyKeys = 'tooManyKeys';
-    readonly keyLabelTooLong = 'keyLabelTooLong';
+    private readonly validationErrorKeys = ['invalidKeyFormat', 'rsaKeyNotAllowed', 'keyNotAccepted', 'keyExpiryDateInPast', 'tooManyKeys', 'keyLabelTooLong'];
 
     protected readonly faEdit = faEdit;
     protected readonly faSave = faSave;
@@ -146,7 +142,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
             },
             error: (error) => {
                 const errorKey = error.error.errorKey;
-                if ([this.invalidKeyFormat, this.keyNotAccepted, this.keyLabelTooLong, this.keyExpiryDateInPast, this.tooManyKeys].indexOf(errorKey) > -1) {
+                if (this.validationErrorKeys.includes(errorKey)) {
                     this.alertService.error(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
                 } else {
                     this.alertService.error('artemisApp.userSettings.sshSettingsPage.saveFailure');

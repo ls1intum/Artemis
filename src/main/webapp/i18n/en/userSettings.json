@@ -112,6 +112,7 @@
                 "deleteSshKeyQuestion": "Are you sure you want to delete your public SSH key?",
                 "saveSshKey": "Save",
                 "invalidKeyFormat": "Failed to save SSH key. Make sure the key is in a valid and supported format.",
+                "rsaKeyNotAllowed": "Failed to save SSH key. RSA keys are not accepted. Create an Ed25519 key with ssh-keygen -t ed25519 and add that instead.",
                 "keyNotAccepted": "Failed to save SSH key. The provided key cannot be added. Check that you have not added it before, or use a different key.",
                 "keyExpiryDateInPast": "Failed to save SSH key. The expiry date must not lie in the past.",
                 "tooManyKeys": "Failed to save SSH key. You reached the maximum number of keys. Delete a key you no longer use first.",

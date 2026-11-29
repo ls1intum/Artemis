@@ -220,6 +220,11 @@
                     "name": "Smart Quizzes",
                     "description": "Lets course staff manage quiz question pools and start manual or scheduled builds. Requires Hyperion and Atlas.",
                     "disableWarning": "Course staff lose access to Smart Quizzes, and new builds stop. Builds already underway can finish. Existing questions and course settings are kept."
+                },
+                "SshRsaUserKeys": {
+                    "name": "Git over SSH with RSA keys",
+                    "description": "Allows users to authenticate with an RSA key for Git operations over SSH. New RSA keys can no longer be added, so this only applies to keys that were added earlier. Build agents are not affected.",
+                    "disableWarning": "Users whose SSH key is an RSA key can no longer use SSH for Git operations. They can use HTTPS with a token, or add an Ed25519 key in their settings."
                 }
             }
         }

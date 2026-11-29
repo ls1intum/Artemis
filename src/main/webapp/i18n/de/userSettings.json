@@ -112,6 +112,7 @@
                 "deleteSshKeyQuestion": "Möchtest du deinen öffentlichen SSH-Schlüssel wirklich löschen?",
                 "saveSshKey": "Speichern",
                 "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
+                "rsaKeyNotAllowed": "SSH-Schlüssel konnte nicht gespeichert werden. RSA-Schlüssel werden nicht akzeptiert. Erstelle mit ssh-keygen -t ed25519 einen Ed25519-Schlüssel und füge stattdessen diesen hinzu.",
                 "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
                 "keyExpiryDateInPast": "SSH-Schlüssel konnte nicht gespeichert werden. Das Ablaufdatum darf nicht in der Vergangenheit liegen.",
                 "tooManyKeys": "SSH-Schlüssel konnte nicht gespeichert werden. Du hast die maximale Anzahl an Schlüsseln erreicht. Lösche zuerst einen nicht mehr benötigten Schlüssel.",
