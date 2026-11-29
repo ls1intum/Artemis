@@ -94,7 +94,7 @@ def reviewed_on(text: str) -> tuple[datetime.date | None, str | None]:
 
 def validate(today: datetime.date) -> list[str]:
     problems = []
-    tracked = functools.cache(lambda: git("ls-files").splitlines())
+    tracked = functools.cache(lambda: [path for path in git("ls-files", "-z").split("\0") if path])
     for page in pages():
         text = page.read_text(encoding="utf-8")
         date, reason = reviewed_on(text)
@@ -140,17 +140,29 @@ def git(*args: str) -> str:
 def changed_files(base: str, files_from: str | None) -> list[str]:
     if files_from:
         return paths_of_lines(Path(files_from).read_text(encoding="utf-8").splitlines())
-    return paths_of_name_status(git("diff", "--name-status", "-M", f"{base}...HEAD"))
+    return paths_of_name_status_z(git("diff", "--name-status", "-z", "-M", f"{base}...HEAD"))
 
 
 def paths_of_lines(lines: list[str]) -> list[str]:
     """The paths of a --files-from file: one per line, or `old<TAB>new` for a rename."""
-    return [path.strip() for line in lines for path in line.split("\t") if path.strip()]
+    return [path for line in lines if line.strip() for path in line.split("\t") if path]
 
 
 def paths_of_name_status(output: str) -> list[str]:
     """The paths of `git diff --name-status`: a rename or copy row `R100<TAB>old<TAB>new` contributes both."""
     return [path for line in output.splitlines() if line for path in line.split("\t")[1:]]
+
+
+def paths_of_name_status_z(output: str) -> list[str]:
+    """The paths of `git diff --name-status -z`, whose fields are NUL-terminated and never quoted: a status, then one path, or two for a rename or copy."""
+    fields = [field for field in output.split("\0") if field]
+    paths: list[str] = []
+    i = 0
+    while i < len(fields):
+        count = 2 if fields[i][0] in "RC" else 1
+        paths.extend(fields[i + 1 : i + 1 + count])
+        i += 1 + count
+    return paths
 
 
 def references_of(text: str) -> set[str]:
@@ -192,6 +204,23 @@ def impact(changed: list[str]) -> dict[Path, list[str]]:
     return result
 
 
+def split_outside_quotes(text: str) -> list[str]:
+    """Splits a flow list on the commas that are not inside a quoted item."""
+    items, current, quote = [], "", ""
+    for char in text:
+        if quote:
+            quote = "" if char == quote else quote
+        elif char in "'\"":
+            quote = char
+        elif char == ",":
+            items.append(current)
+            current = ""
+            continue
+        current += char
+    items.append(current)
+    return items
+
+
 def globs_of(text: str) -> tuple[tuple[str, ...], str | None]:
     """The glob patterns of a page's front matter and, when the `globs` key is malformed, the reason."""
     front = FRONT_MATTER.match(text)
@@ -201,7 +230,7 @@ def globs_of(text: str) -> tuple[tuple[str, ...], str | None]:
     flow = FLOW_LIST.match(m.group(1))
     if not flow:
         return (), "has a globs key that is not a one-line list of the form [pattern, 'pattern']"
-    items = [item.strip() for item in flow.group(1).split(",")]
+    items = [item.strip() for item in split_outside_quotes(flow.group(1))]
     patterns = tuple(item[1:-1].strip() if len(item) >= 2 and item[0] == item[-1] and item[0] in "'\"" else item for item in items)
     if not any(patterns):
         return (), "has an empty globs list"
@@ -212,7 +241,7 @@ def globs_of(text: str) -> tuple[tuple[str, ...], str | None]:
 
 @functools.cache
 def glob_regex(pattern: str) -> re.Pattern[str]:
-    return re.compile(glob.translate(pattern, recursive=True, include_hidden=True))
+    return re.compile(glob.translate(pattern.replace("[", "[[]"), recursive=True, include_hidden=True))  # only *, ? and ** are special
 
 
 def glob_problems(text: str, tracked: Callable[[], list[str]]) -> list[str]:
@@ -222,7 +251,7 @@ def glob_problems(text: str, tracked: Callable[[], list[str]]) -> list[str]:
         return [reason]
     problems = []
     for pattern in patterns:
-        if pattern.startswith("/") or ".." in pattern or pattern.startswith("!") or "{" in pattern:
+        if pattern.startswith("/") or ".." in pattern or "!" in pattern or "{" in pattern:
             problems.append(f"has the glob '{pattern}', which is absolute or contains '..', '!' or '{{'")
         elif not any(glob_regex(pattern).match(path) for path in tracked()):
             problems.append(f"has the glob '{pattern}', which matches no tracked file")
@@ -329,8 +358,7 @@ def selection_markdown(selection: Selection, max_pages: int) -> str:
         for path in selection.unmatched:
             directories.setdefault(path.rpartition("/")[0], []).append(path.rpartition("/")[2])
         for directory, files in directories.items():
-            more = ", ..." if len(files) > 3 else ""
-            lines.append(f"* `{directory}/` ({len(files)}): {', '.join(f'`{f}`' for f in files[:3])}{more}")
+            lines.append(f"* `{directory}/` ({len(files)}): {', '.join(f'`{f}`' for f in files)}")
     return "\n".join(lines)
 
 
@@ -400,6 +428,13 @@ def self_test() -> None:
     assert glob_regex("dir/**").match("dir/a/b.ts") and not glob_regex("dir/**").match("dir2/x")
     assert paths_of_name_status("M\ta.ts\nR087\told.ts\tnew.ts\n") == ["a.ts", "old.ts", "new.ts"]
     assert paths_of_lines(["a.ts", "old.ts\tnew.ts", " "]) == ["a.ts", "old.ts", "new.ts"]
+    assert paths_of_lines(["a b.ts ", ""]) == ["a b.ts "], "trailing spaces belong to the path"
+    assert paths_of_name_status_z("M\0caf\xe9.ts\0R087\0old.ts\0new.ts\0A\0b.ts\0") == ["caf\xe9.ts", "old.ts", "new.ts", "b.ts"]
+    assert split_outside_quotes("a, 'b,c', \"d,e\"") == ["a", " 'b,c'", " \"d,e\""]
+    assert globs_of(front("['a/b,c.ts', d/*]"))[0] == ("a/b,c.ts", "d/*")
+    assert glob_regex("src/[ab].ts").match("src/[ab].ts") and not glob_regex("src/[ab].ts").match("src/a.ts"), "brackets are literal"
+    assert len(glob_problems(front("[src/main/a!b.ts]"), tracked)) == 1, "! anywhere is rejected"
+    assert "`a.ts`, `b.ts`, `c.ts`, `d.ts`" in selection_markdown(select(["src/main/a.ts", "src/main/b.ts", "src/main/c.ts", "src/main/d.ts"], 8, {}, {}), 8), "every unclaimed file is named"
 
     texts = {
         "documentation/docs/g.mdx": front("[src/main/webapp/app/lecture/**]"),
