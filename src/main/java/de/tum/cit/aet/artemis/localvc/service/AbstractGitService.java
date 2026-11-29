@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.apache.commons.io.FileUtils;
@@ -519,20 +520,28 @@ public abstract class AbstractGitService {
     }
 
     protected static void assertPushAccepted(Iterable<PushResult> pushResults, String remoteRef) throws TransportException {
+        assertPushAccepted(pushResults, remoteRef, update -> remoteRef.equals(update.getRemoteName()));
+    }
+
+    protected static void assertPushAccepted(Iterable<PushResult> pushResults, ObjectId commit) throws TransportException {
+        assertPushAccepted(pushResults, commit.name(), update -> commit.equals(update.getNewObjectId()));
+    }
+
+    private static void assertPushAccepted(Iterable<PushResult> pushResults, String target, Predicate<RemoteRefUpdate> matches) throws TransportException {
         boolean foundTargetRef = false;
         for (PushResult pushResult : pushResults) {
             for (RemoteRefUpdate update : pushResult.getRemoteUpdates()) {
-                if (!remoteRef.equals(update.getRemoteName())) {
+                if (!matches.test(update)) {
                     continue;
                 }
                 foundTargetRef = true;
                 if (update.getStatus() != RemoteRefUpdate.Status.OK && update.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
-                    throw new TransportException("Leased push of " + remoteRef + " was rejected with status " + update.getStatus() + ": " + update.getMessage());
+                    throw new TransportException("Push of " + update.getRemoteName() + " was rejected with status " + update.getStatus() + ": " + update.getMessage());
                 }
             }
         }
         if (!foundTargetRef) {
-            throw new TransportException("Push result did not contain an update for " + remoteRef);
+            throw new TransportException("Push result did not contain an update for " + target);
         }
     }
 

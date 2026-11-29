@@ -13,6 +13,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -115,7 +116,7 @@ final class ArchivedGitRepository extends DfsRepository {
             throw new IOException("Archived reflog exceeds metadata limit");
         }
         var buffer = ByteBuffer.allocate(Math.toIntExact(log.getSize()));
-        try (var slice = new Slice(log.getDataOffset(), log.getSize())) {
+        try (var slice = openEntry(log)) {
             while (buffer.hasRemaining()) {
                 slice.read(buffer);
             }
@@ -143,12 +144,13 @@ final class ArchivedGitRepository extends DfsRepository {
 
         private final RefCache refs;
 
-        private final Map<String, Ref> additional = new java.util.HashMap<>();
+        private final Map<String, Ref> additional = new HashMap<>();
 
         References(byte[] bytes) throws IOException {
             super(ArchivedGitRepository.this);
             var all = new RefList.Builder<Ref>();
             var symbolic = new RefList.Builder<Ref>();
+            var extraRefs = new HashMap<String, Ref>();
             try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
                 int count = in.readInt();
                 if (count <= 0 || count > bytes.length / 5) {
@@ -175,7 +177,7 @@ final class ArchivedGitRepository extends DfsRepository {
                         }
                     }
                     else {
-                        additional.put(name, ref);
+                        extraRefs.put(name, ref);
                     }
                 }
                 if (in.read() != -1) {
@@ -185,6 +187,28 @@ final class ArchivedGitRepository extends DfsRepository {
             all.sort();
             symbolic.sort();
             this.refs = new RefCache(all.toRefList(), symbolic.toRefList());
+            for (var ref : extraRefs.values()) {
+                var resolved = resolveAdditional(ref, extraRefs, 0);
+                if (resolved != null) {
+                    additional.put(ref.getName(), resolved);
+                }
+            }
+        }
+
+        private Ref resolveAdditional(Ref ref, Map<String, Ref> extraRefs, int depth) {
+            if (!ref.isSymbolic()) {
+                return ref;
+            }
+            if (depth >= MAX_SYMBOLIC_REF_DEPTH) {
+                return null;
+            }
+            var name = ref.getTarget().getName();
+            var target = extraRefs.getOrDefault(name, refs.get(name));
+            if (target == null) {
+                return ref; // Retain the name of an unborn target, as the file ref database does.
+            }
+            var resolved = resolveAdditional(target, extraRefs, depth + 1);
+            return resolved == null ? null : new SymbolicRef(ref.getName(), resolved);
         }
 
         @Override
@@ -260,7 +284,7 @@ final class ArchivedGitRepository extends DfsRepository {
             if (entry == null) {
                 throw new java.io.FileNotFoundException(pack.getFileName(ext));
             }
-            return new Slice(entry.getDataOffset(), entry.getSize());
+            return openEntry(entry);
         }
 
         @Override
@@ -282,6 +306,10 @@ final class ArchivedGitRepository extends DfsRepository {
         protected void rollbackPack(Collection<DfsPackDescription> pack) {
             // No writable packs exist.
         }
+    }
+
+    ReadableChannel openEntry(ZipArchiveEntry entry) {
+        return new Slice(entry.getDataOffset(), entry.getSize());
     }
 
     private final class Slice implements ReadableChannel {

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.localvc.service.RepositoryArchiveScheduleService.archiveDuringWindow;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -157,6 +158,16 @@ class RepositoryArchiveScheduleServiceTest {
         clock(NOW.withHour(6));
         archive.run();
         verifyNoInteractions(inventory, storage);
+    }
+
+    @Test
+    void rejectsConfigurationsThatCannotMakeProgressOrWouldArchiveBeforeTheDeadline() {
+        var start = LocalTime.of(2, 0);
+        var end = LocalTime.of(6, 0);
+        var zone = ZoneId.of("UTC");
+        assertThatIllegalArgumentException().isThrownBy(() -> new RepositoryArchiveScheduleProperties(false, 0, Duration.ZERO, start, end, zone, Set.of()));
+        assertThatIllegalArgumentException().isThrownBy(() -> new RepositoryArchiveScheduleProperties(false, 20, Duration.ofDays(-1), start, end, zone, Set.of()));
+        assertThatIllegalArgumentException().isThrownBy(() -> new RepositoryArchiveScheduleProperties(false, 20, Duration.ZERO, start, start, zone, Set.of()));
     }
 
     @Test

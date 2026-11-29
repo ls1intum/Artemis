@@ -1,4 +1,4 @@
-import { Service, inject } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import dayjs from 'dayjs/esm';
 import { HttpClient } from '@angular/common/http';
 
@@ -17,7 +17,13 @@ export interface ServerDateService {
 @Service()
 export class ArtemisServerDateService implements ServerDateService {
     resourceUrl: string;
-    recentOffsets: number[];
+    private readonly offsetSamples = signal<number[]>([]);
+    get recentOffsets(): number[] {
+        return this.offsetSamples();
+    }
+    set recentOffsets(samples: number[]) {
+        this.offsetSamples.set(samples);
+    }
     recentClientDates: dayjs.Dayjs[];
     http: HttpClient;
 
@@ -26,7 +32,6 @@ export class ArtemisServerDateService implements ServerDateService {
 
         this.http = http;
         this.resourceUrl = 'api/public/time';
-        this.recentOffsets = new Array<number>();
         this.recentClientDates = new Array<dayjs.Dayjs>();
     }
 
@@ -65,10 +70,9 @@ export class ArtemisServerDateService implements ServerDateService {
         // calculate offset
         const offset = serverDate.diff(clientDate, 'ms');
         // save the most recent offset
-        this.recentOffsets.push(offset);
+        this.recentOffsets = [...this.recentOffsets.slice(-4), offset];
         // remove oldest offset and client date if more than 5
-        if (this.recentOffsets.length > 5) {
-            this.recentOffsets.shift();
+        if (this.recentClientDates.length > 5) {
             this.recentClientDates.shift();
         }
         // This would be faster and more reliable than using an interceptor with arbitrary REST calls

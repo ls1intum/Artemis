@@ -233,11 +233,11 @@ public class ProgrammingExerciseCreationUpdateService {
         if (buildConfig == null) {
             throw new BadRequestAlertException("ProgrammingExercise build config must not be null", "ProgrammingExercise", "buildConfigMissing");
         }
-        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
         validateProblemStatementLength(programmingExercise.getProblemStatement());
         if (emptyRepositories) {
             validateAiGenerationPreconditions(programmingExercise);
         }
+        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
         final User exerciseCreator = userRepository.getUser();
 
         // The client sends a solution and template participation object (filled with null values) when creating a programming exercise.

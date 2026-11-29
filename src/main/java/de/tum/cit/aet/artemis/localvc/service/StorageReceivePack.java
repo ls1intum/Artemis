@@ -1,16 +1,19 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.ReceiveCommand;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Makes the first changed push durable after publication locks are released and before JGit sends its status report. */
 class StorageReceivePack extends ReceivePack {
+
+    private static final Logger log = LoggerFactory.getLogger(StorageReceivePack.class);
 
     private @Nullable Path restored;
 
@@ -18,7 +21,8 @@ class StorageReceivePack extends ReceivePack {
         super(repository);
     }
 
-    void finishRestoredPushAt(Path live) {
+    void finishRestoredPushAt(Path live) throws IOException {
+        RepositoryArchive.beginRefPublication(live);
         restored = live;
     }
 
@@ -30,10 +34,10 @@ class StorageReceivePack extends ReceivePack {
                 RepositoryArchive.finishAcceptedReceive(restored);
             }
             catch (IOException ex) {
-                // JGit invokes the post hook even when executeCommands fails. A failed publication must not trigger a submission.
+                // JGit reports these commands as rejected on the wire and excludes them from the submission hook.
                 getAllCommands().stream().filter(cmd -> cmd.getResult() == ReceiveCommand.Result.OK)
                         .forEach(cmd -> cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "Could not verify durable repository publication."));
-                throw new UncheckedIOException(ex);
+                log.error("Could not make the received refs durable at {}", restored, ex);
             }
         }
     }

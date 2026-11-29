@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import static org.eclipse.jgit.transport.GitProtocolConstants.CAPABILITY_ATOMIC;
+
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -11,6 +13,7 @@ import java.io.SequenceInputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.io.input.TeeInputStream;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
@@ -20,13 +23,18 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.PacketLineIn;
 import org.eclipse.jgit.transport.PacketLineOut;
 import org.eclipse.jgit.transport.ReceivePack;
+import org.eclipse.jgit.transport.RefAdvertiser;
 import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
 import org.eclipse.jgit.util.io.InterruptTimer;
 import org.eclipse.jgit.util.io.TimeoutInputStream;
 import org.eclipse.jgit.util.io.TimeoutOutputStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Advertises from the pinned ZIP and keeps that ZIP authoritative until an accepted push changes a ref. */
 final class ArchivedReceivePack extends ReceivePack {
+
+    private static final Logger log = LoggerFactory.getLogger(ArchivedReceivePack.class);
 
     @FunctionalInterface
     interface Factory {
@@ -42,6 +50,13 @@ final class ArchivedReceivePack extends ReceivePack {
         super(archive);
         this.live = live;
         this.factory = factory;
+    }
+
+    @Override
+    public void sendAdvertisedRefs(RefAdvertiser advertiser) throws IOException {
+        // Commands are executed by the restored FileRepository, whose ref database supports atomic transactions.
+        advertiser.advertiseCapability(CAPABILITY_ATOMIC);
+        super.sendAdvertisedRefs(advertiser);
     }
 
     @Override
@@ -62,6 +77,7 @@ final class ArchivedReceivePack extends ReceivePack {
             }
             try (var exclusive = LocalVCRepositoryStorageService.transition(live)) {
                 RepositoryArchive.prepareReceive(live, getRepository());
+                var exclusiveReleased = new AtomicBoolean();
                 try (var writable = new FileRepository(live.toFile())) {
                     var receiving = factory.create(writable);
                     if (!(receiving instanceof StorageReceivePack durable)) {
@@ -74,12 +90,23 @@ final class ArchivedReceivePack extends ReceivePack {
                     receiving.setPostReceiveHook((pack, commands) -> {
                         if (commands.stream().anyMatch(command -> !command.getOldId().equals(command.getNewId()))) {
                             try {
-                                exclusive.downgrade();
+                                if (RepositoryArchive.needsRecovery(live)) {
+                                    // Cleanup of a committed receive is pending. A nested post-hook read must be able to acquire exclusive admission to retry it.
+                                    exclusive.close();
+                                }
+                                else {
+                                    exclusive.downgrade();
+                                }
                             }
                             catch (IOException e) {
-                                throw new UncheckedIOException(e);
+                                log.warn("Could not maintain a shared pin on the accepted receive at {}", live, e);
+                                exclusive.close();
                             }
-                            post.onPostReceive(pack, commands);
+                            finally {
+                                // JGit has already reported success. Dispatch the submission even if the filesystem could not retain the shared pin.
+                                exclusiveReleased.set(true);
+                                post.onPostReceive(pack, commands);
+                            }
                         }
                         else {
                             post.onPostReceive(pack, List.of());
@@ -97,9 +124,8 @@ final class ArchivedReceivePack extends ReceivePack {
                     output.flush();
                 }
                 finally {
-                    // If the receive failed before the post hook, its ref state decides whether the archive remains authoritative.
-                    // A successful post hook already removed the journal and downgraded the admission lease.
-                    if (RepositoryArchive.needsRecovery(live)) {
+                    // Only the exclusive owner may recover a rejected or interrupted receive.
+                    if (!exclusiveReleased.get() && RepositoryArchive.needsRecovery(live)) {
                         RepositoryArchive.recover(live);
                     }
                 }

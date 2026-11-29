@@ -2,22 +2,75 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.transport.PacketLineOut;
 import org.eclipse.jgit.transport.ReceiveCommand;
+import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ArchivedReceivePackTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void negotiatesAndPublishesAnAtomicPushFromEitherGeneration(boolean archived, @TempDir Path root) throws Exception {
+        var live = root.resolve("atomic.git");
+        ObjectId tip;
+        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var insert = git.getRepository().newObjectInserter()) {
+            tip = insert.insert(Constants.OBJ_BLOB, new byte[] { 1 });
+            insert.flush();
+            var ref = git.getRepository().updateRef("refs/tags/old");
+            ref.setNewObjectId(tip);
+            ref.update();
+        }
+        if (archived) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+        }
+        try (var repository = archived ? RepositoryArchive.open(live) : new FileRepository(live.toFile())) {
+            var receive = archived ? new ArchivedReceivePack(repository, live, StorageReceivePack::new) : new StorageReceivePack(repository);
+            var advertisement = new ByteArrayOutputStream();
+            receive.sendAdvertisedRefs(new PacketLineOutRefAdvertiser(new PacketLineOut(advertisement)));
+            assertThat(advertisement.toString(java.nio.charset.StandardCharsets.UTF_8)).containsPattern("[\\x00 ]atomic[ \\n]");
+            if (archived) {
+                assertThat(live).doesNotExist();
+                assertThat(repository.getRefDatabase().performsAtomicTransactions()).isFalse();
+            }
+            var request = new ByteArrayOutputStream();
+            var packets = new PacketLineOut(request);
+            packets.writeString(tip.name() + " " + ObjectId.zeroId().name() + " refs/tags/old\0report-status atomic\n");
+            packets.end();
+            receive.setBiDirectionalPipe(false);
+            var reply = new ByteArrayOutputStream();
+            receive.receiveWithExceptionPropagation(new ByteArrayInputStream(request.toByteArray()), reply, null);
+            assertThat(reply.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("ok refs/tags/old");
+        }
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var writable = new FileRepository(live.toFile())) {
+            assertThat(writable.exactRef("refs/tags/old")).isNull();
+        }
+    }
 
     @Test
     void aRejectedRefUpdatePreservesTheZipAndReturnsNormalGitStatus(@TempDir Path root) throws Exception {
@@ -83,6 +136,218 @@ class ArchivedReceivePackTest {
             receive.receiveWithExceptionPropagation(new ByteArrayInputStream(request.toByteArray()), reply, null);
             assertThat(reply.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("ok refs/tags/old");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void failedDurabilityCheckRejectsAcceptedCommandBeforePostReceive(boolean failJournal, @TempDir Path root) throws Exception {
+        Path live = root.resolve("durability.git");
+        String tag = "refs/tags/old";
+        ObjectId before = archiveWithTag(live, tag);
+        var request = deleteTagRequest(before, tag);
+        var accepted = new AtomicReference<ReceiveCommand>();
+        var submitted = new AtomicInteger();
+        try (var archive = RepositoryArchive.open(live)) {
+            var receiver = new ArchivedReceivePack(archive, live, writable -> {
+                var pack = new StorageReceivePack(writable);
+                pack.setPreReceiveHook((ignored, commands) -> accepted.set(commands.iterator().next()));
+                pack.setPostReceiveHook((ignored, commands) -> submitted.addAndGet(commands.size()));
+                return pack;
+            });
+            receiver.setBiDirectionalPipe(false);
+            var reply = new ByteArrayOutputStream();
+            try (var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS)) {
+                Path journal = live.resolveSibling("durability.git.archive-transition");
+                Path failedPath = failJournal ? journal : live.resolve("HEAD");
+                var failed = new AtomicBoolean();
+                disk.when(() -> RepositoryArchive.force(failedPath)).thenAnswer(call -> {
+                    if (accepted.get() != null && !failed.get() && (!failJournal || Files.notExists(journal.resolve("unverified")))) {
+                        failed.set(true);
+                        throw new IOException("Simulated fsync failure");
+                    }
+                    return call.callRealMethod();
+                });
+                receiver.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null);
+                assertThat(failed.get()).isTrue();
+            }
+            assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ng " + tag + " Could not verify durable repository publication.").doesNotContain("ok " + tag);
+            assertThat(accepted.get().getResult()).isEqualTo(ReceiveCommand.Result.REJECTED_OTHER_REASON);
+            assertThat(accepted.get().getMessage()).contains("durable repository publication");
+            assertThat(submitted.get()).isZero();
+        }
+        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+        try (var archived = RepositoryArchive.open(live)) {
+            assertThat(archived.resolve(tag)).isEqualTo(before);
+            var retry = new ArchivedReceivePack(archived, live, writable -> {
+                var pack = new StorageReceivePack(writable);
+                pack.setPostReceiveHook((ignored, commands) -> submitted.addAndGet(commands.size()));
+                return pack;
+            });
+            retry.setBiDirectionalPipe(false);
+            var reply = new ByteArrayOutputStream();
+            retry.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null);
+            assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ok " + tag);
+            assertThat(submitted.get()).isOne();
+        }
+        try (var recovered = Git.open(live.toFile())) {
+            assertThat(recovered.getRepository().exactRef(tag)).isNull();
+        }
+    }
+
+    private enum PostReceiveFailure {
+        CLEANUP_FSYNC, JOURNAL_STAT, LOCK_DOWNGRADE
+    }
+
+    @ParameterizedTest
+    @EnumSource(PostReceiveFailure.class)
+    @Timeout(60)
+    void acknowledgedReceiveDispatchesTheSubmissionEvenIfPinningFails(PostReceiveFailure fault, @TempDir Path root) throws Exception {
+        var live = Files.createDirectories(root.resolve("PROJECT")).resolve("project-test.git");
+        String tag = "refs/tags/old";
+        var request = deleteTagRequest(archiveWithTag(live, tag), tag);
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        var submitted = new AtomicInteger();
+        var failed = new AtomicBoolean();
+        var reply = new ByteArrayOutputStream();
+        try (var archive = RepositoryArchive.open(live);
+                var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS);
+                var admission = mockStatic(LocalVCRepositoryStorageService.class, call -> {
+                    Object result = call.callRealMethod();
+                    if (fault == PostReceiveFailure.LOCK_DOWNGRADE && call.getMethod().getName().equals("transition")) {
+                        return failingDowngrade((RepositoryStorageLocks.Lease) result, failed);
+                    }
+                    return result;
+                })) {
+            if (fault == PostReceiveFailure.CLEANUP_FSYNC) {
+                disk.when(() -> RepositoryArchive.force(live.getParent())).thenAnswer(call -> {
+                    if (Files.notExists(RepositoryArchive.zipPath(live)) && failed.compareAndSet(false, true)) {
+                        throw new IOException("Simulated cleanup fsync failure");
+                    }
+                    return call.callRealMethod();
+                });
+            }
+            else if (fault == PostReceiveFailure.JOURNAL_STAT) {
+                disk.when(() -> RepositoryArchive.needsRecovery(live)).thenAnswer(call -> {
+                    if (reply.toString(StandardCharsets.UTF_8).contains("ok " + tag) && failed.compareAndSet(false, true)) {
+                        throw new IOException("Simulated journal stat failure");
+                    }
+                    return call.callRealMethod();
+                });
+            }
+            var receiver = new ArchivedReceivePack(archive, live, writable -> {
+                var pack = new StorageReceivePack(writable);
+                pack.setPostReceiveHook((ignored, commands) -> {
+                    assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ok " + tag);
+                    try (var accepted = LocalVCRepositoryStorageService.openRead(live)) {
+                        assertThat(accepted.exactRef(tag)).isNull();
+                    }
+                    catch (IOException e) {
+                        throw new AssertionError(e);
+                    }
+                    submitted.addAndGet(commands.size());
+                });
+                return pack;
+            });
+            receiver.setBiDirectionalPipe(false);
+            receiver.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null);
+            assertThat(failed.get()).isTrue();
+            assertThat(submitted.get()).isOne();
+            assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    private static RepositoryStorageLocks.Lease failingDowngrade(RepositoryStorageLocks.Lease realLease, AtomicBoolean failed) {
+        return new RepositoryStorageLocks.Lease() {
+
+            @Override
+            public void downgrade() throws IOException {
+                failed.set(true);
+                throw new IOException("Simulated file lock conversion failure");
+            }
+
+            @Override
+            public void close() {
+                realLease.close();
+            }
+        };
+    }
+
+    @Test
+    void recoveryDiscardsAValidRefThatWasNeverAcknowledged(@TempDir Path root) throws Exception {
+        Path live = root.resolve("interrupted.git");
+        String tag = "refs/tags/old";
+        ObjectId before = archiveWithTag(live, tag);
+        try (var cold = RepositoryArchive.open(live)) {
+            RepositoryArchive.prepareReceive(live, cold);
+            try (var writable = Git.open(live.toFile())) {
+                new StorageReceivePack(writable.getRepository()).finishRestoredPushAt(live);
+                writable.tagDelete().setTags("old").call();
+                assertThat(writable.getRepository().exactRef(tag)).isNull();
+            }
+        }
+        RepositoryArchive.recover(live);
+        assertThat(live).doesNotExist();
+        try (var cold = RepositoryArchive.open(live)) {
+            assertThat(cold.resolve(tag)).isEqualTo(before);
+        }
+    }
+
+    private static ObjectId archiveWithTag(Path live, String tag) throws Exception {
+        ObjectId object;
+        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var objects = git.getRepository().newObjectInserter()) {
+            object = objects.insert(Constants.OBJ_BLOB, new byte[] { 1 });
+            objects.flush();
+            var ref = git.getRepository().updateRef(tag);
+            ref.setNewObjectId(object);
+            ref.update();
+        }
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        return object;
+    }
+
+    private static byte[] deleteTagRequest(ObjectId before, String tag) throws IOException {
+        var request = new ByteArrayOutputStream();
+        var packets = new PacketLineOut(request);
+        packets.writeString(before.name() + " " + ObjectId.zeroId().name() + " " + tag + "\0report-status\n");
+        packets.end();
+        return request.toByteArray();
+    }
+
+    @Test
+    void aDisconnectedOrShallowClientWithoutARefCommandLeavesTheArchiveCold(@TempDir Path root) throws Exception {
+        var live = root.resolve("negotiation.git");
+        try (var bare = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+        }
+        try (var archive = RepositoryArchive.open(live)) {
+            ArchivedReceivePack.Factory unexpectedRestore = writable -> {
+                throw new AssertionError("Negotiation opened a writable repository");
+            };
+            var disconnected = new ArchivedReceivePack(archive, live, unexpectedRestore);
+            disconnected.setBiDirectionalPipe(false);
+            disconnected.receiveWithExceptionPropagation(InputStream.nullInputStream(), new ByteArrayOutputStream(), null);
+
+            var shallowRequest = new ByteArrayOutputStream();
+            var packets = new PacketLineOut(shallowRequest);
+            packets.writeString("shallow " + ObjectId.zeroId().name() + "\n");
+            packets.end();
+            var shallow = new ArchivedReceivePack(archive, live, unexpectedRestore);
+            shallow.setBiDirectionalPipe(false);
+            shallow.receive(new ByteArrayInputStream(shallowRequest.toByteArray()), new ByteArrayOutputStream(), null);
+
+            var partial = new ArchivedReceivePack(archive, live, unexpectedRestore);
+            partial.setBiDirectionalPipe(false);
+            assertThatThrownBy(() -> partial.receive(new ByteArrayInputStream(new byte[] { '0', '0' }), new ByteArrayOutputStream(), null)).isInstanceOf(EOFException.class);
+        }
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test

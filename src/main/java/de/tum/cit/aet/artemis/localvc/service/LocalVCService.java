@@ -229,7 +229,17 @@ public class LocalVCService extends AbstractVersionControlService {
             if (lease.isLiveDirectory(repositoryPath)) {
                 return RepositoryCache.FileKey.isGitRepository(repositoryPath.toFile(), FS.DETECTED);
             }
-            return LocalVCRepositoryStorageService.archived(repositoryPath);
+            if (!LocalVCRepositoryStorageService.archived(repositoryPath)) {
+                return false;
+            }
+            // Opening the archived adapter validates its manifest, config and refs without reading the object packs.
+            try (var ignored = RepositoryArchive.open(repositoryPath)) {
+                return true;
+            }
+            catch (IOException e) {
+                log.debug("Unreadable archived repository at {}", repositoryPath, e);
+                return false;
+            }
         }
         catch (IOException e) {
             throw new LocalVCInternalException("Could not check the repository at " + repositoryPath, e);

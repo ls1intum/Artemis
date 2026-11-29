@@ -184,15 +184,19 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
     }
 
     private Transport fileTransport() throws Exception {
-        URIish file = new URIish(live.toUri().toString());
-        delegate = local == null ? Transport.open(file) : Transport.open(local, file);
+        if (delegate == null) {
+            URIish file = new URIish(live.toUri().toString());
+            delegate = local == null ? Transport.open(file) : Transport.open(local, file);
+        }
         return delegate;
     }
 
     @Override
     public FetchConnection openFetch() throws TransportException {
         try {
-            lease = LocalVCRepositoryStorageService.admit(live);
+            if (lease == null) {
+                lease = LocalVCRepositoryStorageService.admit(live);
+            }
             if (!LocalVCRepositoryStorageService.archived(live, lease)) {
                 if (PUBLICATION.isBound() && PUBLICATION.get().matches(local, uri)) {
                     // A failed force-with-lease can fetch the origin to reset its checkout before leaving the scope.
@@ -214,7 +218,9 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
     @Override
     public PushConnection openPush() throws TransportException {
         try {
-            lease = LocalVCRepositoryStorageService.admit(live);
+            if (lease == null) {
+                lease = LocalVCRepositoryStorageService.admit(live);
+            }
             if (!LocalVCRepositoryStorageService.archived(live, lease)) {
                 if (PUBLICATION.isBound()) {
                     verifyGuardedTransport(this);

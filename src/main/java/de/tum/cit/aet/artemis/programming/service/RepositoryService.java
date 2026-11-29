@@ -12,7 +12,10 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -42,6 +45,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguration;
@@ -213,13 +217,27 @@ public class RepositoryService {
      * @throws IOException if the path is missing or its contents cannot be read
      */
     public ResponseEntity<byte[]> readCommittedFile(org.eclipse.jgit.lib.Repository repository, String filename) throws IOException {
-        return fileAttachment(filename, RepositoryContentReader.readCommittedFile(repository, repository.resolve(Constants.HEAD), filename));
+        return committedFileAttachment(repository, repository.resolve(Constants.HEAD), filename);
     }
 
-    public Map<String, String> readCommittedEditorContent(org.eclipse.jgit.lib.Repository repository, boolean omitBinaries) throws IOException {
+    /**
+     * Reads the historical editor file tree within the bulk response limit. Deferred files can be fetched individually.
+     *
+     * @param repository   the repository whose HEAD is shown
+     * @param omitBinaries whether to omit binary files from the response
+     * @return file contents by repository-relative path, with a null value for deferred files
+     * @throws IOException if the repository cannot be read
+     */
+    public Map<String, @Nullable String> readCommittedEditorContent(org.eclipse.jgit.lib.Repository repository, boolean omitBinaries) throws IOException {
         ObjectId head = repository.resolve(Constants.HEAD);
         var filter = omitBinaries ? RepositoryContentReader.BinaryFileFilter.EDITOR_OMIT_BINARIES : RepositoryContentReader.BinaryFileFilter.EDITOR;
-        return head == null ? Map.of() : RepositoryContentReader.read(repository, head, null, filter, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, true, true);
+        if (head == null) {
+            return Map.of();
+        }
+        Set<String> deferred = new HashSet<>();
+        var contents = RepositoryContentReader.read(repository, head, null, filter, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, false, false, null, deferred);
+        deferred.forEach(path -> contents.put(path, null));
+        return contents;
     }
 
     /**
@@ -269,7 +287,7 @@ public class RepositoryService {
     public ResponseEntity<byte[]> getFileAtCommit(ProgrammingExerciseParticipation participation, String commitId, String filename) throws IOException {
         try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
             ObjectId commit = RepositoryContentReader.requireCommit(bareRepository, commitId);
-            return fileAttachment(filename, RepositoryContentReader.readCommittedFile(bareRepository, commit, filename));
+            return committedFileAttachment(bareRepository, commit, filename);
         }
     }
 
@@ -642,14 +660,24 @@ public class RepositoryService {
      * @throws IllegalArgumentException if the content exceeds the size limit, in which case the file is not left behind
      */
     private static void writeWithinSizeLimit(InputStream inputStream, File file) throws IOException {
-        long written;
-        try (OutputStream outputStream = FileUtils.openOutputStream(file)) {
-            // one byte more than the limit is read, to tell a file of exactly the limit from a larger one
-            written = IOUtils.copyLarge(inputStream, outputStream, 0, LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1);
+        var path = file.toPath();
+        Files.createDirectories(path.getParent());
+        OutputStream output;
+        try {
+            output = Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }
-        if (written > LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES) {
+        catch (FileAlreadyExistsException e) {
+            throw new IllegalArgumentException("Expected file to not exist, but it already exists: " + path, e);
+        }
+        try (output) {
+            long written = IOUtils.copyLarge(inputStream, output, 0, LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1);
+            if (written > LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES) {
+                throw new IllegalArgumentException("The file exceeds the size limit of " + LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + " bytes");
+            }
+        }
+        catch (IOException | RuntimeException e) {
             FileUtils.deleteQuietly(file);
-            throw new IllegalArgumentException("The file exceeds the size limit of " + LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + " bytes");
+            throw e;
         }
     }
 
@@ -689,6 +717,9 @@ public class RepositoryService {
         checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
         checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
         Path directory = repository.getLocalPath().resolve(safePath);
+        if (!Files.isDirectory(directory.getParent(), LinkOption.NOFOLLOW_LINKS)) {
+            throw new NotDirectoryException(directory.getParent().toString());
+        }
         writeEditorUpload(repository, inputStream, upload -> {
             Files.createDirectory(directory);
             // We need to add an empty keep file so that the folder can be added to the git repository
@@ -697,9 +728,7 @@ public class RepositoryService {
                 writeWithinSizeLimit(upload, keep);
             }
             catch (IOException | RuntimeException e) {
-                // Remove what this call created, so that a retry with valid content does not fail on the existing folder. Only the marker file and a folder that is empty
-                // afterwards are removed: a concurrent request may already have added files to the folder.
-                FileUtils.deleteQuietly(keep);
+                // A concurrent editor may already have added files to the directory.
                 try (var remaining = Files.newDirectoryStream(directory)) {
                     if (!remaining.iterator().hasNext()) {
                         Files.deleteIfExists(directory);
@@ -985,6 +1014,15 @@ public class RepositoryService {
      */
     public ResponseEntity<byte[]> getFileFromRepository(String filename, Repository repository) throws IOException {
         return fileAttachment(filename, getFile(repository, filename));
+    }
+
+    private ResponseEntity<byte[]> committedFileAttachment(org.eclipse.jgit.lib.Repository repository, @Nullable ObjectId commit, String filename) throws IOException {
+        var blob = RepositoryContentReader.openCommittedFile(repository, commit, filename);
+        if (blob.getSize() > MAX_FILE_CONTENT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "The editor previews files up to " + MAX_FILE_CONTENT_BYTES / (1024 * 1024) + " MiB. Use Git to retrieve this file.");
+        }
+        return fileAttachment(filename, blob.getBytes(Math.toIntExact(MAX_FILE_CONTENT_BYTES)));
     }
 
     private ResponseEntity<byte[]> fileAttachment(String filename, byte[] out) {

@@ -22,6 +22,7 @@ import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevSort;
@@ -109,13 +110,11 @@ final class RepositoryContentReader {
         return commitId;
     }
 
-    static byte[] readCommittedFile(Repository repository, @Nullable ObjectId commit, String filename) throws IOException {
+    static ObjectLoader openCommittedFile(Repository repository, @Nullable ObjectId commit, String filename) throws IOException {
         if (commit != null) {
             try (var walk = new RevWalk(repository); var file = TreeWalk.forPath(repository, filename, walk.parseCommit(commit).getTree())) {
                 if (file != null && file.getFileMode(0) != FileMode.SYMLINK && file.getFileMode(0).getObjectType() == Constants.OBJ_BLOB) {
-                    try (var bytes = repository.open(file.getObjectId(0)).openStream()) {
-                        return bytes.readAllBytes();
-                    }
+                    return repository.open(file.getObjectId(0));
                 }
             }
         }

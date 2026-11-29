@@ -24,7 +24,7 @@ record ArchivedReflog(byte[] bytes) implements ReflogReader {
         if (number < 0) {
             throw new IllegalArgumentException("Negative reflog offset");
         }
-        var entries = getReverseEntries(Math.addExact(number, 1));
+        var entries = getReverseEntries((int) Math.min((long) number + 1, bytes.length));
         return entries.size() > number ? entries.get(number) : null;
     }
 

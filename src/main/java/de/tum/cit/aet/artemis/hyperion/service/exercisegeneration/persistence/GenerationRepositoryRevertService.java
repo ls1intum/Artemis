@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -68,7 +69,16 @@ public class GenerationRepositoryRevertService {
                         repositoryType);
                 return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
             }
-            publication.checkCourseOpen(exercise.getId());
+            try {
+                publication.checkCourseOpen(exercise.getId());
+            }
+            catch (AccessForbiddenException e) {
+                if (reverted.isEmpty()) {
+                    throw e;
+                }
+                log.info("Course closed after reverting {} for exercise {}", reverted, exercise.getId());
+                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
+            }
             var resetResult = revertRepository(exercise.getId(), repositoryType, uri, head, baseline.expectedCurrentHeadFor(repositoryType), repositoryBranch);
             mutationAttempted |= resetResult.mutationAttempted();
             if (!resetResult.successful()) {

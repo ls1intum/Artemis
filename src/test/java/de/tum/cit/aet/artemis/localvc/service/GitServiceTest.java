@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.TransportException;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.transport.RefSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -55,6 +58,31 @@ class GitServiceTest {
         try (var repository = service.getOrCheckoutRepositoryOnBranch(repositoryUri, tempDirectory.resolve("checkout"), "release")) {
             assertThat(repository.getBranch()).isEqualTo("release");
             assertThat(Files.readString(repository.getLocalPath().resolve("branch.txt"))).isEqualTo("release");
+        }
+    }
+
+    @Test
+    void editorCommitReturnsOnlyAnAcceptedCommit() throws Exception {
+        var root = tempDirectory.resolve("remotes");
+        var remote = Files.createDirectories(root.resolve("TEST")).resolve("test-student.git");
+        var address = new LocalVCRepositoryUri(URI.create("http://localhost"), "TEST", "test-student");
+        var identity = new PersonIdent("Student", "student@example.org");
+        var service = new GitService();
+        ReflectionTestUtils.setField(service, "localVCBasePath", root);
+        try (var bare = Git.init().setBare(true).setInitialBranch("main").setDirectory(remote.toFile()).call();
+                var source = Git.init().setInitialBranch("main").setDirectory(tempDirectory.resolve("source").toFile()).call()) {
+            GitService.commit(source).setAllowEmpty(true).setMessage("Initial").setAuthor(identity).call();
+            source.push().setRemote(remote.toUri().toString()).add("main").call();
+            try (var editor = service.getOrCheckoutRepositoryOnBranch(address, tempDirectory.resolve("editor"), "main")) {
+                String accepted = service.commitAndPushAs(editor, "Accepted in editor", true, identity);
+                assertThat(bare.getRepository().resolve("refs/heads/main").name()).isEqualTo(accepted);
+                var other = GitService.commit(source).setAllowEmpty(true).setMessage("Competing update").setAuthor(identity).call();
+                source.push().setRemote(remote.toUri().toString()).setForce(true).add("main").call();
+
+                assertThatThrownBy(() -> service.commitAndPushAs(editor, "Rejected in editor", true, identity)).isInstanceOf(TransportException.class)
+                        .hasMessageContaining("REJECTED_NONFASTFORWARD");
+                assertThat(bare.getRepository().resolve("refs/heads/main")).isEqualTo(other.toObjectId());
+            }
         }
     }
 

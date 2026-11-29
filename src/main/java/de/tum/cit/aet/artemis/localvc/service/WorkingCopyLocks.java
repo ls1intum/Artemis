@@ -54,7 +54,36 @@ final class WorkingCopyLocks {
 
     /** Acquires the same interruptible lock for operations that also perform checked I/O. */
     Lease acquire(Path path) throws CanceledException {
-        ReentrantLock lock = locks[Math.floorMod(path.toAbsolutePath().normalize().hashCode(), locks.length)];
+        return acquire(stripe(path));
+    }
+
+    /** Acquire both stripes in a fixed order. Calls on the temporary checkout can then reenter its lock while the editor remains locked. */
+    Lease acquire(Path editor, Path checkout) throws CanceledException {
+        int editorStripe = stripe(editor);
+        int checkoutStripe = stripe(checkout);
+        var first = acquire(Math.min(editorStripe, checkoutStripe));
+        if (editorStripe == checkoutStripe) {
+            return first;
+        }
+        try {
+            var second = acquire(Math.max(editorStripe, checkoutStripe));
+            return () -> {
+                second.close();
+                first.close();
+            };
+        }
+        catch (CanceledException e) {
+            first.close();
+            throw e;
+        }
+    }
+
+    private int stripe(Path path) {
+        return Math.floorMod(path.toAbsolutePath().normalize().hashCode(), locks.length);
+    }
+
+    private Lease acquire(int stripe) throws CanceledException {
+        ReentrantLock lock = locks[stripe];
         try {
             lock.lockInterruptibly();
         }

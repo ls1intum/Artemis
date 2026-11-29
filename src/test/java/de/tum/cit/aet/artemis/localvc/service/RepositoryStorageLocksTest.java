@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -15,11 +16,90 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 class RepositoryStorageLocksTest {
+
+    @Test
+    void twoRegistrationsShareForegroundProtectionUntilTheLastOneCloses(@TempDir Path root) throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-solution.git");
+        var live = uri.getLocalRepositoryPath(root);
+        var servingNode = new LocalVCRepositoryStorageService(root);
+        var scheduler = new LocalVCRepositoryStorageService(root);
+        servingNode.start();
+        try {
+            try (var repository = org.eclipse.jgit.api.Git.init().setBare(true).setDirectory(live.toFile()).call()) {
+                assertThat(repository.getRepository().isBare()).isTrue();
+            }
+            scheduler.start();
+            try (var reader = LocalVCRepositoryStorageService.admit(live)) {
+                assertThat(scheduler.archiveIfIdle(uri, () -> {
+                    throw new AssertionError("A busy repository should not reach publication");
+                })).isFalse();
+                assertThat(live).isDirectory();
+            }
+            finally {
+                scheduler.stop();
+            }
+            assertThat(LocalVCRepositoryStorageService.managed(live)).isTrue();
+            assertThat(servingNode.archiveIfIdle(uri, () -> true)).isTrue();
+            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        }
+        finally {
+            servingNode.stop();
+        }
+        assertThat(LocalVCRepositoryStorageService.managed(live)).isFalse();
+    }
+
+    @Test
+    void aVolumeAliasUsesTheSameLockBeforeAndAfterProvisioning(@TempDir Path root) throws Exception {
+        Path realParent = Files.createDirectory(root.resolve("physical"));
+        Path alias = Files.createSymbolicLink(root.resolve("mounted"), realParent);
+        var first = new LocalVCRepositoryStorageService(realParent.resolve("repositories"));
+        var second = new LocalVCRepositoryStorageService(alias.resolve("repositories"));
+        Path realRepo = realParent.resolve("repositories/project/test.git");
+        Path aliasRepo = alias.resolve("repositories/project/test.git");
+        first.start();
+        try {
+            second.start();
+            try {
+                assertThat(realRepo.getParent().getParent()).doesNotExist();
+                Files.createDirectories(realRepo);
+                try (var reader = LocalVCRepositoryStorageService.admit(realRepo); var otherRead = LocalVCRepositoryStorageService.admit(aliasRepo)) {
+                    assertThatThrownBy(() -> LocalVCRepositoryStorageService.transition(aliasRepo)).isInstanceOf(IOException.class);
+                }
+            }
+            finally {
+                second.stop();
+            }
+            assertThat(LocalVCRepositoryStorageService.managed(realRepo)).isTrue();
+            assertThat(LocalVCRepositoryStorageService.managed(aliasRepo)).isFalse();
+        }
+        finally {
+            first.stop();
+        }
+    }
+
+    @Test
+    void nightlyConversionPreservesUnexpectedStorageEntries(@TempDir Path root) throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-template.git");
+        var live = uri.getLocalRepositoryPath(root);
+        Files.createDirectories(live.getParent());
+        FileUtils.writeStringToFile(live.toFile(), "existing file", StandardCharsets.UTF_8);
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            assertThatThrownBy(() -> storage.archiveIfIdle(uri, () -> true)).isInstanceOf(IOException.class).hasMessageContaining("Expected a repository directory");
+            assertThat(Files.readString(live)).isEqualTo("existing file");
+            assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        }
+        finally {
+            storage.stop();
+        }
+    }
 
     @Test
     void archiveSkipsBusyRepositoryButCanTakeItsNeighbor(@TempDir Path root) throws Exception {
@@ -230,15 +310,17 @@ class RepositoryStorageLocksTest {
         var locks = new RepositoryStorageLocks(root);
         var pin = locks.admit(root.resolve("course/student.git"));
         try (var pool = java.util.concurrent.Executors.newSingleThreadExecutor()) {
-            var started = new CountDownLatch(1);
             var closing = pool.submit(() -> {
-                started.countDown();
                 locks.close();
                 return true;
             });
-            started.await();
             try {
-                org.assertj.core.api.Assertions.assertThatThrownBy(() -> closing.get(40, TimeUnit.MILLISECONDS)).isInstanceOf(java.util.concurrent.TimeoutException.class);
+                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThatThrownBy(() -> {
+                    try (var ignored = locks.admit(root.resolve("other/probe.git"))) {
+                        // A new repository can be admitted until shutdown begins draining active readers.
+                    }
+                }).isInstanceOf(IOException.class).hasMessageContaining("closing"));
+                assertThat(closing).isNotDone();
             }
             finally {
                 pin.close();

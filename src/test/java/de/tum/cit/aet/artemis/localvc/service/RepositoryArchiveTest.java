@@ -6,14 +6,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.SystemUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.transport.RefSpec;
@@ -22,6 +26,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.classgraph.ClassGraph;
@@ -215,6 +220,71 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void readerArrivingDuringTheEligibilityCheckPreventsPublication() throws Exception {
+        var live = temp.resolve("reader.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var waiting = new AtomicBoolean();
+        assertThat(RepositoryArchive.archive(live, () -> {
+            waiting.set(Files.exists(temp.resolve("reader.git.archive-transition")));
+            return true;
+        }, waiting::get)).isFalse();
+        assertThat(live.resolve("HEAD")).isRegularFile();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+    }
+
+    @Test
+    void interruptedStagingRollsBackBeforeRestoringInterruptStatus() throws Exception {
+        var live = temp.resolve("cancelled.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        try {
+            assertThat(RepositoryArchive.archive(live, () -> {
+                if (Files.exists(temp.resolve("cancelled.git.archive-transition"))) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+                return true;
+            })).isFalse();
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        }
+        finally {
+            Thread.interrupted();
+        }
+        assertThat(live.resolve("HEAD")).isRegularFile();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+    }
+
+    @Test
+    void derivedEntriesAndManifestShareTheSourceByteLimit() throws Exception {
+        var live = temp.resolve("budget.git");
+        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var insert = git.getRepository().newObjectInserter()) {
+            insert.insert(Constants.OBJ_BLOB, new byte[] { 1, 2, 3 });
+            insert.flush();
+            var guard = new RepositoryArchive.StagingGuard(() -> true, () -> false);
+            var reference = temp.resolve("reference.zip");
+            ArchiveContents.write(git.getRepository(), live, reference, guard);
+            try (var archive = ZipFile.builder().setPath(reference).get()) {
+                long total = 0;
+                int derivedEntries = 0;
+                for (var iterator = archive.getEntriesInPhysicalOrder().asIterator(); iterator.hasNext();) {
+                    var entry = iterator.next();
+                    total += entry.getSize();
+                    if (!entry.getName().startsWith(ArchiveContents.TREE)) {
+                        long limit = total - 1;
+                        var stage = temp.resolve("limited-" + derivedEntries++ + ".zip");
+                        assertThatThrownBy(() -> ArchiveContents.write(git.getRepository(), live, stage, guard, limit)).as(entry.getName())
+                                .isInstanceOf(ArchiveContents.UnsupportedRepositoryException.class);
+                        assertThat(Files.size(stage)).isLessThan(entry.getDataOffset() + entry.getSize());
+                    }
+                }
+                assertThat(derivedEntries).isEqualTo(4);
+                ArchiveContents.write(git.getRepository(), live, temp.resolve("exact-budget.zip"), guard, total);
+            }
+        }
+    }
+
+    @Test
     void cancelledPublicationKeepsOnlyLiveDirectory() throws Exception {
         var live = temp.resolve("cancel.git");
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
@@ -244,6 +314,107 @@ class RepositoryArchiveTest {
             assertThat(closes.get()).isZero();
         }
         assertThat(closes.get()).isOne();
+    }
+
+    @Test
+    void transitionsAreIdempotentAndRejectConflictingGenerations() throws Exception {
+        var live = temp.resolve("course archive with spaces.git");
+        var zip = RepositoryArchive.zipPath(live);
+        assertThat(RepositoryArchive.archive(live)).isFalse();
+        assertThatThrownBy(() -> RepositoryArchive.restore(live)).isInstanceOf(NoSuchFileException.class);
+        Git.init().setDirectory(live.toFile()).setBare(true).setInitialBranch("main").call().close();
+
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        byte[] generation = Files.readAllBytes(zip);
+        assertThat(RepositoryArchive.archive(live)).isFalse();
+        RepositoryArchive.restore(live);
+        RepositoryArchive.restore(live);
+        assertThat(live.resolve("HEAD")).hasContent("ref: refs/heads/main");
+
+        FileUtils.writeByteArrayToFile(zip.toFile(), generation);
+        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(IOException.class).hasMessageContaining("Conflicting repository generations");
+        assertThatThrownBy(() -> RepositoryArchive.restore(live)).isInstanceOf(IOException.class).hasMessageContaining("Conflicting repository generations");
+        assertThat(Files.readAllBytes(zip)).isEqualTo(generation);
+        assertThat(live.resolve("HEAD")).hasContent("ref: refs/heads/main");
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+    }
+
+    @Test
+    void failedArchiveVerificationKeepsTheSourceForRepair() throws Exception {
+        var live = temp.resolve("incomplete-history.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var branch = live.resolve("refs/heads/missing");
+        String missing = "1111111111111111111111111111111111111111";
+        FileUtils.writeStringToFile(branch.toFile(), missing + "\n", StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(MissingObjectException.class);
+        assertThat(branch).hasContent(missing);
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+    }
+
+    @Test
+    void defersArchivesThatDependOnExternalConfigurationOrHardLinks() throws Exception {
+        var live = temp.resolve("dependent.git");
+        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
+            var config = git.getRepository().getConfig();
+            config.setString("include", null, "path", "../course-config");
+            config.save();
+            assertThat(RepositoryArchive.archive(live)).isFalse();
+            assertThat(live.resolve("config")).content().contains("../course-config");
+
+            config.unset("include", null, "path");
+            config.save();
+            var shared = Files.createFile(temp.resolve("course-hook"));
+            var hook = Files.createLink(live.resolve("hooks/course-hook"), shared);
+            assertThat(RepositoryArchive.archive(live)).isFalse();
+            assertThat(Files.isSameFile(hook, shared)).isTrue();
+        }
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
+    }
+
+    private enum RestoredTree {
+        VERIFIED, EXTRA_FILE, CHANGED_MODE, CHANGED_CONTENT
+    }
+
+    @ParameterizedTest
+    @EnumSource(RestoredTree.class)
+    void interruptedRestoreOnlyRetiresTheArchiveAfterVerifyingThePublishedTree(RestoredTree state) throws Exception {
+        var live = temp.resolve("restoring.git");
+        Git.init().setBare(true).setDirectory(live.toFile()).call().close();
+        var hook = live.resolve("hooks/course-hook");
+        FileUtils.writeStringToFile(hook.toFile(), "original", StandardCharsets.UTF_8);
+        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-x---"));
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        var zip = RepositoryArchive.zipPath(live);
+        byte[] baseline = Files.readAllBytes(zip);
+        RepositoryArchive.restore(live);
+        // Model the crash after the verified trial directory was renamed into place and before the ZIP was unlinked.
+        FileUtils.writeByteArrayToFile(zip.toFile(), baseline);
+        var tx = Files.createDirectory(temp.resolve("restoring.git.archive-transition"));
+        Files.createFile(tx.resolve("restore"));
+        switch (state) {
+            case VERIFIED -> {
+                RepositoryArchive.recover(live);
+                assertThat(zip).doesNotExist();
+                assertThat(tx).doesNotExist();
+                assertThat(hook).hasContent("original");
+                return;
+            }
+            case EXTRA_FILE -> Files.createFile(live.resolve("extra"));
+            case CHANGED_MODE -> Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rw-------"));
+            case CHANGED_CONTENT -> {
+                var modified = Files.getLastModifiedTime(hook);
+                FileUtils.writeStringToFile(hook.toFile(), "modified", StandardCharsets.UTF_8);
+                Files.setLastModifiedTime(hook, modified);
+            }
+        }
+
+        assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
+        assertThat(Files.readAllBytes(zip)).isEqualTo(baseline);
+        assertThat(tx.resolve("restore")).isRegularFile();
+        assertThat(live).isDirectory();
     }
 
     @Test
@@ -306,7 +477,7 @@ class RepositoryArchiveTest {
             Files.createDirectories(live.resolve("refs/tags"));
             FileUtils.writeStringToFile(live.resolve("refs/tags/incomplete").toFile(), treeId.name() + "\n", StandardCharsets.UTF_8);
         }
-        assertThatThrownBy(() -> RepositoryArchive.finishAcceptedReceive(live)).isInstanceOf(org.eclipse.jgit.errors.MissingObjectException.class);
+        assertThatThrownBy(() -> RepositoryArchive.finishAcceptedReceive(live)).isInstanceOf(MissingObjectException.class);
         assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
         var storage = new LocalVCRepositoryStorageService(temp);
         storage.start();

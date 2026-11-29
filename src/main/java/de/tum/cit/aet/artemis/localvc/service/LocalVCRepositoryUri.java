@@ -341,7 +341,17 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
                 return false;
             }
         }
-        return registered == null ? isSlugCanonical() : registered.equals(toString());
+        if (registered == null) {
+            return isSlugCanonical();
+        }
+        try {
+            // The host and application context can change without moving the project or repository on the LocalVC volume.
+            String registeredPath = URI.create(registered).getRawPath();
+            return registeredPath != null && registeredPath.endsWith("/git/" + folderNameForRepositoryUri() + ".git");
+        }
+        catch (IllegalArgumentException ignored) {
+            return false;
+        }
     }
 
     /**

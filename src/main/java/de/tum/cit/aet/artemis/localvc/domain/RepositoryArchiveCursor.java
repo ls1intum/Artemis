@@ -39,7 +39,7 @@ public class RepositoryArchiveCursor extends DomainObject {
     @Version
     private long version;
 
-    protected RepositoryArchiveCursor() {
+    public RepositoryArchiveCursor() {
     }
 
     public RepositoryArchiveCursor(Source source) {

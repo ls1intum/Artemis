@@ -33,7 +33,7 @@ final class ArchiveFilePermissions {
                     return bool(os.listxattr(path, follow_symlinks=False))
             def fail(error):
                 raise error
-            root = sys.argv[1]
+            root = "."
             if unsupported(root):
                 sys.exit(1)
             for directory, directories, files in os.walk(root, onerror=fail):
@@ -43,22 +43,21 @@ final class ArchiveFilePermissions {
             """;
 
     static void verify(Path tree, RepositoryArchive.StagingGuard guard) throws IOException {
-        String path = tree.toAbsolutePath().toString();
         if (SystemUtils.IS_OS_MAC) {
-            check(List.of("/usr/bin/find", "-P", path, "-acl", "-print", "-quit"), tree, guard);
+            check(List.of("/usr/bin/find", "-P", ".", "-acl", "-print", "-quit"), tree, guard);
         }
         else if (!SystemUtils.IS_OS_LINUX) {
             throw new ArchiveContents.UnsupportedRepositoryException("Cannot inspect repository access control lists on this platform");
         }
         var command = SystemUtils.IS_OS_LINUX && Files.isExecutable(Path.of("/usr/bin/getfattr"))
-                ? List.of("/usr/bin/getfattr", "-R", "-P", "-m", "-", "--absolute-names", "--", path)
-                : List.of("/usr/bin/python3", "-I", "-c", LIST_NATIVE_ATTRIBUTES, path);
+                ? List.of("/usr/bin/getfattr", "-R", "-P", "-m", "-", "--absolute-names", "--", ".")
+                : List.of("/usr/bin/python3", "-I", "-c", LIST_NATIVE_ATTRIBUTES);
         check(command, tree, guard);
     }
 
     private static void check(List<String> command, Path tree, RepositoryArchive.StagingGuard guard) throws IOException {
         // A clean tree produces no output. A traversal error on stderr must also defer conversion.
-        var process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var process = new ProcessBuilder(command).directory(tree.toFile()).redirectErrorStream(true).start();
         try (var output = process.getInputStream()) {
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 guard.checkpoint();

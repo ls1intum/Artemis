@@ -1,11 +1,14 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 
@@ -32,7 +35,7 @@ public class LocalVCRepositoryStorageService {
 
     private final Path root;
 
-    private record RegisteredVolume(RepositoryStorageLocks locks, int references) {
+    private record RegisteredVolume(Path physicalRoot, RepositoryStorageLocks locks, Map<Path, Integer> registrations) {
     }
 
     public LocalVCRepositoryStorageService(@Value("${artemis.version-control.local-vcs-repo-path:./local-vcs-repos}") Path root) {
@@ -41,13 +44,40 @@ public class LocalVCRepositoryStorageService {
 
     @PostConstruct
     void start() {
+        Path physical;
+        try {
+            physical = physicalRoot(root);
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException("Cannot identify the LocalVC repository volume at " + root, e);
+        }
         synchronized (VOLUMES) {
+            var existing = VOLUMES.get(root);
+            if (existing != null && !existing.physicalRoot().equals(physical)) {
+                throw new IllegalStateException("LocalVC volume changed while still serving " + root);
+            }
             if (VOLUMES.isEmpty()) {
                 Transport.register(LocalVCStorageTransport.PROTOCOL);
             }
-            // All application contexts in this JVM must share one lock channel for a given volume.
-            VOLUMES.compute(root,
-                    (path, volume) -> volume == null ? new RegisteredVolume(new RepositoryStorageLocks(path), 1) : new RegisteredVolume(volume.locks(), volume.references() + 1));
+            var volume = VOLUMES.computeIfAbsent(physical, path -> new RegisteredVolume(path, new RepositoryStorageLocks(path), new HashMap<>()));
+            VOLUMES.put(root, volume);
+            volume.registrations().merge(root, 1, Integer::sum);
+        }
+    }
+
+    // Resolve configured mount aliases once, including aliases in the parent of a volume that has not been created yet.
+    private static Path physicalRoot(Path path) throws IOException {
+        try {
+            return path.toRealPath();
+        }
+        catch (NoSuchFileException e) {
+            if (Files.isSymbolicLink(path)) {
+                return physicalRoot(path.resolveSibling(Files.readSymbolicLink(path)).normalize());
+            }
+            if (path.getParent() == null) {
+                throw e;
+            }
+            return physicalRoot(path.getParent()).resolve(path.getFileName());
         }
     }
 
@@ -55,12 +85,19 @@ public class LocalVCRepositoryStorageService {
     void stop() throws IOException {
         synchronized (VOLUMES) {
             var volume = VOLUMES.get(root);
-            if (volume.references() > 1) {
-                VOLUMES.put(root, new RegisteredVolume(volume.locks(), volume.references() - 1));
+            int count = volume.registrations().get(root);
+            if (count > 1) {
+                volume.registrations().put(root, count - 1);
                 return;
             }
-            volume.locks().close();
-            VOLUMES.remove(root);
+            if (volume.registrations().size() == 1) {
+                volume.locks().close();
+                VOLUMES.remove(volume.physicalRoot());
+            }
+            volume.registrations().remove(root);
+            if (!root.equals(volume.physicalRoot())) {
+                VOLUMES.remove(root);
+            }
             if (VOLUMES.isEmpty()) {
                 Transport.unregister(LocalVCStorageTransport.PROTOCOL);
             }

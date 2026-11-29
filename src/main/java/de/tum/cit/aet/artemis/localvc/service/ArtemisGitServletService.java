@@ -103,7 +103,7 @@ public class ArtemisGitServletService extends GitServlet {
         }
         String name = suffix.substring(1, suffix.length() - ending.length());
         try {
-            if (!name.equals(repositoryResolver.parseRepositoryUri(request).getRelativeRepositoryPath().toString())) {
+            if (!name.equals(repositoryResolver.parseRepositoryUri(request).folderNameForRepositoryUri() + ".git")) {
                 response.setStatus(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
@@ -204,7 +204,7 @@ public class ArtemisGitServletService extends GitServlet {
             GitOperationAudit audit = accessLogRecorder.auditOf(request);
             LocalVCPrePushHook prePushHook = new LocalVCPrePushHook(localVCServletService, user, audit, () -> localVCServletService.getAuthenticationMechanism(request));
             try {
-                Path live = repositoryResolver.checkedRepositoryPath(repositoryResolver.parseRepositoryUri(request).getRelativeRepositoryPath().toString());
+                Path live = repositoryResolver.checkedRepositoryPath(repositoryResolver.parseRepositoryUri(request).folderNameForRepositoryUri() + ".git");
                 return QuarantinedReceivePack.forPush(repository, live, prePushHook, new LocalVCPostPushHook(localVCServletService, pushProcessingService,
                         passwordAuthenticationNoticeService, user, () -> localVCServletService.getAuthenticationMechanism(request), audit::onPushAccepted));
             }

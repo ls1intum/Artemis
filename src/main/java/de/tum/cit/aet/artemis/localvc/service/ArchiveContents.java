@@ -43,6 +43,7 @@ import org.apache.commons.compress.archivers.zip.Zip64Mode;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.io.output.ProxyOutputStream;
 import org.eclipse.jgit.internal.storage.pack.PackWriter;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.NullProgressMonitor;
@@ -181,17 +182,21 @@ final class ArchiveContents implements AutoCloseable {
     }
 
     static void write(Repository repo, Path live, Path stage, RepositoryArchive.StagingGuard guard) throws IOException {
+        write(repo, live, stage, guard, MAX_BYTES);
+    }
+
+    static void write(Repository repo, Path live, Path stage, RepositoryArchive.StagingGuard guard, long maxBytes) throws IOException {
         if (!repo.getConfig().getBoolean("core", "bare", false) || !repo.getConfig().getSubsections("includeIf").isEmpty()
                 || repo.getConfig().getString("include", null, "path") != null || !repo.getConfig().getNames("extensions").isEmpty()) {
             throw new UnsupportedRepositoryException("Unsupported bare repository configuration");
         }
         var items = new ArrayList<Item>();
         var loose = new ArrayList<ObjectId>();
-        long total = 0;
         Files.createFile(stage, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         try (var archive = new ZipArchiveOutputStream(stage, WRITE); var files = Files.walk(live)) {
             archive.setUseZip64(Zip64Mode.AsNeeded);
             archive.setMethod(ZipEntry.STORED);
+            var payload = new EntryOutput(archive, maxBytes);
             for (var iterator = files.iterator(); iterator.hasNext();) {
                 guard.checkpoint();
                 var path = iterator.next();
@@ -203,18 +208,15 @@ final class ArchiveContents implements AutoCloseable {
                 archive.putArchiveEntry(new ZipArchiveEntry(name));
                 long length = 0;
                 if (attrs.isRegularFile()) {
-                    if (attrs.size() > MAX_BYTES - total) {
-                        throw new UnsupportedRepositoryException("Archive size limit exceeded");
-                    }
+                    payload.checkRemaining(attrs.size());
                     try (var input = new DigestInputStream(Files.newInputStream(path, NOFOLLOW_LINKS), digest)) {
-                        length = input.transferTo(guarded(archive, guard));
+                        length = input.transferTo(guarded(payload, guard));
                     }
                     if (length != attrs.size()) {
                         throw new IOException("Source changed while archiving " + path);
                     }
                 }
                 archive.closeArchiveEntry();
-                total += length;
                 items.add(new Item(name, length, digest.digest(), PosixFilePermissions.toString(attrs.permissions()), attrs.owner().getName(), attrs.group().getName(),
                         attrs.lastModifiedTime().toInstant()));
                 if (items.size() + 4 > MAX_ENTRIES) {
@@ -235,11 +237,12 @@ final class ArchiveContents implements AutoCloseable {
                         guard.checkpoint();
                         writer.addObject(walk.lookupAny(id, repo.open(id).getType()));
                     }
-                    items.add(writeView(archive, LOOSE + ".pack", out -> writer.writePack(NullProgressMonitor.INSTANCE, NullProgressMonitor.INSTANCE, guarded(out, guard))));
-                    items.add(writeView(archive, LOOSE + ".idx", writer::writeIndex));
+                    items.add(
+                            writeView(archive, payload, LOOSE + ".pack", out -> writer.writePack(NullProgressMonitor.INSTANCE, NullProgressMonitor.INSTANCE, guarded(out, guard))));
+                    items.add(writeView(archive, payload, LOOSE + ".idx", writer::writeIndex));
                 }
             }
-            items.add(writeView(archive, REFS, out -> {
+            items.add(writeView(archive, payload, REFS, out -> {
                 var data = new DataOutputStream(out);
                 var refs = refs(repo);
                 for (var ref : repo.getRefDatabase().getAdditionalRefs()) {
@@ -265,7 +268,7 @@ final class ArchiveContents implements AutoCloseable {
                 }
             }));
             archive.putArchiveEntry(new ZipArchiveEntry(MANIFEST));
-            var manifest = new DataOutputStream(new BufferedOutputStream(archive));
+            var manifest = new DataOutputStream(new BufferedOutputStream(payload));
             manifest.writeInt(items.size());
             for (var item : items) {
                 item.write(manifest);
@@ -305,16 +308,39 @@ final class ArchiveContents implements AutoCloseable {
         };
     }
 
+    /** Counts entry payload bytes across the entire ZIP, the same limit enforced when opening it. */
+    private static final class EntryOutput extends ProxyOutputStream {
+
+        private long remaining;
+
+        private EntryOutput(OutputStream target, long limit) {
+            super(target);
+            remaining = limit;
+        }
+
+        private void checkRemaining(long length) throws UnsupportedRepositoryException {
+            if (length > remaining) {
+                throw new UnsupportedRepositoryException("Archive size limit exceeded");
+            }
+        }
+
+        @Override
+        protected void beforeWrite(int length) throws IOException {
+            checkRemaining(length);
+            remaining -= length;
+        }
+    }
+
     private interface Writer {
 
         void write(OutputStream out) throws IOException;
     }
 
-    private static Item writeView(ZipArchiveOutputStream zip, String name, Writer writer) throws IOException {
+    private static Item writeView(ZipArchiveOutputStream zip, OutputStream payload, String name, Writer writer) throws IOException {
         var entry = new ZipArchiveEntry(name);
         zip.putArchiveEntry(entry);
         var digest = sha256();
-        var counted = new org.apache.commons.io.output.CountingOutputStream(new DigestOutputStream(zip, digest));
+        var counted = new org.apache.commons.io.output.CountingOutputStream(new DigestOutputStream(payload, digest));
         writer.write(counted);
         counted.flush();
         zip.closeArchiveEntry();

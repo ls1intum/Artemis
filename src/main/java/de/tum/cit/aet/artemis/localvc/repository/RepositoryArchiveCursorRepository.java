@@ -100,16 +100,18 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
                 SELECT e.id, e.template_participation_id, e.solution_participation_id, e.test_repository_url
                 FROM programming_exercise_details d JOIN exercise e ON e.id = d.id
                 WHERE d.project_key = :projectKey
+            ), project_scope AS (
+                SELECT COUNT(*) AS project_count, MIN(id) AS exercise_id FROM projects
             ), urls AS (
                 SELECT p.repository_url AS uri FROM projects e JOIN participation p ON p.id = e.template_participation_id
                 UNION ALL SELECT p.repository_url FROM projects e JOIN participation p ON p.id = e.solution_participation_id
                 UNION ALL SELECT test_repository_url FROM projects
                 UNION ALL SELECT a.repository_url FROM projects e JOIN programming_exercise_auxiliary_repositories a ON a.exercise_id = e.id
             )
-            SELECT :prefix WHERE (SELECT COUNT(*) FROM projects) <> 1
-                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = (SELECT MIN(id) FROM projects)
+            SELECT :prefix FROM project_scope scope WHERE scope.project_count <> 1
+                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = scope.exercise_id
                     AND p.archive_uri_parent < :prefix)
-                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = (SELECT MIN(id) FROM projects)
+                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = scope.exercise_id
                     AND p.archive_uri_parent > :prefix)
             UNION ALL
             SELECT uri FROM urls WHERE uri IS NOT NULL

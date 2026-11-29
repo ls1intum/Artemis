@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.transport.RefSpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,11 +40,13 @@ class ArchivedEditorReadTest {
             try (var git = Git.init().setDirectory(original.toFile()).setInitialBranch("main").call();
                     var remote = Git.init().setBare(true).setDirectory(bare.toFile()).setInitialBranch("main").call()) {
                 Files.createDirectories(original.resolve("src"));
-                FileUtils.writeStringToFile(original.resolve("src/file").toFile(), "committed", StandardCharsets.UTF_8);
+                FileUtils.writeStringToFile(original.resolve("src/file").toFile(), "first version", StandardCharsets.UTF_8);
                 FileUtils.writeByteArrayToFile(original.resolve("binary").toFile(), new byte[] { (byte) 0xff });
                 FileUtils.writeStringToFile(original.resolve("example.sh").toFile(), "echo test", StandardCharsets.UTF_8);
                 git.add().addFilepattern(".").call();
                 GitService.commit(git).setMessage("initial").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call();
+                FileUtils.writeStringToFile(original.resolve("src/file").toFile(), "committed", StandardCharsets.UTF_8);
+                GitService.commit(git).setAll(true).setMessage("update").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call();
                 git.push().setRemote(bare.toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main")).call();
             }
 
@@ -64,8 +67,28 @@ class ArchivedEditorReadTest {
             assertThat(service.isWorkingCopyClean(uri, "main")).isTrue();
             assertThat(editor).doesNotExist();
 
-            Files.createDirectories(editor.getParent());
+            Files.createDirectories(editor);
+            try (var view = gitService.openEditorRead(uri, forbidCheckout)) {
+                assertThat(RepositoryArchive.isArchived(view.repository())).isTrue();
+                assertThat(service.listCommittedFiles(view.repository())).containsKey("src/file");
+            }
+            assertThat(editor).isEmptyDirectory();
+            Files.delete(editor);
             de.tum.cit.aet.artemis.core.util.FileUtil.publishAtomically(original, editor);
+            try (var git = Git.open(editor.toFile())) {
+                var published = git.getRepository().resolve("HEAD");
+                try (var view = gitService.openEditorRead(uri, forbidCheckout)) {
+                    assertThat(view.retainedLocalChanges()).isFalse();
+                    assertThat(RepositoryArchive.isArchived(view.repository())).isTrue();
+                }
+                git.reset().setMode(ResetType.HARD).setRef("HEAD^").call();
+                try (var view = gitService.openEditorRead(uri, forbidCheckout)) {
+                    assertThat(view.retainedLocalChanges()).isFalse();
+                    assertThat(service.readCommittedFile(view.repository(), "src/file").getBody()).asString().isEqualTo("committed");
+                }
+                assertThat(Files.readString(editor.resolve("src/file"))).isEqualTo("first version");
+                git.reset().setMode(ResetType.HARD).setRef(published.name()).call();
+            }
             FileUtils.writeStringToFile(editor.resolve("src/file").toFile(), "owner's work", StandardCharsets.UTF_8);
             try (var view = gitService.openEditorRead(uri, forbidCheckout); var archive = RepositoryArchive.open(bare)) {
                 assertThat(view.retainedLocalChanges()).isTrue();

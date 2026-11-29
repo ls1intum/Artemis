@@ -41,7 +41,7 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { CodeEditorRepositoryFileService } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorFileBrowserComponent } from 'app/programming/manage/code-editor/file-browser/code-editor-file-browser.component';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
-import { FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { DomainType, FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
@@ -329,6 +329,45 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         getFilesWithContentStub.mockRestore();
         getFileStub.mockRestore();
         fixture.destroy();
+    });
+
+    it('fetches deferred template content for the selected file and discards earlier selections', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'deferred.txt': null, 'other.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+        const editor = comp.codeEditorContainer()!;
+        const highlight = vi.spyOn(editor, 'highlightLines').mockImplementation(() => {});
+        vi.spyOn(editor, 'getText').mockReturnValue('before\nafter\n');
+        const first = new Subject<{ fileContent: string }>();
+        const next = new Subject<{ fileContent: string }>();
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValueOnce(first).mockReturnValueOnce(next);
+        editor.selectedFile = 'deferred.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(fetch).toHaveBeenCalledWith('deferred.txt', [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        editor.selectedFile = 'other.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        first.next({ fileContent: 'unrelated\n' });
+        expect(highlight).not.toHaveBeenCalled();
+        next.next({ fileContent: 'before\n' });
+        expect(highlight).toHaveBeenCalledExactlyOnceWith(2, 2);
+        const onError = vi.spyOn(editor, 'onError').mockImplementation(() => {});
+        fetch.mockReturnValueOnce(throwError(() => new Error('read failed')));
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(onError).toHaveBeenCalledExactlyOnceWith('loadingFailed');
+
+        const stale = new Subject<{ fileContent: string }>();
+        fetch.mockReturnValueOnce(stale);
+        comp.highlightChangedLines(editor.selectedFile);
+        editor.selectedFile = 'elsewhere.txt';
+        stale.next({ fileContent: '' });
+        stale.error(new Error('late error'));
+        expect(onError).toHaveBeenCalledTimes(1);
+        fixture.destroy();
+        next.next({ fileContent: 'another\n' });
+        expect(highlight).toHaveBeenCalledTimes(1);
     });
 
     it('should show exactly the submitted commit and not the working copy of the repository', async () => {

@@ -121,6 +121,30 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void isValidGitRepositoryChecksArchivedMetadataWithoutRestoringTheDirectory() throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
+        var live = uri.getLocalRepositoryPath(baseDir);
+        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
+        var storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        try {
+            localVCService.createRepository("ABC", "abc-first");
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+            assertThat(localVCService.isValidGitRepository(uri)).isTrue();
+            var zip = RepositoryArchive.zipPath(live);
+            try (var channel = java.nio.channels.FileChannel.open(zip, java.nio.file.StandardOpenOption.WRITE)) {
+                channel.truncate(12);
+            }
+            assertThat(localVCService.isValidGitRepository(uri)).isFalse();
+            assertThat(zip).isRegularFile();
+            assertThat(live).doesNotExist();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
     void createRepository_withRepositorySlugEscapingBaseDirectory_throwsBeforeTouchingTheFileSystem() {
         assertThatThrownBy(() -> localVCService.createRepository("ABC", "x/../../../../../../../../../../etc/passwd")).isInstanceOf(LocalVCInternalException.class)
                 .hasMessageContaining("outside the local VC base path");

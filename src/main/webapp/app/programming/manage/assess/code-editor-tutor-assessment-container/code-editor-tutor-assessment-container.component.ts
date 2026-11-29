@@ -226,7 +226,8 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     readonly lockLimitReached = signal(false);
 
     templateParticipation!: TemplateProgrammingExerciseParticipation; // set in ngOnInit() from the fetched programming exercise
-    templateFileSession: { [fileName: string]: string } = {};
+    templateFileSession: Record<string, string | null> = {};
+    private deferredTemplateRead?: Subscription;
 
     hasPendingChanges = false;
     // Incremented whenever a suggestion request starts or an assessment navigation begins, so a response for an
@@ -304,6 +305,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
             // between would otherwise still pass as current. Invalidate it as soon as the navigation starts.
             this.feedbackSuggestionsRequestGeneration++;
             this.assessmentLoadGeneration++;
+            this.deferredTemplateRead?.unsubscribe();
             this.loadingFeedbackSuggestions.set(false);
             this.resultNotFound.set(false);
 
@@ -372,6 +374,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * If a subscription exists for paramSub, unsubscribe, and mark pending feedback suggestion requests as stale
      */
     ngOnDestroy() {
+        this.deferredTemplateRead?.unsubscribe();
         if (this.paramSub) {
             this.paramSub.unsubscribe();
         }
@@ -595,38 +598,60 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * @param selectedFile The file that has been selected in the editor.
      */
     highlightChangedLines(selectedFile: string) {
-        const codeEditorContainer = this.codeEditorContainer();
-        if (selectedFile && codeEditorContainer?.selectedFile) {
-            if (!this.templateFileSession[selectedFile]) {
-                const lastLine = codeEditorContainer.getNumberOfLines() - 1;
-                this.highlightLines(0, lastLine);
-            } else {
-                // Calculation of the diff, see: https://github.com/google/diff-match-patch/wiki/Line-or-Word-Diffs
-                const diffArray = this.diffMatchPatch.diff_linesToChars(this.templateFileSession[selectedFile], codeEditorContainer.getText());
-                const lineText1 = diffArray.chars1;
-                const lineText2 = diffArray.chars2;
-                const lineArray = diffArray.lineArray;
-                const diffs = this.diffMatchPatch.diff_main(lineText1, lineText2, false);
-                this.diffMatchPatch.diff_charsToLines(diffs, lineArray);
+        this.deferredTemplateRead?.unsubscribe();
+        const editor = this.codeEditorContainer();
+        if (!selectedFile || selectedFile !== editor?.selectedFile) {
+            return;
+        }
+        const content = this.templateFileSession[selectedFile];
+        if (content === null) {
+            this.deferredTemplateRead = this.repositoryFileService.getFile(selectedFile, [DomainType.PARTICIPATION, this.templateParticipation]).subscribe({
+                next: (response) => {
+                    if (editor.selectedFile === selectedFile) {
+                        this.highlightTemplateChanges(editor, response.fileContent);
+                    }
+                },
+                error: () => {
+                    if (editor.selectedFile === selectedFile) {
+                        editor.onError('loadingFailed');
+                    }
+                },
+            });
+        } else {
+            this.highlightTemplateChanges(editor, content);
+        }
+    }
 
-                // Setup counter to know on which range to highlight in the code editor
-                let counter = 0;
-                diffs.forEach((diffElement) => {
-                    // No changes
-                    if (diffElement[0] === 0) {
-                        const lines = diffElement[1].split(/\r?\n/);
-                        counter += lines.length - 1;
-                    }
-                    // Newly added
-                    if (diffElement[0] === 1) {
-                        const lines = diffElement[1].split(/\r?\n/).filter(Boolean);
-                        const firstLineToHighlight = counter;
-                        const lastLineToHighlight = counter + lines.length - 1;
-                        this.highlightLines(firstLineToHighlight, lastLineToHighlight);
-                        counter += lines.length;
-                    }
-                });
-            }
+    private highlightTemplateChanges(codeEditorContainer: CodeEditorContainerComponent, content: string | undefined) {
+        if (!content) {
+            const lastLine = codeEditorContainer.getNumberOfLines() - 1;
+            this.highlightLines(0, lastLine);
+        } else {
+            // Calculation of the diff, see: https://github.com/google/diff-match-patch/wiki/Line-or-Word-Diffs
+            const diffArray = this.diffMatchPatch.diff_linesToChars(content, codeEditorContainer.getText());
+            const lineText1 = diffArray.chars1;
+            const lineText2 = diffArray.chars2;
+            const lineArray = diffArray.lineArray;
+            const diffs = this.diffMatchPatch.diff_main(lineText1, lineText2, false);
+            this.diffMatchPatch.diff_charsToLines(diffs, lineArray);
+
+            // Setup counter to know on which range to highlight in the code editor
+            let counter = 0;
+            diffs.forEach((diffElement) => {
+                // No changes
+                if (diffElement[0] === 0) {
+                    const lines = diffElement[1].split(/\r?\n/);
+                    counter += lines.length - 1;
+                }
+                // Newly added
+                if (diffElement[0] === 1) {
+                    const lines = diffElement[1].split(/\r?\n/).filter(Boolean);
+                    const firstLineToHighlight = counter;
+                    const lastLineToHighlight = counter + lines.length - 1;
+                    this.highlightLines(firstLineToHighlight, lastLineToHighlight);
+                    counter += lines.length;
+                }
+            });
         }
     }
 

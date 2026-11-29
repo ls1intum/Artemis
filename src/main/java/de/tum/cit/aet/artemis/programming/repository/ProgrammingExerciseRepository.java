@@ -27,7 +27,6 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
-import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
@@ -455,41 +454,41 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     }
 
     @RefPublicationLock
-    @NativeQuery("SELECT id FROM course WHERE id = :courseId")
+    @Query(value = "SELECT id FROM course WHERE id = :courseId", nativeQuery = true)
     List<Long> lockCourseForRefPublication(@Param("courseId") long courseId);
 
     @RefPublicationLock
-    @NativeQuery("SELECT id FROM exercise WHERE id = :exerciseId")
+    @Query(value = "SELECT id FROM exercise WHERE id = :exerciseId", nativeQuery = true)
     List<Long> lockExerciseForRefPublication(@Param("exerciseId") long exerciseId);
 
     @RefPublicationLock
-    @NativeQuery("SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri")
+    @Query(value = "SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri", nativeQuery = true)
     List<Long> lockParticipationForRefPublication(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
 
     @RefPublicationLock
-    @NativeQuery("SELECT id FROM exam WHERE id = :examId")
+    @Query(value = "SELECT id FROM exam WHERE id = :examId", nativeQuery = true)
     List<Long> lockExamForRefPublication(@Param("examId") long examId);
 
     @RefPublicationLock
-    @NativeQuery("""
+    @Query(value = """
             SELECT se.id FROM student_exam se JOIN student_exam_participation sp ON sp.student_exam_id = se.id
             WHERE se.exam_id = :examId AND sp.participation_id = :participationId
-            """)
+            """, nativeQuery = true)
     List<Long> lockAttemptForRefPublication(@Param("examId") long examId, @Param("participationId") long participationId);
 
     @RefPublicationLock
-    @NativeQuery("""
+    @Query(value = """
             SELECT graded.id FROM participation practice
                 JOIN participation graded ON graded.exercise_id = practice.exercise_id
             WHERE practice.id = :participationId AND practice.test_run = TRUE
                 AND (graded.test_run = FALSE OR graded.test_run IS NULL)
                 AND (graded.student_id = practice.student_id OR EXISTS (
                     SELECT 1 FROM team_student ts WHERE ts.team_id = graded.team_id AND ts.student_id = practice.student_id))
-            """)
+            """, nativeQuery = true)
     List<Long> lockGradedOwnerForPracticePublication(@Param("participationId") long participationId);
 
     @RefPublicationLock
-    @NativeQuery("SELECT sp.id FROM submission_policy sp JOIN exercise e ON e.submission_policy_id = sp.id WHERE e.id = :exerciseId")
+    @Query(value = "SELECT sp.id FROM submission_policy sp JOIN exercise e ON e.submission_policy_id = sp.id WHERE e.id = :exerciseId", nativeQuery = true)
     List<Long> lockSubmissionPolicyForRefPublication(@Param("exerciseId") long exerciseId);
 
     /**

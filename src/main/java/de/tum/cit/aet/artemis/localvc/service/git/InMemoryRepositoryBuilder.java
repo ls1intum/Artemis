@@ -143,7 +143,7 @@ public class InMemoryRepositoryBuilder {
                 while (treeWalk.next()) {
                     FileMode mode = treeWalk.getFileMode(0);
                     String path = treeWalk.getPathString();
-                    requireContainedPath(bareRepository, path);
+                    requireContainedPath(path);
                     log.debug("Write file: {} ({})", path, mode);
                     ObjectId blobId = treeWalk.getObjectId(0);
 
@@ -224,11 +224,10 @@ public class InMemoryRepositoryBuilder {
      * ZIP entry that escapes the directory it is extracted into, so it is refused here, once, for every destination -
      * rather than only in the sink that writes to disk and happens to resolve against a root it can compare against.
      *
-     * @param bareRepository the repository being exported, named in the error so the offending one can be found
-     * @param path           the path of the tree entry, as {@code TreeWalk} reports it
+     * @param path the path of the tree entry, as {@code TreeWalk} reports it
      * @throws IOException if the path is absolute, names a drive, or walks above the repository root
      */
-    private static void requireContainedPath(Repository bareRepository, String path) throws IOException {
+    private static void requireContainedPath(String path) throws IOException {
         // The sinks turn a backslash into a separator, so a name carrying one has to be judged the same way here.
         String normalized = path.replace('\\', '/');
         // A leading separator makes the path absolute, a drive letter makes it absolute or drive relative once the
@@ -236,12 +235,11 @@ public class InMemoryRepositoryBuilder {
         // put the entry somewhere other than where the person extracting the archive asked for it.
         boolean leavesRoot = normalized.startsWith("/") || WINDOWS_DRIVE_PREFIX.matcher(normalized).find() || List.of(normalized.split("/")).contains("..");
         if (leavesRoot) {
-            throw new IOException("Cannot export the repository " + bareRepository + " because it contains the path " + path + ", which leaves the repository root");
+            throw new IOException("Cannot export the repository because it contains the path " + path + ", which leaves the repository root");
         }
         // A tree entry that names the metadata directory would become configuration and hooks of the extracted repository
         if (GitPathNames.containsGitMetadataName(normalized)) {
-            throw new IOException(
-                    "Cannot export the repository " + bareRepository + " because it contains the path " + path + ", which names the metadata directory of a repository");
+            throw new IOException("Cannot export the repository because it contains the path " + path + ", which names the metadata directory of a repository");
         }
     }
 
@@ -277,8 +275,7 @@ public class InMemoryRepositoryBuilder {
                 if (!refs.isEmpty()) {
                     // The repository has commits, just not where HEAD says. Exporting a working tree for that would
                     // mean inventing one, so this is reported rather than papered over.
-                    throw new IOException(
-                            "Cannot export the repository " + bareRepository + " because neither branch " + branch + " nor HEAD resolves, although it has other refs");
+                    throw new IOException("Cannot export the repository because neither branch " + branch + " nor HEAD resolves, although it has other refs");
                 }
                 // Nothing was ever pushed, so HEAD names a branch that does not exist yet. An empty repository is a
                 // legitimate thing to export; the caller gets one back rather than an error.

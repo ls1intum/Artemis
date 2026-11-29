@@ -132,7 +132,16 @@ public final class RepositoryArchive {
         }
         catch (ArchiveContents.UnsupportedRepositoryException ex) {
             log.debug("Deferred archiving of {}: {}", live, ex.getMessage());
-            recover(live);
+            // Journal cleanup forces its directories through interruptible file channels.
+            boolean interrupted = Thread.interrupted();
+            try {
+                recover(live);
+            }
+            finally {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             return false;
         }
         catch (IOException | RuntimeException e) {
@@ -242,16 +251,18 @@ public final class RepositoryArchive {
         }
         else if (exists(tx.resolve("receive"))) {
             if (exists(live) && exists(zip)) {
-                try (var before = open(live); var after = openFileRepository(live)) {
-                    if (!ArchiveContents.sameRefs(before, after)) {
-                        finishAcceptedReceive(live);
-                        return;
+                if (!exists(tx.resolve("unverified"))) {
+                    try (var before = open(live); var after = openFileRepository(live)) {
+                        if (!ArchiveContents.sameRefs(before, after)) {
+                            finishAcceptedReceive(live);
+                            return;
+                        }
                     }
-                }
-                catch (MissingObjectException incomplete) {
-                    // A host crash may persist a ref before its pack or a child object. Keep the complete, verified baseline.
-                    try (var contents = ArchiveContents.open(zip)) {
-                        contents.verify();
+                    catch (MissingObjectException incomplete) {
+                        // A legacy receive may have persisted a ref before its pack. Keep the verified cold baseline.
+                        try (var contents = ArchiveContents.open(zip)) {
+                            contents.verify();
+                        }
                     }
                 }
                 move(live, tx.resolve("retired"));
@@ -279,6 +290,13 @@ public final class RepositoryArchive {
             Files.delete(tx);
             force(live.getParent());
         }
+    }
+
+    /** Until this receive verifies and forces its new refs, recovery must keep the original archive for a client retry. */
+    static void beginRefPublication(Path live) throws IOException {
+        var tx = transaction(live);
+        Files.createFile(tx.resolve("unverified"));
+        force(tx);
     }
 
     /** Make a changed generation durable before acknowledging the first push or retiring the only cold copy. */
@@ -322,6 +340,37 @@ public final class RepositoryArchive {
                 return FileVisitResult.CONTINUE;
             }
         });
+        var tx = transaction(live);
+        if (!Files.deleteIfExists(tx.resolve("unverified"))) {
+            // Recovery of a previously accepted receive (including journals written by older versions).
+            retireReceiveArchive(live);
+            return;
+        }
+        try {
+            // The restored tree has already been forced. Record that recovery may keep its changed refs before retiring the archive.
+            force(tx);
+        }
+        catch (IOException failure) {
+            // Persisting the decision failed. The archive is still intact; take the unacknowledged tree out of service.
+            try {
+                beginRefPublication(live);
+            }
+            catch (IOException rollbackFailure) {
+                failure.addSuppressed(rollbackFailure);
+                move(live, tx.resolve("retired"));
+            }
+            throw failure;
+        }
+        try {
+            retireReceiveArchive(live);
+        }
+        catch (IOException cleanupFailure) {
+            // Both the new refs and the decision are durable. A later admission will finish removing the archive and journal.
+            log.warn("Could not finish cleaning up the accepted receive at {}", live, cleanupFailure);
+        }
+    }
+
+    private static void retireReceiveArchive(Path live) throws IOException {
         Files.delete(zipPath(live));
         force(live.getParent());
         finish(transaction(live), "receive");
@@ -377,10 +426,10 @@ public final class RepositoryArchive {
         }
 
         void recheck() throws IOException {
-            checkAccess();
             if (!eligibility.getAsBoolean()) {
                 throw new ArchiveContents.UnsupportedRepositoryException("Repository is no longer eligible for archival");
             }
+            checkAccess();
             lastEligibility = System.nanoTime();
         }
     }
@@ -400,6 +449,7 @@ public final class RepositoryArchive {
         deleteTree(tx.resolve("retired"));
         deleteTree(tx.resolve("trial"));
         Files.deleteIfExists(tx.resolve("staging.zip"));
+        Files.deleteIfExists(tx.resolve("unverified"));
         force(tx);
         Files.delete(tx.resolve(operation));
         force(tx);

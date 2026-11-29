@@ -257,7 +257,7 @@ public class GitService extends AbstractGitService {
 
     private Repository checkoutRepositoryLocked(LocalVCRepositoryUri sourceRepoUri, LocalVCRepositoryUri targetRepoUri, Path localPath, boolean pullOnGet, String defaultBranch,
             boolean writeAccess, boolean selectCloneBranch) throws GitAPIException {
-        deleteIncompleteWorkingCopy(localPath);
+        prepareWorkingCopy(localPath);
         Repository repository = getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
         if (repository == null) {
             try {
@@ -383,15 +383,22 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * Deletes a working copy whose git directory has no HEAD or no config, so that it is cloned again. A clone always writes both, but a deletion that failed half-way
-     * (e.g. on a network file system, where files that are still open cannot be removed) can leave such a directory behind. It still opens as a repository, yet every
-     * git operation on it fails, e.g. with "Cannot check out from unborn branch".
+     * Recover an interrupted editor reset. Remove a partly deleted checkout if Git can no longer open its HEAD or config.
      *
      * @param localPath the path of the working copy
      */
-    private void deleteIncompleteWorkingCopy(Path localPath) {
+    private void prepareWorkingCopy(Path localPath) {
         Path gitDirectory = localPath.resolve(".git");
-        if (Files.isDirectory(gitDirectory) && (Files.notExists(gitDirectory.resolve(Constants.HEAD)) || Files.notExists(gitDirectory.resolve(Constants.CONFIG)))) {
+        if (!Files.isDirectory(gitDirectory)) {
+            try {
+                EditorRepositoryAccess.recoverRetiredEditor(localPath);
+            }
+            catch (IOException e) {
+                throw new GitException(e);
+            }
+            return;
+        }
+        if (Files.notExists(gitDirectory.resolve(Constants.HEAD)) || Files.notExists(gitDirectory.resolve(Constants.CONFIG))) {
             log.warn("Deleting the incomplete working copy {} so that it is cloned again", localPath);
             if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
                 log.error("Could not delete the incomplete working copy {}", localPath.toAbsolutePath());
@@ -494,7 +501,7 @@ public class GitService extends AbstractGitService {
                 RevCommit commit = GitService.commit(git).setMessage(message).setAllowEmpty(emptyCommit).setCommitter(identity.getName(), identity.getEmailAddress()).call();
                 log.debug("commitAndPush -> Push {}", repo.getLocalPath());
                 setRemoteUrl(repo);
-                LocalVCStorageTransport.pushCommand(git).call();
+                assertPushAccepted(LocalVCStorageTransport.pushCommand(git).call(), commit);
                 // Returned rather than discarded so callers can identify the commit they just created. Reading the repository head
                 // afterwards is not equivalent: the online editor shares one working copy per repository, so a concurrent commit
                 // to the same repository can move the head between the commit and the read.
@@ -743,27 +750,7 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * Get the local repository like {@link #getOrCheckoutRepository(LocalVCRepositoryUri, boolean, boolean)} with a pull, but for a caller that is about to replace the
-     * content of the repository: the working copy is hard reset to the remote instead of merging it. A merge fails with a checkout conflict if the working copy holds an
-     * uncommitted edit of a file that the remote changed meanwhile, and every later pull would fail the same way.
-     *
-     * @param repoUri     The remote repository.
-     * @param writeAccess Whether we want to write to the repository
-     * @return the repository, equal to the head of the remote repository.
-     * @throws GitAPIException if the repository could not be checked out or reset.
-     */
-    public Repository getOrCheckoutRepositoryDiscardingLocalChanges(LocalVCRepositoryUri repoUri, boolean writeAccess) throws GitAPIException {
-        Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        return workingCopyLocks.withLock(localPath, () -> {
-            Repository repository = checkoutRepositoryLocked(repoUri, repoUri, localPath, false, defaultBranch, writeAccess, false);
-            resetToOriginHeadOrThrow(repository);
-            return repository;
-        });
-    }
-
-    /**
-     * Replaces the content of the working copy like {@link #getOrCheckoutRepositoryDiscardingLocalChanges(LocalVCRepositoryUri, boolean)}, but keeps the lock of the
-     * working copy until the replacement is done, so two replacements cannot interleave.
+     * Applies the replacement to a fresh checkout under the editor lock. A rejected publication leaves the existing editor checkout untouched.
      *
      * @param repoUri     the remote repository
      * @param replacement the change of the working copy, which is run with the repository equal to the head of the remote repository
@@ -772,8 +759,8 @@ public class GitService extends AbstractGitService {
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        try (var ignored = workingCopyLocks.acquire(localPath)) {
-            replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
+        try {
+            EditorRepositoryAccess.replaceWorkingCopy(this, repoUri, localPath, replacement);
         }
         catch (UncheckedIOException e) {
             throw e.getCause();

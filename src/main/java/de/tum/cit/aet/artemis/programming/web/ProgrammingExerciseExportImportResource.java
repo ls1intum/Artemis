@@ -313,7 +313,7 @@ public class ProgrammingExerciseExportImportResource {
             log.error(exception.getMessage(), exception);
 
             // Input references rejected by preflight retain their client-error status instead of becoming an import failure.
-            if (exception instanceof HttpStatusException || exception instanceof EntityNotFoundException) {
+            if (exception instanceof HttpStatusException || exception instanceof EntityNotFoundException || exception instanceof AccessForbiddenException) {
                 throw exception;
             }
             if (exception instanceof VersionControlException && exception.getCause() instanceof LargeObjectException) {
