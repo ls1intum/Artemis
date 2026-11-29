@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -19,18 +22,79 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.exception.GitException;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 
 class ArchivedEditorReadTest {
+
+    private static GitService editorAccess(Path root) {
+        var gitService = new GitService();
+        ReflectionTestUtils.setField(gitService, "localVCBasePath", root);
+        ReflectionTestUtils.setField(gitService, "repoClonePath", root.resolve("editor"));
+        ReflectionTestUtils.setField(gitService, "defaultBranch", "main");
+        return gitService;
+    }
+
+    @Test
+    void anUnbornArchivedRepositoryShowsAnEmptyEditorWithoutCreatingACheckout(@TempDir Path root) throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student.git");
+        var bare = uri.getLocalRepositoryPath(root);
+        Git.init().setDirectory(bare.toFile()).setBare(true).setInitialBranch("main").call().close();
+        var gitService = editorAccess(root);
+        var bareGit = new BareGitRepositoryService();
+        ReflectionTestUtils.setField(bareGit, "localVCBasePath", root);
+        var service = new RepositoryService(gitService, bareGit, Optional.empty());
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            assertThat(storage.archiveIfIdle(uri, () -> true)).isTrue();
+            try (var view = gitService.openEditorRead(uri, () -> {
+                throw new AssertionError("Reading an empty archive attempted checkout");
+            })) {
+                assertThat(service.listCommittedFiles(view.repository())).isEmpty();
+                assertThat(service.readCommittedEditorContent(view.repository(), false)).isEmpty();
+                assertThatThrownBy(() -> service.readCommittedFile(view.repository(), "answer.txt")).isInstanceOf(FileNotFoundException.class);
+            }
+            var selected = service.getCommittedContentOfPaths(uri, Set.of("answer.txt"));
+            assertThat(selected.files()).isEmpty();
+            assertThat(selected.omitted()).isEmpty();
+            assertThat(service.getContextFilesContentFromBareRepositoryForLastCommit(uri, null, 1024)).isEmpty();
+            assertThat(gitService.getDefaultLocalCheckOutPathOfRepo(uri)).doesNotExist();
+            assertThat(bare).doesNotExist();
+            assertThat(RepositoryArchive.zipPath(bare)).isRegularFile();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void statusOfAnUnreadableArchiveFailsWithoutCreatingACheckout(@TempDir Path root) throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student.git");
+        var bare = uri.getLocalRepositoryPath(root);
+        var zip = RepositoryArchive.zipPath(bare);
+        Files.createDirectories(zip.getParent());
+        FileUtils.writeStringToFile(zip.toFile(), "incomplete ZIP", StandardCharsets.UTF_8);
+        var gitService = editorAccess(root);
+        var service = new RepositoryService(gitService, null, Optional.empty());
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            assertThatThrownBy(() -> service.isWorkingCopyClean(uri, "main")).isInstanceOf(GitException.class).hasCauseInstanceOf(IOException.class);
+            assertThat(gitService.getDefaultLocalCheckOutPathOfRepo(uri)).doesNotExist();
+            assertThat(bare).doesNotExist();
+            assertThat(zip).hasContent("incomplete ZIP");
+        }
+        finally {
+            storage.stop();
+        }
+    }
 
     @Test
     void readsCommittedEditorContentWithoutCheckoutAndPreservesUnpublishedWork(@TempDir Path root) throws Exception {
         var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student.git");
         Path bare = uri.getLocalRepositoryPath(root);
-        var gitService = new GitService();
-        ReflectionTestUtils.setField(gitService, "localVCBasePath", root);
-        ReflectionTestUtils.setField(gitService, "repoClonePath", root.resolve("editor"));
-        ReflectionTestUtils.setField(gitService, "defaultBranch", "main");
+        var gitService = editorAccess(root);
         var service = new RepositoryService(gitService, null, Optional.empty());
         var storage = new LocalVCRepositoryStorageService(root);
         storage.start();
@@ -105,7 +169,13 @@ class ArchivedEditorReadTest {
             try (var view = gitService.openEditorRead(uri, forbidCheckout)) {
                 var workingCopy = (Repository) view.repository();
                 assertThatThrownBy(() -> service.createFile(workingCopy, "src/file", new ByteArrayInputStream(new byte[0]))).isInstanceOf(IllegalArgumentException.class);
+                var oversized = new byte[Math.toIntExact(LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1)];
+                assertThatThrownBy(() -> service.createFile(workingCopy, "src/oversized", new ByteArrayInputStream(oversized))).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessageContaining("size limit");
+                assertThat(editor.resolve("src/oversized")).doesNotExist();
+                assertThat(editor.resolve("src/file")).hasContent("owner's work");
                 assertThat(bare).doesNotExist();
+                assertThat(RepositoryArchive.zipPath(bare)).isRegularFile();
                 service.createFile(workingCopy, "src/new-file", new ByteArrayInputStream(new byte[] { 42 }));
             }
             assertThat(bare.resolve("HEAD")).isRegularFile();

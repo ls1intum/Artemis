@@ -210,7 +210,7 @@ class LocalVCServicePathValidationTest {
             assertThat(RepositoryArchive.archive(live)).isTrue();
             var journal = Files.createDirectory(live.resolveSibling("abc-first.git.archive-transition"));
             Files.createFile(journal.resolve("archive"));
-            Files.move(original, journal.resolve("retired"));
+            FileUtils.moveDirectory(original.toFile(), journal.resolve("retired").toFile());
             assertThat(localVCService.repositoryExists(uri)).isTrue();
             assertThat(localVCService.isValidGitRepository(uri)).isTrue();
             assertThat(RepositoryArchive.zipPath(live)).isRegularFile();

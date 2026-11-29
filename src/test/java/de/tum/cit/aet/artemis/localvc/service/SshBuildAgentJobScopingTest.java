@@ -92,7 +92,8 @@ class SshBuildAgentJobScopingTest {
         var git = mock(LocalVCServletService.class);
         var paths = mock(LocalVCRepositoryResolverService.class);
         var exercises = mock(ProgrammingExerciseRepository.class);
-        var resolver = new SshGitLocationResolverService(git, paths, null, null, exercises, Optional.empty(), Optional.empty());
+        var resolver = new SshGitLocationResolverService(git, paths, null, null, exercises, Optional.of(distributedDataAccessService),
+                Optional.of(BuildJobCloneTokenServiceFixture.service()));
         ReflectionTestUtils.setField(resolver, "localVCBaseUri", URI.create(BASE_URI));
         var session = mock(ServerSession.class);
         var exercise = new ProgrammingExercise();
@@ -102,7 +103,12 @@ class SshBuildAgentJobScopingTest {
         when(session.getAttribute(SshConstants.USER_KEY)).thenReturn(user);
         when(session.getAttribute(SshConstants.IS_BUILD_AGENT_KEY)).thenReturn(buildAgent);
         when(exercises.findOneByProjectKeyOrThrow("ABC", true)).thenReturn(exercise);
-        if (!buildAgent) {
+        if (buildAgent) {
+            when(session.getAttribute(SshConstants.BUILD_AGENT_NAME_KEY)).thenReturn(AGENT_NAME);
+            var other = buildJobFor(uriOf("/git/DEF/def-student.git").toString(), uriOf("/git/DEF/def-tests.git").toString());
+            when(distributedDataAccessService.getProcessingJobsForAgentByName(AGENT_NAME)).thenReturn(List.of(other));
+        }
+        else {
             when(git.authorizeUser(eq("student"), eq(user), eq(exercise), eq(RepositoryActionType.READ), any(), eq(true))).thenThrow(new LocalVCForbiddenException());
         }
         assertThatThrownBy(() -> resolver.resolveRootDirectory("git", new String[] { "git-upload-pack", "/git/ABC/abc-student.git" }, session, null))

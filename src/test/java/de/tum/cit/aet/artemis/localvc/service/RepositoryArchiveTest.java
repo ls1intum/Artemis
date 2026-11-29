@@ -488,8 +488,9 @@ class RepositoryArchiveTest {
         }
     }
 
-    @Test
-    void recoversColdBaselineIfAnInterruptedPushLeftAMissingChildObject() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void recoversColdBaselineIfAnInterruptedPushLeftAMissingChildObject(boolean legacyJournal) throws Exception {
         var live = Files.createDirectory(temp.resolve("project")).resolve("incomplete.git");
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
             assertThat(RepositoryArchive.archive(live)).isTrue();
@@ -505,12 +506,19 @@ class RepositoryArchiveTest {
             Files.createDirectories(live.resolve("refs/tags"));
             FileUtils.writeStringToFile(live.resolve("refs/tags/incomplete").toFile(), treeId.name() + "\n", StandardCharsets.UTF_8);
         }
-        assertThatThrownBy(() -> RepositoryArchive.finishAcceptedReceive(live)).isInstanceOf(MissingObjectException.class);
+        if (legacyJournal) {
+            var journal = live.resolveSibling("incomplete.git.archive-transition");
+            FileUtil.publishAtomically(journal.resolve("receive-v2-pending"), journal.resolve("receive"));
+        }
+        else {
+            assertThatThrownBy(() -> RepositoryArchive.finishAcceptedReceive(live)).isInstanceOf(MissingObjectException.class);
+        }
         assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
         var storage = new LocalVCRepositoryStorageService(temp);
         storage.start();
         try (var firstRead = LocalVCRepositoryStorageService.openRead(live)) {
             assertThat(RepositoryArchive.isArchived(firstRead)).isTrue();
+            assertThat(firstRead.exactRef("refs/tags/incomplete")).isNull();
         }
         finally {
             storage.stop();

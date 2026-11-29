@@ -33,7 +33,10 @@ class WorkingCopyLocksTest {
         var locks = new WorkingCopyLocks();
         var left = Path.of("editor-a");
         var right = Path.of("editor-b");
-        boolean leftFirst = Math.floorMod(left.toAbsolutePath().hashCode(), 128) < Math.floorMod(right.toAbsolutePath().hashCode(), 128);
+        int leftStripe = Math.floorMod(left.toAbsolutePath().hashCode(), 128);
+        int rightStripe = Math.floorMod(right.toAbsolutePath().hashCode(), 128);
+        assertThat(leftStripe).isNotEqualTo(rightStripe);
+        boolean leftFirst = leftStripe < rightStripe;
         var first = leftFirst ? left : right;
         var second = leftFirst ? right : left;
         var failure = new AtomicReference<Throwable>();
@@ -54,8 +57,18 @@ class WorkingCopyLocksTest {
                 waiter.join(5000);
             }
             assertThat(failure.get()).isInstanceOf(CanceledException.class);
-            try (var next = locks.acquire(first, first)) {
-                assertThat(next).isNotNull();
+            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                var probe = pool.submit(() -> {
+                    try (var next = locks.acquire(first, first)) {
+                        return next != null;
+                    }
+                });
+                try {
+                    assertThat(probe.get(5, TimeUnit.SECONDS)).isTrue();
+                }
+                finally {
+                    probe.cancel(true);
+                }
             }
         }
     }

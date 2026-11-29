@@ -13,6 +13,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -69,6 +70,50 @@ class ArchivedReceivePackTest {
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
         try (var writable = new FileRepository(live.toFile())) {
             assertThat(writable.exactRef("refs/tags/old")).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void anAtomicPushWithOneRejectedRefKeepsBothRefs(boolean archived, @TempDir Path root) throws Exception {
+        var live = root.resolve("atomic-rejected.git");
+        var names = List.of("refs/tags/first", "refs/tags/second");
+        ObjectId tip;
+        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var insert = git.getRepository().newObjectInserter()) {
+            tip = insert.insert(Constants.OBJ_BLOB, new byte[] { 1 });
+            insert.flush();
+            for (String name : names) {
+                var update = git.getRepository().updateRef(name);
+                update.setNewObjectId(tip);
+                update.update();
+            }
+        }
+        if (archived) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+        }
+        try (var repository = archived ? RepositoryArchive.open(live) : new FileRepository(live.toFile())) {
+            ArchivedReceivePack.Factory factory = target -> {
+                var pack = new StorageReceivePack(target);
+                pack.setPreReceiveHook((ignored, commands) -> commands.stream().filter(command -> names.getLast().equals(command.getRefName()))
+                        .forEach(command -> command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "ref refused")));
+                return pack;
+            };
+            var receive = archived ? new ArchivedReceivePack(repository, live, factory) : factory.create(repository);
+            receive.setBiDirectionalPipe(false);
+            var input = new ByteArrayOutputStream();
+            var packets = new PacketLineOut(input);
+            packets.writeString(tip.name() + " " + ObjectId.zeroId().name() + " " + names.getFirst() + "\0report-status atomic\n");
+            packets.writeString(tip.name() + " " + ObjectId.zeroId().name() + " " + names.getLast() + "\n");
+            packets.end();
+            var reply = new ByteArrayOutputStream();
+            receive.receiveWithExceptionPropagation(new ByteArrayInputStream(input.toByteArray()), reply, null);
+            assertThat(reply.toString(java.nio.charset.StandardCharsets.UTF_8)).contains("ng " + names.getFirst(), "ng " + names.getLast());
+        }
+        assertThat(RepositoryArchive.zipPath(live).toFile().isFile()).isEqualTo(archived);
+        try (var repository = archived ? RepositoryArchive.open(live) : new FileRepository(live.toFile())) {
+            for (String name : names) {
+                assertThat(repository.resolve(name)).isEqualTo(tip);
+            }
         }
     }
 

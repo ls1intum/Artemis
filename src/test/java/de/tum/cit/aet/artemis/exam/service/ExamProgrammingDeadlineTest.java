@@ -100,6 +100,35 @@ class ExamProgrammingDeadlineTest {
     }
 
     @Test
+    void aStartedTestExamWithoutAWorkingTimeCannotReopenTheRepository() {
+        var exam = new Exam();
+        exam.setId(4L);
+        exam.setExamMode(ExamMode.TEST);
+        var submission = new ProgrammingExerciseStudentParticipation();
+        submission.setId(8L);
+        when(attempts.findWorkingPeriodForParticipation(4L, 8L)).thenReturn(Optional.of(new StudentExamWorkingPeriodDTO(false, false, true, NOW, null)));
+
+        assertThat(deadlines.individualProgrammingDeadline(exam, submission)).isEmpty();
+        assertThat(deadlines.isIndividualExerciseWorkingPeriodOver(exam, submission)).isTrue();
+    }
+
+    @Test
+    void instructorTestRunDoesNotNeedAStudentExamAttemptToWrite() {
+        var exam = new Exam();
+        exam.setId(4L);
+        exam.setExamMode(ExamMode.TEST);
+        var instructor = new User();
+        instructor.setId(3L);
+        var submission = new ProgrammingExerciseStudentParticipation();
+        submission.setId(8L);
+        submission.setTestRun(true);
+        submission.setParticipant(instructor);
+
+        assertThat(deadlines.isIndividualExerciseWorkingPeriodOver(exam, submission)).isFalse();
+        verifyNoInteractions(attempts);
+    }
+
+    @Test
     void projectedSubmissionsRespectTheStudentsWorkingPeriodAndAllowStaffTestRuns() {
         var exam = new Exam();
         exam.setId(4L);
