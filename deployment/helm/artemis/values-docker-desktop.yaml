@@ -89,3 +89,6 @@ buildAgents:
     cpu: "1"
     memory: 1Gi
     ephemeralStorage: 2Gi
+
+jplag:
+  repository: artemis-localci-jplag

@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "artemis.fullname" . }}-jplag
+  labels:
+    {{- include "artemis.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.jplag.replicas }}
+  selector:
+    matchLabels:
+      {{- include "artemis.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: jplag
+  template:
+    metadata:
+      labels:
+        {{- include "artemis.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: jplag
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/jplag/secret.yaml") . | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-artemis.yaml") . | sha256sum }}
+        {{- with .Values.image.rolloutId }}
+        artemis/rollout-id: {{ . | quote }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        fsGroup: 65532
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: worker
+          image: "{{ .Values.jplag.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          env:
+            - name: JPLAG_BROKER_URL
+              valueFrom:
+                configMapKeyRef: {name: {{ include "artemis.configName" . }}, key: JPLAG_BROKER_URL}
+            - name: JPLAG_TIMEOUT_SECONDS
+              value: {{ .Values.jplag.timeoutSeconds | quote }}
+            - name: JPLAG_BROKER_USERNAME
+              valueFrom:
+                secretKeyRef: {name: {{ include "artemis.fullname" . }}-jplag, key: username}
+            - name: JPLAG_BROKER_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: {{ include "artemis.fullname" . }}-jplag, key: password}
+          resources: {{ toYaml .Values.jplag.resources | nindent 12 }}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+      volumes:
+        - name: work
+          emptyDir: {sizeLimit: {{ .Values.jplag.workSize | quote }}}

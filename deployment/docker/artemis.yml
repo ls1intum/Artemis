@@ -17,6 +17,11 @@ services:
             - artemis-data:/opt/artemis/data
         # system environments are the default way for custom configuration overrides in the containerized artemis setups
         # either add them in the environments or env_file section (alternative to application-local.yml)
+        environment:
+            JPLAG_BROKER_URL: ${JPLAG_BROKER_URL:-tcp://activemq-broker:61616}
+            JPLAG_BROKER_USERNAME: ${JPLAG_CORE_USERNAME:-${BROKER_USER:-guest}}
+            JPLAG_BROKER_PASSWORD: ${JPLAG_CORE_PASSWORD:-${BROKER_PASSWORD:-guest}}
+            JPLAG_TIMEOUT_SECONDS: ${JPLAG_TIMEOUT_SECONDS:-3600}
         env_file:
             - ./artemis/config/prod.env
         # if you need to use another port than 8080 or one fixed port for all artemis-app containers in the future

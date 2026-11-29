@@ -64,6 +64,7 @@ import de.tum.cit.aet.artemis.notification.service.notifications.MailService;
 import de.tum.cit.aet.artemis.notification.service.notifications.SingleUserNotificationService;
 import de.tum.cit.aet.artemis.notification.service.notifications.push_notifications.ApplePushNotificationService;
 import de.tum.cit.aet.artemis.notification.service.notifications.push_notifications.FirebasePushNotificationService;
+import de.tum.cit.aet.artemis.plagiarism.ForkedJPlagTestConfiguration;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseGradingService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
@@ -84,7 +85,8 @@ import io.zonky.test.db.AutoConfigureEmbeddedDatabase;
 @AutoConfigureMockMvc
 @ExtendWith({ SpringExtension.class, AsyncWorkDrainExtension.class })
 @Execution(ExecutionMode.CONCURRENT)
-@Import({ TestRepositoryConfiguration.class, JacksonDeserializerInitializationConfig.class, AsyncWorkTrackingConfiguration.class, MockChatModelLlmConfiguration.class })
+@Import({ TestRepositoryConfiguration.class, JacksonDeserializerInitializationConfig.class, AsyncWorkTrackingConfiguration.class, MockChatModelLlmConfiguration.class,
+        ForkedJPlagTestConfiguration.class })
 @AutoConfigureEmbeddedDatabase
 public abstract class AbstractArtemisIntegrationTest implements MockDelegate {
 

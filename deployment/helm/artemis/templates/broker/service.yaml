@@ -12,6 +12,9 @@ spec:
     {{- include "artemis.selectorLabels" . | nindent 4 }}
     app.kubernetes.io/component: broker
   ports:
+    - name: core
+      port: 61616
+      targetPort: core
     - name: stomp
       port: {{ .Values.broker.stompPort }}
       targetPort: stomp

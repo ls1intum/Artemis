@@ -47,6 +47,17 @@ env:
   java: 25
 
 jobs:
+  jplag:
+    name: Build JPlag Worker
+    uses: ./.github/workflows/ci-jplag.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+      publish: ${{ !inputs.is_pr || (inputs.is_internal_pr && inputs.build_pr_image) }}
+      aliases: true
+
   build-war:
     name: Build .war artifact
     runs-on: ubuntu-latest

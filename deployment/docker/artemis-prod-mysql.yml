@@ -5,6 +5,9 @@
 # this is the default artemis production setup also linked to in the docker-compose.yml in the project root
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - jplag.yml
+
 services:
     artemis-app:
         extends:

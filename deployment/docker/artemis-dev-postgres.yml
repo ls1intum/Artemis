@@ -2,6 +2,9 @@
 # Artemis-Dev-Postgres Setup
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - jplag.yml
+
 services:
     artemis-app:
         extends:

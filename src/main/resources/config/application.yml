@@ -23,15 +23,17 @@ logging:
         tech.jhipster: INFO
         org.springframework.web.socket.config: INFO
         liquibase: INFO
-        de.jplag.Submission: ERROR
-        de.jplag.logging: WARN
-        de.jplag.reporting: WARN
     logback:
         rollingpolicy:
             max-history: 90
             total-size-cap: "10GB"
 
 artemis:
+    jplag:
+        broker-url: ${JPLAG_BROKER_URL:tcp://localhost:61616}
+        username: ${JPLAG_BROKER_USERNAME:${spring.websocket.broker.username:guest}}
+        password: ${JPLAG_BROKER_PASSWORD:${spring.websocket.broker.password:guest}}
+        timeout: ${JPLAG_TIMEOUT_SECONDS:3600}s
     cache:
         time-to-live-seconds: 3600
     course-home:

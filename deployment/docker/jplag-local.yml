@@ -1,0 +1,20 @@
+# A host JVM can connect to the same broker as the containerized worker.
+services:
+    activemq-broker:
+        extends:
+            file: ./jplag.yml
+            service: activemq-broker
+        ports:
+            - "127.0.0.1:61616:61616"
+    artemis-app-jplag:
+        extends:
+            file: ./jplag.yml
+            service: artemis-app-jplag
+
+networks:
+    artemis:
+        driver: "bridge"
+        name: artemis
+
+volumes:
+    artemis-broker-data:

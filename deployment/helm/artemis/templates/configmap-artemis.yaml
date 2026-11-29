@@ -40,6 +40,12 @@ data:
   {{- end }}
 
   # ---- WebSocket STOMP relay (ActiveMQ) ----
+  {{- if .Values.broker.deploy }}
+  JPLAG_BROKER_URL: {{ .Values.jplag.brokerUrl | default (printf "tcp://%s:61616" (include "artemis.brokerName" .)) | quote }}
+  {{- else }}
+  JPLAG_BROKER_URL: {{ required "jplag.brokerUrl must point to the external CORE acceptor when broker.deploy=false" .Values.jplag.brokerUrl | quote }}
+  {{- end }}
+  JPLAG_TIMEOUT_SECONDS: {{ .Values.jplag.timeoutSeconds | quote }}
   SPRING_WEBSOCKET_BROKER_ADDRESSES: {{ include "artemis.brokerAddresses" . | quote }}
 
   # ---- LocalCI distributed queue and result processing ----

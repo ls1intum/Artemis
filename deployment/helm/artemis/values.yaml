@@ -327,11 +327,10 @@ redis:
       memory: "1Gi"
 
 # -----------------------------------------------------------------------------
-# ActiveMQ broker - STOMP relay distributing WebSocket messages across nodes.
-# Strictly required once replicaCount > 1; harmless (but idle) for a single node.
+# Apache ActiveMQ Artemis broker for websocket delivery and JPlag jobs.
 # -----------------------------------------------------------------------------
 broker:
-  # Set false to skip (e.g. single-node dev) or to point at an external broker.
+  # Set false to use an external broker for websocket delivery and JPlag jobs.
   deploy: true
   image:
     repository: apache/artemis
@@ -346,6 +345,9 @@ broker:
   # 61613, so the Service exposes 61613->targetPort 61613 and Artemis relays via
   # <broker-service>:61613.
   stompPort: 61613
+  persistence:
+    size: 10Gi
+    storageClassName: ""
   # Used only when deploy=false: address list Artemis relays through.
   externalAddresses: ""  # e.g. "my-broker:61613"
   resources:
@@ -357,8 +359,23 @@ broker:
       memory: "1Gi"
 
 # -----------------------------------------------------------------------------
-# Networking - Kubernetes Gateway API (HTTP + git-over-SSH).
+# JPlag worker for programming and text plagiarism checks.
 # -----------------------------------------------------------------------------
+jplag:
+  repository: ghcr.io/ls1intum/artemis-jplag
+  replicas: 1
+  # Set to the external broker CORE endpoint when broker.deploy=false.
+  brokerUrl: ""
+  timeoutSeconds: 3600
+  # On the bundled broker the core and worker share broker.auth by default.
+  coreAuth: {username: "", password: ""}
+  workerAuth: {username: "", password: ""}
+  workSize: 6Gi
+  resources:
+    requests: {cpu: "250m", memory: "512Mi"}
+    limits: {cpu: "2", memory: "4Gi"}
+
+# Networking - Kubernetes Gateway API (HTTP + git-over-SSH).
 gateway:
   enabled: true
   # Public hostname for this instance (drives HTTPRoute + serverUrl). REQUIRED.
