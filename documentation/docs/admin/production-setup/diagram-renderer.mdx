@@ -33,20 +33,51 @@ curl --fail http://127.0.0.1:8079/health
 An Artemis JVM uses `artemis.plantuml.url` with the default `http://localhost:8079`.
 The same arrangement works for one replica on each VM. Restart each JVM after changing its configuration.
 
-To share one replica, run the gateway on the renderer VM, for example **vm3**. Set `PLANTUML_BIND_ADDRESS` to vm3's
-private interface address and `ARTEMIS_DOCKER_TAG` to the deployed release. Start the release image with the same
-Compose file and `up -d --no-build --pull always --wait`. Create a private DNS name such as
-`diagrams.internal.example.edu` for that address. Set the following environment variable for **every Artemis core and
-every Hyperion worker**, including workers on other VMs.
+### Share a renderer through the existing nginx proxy
 
-```env
-ARTEMIS_PLANTUML_URL=http://diagrams.internal.example.edu:8079
-```
+Core nodes and Hyperion workers on different VMs can use the existing Artemis HTTPS address on port 443.
+Place the renderer on the nginx host and connect nginx to the renderer's private Docker network. The supplied
+Compose proxy already uses `plantuml:8080` on that network. This arrangement requires no published renderer port.
 
-Restrict TCP port 8079 at the private network boundary to the core, worker and reverse-proxy hosts. Use an encrypted
-private network or TLS between hosts for diagrams containing exam material. Keep the renderer on its isolated bridge.
-Only its gateway needs to listen on a host interface. To add capacity, start further replicas and put the healthy
-gateways behind the same private load-balancer name. Replicas can serve successive requests independently.
+1. Create a file on the nginx host containing an `allow` directive for each core and worker source address as seen
+   by nginx. For example, if the core on vm2 connects from `192.0.2.12` and the worker from `192.0.2.13`, use the
+   following file. The route denies all other sources by default.
+
+   ```nginx
+   allow 192.0.2.12;
+   allow 192.0.2.13;
+   ```
+
+2. For the supplied Compose proxy, set `PLANTUML_NGINX_CLIENTS_FILE` to the absolute path of this file and recreate
+   the nginx service. For a host-managed nginx, install the file under `plantuml-clients/` beside `nginx.conf`
+   with a `.conf` suffix, apply the renderer locations from `deployment/docker/nginx/artemis-server.conf` to the
+   existing HTTPS server, check with `nginx -t`, and reload. If a load balancer or NAT gives public clients and
+   workers the same source address, use a separate private listener or configure trusted client address forwarding
+   on the load balancer and nginx before granting access. Allowing a shared public proxy address grants access to
+   everyone behind it.
+
+3. Set the following base URL on each core and Hyperion generation worker and restart those processes. Use your
+   deployment's HTTPS hostname and a certificate trusted by the JVM.
+
+   ```env
+   ARTEMIS_PLANTUML_URL=https://artemis.example.edu/internal/plantuml
+   ```
+
+4. From an allowed node, use the configured base URL to check validation through nginx.
+
+   ```bash
+   curl --fail -H 'Content-Type: application/json' \
+     --data '{"source":"@startuml\nclass Example\n@enduml"}' "$ARTEMIS_PLANTUML_URL/validate"
+   ```
+
+   Expect `{"valid":true}`. From an unlisted source the same request returns HTTP 403. The internal route also
+   accepts POST requests to `/render/svg` and `/render/png`. Health checks stay on the renderer's private network.
+
+If nginx and the renderer are on different hosts, run `plantuml-local.yml` on the renderer VM with
+`PLANTUML_BIND_ADDRESS` set to its private interface. Set `$plantuml_renderer` in the nginx configuration to that
+private address and port (for example, `192.0.2.30:8079`). Allow TCP port 8079 from the nginx host alone and use an
+encrypted private network for that hop when carrying exam material. All core and worker VMs can still use the same
+HTTPS base URL. Multiple renderer replicas can sit behind a private load balancer at the configured upstream address.
 
 The Helm chart starts a private ClusterIP Service and accepts a replica count through `plantuml.replicas`. Its network
 policy allows incoming requests from the Artemis core pods and denies outgoing connections. Use a CNI that enforces
@@ -64,8 +95,8 @@ curl --fail -o diagram.svg -H 'Content-Type: application/json' \
   https://artemis.example.edu/diagrams/render/svg
 ```
 
-Use `/diagrams/render/png` for PNG. The edge forwards only these two POST operations, drops the client's credentials,
-and limits the request body to 64 KiB. Keep `/validate` and `/health` on the private service. On a VM reverse proxy,
+Use `/diagrams/render/png` for PNG. The public route forwards only these two POST operations, drops client credentials,
+and limits the request body to 64 KiB. Validation is available to authorized source addresses on the internal route. On a VM reverse proxy,
 use the render locations from `deployment/docker/nginx/artemis-server.conf` and the rate zone from
 `deployment/docker/nginx/artemis-nginx.conf`. Point the proxy at your private renderer address and use a trusted private
 DNS resolver in place of Docker's resolver. The Helm Gateway routes to Artemis by default. An operator who enables
@@ -82,9 +113,9 @@ layout can change element spacing and image dimensions. Existing diagrams that u
 diagram languages such as `@startjson` can return a diagnostic image. Inspect examples from your courses for
 legible labels, test-result colours and expected output before switching.
 
-1. Stage the renderer matching the target Artemis commit or release. From each core and worker host, check
-   `GET /health`, then POST a representative problem statement to `/render/svg`, `/render/png` and `/validate` on the
-   private URL. A valid source returns an image for each render and `{"valid":true}` for validation.
+1. Stage the renderer matching the target Artemis commit or release and check `GET /health` on its private network.
+   From each core and worker host, POST a representative diagram to `/render/svg`, `/render/png` and `/validate`
+   under the configured base URL. A valid source returns an image for each render and `{"valid":true}` for validation.
 2. Configure the private URL on every core and Hyperion worker. Keep the previous release available and drain in-flight
    generation jobs before switching the worker pool. For separate VM pools, bring up the new cores and workers against
    the staged renderer, check them, then switch ingress and job traffic together. A maintenance window allows the same
