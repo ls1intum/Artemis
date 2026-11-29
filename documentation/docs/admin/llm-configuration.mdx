@@ -3,7 +3,7 @@ id: llm-configuration
 title: LLM Configuration
 sidebar_label: LLM Configuration
 description: Configure the language model endpoints and presets that Hyperion, Atlas, Deimos and global search use.
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-28
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -40,8 +40,8 @@ artemis:
     presets:
       large:              { endpoint: logos, model: gpt-6.1-terra,           api: responses,        reasoning-effort: medium }
       small:              { endpoint: logos, model: gpt-6-luna,              api: responses,        reasoning-effort: low }
-      atlaschat:          { endpoint: logos, model: gpt-5.6-terra,           api: chat-completions, reasoning-effort: none }
-      selfhosted:         { endpoint: logos, model: Qwen/Qwen3.8-27B,        api: chat-completions, max-tokens: 8000 }
+      atlaschat:          { endpoint: logos, model: gpt-5.6-terra,           api: responses       , reasoning-effort: none }
+      selfhosted:         { endpoint: logos, model: Qwen/Qwen3.8-27B,        api: responses       , max-tokens: 8000 }
       embed:              { endpoint: logos, model: Qwen/Qwen3-Embedding-8B, api: embeddings }
       generation:         { endpoint: logos, model: gpt-6.1-terra,           api: responses,        reasoning-effort: medium, max-retries: 0 }
       generationthorough: { endpoint: logos, model: gpt-6.1-terra,           api: responses,        reasoning-effort: xhigh,  max-retries: 0 }
@@ -83,8 +83,8 @@ artemis:
 
 ## Endpoints
 
-An endpoint is one provider address with its credentials. Several presets can share one endpoint; Artemis keeps one
-HTTP client per endpoint.
+An endpoint is one provider address with its credentials. Presets that use the same API and provider address share HTTP connections. Use the final provider URL. Artemis returns HTTP redirects to the caller so credentials stay on the configured endpoint.
+When a provider requests a retry delay longer than eight seconds, Artemis returns that failure with its retry header so the caller can schedule a later attempt.
 
 | Key                                 | Default  | Meaning                                                                                                                                       |
 | ----------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -92,15 +92,16 @@ HTTP client per endpoint.
 | `base-url`                          | required | The API base URL, without credentials, query or fragment. For OpenAI-compatible servers it ends with `/v1`, for example `https://api.openai.com/v1` or `http://localhost:11434/v1`. |
 | `api-key`                           | none     | Sent as a bearer token (`openai`) or as the Azure key header (`microsoft-foundry`). Without a key, Artemis sends no `Authorization` header.  |
 | `timeout`                           | `300s`   | Time limit of one request.                                                                                                                    |
-| `max-retries`                       | `3`      | Retries of the provider SDK after a failed request.                                                                                           |
+| `max-retries`                       | `3`      | Retries by the Artemis HTTP client after a failed request.                                                                                           |
 | `organization-id`                   | none     | OpenAI organization, if your account needs one.                                                                                               |
 | `microsoft-foundry-service-version` | none     | Azure API version, only for `microsoft-foundry`.                                                                                              |
 | `custom-headers`                    | none     | Extra HTTP headers as a map, for example for a gateway.                                                                                       |
 | `prices-usd-per-million`            | none     | Prices for cost estimates, see [Costs](#costs).                                                                                               |
 
 For `microsoft-foundry`, the `api-key` is required. The `model` of a preset on this endpoint is the name of the
-deployment. A `base-url` that ends with `/openai/v1` uses the unified Foundry API; a resource URL such as
-`https://<resource>.openai.azure.com` uses the deployment paths.
+deployment. A `base-url` that ends with `/openai/v1` uses the unified Foundry API. With a legacy resource URL
+such as `https://<resource>.openai.azure.com`, Responses presets call `/openai/responses` and default to
+`2025-04-01-preview`. Set `microsoft-foundry-service-version` to override the API version for the endpoint.
 
 ## Presets
 
@@ -110,19 +111,20 @@ A preset is one model on one endpoint, plus the options that Artemis sends with 
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `endpoint`              | Required. The name of an endpoint.                                                                                                         |
 | `model`                 | Required. The model name the provider expects, for Microsoft Foundry the deployment name.                                                  |
-| `api`                   | Required. `responses`, `chat-completions` or `embeddings`. Use `responses` when the provider supports it; reasoning models need it for tool calls. |
+| `api`                   | Required. `responses` for text generation or `embeddings` for vector search.                                                              |
 | `reasoning-effort`      | For example `none`, `low`, `medium`, `high`, `xhigh`, as the model supports.                                                               |
 | `temperature`           | Only without `reasoning-effort` or with `reasoning-effort: none`.                                                                         |
 | `top-p`                 | Nucleus sampling, as the model supports.                                                                                                   |
 | `verbosity`             | Text verbosity, as the model supports.                                                                                                     |
 | `max-tokens`            | Output token limit. Set at most one of `max-tokens` and `max-completion-tokens`.                                                          |
-| `max-completion-tokens` | Output token limit for models that need this field name.                                                                                  |
+| `max-completion-tokens` | Alternative name for the output token limit. The Responses API receives `max_output_tokens` for either setting.                                                                                  |
 | `timeout`               | Overrides the endpoint's `timeout` for this preset.                                                                                        |
 | `max-retries`           | Overrides the endpoint's `max-retries` for this preset.                                                                                    |
 
 An `embeddings` preset needs an endpoint of type `openai` and takes none of the model options, `timeout` or
-`max-retries`. Embedding calls also ignore the endpoint's `timeout` and `max-retries`: their time limits are set under
-`artemis.weaviate.embedding`, and failed index writes are retried by the index itself.
+`max-retries`. Global search sets its query and index-write timeouts under
+`artemis.weaviate.embedding`. Each timeout covers connection setup and reading the entire response. Connection setup
+can take at most five seconds. The index schedules retries for failed writes.
 
 Names of endpoints and presets use only lowercase letters and digits, and start with a letter, for example `large` or
 `gpt6terra`. Environment variables cannot carry dashes or dots inside a name.
@@ -140,13 +142,13 @@ several tasks has an `llm-presets` map: each task can have its own key, and a ta
 | Hyperion exercise generation, `artemis.hyperion.exercise-generation.enabled` | `artemis.hyperion.agent.llm-preset`, and optionally `artemis.hyperion.agent.repair-llm-preset` and `artemis.hyperion.agent.profiles.<name>.llm-preset` / `repair-llm-preset`. These presets need `max-retries: 0`.                                                                                                                      |
 | Atlas agent, `artemis.atlas.atlasllm.enabled`                           | `artemis.atlas.atlasllm.llm-presets` with `default`, `chat`, `orchestrator`, `worker`, `flavor-strip`                                                                                                                                                                  |
 | Deimos, `artemis.deimos.enabled`                                        | `artemis.deimos.llm-preset`                                                                                                                                                                                                                                            |
-| Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.llm-preset`, with `location` (`LOCAL` or `CLOUD`) for the students' consent, see [Course Home AI](./course-home-ai)                                                                                                                            |
+| Course Home, `artemis.course-home.ai.enabled`                          | `artemis.course-home.ai.local-llm-preset` and `artemis.course-home.ai.cloud-llm-preset` for the matching student choices, see [Course Home AI](./course-home-ai)                                                                                                                            |
 | Global search, `artemis.weaviate.vectorizer-module: text2vec-openai`    | `artemis.weaviate.embedding-llm-preset`, a preset with `api: embeddings`                                                                                                                                                                                               |
 
 The quiz question pool and Deimos send lecture material or student code to their model. Choose a preset on an endpoint
 that your institution allows for that data, for example a self-hosted model.
 
-Exercise generation retries failed model calls itself and counts the cost of every call. SDK retries would send
+Exercise generation retries failed model calls itself and counts the cost of every call. HTTP client retries would send
 requests that Artemis cannot count, so the server refuses an exercise generation preset whose effective
 `max-retries` is not `0`.
 
@@ -205,6 +207,11 @@ LLM artemis.hyperion.llm-presets.faq-rewrite -> small | gpt-6-luna | responses |
 ```
 
 ## Upgrade from the previous configuration
+
+For every chat preset that used `api: chat-completions`, verify that its endpoint and model support `POST /responses`
+with the features the assigned task uses, then set `api: responses` (or set the equivalent `ARTEMIS_LLM_PRESETS_<NAME>_API`).
+Point presets on endpoints that only offer Chat Completions at a Responses-capable deployment. Keep embedding presets on
+`api: embeddings`. Update the catalog on core nodes and AI workers together.
 
 Earlier releases configured models under `spring.ai.openai`, in module keys and with built-in defaults. Artemis now
 reads none of these keys. It logs a warning that lists the old keys it finds, and stops at startup if an enabled
