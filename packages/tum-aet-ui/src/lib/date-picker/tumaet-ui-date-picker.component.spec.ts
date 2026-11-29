@@ -275,10 +275,54 @@ describe('TumAetUiDatePickerComponent', () => {
         expect(input().getAttribute('role')).toBe('combobox');
         expect(input().getAttribute('aria-expanded')).toBe('true');
         expect(input().getAttribute('aria-controls')).toBe(dialog?.id);
-        (document.querySelector('[role="dialog"] tumaet-ui-button button') as HTMLElement).click();
+        pickerButton('Done')!.click();
         fixture.detectChanges();
         expect(document.querySelector('tumaet-ui-calendar')).toBeNull();
         expect(document.activeElement).toBe(trigger);
+    });
+
+    function pickerButton(label: string, container: ParentNode = document.querySelector('[role="dialog"]')!): HTMLButtonElement | undefined {
+        return Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent.trim() === label);
+    }
+
+    it('selects the current instant at click time and closes the dialog', () => {
+        fixture.componentRef.setInput('value', dayjs('2026-07-15T14:37:00'));
+        openPanel();
+        vi.setSystemTime(new Date('2026-07-15T14:37:26.123'));
+
+        pickerButton('Now')!.click();
+        fixture.detectChanges();
+
+        expect(component.value()?.valueOf()).toBe(Date.now());
+        expect(input().value).toBe('15.07.2026 14:37');
+        expect(input().getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('selects Now in a combined inline picker and honors its disabled state', () => {
+        fixture.componentRef.setInput('inline', true);
+        fixture.componentRef.setInput('disabled', true);
+        fixture.detectChanges();
+        const button = pickerButton('Now', fixture.nativeElement)!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
+
+        fixture.componentRef.setInput('disabled', false);
+        fixture.detectChanges();
+        button.click();
+        expect(component.value()?.valueOf()).toBe(Date.now());
+    });
+
+    it.each([
+        ['min', '2026-07-16'],
+        ['max', '2026-07-14'],
+    ] as const)('disables Now when today is outside the %s date', (bound, date) => {
+        fixture.componentRef.setInput(bound, dayjs(date));
+        openPanel();
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
     });
 
     describe('startAt', () => {
@@ -651,6 +695,7 @@ describe('TumAetUiDatePickerComponent', () => {
             fixture.detectChanges();
             expect(document.querySelector('tumaet-ui-calendar')).not.toBeNull();
             expect(document.querySelector('[role="dialog"] input[aria-label="Hour"]')).toBeNull();
+            expect(pickerButton('Now')).toBeUndefined();
         });
     });
 
@@ -708,6 +753,7 @@ describe('TumAetUiDatePickerComponent', () => {
 
             const dialog = document.querySelector('[role="dialog"]')!;
             expect(dialog.getAttribute('aria-label')).toBe('Choose time');
+            expect(pickerButton('Now')).toBeUndefined();
             expect(dialog.querySelector('tumaet-ui-calendar')).toBeNull();
             expect(timeField('Hour')).not.toBeNull();
             expect(timeField('Minute')).not.toBeNull();

@@ -349,6 +349,18 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.commit(combineDateAndTime(day, time));
     }
 
+    protected canSelectNow(now = dayjs()): boolean {
+        return this.nearestAllowedDay(now).isSame(now, 'day');
+    }
+
+    protected selectNow(): void {
+        const now = dayjs();
+        if (this.canSelectNow(now)) {
+            this.replaceValue(now);
+            this.close();
+        }
+    }
+
     protected clear(): void {
         this.isInputValid.set(true);
         this.inputText.set('');
@@ -385,7 +397,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         if (!trigger) {
             return;
         }
-        const anchor = this.value() ?? this.startAt() ?? this.nearestAllowedDay();
+        const anchor = this.value() ?? this.startAt() ?? this.nearestAllowedDay(dayjs());
         this.activeMonth.set(anchor.startOf('month'));
         const activeElement = this.document.activeElement;
         this.restoreFocusElement = activeElement && typeof (activeElement as HTMLElement).focus === 'function' ? (activeElement as HTMLElement) : undefined;
@@ -416,18 +428,16 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.restoreFocusElement = undefined;
     }
 
-    /** Today, or the closest day the calendar allows when today is outside {@link min} and {@link max}. */
-    private nearestAllowedDay(): dayjs.Dayjs {
-        const today = dayjs();
+    private nearestAllowedDay(day: dayjs.Dayjs): dayjs.Dayjs {
         const min = this.min();
         const max = this.max();
-        if (min && today.isBefore(min, 'day')) {
+        if (min && day.isBefore(min, 'day')) {
             return min;
         }
-        if (max && today.isAfter(max, 'day')) {
+        if (max && day.isAfter(max, 'day')) {
             return max;
         }
-        return today;
+        return day;
     }
 
     focus(options?: FocusOptions): void {
