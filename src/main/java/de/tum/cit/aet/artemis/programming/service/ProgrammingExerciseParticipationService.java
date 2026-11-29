@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.io.File;
-import java.io.FilenameFilter;
 import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -11,7 +9,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -19,7 +16,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
-import org.springframework.util.FileSystemUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -36,12 +32,12 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.PublishedRepositoryTree;
 import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -204,31 +200,16 @@ public class ProgrammingExerciseParticipationService {
     }
 
     /**
-     * Replaces all files except the .git folder of the target repository with the files from the source repository
+     * Commits the published source tree on the target branch, preserving the target repository history.
      *
      * @param targetUri            the repository where all files should be replaced
      * @param sourceUri            the repository that should be used as source for all files
      * @param authorizePublication recheck the reset permission before publishing the replacement
      */
     public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri, Consumer<Runnable> authorizePublication) throws GitAPIException, IOException {
-        Repository sourceRepo = gitService.getOrCheckoutRepository(sourceUri, true, true);
-        // Everything in the target is replaced, so its working copy on the server must not block the reset because of a local modification that conflicts with the remote.
-        // The lock of the target is held until the reset is committed, so that two resets of the same repository cannot interleave.
         gitService.replaceWorkingCopyContent(targetUri, targetRepo -> {
-            // Replace everything but the files corresponding to git (such as the .git folder or the .gitignore file)
-            FilenameFilter filter = (dir, name) -> !dir.isDirectory() || !name.contains(".git");
-            final var targetRepoFiles = Optional.ofNullable(targetRepo.getLocalPath().toFile().listFiles(filter)).orElseGet(() -> new File[0]);
-            for (java.io.File file : targetRepoFiles) {
-                FileSystemUtils.deleteRecursively(file);
-            }
-            final var sourceRepoFiles = Optional.ofNullable(sourceRepo.getLocalPath().toFile().listFiles(filter)).orElseGet(() -> new File[0]);
-            for (java.io.File file : sourceRepoFiles) {
-                if (file.isDirectory()) {
-                    FileUtils.copyDirectory(file, targetRepo.getLocalPath().resolve(file.toPath().getFileName()).toFile());
-                }
-                else {
-                    FileUtils.copyFile(file, targetRepo.getLocalPath().resolve(file.toPath().getFileName()).toFile());
-                }
+            try (var source = bareGitRepositoryService.getBareRepository(sourceUri, false)) {
+                PublishedRepositoryTree.stage(source, targetRepo);
             }
             String login = SecurityUtils.getCurrentUserLogin().orElse(null);
             User coAuthor = login != null ? userRepository.findOneByLogin(login).orElse(null) : null;
@@ -239,7 +220,6 @@ public class ProgrammingExerciseParticipationService {
                 commitMessage += "\n\nCo-authored-by: %s <%s>".formatted(name, coAuthor.getEmail());
             }
 
-            gitService.stageAllChanges(targetRepo);
             String message = commitMessage;
             WorkingCopyCommit.pushWithPublicationGuard(gitService, targetRepo, authorizePublication, () -> gitService.commitAndPush(targetRepo, message, true, null));
         });

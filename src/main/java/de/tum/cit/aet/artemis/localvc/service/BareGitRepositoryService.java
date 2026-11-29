@@ -38,7 +38,6 @@ import org.eclipse.jgit.lib.ObjectStream;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.lib.TreeFormatter;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
@@ -253,7 +252,7 @@ public class BareGitRepositoryService extends AbstractGitService {
                         PersonIdent personIdent = author != null ? new PersonIdent(author, Instant.now()) : getFirstCommitPersonIdent(sourceRepo, branchHead);
 
                         // Walk the tree, insert blobs into target repo, and build a new tree
-                        ObjectId newTreeId = addFilesToTree(inserter, buildCleanTreeFromSource(sourceRepo, inserter, headTree), additionalFiles);
+                        ObjectId newTreeId = addFilesToTree(inserter, PublishedRepositoryTree.copy(sourceRepo, inserter, headTree), additionalFiles);
                         log.debug("found newTreeId {} for target repository {}", newTreeId, targetRepoUri);
                         inserter.flush();
 
@@ -531,49 +530,6 @@ public class BareGitRepositoryService extends AbstractGitService {
         }
         editor.finish();
         return index.writeTree(inserter);
-    }
-
-    /**
-     * Builds a clean tree from the source repository's tree, copying blobs and subtrees.
-     *
-     * @param sourceRepo The source repository from which to copy the tree.
-     * @param inserter   The ObjectInserter to insert objects into the target repository.
-     * @param sourceTree The source tree to copy from.
-     * @return The ObjectId of the newly created clean tree in the target repository.
-     * @throws IOException If an I/O error occurs during the copying process.
-     */
-    private ObjectId buildCleanTreeFromSource(Repository sourceRepo, ObjectInserter inserter, RevTree sourceTree) throws IOException {
-        TreeFormatter treeFormatter = new TreeFormatter();
-
-        // The walk holds an object reader, and this method recurses once per directory, so leaving it open leaks a reader for every directory of every
-        // repository ever copied rather than just one.
-        try (TreeWalk treeWalk = new TreeWalk(sourceRepo)) {
-            treeWalk.addTree(sourceTree);
-            treeWalk.setRecursive(false);
-
-            while (treeWalk.next()) {
-                ObjectId objectId = treeWalk.getObjectId(0);
-                FileMode mode = treeWalk.getFileMode(0);
-                String name = treeWalk.getNameString();
-
-                if (mode == FileMode.TREE) {
-                    // Recursively copy subtrees. The walk is closed per subtree, for the same reason as above.
-                    try (RevWalk subTreeWalk = new RevWalk(sourceRepo)) {
-                        RevTree subTree = subTreeWalk.parseTree(objectId);
-                        ObjectId newSubTreeId = buildCleanTreeFromSource(sourceRepo, inserter, subTree);
-                        treeFormatter.append(name, FileMode.TREE, newSubTreeId);
-                    }
-                }
-                else {
-                    // Read blob from source and insert into target
-                    ObjectLoader loader = sourceRepo.open(objectId);
-                    ObjectId newBlobId = inserter.insert(Constants.OBJ_BLOB, loader.getBytes());
-                    treeFormatter.append(name, mode, newBlobId);
-                }
-            }
-        }
-
-        return inserter.insert(treeFormatter);
     }
 
     /**

@@ -147,8 +147,8 @@ class RepositoryServiceFileOperationsTest {
     @Test
     void aLegacyFileAboveThePreviewLimitKeepsItsNameAndDoesNotHideSmallerSiblings() throws Exception {
         var contents = new byte[Math.toIntExact(RepositoryService.MAX_FILE_CONTENT_BYTES + 1)];
-        Files.write(workingTree.resolve("large.txt"), contents);
-        Files.writeString(workingTree.resolve("notes.txt"), "notes");
+        FileUtils.writeByteArrayToFile(workingTree.resolve("large.txt").toFile(), contents);
+        FileUtils.writeStringToFile(workingTree.resolve("notes.txt").toFile(), "notes", StandardCharsets.UTF_8);
         try (var git = Git.open(workingTree.toFile())) {
             git.add().addFilepattern(".").call();
             GitService.commit(git).setMessage("imported files").setAuthor("a", "a@example.com").call();

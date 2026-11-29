@@ -32,7 +32,6 @@ import org.apache.commons.text.StringEscapeUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.lib.ObjectInserter;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -171,17 +170,7 @@ public class RepositoryService {
      */
     public Map<String, String> getFilesContentAtCommit(LocalVCRepositoryUri repositoryUri, String commitId, @Nullable Set<String> selectedFilePaths) throws IOException {
         try (var repository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
-            ObjectId commitObjectId = RepositoryContentReader.resolveCommit(repository, commitId);
-            if (commitObjectId == null) {
-                return Map.of();
-            }
-            if (selectedFilePaths == null) {
-                // The result is compared with another snapshot (commit details, exam timeline), where a file that is left out would show up as deleted: fail instead.
-                return RepositoryContentReader.read(repository, commitObjectId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES,
-                        MAX_TOTAL_CONTENT_BYTES, true, true);
-            }
-            return RepositoryContentReader.read(repository, commitObjectId, selectedFilePaths, RepositoryContentReader.BinaryFileFilter.CONTENT, MAX_SELECTED_FILE_SIZE_BYTES,
-                    MAX_SELECTED_FILES_TOTAL_SIZE_BYTES, false, false);
+            return RepositoryContentReader.readCommit(repository, commitId, selectedFilePaths);
         }
     }
 
@@ -205,7 +194,7 @@ public class RepositoryService {
     }
 
     public Map<String, FileType> listCommittedFiles(org.eclipse.jgit.lib.Repository repository) throws IOException {
-        return RepositoryContentReader.filesAndFolders(editorBlobIds(repository));
+        return RepositoryContentReader.filesAndFolders(RepositoryContentReader.editorBlobIds(repository, gitService));
     }
 
     /**
@@ -229,15 +218,7 @@ public class RepositoryService {
      * @throws IOException if the repository cannot be read
      */
     public Map<String, @Nullable String> readCommittedEditorContent(org.eclipse.jgit.lib.Repository repository, boolean omitBinaries) throws IOException {
-        ObjectId head = repository.resolve(Constants.HEAD);
-        var filter = omitBinaries ? RepositoryContentReader.BinaryFileFilter.EDITOR_OMIT_BINARIES : RepositoryContentReader.BinaryFileFilter.EDITOR;
-        if (head == null) {
-            return Map.of();
-        }
-        Set<String> deferred = new HashSet<>();
-        var contents = RepositoryContentReader.read(repository, head, null, filter, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, false, false, null, deferred);
-        deferred.forEach(path -> contents.put(path, null));
-        return contents;
+        return RepositoryContentReader.readEditorContent(repository, omitBinaries);
     }
 
     /**
@@ -249,29 +230,10 @@ public class RepositoryService {
      * @throws IOException if either view cannot be read
      */
     public Map<String, Boolean> compareEditorFiles(org.eclipse.jgit.lib.Repository repository, org.eclipse.jgit.lib.Repository template) throws IOException {
-        var templateIds = editorBlobIds(template);
+        var templateIds = RepositoryContentReader.editorBlobIds(template, gitService);
         Map<String, Boolean> changes = new HashMap<>();
-        editorBlobIds(repository).forEach((path, blob) -> changes.put(path, !blob.equals(templateIds.get(path))));
+        RepositoryContentReader.editorBlobIds(repository, gitService).forEach((path, blob) -> changes.put(path, !blob.equals(templateIds.get(path))));
         return changes;
-    }
-
-    private Map<String, ObjectId> editorBlobIds(org.eclipse.jgit.lib.Repository repository) throws IOException {
-        if (repository instanceof Repository workingCopy) {
-            Map<String, ObjectId> ids = new HashMap<>();
-            try (var formatter = new ObjectInserter.Formatter()) {
-                for (var entry : gitService.listFilesAndFolders(workingCopy).entrySet()) {
-                    if (entry.getValue() == FileType.FILE) {
-                        Path path = entry.getKey().toPath();
-                        try (InputStream bytes = Files.newInputStream(path)) {
-                            ids.put(entry.getKey().toString(), formatter.idFor(Constants.OBJ_BLOB, Files.size(path), bytes));
-                        }
-                    }
-                }
-            }
-            return ids;
-        }
-        ObjectId head = repository.resolve(Constants.HEAD);
-        return head == null ? Map.of() : RepositoryContentReader.getBlobIdsAtCommit(repository, head);
     }
 
     /**
@@ -368,7 +330,7 @@ public class RepositoryService {
      *                         opening and reading the file stream.
      */
     public Map<String, String> getFilesContentFromBareRepository(org.eclipse.jgit.lib.Repository repository, @NonNull String commitHash) throws IOException {
-        return RepositoryContentReader.readCommit(repository, commitHash);
+        return RepositoryContentReader.readCommit(repository, commitHash, null);
     }
 
     /**

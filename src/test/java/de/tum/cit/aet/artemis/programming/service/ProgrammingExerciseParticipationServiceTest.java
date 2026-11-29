@@ -398,6 +398,10 @@ class ProgrammingExerciseParticipationServiceTest {
         org.eclipse.jgit.api.Git.init().setDirectory(path.toFile()).setInitialBranch("main").call().close();
         org.apache.commons.io.FileUtils.write(path.resolve(fileName).toFile(), content, java.nio.charset.StandardCharsets.UTF_8);
         org.apache.commons.io.FileUtils.write(path.resolve(".gitignore").toFile(), "build/", java.nio.charset.StandardCharsets.UTF_8);
+        try (var git = org.eclipse.jgit.api.Git.open(path.toFile())) {
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setMessage("initial").setAuthor("Student", "student@example.test").setCommitter("Student", "student@example.test").call();
+        }
         var repository = new de.tum.cit.aet.artemis.programming.domain.Repository(path.resolve(".git").toString(),
                 new LocalVCRepositoryUri(java.net.URI.create("https://artemis.example.com"), "ABC", "abc-" + path.getFileName()));
         org.springframework.test.util.ReflectionTestUtils.setField(repository, "localPath", path);
@@ -410,7 +414,7 @@ class ProgrammingExerciseParticipationServiceTest {
             invocation.<WorkingCopyReplacement>getArgument(1).replace(target);
             return null;
         }).when(gitService).replaceWorkingCopyContent(org.mockito.ArgumentMatchers.eq(target.getRemoteRepositoryUri()), any());
-        when(gitService.getOrCheckoutRepository(source.getRemoteRepositoryUri(), true, true)).thenReturn(source);
+        when(bareGitRepositoryService.getBareRepository(source.getRemoteRepositoryUri(), false)).thenReturn(source);
     }
 
     @Test
@@ -425,7 +429,6 @@ class ProgrammingExerciseParticipationServiceTest {
         assertThat(baseDir.resolve("student/Main.java")).as("the student's own files are gone").doesNotExist();
         // Deleting the git folder would destroy the repository rather than reset it, taking the whole history with it.
         assertThat(baseDir.resolve("student/.git")).as("the repository itself survives the reset").isDirectory();
-        verify(gitService).stageAllChanges(target);
         verify(gitService).commitAndPush(org.mockito.ArgumentMatchers.eq(target), any(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());
     }
 

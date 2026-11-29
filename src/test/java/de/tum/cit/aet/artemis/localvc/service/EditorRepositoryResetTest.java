@@ -12,12 +12,14 @@ import static org.mockito.Mockito.spy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.RefSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,11 +40,15 @@ class EditorRepositoryResetTest {
 
     private final GitService gitService = new GitService();
 
+    private final BareGitRepositoryService bareGit = new BareGitRepositoryService();
+
     private LocalVCRepositoryUri target;
 
     @BeforeEach
     void configure() throws Exception {
         target = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student.git");
+        ReflectionTestUtils.setField(bareGit, "localVCBasePath", root);
+        ReflectionTestUtils.setField(bareGit, "defaultBranch", "main");
         ReflectionTestUtils.setField(gitService, "localVCBasePath", root);
         ReflectionTestUtils.setField(gitService, "repoClonePath", root.resolve("editor"));
         ReflectionTestUtils.setField(gitService, "defaultBranch", "main");
@@ -59,6 +65,85 @@ class EditorRepositoryResetTest {
             var tip = GitService.commit(work).setMessage("published").setAuthor("Student", "student@example.test").setCommitter("Student", "student@example.test").call();
             work.push().setRemote(bare.toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main")).call();
             return tip.copy();
+        }
+    }
+
+    @Test
+    void resetFromArchivedGradedParticipationStagesThePublishedTreeIncludingIgnoredFiles() throws Exception {
+        var graded = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-graded.git");
+        seed(graded, "graded.txt");
+        seed(target, "practice.txt");
+        String ignore = "historical.c\n";
+        ObjectId publishedTree;
+        ObjectId previousPracticeHead;
+        try (var source = Git.open(root.resolve("graded.txt").toFile()); var practice = Git.open(root.resolve("practice.txt").toFile())) {
+            var historical = root.resolve("graded.txt/historical.c");
+            FileUtils.writeStringToFile(historical.toFile(), "recorded in Git", StandardCharsets.UTF_8);
+            Files.setPosixFilePermissions(historical, PosixFilePermissions.fromString("rwxr-xr-x"));
+            source.add().addFilepattern("historical.c").call();
+            FileUtils.writeStringToFile(root.resolve("graded.txt/.gitignore").toFile(), ignore + "graded-only\n", StandardCharsets.UTF_8);
+            source.add().addFilepattern(".gitignore").call();
+            var gradedCommit = GitService.commit(source).setMessage("submitted work").setAuthor("Student", "student@example.test").setCommitter("Student", "student@example.test")
+                    .call();
+            source.push().setRemote(graded.getLocalRepositoryPath(root).toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main")).call();
+            publishedTree = gradedCommit.getTree().copy();
+
+            FileUtils.writeStringToFile(root.resolve("practice.txt/.gitignore").toFile(), ignore, StandardCharsets.UTF_8);
+            practice.add().addFilepattern(".gitignore").call();
+            previousPracticeHead = GitService.commit(practice).setMessage("practice setup").setAuthor("Student", "student@example.test")
+                    .setCommitter("Student", "student@example.test").call().copy();
+            practice.push().setRemote(target.getLocalRepositoryPath(root).toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main")).call();
+        }
+
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            try (var editor = gitService.getOrCheckoutRepository(graded, false, true)) {
+                FileUtils.writeStringToFile(editor.getLocalPath().resolve("graded.txt").toFile(), "unpublished edit", StandardCharsets.UTF_8);
+                FileUtils.writeStringToFile(editor.getLocalPath().resolve("private-notes").toFile(), "untracked", StandardCharsets.UTF_8);
+            }
+            assertThat(storage.archiveIfIdle(graded, () -> true)).isTrue();
+            var service = new ProgrammingExerciseParticipationService(null, null, null, null, gitService, bareGit, Optional.empty(), null, null, null);
+            service.resetRepository(target, graded, Runnable::run);
+
+            try (var remote = bareGit.getBareRepository(target, false); var walk = new RevWalk(remote)) {
+                var reset = walk.parseCommit(remote.resolve("HEAD"));
+                assertThat(remote.resolve("HEAD:historical.c")).as("the source tracked the currently ignored file").isNotNull();
+                assertThat(reset.getTree().copy()).isEqualTo(publishedTree);
+                assertThat(reset.getParentCount()).isOne();
+                assertThat(reset.getParent(0).copy()).isEqualTo(previousPracticeHead);
+            }
+            var editor = gitService.getDefaultLocalCheckOutPathOfRepo(target);
+            assertThat(editor.resolve("historical.c")).hasContent("recorded in Git");
+            assertThat(Files.isExecutable(editor.resolve("historical.c"))).isTrue();
+            assertThat(editor.resolve("graded.txt")).hasContent("published");
+            assertThat(editor.resolve("private-notes")).doesNotExist();
+            assertThat(gitService.getDefaultLocalCheckOutPathOfRepo(graded).resolve("graded.txt")).hasContent("unpublished edit");
+            assertThat(RepositoryArchive.zipPath(graded.getLocalRepositoryPath(root))).isRegularFile();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void resettingFromAnUnbornSourceCommitsAnEmptyTreeOnTheTargetHistory() throws Exception {
+        var source = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-template.git");
+        Git.init().setBare(true).setDirectory(source.getLocalRepositoryPath(root).toFile()).setInitialBranch("main").call().close();
+        var prior = seed(target, "practice.txt");
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            var service = new ProgrammingExerciseParticipationService(null, null, null, null, gitService, bareGit, Optional.empty(), null, null, null);
+            service.resetRepository(target, source, Runnable::run);
+            try (var remote = bareGit.getBareRepository(target, false); var walk = new RevWalk(remote)) {
+                var reset = walk.parseCommit(remote.resolve("HEAD"));
+                assertThat(reset.getParent(0).copy()).isEqualTo(prior);
+                assertThat(remote.open(reset.getTree()).getSize()).isZero();
+            }
+        }
+        finally {
+            storage.stop();
         }
     }
 
@@ -89,7 +174,7 @@ class EditorRepositoryResetTest {
             }
             var index = editor.resolve(".git/index");
             var staged = Files.readAllBytes(index);
-            var service = new ProgrammingExerciseParticipationService(null, null, null, null, gitService, null, Optional.empty(), null, null, null);
+            var service = new ProgrammingExerciseParticipationService(null, null, null, null, gitService, bareGit, Optional.empty(), null, null, null);
             var denial = new AccessForbiddenException("Reset deadline passed");
             assertThatThrownBy(() -> service.resetRepository(target, source, refs -> {
                 throw denial;
@@ -205,7 +290,7 @@ class EditorRepositoryResetTest {
                 FileUtil.publishAtomically(candidate.getLocalPath(), root.resolve("unavailable-candidate"));
                 return accepted;
             }).when(git).commitAndPush(any(), anyString(), eq(true), isNull());
-            var service = new ProgrammingExerciseParticipationService(null, null, null, null, git, null, Optional.empty(), null, null, null);
+            var service = new ProgrammingExerciseParticipationService(null, null, null, null, git, bareGit, Optional.empty(), null, null, null);
             service.resetRepository(target, source, Runnable::run);
 
             try (var destination = LocalVCRepositoryStorageService.openRead(target.getLocalRepositoryPath(root));

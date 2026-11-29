@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguration.isBinaryFile;
 import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_FILE_CONTENT_BYTES;
+import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_SELECTED_FILES_TOTAL_SIZE_BYTES;
+import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_SELECTED_FILE_SIZE_BYTES;
 import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_TOTAL_CONTENT_BYTES;
 
 import java.io.FileNotFoundException;
@@ -11,8 +13,10 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -22,6 +26,7 @@ import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectInserter;
 import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -36,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 
 /**
@@ -54,6 +60,37 @@ final class RepositoryContentReader {
     }
 
     private RepositoryContentReader() {
+    }
+
+    static Map<String, @Nullable String> readEditorContent(Repository repository, boolean omitBinaries) throws IOException {
+        ObjectId head = repository.resolve(Constants.HEAD);
+        var filter = omitBinaries ? BinaryFileFilter.EDITOR_OMIT_BINARIES : BinaryFileFilter.EDITOR;
+        if (head == null) {
+            return Map.of();
+        }
+        Set<String> deferred = new HashSet<>();
+        var contents = read(repository, head, null, filter, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, false, false, null, deferred);
+        deferred.forEach(path -> contents.put(path, null));
+        return contents;
+    }
+
+    static Map<String, ObjectId> editorBlobIds(Repository repository, GitService gitService) throws IOException {
+        if (repository instanceof de.tum.cit.aet.artemis.programming.domain.Repository workingCopy) {
+            Map<String, ObjectId> ids = new HashMap<>();
+            try (var formatter = new ObjectInserter.Formatter()) {
+                for (var entry : gitService.listFilesAndFolders(workingCopy).entrySet()) {
+                    if (entry.getValue() == FileType.FILE) {
+                        Path path = entry.getKey().toPath();
+                        try (InputStream bytes = Files.newInputStream(path)) {
+                            ids.put(entry.getKey().toString(), formatter.idFor(Constants.OBJ_BLOB, Files.size(path), bytes));
+                        }
+                    }
+                }
+            }
+            return ids;
+        }
+        ObjectId head = repository.resolve(Constants.HEAD);
+        return head == null ? Map.of() : getBlobIdsAtCommit(repository, head);
     }
 
     static Map<String, FileType> filesAndFolders(Map<String, ObjectId> blobs) {
@@ -147,11 +184,15 @@ final class RepositoryContentReader {
         return Map.of();
     }
 
-    static Map<String, String> readCommit(Repository repository, @NonNull String commitHash) throws IOException {
+    static Map<String, String> readCommit(Repository repository, @NonNull String commitHash, @Nullable Set<String> selectedPaths) throws IOException {
         ObjectId commitId = resolveCommit(repository, commitHash);
         if (commitId == null) {
             return Map.of();
         }
+        if (selectedPaths != null) {
+            return read(repository, commitId, selectedPaths, BinaryFileFilter.CONTENT, MAX_SELECTED_FILE_SIZE_BYTES, MAX_SELECTED_FILES_TOTAL_SIZE_BYTES, false, false);
+        }
+        // Consumers compare complete snapshots and interpret missing paths as deletions.
         return read(repository, commitId, null, BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, true, true);
     }
 
