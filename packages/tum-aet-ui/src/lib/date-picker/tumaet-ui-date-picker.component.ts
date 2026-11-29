@@ -171,6 +171,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         return true;
     });
     protected readonly isOpen = signal(false);
+    protected readonly nowAllowed = signal(true);
     protected readonly panelId = computed(() => `${this.inputId()}-dialog`);
     protected readonly activeMonth = signal(dayjs().startOf('month'));
     // Kept in step with the value so the inline steppers show it without a dialog ever opening.
@@ -224,6 +225,29 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
             if (this.disabled()) {
                 this.close();
             }
+        });
+        effect((onCleanup) => {
+            if ((!this.inline() && !this.isOpen()) || this.dateOnly() || this.timeOnly() || this.disabled()) {
+                return;
+            }
+
+            const min = this.min();
+            const max = this.max();
+            const firstDay = min && dayjs(min.toDate()).startOf('day');
+            const afterLastDay = max && dayjs(max.toDate()).add(1, 'day').startOf('day');
+            let timeout: ReturnType<typeof setTimeout>;
+            const refresh = () => {
+                const now = dayjs();
+                this.nowAllowed.set(this.canSelectNow(now));
+                // Only the first allowed midnight and the first excluded midnight can change availability.
+                const next = firstDay?.isAfter(now) ? firstDay : afterLastDay;
+                if (next?.isAfter(now)) {
+                    // A timeout longer than a signed 32-bit delay would otherwise fire immediately.
+                    timeout = setTimeout(refresh, Math.min(next.diff(now), 2_147_483_647));
+                }
+            };
+            refresh();
+            onCleanup(() => clearTimeout(timeout));
         });
         // Time-only mode has no calendar, so focus the hour field when the dialog opens.
         afterRenderEffect(() => {
@@ -349,7 +373,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.commit(combineDateAndTime(day, time));
     }
 
-    protected canSelectNow(now = dayjs()): boolean {
+    private canSelectNow(now: dayjs.Dayjs): boolean {
         return this.nearestAllowedDay(now).isSame(now, 'day');
     }
 

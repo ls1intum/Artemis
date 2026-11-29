@@ -145,7 +145,7 @@
 
 <ng-template #nowAction>
     @if (!dateOnly() && !timeOnly()) {
-        <tumaet-ui-button variant="outlined" size="small" [disabled]="disabled() || !canSelectNow()" (clicked)="selectNow()">
+        <tumaet-ui-button variant="outlined" size="small" [disabled]="disabled() || !nowAllowed()" (clicked)="selectNow()">
             <span>{{ 'tumAetUi.datePicker.now' | tumAetUiTranslate }}</span>
         </tumaet-ui-button>
     }

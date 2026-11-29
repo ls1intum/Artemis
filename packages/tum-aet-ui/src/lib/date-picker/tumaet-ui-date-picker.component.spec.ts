@@ -325,6 +325,24 @@ describe('TumAetUiDatePickerComponent', () => {
         expect(component.value()).toBeUndefined();
     });
 
+    it.each([
+        ['min', '2026-07-16', true],
+        ['max', '2026-07-15', false],
+    ] as const)('updates Now when the open picker crosses its %s day boundary', async (bound, date, disabledBeforeMidnight) => {
+        vi.useRealTimers();
+        vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+        vi.setSystemTime(new Date('2026-07-15T23:59:59'));
+        fixture.componentRef.setInput(bound, dayjs(date));
+        openPanel();
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(disabledBeforeMidnight);
+
+        await vi.advanceTimersByTimeAsync(1100);
+        await fixture.whenStable();
+
+        expect(button.disabled).toBe(!disabledBeforeMidnight);
+    });
+
     describe('startAt', () => {
         function openedMonthLabel(): string | undefined {
             fixture.debugElement.query(By.css('button[aria-haspopup="dialog"]')).nativeElement.click();
