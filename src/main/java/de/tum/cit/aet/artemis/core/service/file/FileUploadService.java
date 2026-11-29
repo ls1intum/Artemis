@@ -169,9 +169,7 @@ public class FileUploadService {
 
     private String saveQuizImage(MultipartFile file, Path directory) throws IOException {
         String originalFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        String filename = FileUtil.generateFilename("dnd_image_", originalFilename, true);
-        FileUtils.copyInputStreamToFile(file.getInputStream(), directory.resolve(filename).toFile());
-        return filename;
+        return writeNamedUpload(file, originalFilename, directory, "dnd_image_", true).getFileName().toString();
     }
 
     /**
@@ -342,23 +340,27 @@ public class FileUploadService {
 
     private static Path writeMarkdownFile(MultipartFile file, String originalName, Path directory, String prefix, boolean keepFilename) {
         FileUtil.validateExtension(originalName, true);
-        String filename = FileUtil.generateFilename(prefix, originalName, keepFilename);
-        Path target = FileUtil.resolveWithinDirectoryElseThrow(directory, filename);
         try {
-            try {
-                writeNewUpload(file, target);
-            }
-            catch (FileAlreadyExistsException collision) {
-                // Two uploads retaining the same name can arrive in the same millisecond.
-                String uniqueFilename = FileUtil.generateFilename(prefix + UUID.randomUUID() + "_", originalName, keepFilename);
-                target = FileUtil.resolveWithinDirectoryElseThrow(directory, uniqueFilename);
-                writeNewUpload(file, target);
-            }
-            return target;
+            return writeNamedUpload(file, originalName, directory, prefix, keepFilename);
         }
         catch (IOException e) {
             throw new InternalServerErrorException("Could not create file", e);
         }
+    }
+
+    private static Path writeNamedUpload(MultipartFile file, String originalName, Path directory, String prefix, boolean keepFilename) throws IOException {
+        String filename = FileUtil.generateFilename(prefix, originalName, keepFilename);
+        Path target = FileUtil.resolveWithinDirectoryElseThrow(directory, filename);
+        try {
+            writeNewUpload(file, target);
+        }
+        catch (FileAlreadyExistsException collision) {
+            // Two uploads retaining the same name can arrive in the same millisecond.
+            String uniqueFilename = FileUtil.generateFilename(prefix + UUID.randomUUID() + "_", originalName, keepFilename);
+            target = FileUtil.resolveWithinDirectoryElseThrow(directory, uniqueFilename);
+            writeNewUpload(file, target);
+        }
+        return target;
     }
 
     private static void writeNewUpload(MultipartFile file, Path target) throws IOException {
