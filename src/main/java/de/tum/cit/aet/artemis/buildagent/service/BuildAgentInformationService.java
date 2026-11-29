@@ -150,9 +150,7 @@ public class BuildAgentInformationService {
     public void removeLocalBuildAgentInformationOnShutdown() {
         try {
             if (distributedDataAccessService.isInstanceRunning()) {
-                log.info("Build agent '{}' is shutting down. Removing from distributed build agent information map.", buildAgentShortName);
-                distributedDataAccessService.getDistributedBuildAgentInformation().remove(buildAgentShortName);
-                log.info("Successfully removed build agent '{}' from distributed map.", buildAgentShortName);
+                distributedDataAccessService.removeBuildAgentRegistration(buildAgentShortName, distributedDataAccessService.getLocalMemberAddress(), false);
             }
         }
         catch (Exception e) {

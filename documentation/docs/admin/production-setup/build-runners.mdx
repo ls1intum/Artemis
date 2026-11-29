@@ -287,9 +287,12 @@ docker save artemis-localci-helper:local -o artemis-helper.tar
 scp artemis-app.tar artemis-helper.tar <machine>:~/artemis-images/
 ```
 
-Then, from a checkout of this repository on that machine:
+From a checkout on that machine, set the names shown on the About page to those of your organization, administrator and institution, then run the installer.
 
 ```bash
+export INFO_OPERATORNAME="Department of Computer Science"
+export INFO_OPERATORADMINNAME="Alex Rivera"
+export INFO_UNIVERSITYNAME="Northbridge University"
 ./deployment/kubernetes/install-localci-kubernetes-ubuntu.sh install --image-archive-dir ~/artemis-images
 ```
 

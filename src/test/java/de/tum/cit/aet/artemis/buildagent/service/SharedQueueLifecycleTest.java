@@ -109,7 +109,7 @@ class SharedQueueLifecycleTest {
         ReflectionTestUtils.setField(service, "buildAgentDisplayName", "");
         when(distributed.isConnectedToCluster()).thenReturn(true);
         when(distributed.isInstanceRunning()).thenReturn(true);
-        when(distributed.getLocalMemberAddress()).thenReturn("[127.0.0.1]:5701");
+        when(distributed.getLocalMemberAddress()).thenReturn("address");
         when(distributed.getDistributedBuildJobQueue()).thenReturn(jobs);
         when(jobs.add(any())).thenAnswer(call -> queuedJobs.add(call.getArgument(0)));
         when(jobs.poll()).thenAnswer(_ -> queuedJobs.poll());
@@ -118,10 +118,11 @@ class SharedQueueLifecycleTest {
         when(jobs.addItemListener(any())).thenAnswer(_ -> UUID.randomUUID());
         when(distributed.getDistributedBuildResultQueue()).thenReturn(results);
         when(distributed.getDistributedProcessingJobs()).thenReturn(processing);
+        when(distributed.removeProcessingAttempt(any())).thenCallRealMethod();
         when(distributed.getPauseBuildAgentTopic()).thenReturn(pause);
         when(distributed.getResumeBuildAgentTopic()).thenReturn(resume);
         when(distributed.getBuildAgentInformationMap()).thenReturn(agents);
-        when(distributed.getClusterMemberAddresses()).thenReturn(Set.of("[127.0.0.1]:5701"));
+        when(distributed.getClusterMemberAddresses()).thenReturn(Set.of("address"));
         when(configuration.getBuildExecutor()).thenReturn(executor);
         when(executor.getMaximumPoolSize()).thenReturn(1);
         when(executor.getQueue()).thenReturn(new LinkedBlockingQueue<>());
@@ -141,6 +142,25 @@ class SharedQueueLifecycleTest {
     void clearSecurityContext() {
         service.removeListenerAndCancelScheduledFuture();
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void offlineSweepKeepsReplacementRegisteredDuringMembershipLookup() {
+        DistributedMap<String, BuildAgentInformation> registrations = provider.getMap("agents");
+        var old = new BuildAgentInformation(new BuildAgentDTO("builder", "old", "Builder"), 1, 0, List.of(), BuildAgentStatus.IDLE, null, null, 0);
+        var replacement = new BuildAgentInformation(new BuildAgentDTO("builder", "new", "Builder"), 1, 0, List.of(), BuildAgentStatus.IDLE, null, null, 0);
+        registrations.put("builder", old);
+        when(distributed.getDistributedBuildAgentInformation()).thenReturn(registrations);
+        org.mockito.Mockito.doCallRealMethod().when(distributed).removeBuildAgentRegistration("builder", "old", true);
+        when(distributed.getBuildAgentInformationMap()).thenAnswer(_ -> registrations.getMapCopy());
+        when(distributed.getClusterMemberAddresses()).thenAnswer(_ -> {
+            registrations.put("builder", replacement);
+            return Set.of("core");
+        });
+
+        service.updateBuildAgentInformation();
+
+        assertThat(registrations.get("builder")).isEqualTo(replacement);
     }
 
     @ParameterizedTest
@@ -359,6 +379,33 @@ class SharedQueueLifecycleTest {
         assertThat(processing.get("job")).isNull();
         assertThat(queuedJobs).isEmpty();
         verify(information).updateLocalBuildAgentInformation(false);
+    }
+
+    @Test
+    void staleLocalJobAtRetryLimitKeepsReplacementProcessAssignment() {
+        var replacement = withStart(buildJob(5), ZonedDateTime.now().minusMinutes(10), new BuildAgentDTO("agent-one", "replacement", "agent"));
+        processing.put("job", replacement);
+        when(management.getRunningBuildJobIds()).thenReturn(Set.of("job"));
+        for (int i = 0; i < 6; i++) {
+            service.detectAndCleanupStaleBuildJobs();
+        }
+        verify(management).cancelBuildJob("job");
+        assertThat(processing.get("job")).isSameAs(replacement);
+    }
+
+    @Test
+    void doesNotRequeueRejectedSubmissionThatAnotherProcessAlreadyClaimed() {
+        service.init();
+        var replacement = withStart(buildJob(1), ZonedDateTime.now(), new BuildAgentDTO("agent-one", "replacement", "agent"));
+        when(management.executeBuildJob(any())).thenAnswer(_ -> {
+            processing.put("job", replacement);
+            throw new RejectedExecutionException("shutting down");
+        });
+
+        submit(buildJob(0));
+
+        assertThat(processing.get("job")).isSameAs(replacement);
+        assertThat(queuedJobs).isEmpty();
     }
 
     @Test

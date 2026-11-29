@@ -73,6 +73,53 @@ public class DistributedDataAccessService {
     }
 
     /**
+     * Removes a registration only while it belongs to the observed process. A disconnection notification or stale-node sweep also
+     * rechecks membership under the registration writer's lock, since a configured Redis client name may have reconnected.
+     *
+     * @param name                name used as the registration key
+     * @param memberAddress       provider identifier of the observed process
+     * @param requireDisconnected whether to confirm the process is absent from a complete membership snapshot (false for orderly shutdown)
+     */
+    public void removeBuildAgentRegistration(String name, String memberAddress, boolean requireDisconnected) {
+        var registrations = getDistributedBuildAgentInformation();
+        registrations.lock(name);
+        try {
+            if (requireDisconnected) {
+                var liveNodes = getClusterMemberAddresses();
+                if (liveNodes.isEmpty() || liveNodes.contains(memberAddress)) {
+                    return;
+                }
+            }
+            var current = registrations.get(name);
+            if (current == null || current.buildAgent() == null || !memberAddress.equals(current.buildAgent().memberAddress())) {
+                return;
+            }
+            registrations.remove(name);
+        }
+        finally {
+            registrations.unlock(name);
+        }
+    }
+
+    /**
+     * Removes the observed attempt under the same key lock used to assign its replacement. Checking its fields after decoding
+     * also works for jobs written with the previous Redis codec, whose stored bytes differ from the current encoding.
+     *
+     * @param expected the job attempt being cleaned up
+     * @return whether the attempt was removed
+     */
+    public boolean removeProcessingAttempt(BuildJobQueueItem expected) {
+        var jobs = getDistributedProcessingJobs();
+        jobs.lock(expected.id());
+        try {
+            return BuildJobQueueItem.sameAttempt(jobs.get(expected.id()), expected) && jobs.remove(expected.id()) != null;
+        }
+        finally {
+            jobs.unlock(expected.id());
+        }
+    }
+
+    /**
      * This method is used to get the distributed queue of build jobs. This should only be used in special cases like writing to the queue or adding a listener.
      * In general, the queue should be accessed via the {@link DistributedDataAccessService#getQueuedJobs()} method.
      * The queue is initialized lazily the first time this method is called if it is still null.

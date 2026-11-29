@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.core.service.distributed.redisson;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
+
 import java.util.Locale;
 import java.util.UUID;
 
@@ -9,6 +11,7 @@ import org.redisson.config.ConfigSupport;
 import org.redisson.spring.starter.RedissonAutoConfigurationCustomizer;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import de.tum.cit.aet.artemis.core.config.RedisCondition;
@@ -21,6 +24,12 @@ public class RedisClientNameCustomizer implements RedissonAutoConfigurationCusto
 
     private static final String PREFIX = "artemis";
 
+    private final boolean buildAgent;
+
+    public RedisClientNameCustomizer(Environment environment) {
+        this.buildAgent = environment.matchesProfiles(PROFILE_BUILDAGENT);
+    }
+
     @Override
     public void customize(Config config) {
         var servers = ConfigSupport.getConfig(config);
@@ -30,6 +39,10 @@ public class RedisClientNameCustomizer implements RedissonAutoConfigurationCusto
         }
         else if (!isArtemisClient(name)) {
             throw new IllegalArgumentException("spring.data.redis.client-name must start with 'artemis' and be unique for each Artemis process");
+        }
+        else if (buildAgent) {
+            // A restarted agent can reuse its logical name while its previous process still owns jobs in Redis.
+            servers.setClientName(name + "-" + UUID.randomUUID());
         }
     }
 

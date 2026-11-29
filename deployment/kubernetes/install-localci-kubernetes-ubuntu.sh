@@ -54,6 +54,8 @@ usage() {
     printf '%s\n' "  logs        Show recent Artemis, build-agent, and build workload logs"
     printf '%s\n' "  uninstall   Remove the release and both namespaces, leaving k3s in place"
     printf '%s\n' ""
+    printf '%s\n' "Installation requires INFO_OPERATORNAME, INFO_OPERATORADMINNAME and INFO_UNIVERSITYNAME for the About page."
+    printf '%s\n' ""
     printf '%s\n' "Options:"
     printf '%s\n' "  --image-archive-dir <dir>  Directory holding artemis-app.tar and artemis-helper.tar, produced on a"
     printf '%s\n' "                             build machine with 'docker save'. Use this when there is no registry."
@@ -262,6 +264,13 @@ artemis:
     # Build agents clone LocalVC repositories through this URL, so it has to be the address of this machine rather
     # than localhost, which inside a build pod would mean the pod itself.
     serverUrl: http://${node_address}:${NODE_PORT}
+    operator:
+      name: |2-
+        ${INFO_OPERATORNAME//$'\n'/$'\n        '}
+      adminName: |2-
+        ${INFO_OPERATORADMINNAME//$'\n'/$'\n        '}
+      universityName: |2-
+        ${INFO_UNIVERSITYNAME//$'\n'/$'\n        '}
     admin:
       username: artemis_admin
       password: "${ARTEMIS_ADMIN_PASSWORD}"
@@ -391,6 +400,9 @@ uninstall() {
 
 case "$COMMAND" in
     install)
+        for setting in INFO_OPERATORNAME INFO_OPERATORADMINNAME INFO_UNIVERSITYNAME; do
+            [[ ${!setting:-} =~ [^[:space:]] ]] || fail "Set $setting to the installation's About page value before running install."
+        done
         check_preflight
         install_k3s
         install_helm

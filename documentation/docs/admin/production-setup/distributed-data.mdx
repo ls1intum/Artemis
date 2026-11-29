@@ -51,9 +51,9 @@ spring:
 
 Set `NODE_NAME` to a distinct, stable value for each process, for example `core-1` or `agent-1`.
 The resulting Redis client name must start with `artemis` so membership checks recognize the process.
-Omitting the client name lets Artemis generate a unique one at startup. For a build agent, use the same
-stable value for its short name and Redis client name, for example `artemis-agent-1`, to identify it consistently in
-queue and connection diagnostics. The host and credentials must address the same store on every node. For an existing installation changing providers, follow the
+Omitting the client name lets Artemis generate a unique one at startup. On a process with the `buildagent` profile,
+Artemis appends a unique suffix to a configured Redis name on each start. The agent keeps its stable short name in
+the build queue, while the Redis name distinguishes its new process from the one that owned unfinished jobs. The host and credentials must address the same store on every node. For an existing installation changing providers, follow the
 [upgrade guide](/admin/upgrade-guide#select-the-distributed-data-provider).
 
 ## When this procedure applies

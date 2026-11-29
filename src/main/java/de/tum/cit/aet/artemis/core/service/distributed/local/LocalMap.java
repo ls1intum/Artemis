@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.service.distributed.local;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -52,20 +53,41 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
         this.map = new ConcurrentHashMap<>();
     }
 
-    /** Releases expired values, including entries whose key is never accessed again. */
-    void purgeExpiredEntries() {
+    /** Evicts expired values and returns expired keys currently locked by another caller. */
+    Set<K> purgeExpiredEntries() {
+        if (expiryDeadlines.isEmpty()) {
+            return Set.of();
+        }
+        Set<K> deferred = new HashSet<>();
         long now = System.nanoTime();
         expiryDeadlines.forEach((key, deadline) -> {
             if (deadline - now <= 0) {
-                lock(key);
-                try {
-                    expireEntryIfDue(key);
+                // A bulk reader may already hold another key lock. Waiting here would allow two readers to deadlock.
+                if (locks.tryLock(key, Duration.ZERO)) {
+                    try {
+                        expireEntryIfDue(key);
+                    }
+                    finally {
+                        unlock(key);
+                    }
                 }
-                finally {
-                    unlock(key);
+                else {
+                    deferred.add(key);
                 }
             }
         });
+        return deferred;
+    }
+
+    private Map<K, V> liveEntries() {
+        Set<K> deferred = purgeExpiredEntries();
+        if (deferred.isEmpty()) {
+            return map;
+        }
+        // The owner or a later sweep handles removal and its notification. Exclude expired values from this read now.
+        Map<K, V> snapshot = new HashMap<>(map);
+        deferred.forEach(snapshot::remove);
+        return snapshot;
     }
 
     /** Called with the key locked, so a concurrent renewal cannot lose its value. */
@@ -273,33 +295,27 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     @Override
     public Collection<V> values() {
-        purgeExpiredEntries();
-        // Return a snapshot
-        return new java.util.ArrayList<>(map.values());
+        return new java.util.ArrayList<>(liveEntries().values());
     }
 
     @Override
     public Set<K> keySet() {
-        purgeExpiredEntries();
-        return map.keySet();
+        return liveEntries().keySet();
     }
 
     @Override
     public Set<Map.Entry<K, V>> entrySet() {
-        purgeExpiredEntries();
-        return map.entrySet();
+        return liveEntries().entrySet();
     }
 
     @Override
     public HashMap<K, V> getMapCopy() {
-        purgeExpiredEntries();
-        return new HashMap<>(map);
+        return new HashMap<>(liveEntries());
     }
 
     @Override
     public int size() {
-        purgeExpiredEntries();
-        return map.size();
+        return liveEntries().size();
     }
 
     @Override

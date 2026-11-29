@@ -491,7 +491,7 @@ public class SharedQueueProcessingService {
                         log.error("Build job {} has been stale for {} consecutive checks (~{} seconds). Force-cancelling and requeuing.", jobId, consecutiveCount,
                                 consecutiveCount * 5);
 
-                        if (job != null && job.retryCount() < MAX_BUILD_JOB_RETRIES) {
+                        if (job.retryCount() < MAX_BUILD_JOB_RETRIES) {
                             if (cancelAndRequeueInternalAttempt(job, job.retryCount() + 1)) {
                                 log.info("Requeuing stale build job {} with retry count {}", jobId, job.retryCount() + 1);
                             }
@@ -501,10 +501,8 @@ public class SharedQueueProcessingService {
                         }
                         else {
                             buildJobManagementService.cancelBuildJob(jobId);
-                            distributedDataAccessService.getDistributedProcessingJobs().remove(jobId);
-                            if (job != null) {
-                                log.error("Stale build job {} exceeded the maximum retry count ({}). Not requeuing.", jobId, job.retryCount());
-                            }
+                            removeObservedLocalAttempt(job);
+                            log.error("Stale build job {} exceeded the maximum retry count ({}). Not requeuing.", jobId, job.retryCount());
                         }
 
                         // The completion callback remains responsible for decrementing the local counter.
@@ -523,12 +521,12 @@ public class SharedQueueProcessingService {
             }
 
             // Cross-check distributed processing jobs against local state
-            // Get jobs in distributed map that are assigned to this agent (by agent name, not member address)
+            String localMemberAddress = distributedDataAccessService.getLocalMemberAddress();
             List<BuildJobQueueItem> distributedJobs = distributedDataAccessService.getProcessingJobsForAgentByName(buildAgentShortName);
 
             // Find jobs in distributed map but not tracked locally (orphaned in distributed state)
             for (BuildJobQueueItem distributedJob : distributedJobs) {
-                if (localRunningJobIds.contains(distributedJob.id())) {
+                if (!Objects.equals(localMemberAddress, distributedJob.buildAgent().memberAddress()) || localRunningJobIds.contains(distributedJob.id())) {
                     continue;
                 }
                 // The same grace period the container check above applies, and for a stronger reason. Claiming a job
@@ -548,9 +546,9 @@ public class SharedQueueProcessingService {
                 }
                 log.warn("Orphaned job in distributed map: job {} is assigned to agent {} but not running locally. Removing from distributed map.", distributedJob.id(),
                         buildAgentShortName);
-                distributedDataAccessService.getDistributedProcessingJobs().remove(distributedJob.id());
-                // Update agent info to reflect accurate counts
-                buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                if (distributedDataAccessService.removeProcessingAttempt(distributedJob)) {
+                    buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                }
             }
         }
         catch (Exception e) {
@@ -615,10 +613,11 @@ public class SharedQueueProcessingService {
 
             // Add the build job back to the queue
             if (buildJob != null) {
-                distributedDataAccessService.getDistributedProcessingJobs().remove(buildJob.id());
-
-                // At most try out the build job MAX_BUILD_JOB_RETRIES times when they get rejected
-                if (buildJob.retryCount() >= MAX_BUILD_JOB_RETRIES) {
+                boolean removed = distributedDataAccessService.removeProcessingAttempt(buildJob);
+                if (!removed) {
+                    log.debug("Rejected attempt for job {} was already removed or replaced.", buildJob.id());
+                }
+                else if (buildJob.retryCount() >= MAX_BUILD_JOB_RETRIES) {
                     // TODO: we should log this centrally and not on the local node
                     log.error("Build job was rejected {} times. Not adding build job back to the queue: {}", MAX_BUILD_JOB_RETRIES, buildJob);
                 }
@@ -666,7 +665,14 @@ public class SharedQueueProcessingService {
             BuildJobQueueItem processingJob = new BuildJobQueueItem(buildJob, new BuildAgentDTO(buildAgentShortName, memberAddress, buildAgentDisplayName),
                     estimatedCompletionDate);
 
-            distributedDataAccessService.getDistributedProcessingJobs().put(processingJob.id(), processingJob);
+            var processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
+            processingJobs.lock(processingJob.id());
+            try {
+                processingJobs.put(processingJob.id(), processingJob);
+            }
+            finally {
+                processingJobs.unlock(processingJob.id());
+            }
             localProcessingJobs.incrementAndGet();
 
             buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
@@ -684,8 +690,9 @@ public class SharedQueueProcessingService {
      * with current cluster members.
      */
     private void removeOfflineNodes() {
-        Set<String> liveNodeIdentifiers = distributedDataAccessService.getClusterMemberAddresses();
+        // Check membership after reading registrations, so a process that has just registered is visible.
         var buildAgentMap = distributedDataAccessService.getBuildAgentInformationMap();
+        Set<String> liveNodeIdentifiers = distributedDataAccessService.getClusterMemberAddresses();
 
         log.debug("removeOfflineNodes: live node identifiers = {}, build agent map keys = {}", liveNodeIdentifiers, buildAgentMap.keySet());
 
@@ -706,20 +713,9 @@ public class SharedQueueProcessingService {
                 // the node's processing jobs out of the map atomically and re-queues it, so exactly one core node retries it.
                 // Deleting those jobs here as well would race that handler and, when it won, drop the job instead of
                 // retrying it - the build would simply never come back.
-                removeBuildAgentInformationForNode(agentKey, storedMemberAddress);
+                distributedDataAccessService.removeBuildAgentRegistration(agentKey, storedMemberAddress, true);
             }
         }
-    }
-
-    /**
-     * Removes the build agent information entry for a specific node from the distributed map.
-     *
-     * @param agentKey      the map key (build agent short name) identifying the agent
-     * @param memberAddress the member address of the offline node (for logging)
-     */
-    private void removeBuildAgentInformationForNode(String agentKey, String memberAddress) {
-        log.debug("Cleaning up build agent information for offline node: {} (address: {})", agentKey, memberAddress);
-        distributedDataAccessService.getDistributedBuildAgentInformation().remove(agentKey);
     }
 
     /**
@@ -912,7 +908,7 @@ public class SharedQueueProcessingService {
      */
     private boolean cancelAndRequeueInternalAttempt(BuildJobQueueItem distributedAttempt, int newRetryCount) {
         BuildAttemptState attemptState = activeBuildAttempts.get(distributedAttempt.id());
-        if (attemptState == null || !sameAttempt(attemptState.buildJob, distributedAttempt)) {
+        if (attemptState == null || !BuildJobQueueItem.sameAttempt(attemptState.buildJob, distributedAttempt)) {
             return false;
         }
 
@@ -921,7 +917,7 @@ public class SharedQueueProcessingService {
         processingJobs.lock(distributedAttempt.id());
         try {
             BuildJobQueueItem currentAttempt = processingJobs.get(distributedAttempt.id());
-            if (!sameAttempt(currentAttempt, distributedAttempt) || !attemptState.requestInternalRequeue(requeuedJob)) {
+            if (!BuildJobQueueItem.sameAttempt(currentAttempt, distributedAttempt) || !attemptState.requestInternalRequeue(requeuedJob)) {
                 return false;
             }
             processingJobs.remove(distributedAttempt.id());
@@ -978,22 +974,8 @@ public class SharedQueueProcessingService {
      * @param buildJob the build job to remove
      */
     private void removeProcessingJob(BuildJobQueueItem buildJob) {
-        var processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
-        processingJobs.lock(buildJob.id());
-        try {
-            if (isCurrentAttempt(buildJob)) {
-                processingJobs.remove(buildJob.id());
-            }
-        }
-        finally {
-            processingJobs.unlock(buildJob.id());
-        }
+        distributedDataAccessService.removeProcessingAttempt(buildJob);
         localProcessingJobs.decrementAndGet();
-    }
-
-    private boolean isCurrentAttempt(BuildJobQueueItem buildJob) {
-        BuildJobQueueItem current = distributedDataAccessService.getDistributedProcessingJobs().get(buildJob.id());
-        return sameAttempt(current, buildJob);
     }
 
     /**
@@ -1008,12 +990,7 @@ public class SharedQueueProcessingService {
      * @return whether the result of {@code finishedJob} may be published
      */
     static boolean shouldPublishResult(BuildJobQueueItem currentAttempt, BuildJobQueueItem finishedJob) {
-        return currentAttempt == null || sameAttempt(currentAttempt, finishedJob);
-    }
-
-    private static boolean sameAttempt(BuildJobQueueItem current, BuildJobQueueItem buildJob) {
-        return current != null && current.retryCount() == buildJob.retryCount() && Objects.equals(current.buildAgent().name(), buildJob.buildAgent().name())
-                && Objects.equals(current.jobTimingInfo().buildStartDate(), buildJob.jobTimingInfo().buildStartDate());
+        return currentAttempt == null || BuildJobQueueItem.sameAttempt(currentAttempt, finishedJob);
     }
 
     /**
@@ -1179,6 +1156,14 @@ public class SharedQueueProcessingService {
         }
     }
 
+    private void removeObservedLocalAttempt(BuildJobQueueItem job) {
+        var localAttempt = activeBuildAttempts.get(job.id());
+        if (Objects.equals(job.buildAgent().memberAddress(), distributedDataAccessService.getLocalMemberAddress())
+                && (localAttempt == null || BuildJobQueueItem.sameAttempt(localAttempt.buildJob, job))) {
+            distributedDataAccessService.removeProcessingAttempt(job);
+        }
+    }
+
     private void handleTimeoutAndCancelRunningJobs() {
         log.info("Grace period exceeded. Cancelling running build jobs.");
         cancelAndRequeueRunningBuildJobs(buildJobManagementService.getRunningBuildJobIds());
@@ -1217,7 +1202,7 @@ public class SharedQueueProcessingService {
                 // pauses its agent (for example by failing it into a self-pause) could bounce around the cluster forever.
                 log.error("Build job {} exceeded the maximum retry count ({}). Cancelling it instead of requeueing.", buildJobId, buildJob.retryCount());
                 buildJobManagementService.cancelBuildJob(buildJobId);
-                distributedDataAccessService.getDistributedProcessingJobs().remove(buildJobId);
+                removeObservedLocalAttempt(buildJob);
             }
             else if (cancelAndRequeueInternalAttempt(buildJob, buildJob.retryCount() + 1)) {
                 requeuedBuildJobIds.add(buildJobId);

@@ -41,7 +41,7 @@ final class LocalLockRegistry<K> {
         });
     }
 
-    private boolean tryLock(K key, Duration timeout) {
+    boolean tryLock(K key, Duration timeout) {
         long millis = timeout.toMillis();
         Entry entry = retain(key);
         boolean acquired = false;

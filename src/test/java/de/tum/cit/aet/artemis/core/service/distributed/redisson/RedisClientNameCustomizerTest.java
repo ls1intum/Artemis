@@ -6,10 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test;
 import org.redisson.config.Config;
 import org.redisson.config.ConfigSupport;
+import org.springframework.mock.env.MockEnvironment;
 
 class RedisClientNameCustomizerTest {
 
-    private final RedisClientNameCustomizer customizer = new RedisClientNameCustomizer();
+    private final RedisClientNameCustomizer customizer = new RedisClientNameCustomizer(new MockEnvironment());
 
     @Test
     void generatesDistinctDiscoverableNamesWhenUnconfigured() {
@@ -25,6 +26,23 @@ class RedisClientNameCustomizerTest {
         String second = ConfigSupport.getConfig(clustered).getClientName();
         assertThat(first).startsWith("artemis-").isNotEqualTo(second);
         assertThat(RedisClientNameCustomizer.isArtemisClient(second)).isTrue();
+    }
+
+    @Test
+    void restartedBuildAgentGetsANewMembershipIdentityWithTheSameConfiguredName() {
+        var environment = new MockEnvironment();
+        environment.setActiveProfiles("buildagent");
+        var first = new Config();
+        first.useSingleServer().setAddress("redis://localhost:6379").setClientName("artemis-worker-0");
+        var replacement = new Config();
+        replacement.useSingleServer().setAddress("redis://localhost:6379").setClientName("artemis-worker-0");
+
+        new RedisClientNameCustomizer(environment).customize(first);
+        new RedisClientNameCustomizer(environment).customize(replacement);
+
+        String original = ConfigSupport.getConfig(first).getClientName();
+        assertThat(original).startsWith("artemis-worker-0-");
+        assertThat(ConfigSupport.getConfig(replacement).getClientName()).startsWith("artemis-worker-0-").isNotEqualTo(original);
     }
 
     @Test

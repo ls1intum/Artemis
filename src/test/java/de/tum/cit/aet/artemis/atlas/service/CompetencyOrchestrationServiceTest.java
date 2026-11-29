@@ -149,6 +149,23 @@ class CompetencyOrchestrationServiceTest {
     }
 
     @Test
+    void migratesOnlyTheRemainingLeaseOfAnActiveLegacyRun() {
+        when(exerciseRepository.findByIdElseThrow(13L)).thenReturn(courseExercise(13L));
+        DistributedMap<Long, RunInfo> previous = new LocalMap<>();
+        var active = new RunInfo("active", 99L, Instant.now().minus(Duration.ofMinutes(5)));
+        previous.put(COURSE_ID, active);
+        previous.put(COURSE_ID + 1, new RunInfo("expired", 98L, Instant.now().minus(Duration.ofMinutes(31))));
+        previous.put(COURSE_ID + 2, new RunInfo("undated", 97L, null));
+        when(distributedDataProvider.<Long, RunInfo>getMap("atlas-orchestrator-runs")).thenReturn(previous);
+        when(distributedDataProvider.<Long, RunInfo>getExpiringMap("atlas-orchestrator-runs-v2", Duration.ofMinutes(30))).thenReturn(runMap);
+
+        assertThat(createService().run(13L).status()).isEqualTo(IN_PROGRESS);
+        assertThat(previous.keySet()).isEmpty();
+        assertThat(runMap.keySet()).containsExactly(COURSE_ID);
+        verify(runMap).putIfAbsent(eq(COURSE_ID), eq(active), argThat(ttl -> ttl.isPositive() && ttl.compareTo(Duration.ofMinutes(25)) <= 0));
+    }
+
+    @Test
     void run_alreadyInProgress_returnsInProgress() {
         when(exerciseRepository.findByIdElseThrow(13L)).thenReturn(courseExercise(13L));
         stubRunMap();
@@ -485,8 +502,7 @@ class CompetencyOrchestrationServiceTest {
         ProgrammingExercise exercise = courseExercise(18L);
         when(exerciseRepository.findByIdElseThrow(18L)).thenReturn(exercise);
         stubRunMap();
-        // A crashed node left a claim older than the 30-min run lease; on a TTL-less map (Redis/Local)
-        // this would otherwise block the course in IN_PROGRESS forever. Seed it directly into the map.
+        // Seed an already stale claim to exercise the age check independently of the store clock.
         runMap.put(COURSE_ID, new RunInfo("crashed-run", 99L, Instant.now().minus(Duration.ofMinutes(31))));
         when(contentExtractionService.extractContent(exercise)).thenThrow(new RuntimeException("stop after reclaim"));
 
@@ -1176,7 +1192,8 @@ class CompetencyOrchestrationServiceTest {
     }
 
     private void stubRunMap() {
-        when(distributedDataProvider.<Long, RunInfo>getMap("atlas-orchestrator-runs")).thenReturn(runMap);
+        when(distributedDataProvider.<Long, RunInfo>getMap("atlas-orchestrator-runs")).thenReturn(new LocalMap<>());
+        when(distributedDataProvider.<Long, RunInfo>getExpiringMap("atlas-orchestrator-runs-v2", Duration.ofMinutes(30))).thenReturn(runMap);
     }
 
     private static ProgrammingExercise courseExercise(long id) {

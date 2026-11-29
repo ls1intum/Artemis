@@ -221,8 +221,25 @@ precedence. Remove the old key once you have configured the replacement. Check s
 If you customized `artemis.cache.hazelcast.time-to-live-seconds`, copy its value to `artemis.cache.time-to-live-seconds`.
 Copy application settings previously supplied by a central configuration service into each role's Spring configuration
 or secret store. Remove obsolete bootstrap and discovery settings after those values are in place.
+For Redis or Valkey, check `spring.data.redis.client-name` (`SPRING_DATA_REDIS_CLIENTNAME`) on each Artemis
+process. Keep existing names that start with `artemis` (case-insensitive) and are unique across the installation.
+Earlier releases could start with another prefix and omit the process from membership checks. In 10.9, such a name
+stops startup. Rename it, for example to `artemis-agent-2`, or unset it to generate a unique name on each start.
+On nodes with the `buildagent` profile, the configured name becomes a prefix. Artemis appends a unique suffix
+on every start so a replacement agent can recover jobs left by its predecessor. Update monitoring that matches
+the full Redis client name. Core-only nodes keep their configured names.
 See [provider configuration](/admin/production-setup/distributed-data#configure-the-provider) for the Redis connection
 settings and the Helm chart default.
+
+If an external monitoring dashboard reads the `cache` field of `/management/artemismetrics` or its per-node response,
+remove the panels and alerts that depend on it. These counters came from the removed provider.
+
+**Atlas competency orchestration on an existing Redis or Valkey store also needs a coordinated upgrade.**
+Drain active orchestration runs, stop every old core and back up the store before starting a 10.9 core.
+The old and new cores use different maps to track active runs. On first use, Atlas transfers each unexpired
+run marker with the remainder of its 30-minute lease. Pending exercise and lecture-unit changes and daily quotas
+remain in their existing map. The scheduler removes empty buckets after their quota day ends. An interrupted transfer resumes on the next access. To roll back, stop the new processes and
+restore the pre-upgrade backup before starting the old cores. Changes made after that backup will be lost.
 
 **When switching stores, schedule one maintenance window.** The new provider starts with empty runtime state.
 Course data and saved results remain in the Artemis database. Queued builds, undelivered results and runtime

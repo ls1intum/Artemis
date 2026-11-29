@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -117,44 +116,29 @@ class LocalMapExpiryRaceTest {
     }
 
     @Test
-    void testAValueWrittenWhileThePurgeIsMidEvictionSurvives() throws Exception {
+    void bulkReadsSkipLockedExpiredEntriesAndPreserveRenewals() throws Exception {
         var map = new LocalMap<String, String>();
-        map.put("victim", "expired", ALREADY_ELAPSED);
-        map.put("trigger", "value");
-        // Make sure the deadline really has elapsed before anything reads.
-        Thread.sleep(5);
-
-        var writerHoldsLock = new CountDownLatch(1);
-        var writerMayFinish = new CountDownLatch(1);
-
-        // Holds the key lock, so the purge cannot get past the point where it has already given up the deadline.
-        var writer = new Thread(() -> {
-            map.lock("victim");
-            try {
-                writerHoldsLock.countDown();
-                await(writerMayFinish);
-                // Reentrant: this thread already owns the lock, so the write lands while the purge is queued behind it.
-                map.put("victim", "fresh");
-            }
-            finally {
-                map.unlock("victim");
-            }
-        }, "writer");
-
-        // A bulk read checks every deadline, including the locked key.
-        var purger = new Thread(map::size, "purger");
-
-        writer.start();
-        assertThat(writerHoldsLock.await(10, TimeUnit.SECONDS)).as("the writer should have taken the key lock").isTrue();
-        purger.start();
-        // Give the purge time to reach the lock and block on it, which is the window the race needs.
-        Thread.sleep(300);
-        writerMayFinish.countDown();
-
-        writer.join(TimeUnit.SECONDS.toMillis(10));
-        purger.join(TimeUnit.SECONDS.toMillis(10));
-
-        assertThat(map.get("victim")).as("the purge must not delete a value written after it released the deadline").isEqualTo("fresh");
+        map.put("expired", "old", Duration.ZERO);
+        map.put("live", "value");
+        map.lock("expired");
+        try {
+            var reader = new FutureTask<>(() -> {
+                assertThat(map.getMapCopy()).containsExactly(Map.entry("live", "value"));
+                assertThat(map.size()).isOne();
+                assertThat(map.values()).containsExactly("value");
+                assertThat(map.keySet()).containsExactly("live");
+                assertThat(map.entrySet()).containsExactly(Map.entry("live", "value"));
+                return true;
+            });
+            Thread.ofVirtual().start(reader);
+            assertThat(reader.get(5, TimeUnit.SECONDS)).isTrue();
+            map.put("expired", "fresh");
+        }
+        finally {
+            map.unlock("expired");
+        }
+        map.purgeExpiredEntries();
+        assertThat(map.get("expired")).isEqualTo("fresh");
     }
 
     @Test
@@ -168,15 +152,4 @@ class LocalMapExpiryRaceTest {
         assertThat(map.get("victim")).as("an entry nobody rewrote must still expire").isNull();
     }
 
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(10, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("latch timed out");
-            }
-        }
-        catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
-    }
 }
