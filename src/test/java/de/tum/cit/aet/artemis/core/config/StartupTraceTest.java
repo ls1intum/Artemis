@@ -9,12 +9,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.bootstrap.DefaultBootstrapContext;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.metrics.buffering.BufferingApplicationStartup;
+import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.core.metrics.ApplicationStartup;
 import org.springframework.core.metrics.StartupStep;
 import org.springframework.mock.env.MockEnvironment;
 
+import de.tum.cit.aet.artemis.core.DeferredEagerBeanInitializationCompletedEvent;
 import de.tum.cit.aet.artemis.core.config.StartupTrace.KindTotal;
 import de.tum.cit.aet.artemis.core.config.StartupTrace.Step;
 import de.tum.cit.aet.artemis.core.config.StartupTrace.StepTiming;
@@ -121,16 +126,30 @@ class StartupTraceTest {
         SpringApplication application = new SpringApplication();
         StartupTrace.register(application);
 
+        // Spring Boot's run listeners capture this reference before the environment event.
+        var runListenerStartup = application.getApplicationStartup();
         fireEnvironmentPrepared(application, new MockEnvironment().withProperty(StartupTrace.ENABLED_PROPERTY, "true"));
+        runListenerStartup.start("spring.boot.application.context-prepared").end();
+        var buffer = (BufferingApplicationStartup) application.getApplicationStartup();
+        assertThat(StartupTrace.toSteps(buffer.getBufferedTimeline())).extracting(Step::name).containsExactly("spring.boot.application.context-prepared");
 
-        assertThat(application.getApplicationStartup()).isInstanceOf(BufferingApplicationStartup.class);
+        try (var context = new GenericApplicationContext()) {
+            fireEvent(application, new ApplicationReadyEvent(application, new String[0], context, Duration.ZERO));
+            assertThat(buffer.getBufferedTimeline().getEvents()).isEmpty();
+            runListenerStartup.start("bean.warmup").tag("postProcessor", "deferred").end();
+            fireEvent(application, new PayloadApplicationEvent<>(context, new DeferredEagerBeanInitializationCompletedEvent()));
+            assertThat(buffer.getBufferedTimeline().getEvents()).isEmpty();
+        }
+    }
+
+    private static void fireEnvironmentPrepared(SpringApplication application, MockEnvironment environment) {
+        fireEvent(application, new ApplicationEnvironmentPreparedEvent(new DefaultBootstrapContext(), application, new String[0], environment));
     }
 
     @SuppressWarnings("unchecked")
-    private static void fireEnvironmentPrepared(SpringApplication application, MockEnvironment environment) {
-        ApplicationEnvironmentPreparedEvent event = new ApplicationEnvironmentPreparedEvent(new DefaultBootstrapContext(), application, new String[0], environment);
+    private static void fireEvent(SpringApplication application, ApplicationEvent event) {
         // The application also holds the default listeners of Spring Boot, which expect other events.
         application.getListeners().stream().filter(listener -> listener.getClass().getEnclosingClass() == StartupTrace.class)
-                .forEach(listener -> ((ApplicationListener<ApplicationEnvironmentPreparedEvent>) listener).onApplicationEvent(event));
+                .forEach(listener -> ((ApplicationListener<ApplicationEvent>) listener).onApplicationEvent(event));
     }
 }

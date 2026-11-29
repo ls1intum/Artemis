@@ -18,6 +18,7 @@ import org.springframework.boot.context.metrics.buffering.StartupTimeline;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.core.metrics.ApplicationStartup;
 import org.springframework.core.metrics.StartupStep;
 
 import de.tum.cit.aet.artemis.core.DeferredEagerBeanInitializationCompletedEvent;
@@ -105,7 +106,10 @@ public final class StartupTrace {
      * @param application the application that is about to run
      */
     public static void register(SpringApplication application) {
-        application.addListeners(new StartupTraceListener());
+        var listener = new StartupTraceListener(application.getApplicationStartup());
+        // Boot's run listeners capture the recorder before environment preparation enables tracing.
+        application.setApplicationStartup(listener::start);
+        application.addListeners(listener);
     }
 
     /**
@@ -208,16 +212,26 @@ public final class StartupTrace {
     /**
      * Switches the recording on while the environment is prepared and logs the reports once the phases are over.
      * <p>
-     * The application startup can still be replaced when the environment is prepared, because the context is created
-     * after that. Only the few steps before it are missing from the recording.
+     * Steps begun before the environment enables tracing are handled by the original recorder.
      */
     private static final class StartupTraceListener implements ApplicationListener<ApplicationEvent> {
 
-        private BufferingApplicationStartup startup;
+        private final ApplicationStartup original;
+
+        private volatile BufferingApplicationStartup startup;
 
         private int topSteps = DEFAULT_TOP_STEPS;
 
         private int bufferSize = DEFAULT_BUFFER_SIZE;
+
+        private StartupTraceListener(ApplicationStartup original) {
+            this.original = original;
+        }
+
+        private StartupStep start(String name) {
+            var recorder = startup;
+            return recorder == null ? original.start(name) : recorder.start(name);
+        }
 
         @Override
         public void onApplicationEvent(ApplicationEvent event) {
@@ -235,6 +249,7 @@ public final class StartupTrace {
 
         private void enableIfRequested(ApplicationEnvironmentPreparedEvent event) {
             if (!event.getEnvironment().getProperty(ENABLED_PROPERTY, Boolean.class, false)) {
+                event.getSpringApplication().setApplicationStartup(original);
                 return;
             }
             topSteps = event.getEnvironment().getProperty(TOP_STEPS_PROPERTY, Integer.class, DEFAULT_TOP_STEPS);

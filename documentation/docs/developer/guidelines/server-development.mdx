@@ -2,7 +2,7 @@
 id: server-development
 title: Server Development
 sidebar_label: Server Development
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -256,7 +256,7 @@ Beans are created lazily, and `DeferredEagerBeanInitializer` creates the remaini
 * **Do not call external systems while a startup bean is created.** A slow remote service delays the whole node. Connect on first use or in the deferred phase.
 * **Do not build the Hibernate session factory on a background thread** with `spring.jpa.bootstrap=async`. It deadlocks: while Hibernate bootstraps, it looks up beans such as a `MultiTenantConnectionProvider` by type in the Spring bean factory, which needs the singleton lock that the main thread holds while it creates the beans of the servlet context. The main thread in turn waits for the session factory as soon as a startup bean needs a repository.
 
-To see which beans take the time, start the server with `artemis.startup-trace.enabled=true` (or the environment variable `ARTEMIS_STARTUP_TRACE_ENABLED=true`). Spring Boot then records every startup step and the log gets two reports, one up to the startup banner and one for the deferred warm-up, with every line prefixed by `Startup trace`. Each lists the own time per kind of step and the slowest steps by own time, which is their duration without the steps nested in them. `artemis.startup-trace.top-steps` (default 30) sets the number of listed steps and `artemis.startup-trace.buffer-size` (default 100000) the capacity of the recording. Leave it off in production by default, because recording every step costs memory and a little time. The own time of steps that overlap on several threads is approximate.
+To see which beans take the time, start the server with `artemis.startup-trace.enabled=true` (or the environment variable `ARTEMIS_STARTUP_TRACE_ENABLED=true`). After environment preparation enables the recorder, Spring Boot records startup steps and the log gets two reports, one up to the startup banner and one for the deferred warm-up, with every line prefixed by `Startup trace`. Each lists the own time per kind of step and the slowest steps by own time, which is their duration without the steps nested in them. `artemis.startup-trace.top-steps` (default 30) sets the number of listed steps and `artemis.startup-trace.buffer-size` (default 100000) the capacity of the recording. Leave it off in production by default, because recording every step costs memory and a little time. The own time of steps that overlap on several threads is approximate.
 
 
 ## REST API & Controllers

@@ -26,6 +26,11 @@ A single class while iterating:
 ./gradlew test --tests ArchitectureTest -x webapp
 ```
 
+When diagnosing slow server startup, use the opt-in trace described in the
+[server development guideline](../../documentation/docs/developer/guidelines/server-development.mdx).
+Keep Hibernate session factory initialization synchronous. Background bootstrap can deadlock
+when Hibernate and servlet initialization both need the Spring singleton lock.
+
 ## Which rules apply to what you changed
 
 | You changed                            | Read                                                |

@@ -99,6 +99,7 @@ PATH_ALLOWLIST: dict[str, str] = {
 ALLOWLIST = PATH_ALLOWLIST
 
 CLASS_ALLOWLIST: dict[str, str] = {
+    "MultiTenantConnectionProvider": "an external Hibernate SPI named in the session factory startup guidance",
     "PostUpdateEventListener": "a Hibernate type that the page names",
     "PostDeleteEventListener": "a Hibernate type that the page names",
     "ExampleParticipationService": "an illustrative name in a guideline, not a real class",
