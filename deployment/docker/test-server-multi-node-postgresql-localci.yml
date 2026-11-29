@@ -8,6 +8,9 @@
 # All three processes connect to the same Valkey service using REDIS_PASSWORD.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app-node-1:
         &artemis-app-base
@@ -17,6 +20,8 @@ services:
             service: artemis-app-localci-core
         depends_on:
             &depends-on-base
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             redis:

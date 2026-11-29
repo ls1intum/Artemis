@@ -5,12 +5,17 @@
 # this is the default artemis production setup also linked to in the docker-compose.yml in the project root
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:
             file: ./artemis.yml
             service: artemis-app
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             mysql:
                 condition: service_healthy
         restart: on-failure:3

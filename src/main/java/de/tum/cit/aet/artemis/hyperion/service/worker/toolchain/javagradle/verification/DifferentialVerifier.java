@@ -21,6 +21,7 @@ import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.web.client.RestClientException;
 
 import de.tum.cit.aet.artemis.aiworker.api.InteractiveSandbox;
 import de.tum.cit.aet.artemis.aiworker.dto.SandboxExecResultDTO;
@@ -73,6 +74,8 @@ public class DifferentialVerifier {
 
     private final BooleanSupplier stopVerification;
 
+    private final Predicate<String> validDiagram;
+
     private final StudentTestAssessmentHistory studentTestAssessmentHistory = new StudentTestAssessmentHistory();
 
     /**
@@ -86,14 +89,25 @@ public class DifferentialVerifier {
         approvedSpecs.rememberBaselineStudentTests(sessionId, AresSecurityPolicy.trustedStudentTests(tests, solution));
     }
 
-    public DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification) {
+    public DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, ApprovedSpecRegistry approvedSpecs, BooleanSupplier stopVerification,
+            Predicate<String> validDiagram) {
         this.sandboxBuildCommandService = sandboxBuildCommandService;
         this.approvedSpecs = approvedSpecs;
         this.stopVerification = stopVerification;
+        this.validDiagram = validDiagram;
     }
 
-    DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService) {
-        this(sandboxBuildCommandService, new ApprovedSpecRegistry(), () -> false);
+    DifferentialVerifier(SandboxBuildCommands sandboxBuildCommandService, Predicate<String> validDiagram) {
+        this(sandboxBuildCommandService, new ApprovedSpecRegistry(), () -> false, validDiagram);
+    }
+
+    boolean hasInvalidDiagramSyntax(String statement) {
+        try {
+            return ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, validDiagram);
+        }
+        catch (RestClientException e) {
+            throw new VerificationInfrastructureException("PlantUML validation service unavailable", e);
+        }
     }
 
     private String readProblemStatement(InteractiveSandbox sandbox, String sessionId) {
@@ -574,7 +588,7 @@ public class DifferentialVerifier {
             statementReasons.add("These diagram testsColor(...) names match no actual test: " + deadDiagramLinks
                     + ". Use exact behavioural or seeded structural check names, or remove the link.");
         }
-        boolean diagramSyntaxValid = !ProblemStatementBindingChecker.hasInvalidDiagramSyntax(problemStatement);
+        boolean diagramSyntaxValid = !hasInvalidDiagramSyntax(problemStatement);
         if (!diagramSyntaxValid) {
             statementReasons.add("The PlantUML diagram has invalid syntax. Quote styled class/enum labels and give them plain aliases for relationships.");
         }

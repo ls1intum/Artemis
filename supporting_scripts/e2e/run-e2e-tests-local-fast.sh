@@ -299,7 +299,7 @@ if [ "$SKIP_DB" = false ]; then
     fi
 
     docker compose --env-file .env -f "$COMPOSE_FILE" down -v 2>/dev/null || true
-    docker compose --env-file .env -f "$COMPOSE_FILE" up -d
+    docker compose --env-file .env -f "$COMPOSE_FILE" up -d --build
 
     echo "Waiting for Postgres to be ready..."
     TIMEOUT=60

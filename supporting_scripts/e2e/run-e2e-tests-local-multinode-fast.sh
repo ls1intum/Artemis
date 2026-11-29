@@ -383,7 +383,7 @@ echo -e "${GREEN}Using WAR: $WAR_FILE${NC}"
 if [ "$SKIP_UP" = false ]; then
     echo ""
     echo -e "${BLUE}Step 2: Starting Postgres, Redis and ActiveMQ...${NC}"
-    docker compose "${COMPOSE_ARGS[@]}" up -d --wait postgres redis activemq-broker
+    docker compose "${COMPOSE_ARGS[@]}" up -d --build --wait postgres redis activemq-broker plantuml-gateway
 
 else
     echo ""

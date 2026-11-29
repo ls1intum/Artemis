@@ -1,0 +1,94 @@
+---
+id: diagram-renderer
+title: Deploy the diagram renderer
+sidebar_label: Diagram renderer
+last_reviewed: 2026-11-29
+---
+
+Artemis sends PlantUML diagram rendering and Hyperion problem-statement validation to a stateless Go service.
+The renderer needs CPU and memory. It starts without a database, shared storage, credentials or access to the internet.
+
+## Docker Compose and test servers
+
+The standard Artemis Compose stacks start the renderer on a private network and set `ARTEMIS_PLANTUML_URL` for the
+Artemis containers. The renderer image is `ghcr.io/ls1intum/artemis-plantuml`. Set `ARTEMIS_DOCKER_TAG` to the same
+release or full `sha-<commit>` tag used for Artemis. CI also publishes a `pr-<number>` alias for internal pull requests.
+The test-server workflow verifies both commit-tagged images before deployment. The remote deployment helper pre-pulls the
+`artemis-app-plantuml` service alongside the Artemis nodes.
+
+The renderer runs with a read-only filesystem as UID 65532. Its dedicated internal network connects only the
+services that call it. Each replica has a limit of two CPUs and 512 MiB of memory. The image contains the licenses and
+notices for its Go runtime, renderer, layout engine and embedded assets under `/usr/share/licenses/plantuml`.
+
+## Host JVMs and multiple VMs
+
+For local development or a single WAR installation, start the renderer and its private gateway from the repository root.
+This command builds the renderer from the checkout and publishes its gateway on loopback.
+
+```bash
+docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --build --wait
+curl --fail http://127.0.0.1:8079/health
+```
+
+An Artemis JVM uses `artemis.plantuml.url` with the default `http://localhost:8079`.
+The same arrangement works for one replica on each VM. Restart each JVM after changing its configuration.
+
+To share one replica, run the gateway on the renderer VM, for example **vm3**. Set `PLANTUML_BIND_ADDRESS` to vm3's
+private interface address and `ARTEMIS_DOCKER_TAG` to the deployed release. Start the release image with the same
+Compose file and `up -d --no-build --pull always --wait`. Create a private DNS name such as
+`diagrams.internal.example.edu` for that address. Set the following environment variable for **every Artemis core and
+every Hyperion worker**, including workers on other VMs.
+
+```env
+ARTEMIS_PLANTUML_URL=http://diagrams.internal.example.edu:8079
+```
+
+Restrict TCP port 8079 at the private network boundary to the core, worker and reverse-proxy hosts. Use an encrypted
+private network or TLS between hosts for diagrams containing exam material. Keep the renderer on its isolated bridge.
+Only its gateway needs to listen on a host interface. To add capacity, start further replicas and put the healthy
+gateways behind the same private load-balancer name. Replicas can serve successive requests independently.
+
+The Helm chart starts a private ClusterIP Service and accepts a replica count through `plantuml.replicas`. Its network
+policy allows incoming requests from the Artemis core pods and denies outgoing connections. Use a CNI that enforces
+network policies. For a separately deployed Hyperion worker, add an ingress rule for its pod and namespace selectors.
+
+## Public render requests
+
+Artemis clients continue to use the authenticated Artemis diagram endpoints. Integrations can POST JSON directly to
+the two same-origin public routes in the supplied Docker nginx configuration. For example, the following request
+returns an SVG image. Replace the hostname with your deployment.
+
+```bash
+curl --fail -o diagram.svg -H 'Content-Type: application/json' \
+  --data '{"source":"@startuml\nAlice -> Bob: Hello\n@enduml","dark":false}' \
+  https://artemis.example.edu/diagrams/render/svg
+```
+
+Use `/diagrams/render/png` for PNG. The edge forwards only these two POST operations, drops the client's credentials,
+and limits the request body to 64 KiB. Keep `/validate` and `/health` on the private service. On a VM reverse proxy,
+use the render locations from `deployment/docker/nginx/artemis-server.conf` and the rate zone from
+`deployment/docker/nginx/artemis-nginx.conf`. Point the proxy at your private renderer address and use a trusted private
+DNS resolver in place of Docker's resolver. The Helm Gateway routes to Artemis by default. An operator who enables
+public rendering there must apply the same exact-path, method, header and rate restrictions at the gateway.
+
+The supplied nginx limit is 25 requests per second per virtual host with a burst of 100. Everyone in an exam hall can
+share one NAT address. Measure concurrent diagram loads on representative exercises and adjust the aggregate rate,
+burst and replica count together. The service bounds concurrent renders and returns an error when its queue is full.
+
+## Switch an existing installation
+
+The Go renderer supports the diagrams in all 15 programming exercise templates shipped with Artemis. Its graph
+layout can change element spacing and image dimensions. Existing diagrams that use upstream extensions or other
+diagram languages such as `@startjson` can return a diagnostic image. Inspect examples from your courses for
+legible labels, test-result colours and expected output before switching.
+
+1. Stage the renderer matching the target Artemis commit or release. From each core and worker host, check
+   `GET /health`, then POST a representative problem statement to `/render/svg`, `/render/png` and `/validate` on the
+   private URL. A valid source returns an image for each render and `{"valid":true}` for validation.
+2. Configure the private URL on every core and Hyperion worker. Keep the previous release available and drain in-flight
+   generation jobs before switching the worker pool. For separate VM pools, bring up the new cores and workers against
+   the staged renderer, check them, then switch ingress and job traffic together. A maintenance window allows the same
+   cutover on a single pool.
+3. Check an exercise diagram in both themes and a Hyperion problem-statement validation on the new pool. Enable the
+   public nginx routes after their renderer is ready. If a check fails, move traffic and workers back to the previous
+   release and restore its proxy configuration. Remove the old deployment after validating the cutover.

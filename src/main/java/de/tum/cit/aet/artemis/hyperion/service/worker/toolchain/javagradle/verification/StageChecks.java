@@ -861,7 +861,7 @@ public class StageChecks {
         if (!hiddenMentions.isEmpty()) {
             return StageCheckResult.failed(ProblemStatementBindingChecker.hiddenTestMentionsRejection(hiddenMentions));
         }
-        if (ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement)) {
+        if (verifier.hasInvalidDiagramSyntax(statement)) {
             return StageCheckResult.failed("The PlantUML diagram has invalid syntax. Quote styled class/enum labels and give them plain aliases for relationships.");
         }
         if (ProblemStatementBindingChecker.hasStrayPlantUmlDirectives(statement)) {

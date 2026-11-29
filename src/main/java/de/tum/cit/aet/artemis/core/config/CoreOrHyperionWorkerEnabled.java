@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.core.config.llm;
+package de.tum.cit.aet.artemis.core.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_AIWORKER;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
@@ -9,11 +9,8 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.core.type.AnnotatedTypeMetadata;
 
-/**
- * Loads the LLM catalog and clients on core nodes, and on AI Worker nodes only for the {@code hyperion-generation} workload, the one worker workload that
- * calls a model. Other workloads get no model client, even when they inherit the server configuration.
- */
-public class LlmEnabled implements Condition {
+/** Enables clients shared by the core server and the Hyperion generation workload. */
+public class CoreOrHyperionWorkerEnabled implements Condition {
 
     @Override
     public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
