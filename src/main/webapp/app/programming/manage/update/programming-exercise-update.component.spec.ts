@@ -1775,6 +1775,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(bonusPointReasonKeys()).toEqual([expectedKey]);
         });
 
+        it('validates imported maximum and bonus points against the destination exam course', () => {
+            comp.programmingExercise.course = undefined;
+            comp.programmingExercise.exerciseGroup = { exam: { course: { accuracyOfScores: 2 } } } as ExerciseGroup;
+            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+            comp.programmingExercise.maxPoints = 10.125;
+            comp.programmingExercise.bonusPoints = 0.125;
+            comp.backupExercise = deepClone(comp.programmingExercise);
+            comp.isEdit = false;
+
+            const precisionReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.endsWith('.precision'));
+            expect(precisionReasons()).toEqual([
+                { translateKey: 'artemisApp.exercise.form.points.precision', translateValues: { accuracy: 2 } },
+                { translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } },
+            ]);
+
+            comp.isEdit = true;
+            expect(precisionReasons()).toEqual([]);
+            comp.programmingExercise.bonusPoints = 0.126;
+            expect(precisionReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } }]);
+            comp.programmingExercise.bonusPoints = 0.13;
+            expect(precisionReasons()).toEqual([]);
+        });
+
         it.each([0, 5, 9999])('accepts the bonus points %s of an exercise that is included completely in the course score', (bonusPoints) => {
             comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
             comp.programmingExercise.bonusPoints = bonusPoints;

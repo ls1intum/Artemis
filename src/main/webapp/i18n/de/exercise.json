@@ -398,11 +398,13 @@
                     "maxlength": "Der Package-Name darf nicht mehr als {{ max }} Zeichen enthalten."
                 },
                 "points": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Punkte: {{accuracy}}.",
                     "undefined": "Du musst die Punkte angeben.",
                     "customMin": "Die Punkte müssen mindestens 1 betragen.",
                     "customMax": "Die Punkte dürfen höchstens 9999 betragen."
                 },
                 "bonusPoints": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Bonuspunkte: {{accuracy}}.",
                     "undefined": "Du musst die Bonuspunkte angeben.",
                     "customMin": "Die Bonuspunkte müssen mindestens 0 betragen.",
                     "customMax": "Die Bonuspunkte dürfen höchstens 9999 betragen."
