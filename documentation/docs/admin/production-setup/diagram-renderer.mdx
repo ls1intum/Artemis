@@ -106,6 +106,14 @@ The supplied nginx limit is 25 requests per second per virtual host with a burst
 share one NAT address. Measure concurrent diagram loads on representative exercises and adjust the aggregate rate,
 burst and replica count together. The service bounds concurrent renders and returns an error when its queue is full.
 
+## Monitor the renderer from a core node
+
+The admin Health page and `/management/health` show a **PlantUML diagram renderer** component (`plantuml`).
+Each check sends one small, fixed diagram to `/validate` under that core's `ARTEMIS_PLANTUML_URL`, with a
+one-second connect timeout and a one-second read timeout. A positive verdict reports `UP`. An unavailable renderer,
+a denied request, a timeout or an invalid verdict reports `DEGRADED`. If the rest of the core is healthy, the
+aggregate endpoint still returns HTTP 200. The next health check tests the connection again.
+
 ## Switch an existing installation
 
 The Go renderer supports the diagrams in all 15 programming exercise templates shipped with Artemis. Its graph
