@@ -405,7 +405,9 @@ describe('Exercise Groups Component', () => {
     });
 
     it('fetches the deletion summary of the exercise group that is about to be deleted', () => {
-        const summarySpy = vi.spyOn(exerciseGroupApi, 'getDeletionSummary').mockReturnValue(of({ numberOfTextExercises: 3, numberOfStudentParticipations: 600 }));
+        const summarySpy = vi
+            .spyOn(exerciseGroupApi, 'getDeletionSummary')
+            .mockReturnValue(of({ numberOfTextExercises: 3, numberOfStudentParticipations: 600, numberOfStudentExams: 30 }));
         expect(comp['deleteGroupSummary']()).toBeUndefined();
 
         comp['confirmDeleteGroup']({ id: 8, title: 'Group B' } as ExerciseGroup);
@@ -414,10 +416,11 @@ describe('Exercise Groups Component', () => {
 
         expect(summarySpy).toHaveBeenCalledWith(comp.courseId(), comp.examId(), 8);
         expect(received!.map((category) => category.titleKey)).toEqual([
+            'artemisApp.exercise.delete.summary.category.regenerateExams',
             'artemisApp.examManagement.delete.summary.category.structure',
             'artemisApp.examManagement.delete.summary.category.studentWork',
         ]);
-        expect(received![1].items.find((item) => item.value === 600)?.highlight).toBe(true);
+        expect(received![2].items.find((item) => item.value === 600)?.highlight).toBe(true);
     });
 
     it.each([[ExerciseType.PROGRAMMING], [ExerciseType.TEXT], [ExerciseType.MODELING], [ExerciseType.QUIZ], [ExerciseType.FILE_UPLOAD]])(
