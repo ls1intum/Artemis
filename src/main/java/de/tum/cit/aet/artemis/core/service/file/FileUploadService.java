@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.util.FilePathConverter.ConversationFile;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.util.PublicFileUrl;
@@ -243,7 +244,8 @@ public class FileUploadService {
         }
         String clientPath = new PublicFileUrl.FileUploadSubmission(exerciseId, submissionId, filename).clientPath();
         Path target = new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, filename).path();
-        Path staged = tempFileUtilService.createTempFile(target.getParent(), ".submission-", ".tmp");
+        Path submissionDirectory = FilePathConverter.buildFileUploadSubmissionPath(exerciseId, submissionId);
+        Path staged = tempFileUtilService.createTempFile(submissionDirectory, ".submission-", ".tmp");
         try {
             var digest = DigestUtils.getSha256Digest();
             try (var input = new DigestInputStream(file.getInputStream(), digest)) {
@@ -322,7 +324,7 @@ public class FileUploadService {
     public URI saveConversationFile(MultipartFile file, long courseId, long conversationId) {
         String originalName = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
         Path path = writeMarkdownFile(file, originalName, FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId), "", true);
-        String publicPath = conversationUri(courseId, conversationId, path.getFileName().toString());
+        String publicPath = new ConversationFile(courseId, conversationId, path.getFileName().toString()).publicPath();
         try {
             fileUploadRepository.save(new FileUpload(publicPath, originalName, conversationId, FileUploadEntityType.CONVERSATION));
         }
@@ -369,10 +371,6 @@ public class FileUploadService {
         }
     }
 
-    private static String conversationUri(long courseId, long conversationId, String filename) {
-        return "courses/" + courseId + "/conversations/" + conversationId + "/" + filename;
-    }
-
     /**
      * Looks up the sanitized original download name. Rows predating the relative URI used either of the two previous API prefixes.
      *
@@ -382,8 +380,11 @@ public class FileUploadService {
      * @return the original filename, when upload metadata is available
      */
     public Optional<String> conversationDownloadName(long courseId, long conversationId, String filename) {
-        String path = conversationUri(courseId, conversationId, filename);
-        return fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(path, ARTEMIS_FILE_PATH_PREFIX + path, "/api/files/" + path)).map(FileUpload::getFilename);
+        return findConversationUpload(new ConversationFile(courseId, conversationId, filename)).map(FileUpload::getFilename);
+    }
+
+    private Optional<FileUpload> findConversationUpload(ConversationFile file) {
+        return fileUploadRepository.findConversationUpload(file.conversationId(), file.storedUris());
     }
 
     /**
@@ -395,7 +396,12 @@ public class FileUploadService {
         List<Long> completed = new ArrayList<>();
         for (var upload : fileUploads) {
             try {
-                Files.deleteIfExists(FilePathConverter.conversationFilePath(upload.getPath()));
+                var file = ConversationFile.ofStoredUri(upload.getPath(), upload.getEntityId());
+                boolean unassigned = upload.getEntityId() == null || upload.getEntityType() == null;
+                // Older rows can name the same file under different API prefixes. Expiring an unassigned row only retires its metadata if a conversation still owns the file.
+                if (!unassigned || findConversationUpload(file).filter(owner -> owner.getEntityId() != null && owner.getEntityType() != null).isEmpty()) {
+                    Files.deleteIfExists(file.path());
+                }
             }
             catch (IOException e) {
                 log.warn("Could not delete orphaned upload {}, keeping its metadata for retry", upload.getId(), e);

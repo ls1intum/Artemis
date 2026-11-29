@@ -974,9 +974,10 @@ public class FileResource {
      * @param filename the filename which is validated
      */
     private static void sanitizeFilenameElseThrow(String filename) {
-        String sanitizedFileName = FileUtil.sanitizeFilename(filename);
-        if (!sanitizedFileName.equals(filename)) {
-            throw new EntityNotFoundException("The filename contains invalid characters. Only characters a-z, A-Z, 0-9, '_', '.' and '-' are allowed!");
+        // Older timestamps generated on an exact second can include the '+' of the UTC offset.
+        String nameWithoutOffsetSign = filename.replace('+', '_');
+        if (!FileUtil.sanitizeFilename(nameWithoutOffsetSign).equals(nameWithoutOffsetSign)) {
+            throw new EntityNotFoundException("The filename contains invalid characters. Only characters a-z, A-Z, 0-9, '_', '.', '+' and '-' are allowed!");
         }
     }
 }

@@ -16,11 +16,13 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -61,8 +63,7 @@ public class FileUtil {
     /** A run of dots in a file name, collapsed into one. */
     private static final Pattern DOT_RUN = Pattern.compile("\\.+");
 
-    /** The characters of a timestamp that a file name may not contain, replaced by a hyphen. */
-    private static final Pattern TIMESTAMP_SEPARATOR = Pattern.compile("[:.]");
+    private static final DateTimeFormatter FILENAME_TIMESTAMP = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH-mm-ss-SSS", Locale.ROOT);
 
     /** A line ending, in either of the two forms that need normalizing to a line feed. */
     private static final Pattern LINE_ENDING = Pattern.compile("\\r\\n?");
@@ -273,20 +274,12 @@ public class FileUtil {
      * @return the generated filename
      */
     public static String generateFilename(String filenamePrefix, String sanitizedFilename, boolean keepFilename) {
+        String timestamp = ZonedDateTime.now().format(FILENAME_TIMESTAMP);
         if (keepFilename) {
-            return filenamePrefix + timestampForFilename() + "_" + sanitizedFilename;
+            return filenamePrefix + timestamp + "_" + sanitizedFilename;
         }
         String fileExtension = FilenameUtils.getExtension(sanitizedFilename);
-        return filenamePrefix + timestampForFilename() + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + fileExtension;
-    }
-
-    /**
-     * The current time in the form a file name can carry it, with the characters a file name may not hold replaced.
-     *
-     * @return the timestamp
-     */
-    private static String timestampForFilename() {
-        return TIMESTAMP_SEPARATOR.matcher(ZonedDateTime.now().toString().substring(0, 23)).replaceAll("-");
+        return filenamePrefix + timestamp + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + fileExtension;
     }
 
     /**

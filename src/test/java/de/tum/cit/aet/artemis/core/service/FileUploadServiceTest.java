@@ -128,7 +128,7 @@ class FileUploadServiceTest {
     void looksUpOriginalDownloadNameAcrossUriPrefixes() {
         String path = "courses/11/conversations/22/upload.pdf";
         FileUpload legacy = new FileUpload("/api/files/" + path, "original.pdf", 22L, FileUploadEntityType.CONVERSATION);
-        when(fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(path, ARTEMIS_FILE_PATH_PREFIX + path, "/api/files/" + path))).thenReturn(Optional.of(legacy));
+        when(fileUploadRepository.findConversationUpload(22L, List.of(path, ARTEMIS_FILE_PATH_PREFIX + path, "/api/files/" + path))).thenReturn(Optional.of(legacy));
         assertThat(fileUploadService.conversationDownloadName(11, 22, "upload.pdf")).contains("original.pdf");
         assertThat(fileUploadService.conversationDownloadName(11, 22, "untracked.pdf")).isEmpty();
     }
@@ -140,10 +140,9 @@ class FileUploadServiceTest {
         var missing = new FileUpload("courses/11/conversations/22/missing.pdf", "file.pdf", 22L, FileUploadEntityType.CONVERSATION);
         missing.setId(2L);
         // A non-empty directory at the file location makes deletion fail on every supported OS.
-        Path child = Files.createFile(directory.resolve("child"));
+        Path child = Files.createFile(Files.createDirectory(directory.resolve("upload.pdf")).resolve("child"));
         try (var locations = mockStatic(FilePathConverter.class)) {
-            locations.when(() -> FilePathConverter.conversationFilePath(retry.getPath())).thenReturn(directory);
-            locations.when(() -> FilePathConverter.conversationFilePath(missing.getPath())).thenReturn(directory.resolve("missing.pdf"));
+            locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11L, 22L)).thenReturn(directory);
 
             fileUploadService.deleteFileUploads(List.of(retry, missing));
             verify(fileUploadRepository).deleteAllByIdInBatch(List.of(2L));

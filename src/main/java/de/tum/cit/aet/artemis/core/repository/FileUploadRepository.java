@@ -21,7 +21,14 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 @Repository
 public interface FileUploadRepository extends ArtemisJpaRepository<FileUpload, Long> {
 
-    Optional<FileUpload> findFirstByPathInOrderByIdDesc(List<String> paths);
+    @Query("""
+            SELECT f
+            FROM FileUpload f
+            WHERE f.path IN :paths AND (f.entityId = :conversationId OR f.entityId IS NULL)
+            ORDER BY CASE WHEN f.entityId IS NOT NULL AND f.entityType IS NOT NULL THEN 0 ELSE 1 END, f.id DESC
+            LIMIT 1
+            """)
+    Optional<FileUpload> findConversationUpload(@Param("conversationId") long conversationId, @Param("paths") List<String> paths);
 
     /***
      * The value "f.entityType = 0" represents a conversation, given by the enum {{@link FileUploadEntityType}}
@@ -33,6 +40,7 @@ public interface FileUploadRepository extends ArtemisJpaRepository<FileUpload, L
             FROM FileUpload f
                 LEFT JOIN Conversation c ON f.entityId = c.id
             WHERE f.entityType = 0
+                AND f.entityId IS NOT NULL
                 AND c.id IS NULL
             """)
     List<FileUpload> findOrphanedConversationReferences();

@@ -76,7 +76,7 @@ class FilePathConverterTest {
     @ParameterizedTest
     @ValueSource(strings = { "", "/api/core/files/", "/api/files/" })
     void resolvesTrackedConversationUrisUnderTheConfiguredRoot(String prefix) {
-        assertThat(FilePathConverter.conversationFilePath(prefix + "courses/42/conversations/99/notes.pdf"))
+        assertThat(FilePathConverter.ConversationFile.ofStoredUri(prefix + "courses/42/conversations/99/notes.pdf", 99L).path())
                 .isEqualTo(rootPath.resolve("markdown/communication/42/99/notes.pdf").normalize());
     }
 
@@ -85,6 +85,6 @@ class FilePathConverterTest {
             "courses/42/conversations/99/%2fnotes.pdf", "courses/42/conversations/99/notes.pdf?x", "https://example.org/api/core/files/courses/42/conversations/99/notes.pdf",
             "courses/12345678901234567890123/conversations/99/notes.pdf", "/etc/file.pdf" })
     void rejectsInvalidTrackedConversationUris(String uri) {
-        assertThatIllegalArgumentException().isThrownBy(() -> FilePathConverter.conversationFilePath(uri));
+        assertThatIllegalArgumentException().isThrownBy(() -> FilePathConverter.ConversationFile.ofStoredUri(uri, null).path());
     }
 }

@@ -102,7 +102,10 @@ public class FileUploadSubmissionService extends SubmissionService {
         }
         try {
             if (exercise.isExamExercise()) {
-                examSubmissionApi.orElseThrow(() -> new ExamApiNotPresentException(ExamSubmissionApi.class)).preventMultipleSubmissions(exercise, fileUploadSubmission, user);
+                var api = examSubmissionApi.orElseThrow(() -> new ExamApiNotPresentException(ExamSubmissionApi.class));
+                // The exam may have ended or been handed in while the upload waited for the preceding write.
+                api.checkSubmissionAllowanceElseThrow(exercise, user);
+                api.preventMultipleSubmissions(exercise, fileUploadSubmission, user);
             }
             var participation = participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user).orElseThrow(
                     () -> new ResponseStatusException(HttpStatus.FAILED_DEPENDENCY, "No participation found for " + user.getLogin() + " in exercise " + exercise.getId()));
@@ -178,7 +181,22 @@ public class FileUploadSubmissionService extends SubmissionService {
             }
         }
         boolean replacingFile = submissionId != null && previousSubmission.map(FileUploadSubmission::getFilePath).isPresent();
-        String newFilePath = fileUploadService.saveSubmissionFile(file, exercise.getId(), fileUploadSubmission.getId(), replacingFile);
+        String newFilePath;
+        try {
+            newFilePath = fileUploadService.saveSubmissionFile(file, exercise.getId(), fileUploadSubmission.getId(), replacingFile);
+        }
+        catch (IOException | RuntimeException failure) {
+            // A failed first upload leaves only the row reserved for its storage directory. It has no participation and cannot be retried by the client.
+            if (submissionId == null) {
+                try {
+                    fileUploadSubmissionRepository.deleteById(fileUploadSubmission.getId());
+                }
+                catch (RuntimeException cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+            }
+            throw failure;
+        }
 
         // update submission properties
         fileUploadSubmission.setSubmissionDate(ZonedDateTime.now());

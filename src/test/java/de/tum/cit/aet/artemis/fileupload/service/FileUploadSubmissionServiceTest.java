@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
@@ -21,12 +23,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EmptyFileException;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableException;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
@@ -34,6 +38,8 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.lock.DistributedLock;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.exam.api.ExamSubmissionApi;
+import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
 import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
@@ -62,7 +68,9 @@ class FileUploadSubmissionServiceTest {
     @Mock
     private ExerciseDateService exerciseDateService;
 
-    @InjectMocks
+    @Mock
+    private ExamSubmissionApi examSubmissionApi;
+
     private FileUploadSubmissionService service;
 
     private final DistributedLock lock = mock(DistributedLock.class);
@@ -77,6 +85,8 @@ class FileUploadSubmissionServiceTest {
 
     @BeforeEach
     void setUp() {
+        service = new FileUploadSubmissionService(repository, mock(), mock(), participationService, mock(), mock(), fileUploadService, mock(), mock(), exerciseDateService, mock(),
+                mock(), mock(), Optional.empty(), mock(), mock(), distributedDataProvider, Optional.of(examSubmissionApi));
         user.setId(1L);
         var team = new Team();
         team.setId(2L);
@@ -117,6 +127,54 @@ class FileUploadSubmissionServiceTest {
         order.verify(repository).save(update);
         order.verify(old).deleteReplacedFile(directory.resolve("b.pdf"));
         order.verify(lock).unlock();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void interruptedUploadRemovesOnlyANewlyReservedSubmission(boolean firstUpload) throws Exception {
+        var file = new MockMultipartFile("file", "answer.pdf", "application/pdf", new byte[] { 1 });
+        var input = new FileUploadSubmission();
+        if (firstUpload) {
+            when(repository.save(input)).thenReturn(update);
+        }
+        else {
+            input.setId(update.getId());
+            update.setFilePath("file-upload-exercises/3/submissions/4/previous.pdf");
+            participation.addSubmission(update);
+        }
+        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
+        var failure = new IOException("Upload interrupted");
+        when(fileUploadService.saveSubmissionFile(file, 3L, 4L, !firstUpload)).thenThrow(failure);
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(input, file, exercise, user)).isSameAs(failure);
+
+        if (firstUpload) {
+            verify(repository).deleteById(4L);
+        }
+        else {
+            verifyNoInteractions(repository);
+            assertThat(update.getFilePath()).endsWith("/previous.pdf");
+        }
+        verify(lock).unlock();
+    }
+
+    @Test
+    void checksWhetherTheExamIsStillOpenAfterAcquiringTheLock() {
+        exercise.setCourse(null);
+        exercise.setExerciseGroup(new ExerciseGroup());
+        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        doThrow(new AccessForbiddenException()).when(examSubmissionApi).checkSubmissionAllowanceElseThrow(exercise, user);
+        var file = new MockMultipartFile("file", new byte[] { 1 });
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(update, file, exercise, user)).isInstanceOf(AccessForbiddenException.class);
+
+        var order = inOrder(lock, examSubmissionApi);
+        order.verify(lock).tryLock(any(Duration.class));
+        order.verify(examSubmissionApi).checkSubmissionAllowanceElseThrow(exercise, user);
+        order.verify(lock).unlock();
+        verify(examSubmissionApi, never()).preventMultipleSubmissions(exercise, update, user);
+        verifyNoInteractions(fileUploadService, repository);
     }
 
     @Test

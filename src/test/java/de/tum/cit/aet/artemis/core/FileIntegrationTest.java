@@ -63,6 +63,8 @@ import de.tum.cit.aet.artemis.communication.service.conversation.ConversationSer
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
+import de.tum.cit.aet.artemis.core.domain.FileUpload;
+import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
@@ -1004,7 +1006,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var upload = mockMvc.perform(multipart("/api/core/files/courses/{courseId}/conversations/{conversationId}", course.getId(), conversation.getId()).file(file))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
-        var tracked = fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(publicPath)).orElseThrow();
+        var tracked = fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath)).orElseThrow();
         assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
         assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
         Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
@@ -1014,7 +1016,51 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         fileUploadScheduleService.cleanupOrphanedFileUploads();
 
         assertThat(storedFile).doesNotExist();
-        assertThat(fileUploadRepository.findFirstByPathInOrderByIdDesc(List.of(publicPath))).isEmpty();
+        assertThat(fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath))).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void cleanupPreservesAnActiveConversationsFileWhenAnOrphanRowNamesIt() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        var conversation = conversationUtilService.createGroupChat(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        // On an exact second the historical timestamp could include part of the local UTC offset.
+        String filename = "Markdown_2025-05-10T12-10-34+02-_test.png";
+        String path = "courses/" + course.getId() + "/conversations/" + conversation.getId() + "/" + filename;
+        var current = fileUploadRepository.save(new FileUpload("/api/files/" + path, "original.png", conversation.getId(), FileUploadEntityType.CONVERSATION));
+        var orphan = fileUploadRepository.save(new FileUpload(path, "orphan.png", Long.MAX_VALUE, FileUploadEntityType.CONVERSATION));
+        var unassigned = fileUploadRepository.save(new FileUpload(ARTEMIS_FILE_PATH_PREFIX + path, "unassigned.png", null, FileUploadEntityType.CONVERSATION));
+        Path directory = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId());
+        Files.createDirectories(directory);
+        byte[] content = { 1, 2, 3 };
+        Path file = directory.resolve(filename);
+        FileUtils.writeByteArrayToFile(file.toFile(), content);
+
+        var response = mockMvc.perform(get(ARTEMIS_FILE_PATH_PREFIX + path)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentAsByteArray()).isEqualTo(content);
+        assertThat(response.getHeader(HttpHeaders.CONTENT_DISPOSITION)).contains("original.png");
+
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+        assertThat(fileUploadRepository.existsById(orphan.getId())).isFalse();
+        assertThat(fileUploadRepository.existsById(unassigned.getId())).isTrue();
+        unassigned.setCreationDate(ZonedDateTime.now().minusDays(FileUploadScheduleService.DAYS_UNTIL_NULL_ENTITY_FILES_ARE_DELETED + 1));
+        fileUploadRepository.save(unassigned);
+        var expired = new FileUpload(path.replace(filename, "expired.png"), "expired.png", null, FileUploadEntityType.CONVERSATION);
+        expired.setCreationDate(unassigned.getCreationDate());
+        expired = fileUploadRepository.save(expired);
+        Path expiredFile = directory.resolve("expired.png");
+        FileUtils.writeByteArrayToFile(expiredFile.toFile(), content);
+        fileUploadScheduleService.cleanupNullEntityFileUploads();
+
+        assertThat(fileUploadRepository.existsById(unassigned.getId())).isFalse();
+        assertThat(fileUploadRepository.existsById(expired.getId())).isFalse();
+        assertThat(expiredFile).doesNotExist();
+        assertThat(fileUploadRepository.existsById(current.getId())).isTrue();
+        assertThat(file).hasBinaryContent(content);
+
+        conversationService.deleteConversation(conversation.getId());
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+        assertThat(file).doesNotExist();
     }
 
     @Test

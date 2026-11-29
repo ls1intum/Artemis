@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatRuntimeException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -17,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -79,6 +82,17 @@ class FileUtilUnitTest {
     @BeforeEach
     void deleteFiles() throws IOException {
         RepositoryExportTestUtil.safeDeleteDirectory(exportTestRootPath);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2026-11-29T17:30:00+01:00[Europe/Berlin], 2026-11-29T17-30-00-000", "2026-11-29T17:30:24Z, 2026-11-29T17-30-24-000",
+            "2026-11-29T17:30:24.123456789+01:00[Europe/Berlin], 2026-11-29T17-30-24-123" })
+    void generatedFilenamesAlwaysIncludeMilliseconds(String timestamp, String expected) {
+        var instant = ZonedDateTime.parse(timestamp);
+        try (var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
+            clock.when(ZonedDateTime::now).thenReturn(instant);
+            assertThat(FileUtil.generateFilename("Markdown_", "notes.pdf", true)).isEqualTo("Markdown_" + expected + "_notes.pdf");
+        }
     }
 
     /**
