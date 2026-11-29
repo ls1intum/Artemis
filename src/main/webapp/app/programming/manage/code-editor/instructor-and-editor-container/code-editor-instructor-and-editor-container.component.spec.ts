@@ -92,6 +92,7 @@ type ComponentInternals = Omit<CodeEditorInstructorAndEditorContainerComponent, 
 const internals = (c: CodeEditorInstructorAndEditorContainerComponent): ComponentInternals => c as unknown as ComponentInternals;
 
 interface CodeEditorContainerStub {
+    flushPendingEditorChanges?: () => void;
     actions?: () => { onSave?: ReturnType<typeof vi.fn>; saveBeforeSwitching?: ReturnType<typeof vi.fn>; executeRefresh?: () => Observable<boolean> };
     allowNextUnloadWithoutConfirmation?: ReturnType<typeof vi.fn>;
     canDeactivate?: () => boolean;
@@ -116,6 +117,7 @@ function setCodeEditorContainer(comp: CodeEditorInstructorAndEditorContainerComp
               hasCleanRepositoryState: () => true,
               repositoryLoading: () => false,
               hasReviewCommentDrafts: () => false,
+              flushPendingEditorChanges: vi.fn(),
               ...stub,
           }
         : undefined;
@@ -1014,6 +1016,32 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
             expect(comp.showConsistencyIssuesToolbar()).toBe(false);
             expect(comp.selectedIssue()).toBeUndefined();
         });
+    });
+
+    it('saves text buffered while the previous save was pending before leaving', async () => {
+        let buffered = true;
+        let dirty = false;
+        let finishSave!: () => void;
+        const flushPendingEditorChanges = vi.fn(() => {
+            if (buffered) {
+                dirty = true;
+                buffered = false;
+            }
+        });
+        const saveBeforeSwitching = vi.fn(async () => {
+            dirty = false;
+        });
+        saveBeforeSwitching.mockImplementationOnce(() => new Promise<void>((resolve) => (finishSave = resolve)));
+        setCodeEditorContainer(comp, { flushPendingEditorChanges, canDeactivate: () => !dirty, actions: () => ({ saveBeforeSwitching }) });
+
+        const leaving = comp.saveBeforeLeaving();
+        expect(saveBeforeSwitching).toHaveBeenCalledOnce();
+        dirty = false;
+        buffered = true;
+        finishSave();
+
+        expect(await leaving).toBe(true);
+        expect(saveBeforeSwitching).toHaveBeenCalledTimes(2);
     });
 
     it('initializes the route domain while generation status is still hydrating', () => {

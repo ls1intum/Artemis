@@ -381,7 +381,11 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
         try {
             const container = this.codeEditorContainer();
             if (container) {
-                await container.actions()!.saveBeforeSwitching();
+                do {
+                    container.flushPendingEditorChanges();
+                    await container.actions()!.saveBeforeSwitching();
+                    container.flushPendingEditorChanges();
+                } while (!container.canDeactivate());
             }
             return true;
         } catch {

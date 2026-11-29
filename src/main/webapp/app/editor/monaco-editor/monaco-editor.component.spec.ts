@@ -195,6 +195,31 @@ describe('MonacoEditorComponent', () => {
         vi.useRealTimers();
     });
 
+    it('flushes pending changes from inactive files before leaving the repository', () => {
+        vi.useFakeTimers();
+        try {
+            fixture.componentRef.setInput('textChangedEmitDelay', 200);
+            fixture.detectChanges();
+            const changed = vi.fn();
+            comp.textChanged.subscribe(changed);
+            comp.changeModel('first.txt', '');
+            comp.setText('first edit');
+            comp.changeModel('second.txt', '');
+            comp.setText('second edit');
+            expect(changed).not.toHaveBeenCalled();
+
+            comp.flushPendingTextChange(true);
+
+            expect(changed).toHaveBeenCalledTimes(2);
+            expect(changed).toHaveBeenCalledWith({ fileName: 'first.txt', text: 'first edit' });
+            expect(changed).toHaveBeenCalledWith({ fileName: 'second.txt', text: 'second edit' });
+            vi.advanceTimersByTime(200);
+            expect(changed).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should not emit anything when flushed without a pending change', () => {
         vi.useFakeTimers();
         const valueCallbackStub = vi.fn();

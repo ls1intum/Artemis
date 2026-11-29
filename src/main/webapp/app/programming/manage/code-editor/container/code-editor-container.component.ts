@@ -1,4 +1,18 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+    ChangeDetectionStrategy,
+    ChangeDetectorRef,
+    Component,
+    ElementRef,
+    HostListener,
+    OnDestroy,
+    computed,
+    effect,
+    inject,
+    input,
+    output,
+    signal,
+    viewChild,
+} from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { isEmpty as _isEmpty, fromPairs, toPairs, uniq } from 'lodash-es';
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
@@ -64,6 +78,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     private alertService = inject(AlertService);
     private fileService = inject(CodeEditorFileService);
     private exerciseReviewCommentService = inject(ExerciseReviewCommentService);
+    private readonly changeDetectorRef = inject(ChangeDetectorRef);
 
     readonly CommitState = CommitState;
     readonly EditorState = EditorState;
@@ -466,6 +481,12 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
      */
     canDeactivate() {
         return _isEmpty(this.unsavedFiles);
+    }
+
+    /** Publish buffered text and update the save inputs before imperative navigation. */
+    flushPendingEditorChanges(): void {
+        this.monacoEditor()?.editor().flushPendingTextChange(true);
+        this.changeDetectorRef.detectChanges();
     }
 
     allowNextUnloadWithoutConfirmation(): void {

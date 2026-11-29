@@ -346,6 +346,47 @@ describe('CodeEditorContainerIntegration', () => {
         expect(container.actions()!.editorState()).toBe(EditorState.UNSAVED_CHANGES);
     });
 
+    it.each([false, true])('saves buffered edits immediately before navigation (retry after oversize: %s)', async (retryAfterOversize) => {
+        cleanInitialize();
+        const fileName = 'file';
+        const maxFileSizeBytes = 10 * 1024 * 1024;
+        await loadFile(fileName, '');
+        const monaco = container.monacoEditor()!.editor();
+        const actions = container.actions()!;
+        const saved = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(saved);
+        vi.useFakeTimers();
+        try {
+            if (retryAfterOversize) {
+                monaco.setText('x'.repeat(maxFileSizeBytes + 1));
+                monaco.flushPendingTextChange();
+                containerFixture.detectChanges();
+                await expect(actions.saveBeforeSwitching()).rejects.toThrow('At least one file could not be saved');
+                expect(saveFilesStub).not.toHaveBeenCalled();
+            }
+            const text = 'BUFFERED_KEYBOARD_EDIT';
+            monaco.setText(text);
+            expect(container.unsavedFiles[fileName]?.length ?? 0).toBe(retryAfterOversize ? maxFileSizeBytes + 1 : 0);
+
+            container.flushPendingEditorChanges();
+            const saving = actions.saveBeforeSwitching().then(
+                () => undefined,
+                (error) => error,
+            );
+
+            expect(saveFilesStub).toHaveBeenCalledExactlyOnceWith([{ fileName, fileContent: text }], false, TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl());
+            saved.next({ [fileName]: undefined });
+            saved.complete();
+            containerFixture.detectChanges();
+            expect(await saving).toBeUndefined();
+            vi.advanceTimersByTime(200);
+            containerFixture.detectChanges();
+            expect(container.unsavedFiles).toEqual({});
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should save files and remove unsaved status of saved files afterwards', async () => {
         // setup
         cleanInitialize();
