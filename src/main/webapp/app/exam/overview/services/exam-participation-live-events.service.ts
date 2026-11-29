@@ -92,6 +92,9 @@ export class ExamParticipationLiveEventsService {
     private examId?: number;
     private studentExamId?: number;
     private studentExam?: StudentExam;
+    private studentExamLoadedAt?: dayjs.Dayjs;
+    private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
+    private applyingSystemEvent = false;
     private lastAcknowledgedEventStatus?: StudentExamAcknowledgedEvents;
 
     /** The STOMP topic paths currently subscribed to (one student-specific, one exam-wide). */
@@ -153,9 +156,15 @@ export class ExamParticipationLiveEventsService {
         // a re-emission of the same one (which happens on the conduction reload after clicking
         // "Start Exam") — in the latter case we skip re-initialization.
         this.examParticipationService.currentlyLoadedStudentExam.subscribe((studentExam) => {
+            // The participation timer synchronously republishes its local copy when it applies an event. Only a
+            // freshly loaded attempt or a confirmed submission supersedes the server snapshot used for prompts.
+            if (this.applyingSystemEvent) {
+                return;
+            }
+            this.studentExam = studentExam;
+            this.studentExamLoadedAt = this.serverDateService.now();
+            this.latestWorkingTimeChange = undefined;
             if (studentExam?.id === this.studentExamId) {
-                // Starting, extending or submitting an existing attempt changes which notifications still apply.
-                this.studentExam = studentExam;
                 return;
             }
 
@@ -177,7 +186,6 @@ export class ExamParticipationLiveEventsService {
                 this.studentExamId = studentExam.id;
                 this.examId = studentExam.exam?.id;
                 this.courseId = studentExam.exam?.course?.id;
-                this.studentExam = studentExam;
 
                 if (!this.studentExamId || !this.examId || !this.courseId) {
                     throw new Error('ExamParticipationLiveEventsService: Received invalid values for student exam id, exam id or course id');
@@ -308,8 +316,7 @@ export class ExamParticipationLiveEventsService {
 
         // Add to the front of the array (newest first) and notify all observers
         this.events.unshift(event);
-        this.newSystemEventSubject.next(event);
-        this.newUserEventSubject.next(event);
+        this.deliverEvent(event);
         this.allEventsSubject.next(this.events);
     }
 
@@ -325,6 +332,11 @@ export class ExamParticipationLiveEventsService {
             // The dates are optional (see the type); convert them only when present and keep undefined otherwise.
             workingTimeEvent.newStartDate = convertDateFromServer(workingTimeEvent.newStartDate);
             workingTimeEvent.newEndDate = convertDateFromServer(workingTimeEvent.newEndDate);
+            // Only a change made since the latest loaded attempt can supersede its deadline. This also applies
+            // to events backfilled after a disconnect, which may arrive out of order alongside older history.
+            if (!workingTimeEvent.createdDate.isBefore(this.studentExamLoadedAt) && (!this.latestWorkingTimeChange || workingTimeEvent.id > this.latestWorkingTimeChange.id)) {
+                this.latestWorkingTimeChange = workingTimeEvent;
+            }
         }
     }
 
@@ -402,10 +414,17 @@ export class ExamParticipationLiveEventsService {
      * some of these events.
      */
     private replayEvents() {
-        this.events.forEach((event) => {
+        this.events.forEach((event) => this.deliverEvent(event));
+    }
+
+    private deliverEvent(event: ExamLiveEvent) {
+        this.applyingSystemEvent = true;
+        try {
             this.newSystemEventSubject.next(event);
-            this.newUserEventSubject.next(event);
-        });
+        } finally {
+            this.applyingSystemEvent = false;
+        }
+        this.newUserEventSubject.next(event);
     }
 
     /**
@@ -501,17 +520,24 @@ export class ExamParticipationLiveEventsService {
     }
 
     /** Whether the student can still use a working time change, including a personal extension beyond the regular exam end. */
-    private isWorkingTimeRelevant(): boolean {
+    private isWorkingTimeRelevant(event: ExamLiveEvent): boolean {
         const studentExam = this.studentExam;
         const exam = studentExam?.exam;
-        if (!studentExam?.started || studentExam.submitted || studentExam.ended || !exam || studentExam.workingTime === undefined) {
+        if (!studentExam?.started || studentExam.submitted || !exam) {
+            return false;
+        }
+        // An instructor can extend an expired attempt while the hand-in screen is open. Its loaded "ended" flag then
+        // predates the new deadline. Older history must never override the current attempt returned by the server.
+        const update = this.latestWorkingTimeChange;
+        const workingTime = update?.newWorkingTime ?? studentExam.workingTime;
+        if ((studentExam.ended && (!update || event.createdDate.isBefore(this.studentExamLoadedAt))) || workingTime === undefined) {
             return false;
         }
         // Supervised attempts share the exam start; practice attempts get their own timer when the student starts.
         const sessionEnd = testExamSupervisedSessionEndDate(exam);
         const sharedStart = isRealExam(exam) || (sessionEnd && studentExam.startedDate?.isBefore(sessionEnd));
-        const startDate = sharedStart ? exam.startDate : studentExam.startedDate;
-        return !!startDate && this.serverDateService.now().isBefore(startDate.add(studentExam.workingTime, 'seconds'));
+        const startDate = sharedStart ? (update?.newStartDate ?? exam.startDate) : studentExam.startedDate;
+        return !!startDate && this.serverDateService.now().isBefore(startDate.add(workingTime, 'seconds'));
     }
 
     /**
@@ -543,7 +569,7 @@ export class ExamParticipationLiveEventsService {
                     !(event.eventType === ExamLiveEventType.PROBLEM_STATEMENT_UPDATE && event.createdDate.isBefore(resolveExamStartDate())) &&
                     // Suppress schedule-only working time updates (working time unchanged); they only drive the countdown
                     !this.isScheduleOnlyWorkingTimeUpdate(event) &&
-                    (event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || this.isWorkingTimeRelevant()),
+                    (event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || this.isWorkingTimeRelevant(event)),
             ),
             tap((event: ExamLiveEvent) => this.setEventAcknowledgeTimestamps(event)),
             distinct((event) => event.id),

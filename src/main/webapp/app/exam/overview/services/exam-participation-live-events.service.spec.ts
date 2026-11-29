@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ExamLiveEvent, ExamLiveEventType, ExamParticipationLiveEventsService, WorkingTimeUpdateEvent } from 'app/exam/overview/services/exam-participation-live-events.service';
@@ -475,11 +476,76 @@ describe('ExamParticipationLiveEventsService', () => {
         service.observeNewEventsAsUser([], startDate).subscribe(userEvents);
         service.observeNewEventsAsSystem().subscribe(systemEvents);
         service.observeAllEvents().subscribe(history);
-        const update = { id: 51, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, createdDate: dayjs(), oldWorkingTime: 1800, newWorkingTime: studentExam.workingTime };
-        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', update);
+        const update = {
+            id: 51,
+            eventType: ExamLiveEventType.WORKING_TIME_UPDATE,
+            createdDate: startDate.add(5, 'minutes'),
+            oldWorkingTime: 1800,
+            newWorkingTime: studentExam.workingTime,
+        };
+        // A cold browser replays the persisted change without an acknowledgment in local storage.
+        service['fetchPreviousExamEvents']();
+        httpMock.expectOne('/api/exam/courses/12/exams/24/student-exams/live-events').flush([update]);
         expect(userEvents).toHaveBeenCalledTimes(scenario.prompt ? 1 : 0);
         expect(systemEvents).toHaveBeenCalledWith(update);
         expect(history).toHaveBeenLastCalledWith([update]);
+    });
+
+    it.each(['websocket', 'reconnect'])('prompts only for a new extension that restores an expired attempt (%s)', (channel) => {
+        const now = dayjs();
+        vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
+        const startDate = now.subtract(40, 'minutes');
+        const exam = { id: 24, course: { id: 12 }, startDate };
+        currentlyLoadedStudentExamSubject.next({ id: 42, exam, started: true, ended: true, workingTime: 1800 });
+        const userEvents = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(userEvents);
+        const update = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, createdDate: now.add(1, 'second'), oldWorkingTime: 1800, newWorkingTime: 5400 };
+        const previous = { ...update, id: 51, createdDate: startDate, oldWorkingTime: 1200, newWorkingTime: 1800 };
+        service['fetchPreviousExamEvents']();
+        const url = '/api/exam/courses/12/exams/24/student-exams/live-events';
+        httpMock.expectOne(url).flush([previous]);
+        expect(userEvents).not.toHaveBeenCalled();
+        if (channel === 'websocket') {
+            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', update);
+        } else {
+            service['fetchPreviousExamEvents']();
+            httpMock.expectOne(url).flush([update, previous]);
+        }
+        expect(userEvents.mock.calls.map(([event]) => event.id)).toEqual([52]);
+
+        // Opening the dialog replays the same events to a new subscriber. The old change stays in history.
+        const overlayEvents = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(overlayEvents);
+        service['replayEvents']();
+        expect(overlayEvents.mock.calls.map(([event]) => event.id)).toEqual([52]);
+    });
+
+    it('prefers a newer server snapshot of the same attempt to an earlier live extension', () => {
+        const now = dayjs();
+        const clock = vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
+        const startDate = now.subtract(40, 'minutes');
+        const attempt = { id: 42, exam: { id: 24, course: { id: 12 }, startDate }, started: true, ended: true, workingTime: 1800 };
+        currentlyLoadedStudentExamSubject.next(attempt);
+        const update = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, createdDate: now.add(1, 'second'), oldWorkingTime: 1800, newWorkingTime: 5400 };
+        // The timer republishes a copy synchronously when it consumes a working time change.
+        service.observeNewEventsAsSystem().subscribe(() => currentlyLoadedStudentExamSubject.next({ ...attempt, workingTime: 5400 }));
+        const liveEvents = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(liveEvents);
+        clock.mockReturnValue(now.add(2, 'seconds'));
+        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', update);
+        expect(liveEvents).toHaveBeenCalledWith(update);
+
+        // A later reload reports that working time has since been reduced. Reopening history must use that snapshot.
+        clock.mockReturnValue(now.add(3, 'seconds'));
+        currentlyLoadedStudentExamSubject.next({ ...attempt });
+        const replayedEvents = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(replayedEvents);
+        service['replayEvents']();
+        expect(replayedEvents).not.toHaveBeenCalled();
+
+        // A delayed delivery can also arrive for the first time after the newer snapshot.
+        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', { ...update, id: 53 });
+        expect(replayedEvents).not.toHaveBeenCalled();
     });
 
     it('uses the fresh state after starting or submitting the same student exam', () => {
