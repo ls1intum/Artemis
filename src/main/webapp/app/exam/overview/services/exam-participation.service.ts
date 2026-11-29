@@ -378,7 +378,7 @@ export class ExamParticipationService {
 
     private static convertStudentExamFromServer(studentExam: StudentExam): StudentExam {
         studentExam.exercises = ExerciseService.convertExercisesDateFromServer(studentExam.exercises);
-        studentExam.exam = ExamParticipationService.convertExamDateFromServer(studentExam.exam);
+        ExamParticipationService.convertStudentExamDateFromServer(studentExam);
         // Add a default exercise group to connect exercises with the exam.
         studentExam.exercises = studentExam.exercises.map((exercise: Exercise) => {
             // Built field by field, not copied: the group's `exercises` are the very objects being mapped here, so they
