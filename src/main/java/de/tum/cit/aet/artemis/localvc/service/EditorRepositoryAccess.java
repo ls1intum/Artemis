@@ -76,14 +76,16 @@ final class EditorRepositoryAccess {
             }
             catch (GitAPIException | RuntimeException failure) {
                 try {
-                    if (recoverReset(editor, () -> live)) {
-                        return; // The remote accepted the ref before the transport reported a failure.
+                    if (!resetWasAccepted(staging, () -> live)) {
+                        clearReset(staging);
+                        throw failure;
                     }
+                    // The remote accepted the ref before the reply was lost. Finish cache installation just as for an acknowledged reset.
                 }
                 catch (IOException recoveryFailure) {
                     failure.addSuppressed(recoveryFailure);
+                    throw failure;
                 }
-                throw failure;
             }
             // The remote ref is already authoritative. Cache maintenance must not turn an accepted reset into a failed request or suppress its build.
             try {
@@ -130,11 +132,20 @@ final class EditorRepositoryAccess {
     }
 
     /** Reconcile a reset interrupted before or after retiring the previous editor. Caller holds the editor lock. */
-    static boolean recoverReset(Path editor, Supplier<Path> live) throws IOException {
+    private static void recoverReset(Path editor, Supplier<Path> live) throws IOException {
         var staging = resetDirectory(editor);
         if (Files.notExists(staging, NOFOLLOW_LINKS)) {
-            return false;
+            return;
         }
+        if (resetWasAccepted(staging, live)) {
+            installAccepted(editor, staging);
+        }
+        else {
+            clearReset(staging);
+        }
+    }
+
+    private static boolean resetWasAccepted(Path staging, Supplier<Path> live) throws IOException {
         if (!Files.isDirectory(staging, NOFOLLOW_LINKS)) {
             throw new IOException("Invalid reset directory at " + staging);
         }
@@ -150,12 +161,6 @@ final class EditorRepositoryAccess {
                 var current = remote.resolve(ref.getFirst());
                 accepted = current != null && containsCommit(remote, ObjectId.fromString(ref.getLast()), current);
             }
-        }
-        if (accepted) {
-            installAccepted(editor, staging);
-        }
-        else {
-            clearReset(staging);
         }
         return accepted;
     }

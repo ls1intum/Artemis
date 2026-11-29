@@ -5,6 +5,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.READ;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.function.BooleanSupplier;
 
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.file.PathUtils;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
@@ -34,6 +36,8 @@ import org.slf4j.LoggerFactory;
 public final class RepositoryArchive {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryArchive.class);
+
+    private static final String RETIRED_FINGERPRINT = "retired.sha256";
 
     private static final String RECEIVE_PENDING = "receive-v2-pending";
 
@@ -121,6 +125,10 @@ public final class RepositoryArchive {
                     contents.extract(trial, guard);
                     contents.verifyTree(trial, guard);
                     contents.verifyTree(live, guard);
+                    var fingerprint = tx.resolve(RETIRED_FINGERPRINT);
+                    FileUtils.writeByteArrayToFile(fingerprint.toFile(), contents.treeFingerprint());
+                    force(fingerprint);
+                    force(tx);
                 }
                 try (var extracted = openFileRepository(trial); var virtual = ArchivedGitRepository.open(staging, () -> {
                 })) {
@@ -243,8 +251,26 @@ public final class RepositoryArchive {
                 try (var contents = ArchiveContents.open(zip)) {
                     contents.verify();
                 }
+                catch (IOException invalidZip) {
+                    if (!exists(retired)) {
+                        throw invalidZip;
+                    }
+                    try {
+                        verifyRetiredGeneration(retired, tx, zip);
+                    }
+                    catch (IOException verificationFailure) {
+                        invalidZip.addSuppressed(verificationFailure);
+                        throw invalidZip;
+                    }
+                    // Restore the proven source first. A crash before deleting the bad ZIP replays the live branch above.
+                    move(retired, live);
+                    Files.delete(zip);
+                }
             }
             else if (exists(retired)) {
+                if (exists(tx.resolve(RETIRED_FINGERPRINT))) {
+                    ArchiveContents.verifyRetired(retired, tx.resolve(RETIRED_FINGERPRINT), new StagingGuard(() -> true, () -> false));
+                }
                 move(retired, live);
             }
             else {
@@ -279,6 +305,20 @@ public final class RepositoryArchive {
             }
             Files.delete(tx);
             force(live.getParent());
+        }
+    }
+
+    private static void verifyRetiredGeneration(Path retired, Path tx, Path zip) throws IOException {
+        var guard = new StagingGuard(() -> true, () -> false);
+        var fingerprint = tx.resolve(RETIRED_FINGERPRINT);
+        if (exists(fingerprint)) {
+            ArchiveContents.verifyRetired(retired, fingerprint, guard);
+        }
+        else {
+            // Older transactions have no independent fingerprint. Their manifest can still be intact when an archived payload is corrupt.
+            try (var contents = ArchiveContents.open(zip)) {
+                contents.verifyTree(retired, guard);
+            }
         }
     }
 
@@ -355,25 +395,31 @@ public final class RepositoryArchive {
         beginRefPublication(live);
         verifyAndForceReceive(live);
         var tx = transaction(live);
-        var accepted = Files.createFile(tx.resolve(RECEIVE_ACCEPTED));
+        var pending = tx.resolve(RECEIVE_PENDING);
+        var accepted = tx.resolve(RECEIVE_ACCEPTED);
         try {
-            force(accepted);
+            // Rename the already-durable decision inode. Pending and accepted cannot coexist after this transition.
+            publishAtomically(pending, accepted);
             force(tx);
         }
         catch (IOException failure) {
-            // The durable pending marker still fences this candidate. Failed rollback leaves both generations available for investigation.
             try {
-                Files.delete(accepted);
+                if (exists(accepted)) {
+                    publishAtomically(accepted, pending);
+                }
+                if (!receiveMarker(tx, RECEIVE_PENDING)) {
+                    throw new IOException("Missing pending receive decision at " + tx);
+                }
                 force(tx);
             }
             catch (IOException rollbackFailure) {
                 failure.addSuppressed(rollbackFailure);
+                // Neither acceptance nor rejection can be promised to the peer until storage can force a decision.
+                throw new UncheckedIOException("Indeterminate receive decision at " + tx, failure);
             }
             throw failure;
         }
         try {
-            Files.delete(tx.resolve(RECEIVE_PENDING));
-            force(tx);
             retireReceiveArchive(live, RECEIVE_ACCEPTED);
         }
         catch (IOException cleanupFailure) {
@@ -494,13 +540,17 @@ public final class RepositoryArchive {
         FS.getFileStoreAttributes(live.getParent());
         var tx = Files.createDirectory(transaction(live), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
         force(live.getParent());
-        Files.createFile(tx.resolve(operation));
+        var decision = Files.createFile(tx.resolve(operation));
+        if (RECEIVE_PENDING.equals(operation)) {
+            force(decision);
+        }
         force(tx);
         return tx;
     }
 
     private static void finish(Path tx, String operation) throws IOException {
         deleteTree(tx.resolve("retired"));
+        Files.deleteIfExists(tx.resolve(RETIRED_FINGERPRINT));
         deleteTree(tx.resolve("trial"));
         Files.deleteIfExists(tx.resolve("staging.zip"));
         Files.deleteIfExists(tx.resolve("unverified"));

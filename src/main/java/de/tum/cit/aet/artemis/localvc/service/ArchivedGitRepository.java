@@ -12,12 +12,14 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.internal.storage.dfs.DfsObjDatabase;
@@ -36,6 +38,7 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefDatabase;
 import org.eclipse.jgit.lib.ReflogReader;
 import org.eclipse.jgit.lib.SymbolicRef;
+import org.eclipse.jgit.util.RawParseUtils;
 import org.eclipse.jgit.util.RefList;
 
 /** An immutable JGit DFS repository. Each pack channel is a slice of a pinned ZIP file descriptor. */
@@ -46,6 +49,8 @@ final class ArchivedGitRepository extends DfsRepository {
     private final Object fileKey;
 
     private final Objects objects;
+
+    private final Map<String, byte[]> reflogDigests;
 
     private final References references;
 
@@ -70,7 +75,10 @@ final class ArchivedGitRepository extends DfsRepository {
         super(new Builder().setBare().setRepositoryDescription(new DfsRepositoryDescription()));
         this.onClose = onClose;
         try (var contents = ArchiveContents.open(path)) {
-            getConfig().fromText(new String(contents.metadata(ArchiveContents.TREE + "config"), UTF_8));
+            byte[] config = contents.metadata(ArchiveContents.TREE + "config");
+            boolean utf8Bom = config.length >= 3 && config[0] == (byte) 0xef && config[1] == (byte) 0xbb && config[2] == (byte) 0xbf;
+            getConfig().fromText(utf8Bom ? RawParseUtils.decode(UTF_8, config, 3, config.length) : RawParseUtils.decode(config));
+            this.reflogDigests = contents.reflogDigests();
             this.objects = new Objects(contents.entries());
             this.references = new References(contents.metadata(ArchiveContents.REFS));
         }
@@ -111,6 +119,9 @@ final class ArchivedGitRepository extends DfsRepository {
             while (buffer.hasRemaining()) {
                 slice.read(buffer);
             }
+        }
+        if (!Arrays.equals(reflogDigests.get(log.getName()), DigestUtils.sha256(buffer.array()))) {
+            throw new IOException("Archive checksum mismatch at " + log.getName());
         }
         return new ArchivedReflog(buffer.array());
     }

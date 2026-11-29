@@ -6,6 +6,7 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
@@ -59,9 +60,15 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
 
         @Override
         public Transport open(URIish uri, Repository local, String remoteName) throws TransportException {
-            Path path = Path.of(uri.getPath());
-            if (!path.isAbsolute() || !path.normalize().equals(path) || !LocalVCRepositoryStorageService.managed(path) || !path.getFileName().toString().endsWith(".git")
-                    || Files.isSymbolicLink(path.getParent()) || Files.isSymbolicLink(path)) {
+            final Path path;
+            try {
+                path = filePath(uri);
+            }
+            catch (IllegalArgumentException e) {
+                throw new TransportException(uri, "Invalid LocalVC repository path", e);
+            }
+            if (path.getFileName() == null || !path.isAbsolute() || !path.normalize().equals(path) || !LocalVCRepositoryStorageService.managed(path)
+                    || !path.getFileName().toString().endsWith(".git") || Files.isSymbolicLink(path.getParent()) || Files.isSymbolicLink(path)) {
                 throw new TransportException(uri, "Invalid LocalVC repository path");
             }
             return local == null ? new LocalVCStorageTransport(uri, path) : new LocalVCStorageTransport(local, uri, path);
@@ -105,7 +112,12 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
     private record Publication(Repository checkout, Path path, Consumer<Runnable> guard) {
 
         boolean matches(Repository local, URIish target) {
-            return local == checkout && path != null && target.getPath() != null && path.equals(Path.of(target.getPath()).toAbsolutePath().normalize());
+            try {
+                return local == checkout && path != null && target.getPath() != null && path.equals(filePath(target).normalize());
+            }
+            catch (IllegalArgumentException e) {
+                return false;
+            }
         }
     }
 
@@ -121,7 +133,7 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
                 throw e;
             }
         }, context).run();
-        var path = destination == null ? null : Path.of(destination.getPath()).toAbsolutePath().normalize();
+        var path = destination == null ? null : Path.of(URI.create("file:" + destination.getRawSchemeSpecificPart())).normalize();
         String result;
         try {
             result = ScopedValue.where(PUBLICATION, new Publication(checkout, path, reauthorize)).call(push::run);
@@ -189,7 +201,36 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
 
     static URI uri(Path path) {
         URI file = path.toAbsolutePath().normalize().toUri();
-        return LocalVCRepositoryStorageService.managed(path) ? URI.create(SCHEME + "://" + file.getRawPath()) : file;
+        return LocalVCRepositoryStorageService.managed(path) ? URI.create(SCHEME + ":" + file.getRawSchemeSpecificPart()) : file;
+    }
+
+    private static Path filePath(URIish uri) {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("Missing LocalVC repository path");
+        }
+        // A provider may represent names that cannot be decoded as a Java string. Keep the original escapes of generated file URIs.
+        if (!path.equals(uri.getRawPath())) {
+            try {
+                URI file = new URI(uri.setScheme("file").toString());
+                if (file.getRawQuery() == null && file.getRawFragment() == null) {
+                    return Path.of(file);
+                }
+            }
+            catch (URISyntaxException ignored) {
+                // URIish also accepts names with literal spaces. Construct a file URI from their path components below.
+            }
+        }
+        // URIish removes the leading slash of a drive-letter or tilde path when parsing an absolute URI.
+        if (!path.startsWith("/") && (path.startsWith("~") || path.length() >= 3 && path.charAt(1) == ':' && path.charAt(2) == '/')) {
+            path = "/" + path;
+        }
+        try {
+            return Path.of(new URI("file", uri.getHost(), path, null));
+        }
+        catch (URISyntaxException e) {
+            throw new IllegalArgumentException("Invalid LocalVC file URI", e);
+        }
     }
 
     private Transport fileTransport() throws Exception {

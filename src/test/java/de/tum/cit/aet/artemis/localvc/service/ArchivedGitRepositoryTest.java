@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
@@ -22,11 +24,72 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ArchivedGitRepositoryTest {
 
     @TempDir
     Path temp;
+
+    @Test
+    void closesTheSuppliedZipChannelWhenOpeningMetadataFails() throws Exception {
+        var live = temp.resolve("failure.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        var path = RepositoryArchive.zipPath(live);
+        // The directory preflight succeeds, then the newly opened descriptor sees an empty file.
+        try (var truncated = new SeekableInMemoryByteChannel(); var fs = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("newByteChannel") && path.equals(call.getArgument(0))) {
+                return truncated;
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> {
+                try (var ignored = ArchiveContents.open(path)) {
+                    // A metadata open must fail when its descriptor cannot read the ZIP.
+                }
+            }).isInstanceOf(IOException.class);
+            assertThat(truncated.isOpen()).isFalse();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void archiveReadsTheSameConfigEncodingAsLiveGitAndRestoresItsOriginalBytes(boolean bom) throws Exception {
+        var live = temp.resolve("config.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var path = live.resolve("config");
+        String text = Files.readString(path) + "\n[course]\n\ttitle = Prüfung\n";
+        byte[] bytes = bom ? ("\ufeff" + text).getBytes(UTF_8) : text.getBytes(StandardCharsets.ISO_8859_1);
+        FileUtils.writeByteArrayToFile(path.toFile(), bytes);
+        try (var original = Git.open(live.toFile())) {
+            assertThat(original.getRepository().getConfig().getString("course", null, "title")).isEqualTo("Prüfung");
+        }
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        try (var archived = RepositoryArchive.open(live)) {
+            assertThat(archived.getConfig().getString("course", null, "title")).isEqualTo("Prüfung");
+        }
+        RepositoryArchive.restore(live);
+        assertThat(Files.readAllBytes(path)).containsExactly(bytes);
+    }
+
+    @Test
+    void rejectsSameLengthChangesToReflogBytesOnThePinnedGeneration() throws Exception {
+        var live = temp.resolve("reflog.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var log = Files.createDirectories(live.resolve("logs")).resolve("HEAD");
+        var line = ObjectId.zeroId().name() + " " + ObjectId.zeroId().name() + " Tutor <t@example.org> 1710000000 +0000\tgraded\n";
+        FileUtils.writeStringToFile(log.toFile(), line, UTF_8);
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        var zip = RepositoryArchive.zipPath(live);
+        try (var archive = RepositoryArchive.open(live); var contents = ArchiveContents.open(zip); var disk = FileChannel.open(zip, StandardOpenOption.WRITE)) {
+            assertThat(archive.getReflogReader(Constants.HEAD).getLastEntry().getComment()).isEqualTo("graded");
+            var entry = contents.entries().get(ArchiveContents.TREE + "logs/HEAD");
+            disk.write(ByteBuffer.wrap(new byte[] { 's' }), entry.getDataOffset() + entry.getSize() - 2);
+            assertThatThrownBy(() -> archive.getReflogReader(Constants.HEAD)).isInstanceOf(IOException.class).hasMessageContaining("checksum");
+        }
+    }
 
     @Test
     void resolvesSymbolicAdditionalRefsAndKeepsThemOutOfTheAdvertisedNamespace() throws Exception {

@@ -4,6 +4,7 @@ import static java.nio.file.StandardOpenOption.CREATE;
 import static java.nio.file.StandardOpenOption.READ;
 import static java.nio.file.StandardOpenOption.WRITE;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
@@ -271,43 +272,68 @@ final class RepositoryStorageLocks implements AutoCloseable {
                 }
                 throw new BusyException("Cannot wait for a repository storage lock held by the current thread");
             }
-            if (!shared && !blocking) {
+            if (shared) {
+                var immediate = tryShared(reader);
+                if (immediate != null || !blocking) {
+                    return immediate;
+                }
+            }
+            else if (!blocking) {
                 return users == 0 ? acquireExclusive(false, deadline) : null;
             }
-            boolean signalled = false;
-            try {
-                if (!shared) {
-                    signalWaiter(deadline);
-                    signalled = true;
-                    return acquireExclusive(true, deadline);
+            signalWaiter(deadline);
+            Lease granted = null;
+            try (Closeable waiter = this::finishWaiter) {
+                if (shared) {
+                    do {
+                        awaitChange(deadline);
+                        granted = tryShared(reader);
+                    }
+                    while (granted == null);
                 }
-                while (true) {
-                    checkOpen();
-                    if (readers.containsKey(reader) || (waitingWriters == 0 && !claimingWriter && admitShared())) {
-                        readers.merge(reader, 1, Integer::sum);
-                        users++;
-                        return new Pin(reader);
-                    }
-                    if (!blocking) {
-                        return null;
-                    }
-                    if (!signalled) {
-                        signalWaiter(deadline);
-                        signalled = true;
-                    }
-                    awaitChange(deadline);
+                else {
+                    granted = acquireExclusive(true, deadline);
+                }
+                return granted;
+            }
+            catch (IOException | RuntimeException | Error failure) {
+                // A last-waiter release can fail after admission. Roll back the grant before the caller loses its handle.
+                try (var rollback = granted) {
+                    throw failure;
                 }
             }
-            finally {
-                if (signalled && --foregroundWaiters == 0) {
+        }
+
+        private @Nullable Lease tryShared(Thread reader) throws IOException {
+            checkOpen();
+            if (!readers.containsKey(reader) && (waitingWriters > 0 || claimingWriter || !admitShared())) {
+                return null;
+            }
+            readers.merge(reader, 1, Integer::sum);
+            users++;
+            return new Pin(reader);
+        }
+
+        private void finishWaiter() throws IOException {
+            if (--foregroundWaiters == 0) {
+                releaseInterest();
+            }
+        }
+
+        private void releaseInterest() throws IOException {
+            if (interest != null) {
+                if (interest.isValid()) {
                     interest.release();
-                    interest = null;
                 }
+                interest = null;
             }
         }
 
         private void signalWaiter(long deadline) throws IOException {
             // The archiver probes this separate bank only at staging checkpoints. Ordinary admitted reads never touch it.
+            if (interest != null && !interest.isValid()) {
+                interest = null;
+            }
             while (interest == null) {
                 checkOpen();
                 interest = channel().tryLock(2 * INTENT_OFFSET + offset, 1, true);
@@ -322,6 +348,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
             if (foregroundWaiters > 0) {
                 return true;
             }
+            releaseInterest(); // Retry a failed last-waiter release before probing our own range.
             try (var probe = channel().tryLock(2 * INTENT_OFFSET + offset, 1, false)) {
                 return probe == null;
             }
@@ -566,6 +593,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
             while (users > 0 || claimingWriter || foregroundWaiters > 0) {
                 awaitChange(deadline);
             }
+            releaseInterest();
             releaseIfIdle();
         }
     }

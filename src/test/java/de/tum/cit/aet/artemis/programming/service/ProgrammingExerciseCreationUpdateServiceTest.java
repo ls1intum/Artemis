@@ -13,11 +13,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.ModuleFeatureService;
+import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.exercise.repository.PlagiarismDetectionConfigRepository;
 import de.tum.cit.aet.artemis.exercise.repository.TeamAssignmentConfigRepository;
@@ -25,7 +27,9 @@ import de.tum.cit.aet.artemis.exercise.service.CompetencyExerciseLinkService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseConfigurationService;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -44,16 +48,22 @@ class ProgrammingExerciseCreationUpdateServiceTest {
     @Mock
     private UserTestRepository userRepository;
 
+    @Mock
+    private ProgrammingExerciseRepository exercises;
+
+    @Mock
+    private VersionControlService vcs;
+
     private ProgrammingExerciseCreationUpdateService programmingExerciseCreationUpdateService;
 
     @BeforeEach
     void setUp() {
         programmingExerciseCreationUpdateService = new ProgrammingExerciseCreationUpdateService(mock(ProgrammingExerciseRepositoryService.class),
-                mock(ProgrammingExerciseBuildConfigRepository.class), mock(ProgrammingSubmissionService.class), userRepository, mock(ExerciseService.class),
-                mock(ProgrammingExerciseRepository.class), mock(ChannelService.class), mock(ProgrammingExerciseTaskService.class), mock(ProgrammingExerciseBuildPlanService.class),
+                mock(ProgrammingExerciseBuildConfigRepository.class), mock(ProgrammingSubmissionService.class), userRepository, mock(ExerciseService.class), exercises,
+                mock(ChannelService.class), mock(ProgrammingExerciseTaskService.class), mock(ProgrammingExerciseBuildPlanService.class),
                 mock(ProgrammingExerciseCreationScheduleService.class), mock(ProgrammingExerciseAtlasIrisService.class), moduleFeatureService,
                 mock(TemplateProgrammingExerciseParticipationRepository.class), mock(SolutionProgrammingExerciseParticipationRepository.class),
-                mock(AuxiliaryRepositoryRepository.class), Optional.empty(), mock(GitService.class), mock(CompetencyExerciseLinkService.class), Optional.empty(),
+                mock(AuxiliaryRepositoryRepository.class), Optional.of(vcs), mock(GitService.class), mock(CompetencyExerciseLinkService.class), Optional.empty(),
                 mock(RepositoryVcsAccessTokenService.class), mock(TeamAssignmentConfigRepository.class), mock(PlagiarismDetectionConfigRepository.class),
                 mock(ExerciseConfigurationService.class), mock(CourseConfigurationRepository.class));
     }
@@ -69,6 +79,24 @@ class ProgrammingExerciseCreationUpdateServiceTest {
                     assertThat(ex.getErrorKey()).isEqualTo("hyperionDisabled");
                 });
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void fileImportUsesTheDestinationTestRepositoryFromItsFirstSave() {
+        var course = new Course();
+        course.setShortName("course");
+        var exercise = createExercise(ProgrammingLanguage.JAVA);
+        exercise.setCourse(course);
+        exercise.setShortName("copy");
+        exercise.setTestRepositoryUri("https://former.example/git/SOURCE/source-tests.git");
+        var target = new LocalVCRepositoryUri("https://example.org/git/COURSECOPY/coursecopy-tests.git");
+        when(vcs.getCloneRepositoryUri("COURSECOPY", "coursecopy-tests")).thenReturn(target);
+        var interrupted = new DataAccessResourceFailureException("Interrupted exercise creation");
+        when(exercises.save(exercise)).thenThrow(interrupted);
+
+        assertThatThrownBy(() -> programmingExerciseCreationUpdateService.createProgrammingExercise(exercise, new ProgrammingExerciseBuildConfig(), false, true))
+                .isSameAs(interrupted);
+        assertThat(exercise.getTestRepositoryUri()).isEqualTo(target.toString());
     }
 
     @Test

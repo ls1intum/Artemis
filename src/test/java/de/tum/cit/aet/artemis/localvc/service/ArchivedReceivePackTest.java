@@ -32,6 +32,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.core.util.FileUtil;
+
 class ArchivedReceivePackTest {
 
     @ParameterizedTest
@@ -209,7 +211,7 @@ class ArchivedReceivePackTest {
             Path record = journal.resolve("receive-v2-accepted");
             var failed = new AtomicBoolean();
             try (var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS); var filesystem = mockStatic(Files.class, call -> {
-                if (fault == PublicationFailure.CREATE_ACCEPTANCE && call.getMethod().getName().equals("createFile") && record.equals(call.getArgument(0))) {
+                if (fault == PublicationFailure.CREATE_ACCEPTANCE && call.getMethod().getName().equals("move") && record.equals(call.getArgument(1))) {
                     failed.set(true);
                     throw new IOException("Could not create the acceptance record");
                 }
@@ -253,52 +255,102 @@ class ArchivedReceivePackTest {
         }
     }
 
-    @Test
-    void failedAcceptanceAndRollbackFenceBothGenerationsAfterRejection(@TempDir Path root) throws Exception {
-        Path live = Files.createDirectory(root.resolve("PROJECT")).resolve("project-test.git");
-        Path journal = live.resolveSibling("project-test.git.archive-transition");
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void unconfirmedDecisionAbortsWithoutRefStatusAndRecoversTheSurvivingRename(boolean renameSurvived, @TempDir Path root) throws Exception {
+        Path live = root.resolve("uncertain.git");
+        Path journal = root.resolve("uncertain.git.archive-transition");
         Path accepted = journal.resolve("receive-v2-accepted");
+        Path pending = journal.resolve("receive-v2-pending");
         String tag = "refs/tags/old";
         var original = archiveWithTag(live, tag);
         var request = deleteTagRequest(original, tag);
         var submitted = new AtomicInteger();
         var reply = new ByteArrayOutputStream();
-        var storage = new LocalVCRepositoryStorageService(root);
-        storage.start();
-        try (var cold = RepositoryArchive.open(live)) {
+        try (var cold = RepositoryArchive.open(live); var disk = mockStatic(RepositoryArchive.class, call -> {
+            if (call.getMethod().getName().equals("force") && journal.equals(call.getArgument(0)) && Files.exists(accepted)) {
+                throw new IOException("Could not sync the acceptance rename");
+            }
+            return call.callRealMethod();
+        }); var filesystem = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("move") && accepted.equals(call.getArgument(0))) {
+                throw new IOException("Could not roll back the acceptance rename");
+            }
+            return call.callRealMethod();
+        })) {
             var pack = new ArchivedReceivePack(cold, live, writable -> {
                 var receive = new StorageReceivePack(writable);
                 receive.setPostReceiveHook((ignored, commands) -> submitted.addAndGet(commands.size()));
                 return receive;
             });
             pack.setBiDirectionalPipe(false);
-            try (var disk = mockStatic(RepositoryArchive.class, call -> {
-                if (call.getMethod().getName().equals("force") && accepted.equals(call.getArgument(0))) {
-                    throw new IOException("Could not force the acceptance record");
-                }
-                return call.callRealMethod();
-            }); var filesystem = mockStatic(Files.class, call -> {
-                if (call.getMethod().getName().equals("delete") && accepted.equals(call.getArgument(0))) {
-                    throw new IOException("Could not roll back the acceptance record");
-                }
-                return call.callRealMethod();
-            })) {
-                assertThatThrownBy(() -> pack.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null)).isInstanceOf(IOException.class)
-                        .hasMessageContaining("Indeterminate receive decision");
-            }
-            assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ng " + tag).doesNotContain("ok " + tag);
+            assertThatThrownBy(() -> pack.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null)).isInstanceOf(IOException.class)
+                    .hasMessage("Could not sync the acceptance rename");
+            assertThat(reply.toString(StandardCharsets.UTF_8)).doesNotContain("ng " + tag, "ok " + tag);
             assertThat(submitted.get()).isZero();
-            assertThatThrownBy(() -> LocalVCRepositoryStorageService.openRead(live)).isInstanceOf(IOException.class).hasMessageContaining("Indeterminate receive decision");
-            assertThatThrownBy(() -> LocalVCRepositoryStorageService.admitWrite(live)).isInstanceOf(IOException.class).hasMessageContaining("Indeterminate receive decision");
+            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+            assertThat(live).isDirectory();
+        }
+        if (!renameSurvived) {
+            // A crash before a directory fsync may leave the original name.
+            FileUtil.publishAtomically(accepted, pending);
+        }
+        RepositoryArchive.recover(live);
+        try (var authoritative = renameSurvived ? Git.open(live.toFile()).getRepository() : RepositoryArchive.open(live)) {
+            assertThat(authoritative.resolve(tag)).isEqualTo(renameSurvived ? null : original);
+        }
+        assertThat(journal).doesNotExist();
+    }
+
+    @Test
+    void ambiguousLegacyTwoMarkerJournalKeepsBothGenerationsFenced(@TempDir Path root) throws Exception {
+        var live = root.resolve("legacy.git");
+        String tag = "refs/tags/old";
+        var original = archiveWithTag(live, tag);
+        try (var cold = RepositoryArchive.open(live)) {
+            RepositoryArchive.prepareReceive(live, cold);
+            var accepted = Files.createFile(root.resolve("legacy.git.archive-transition/receive-v2-accepted"));
+            assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class).hasMessageContaining("Indeterminate receive decision");
             assertThat(accepted).isRegularFile();
-            assertThat(journal.resolve("receive-v2-pending")).isRegularFile();
-            try (var archived = RepositoryArchive.open(live); var candidate = Git.open(live.toFile())) {
-                assertThat(archived.resolve(tag)).isEqualTo(original);
-                assertThat(candidate.getRepository().resolve(tag)).isNull();
+            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+            assertThat(live).isDirectory();
+            assertThat(cold.resolve(tag)).isEqualTo(original);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void receiveAndRecoveryFailuresPreserveTheirCausalOrder(boolean receiveFails, @TempDir Path root) throws Exception {
+        var live = root.resolve("errors.git");
+        String tag = "refs/tags/old";
+        var request = deleteTagRequest(archiveWithTag(live, tag), tag);
+        var receiveError = new IOException("Failed creating the writable receiver");
+        var recoveryError = new IOException("Failed recovering the interrupted receive");
+        try (var cold = RepositoryArchive.open(live); var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS)) {
+            disk.when(() -> RepositoryArchive.recover(live)).thenAnswer(call -> {
+                if (Files.isDirectory(live)) {
+                    throw recoveryError;
+                }
+                return call.callRealMethod();
+            });
+            var pack = new ArchivedReceivePack(cold, live, writable -> {
+                if (receiveFails) {
+                    throw receiveError;
+                }
+                var receiver = new StorageReceivePack(writable);
+                receiver.setPreReceiveHook((ignored, commands) -> commands.forEach(command -> command.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON)));
+                return receiver;
+            });
+            pack.setBiDirectionalPipe(false);
+            assertThatThrownBy(() -> pack.receiveWithExceptionPropagation(new ByteArrayInputStream(request), new ByteArrayOutputStream(), null))
+                    .isSameAs(receiveFails ? receiveError : recoveryError);
+            if (receiveFails) {
+                assertThat(receiveError.getSuppressed()).containsExactly(recoveryError);
             }
         }
-        finally {
-            storage.stop();
+        RepositoryArchive.recover(live);
+        try (var cold = RepositoryArchive.open(live)) {
+            assertThat(cold.resolve(tag)).isNotNull();
         }
     }
 

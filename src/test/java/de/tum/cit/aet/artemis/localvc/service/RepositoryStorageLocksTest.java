@@ -2,10 +2,15 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +25,9 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class RepositoryStorageLocksTest {
 
@@ -218,6 +226,50 @@ class RepositoryStorageLocksTest {
             workers.submit(secondPin::close).get();
             // The last close removed this caller's ownership, so this ordinary request can now wait for the unrelated holder.
             assertThatThrownBy(() -> second.transition(contested)).isInstanceOf(RepositoryStorageLocks.BusyException.class).hasMessageContaining("Timed out");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "false, false", "true, false", "false, true" })
+    @Timeout(20)
+    void waiterCleanupPreservesAcquisitionFailuresAndReleasesUnreturnedPins(boolean shared, boolean grantFails, @TempDir Path root) throws Exception {
+        var repo = root.resolve("course/interest.git");
+        long offset = 4096L + Math.floorMod(Path.of("course", "interest.git").toString().hashCode(), 65536);
+        long interestOffset = 2L * (4096L + 65536L) + offset;
+        try (var channel = FileChannel.open(root.resolve(".artemis-repository-locks"), StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                var locks = new RepositoryStorageLocks(root);
+                var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var injected = mock(FileChannel.class, delegatesTo(channel));
+            var releaseFailure = new IOException("Could not release waiter interest");
+            doAnswer(call -> {
+                var actual = channel.tryLock(interestOffset, 1, true);
+                var interest = mock(FileLock.class, delegatesTo(actual));
+                doThrow(releaseFailure).doAnswer(retry -> {
+                    actual.release();
+                    return null;
+                }).when(interest).release();
+                return interest;
+            }).when(injected).tryLock(interestOffset, 1, true);
+            var acquireFailure = new IOException("Could not acquire repository data range");
+            if (grantFails) {
+                doThrow(acquireFailure).doAnswer(call -> channel.tryLock(offset, 1, false)).when(injected).tryLock(offset, 1, false);
+            }
+            ReflectionTestUtils.setField(locks, "channel", injected);
+            try (var blocker = shared ? locks.tryTransition(repo) : null) {
+                var request = workers.submit(() -> shared ? locks.admit(repo) : locks.transition(repo));
+                if (shared) {
+                    org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> locks.hasWaitingAccess(repo));
+                    blocker.close();
+                }
+                assertThatThrownBy(() -> request.get(5, TimeUnit.SECONDS)).hasCause(grantFails ? acquireFailure : releaseFailure);
+                if (grantFails) {
+                    assertThat(acquireFailure.getSuppressed()).containsExactly(releaseFailure);
+                }
+            }
+            assertThat(locks.hasWaitingAccess(repo)).isFalse();
+            try (var writer = locks.tryTransition(repo)) {
+                assertThat(writer).isNotNull();
+            }
         }
     }
 

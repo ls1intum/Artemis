@@ -349,8 +349,8 @@ class EditorRepositoryResetTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void aLostPublicationReplyIsReconciledWhenTheRemoteBecomesReadable(boolean brieflyUnavailable) throws Exception {
+    @CsvSource({ "false, false", "true, false", "false, true" })
+    void aLostPublicationReplyIsReconciledWhenTheRemoteBecomesReadable(boolean brieflyUnavailable, boolean installFails) throws Exception {
         var original = seed(target, "work.txt");
         var editor = gitService.getDefaultLocalCheckOutPathOfRepo(target);
         var staging = editor.resolveSibling("." + editor.getFileName() + ".reset");
@@ -378,7 +378,18 @@ class EditorRepositoryResetTest {
                 Files.delete(transition);
             }
             else {
-                gitService.replaceWorkingCopyContent(target, publish);
+                try (var disk = mockStatic(FileUtil.class, call -> {
+                    if (installFails && call.getMethod().getName().equals("publishAtomically") && editor.equals(call.getArgument(0))) {
+                        throw new IOException("Could not retire the old editor");
+                    }
+                    return call.callRealMethod();
+                })) {
+                    gitService.replaceWorkingCopyContent(target, publish);
+                }
+                if (installFails) {
+                    assertThat(staging.resolve("accepted")).isRegularFile();
+                    assertThat(editor.resolve("draft")).hasContent("unpublished");
+                }
             }
             try (var view = gitService.openEditorRead(target, () -> gitService.getOrCheckoutRepository(target, false, false));
                     var remote = LocalVCRepositoryStorageService.openRead(live)) {

@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -139,7 +140,8 @@ final class ArchiveContents implements AutoCloseable {
             throw new IOException("Invalid archive file " + path);
         }
         ArchiveZipLimits.checkCentralDirectory(path, MAX_ENTRIES, MAX_METADATA * 2L);
-        var zip = ZipFile.builder().setPath(path).get();
+        // Commons Compress takes responsibility for closing a supplied channel even if the ZIP constructor fails.
+        var zip = ZipFile.builder().setSeekableByteChannel(Files.newByteChannel(path, java.nio.file.StandardOpenOption.READ, NOFOLLOW_LINKS)).get();
         try {
             var entries = new LinkedHashMap<String, ZipArchiveEntry>();
             long total = 0;
@@ -241,8 +243,7 @@ final class ArchiveContents implements AutoCloseable {
                     }
                 }
                 archive.closeArchiveEntry();
-                items.add(new Item(name, length, digest.digest(), PosixFilePermissions.toString(attrs.permissions()), attrs.owner().getName(), attrs.group().getName(),
-                        attrs.lastModifiedTime().toInstant()));
+                items.add(treeItem(name, length, digest, attrs));
                 if (items.size() + 4 > MAX_ENTRIES) {
                     throw new UnsupportedRepositoryException("Archive entry limit exceeded");
                 }
@@ -299,6 +300,63 @@ final class ArchiveContents implements AutoCloseable {
             }
             manifest.flush();
             archive.closeArchiveEntry();
+        }
+    }
+
+    private static Item treeItem(String name, long length, MessageDigest digest, PosixFileAttributes attrs) {
+        return new Item(name, length, digest.digest(), PosixFilePermissions.toString(attrs.permissions()), attrs.owner().getName(), attrs.group().getName(),
+                attrs.lastModifiedTime().toInstant());
+    }
+
+    byte[] treeFingerprint() throws IOException {
+        return treeFingerprint(items);
+    }
+
+    private static byte[] treeFingerprint(List<Item> entries) throws IOException {
+        var digest = sha256();
+        try (var out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
+            for (var item : entries.stream().filter(entry -> entry.name.startsWith(TREE)).sorted(Comparator.comparing(entry -> entry.name)).toList()) {
+                item.write(out);
+            }
+        }
+        return digest.digest();
+    }
+
+    /** Verify the retired tree against the independently journalled fingerprint, including unreachable objects, reflogs and permissions. */
+    static void verifyRetired(Path dir, Path fingerprint, RepositoryArchive.StagingGuard guard) throws IOException {
+        if (!Files.isRegularFile(fingerprint, NOFOLLOW_LINKS) || Files.size(fingerprint) != 32) {
+            throw new IOException("Missing or invalid retired repository fingerprint at " + fingerprint);
+        }
+        ArchiveFilePermissions.verify(dir, guard);
+        var tree = new ArrayList<Item>();
+        long bytes = 0;
+        try (var paths = Files.walk(dir)) {
+            for (var iterator = paths.iterator(); iterator.hasNext();) {
+                guard.checkpoint();
+                var path = iterator.next();
+                var attrs = Files.readAttributes(path, PosixFileAttributes.class, NOFOLLOW_LINKS);
+                var relative = dir.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
+                var name = TREE + relative + (attrs.isDirectory() && !relative.isEmpty() ? "/" : "");
+                validateSource(path, relative, name, attrs);
+                var digest = sha256();
+                long length = 0;
+                if (attrs.isRegularFile()) {
+                    if (attrs.size() > MAX_BYTES - bytes) {
+                        throw new IOException("Retired repository exceeds the archive size limit");
+                    }
+                    try (var input = new DigestInputStream(Files.newInputStream(path, NOFOLLOW_LINKS), digest)) {
+                        length = input.transferTo(guarded(OutputStream.nullOutputStream(), guard));
+                    }
+                    bytes += length;
+                }
+                tree.add(treeItem(name, length, digest, attrs));
+                if (tree.size() > MAX_ENTRIES) {
+                    throw new IOException("Retired repository exceeds the archive entry limit");
+                }
+            }
+        }
+        if (!MessageDigest.isEqual(treeFingerprint(tree), Files.readAllBytes(fingerprint))) {
+            throw new IOException("Retired repository differs from the verified generation at " + dir);
         }
     }
 
@@ -425,6 +483,16 @@ final class ArchiveContents implements AutoCloseable {
             }
         }
         throw new IOException("Archive metadata missing from manifest: " + name);
+    }
+
+    Map<String, byte[]> reflogDigests() {
+        var result = new HashMap<String, byte[]>();
+        for (var item : items) {
+            if (item.name.startsWith(TREE + "logs/") && !item.name.endsWith("/")) {
+                result.put(item.name, item.digest);
+            }
+        }
+        return result;
     }
 
     Map<String, ZipArchiveEntry> entries() {

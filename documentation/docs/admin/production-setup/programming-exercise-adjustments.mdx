@@ -111,11 +111,16 @@ repositories with native extended attributes except for `com.apple.provenance`, 
 created files. Back up the database and the entire repository volume at a consistent
 point, including in-progress transition directories.
 
-An interrupted write normally recovers on the next access. If the disk fails while Artemis is recording whether
-a push was accepted, both the live directory and its ZIP can remain with conflicting decision markers. Artemis
-keeps both generations and refuses access to that repository. Preserve the two generations and their
-`*.archive-transition` directory together, check the storage error in the server log, and use a consistent
-backup when the outcome cannot be established.
+An interrupted write normally recovers on the next access. Artemis records a pending push before changing refs and
+atomically renames its decision record when it accepts the change. If storage fails during both confirmation and
+rollback, the client connection ends without a definitive ref status. Fetch the remote ref before retrying.
+Recovery follows the surviving durable decision. Conflicting records from an older transition keep the repository
+unavailable. Preserve both generations and the `*.archive-transition` directory together, check the storage error
+in the server log, and use a consistent backup when the outcome cannot be established.
+
+If a newly published ZIP fails verification during conversion recovery, Artemis can reinstate the retired directory
+after verifying its complete contents against the conversion record. It retains both copies for investigation if
+it cannot verify the original.
 
 A live Git request pins its project and repository with shared byte-range locks. Concurrent clones, fetches and
 pushes share these locks. The worker tries once for exclusive access and skips a busy repository. If a request

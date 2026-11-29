@@ -28,6 +28,9 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
     /** Project keys are built from short names, which consist of ASCII letters and digits only. */
     private static final Pattern PROJECT_KEY_PATTERN = Pattern.compile("[A-Za-z0-9]+");
 
+    // Historical names can contain spaces and login punctuation. Path separators, drive prefixes and control characters cannot name a repository.
+    private static final Pattern STORAGE_SLUG_PATTERN = Pattern.compile("[^/\\\\:\\p{Cntrl}]+");
+
     private static final Pattern REPOSITORY_NAME_PATTERN = Pattern.compile("[a-zA-Z0-9]+-[a-zA-Z0-9-]+");
 
     /** The project key under which the repository is categorized in the local VC system. */
@@ -122,6 +125,7 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      */
     @Override
     public String folderNameForRepositoryUri() {
+        validateStorageComponents();
         return projectKey + "/" + repositorySlug;
     }
 
@@ -375,8 +379,14 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      * @return The full Path to the repository, which includes the base path, project key, and repository slug with a ".git" suffix.
      */
     public Path getLocalRepositoryPath(Path localVCBasePath) {
-        Path relativeRepositoryPath = getRelativeRepositoryPath();
-        return localVCBasePath.resolve(relativeRepositoryPath);
+        Path root = localVCBasePath.normalize();
+        Path repository = root.resolve(getRelativeRepositoryPath()).normalize();
+        Path project = root.resolve(projectKey);
+        // An empty root is the current directory. Its resolved project still has to be the repository's direct parent.
+        if ((!root.toString().isEmpty() && !repository.startsWith(root)) || !project.equals(repository.getParent())) {
+            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
+        }
+        return repository;
     }
 
     /**
@@ -388,6 +398,14 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      * @return The relative Path to the repository, which includes the project key and repository slug with a ".git" suffix.
      */
     public Path getRelativeRepositoryPath() {
+        validateStorageComponents();
         return Path.of(projectKey, repositorySlug + ".git");
+    }
+
+    private void validateStorageComponents() {
+        if (!PROJECT_KEY_PATTERN.matcher(projectKey).matches() || !STORAGE_SLUG_PATTERN.matcher(repositorySlug).matches() || repositorySlug.equals(".")
+                || repositorySlug.equals("..")) {
+            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
+        }
     }
 }

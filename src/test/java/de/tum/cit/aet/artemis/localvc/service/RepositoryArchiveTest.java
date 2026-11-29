@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -440,6 +444,54 @@ class RepositoryArchiveTest {
         assertThat(Files.readAllBytes(zip)).isEqualTo(baseline);
         assertThat(tx.resolve("restore")).isRegularFile();
         assertThat(live).isDirectory();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "false, false", "true, false", "false, true", "true, true" })
+    void recoveryOfACorruptPublishedZipRequiresTheExactRetiredTree(boolean incomplete, boolean legacyJournal) throws Exception {
+        var live = temp.resolve("retirement.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var retained = "unreachable-metadata";
+        FileUtils.writeStringToFile(live.resolve(retained).toFile(), "historical data", StandardCharsets.UTF_8);
+        var tx = temp.resolve("retirement.git.archive-transition");
+        var retired = tx.resolve("retired");
+        var interrupted = new AssertionError("Simulated process exit after the live directory rename");
+        try (var disk = org.mockito.Mockito.mockStatic(FileUtil.class, call -> {
+            var result = call.callRealMethod();
+            if (call.getMethod().getName().equals("publishAtomically") && retired.equals(call.getArgument(1))) {
+                throw interrupted;
+            }
+            return result;
+        })) {
+            assertThatThrownBy(() -> RepositoryArchive.archive(live)).isSameAs(interrupted);
+        }
+        var zip = RepositoryArchive.zipPath(live);
+        if (legacyJournal) {
+            // An older archive has no separate fingerprint. Its manifest can remain intact even if a payload fails its checksum.
+            Files.delete(tx.resolve("retired.sha256"));
+            try (var contents = ZipFile.builder().setPath(zip).get(); var channel = FileChannel.open(zip, StandardOpenOption.WRITE)) {
+                channel.write(ByteBuffer.wrap(new byte[] { 0 }), contents.getEntry("tree/" + retained).getDataOffset());
+            }
+        }
+        else {
+            FileUtils.writeByteArrayToFile(zip.toFile(), new byte[] { 1, 2, 3 });
+        }
+        if (incomplete) {
+            Files.delete(retired.resolve(retained));
+            assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
+            assertThat(retired.resolve("HEAD")).isRegularFile();
+            assertThat(zip).isRegularFile();
+            assertThat(live).doesNotExist();
+        }
+        else {
+            RepositoryArchive.recover(live);
+            assertThat(live.resolve(retained)).hasContent("historical data");
+            assertThat(tx).doesNotExist();
+            assertThat(zip).doesNotExist();
+            try (var repo = Git.open(live.toFile())) {
+                assertThat(repo.getRepository().isBare()).isTrue();
+            }
+        }
     }
 
     @Test

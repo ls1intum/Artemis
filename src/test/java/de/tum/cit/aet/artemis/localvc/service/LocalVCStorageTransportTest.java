@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,44 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class LocalVCStorageTransportTest {
+
+    @Test
+    void guardedPublicationRoundTripsThePlatformFileUriAndEncodedRepositoryName(@TempDir Path root) throws Exception {
+        var live = Files.createDirectories(root.resolve("P # % + ü")).resolve("repo.git");
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try (var checkout = Git.init().setDirectory(root.resolve("checkout").toFile()).call()) {
+            var remote = LocalVCStorageTransport.uri(live);
+            try (var transport = Transport.open(checkout.getRepository(), new URIish(remote.toString()))) {
+                assertThat(LocalVCStorageTransport.scopedPush(checkout.getRepository(), remote, Runnable::run, () -> {
+                    LocalVCStorageTransport.verifyGuardedTransport(transport);
+                    return "matched";
+                })).isEqualTo("matched");
+            }
+            var invalid = new URIish(remote.toString()).setPath(live + "\0");
+            assertThatThrownBy(() -> LocalVCStorageTransport.PROTOCOL.open(invalid)).isInstanceOf(TransportException.class).hasMessageContaining("Invalid LocalVC");
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "/C:/courses/PROJECT/repo.git", "/courses/%FF/PROJECT/repo.git" })
+    void scopedPublicationAndTransportOpenIdentifyTheSameNativeFilePath(String rawPath, @TempDir Path root) throws Exception {
+        var remote = URI.create("artemis-localvc://" + rawPath);
+        var file = URI.create("file://" + rawPath);
+        var parsed = new URIish(remote.toString());
+        try (var destination = mockStatic(LocalVCRepositoryStorageService.class); var checkout = Git.init().setDirectory(root.toFile()).call()) {
+            destination.when(() -> LocalVCRepositoryStorageService.managed(Path.of(file))).thenReturn(true);
+            try (var transport = LocalVCStorageTransport.PROTOCOL.open(parsed, checkout.getRepository(), null)) {
+                assertThat(LocalVCStorageTransport.scopedPush(checkout.getRepository(), remote, Runnable::run, () -> {
+                    LocalVCStorageTransport.verifyGuardedTransport(transport);
+                    return "matched";
+                })).isEqualTo("matched");
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(ints = { 1, 2 })

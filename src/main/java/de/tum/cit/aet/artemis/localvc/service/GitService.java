@@ -282,6 +282,10 @@ public class GitService extends AbstractGitService {
                 repository.close();
                 throw new GitException(e);
             }
+            catch (GitAPIException | RuntimeException e) {
+                repository.close();
+                throw e;
+            }
         }
         return repository;
     }

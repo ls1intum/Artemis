@@ -584,6 +584,16 @@ class ProgrammingExerciseDtoMappingTest {
     }
 
     @Test
+    void theSourceTestRepositoryIsArchiveMetadataForTheDestinationExercise() {
+        var request = objectMapper.readValue("""
+                {"testRepositoryUri":"https://former.example/git/SOURCE/source-tests.git"}
+                """, ImportProgrammingExerciseRequestDTO.class);
+
+        assertThat(request.testRepositoryUri()).isEqualTo("https://former.example/git/SOURCE/source-tests.git");
+        assertThat(request.toEntity().getTestRepositoryUri()).isNull();
+    }
+
+    @Test
     void importRequestToEntityPreservesFieldsAndMapsNullCollectionsToEmpty() {
         ImportProgrammingExerciseRequestDTO dto = new ImportProgrammingExerciseRequestDTO(77L, "Imported", "IMP", null, "de.tum.in", "problem", null, null, null, ExerciseMode.TEAM,
                 new TeamAssignmentConfigDTO(null, 3, 5), null, null, null, null, null, null, null, null, null, AssessmentType.MANUAL, null, null, null, null, null, null, null,

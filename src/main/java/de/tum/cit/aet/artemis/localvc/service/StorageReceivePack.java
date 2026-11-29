@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 
 import org.eclipse.jgit.lib.Repository;
@@ -33,10 +34,13 @@ class StorageReceivePack extends ReceivePack {
             try {
                 RepositoryArchive.finishAcceptedReceive(restored);
             }
-            catch (IOException ex) {
-                // JGit reports these commands as rejected on the wire and excludes them from the submission hook.
+            catch (IOException | UncheckedIOException ex) {
                 getAllCommands().stream().filter(cmd -> cmd.getResult() == ReceiveCommand.Result.OK)
                         .forEach(cmd -> cmd.setResult(ReceiveCommand.Result.REJECTED_OTHER_REASON, "Could not verify durable repository publication."));
+                if (ex instanceof UncheckedIOException uncertain) {
+                    // Abort before JGit sends ref status. Its finally block must not dispatch a successful command either.
+                    throw uncertain;
+                }
                 log.error("Could not make the received refs durable at {}", restored, ex);
             }
         }

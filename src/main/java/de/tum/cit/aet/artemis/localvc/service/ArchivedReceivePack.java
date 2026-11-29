@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,7 +69,12 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
             try (var exclusive = LocalVCRepositoryStorageService.transition(live)) {
                 RepositoryArchive.prepareReceive(live, getRepository());
                 var exclusiveReleased = new AtomicBoolean();
-                try (var writable = new FileRepository(live.toFile())) {
+                // Closing this resource under the exclusive pin preserves an in-flight receive error if recovery also fails.
+                try (Closeable recovery = () -> {
+                    if (!exclusiveReleased.get() && RepositoryArchive.needsRecovery(live)) {
+                        RepositoryArchive.recover(live);
+                    }
+                }; var writable = new FileRepository(live.toFile())) {
                     var receiving = factory.create(writable);
                     if (!(receiving instanceof StorageReceivePack durable)) {
                         throw new IOException("Cold receive requires durable ref publication");
@@ -113,16 +119,16 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
                     }
                     output.flush();
                 }
-                finally {
-                    // Only the exclusive owner may recover a rejected or interrupted receive.
-                    if (!exclusiveReleased.get() && RepositoryArchive.needsRecovery(live)) {
-                        RepositoryArchive.recover(live);
-                    }
-                }
             }
         }
         catch (UncheckedIOException e) {
-            throw e.getCause();
+            var cause = e.getCause();
+            for (var suppressed : e.getSuppressed()) {
+                if (suppressed != cause) {
+                    cause.addSuppressed(suppressed);
+                }
+            }
+            throw cause;
         }
         finally {
             getRevWalk().close();

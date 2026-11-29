@@ -178,6 +178,8 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
      * {@code CompetencyExerciseLinkService} can resolve one. All three import handlers call that service, so the
      * competencies the author picked in the form are created with the exercise.
      *
+     * The source test repository URL stays on the request. The creation or import service assigns the destination URL.
+     *
      * @return the transient exercise described by this request
      */
     public ProgrammingExercise toEntity() {
@@ -195,7 +197,6 @@ public record ImportProgrammingExerciseRequestDTO(@Nullable Long id, String titl
             List<AuxiliaryRepository> repositories = auxiliaryRepositories.stream().map(AuxiliaryRepositoryDTO::toEntity).toList();
             repositories.forEach(exercise::addAuxiliaryRepository);
         }
-        exercise.setTestRepositoryUri(testRepositoryUri);
         if (templateParticipation != null) {
             TemplateProgrammingExerciseParticipation participation = new TemplateProgrammingExerciseParticipation();
             participation.setId(templateParticipation.id());

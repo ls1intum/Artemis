@@ -261,6 +261,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
         // These values only depend on the course and short name, so persist them with the initial insert.
         programmingExercise.generateAndSetProjectKey();
+        final String testRepoName = programmingExercise.generateRepositoryName(RepositoryType.TESTS);
+        programmingExercise.setTestRepositoryUri(versionControlService.orElseThrow().getCloneRepositoryUri(programmingExercise.getProjectKey(), testRepoName).toString());
         setURLsForAuxiliaryRepositoriesOfExercise(programmingExercise);
 
         // We save once in order to generate an id for the programming exercise. The build configuration names the
@@ -384,14 +386,12 @@ public class ProgrammingExerciseCreationUpdateService {
         final var solutionPlanId = programmingExercise.generateBuildPlanId(SOLUTION);
         final var exerciseRepoName = programmingExercise.generateRepositoryName(RepositoryType.TEMPLATE);
         final var solutionRepoName = programmingExercise.generateRepositoryName(RepositoryType.SOLUTION);
-        final var testRepoName = programmingExercise.generateRepositoryName(RepositoryType.TESTS);
 
         VersionControlService versionControl = versionControlService.orElseThrow();
         templateParticipation.setBuildPlanId(templatePlanId); // Set build plan id to newly created BaseBuild plan
         templateParticipation.setRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, exerciseRepoName).toString());
         solutionParticipation.setBuildPlanId(solutionPlanId);
         solutionParticipation.setRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, solutionRepoName).toString());
-        programmingExercise.setTestRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, testRepoName).toString());
     }
 
     private void setURLsForAuxiliaryRepositoriesOfExercise(ProgrammingExercise programmingExercise) {

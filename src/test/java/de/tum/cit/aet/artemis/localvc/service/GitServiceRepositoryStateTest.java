@@ -3,6 +3,9 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
 import java.net.URI;
@@ -13,6 +16,7 @@ import java.nio.file.Path;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.transport.RefSpec;
@@ -252,6 +256,26 @@ class GitServiceRepositoryStateTest {
             assertThat((String) ReflectionTestUtils.invokeMethod(gitService, "getOriginHead", repository)).as("the default branch of the remote is resolved")
                     .isEqualTo(DEFAULT_BRANCH);
         }
+    }
+
+    @Test
+    void anEditorPullDuringAConflictedMergeReleasesItsHandleAndPreservesTheDraft() throws Exception {
+        var slug = "abc-conflicted";
+        var uri = uriFor(slug);
+        Path work;
+        try (var checkout = checkoutOf(slug)) {
+            work = checkout.getWorkTree().toPath();
+            FileUtils.writeStringToFile(checkout.getDirectory().toPath().resolve("MERGE_HEAD").toFile(), checkout.resolve(Constants.HEAD).name() + "\n", StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(work.resolve("draft").toFile(), "student changes", StandardCharsets.UTF_8);
+        }
+        var trackedService = spy(gitService);
+        var handle = spy(gitService.getExistingCheckedOutRepositoryByLocalPath(work, uri, DEFAULT_BRANCH, true));
+        doReturn(handle).when(trackedService).getExistingCheckedOutRepositoryByLocalPath(work, uri, DEFAULT_BRANCH, true);
+
+        assertThatExceptionOfType(WrongRepositoryStateException.class).isThrownBy(() -> trackedService.getOrCheckoutRepository(uri, uri, work, true, DEFAULT_BRANCH, true));
+        verify(handle).close();
+        assertThat(work.resolve("draft")).hasContent("student changes");
+        assertThat(work.resolve(".git/MERGE_HEAD")).isRegularFile();
     }
 
     @Test

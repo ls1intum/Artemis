@@ -62,6 +62,20 @@ class ArchivedReflogTest {
     }
 
     @Test
+    void aMalformedNewerEntryDoesNotHideAnOlderEntryAtItsOffset() throws Exception {
+        try (var git = Git.init().setBare(true).setDirectory(temp.toFile()).call()) {
+            var path = Files.createDirectories(temp.resolve("logs")).resolve("HEAD");
+            String suffix = " " + NEW + " " + IDENT + "\tvalid\n";
+            FileUtils.writeStringToFile(path.toFile(), OLD + suffix + "z" + OLD.substring(1) + suffix, UTF_8);
+            var live = git.getRepository().getReflogReader(Constants.HEAD);
+            var archive = new ArchivedReflog(Files.readAllBytes(path));
+            assertThat(archive.getReverseEntry(1).getOldId()).isEqualTo(live.getReverseEntry(1).getOldId()).isEqualTo(ObjectId.fromString(OLD));
+            assertThat(archive.getReverseEntry(2)).isNull();
+            assertThatThrownBy(() -> archive.getReverseEntries(2)).isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
     void readsOnlyTheRequestedSuffixAndReportsCorruptionWhenReached() throws IOException {
         String valid = OLD + " " + NEW + " " + IDENT + "\tcheckout: moving from incomplete";
         var logs = new ArchivedReflog(("incomplete earlier record\n" + valid + "\n").getBytes(UTF_8));
