@@ -238,7 +238,16 @@ describe('ExamParticipationComponent', () => {
     describe('conduction timing', () => {
         const start = dayjs('2026-10-15T10:00:00Z');
         const earlier = start.subtract(10, 'minutes');
-        const cover = { id: 3, workingTime: 5400, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(90, 'minutes') } } as StudentExam;
+        function timedAttempt(startDate: dayjs.Dayjs, minutes: number): StudentExam {
+            const attempt = new StudentExam();
+            attempt.id = 3;
+            attempt.exercises = [];
+            attempt.workingTime = minutes * 60;
+            attempt.exam = { examMode: ExamMode.REAL, startDate, endDate: startDate.add(minutes, 'minutes') };
+            return attempt;
+        }
+
+        const cover = timedAttempt(start, 90);
 
         beforeEach(() => {
             comp.studentExam.set(cover);
@@ -249,7 +258,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         it('uses the fresh duration and schedule when a live reduction was missed before requesting conduction', () => {
-            const fresh = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: earlier, endDate: earlier.add(45, 'minutes') } } as StudentExam;
+            const fresh = timedAttempt(earlier, 45);
             comp.conductionExamLoaded(fresh, cover);
             comp.examStarted(fresh);
 
@@ -259,7 +268,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         it.each(['snapshot', 'event'])('keeps an extension received in flight until history confirms the %s', (confirmed) => {
-            const snapshot = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(45, 'minutes') } } as StudentExam;
+            const snapshot = timedAttempt(start, 45);
             const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
             const events = new Subject<WorkingTimeUpdateEvent>();
             vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
@@ -281,7 +290,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         it('keeps the live duration and schedule received after loading while waiting for the start', () => {
-            const snapshot = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(45, 'minutes') } } as StudentExam;
+            const snapshot = timedAttempt(start, 45);
             const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
             const events = new Subject<WorkingTimeUpdateEvent>();
             vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
