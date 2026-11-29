@@ -5,7 +5,7 @@ description: Verify an Artemis change against the user documentation that descri
 
 # Verify a change against its documentation
 
-The documentation pages are the specification. `supporting_scripts/check_docs_freshness.py --select` picks the pages a change affects, the same way every time, and lists every changed path below `src/main/` that no page claims. This skill turns that selection into a verdict per documented claim. It reuses evidence that already exists and hands only the remaining claims to [browser-qa](../browser-qa/SKILL.md).
+The documentation pages are the specification. `supporting_scripts/check-docs-freshness.mjs --select` picks the pages a change affects, the same way every time, and lists every changed path below `src/main/` that no page claims. This skill turns that selection into a verdict per documented claim. It reuses evidence that already exists and hands only the remaining claims to [browser-qa](../browser-qa/SKILL.md).
 
 A selected page obliges you to check its claims that bear on the change. It is not context to attach, and a selection proves nothing by itself.
 
@@ -21,19 +21,22 @@ Resolve the change to one commit and a base exactly as in step 1 of [browser-qa]
 
 ## 2. Select the pages
 
-The selector reads the pages and the diff of the checkout it sits in, so it cannot take the checkout under test as an argument. Give the script of current `develop` the pages of the pinned commit and its changed paths:
+The selector reads the pages and the diff of the checkout it sits in, so it cannot take the checkout under test as an argument. Give the script of current `develop` the pages of the pinned commit and its changed paths. Extract the pages into an empty tree every time, so that a page the pinned commit deleted does not stay behind from an earlier head:
 
 ```bash
-git -C <checkout> diff --name-status -M <merge-base> <sha> | cut -f2- > <run>/changed.txt
+git -C <checkout> diff --name-status -z -M <merge-base> <sha> > <run>/changed.z
+rm -rf <run>/tree
 mkdir -p <run>/tree/supporting_scripts
 git -C <checkout> archive <sha> documentation | tar -x -C <run>/tree
-cp supporting_scripts/check_docs_freshness.py <run>/tree/supporting_scripts/
-python3 -I <run>/tree/supporting_scripts/check_docs_freshness.py --select --files-from <run>/changed.txt --json > <run>/selection.json
+cp supporting_scripts/check-docs-freshness.mjs <run>/tree/supporting_scripts/
+node <run>/tree/supporting_scripts/check-docs-freshness.mjs --select --files-from <run>/changed.z -z --json > <run>/selection.json
 ```
 
-When the checkout under test carries the same script, `python3 supporting_scripts/check_docs_freshness.py --select --base <merge-base> --json > <run>/selection.json` run inside it gives the same result. The script never fails, so read its output rather than its exit code.
+The script finds the pages from its own location, so the copy reads `<run>/tree`. With `-z`, it reads the file as the output of `git diff --name-status -z`, which keeps a path with spaces or non-ASCII characters as it is.
 
-Read `pages` (each page with the changed paths that selected it and the reason: `globs`, `manifest`, `mentions` or `edited`), `unmatched` and `over_cap`.
+When the checkout under test carries the same script, `node supporting_scripts/check-docs-freshness.mjs --select --base <merge-base> --json > <run>/selection.json` run inside it gives the same result. The script never fails, so read its output rather than its exit code.
+
+Read `pages` (each page with the changed paths that selected it and the reason: `globs`, `manifest`, `mentions` or `edited`), `unmatched`, `max_pages` and `over_cap`.
 
 ## 3. Account for every unclaimed path
 
@@ -48,7 +51,7 @@ When two traces end at the same page, propose a glob for that page: the narrowes
 
 ## 4. Stop when the selection is over the cap
 
-When `over_cap` is true, list every candidate page with its reasons and stop. The person who asked for the run reviews the scope and names the pages to verify. Continue only with that scope, and record it. The best verdict that run can reach is `incomplete`.
+Count the distinct pages after step 3: the pages in `selection.json` and the pages that traces added. When `over_cap` is true, or that count is above `max_pages`, list every candidate page with its reasons and stop. The person who asked for the run reviews the scope and names the pages to verify. Continue only with that scope, and record it. The best verdict that run can reach is `incomplete`.
 
 ## 5. Extract the claims
 
@@ -61,7 +64,9 @@ Name each claim by `<page>:<line>` at the pinned commit, plus a few words to tel
 Only two kinds of existing evidence count:
 
 - **An E2E spec that asserts the claim and ran green on `<sha>`.** Cite the spec line that asserts it and the run report: the Playwright JUnit report of a local run or the CI job for that commit. The resolver of [e2e-pr-check](../e2e-pr-check/SKILL.md) gives a plan of specs, not evidence, and a green run on another commit does not count.
-- **For a claim about what a screenshot shows:** render the manifest ids that show it from the pinned commit with `supporting_scripts/e2e/render-docs-screenshots.sh --only <ids>`, which runs `check_docs_screenshots.py --compare`. Parse the printed line `N of M compared screenshot(s) differ`. Only N = 0 with M equal to the number of ids counts. The script exits 0 even when images differ, so its exit code proves nothing.
+- **For the claim of a screenshot, that the screen still looks as the image shows:** check that `git -C <checkout> rev-parse HEAD` prints `<sha>` and `git -C <checkout> status --porcelain` prints nothing. Then run the renderer of the checkout under test, `<checkout>/supporting_scripts/e2e/render-docs-screenshots.sh --only <ids>`, with the manifest ids of the image. It changes to the root of its own checkout, so it builds and renders `<sha>`. Record that SHA with the evidence; a render of another commit does not count. The renderer runs `check_docs_screenshots.py --compare`. Parse the printed line `N of M compared screenshot(s) differ`. Only N = 0 with M equal to the number of ids counts. The script exits 0 even when images differ, so its exit code proves nothing.
+
+The comparison allows small differences. A pixel counts as changed only when a colour channel moves by more than 8, and an image passes while at most 1% of its pixels changed, or the share its manifest entry allows. A changed number or label can stay below that, so a passing comparison proves no value. A claim about a value, such as a number, a label text, a saved field or a rule, needs an E2E spec that asserts that value, or a browser-qa case in step 7, even when a screenshot shows the value.
 
 Nothing else counts: no unit test, no code reading, no exit code, no older run.
 
@@ -102,7 +107,7 @@ Write `<run>/verification.json` with a serializer and `<run>/verification.md` fr
     { "path": "<changed path>", "excuse": "<why no user can observe it>" }
   ],
   "claims": [
-    { "id": "<page>:<line> <few words>", "verdict": "pass | fail | not-checkable", "evidence": "<spec:line and run report, compare line, or browser-qa results file>", "reason": null }
+    { "id": "<page>:<line> <few words>", "verdict": "pass | fail | not-checkable", "evidence": "<spec:line and run report, compare line with the rendered SHA, or browser-qa results file>", "reason": null }
   ],
   "documentation_findings": [{ "claim": "<page>:<line>", "code": "<file:line>" }],
   "proposed_globs": [{ "page": "<page>", "glob": "<pattern>", "traces": ["<trace file>", "<trace file>"] }]
