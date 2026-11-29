@@ -1,5 +1,11 @@
 import { ConsistencyIssueCategoryEnum, ConsistencyIssueSeverityEnum } from 'app/openapi/model/consistency-issue';
 
+/**
+ * The maximum length of a review comment's text, matching the server's @Size limit in UserCommentContentDTO and
+ * ConsistencyIssueCommentContentDTO. The comment inputs stop at this length, because the server rejects longer texts.
+ */
+export const REVIEW_COMMENT_TEXT_MAX_LENGTH = 10000;
+
 export enum CommentContentType {
     USER = 'USER',
     CONSISTENCY_CHECK = 'CONSISTENCY_CHECK',
