@@ -387,6 +387,16 @@ dependencies {
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
 
+    // JPlag uses ICU core for detection. Java 25 supplies the decoders for the repository encodings we support.
+    components {
+        withModule("de.jplag:language-api") {
+            allVariants {
+                withDependencies {
+                    removeAll { it.group == "com.ibm.icu" && it.name == "icu4j-charset" }
+                }
+            }
+        }
+    }
     implementation "de.jplag:jplag:${jplag_version}"
 
     implementation "de.jplag:c:${jplag_version}"
@@ -698,9 +708,7 @@ dependencies {
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
     implementation "org.postgresql:postgresql:42.7.14"
 
-    // Required by JPlag
-    implementation "com.ibm.icu:icu4j-charset:79.1"
-    // Normalizes host names the way a browser does (UTS #46, not the older IDNA2003 of java.net.IDN), for the image host policy. Kept in step with icu4j-charset above.
+    // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
     implementation "com.github.seancfoley:ipaddress:5.6.2"
