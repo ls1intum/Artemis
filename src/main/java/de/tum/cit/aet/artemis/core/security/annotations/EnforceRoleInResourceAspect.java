@@ -8,12 +8,14 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Optional;
 
+import org.springframework.beans.factory.ObjectFactory;
+
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 
 public abstract class EnforceRoleInResourceAspect extends RuntimeAnnotationAdvisor {
 
-    protected final AuthorizationCheckService authorizationCheckService;
+    protected final ObjectFactory<AuthorizationCheckService> authorizationCheckService;
 
     private final Class<? extends Annotation> genericAnnotationClass;
 
@@ -25,7 +27,7 @@ public abstract class EnforceRoleInResourceAspect extends RuntimeAnnotationAdvis
 
     private final Class<? extends Annotation> instructorAnnotationClass;
 
-    protected EnforceRoleInResourceAspect(AuthorizationCheckService authorizationCheckService, Class<? extends Annotation> genericAnnotationClass,
+    protected EnforceRoleInResourceAspect(ObjectFactory<AuthorizationCheckService> authorizationCheckService, Class<? extends Annotation> genericAnnotationClass,
             Class<? extends Annotation> studentAnnotationClass, Class<? extends Annotation> tutorAnnotationClass, Class<? extends Annotation> editorAnnotationClass,
             Class<? extends Annotation> instructorAnnotationClass) {
         super(genericAnnotationClass);

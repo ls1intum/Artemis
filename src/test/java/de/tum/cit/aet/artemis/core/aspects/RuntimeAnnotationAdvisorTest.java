@@ -83,8 +83,8 @@ class RuntimeAnnotationAdvisorTest {
 
     private ProxyFactory factory(Object target) {
         ProxyFactory factory = new ProxyFactory(target);
-        factory.addAdvisor(new EnforceRoleInCourseAspect(authorization));
-        factory.addAdvisor(new FeatureToggleAspect(features));
+        factory.addAdvisor(new EnforceRoleInCourseAspect(() -> authorization));
+        factory.addAdvisor(new FeatureToggleAspect(() -> features));
         return factory;
     }
 

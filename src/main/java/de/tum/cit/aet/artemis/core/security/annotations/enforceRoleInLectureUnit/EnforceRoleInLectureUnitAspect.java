@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInLectureUni
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -15,13 +16,13 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 @Lazy
 public class EnforceRoleInLectureUnitAspect extends EnforceRoleInResourceAspect {
 
-    public EnforceRoleInLectureUnitAspect(@Lazy AuthorizationCheckService authorizationCheckService) {
+    public EnforceRoleInLectureUnitAspect(ObjectFactory<AuthorizationCheckService> authorizationCheckService) {
         super(authorizationCheckService, EnforceRoleInLectureUnit.class, EnforceAtLeastStudentInLectureUnit.class, EnforceAtLeastTutorInLectureUnit.class,
                 EnforceAtLeastEditorInLectureUnit.class, EnforceAtLeastInstructorInLectureUnit.class);
     }
 
     @Override
     protected void authorizationCheck(Role role, long resourceId) {
-        authorizationCheckService.checkIsAtLeastRoleInLectureUnitElseThrow(role, resourceId);
+        authorizationCheckService.getObject().checkIsAtLeastRoleInLectureUnitElseThrow(role, resourceId);
     }
 }

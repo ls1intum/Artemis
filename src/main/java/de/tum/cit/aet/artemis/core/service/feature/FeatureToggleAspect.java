@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -20,9 +21,9 @@ import de.tum.cit.aet.artemis.core.security.annotations.RuntimeAnnotationAdvisor
 @Lazy
 public class FeatureToggleAspect extends RuntimeAnnotationAdvisor {
 
-    private final FeatureToggleService featureToggleService;
+    private final ObjectFactory<FeatureToggleService> featureToggleService;
 
-    public FeatureToggleAspect(@Lazy FeatureToggleService featureToggleService) {
+    public FeatureToggleAspect(ObjectFactory<FeatureToggleService> featureToggleService) {
         super(FeatureToggle.class);
         this.featureToggleService = featureToggleService;
     }
@@ -31,7 +32,7 @@ public class FeatureToggleAspect extends RuntimeAnnotationAdvisor {
     protected void check(Method method, Object[] arguments) {
         List<FeatureToggle> featureToggleAnnotations = getAnnotations(FeatureToggle.class, method);
         Stream<Feature> features = featureToggleAnnotations.stream().flatMap(featureToggle -> Arrays.stream(featureToggle.value()));
-        if (!features.allMatch(featureToggleService::isFeatureEnabled)) {
+        if (!features.allMatch(featureToggleService.getObject()::isFeatureEnabled)) {
             throw new AccessForbiddenException();
         }
     }
