@@ -34,12 +34,10 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.DateUtil;
-import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
@@ -71,8 +69,6 @@ public class CourseUpdateResource {
 
     private final AuthorizationCheckService authCheckService;
 
-    private final FileService fileService;
-
     private final ConductAgreementService conductAgreementService;
 
     private final Optional<LtiApi> ltiApi;
@@ -99,16 +95,14 @@ public class CourseUpdateResource {
 
     private final FileUploadService fileUploadService;
 
-    public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, FileService fileService,
-            Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, Optional<LearningPathApi> learningPathApi,
-            ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi, Optional<CourseAutoOrchestrationApi> autoOrchestrationApi,
-            CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository,
-            UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi,
-            FileUploadService fileUploadService) {
+    public CourseUpdateResource(Optional<LtiApi> ltiApi, AuthorizationCheckService authCheckService, Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi,
+            Optional<LearningPathApi> learningPathApi, ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi,
+            Optional<CourseAutoOrchestrationApi> autoOrchestrationApi, CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository,
+            CourseAthenaConfigRepository courseAthenaConfigRepository, UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService,
+            Optional<TutorialGroupApi> tutorialGroupApi, FileUploadService fileUploadService) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
-        this.fileService = fileService;
         this.tutorialGroupChannelManagementApi = tutorialGroupChannelManagementApi;
         this.learningPathApi = learningPathApi;
         this.autoOrchestrationApi = autoOrchestrationApi;
@@ -209,12 +203,12 @@ public class CourseUpdateResource {
             existingCourse.setCourseIcon(fileUploadService.saveCourseIcon(file));
             if (existingCourseIcon != null) {
                 // delete old course icon
-                fileService.schedulePathForDeletion(new FileSystemLocation.CourseIcon(existingCourseIcon).path(), 0);
+                fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
             }
         }
         else if (courseUpdateDTO.courseIcon() == null && existingCourseIcon != null) {
             // delete old course icon
-            fileService.schedulePathForDeletion(new FileSystemLocation.CourseIcon(existingCourseIcon).path(), 0);
+            fileUploadService.scheduleCourseIconDeletion(existingCourseIcon);
         }
         else {
             // without a new file, a request can only keep or remove the icon of the course, never name another stored file

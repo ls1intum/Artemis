@@ -59,6 +59,10 @@ public class AttachmentService {
         this.fileUploadService = fileUploadService;
     }
 
+    void evictCachedFile(Attachment attachment) {
+        attachment.fileLocation().ifPresent(location -> fileService.evictCacheForPath(location.path()));
+    }
+
     /**
      * Regenerates the student version of an attachment based on the hidden slides of its current deck.
      * This should be called after slide visibility changed to ensure the student version is up-to-date.

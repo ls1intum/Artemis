@@ -22,7 +22,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -50,8 +49,6 @@ public class AttachmentVideoUnitService {
 
     private final AttachmentRepository attachmentRepository;
 
-    private final FileService fileService;
-
     private final AttachmentFileHashService attachmentFileHashService;
 
     private final LectureContentUpdateClassifierService lectureContentUpdateClassifierService;
@@ -75,13 +72,12 @@ public class AttachmentVideoUnitService {
     private final FileUploadService fileUploadService;
 
     public AttachmentVideoUnitService(SlideSplitterService slideSplitterService, AttachmentVideoUnitRepository attachmentVideoUnitRepository,
-            AttachmentRepository attachmentRepository, FileService fileService, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
+            AttachmentRepository attachmentRepository, Optional<CompetencyProgressApi> competencyProgressApi, LectureUnitService lectureUnitService,
             Optional<LectureContentProcessingService> contentProcessingService, AttachmentFileHashService attachmentFileHashService,
             LectureContentUpdateClassifierService lectureContentUpdateClassifierService, SlideRepository slideRepository, IrisLectureUnitSyncService irisLectureUnitSyncService,
             AttachmentService attachmentService, TumLiveUploadService tumLiveUploadService, FileUploadService fileUploadService) {
         this.attachmentVideoUnitRepository = attachmentVideoUnitRepository;
         this.attachmentRepository = attachmentRepository;
-        this.fileService = fileService;
         this.attachmentFileHashService = attachmentFileHashService;
         this.lectureContentUpdateClassifierService = lectureContentUpdateClassifierService;
         this.slideRepository = slideRepository;
@@ -575,7 +571,7 @@ public class AttachmentVideoUnitService {
     private void evictCache(MultipartFile file, AttachmentVideoUnit attachmentVideoUnit) {
         if (file != null && !file.isEmpty()) {
             // Nothing of ours is cached for an attachment that links elsewhere.
-            attachmentVideoUnit.getAttachment().fileLocation().ifPresent(location -> this.fileService.evictCacheForPath(location.path()));
+            attachmentService.evictCachedFile(attachmentVideoUnit.getAttachment());
         }
     }
 

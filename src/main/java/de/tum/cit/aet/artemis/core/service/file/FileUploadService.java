@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.domain.FileUpload;
 import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
@@ -66,6 +67,15 @@ public class FileUploadService {
      */
     public String saveCourseIcon(MultipartFile file) {
         return FileUtil.saveImageFile(file, FilePathConverter.getCourseIconFilePath(), FilePathType.COURSE_ICON).getFileName().toString();
+    }
+
+    /**
+     * Schedules the previous icon for removal after a course icon is replaced or cleared.
+     *
+     * @param filename the stored course icon filename
+     */
+    public void scheduleCourseIconDeletion(String filename) {
+        fileService.schedulePathForDeletion(new FileSystemLocation.CourseIcon(filename).path(), 0);
     }
 
     /**
@@ -192,6 +202,25 @@ public class FileUploadService {
     public Path getTemporaryLectureFilePath(long lectureId, String filename) {
         String scopedFilename = "Temp_" + lectureId + "_" + FileUtil.sanitizeFilename(filename);
         return FileUtil.resolveWithinDirectoryElseThrow(FilePathConverter.getTempFilePath(), scopedFilename);
+    }
+
+    /**
+     * Reads a staged PDF for slide processing within its owning lecture.
+     *
+     * @param lectureId the lecture that staged the file
+     * @param filename  the token returned by the upload
+     * @return the uploaded PDF bytes
+     * @throws IOException if the file cannot be read
+     */
+    public byte[] readTemporaryLecturePdf(long lectureId, String filename) throws IOException {
+        Path path = getTemporaryLectureFilePath(lectureId, filename);
+        if (!Files.exists(path)) {
+            throw new EntityNotFoundException("attachmentVideoUnit", path.toString());
+        }
+        if (!path.toString().endsWith(".pdf")) {
+            throw new BadRequestAlertException("The file must be a pdf", "attachmentVideoUnit", "wrongFileType");
+        }
+        return fileService.getFileForPath(path);
     }
 
     /**

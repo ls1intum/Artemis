@@ -36,7 +36,6 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.mock.web.MockMultipartFile;
 
 import de.tum.cit.aet.artemis.atlas.api.CompetencyProgressApi;
-import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -76,9 +75,6 @@ class AttachmentVideoUnitServiceTest {
 
     @Mock
     private AttachmentRepository attachmentRepository;
-
-    @Mock
-    private FileService fileService;
 
     @Mock
     private LectureUnitService lectureUnitService;
@@ -121,7 +117,7 @@ class AttachmentVideoUnitServiceTest {
         // class's @TempDir in the process-wide static, which is exactly the leak this setup exists to avoid.
         assertThat(originalFileUploadPath).as("the file upload path has to be configured before this test can swap it").isNotNull();
         FilePathConverter.setFileUploadPath(tempDir);
-        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, fileService, Optional.<CompetencyProgressApi>empty(),
+        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.<CompetencyProgressApi>empty(),
                 lectureUnitService, Optional.of(contentProcessingService), attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository,
                 irisLectureUnitSyncService, attachmentService, tumLiveUploadService, fileUploadService);
         // Lenient: a request rejected before any change never saves the unit or reads its slides.
@@ -669,9 +665,9 @@ class AttachmentVideoUnitServiceTest {
 
     @Test
     void updateAttachmentVideoUnitMarksMetadataDirtyWhenContentProcessingIsUnavailable() {
-        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, fileService, Optional.empty(), lectureUnitService,
-                Optional.empty(), attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository, irisLectureUnitSyncService, attachmentService,
-                tumLiveUploadService, fileUploadService);
+        service = new AttachmentVideoUnitService(slideSplitterService, attachmentVideoUnitRepository, attachmentRepository, Optional.empty(), lectureUnitService, Optional.empty(),
+                attachmentFileHashService, new LectureContentUpdateClassifierService(), slideRepository, irisLectureUnitSyncService, attachmentService, tumLiveUploadService,
+                fileUploadService);
         var unit = attachmentVideoUnit("Old name", null);
         var dto = attachmentVideoUnitDTO(unit, "New name", unit.getReleaseDate(), "https://video.example/updated");
 
