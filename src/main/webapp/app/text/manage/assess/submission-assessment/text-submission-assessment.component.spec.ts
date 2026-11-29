@@ -349,6 +349,23 @@ describe('TextSubmissionAssessmentComponent', () => {
         });
     });
 
+    it('should explain the lock and clear the message when subsequently opening a missing submission', async () => {
+        component['setPropertiesFromServerResponse']({ submissionLocked: true, correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const lockMessage = '[jhiTranslate="artemisApp.textAssessment.lockedByAnotherTutor"]';
+        expect(fixture.debugElement.query(By.css(lockMessage))).not.toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('No Submission for specified ID');
+
+        component['setPropertiesFromServerResponse']({ correctionRound: 1 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(fixture.debugElement.query(By.css(lockMessage))).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('No Submission for specified ID');
+    });
+
     it('should update score', async () => {
         component['setPropertiesFromServerResponse']({ participation, correctionRound: 0 });
         fixture.detectChanges();

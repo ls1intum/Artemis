@@ -26,6 +26,7 @@
             "predefineTextBlocks": "Textblöcke automatisch anlegen",
             "lock": "Diese Abgabe kann jetzt nur noch von dir bearbeitet werden. Bitte bewerte diese Abgabe, bevor du eine neue öffnest.",
             "submissionLocked": "Abgabe gesperrt",
+            "lockedByAnotherTutor": "Diese Abgabe wird gerade von einer anderen Tutorin oder einem anderen Tutor bewertet.",
             "studentSubmission": "Studentische Abgabe",
             "instructions": "&nbsp; Aufgabenstellung &nbsp;",
             "editor": {
