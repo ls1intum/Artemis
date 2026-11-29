@@ -197,6 +197,32 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void inventoryReadFinishesAnArchiveThatAlreadyPublishedItsZip() throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
+        var live = uri.getLocalRepositoryPath(baseDir);
+        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
+        var storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        try {
+            localVCService.createRepository("ABC", "abc-first");
+            var original = baseDir.resolve("original");
+            FileUtils.copyDirectory(live.toFile(), original.toFile());
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+            var journal = Files.createDirectory(live.resolveSibling("abc-first.git.archive-transition"));
+            Files.createFile(journal.resolve("archive"));
+            Files.move(original, journal.resolve("retired"));
+            assertThat(localVCService.repositoryExists(uri)).isTrue();
+            assertThat(localVCService.isValidGitRepository(uri)).isTrue();
+            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+            assertThat(live).doesNotExist();
+            assertThat(journal).doesNotExist();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
     void firstRepositoryCanProvisionANewStorageVolume() throws Exception {
         Path root = baseDir.resolve("new-volume");
         ReflectionTestUtils.setField(localVCService, "localVCBasePath", root);
@@ -204,6 +230,8 @@ class LocalVCServicePathValidationTest {
         var storage = new LocalVCRepositoryStorageService(root);
         storage.start();
         try {
+            localVCService.deleteRepository(new LocalVCRepositoryUri("https://example.org/git/MISSING/missing-first.git"));
+            localVCService.deleteProject("MISSING");
             localVCService.createRepository("ABC", "abc-first");
             assertThat(root.resolve("ABC/abc-first.git/HEAD")).isRegularFile();
             assertThat(root.resolve(".artemis-repository-locks")).isRegularFile();

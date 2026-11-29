@@ -138,9 +138,13 @@ class ArchivedReceivePackTest {
         }
     }
 
+    private enum PublicationFailure {
+        LIVE_FSYNC, CREATE_ACCEPTANCE, JOURNAL_FSYNC
+    }
+
     @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void failedDurabilityCheckRejectsAcceptedCommandBeforePostReceive(boolean failJournal, @TempDir Path root) throws Exception {
+    @EnumSource(PublicationFailure.class)
+    void failedDurabilityCheckRejectsAcceptedCommandBeforePostReceive(PublicationFailure fault, @TempDir Path root) throws Exception {
         Path live = root.resolve("durability.git");
         String tag = "refs/tags/old";
         ObjectId before = archiveWithTag(live, tag);
@@ -156,12 +160,20 @@ class ArchivedReceivePackTest {
             });
             receiver.setBiDirectionalPipe(false);
             var reply = new ByteArrayOutputStream();
-            try (var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS)) {
-                Path journal = live.resolveSibling("durability.git.archive-transition");
-                Path failedPath = failJournal ? journal : live.resolve("HEAD");
-                var failed = new AtomicBoolean();
+            Path journal = live.resolveSibling("durability.git.archive-transition");
+            Path record = journal.resolve("receive-v2-accepted");
+            var failed = new AtomicBoolean();
+            try (var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS); var filesystem = mockStatic(Files.class, call -> {
+                if (fault == PublicationFailure.CREATE_ACCEPTANCE && call.getMethod().getName().equals("createFile") && record.equals(call.getArgument(0))) {
+                    failed.set(true);
+                    throw new IOException("Could not create the acceptance record");
+                }
+                return call.callRealMethod();
+            })) {
+                Path failedPath = fault == PublicationFailure.LIVE_FSYNC ? live.resolve("HEAD") : journal;
                 disk.when(() -> RepositoryArchive.force(failedPath)).thenAnswer(call -> {
-                    if (accepted.get() != null && !failed.get() && (!failJournal || Files.notExists(journal.resolve("unverified")))) {
+                    if (accepted.get() != null && !failed.get()
+                            && (fault == PublicationFailure.LIVE_FSYNC || (fault == PublicationFailure.JOURNAL_FSYNC && Files.exists(record)))) {
                         failed.set(true);
                         throw new IOException("Simulated fsync failure");
                     }
@@ -194,6 +206,101 @@ class ArchivedReceivePackTest {
         try (var recovered = Git.open(live.toFile())) {
             assertThat(recovered.getRepository().exactRef(tag)).isNull();
         }
+    }
+
+    @Test
+    void failedAcceptanceAndRollbackFenceBothGenerationsAfterRejection(@TempDir Path root) throws Exception {
+        Path live = Files.createDirectory(root.resolve("PROJECT")).resolve("project-test.git");
+        Path journal = live.resolveSibling("project-test.git.archive-transition");
+        Path accepted = journal.resolve("receive-v2-accepted");
+        String tag = "refs/tags/old";
+        var original = archiveWithTag(live, tag);
+        var request = deleteTagRequest(original, tag);
+        var submitted = new AtomicInteger();
+        var reply = new ByteArrayOutputStream();
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try (var cold = RepositoryArchive.open(live)) {
+            var pack = new ArchivedReceivePack(cold, live, writable -> {
+                var receive = new StorageReceivePack(writable);
+                receive.setPostReceiveHook((ignored, commands) -> submitted.addAndGet(commands.size()));
+                return receive;
+            });
+            pack.setBiDirectionalPipe(false);
+            try (var disk = mockStatic(RepositoryArchive.class, call -> {
+                if (call.getMethod().getName().equals("force") && accepted.equals(call.getArgument(0))) {
+                    throw new IOException("Could not force the acceptance record");
+                }
+                return call.callRealMethod();
+            }); var filesystem = mockStatic(Files.class, call -> {
+                if (call.getMethod().getName().equals("delete") && accepted.equals(call.getArgument(0))) {
+                    throw new IOException("Could not roll back the acceptance record");
+                }
+                return call.callRealMethod();
+            })) {
+                assertThatThrownBy(() -> pack.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null)).isInstanceOf(IOException.class)
+                        .hasMessageContaining("Indeterminate receive decision");
+            }
+            assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ng " + tag).doesNotContain("ok " + tag);
+            assertThat(submitted.get()).isZero();
+            assertThatThrownBy(() -> LocalVCRepositoryStorageService.openRead(live)).isInstanceOf(IOException.class).hasMessageContaining("Indeterminate receive decision");
+            assertThatThrownBy(() -> LocalVCRepositoryStorageService.admitWrite(live)).isInstanceOf(IOException.class).hasMessageContaining("Indeterminate receive decision");
+            assertThat(accepted).isRegularFile();
+            assertThat(journal.resolve("receive-v2-pending")).isRegularFile();
+            try (var archived = RepositoryArchive.open(live); var candidate = Git.open(live.toFile())) {
+                assertThat(archived.resolve(tag)).isEqualTo(original);
+                assertThat(candidate.getRepository().resolve(tag)).isNull();
+            }
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void acceptedRecordSelectsTheNewGenerationAfterInterruptedZipRemoval(@TempDir Path root) throws Exception {
+        Path live = root.resolve("completed.git");
+        String tag = "refs/tags/old";
+        var request = deleteTagRequest(archiveWithTag(live, tag), tag);
+        var zip = RepositoryArchive.zipPath(live);
+        var journal = root.resolve("completed.git.archive-transition");
+        var reply = new ByteArrayOutputStream();
+        try (var cold = RepositoryArchive.open(live); var filesystem = mockStatic(Files.class, call -> {
+            if (call.getMethod().getName().equals("deleteIfExists") && zip.equals(call.getArgument(0))) {
+                throw new IOException("Could not unlink the old archive");
+            }
+            return call.callRealMethod();
+        })) {
+            var pack = new ArchivedReceivePack(cold, live, StorageReceivePack::new);
+            pack.setBiDirectionalPipe(false);
+            pack.receiveWithExceptionPropagation(new ByteArrayInputStream(request), reply, null);
+            assertThat(reply.toString(StandardCharsets.UTF_8)).contains("ok " + tag);
+            assertThat(journal.resolve("receive-v2-accepted")).isRegularFile();
+            assertThat(journal.resolve("receive-v2-pending")).doesNotExist();
+            assertThat(zip).isRegularFile();
+        }
+        RepositoryArchive.recover(live);
+        assertThat(zip).doesNotExist();
+        assertThat(journal).doesNotExist();
+        try (var retained = Git.open(live.toFile())) {
+            assertThat(retained.getRepository().resolve(tag)).isNull();
+        }
+    }
+
+    @Test
+    void retryRetainsRestoreMarkerUntilTheProjectDirectoryIsDurable(@TempDir Path root) throws Exception {
+        var live = root.resolve("restored.git");
+        Git.init().setBare(true).setDirectory(live.toFile()).call().close();
+        var journal = Files.createDirectory(root.resolve("restored.git.archive-transition"));
+        var marker = Files.createFile(journal.resolve("restore"));
+        try (var disk = mockStatic(RepositoryArchive.class, CALLS_REAL_METHODS)) {
+            disk.when(() -> RepositoryArchive.force(root)).thenThrow(new IOException("Could not sync the ZIP unlink"));
+            assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
+            assertThat(marker).isRegularFile();
+        }
+        RepositoryArchive.recover(live);
+        assertThat(journal).doesNotExist();
+        assertThat(live.resolve("HEAD")).isRegularFile();
     }
 
     private enum PostReceiveFailure {

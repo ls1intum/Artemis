@@ -1,9 +1,12 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -11,6 +14,51 @@ import org.eclipse.jgit.api.errors.CanceledException;
 import org.junit.jupiter.api.Test;
 
 class WorkingCopyLocksTest {
+
+    @Test
+    void interruptedEditorOperationNeverStartsWriting() throws Exception {
+        var path = Path.of("editor");
+        try (var held = WorkingCopyLocks.lockEditor(path); var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var cancelled = pool.submit(() -> {
+                Thread.currentThread().interrupt();
+                assertThatThrownBy(() -> WorkingCopyLocks.lockEditor(path)).isInstanceOf(IOException.class).hasCauseInstanceOf(CanceledException.class);
+                return true;
+            });
+            assertThat(cancelled.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void cancelledTwoCheckoutAcquisitionReleasesTheFirstStripe() throws Exception {
+        var locks = new WorkingCopyLocks();
+        var left = Path.of("editor-a");
+        var right = Path.of("editor-b");
+        boolean leftFirst = Math.floorMod(left.toAbsolutePath().hashCode(), 128) < Math.floorMod(right.toAbsolutePath().hashCode(), 128);
+        var first = leftFirst ? left : right;
+        var second = leftFirst ? right : left;
+        var failure = new AtomicReference<Throwable>();
+        try (var held = locks.acquire(second)) {
+            var waiter = Thread.startVirtualThread(() -> {
+                try (var both = locks.acquire(first, second)) {
+                    failure.set(new AssertionError("The second checkout is still held"));
+                }
+                catch (CanceledException e) {
+                    failure.set(e);
+                }
+            });
+            try {
+                org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> waiter.getState() == Thread.State.WAITING);
+            }
+            finally {
+                waiter.interrupt();
+                waiter.join(5000);
+            }
+            assertThat(failure.get()).isInstanceOf(CanceledException.class);
+            try (var next = locks.acquire(first, first)) {
+                assertThat(next).isNotNull();
+            }
+        }
+    }
 
     @Test
     void interruptedWaiterCancelsBeforeTheWorkingCopyBecomesAvailable() throws Exception {

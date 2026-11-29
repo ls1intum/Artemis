@@ -1,7 +1,5 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static org.eclipse.jgit.transport.GitProtocolConstants.CAPABILITY_ATOMIC;
-
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -23,7 +21,6 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.PacketLineIn;
 import org.eclipse.jgit.transport.PacketLineOut;
 import org.eclipse.jgit.transport.ReceivePack;
-import org.eclipse.jgit.transport.RefAdvertiser;
 import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
 import org.eclipse.jgit.util.io.InterruptTimer;
 import org.eclipse.jgit.util.io.TimeoutInputStream;
@@ -32,7 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /** Advertises from the pinned ZIP and keeps that ZIP authoritative until an accepted push changes a ref. */
-final class ArchivedReceivePack extends ReceivePack {
+final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
 
     private static final Logger log = LoggerFactory.getLogger(ArchivedReceivePack.class);
 
@@ -50,13 +47,6 @@ final class ArchivedReceivePack extends ReceivePack {
         super(archive);
         this.live = live;
         this.factory = factory;
-    }
-
-    @Override
-    public void sendAdvertisedRefs(RefAdvertiser advertiser) throws IOException {
-        // Commands are executed by the restored FileRepository, whose ref database supports atomic transactions.
-        advertiser.advertiseCapability(CAPABILITY_ATOMIC);
-        super.sendAdvertisedRefs(advertiser);
     }
 
     @Override

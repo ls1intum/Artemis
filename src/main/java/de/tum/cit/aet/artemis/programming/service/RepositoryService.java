@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.VcsAccessLogService;
 import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -194,7 +195,7 @@ public class RepositoryService {
     }
 
     public Map<String, FileType> listCommittedFiles(org.eclipse.jgit.lib.Repository repository) throws IOException {
-        return RepositoryContentReader.filesAndFolders(RepositoryContentReader.editorBlobIds(repository, gitService));
+        return RepositoryContentReader.filesAndFolders(RepositoryContentReader.editorBlobIds(repository));
     }
 
     /**
@@ -230,9 +231,9 @@ public class RepositoryService {
      * @throws IOException if either view cannot be read
      */
     public Map<String, Boolean> compareEditorFiles(org.eclipse.jgit.lib.Repository repository, org.eclipse.jgit.lib.Repository template) throws IOException {
-        var templateIds = RepositoryContentReader.editorBlobIds(template, gitService);
+        var templateIds = RepositoryContentReader.editorBlobIds(template);
         Map<String, Boolean> changes = new HashMap<>();
-        RepositoryContentReader.editorBlobIds(repository, gitService).forEach((path, blob) -> changes.put(path, !blob.equals(templateIds.get(path))));
+        RepositoryContentReader.editorBlobIds(repository).forEach((path, blob) -> changes.put(path, !blob.equals(templateIds.get(path))));
         return changes;
     }
 
@@ -584,10 +585,12 @@ public class RepositoryService {
      * @throws IOException if the inputStream is corrupt, the file can't be stored, the repository is unavailable, etc.
      */
     public void createFile(Repository repository, String filePath, InputStream inputStream) throws IOException {
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filePath, false);
-        File file = checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
-        checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
-        writeEditorUpload(repository, inputStream, input -> writeWithinSizeLimit(input, file));
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filePath, false);
+            File file = checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            writeEditorUpload(repository, inputStream, input -> writeWithinSizeLimit(input, file));
+        }
     }
 
     private void writeEditorUpload(Repository repository, InputStream input, IOConsumer<InputStream> write) throws IOException {
@@ -675,47 +678,40 @@ public class RepositoryService {
      * @throws IOException if the inputStream is corrupt, the folder can't be stored, the repository is unavailable, etc.
      */
     public void createFolder(Repository repository, String folderPath, InputStream inputStream) throws IOException {
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, folderPath, false);
-        checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
-        checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
-        Path directory = repository.getLocalPath().resolve(safePath);
-        if (!Files.isDirectory(directory.getParent(), LinkOption.NOFOLLOW_LINKS)) {
-            throw new NotDirectoryException(directory.getParent().toString());
-        }
-        writeEditorUpload(repository, inputStream, upload -> {
-            Files.createDirectory(directory);
-            // We need to add an empty keep file so that the folder can be added to the git repository
-            File keep = new File(directory.resolve(".keep"), repository);
-            try {
-                writeWithinSizeLimit(upload, keep);
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, folderPath, false);
+            checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            Path directory = repository.getLocalPath().resolve(safePath);
+            if (!Files.isDirectory(directory.getParent(), LinkOption.NOFOLLOW_LINKS)) {
+                throw new NotDirectoryException(directory.getParent().toString());
             }
-            catch (IOException | RuntimeException e) {
-                // A concurrent editor may already have added files to the directory.
-                try (var remaining = Files.newDirectoryStream(directory)) {
-                    if (!remaining.iterator().hasNext()) {
-                        Files.deleteIfExists(directory);
+            writeEditorUpload(repository, inputStream, upload -> {
+                Files.createDirectory(directory);
+                // We need to add an empty keep file so that the folder can be added to the git repository
+                File keep = new File(directory.resolve(".keep"), repository);
+                try {
+                    writeWithinSizeLimit(upload, keep);
+                }
+                catch (IOException | RuntimeException e) {
+                    // A concurrent editor may already have added files to the directory.
+                    try (var remaining = Files.newDirectoryStream(directory)) {
+                        if (!remaining.iterator().hasNext()) {
+                            Files.deleteIfExists(directory);
+                        }
                     }
+                    catch (IOException cleanupFailure) {
+                        e.addSuppressed(cleanupFailure);
+                    }
+                    throw e;
                 }
-                catch (IOException cleanupFailure) {
-                    e.addSuppressed(cleanupFailure);
-                }
-                throw e;
-            }
-        });
+            });
+        }
     }
 
     /**
      * Validates a repository-relative path and ensures that it cannot escape the
      * repository's local root directory.
-     * <p>
-     * This method performs the following steps:
-     * <ul>
-     * <li>Unescapes the given path to handle encoded input.</li>
-     * <li>Normalizes the path to eliminate redundant elements such as {@code "."}.</li>
-     * <li>Resolves the path against the repository's local root directory.</li>
-     * <li>Verifies that the resulting absolute path is still located within the repository
-     * root (prevents path traversal attacks).</li>
-     * </ul>
      *
      * @param repository the repository against which the path is validated
      * @param path       a repository-relative path (potentially escaped)
@@ -834,35 +830,37 @@ public class RepositoryService {
      * @throws IllegalArgumentException   if the current path or the resulting target path is unsafe/invalid for the repository, or if the rename operation fails on the filesystem
      */
     public void renameFile(Repository repository, FileMove fileMove) throws IOException, IllegalArgumentException {
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path currentSafePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, fileMove.currentFilePath(), true);
+            checkNoSymbolicLinkOnPathElseThrow(repository, currentSafePath);
+            String newFilename = FileUtil.sanitizeFilename(fileMove.newFilename());
 
-        Path currentSafePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, fileMove.currentFilePath(), true);
-        String newFilename = FileUtil.sanitizeFilename(fileMove.newFilename());
+            Optional<File> existingFileOpt = gitService.getFileByName(repository, currentSafePath.toString());
+            if (existingFileOpt.isEmpty()) {
+                throw new FileNotFoundException("File to rename not found in repository: " + currentSafePath);
+            }
 
-        Optional<File> existingFileOpt = gitService.getFileByName(repository, currentSafePath.toString());
-        if (existingFileOpt.isEmpty()) {
-            throw new FileNotFoundException("File to rename not found in repository: " + currentSafePath);
-        }
+            File existingFile = existingFileOpt.get();
+            if (!repository.isValidFile(existingFile)) {
+                throw new IllegalArgumentException("Resolved existing file is not valid within repository constraints: " + existingFile.getPath());
+            }
 
-        File existingFile = existingFileOpt.get();
-        if (!repository.isValidFile(existingFile)) {
-            throw new IllegalArgumentException("Resolved existing file is not valid within repository constraints: " + existingFile.getPath());
-        }
+            File newFile = new File(existingFile.toPath().getParent().resolve(newFilename), repository);
+            if (!repository.isValidFile(newFile)) {
+                throw new IllegalArgumentException(
+                        "Target file path is not valid within repository constraints. " + "Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+            }
 
-        File newFile = new File(existingFile.toPath().getParent().resolve(newFilename), repository);
-        if (!repository.isValidFile(newFile)) {
-            throw new IllegalArgumentException(
-                    "Target file path is not valid within repository constraints. " + "Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
-        }
+            // Important: use repository-relative path for lookup (avoid relying on File#toString format).
+            String newRepositoryRelativePath = repository.getLocalPath().relativize(newFile.toPath()).toString();
+            if (gitService.getFileByName(repository, newRepositoryRelativePath).isPresent()) {
+                throw new FileAlreadyExistsException("Cannot rename because target already exists in repository: " + newRepositoryRelativePath);
+            }
 
-        // Important: use repository-relative path for lookup (avoid relying on File#toString format).
-        String newRepositoryRelativePath = repository.getLocalPath().relativize(newFile.toPath()).toString();
-        if (gitService.getFileByName(repository, newRepositoryRelativePath).isPresent()) {
-            throw new FileAlreadyExistsException("Cannot rename because target already exists in repository: " + newRepositoryRelativePath);
-        }
-
-        try (var ignored = gitService.admitEditorWrite(repository)) {
-            if (!existingFile.renameTo(newFile)) {
-                throw new IllegalArgumentException("Rename failed on filesystem. Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+            try (var ignored = gitService.admitEditorWrite(repository)) {
+                if (!existingFile.renameTo(newFile)) {
+                    throw new IllegalArgumentException("Rename failed on filesystem. Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+                }
             }
         }
     }
@@ -886,25 +884,27 @@ public class RepositoryService {
      * @throws IOException              if deletion fails at the filesystem level
      */
     public void deleteFile(Repository repository, String filename) throws IllegalArgumentException, IOException {
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filename, true);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            Optional<File> fileOpt = gitService.getFileByName(repository, safePath.toString());
 
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filename, true);
-        Optional<File> fileOpt = gitService.getFileByName(repository, safePath.toString());
-
-        if (fileOpt.isEmpty()) {
-            throw new FileNotFoundException("File to delete not found in repository: " + safePath);
-        }
-
-        File file = fileOpt.get();
-        if (!repository.isValidFile(file)) {
-            throw new IllegalArgumentException("Resolved file is not valid within repository constraints: " + file.getPath());
-        }
-
-        try (var ignored = gitService.admitEditorWrite(repository)) {
-            if (file.isFile()) {
-                Files.delete(file.toPath());
+            if (fileOpt.isEmpty()) {
+                throw new FileNotFoundException("File to delete not found in repository: " + safePath);
             }
-            else {
-                FileUtils.deleteDirectory(file);
+
+            File file = fileOpt.get();
+            if (!repository.isValidFile(file)) {
+                throw new IllegalArgumentException("Resolved file is not valid within repository constraints: " + file.getPath());
+            }
+
+            try (var ignored = gitService.admitEditorWrite(repository)) {
+                if (file.isFile()) {
+                    Files.delete(file.toPath());
+                }
+                else {
+                    FileUtils.deleteDirectory(file);
+                }
             }
         }
     }

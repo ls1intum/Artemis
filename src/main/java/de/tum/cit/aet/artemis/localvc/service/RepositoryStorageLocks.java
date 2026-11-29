@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.jspecify.annotations.Nullable;
 
@@ -54,7 +54,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
     };
 
     // A JGit handle may close on another thread. Count its acquisition against the original caller until that close.
-    private static final ThreadLocal<AtomicInteger> HELD_REPOSITORY_LOCKS = ThreadLocal.withInitial(AtomicInteger::new);
+    private static final ConcurrentHashMap<Thread, Integer> HELD_REPOSITORY_LOCKS = new ConcurrentHashMap<>();
 
     private final Path lockFile;
 
@@ -85,6 +85,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
 
     private synchronized FileChannel channel() throws IOException {
         if (channel == null) {
+            Files.createDirectories(lockFile.getParent());
             channel = FileChannel.open(lockFile, CREATE, READ, WRITE, LinkOption.NOFOLLOW_LINKS);
         }
         return channel;
@@ -96,7 +97,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
     }
 
     private Slot repoSlot(Path repo) {
-        return slot(4096L + Math.floorMod(repo.getParent().getFileName().resolve(repo.getFileName()).toString().hashCode(), 65536));
+        int names = repo.getNameCount();
+        return slot(4096L + Math.floorMod(repo.subpath(names - 2, names).toString().hashCode(), 65536));
     }
 
     private Slot slot(long offset) {
@@ -132,7 +134,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
     }
 
     Lease deleteProject(Path project) throws IOException {
-        return requireAcquired(projectSlot(project).acquire(false, HELD_REPOSITORY_LOCKS.get().get() == 0, System.nanoTime() + maxWaitNanos), true);
+        return requireAcquired(projectSlot(project).acquire(false, !HELD_REPOSITORY_LOCKS.containsKey(Thread.currentThread()), System.nanoTime() + maxWaitNanos), true);
     }
 
     private static Lease requireAcquired(Lease lease, boolean required) throws IOException {
@@ -144,7 +146,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
 
     private Lease acquire(Path repo, boolean shared, boolean required) throws IOException {
         // Nested Git operations may borrow shared pins or acquire a free range. They may never join a wait cycle.
-        boolean wait = required && HELD_REPOSITORY_LOCKS.get().get() == 0;
+        boolean wait = required && !HELD_REPOSITORY_LOCKS.containsKey(Thread.currentThread());
         long deadline = System.nanoTime() + maxWaitNanos;
         Slot project = projectSlot(repo.getParent());
         Lease parent = project.acquire(true, wait, deadline);
@@ -172,14 +174,14 @@ final class RepositoryStorageLocks implements AutoCloseable {
                         if (!shared || !repo.equals(path)) {
                             return Lease.super.needsRecovery(path);
                         }
-                        var cached = slot.verifiedRepository;
+                        var cached = slot.verifiedRepository.get();
                         if (cached != null && cached.matches(path, project.data)) {
                             return false;
                         }
                         if (Lease.super.needsRecovery(path)) {
                             return true;
                         }
-                        slot.verifiedRepository = new PinnedPath(path, project.data);
+                        slot.verifiedRepository.set(new PinnedPath(path, project.data));
                         return false;
                     }
 
@@ -190,14 +192,14 @@ final class RepositoryStorageLocks implements AutoCloseable {
                         }
                         // The directory cannot be retired while a shared pin is held. Cache positive results only:
                         // repository creation can publish a previously absent target during a shared lease.
-                        var cached = slot.liveDirectory;
+                        var cached = slot.liveDirectory.get();
                         if (cached != null && cached.matches(path, project.data)) {
                             return true;
                         }
                         if (!Lease.super.isLiveDirectory(path)) {
                             return false;
                         }
-                        slot.liveDirectory = new PinnedPath(path, project.data);
+                        slot.liveDirectory.set(new PinnedPath(path, project.data));
                         return true;
                     }
 
@@ -241,9 +243,9 @@ final class RepositoryStorageLocks implements AutoCloseable {
 
         private FileLock data;
 
-        private volatile PinnedPath verifiedRepository;
+        private final AtomicReference<PinnedPath> verifiedRepository = new AtomicReference<>();
 
-        private volatile PinnedPath liveDirectory;
+        private final AtomicReference<PinnedPath> liveDirectory = new AtomicReference<>();
 
         private Thread exclusiveOwner;
 
@@ -426,10 +428,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
             awaitChangeFor(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(10)));
         }
 
-        private void wakeWaiters() {
-            if (sleepers > 0) {
-                notifyAll();
-            }
+        private synchronized void wakeWaiters() {
+            notifyAll();
         }
 
         private void awaitChangeFor(long nanos) throws IOException {
@@ -470,7 +470,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
 
         private final class Pin implements Lease {
 
-            private final AtomicInteger ownerCount;
+            private final @Nullable Thread countedOwner;
 
             private Thread reader;
 
@@ -480,9 +480,9 @@ final class RepositoryStorageLocks implements AutoCloseable {
                 this.reader = reader;
                 // The project range of a repository lease is acquired first. Count only the completed repository
                 // pin (or a standalone project deletion) so the outer acquisition can still wait for its child.
-                ownerCount = reader == null || offset >= 4096 ? HELD_REPOSITORY_LOCKS.get() : null;
-                if (ownerCount != null) {
-                    ownerCount.incrementAndGet();
+                countedOwner = reader == null || offset >= 4096 ? Thread.currentThread() : null;
+                if (countedOwner != null) {
+                    HELD_REPOSITORY_LOCKS.merge(countedOwner, 1, Integer::sum);
                 }
             }
 
@@ -517,8 +517,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
                         return;
                     }
                     released = true;
-                    if (ownerCount != null) {
-                        ownerCount.decrementAndGet();
+                    if (countedOwner != null) {
+                        HELD_REPOSITORY_LOCKS.computeIfPresent(countedOwner, (_, count) -> count == 1 ? null : count - 1);
                     }
                     if (reader != null) {
                         readers.compute(reader, (key, count) -> count == 1 ? null : count - 1);
@@ -537,7 +537,9 @@ final class RepositoryStorageLocks implements AutoCloseable {
                             throw new UncheckedIOException(e);
                         }
                     }
-                    wakeWaiters();
+                    if (sleepers > 0) {
+                        wakeWaiters();
+                    }
                 }
             }
         }
@@ -547,8 +549,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
                 try {
                     data.release();
                     data = null;
-                    verifiedRepository = null;
-                    liveDirectory = null;
+                    verifiedRepository.set(null);
+                    liveDirectory.set(null);
                 }
                 catch (IOException e) {
                     throw new UncheckedIOException(e);

@@ -86,6 +86,54 @@ class GitServiceTest {
         }
     }
 
+    @Test
+    void generationPushAndRevertRespectThePublishedHeadAcrossArchiving() throws Exception {
+        var volume = tempDirectory.resolve("remotes");
+        var bare = Files.createDirectories(volume.resolve("TEST")).resolve("test-template.git");
+        var uri = new LocalVCRepositoryUri(URI.create("http://localhost"), "TEST", "test-template");
+        var author = new PersonIdent("Instructor", "instructor@example.com");
+        var service = new GitService();
+        ReflectionTestUtils.setField(service, "localVCBasePath", volume);
+        ReflectionTestUtils.setField(service, "defaultBranch", "main");
+        String initial;
+        try (var remote = Git.init().setBare(true).setInitialBranch("main").setDirectory(bare.toFile()).call();
+                var seed = Git.init().setInitialBranch("main").setDirectory(tempDirectory.resolve("seed").toFile()).call()) {
+            initial = GitService.commit(seed).setAllowEmpty(true).setMessage("Original exercise").setAuthor(author).call().name();
+            seed.push().setRemote(bare.toUri().toString()).add("main").call();
+            assertThat(remote.getRepository().resolve("HEAD").name()).isEqualTo(initial);
+        }
+        var storage = new LocalVCRepositoryStorageService(volume);
+        storage.start();
+        try (var checkout = service.getOrCheckoutRepositoryOnBranch(uri, tempDirectory.resolve("generation"), "main"); var git = new Git(checkout)) {
+            assertThat(storage.archiveIfIdle(uri, () -> true)).isTrue();
+            assertThat(service.getLastCommitHash(uri, "main")).isEqualTo(initial);
+            assertThat(service.getLastCommitHash(uri, "missing")).isNull();
+            assertThat(bare).doesNotExist();
+            String generated = GitService.commit(git).setAllowEmpty(true).setMessage("Generated solution").setAuthor(author).call().name();
+            assertThatThrownBy(() -> service.pushCommitWithLease(checkout, generated, "main", null)).isInstanceOf(TransportException.class);
+            assertThat(bare).doesNotExist();
+            WorkingCopyCommit.pushWithPublicationGuard(service, checkout, Runnable::run, () -> {
+                service.pushCommitWithLease(checkout, generated, "main", initial);
+                return generated;
+            });
+            assertThat(service.getLastCommitHash(uri, "main")).isEqualTo(generated);
+            assertThat(bare).isDirectory();
+            assertThatThrownBy(() -> service.resetToCommitAndForcePush(checkout, initial, null, "main")).isInstanceOf(TransportException.class);
+            assertThatThrownBy(() -> service.resetToCommitAndForcePush(checkout, initial, initial, "main")).isInstanceOf(TransportException.class);
+            assertThat(service.getLastCommitHash(uri, "main")).isEqualTo(generated);
+            assertThat(service.getLocalHeadHash(checkout)).isEqualTo(generated);
+            WorkingCopyCommit.pushWithPublicationGuard(service, checkout, Runnable::run, () -> {
+                service.resetToCommitAndForcePush(checkout, initial, generated, "main");
+                return initial;
+            });
+            assertThat(service.getLocalHeadHash(checkout)).isEqualTo(initial);
+            assertThat(service.getLastCommitHash(uri, "main")).isEqualTo(initial);
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
     /**
      * Several requests for the same repository (a page reload, a second tab, a status poll next to a file listing) each
      * check out and pull the same working copy. A pull that receives a pack takes a lock on that pack, so two pulls at the

@@ -2,10 +2,13 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.io.FileUtils;
@@ -118,6 +121,65 @@ class LocalVCStorageTransportTest {
         }
         finally {
             storage.stop();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void aConnectionInitializationFailureClosesTheWorkersArchive(boolean push, @TempDir Path root) throws Exception {
+        Path live = Files.createDirectories(root.resolve("PROJECT")).resolve("project-user.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        var closed = new CountDownLatch(1);
+        try (var checkout = Git.init().setDirectory(root.resolve("checkout").toFile()).call();
+                var transport = Transport.open(checkout.getRepository(), new URIish(LocalVCStorageTransport.uri(live).toString()));
+                var files = mockStatic(RepositoryArchive.class, call -> {
+                    if (call.getMethod().getName().equals("open") && call.getArguments().length == 1) {
+                        return RepositoryArchive.open(live, closed::countDown);
+                    }
+                    return call.callRealMethod();
+                })) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+            // JGit rejects the overflowing millisecond timeout in init(), before it takes ownership of the client pipes.
+            transport.setTimeout(Integer.MAX_VALUE);
+            assertThatThrownBy(() -> {
+                if (push) {
+                    transport.openPush().close();
+                }
+                else {
+                    transport.openFetch().close();
+                }
+            }).isInstanceOf(TransportException.class).hasRootCauseInstanceOf(IllegalArgumentException.class);
+            assertThat(closed.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void failureReleasingAdmissionClosesTheOpenedArchive(@TempDir Path root) throws Exception {
+        var live = root.resolve("handoff.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        var closed = new AtomicInteger();
+        RepositoryStorageLocks.Lease failingLease = () -> {
+            throw new IllegalStateException("pin release failed");
+        };
+        try (var files = mockStatic(RepositoryArchive.class, call -> {
+            if (call.getMethod().getName().equals("open") && call.getArguments().length == 1) {
+                return RepositoryArchive.open(live, closed::incrementAndGet);
+            }
+            return call.callRealMethod();
+        }); var admission = mockStatic(LocalVCRepositoryStorageService.class, call -> {
+            if (call.getMethod().getName().equals("admit")) {
+                return failingLease;
+            }
+            return call.callRealMethod();
+        })) {
+            assertThatThrownBy(() -> LocalVCRepositoryStorageService.openRead(live)).isInstanceOf(IllegalStateException.class).hasMessage("pin release failed");
+            assertThat(closed.get()).isOne();
         }
     }
 

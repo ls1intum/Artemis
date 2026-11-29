@@ -246,13 +246,20 @@ public class LocalVCRepositoryStorageService {
             if (!archived(live) || !Files.isDirectory(live.getParent(), LinkOption.NOFOLLOW_LINKS)) {
                 throw new NoSuchFileException(live.toString());
             }
-            var archive = RepositoryArchive.open(live);
-            lease.close();
-            return archive;
+            return openDetachedArchive(live, lease);
         }
         catch (IOException | RuntimeException e) {
             lease.close();
             throw e;
+        }
+    }
+
+    static Repository openDetachedArchive(Path live, RepositoryStorageLocks.Lease lease) throws IOException {
+        try (var archive = RepositoryArchive.open(live)) {
+            lease.close();
+            // The caller owns one reference after the archive has detached from storage admission.
+            archive.incrementOpen();
+            return archive;
         }
     }
 

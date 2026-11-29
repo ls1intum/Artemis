@@ -19,6 +19,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
@@ -41,6 +45,7 @@ import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 
@@ -91,6 +96,58 @@ class RepositoryServiceFileOperationsTest {
         repositoryService.createFile(repository, "src/Main.java", content("public class Main {}"));
 
         assertThat(workingTree.resolve("src/Main.java")).isRegularFile().content(StandardCharsets.UTF_8).isEqualTo("public class Main {}");
+    }
+
+    @Test
+    void uploadAndCheckoutReplacementCannotOverlap() throws Exception {
+        var admitted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var replacing = new CountDownLatch(1);
+        var admission = mock(GitService.class);
+        var service = new RepositoryService(admission, null, Optional.empty());
+        when(admission.tryAdmitLiveEditorWrite(repository)).thenAnswer(call -> {
+            admitted.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return (GitService.EditorWrite) () -> {
+            };
+        });
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var upload = pool.submit(() -> {
+                service.createFile(repository, "answer.txt", content("first upload"));
+                return true;
+            });
+            try {
+                assertThat(admitted.await(5, TimeUnit.SECONDS)).isTrue();
+                var next = pool.submit(() -> {
+                    replacing.countDown();
+                    try (var lease = WorkingCopyLocks.lockEditor(workingTree)) {
+                        return Files.readString(workingTree.resolve("answer.txt"));
+                    }
+                });
+                assertThat(replacing.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> next.get(100, TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertThat(next.get(5, TimeUnit.SECONDS)).isEqualTo("first upload");
+            }
+            finally {
+                release.countDown();
+            }
+            assertThat(upload.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void comparisonUsesGitCheckinRulesForCurrentWorkingCopyContent() throws Exception {
+        FileUtils.writeStringToFile(workingTree.resolve(".gitattributes").toFile(), "*.txt text eol=crlf\n", StandardCharsets.UTF_8);
+        var file = workingTree.resolve("answer.txt").toFile();
+        FileUtils.writeStringToFile(file, "first line\r\n", StandardCharsets.UTF_8);
+        try (var git = Git.open(workingTree.toFile())) {
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setAuthor("A", "a@example.test").setMessage("initial").call();
+            assertThat(repositoryService.compareEditorFiles(repository, git.getRepository())).containsEntry("answer.txt", false);
+            FileUtils.writeStringToFile(file, "edited line\r\n", StandardCharsets.UTF_8);
+            assertThat(repositoryService.compareEditorFiles(repository, git.getRepository())).containsEntry("answer.txt", true);
+        }
     }
 
     @Test

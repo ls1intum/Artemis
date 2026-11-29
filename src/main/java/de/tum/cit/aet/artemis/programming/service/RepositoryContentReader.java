@@ -13,7 +13,6 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +21,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 import org.eclipse.jgit.diff.RawText;
+import org.eclipse.jgit.dircache.DirCacheIterator;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
@@ -32,7 +32,9 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.FileTreeIterator;
 import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.WorkingTreeIterator;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
 import org.jspecify.annotations.NonNull;
@@ -41,7 +43,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
-import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 
 /**
@@ -74,15 +76,24 @@ final class RepositoryContentReader {
         return contents;
     }
 
-    static Map<String, ObjectId> editorBlobIds(Repository repository, GitService gitService) throws IOException {
+    static Map<String, ObjectId> editorBlobIds(Repository repository) throws IOException {
         if (repository instanceof de.tum.cit.aet.artemis.programming.domain.Repository workingCopy) {
             Map<String, ObjectId> ids = new HashMap<>();
-            try (var formatter = new ObjectInserter.Formatter()) {
-                for (var entry : gitService.listFilesAndFolders(workingCopy).entrySet()) {
-                    if (entry.getValue() == FileType.FILE) {
-                        Path path = entry.getKey().toPath();
-                        try (InputStream bytes = Files.newInputStream(path)) {
-                            ids.put(entry.getKey().toString(), formatter.idFor(Constants.OBJ_BLOB, Files.size(path), bytes));
+            try (var lease = WorkingCopyLocks.lockEditor(workingCopy.getLocalPath()); var walk = new TreeWalk(repository); var formatter = new ObjectInserter.Formatter()) {
+                var files = new FileTreeIterator(repository);
+                var index = walk.addTree(new DirCacheIterator(repository.readDirCache()));
+                var workTree = walk.addTree(files);
+                files.setDirCacheIterator(walk, index);
+                files.setWalkIgnoredDirectories(true);
+                walk.setRecursive(true);
+                while (walk.next()) {
+                    var mode = walk.getFileMode(workTree);
+                    if (mode == FileMode.REGULAR_FILE || mode == FileMode.EXECUTABLE_FILE) {
+                        var file = walk.getTree(workTree, WorkingTreeIterator.class);
+                        // JGit applies the same clean filters and EOL conversions used by git add.
+                        long length = file.getEntryContentLength();
+                        try (var bytes = file.openEntryStream()) {
+                            ids.put(walk.getPathString(), formatter.idFor(Constants.OBJ_BLOB, length, bytes));
                         }
                     }
                 }

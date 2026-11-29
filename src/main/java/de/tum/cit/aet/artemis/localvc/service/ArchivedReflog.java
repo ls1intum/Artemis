@@ -12,7 +12,15 @@ import org.eclipse.jgit.lib.ReflogReader;
 import org.eclipse.jgit.util.RawParseUtils;
 
 /** Parses the on-disk Git reflog backwards, parsing only as many entries as the historical query requests. */
-record ArchivedReflog(byte[] bytes) implements ReflogReader {
+final class ArchivedReflog implements ReflogReader {
+
+    static final ArchivedReflog EMPTY = new ArchivedReflog(new byte[0]);
+
+    private final byte[] bytes;
+
+    ArchivedReflog(byte[] bytes) {
+        this.bytes = bytes;
+    }
 
     @Override
     public ReflogEntry getLastEntry() throws IOException {
@@ -37,6 +45,10 @@ record ArchivedReflog(byte[] bytes) implements ReflogReader {
     public List<ReflogEntry> getReverseEntries(int count) throws IOException {
         var result = new ArrayList<ReflogEntry>();
         int end = bytes.length;
+        // A reflog append that was interrupted is invisible to the live JGit reader.
+        while (end > 0 && bytes[end - 1] != '\n') {
+            end--;
+        }
         while (end > 0 && result.size() < count) {
             if (bytes[end - 1] == '\n') {
                 end--;

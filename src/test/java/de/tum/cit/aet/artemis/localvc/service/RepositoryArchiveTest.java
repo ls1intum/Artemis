@@ -21,6 +21,7 @@ import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.transport.RefSpec;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.core.util.FileUtil;
 import io.github.classgraph.ClassGraph;
 
 class RepositoryArchiveTest {
@@ -167,7 +169,7 @@ class RepositoryArchiveTest {
     @Test
     @EnabledOnOs({ OS.LINUX, OS.MAC })
     void defersRepositoryWithAnExtendedAccessAcl() throws Exception {
-        var live = temp.resolve("acl.git");
+        var live = temp.resolve("course + 50%\nacl.git");
         try (var ignored = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
             var file = Files.createDirectories(live.resolve("custom")).resolve("protected");
             FileUtils.writeStringToFile(file.toFile(), "contents", StandardCharsets.UTF_8);
@@ -192,15 +194,38 @@ class RepositoryArchiveTest {
         assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
     }
 
+    @Test
+    @EnabledOnOs({ OS.LINUX, OS.MAC })
+    void nativePermissionScanPreservesTrailingNewlinesInRepositoryPaths() throws Exception {
+        var plain = Files.createDirectory(temp.resolve("a course + 50%"));
+        var withNewline = Files.createDirectory(temp.resolve("a course + 50%\n"));
+        var guard = new RepositoryArchive.StagingGuard(() -> true, () -> false);
+        addAcl(withNewline, false);
+
+        ArchiveFilePermissions.verify(plain, guard);
+        assertThatThrownBy(() -> ArchiveFilePermissions.verify(withNewline, guard)).isInstanceOf(ArchiveContents.UnsupportedRepositoryException.class);
+    }
+
     private static void addAcl(Path path, boolean inherited) throws Exception {
-        // Use the kernel ACL xattr format on Linux so this fixture also works without the optional setfacl executable.
-        var command = SystemUtils.IS_OS_MAC ? List.of("/bin/chmod", "+a", inherited ? "everyone allow read,file_inherit,directory_inherit" : "everyone allow read", path.toString())
-                : List.of("/usr/bin/python3", "-I", "-c", """
-                        import os, struct, sys
-                        entries = [(1, 7, -1), (2, 4, 65534), (4, 5, -1), (16, 5, -1), (32, 0, -1)]
-                        data = struct.pack('<I', 2) + b''.join(struct.pack('<HHi', *entry) for entry in entries)
-                        os.setxattr(sys.argv[1], 'system.posix_acl_' + sys.argv[2], data)
-                        """, path.toString(), inherited ? "default" : "access");
+        List<String> command;
+        if (SystemUtils.IS_OS_MAC) {
+            command = List.of("/bin/chmod", "+a", inherited ? "everyone allow read,file_inherit,directory_inherit" : "everyone allow read", path.toString());
+        }
+        else if (Files.isExecutable(Path.of("/usr/bin/setfacl"))) {
+            command = List.of("/usr/bin/setfacl", "-m", (inherited ? "d:" : "") + "u:65534:r--", "--", path.toString());
+        }
+        else {
+            // Linux ACL v2, owner rwx, uid 65534 r--, group r-x, mask r-x, other ---.
+            String value = "0200000001000700ffffffff02000400feff000004000500ffffffff10000500ffffffff20000000ffffffff";
+            String name = "system.posix_acl_" + (inherited ? "default" : "access");
+            if (Files.isExecutable(Path.of("/usr/bin/setfattr"))) {
+                command = List.of("/usr/bin/setfattr", "-n", name, "-v", "0x" + value, "--", path.toString());
+            }
+            else {
+                Assumptions.assumeTrue(Files.isExecutable(Path.of("/usr/bin/python3")), "Linux ACL fixtures require setfacl, setfattr or python3");
+                command = List.of("/usr/bin/python3", "-I", "-c", "import os,sys; os.setxattr(sys.argv[1], sys.argv[2], bytes.fromhex(sys.argv[3]))", path.toString(), name, value);
+            }
+        }
         var process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         assertThat(process.waitFor()).as(output).isZero();
@@ -435,7 +460,7 @@ class RepositoryArchiveTest {
     }
 
     @Test
-    void interruptedFirstPushKeepsOnlyTheGenerationWithAcceptedRefs() throws Exception {
+    void legacyReceiveJournalRecoversChangedRefsWithoutAnAcceptanceRecord() throws Exception {
         var live = temp.resolve("first.git");
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
             assertThat(RepositoryArchive.archive(live)).isTrue();
@@ -445,6 +470,9 @@ class RepositoryArchiveTest {
             RepositoryArchive.recover(live);
             assertThat(live).doesNotExist();
             RepositoryArchive.prepareReceive(live, cold);
+            // Older releases used the single receive marker and inferred a complete push from changed refs.
+            var journal = live.resolveSibling("first.git.archive-transition");
+            FileUtil.publishAtomically(journal.resolve("receive-v2-pending"), journal.resolve("receive"));
             try (var git = Git.open(live.toFile()); var insert = git.getRepository().newObjectInserter()) {
                 var id = insert.insert(Constants.OBJ_BLOB, new byte[] { 7 });
                 insert.flush();

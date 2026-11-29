@@ -115,9 +115,6 @@ public class ExamDateService {
      * @return the individual deadline when the working period is known
      */
     public Optional<ZonedDateTime> individualProgrammingDeadline(Exam exam, StudentParticipation participation) {
-        if (exam.getStartDate() == null) {
-            return Optional.empty();
-        }
         var period = exam.getExamMode().isReal() ? studentExamRepository.findNewestWorkingPeriodByExamIdAndUserId(exam.getId(), participation.getParticipant().getId())
                 : studentExamRepository.findWorkingPeriodForParticipation(exam.getId(), participation.getId());
         return period.map(p -> new de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingTimeDTO(p.workingTime(), p.startedDate()).individualEndDate(exam));

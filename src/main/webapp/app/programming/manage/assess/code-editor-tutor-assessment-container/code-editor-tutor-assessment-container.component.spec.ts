@@ -365,9 +365,59 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         stale.next({ fileContent: '' });
         stale.error(new Error('late error'));
         expect(onError).toHaveBeenCalledTimes(1);
+
+        const pendingOnNavigation = new Subject<{ fileContent: string }>();
+        fetch.mockReturnValueOnce(pendingOnNavigation);
+        editor.selectedFile = 'other.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(pendingOnNavigation.observed).toBe(true);
+        getProgrammingSubmissionForExerciseWithoutAssessmentStub.mockReturnValue(NEVER);
+        comp.nextSubmission();
+        fixture.detectChanges();
+        expect(comp.codeEditorContainer()).toBeUndefined();
+        expect(pendingOnNavigation.observed).toBe(false);
+        pendingOnNavigation.next({ fileContent: 'obsolete template' });
         fixture.destroy();
         next.next({ fileContent: 'another\n' });
         expect(highlight).toHaveBeenCalledTimes(1);
+    });
+
+    it('highlights all submitted lines for an empty deferred template and ignores a late file-load event', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'empty.txt': null, 'previous.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+
+        const editor = comp.codeEditorContainer()!;
+        editor.selectedFile = 'empty.txt';
+        vi.spyOn(editor, 'getNumberOfLines').mockReturnValue(3);
+        const highlight = vi.spyOn(editor, 'highlightLines').mockImplementation(() => {});
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(of({ fileContent: '' }));
+        comp.highlightChangedLines('previous.txt');
+        expect(fetch).not.toHaveBeenCalled();
+        comp.highlightChangedLines('empty.txt');
+        expect(fetch).toHaveBeenCalledExactlyOnceWith('empty.txt', [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        expect(highlight).toHaveBeenCalledExactlyOnceWith(1, 3);
+    });
+
+    it('explains the preview limit and avoids downloading the same oversized template again during assessment', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'legacy.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+        const editor = comp.codeEditorContainer()!;
+        const file = 'legacy.txt';
+        const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 413 })));
+        editor.selectedFile = file;
+        comp.highlightChangedLines(file);
+        comp.highlightChangedLines(file);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(file, [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        expect(warning).toHaveBeenCalledWith('artemisApp.programmingAssessment.templateFileTooLarge', { fileName: file });
     });
 
     it('should show exactly the submitted commit and not the working copy of the repository', async () => {

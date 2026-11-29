@@ -84,6 +84,23 @@ class RepositoryStorageLocksTest {
     }
 
     @Test
+    void aDanglingVolumeAliasCannotSwitchToADifferentDiskWhileRegistered(@TempDir Path root) throws Exception {
+        var alias = Files.createSymbolicLink(root.resolve("mount"), root.resolve("first"));
+        var storage = new LocalVCRepositoryStorageService(alias);
+        storage.start();
+        try {
+            Files.delete(alias);
+            Files.createSymbolicLink(alias, Files.createDirectory(root.resolve("second")));
+            var other = new LocalVCRepositoryStorageService(alias);
+            assertThatThrownBy(other::start).isInstanceOf(IllegalStateException.class).hasMessageContaining("changed");
+        }
+        finally {
+            storage.stop();
+        }
+        assertThat(LocalVCRepositoryStorageService.managed(alias.resolve("ABC/student.git"))).isFalse();
+    }
+
+    @Test
     void nightlyConversionPreservesUnexpectedStorageEntries(@TempDir Path root) throws Exception {
         var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-template.git");
         var live = uri.getLocalRepositoryPath(root);
@@ -184,6 +201,27 @@ class RepositoryStorageLocksTest {
     }
 
     @Test
+    @Timeout(5)
+    void crossThreadCloseRemovesOwnershipOnlyAfterTheLastPinAcrossVolumes(@TempDir Path root) throws Exception {
+        var firstRoot = Files.createDirectory(root.resolve("first"));
+        var secondRoot = Files.createDirectory(root.resolve("second"));
+        var contested = secondRoot.resolve("project/contested.git");
+        try (var first = new RepositoryStorageLocks(firstRoot);
+                var second = new RepositoryStorageLocks(secondRoot, Duration.ofMillis(100));
+                var workers = Executors.newVirtualThreadPerTaskExecutor();
+                var otherReader = workers.submit(() -> second.admit(contested)).get()) {
+            var firstPin = first.admit(firstRoot.resolve("project/first.git"));
+            var secondPin = second.admit(secondRoot.resolve("project/second.git"));
+            workers.submit(firstPin::close).get();
+            workers.submit(firstPin::close).get();
+            assertThatThrownBy(() -> second.transition(contested)).isInstanceOf(RepositoryStorageLocks.BusyException.class).hasMessageContaining("current thread holds a lease");
+            workers.submit(secondPin::close).get();
+            // The last close removed this caller's ownership, so this ordinary request can now wait for the unrelated holder.
+            assertThatThrownBy(() -> second.transition(contested)).isInstanceOf(RepositoryStorageLocks.BusyException.class).hasMessageContaining("Timed out");
+        }
+    }
+
+    @Test
     void liveDirectoryHintExpiresOnProjectOrRepositoryTransition(@TempDir Path root) throws Exception {
         Path repo = root.resolve("course/repo.git");
         try (var locks = new RepositoryStorageLocks(root)) {
@@ -221,6 +259,15 @@ class RepositoryStorageLocksTest {
             try (var probe = FileChannel.open(root.resolve(".artemis-repository-locks"), StandardOpenOption.WRITE)) {
                 long stripe = 4096L + Math.floorMod(Path.of("course", "hot.git").toString().hashCode(), 65536);
                 org.assertj.core.api.Assertions.assertThatThrownBy(() -> probe.tryLock(stripe, 1, false)).isInstanceOf(java.nio.channels.OverlappingFileLockException.class);
+            }
+            var child = launchReader(root, repo, "transition");
+            try {
+                assertThat(child.waitFor(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(child.exitValue()).isZero();
+                assertThat(root.resolve("acquired")).isRegularFile();
+            }
+            finally {
+                child.destroyForcibly().waitFor();
             }
         }
     }
@@ -274,6 +321,7 @@ class RepositoryStorageLocksTest {
             assertThat(locks.hasWaitingAccess(repo)).isFalse();
             var child = launchReader(root, repo);
             try {
+                org.awaitility.Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> Files.exists(root.resolve("ready")));
                 long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
                 while (!locks.hasWaitingAccess(repo) && System.nanoTime() < end) {
                     Thread.sleep(10);
@@ -362,7 +410,13 @@ class RepositoryStorageLocksTest {
                     java.nio.file.Files.createFile(Path.of(args[0], "pinned"));
                     new CountDownLatch(1).await();
                 }
+                else if (args[2].equals("transition")) {
+                    try (var lease = locks.transition(repo)) {
+                        Files.createFile(Path.of(args[0], "acquired"));
+                    }
+                }
                 else {
+                    Files.createFile(Path.of(args[0], "ready"));
                     try (var lease = locks.admit(repo)) {
                         java.nio.file.Files.createFile(Path.of(args[0], "pinned"));
                         new CountDownLatch(1).await();

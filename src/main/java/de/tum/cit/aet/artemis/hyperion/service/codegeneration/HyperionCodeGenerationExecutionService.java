@@ -29,7 +29,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
@@ -338,14 +337,7 @@ public class HyperionCodeGenerationExecutionService {
     private CommitTriggerResult commitAndGetHash(Repository repository, User user, LocalVCRepositoryUri repositoryUri, ProgrammingExercise exercise, RepositoryType repositoryType)
             throws GitAPIException {
         repositoryService.commitChanges(repository, user,
-                commit -> programmingExerciseRepository.publishRepositoryRefs(repositoryUri.getProjectKey(), repositoryUri.toString(), (current, participations) -> {
-                    ProgrammingRepositoryDeadline.checkCourseOpen(current.courseEndDate());
-                    if (current.exerciseId() != exercise.getId()) {
-                        throw new AccessForbiddenException("The repository changed during publication.");
-                    }
-                    commit.run();
-                    return null;
-                }));
+                commit -> programmingExerciseRepository.publishAuthoringRefs(exercise.getId(), repositoryUri.getProjectKey(), repositoryUri.toString(), commit));
         String newCommitHash = gitService.getLastCommitHash(repositoryUri);
         boolean buildTriggered = true;
         // TESTS reuses the solution participation: tests-repo builds run against the solution checkout.

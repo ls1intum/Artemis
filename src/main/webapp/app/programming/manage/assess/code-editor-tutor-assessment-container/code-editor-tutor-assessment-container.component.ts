@@ -228,6 +228,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
     templateParticipation!: TemplateProgrammingExerciseParticipation; // set in ngOnInit() from the fetched programming exercise
     templateFileSession: Record<string, string | null> = {};
     private deferredTemplateRead?: Subscription;
+    private readonly oversizedTemplateFiles = new Set<string>();
 
     hasPendingChanges = false;
     // Incremented whenever a suggestion request starts or an assessment navigation begins, so a response for an
@@ -363,6 +364,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
                     tap((templateFilesObj) => {
                         if (templateFilesObj) {
                             this.templateFileSession = templateFilesObj;
+                            this.oversizedTemplateFiles.clear();
                         }
                     }),
                 )
@@ -605,14 +607,24 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         }
         const content = this.templateFileSession[selectedFile];
         if (content === null) {
+            const warnTooLarge = () => this.alertService.warning('artemisApp.programmingAssessment.templateFileTooLarge', { fileName: selectedFile });
+            if (this.oversizedTemplateFiles.has(selectedFile)) {
+                warnTooLarge();
+                return;
+            }
             this.deferredTemplateRead = this.repositoryFileService.getFile(selectedFile, [DomainType.PARTICIPATION, this.templateParticipation]).subscribe({
                 next: (response) => {
                     if (editor.selectedFile === selectedFile) {
                         this.highlightTemplateChanges(editor, response.fileContent);
                     }
                 },
-                error: () => {
-                    if (editor.selectedFile === selectedFile) {
+                error: (error: HttpErrorResponse) => {
+                    if (error.status === 413) {
+                        this.oversizedTemplateFiles.add(selectedFile);
+                        if (editor.selectedFile === selectedFile) {
+                            warnTooLarge();
+                        }
+                    } else if (editor.selectedFile === selectedFile) {
                         editor.onError('loadingFailed');
                     }
                 },
@@ -713,6 +725,7 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
      * Go to next submission
      */
     nextSubmission() {
+        this.deferredTemplateRead?.unsubscribe();
         this.loadingParticipation.set(true);
         this.submission.set(undefined);
         // The manual result stays in place until the lookup below navigates, so a suggestion response arriving in between

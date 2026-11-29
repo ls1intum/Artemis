@@ -1,7 +1,11 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.net.URI;
@@ -10,10 +14,15 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.sshd.server.session.ServerSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
@@ -21,7 +30,12 @@ import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.localci.service.BuildJobCloneTokenServiceFixture;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
+import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
+import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
  * Tests which repositories a build agent authenticated by ssh key may read.
@@ -70,6 +84,30 @@ class SshBuildAgentJobScopingTest {
 
     private boolean mayRead(String agentName, LocalVCRepositoryUri uri) {
         return buildJobFound(agentName, uri).isPresent();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void unauthorizedSshDiscoveryDoesNotOpenOrRestoreStorage(boolean buildAgent) throws Exception {
+        var git = mock(LocalVCServletService.class);
+        var paths = mock(LocalVCRepositoryResolverService.class);
+        var exercises = mock(ProgrammingExerciseRepository.class);
+        var resolver = new SshGitLocationResolverService(git, paths, null, null, exercises, Optional.empty(), Optional.empty());
+        ReflectionTestUtils.setField(resolver, "localVCBaseUri", URI.create(BASE_URI));
+        var session = mock(ServerSession.class);
+        var exercise = new ProgrammingExercise();
+        exercise.setId(9L);
+        var user = new User();
+        user.setLogin("student");
+        when(session.getAttribute(SshConstants.USER_KEY)).thenReturn(user);
+        when(session.getAttribute(SshConstants.IS_BUILD_AGENT_KEY)).thenReturn(buildAgent);
+        when(exercises.findOneByProjectKeyOrThrow("ABC", true)).thenReturn(exercise);
+        if (!buildAgent) {
+            when(git.authorizeUser(eq("student"), eq(user), eq(exercise), eq(RepositoryActionType.READ), any(), eq(true))).thenThrow(new LocalVCForbiddenException());
+        }
+        assertThatThrownBy(() -> resolver.resolveRootDirectory("git", new String[] { "git-upload-pack", "/git/ABC/abc-student.git" }, session, null))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(paths);
     }
 
     @Test

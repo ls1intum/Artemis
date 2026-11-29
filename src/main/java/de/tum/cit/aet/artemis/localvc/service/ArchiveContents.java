@@ -79,7 +79,31 @@ final class ArchiveContents implements AutoCloseable {
         }
     }
 
-    private record Item(String name, long length, byte[] digest, String mode, String owner, String group, Instant modified) {
+    private static final class Item {
+
+        private final String name;
+
+        private final long length;
+
+        private final byte[] digest;
+
+        private final String mode;
+
+        private final String owner;
+
+        private final String group;
+
+        private final Instant modified;
+
+        private Item(String name, long length, byte[] digest, String mode, String owner, String group, Instant modified) {
+            this.name = name;
+            this.length = length;
+            this.digest = digest;
+            this.mode = mode;
+            this.owner = owner;
+            this.group = group;
+            this.modified = modified;
+        }
 
         void write(DataOutputStream out) throws IOException {
             out.writeUTF(name);
@@ -360,18 +384,25 @@ final class ArchiveContents implements AutoCloseable {
         return refs;
     }
 
-    static void compareRefs(Repository expected, Repository actual) throws IOException {
-        if (!sameRefs(expected, actual)) {
+    static void compareRefs(Repository expected, Repository actual, RepositoryArchive.StagingGuard guard) throws IOException {
+        if (!sameRefs(expected, actual, guard)) {
             throw new IOException("Archive references differ from the bare repository");
         }
     }
 
     /** A changed ref makes the writable directory authoritative after a push, including recovery after a crash. */
     static boolean sameRefs(Repository expected, Repository actual) throws IOException {
+        return sameRefs(expected, actual, null);
+    }
+
+    private static boolean sameRefs(Repository expected, Repository actual, RepositoryArchive.StagingGuard guard) throws IOException {
         var refs = refs(expected);
         var observed = refs(actual);
         boolean match = refs.keySet().equals(observed.keySet());
         for (var ref : observed.values()) {
+            if (guard != null) {
+                guard.checkpoint();
+            }
             if (ref.getObjectId() != null) {
                 actual.open(ref.getObjectId());
             }
@@ -431,7 +462,7 @@ final class ArchiveContents implements AutoCloseable {
     }
 
     void extract(Path target, RepositoryArchive.StagingGuard guard) throws IOException {
-        long bytes = items.stream().filter(item -> item.name.startsWith(TREE)).mapToLong(Item::length).sum();
+        long bytes = items.stream().filter(item -> item.name.startsWith(TREE)).mapToLong(item -> item.length).sum();
         if (Files.getFileStore(target.getParent()).getUsableSpace() < bytes) {
             throw new IOException("Insufficient storage to stage the full bare repository");
         }

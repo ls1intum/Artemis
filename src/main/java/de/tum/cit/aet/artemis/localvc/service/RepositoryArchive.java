@@ -35,6 +35,10 @@ public final class RepositoryArchive {
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryArchive.class);
 
+    private static final String RECEIVE_PENDING = "receive-v2-pending";
+
+    private static final String RECEIVE_ACCEPTED = "receive-v2-accepted";
+
     private RepositoryArchive() {
     }
 
@@ -120,8 +124,8 @@ public final class RepositoryArchive {
                 }
                 try (var extracted = openFileRepository(trial); var virtual = ArchivedGitRepository.open(staging, () -> {
                 })) {
-                    ArchiveContents.compareRefs(source, extracted);
-                    ArchiveContents.compareRefs(source, virtual);
+                    ArchiveContents.compareRefs(source, extracted, guard);
+                    ArchiveContents.compareRefs(source, virtual, guard);
                 }
             }
             deleteTree(trial);
@@ -157,7 +161,7 @@ public final class RepositoryArchive {
         if (exists(live) || !(advertised instanceof ArchivedGitRepository archived) || !archived.isGenerationAt(zipPath(live))) {
             throw new IOException("Repository generation changed since advertisement; retry the push");
         }
-        var tx = begin(live, "receive");
+        var tx = begin(live, RECEIVE_PENDING);
         try {
             stageRestore(live, tx.resolve("trial"));
             move(tx.resolve("trial"), live);
@@ -201,13 +205,13 @@ public final class RepositoryArchive {
     }
 
     private static void stageRestore(Path live, Path trial) throws IOException {
+        var guard = new StagingGuard(() -> true, () -> false);
         try (var contents = ArchiveContents.open(zipPath(live))) {
-            var guard = new StagingGuard(() -> true, () -> false);
             contents.extract(trial, guard);
             contents.verifyTree(trial, guard);
         }
         try (var virtual = open(live); var extracted = openFileRepository(trial)) {
-            ArchiveContents.compareRefs(virtual, extracted);
+            ArchiveContents.compareRefs(virtual, extracted, guard);
         }
     }
 
@@ -249,28 +253,11 @@ public final class RepositoryArchive {
             force(live.getParent());
             finish(tx, "archive");
         }
+        else if (exists(tx.resolve(RECEIVE_PENDING)) || exists(tx.resolve(RECEIVE_ACCEPTED))) {
+            recoverReceive(live, tx, zip);
+        }
         else if (exists(tx.resolve("receive"))) {
-            if (exists(live) && exists(zip)) {
-                if (!exists(tx.resolve("unverified"))) {
-                    try (var before = open(live); var after = openFileRepository(live)) {
-                        if (!ArchiveContents.sameRefs(before, after)) {
-                            finishAcceptedReceive(live);
-                            return;
-                        }
-                    }
-                    catch (MissingObjectException incomplete) {
-                        // A legacy receive may have persisted a ref before its pack. Keep the verified cold baseline.
-                        try (var contents = ArchiveContents.open(zip)) {
-                            contents.verify();
-                        }
-                    }
-                }
-                move(live, tx.resolve("retired"));
-            }
-            if (!exists(live) && !exists(zip)) {
-                throw new IOException("Missing receive generations at " + live);
-            }
-            finish(tx, "receive");
+            recoverLegacyReceive(live, tx, zip);
         }
         else if (exists(tx.resolve("restore"))) {
             if (!exists(live) && !exists(zip)) {
@@ -287,20 +274,115 @@ public final class RepositoryArchive {
         }
         else {
             // Marker creation was interrupted, or cleanup reached its final directory unlink.
+            if (exists(live) && exists(zip)) {
+                throw new IOException("Missing transition decision for conflicting generations at " + live);
+            }
             Files.delete(tx);
             force(live.getParent());
         }
     }
 
-    /** Until this receive verifies and forces its new refs, recovery must keep the original archive for a client retry. */
+    private static void recoverReceive(Path live, Path tx, Path zip) throws IOException {
+        boolean pending = receiveMarker(tx, RECEIVE_PENDING);
+        boolean accepted = receiveMarker(tx, RECEIVE_ACCEPTED);
+        if (pending == accepted) {
+            // Both markers can survive an unsuccessful attempt to force or roll back the acceptance record. Ref differences cannot resolve that outcome.
+            throw new IOException("Indeterminate receive decision at " + tx);
+        }
+        force(tx);
+        if (accepted) {
+            if (!exists(live)) {
+                throw new IOException("Missing accepted receive generation at " + live);
+            }
+            retireReceiveArchive(live, RECEIVE_ACCEPTED);
+        }
+        else {
+            if (!exists(zip)) {
+                throw new IOException("Missing unmodified receive archive at " + zip);
+            }
+            if (exists(live)) {
+                move(live, tx.resolve("retired"));
+            }
+            finish(tx, RECEIVE_PENDING);
+        }
+    }
+
+    private static boolean receiveMarker(Path tx, String name) throws IOException {
+        var marker = tx.resolve(name);
+        if (!exists(marker)) {
+            return false;
+        }
+        if (!Files.isRegularFile(marker, NOFOLLOW_LINKS) || Files.size(marker) != 0) {
+            throw new IOException("Invalid receive decision record at " + marker);
+        }
+        return true;
+    }
+
+    private static void recoverLegacyReceive(Path live, Path tx, Path zip) throws IOException {
+        if (exists(live) && exists(zip)) {
+            if (!exists(tx.resolve("unverified"))) {
+                try (var before = open(live); var after = openFileRepository(live)) {
+                    if (!ArchiveContents.sameRefs(before, after)) {
+                        verifyAndForceReceive(live);
+                        retireReceiveArchive(live, "receive");
+                        return;
+                    }
+                }
+                catch (MissingObjectException incomplete) {
+                    try (var contents = ArchiveContents.open(zip)) {
+                        contents.verify();
+                    }
+                }
+            }
+            move(live, tx.resolve("retired"));
+        }
+        if (!exists(live) && !exists(zip)) {
+            throw new IOException("Missing receive generations at " + live);
+        }
+        finish(tx, "receive");
+    }
+
+    /** Ref updates may start only in the pending generation that prepareReceive made durable. */
     static void beginRefPublication(Path live) throws IOException {
         var tx = transaction(live);
-        Files.createFile(tx.resolve("unverified"));
-        force(tx);
+        if (!receiveMarker(tx, RECEIVE_PENDING) || exists(tx.resolve(RECEIVE_ACCEPTED))) {
+            throw new IOException("No pending receive at " + live);
+        }
     }
 
     /** Make a changed generation durable before acknowledging the first push or retiring the only cold copy. */
     static void finishAcceptedReceive(Path live) throws IOException {
+        beginRefPublication(live);
+        verifyAndForceReceive(live);
+        var tx = transaction(live);
+        var accepted = Files.createFile(tx.resolve(RECEIVE_ACCEPTED));
+        try {
+            force(accepted);
+            force(tx);
+        }
+        catch (IOException failure) {
+            // The durable pending marker still fences this candidate. Failed rollback leaves both generations available for investigation.
+            try {
+                Files.delete(accepted);
+                force(tx);
+            }
+            catch (IOException rollbackFailure) {
+                failure.addSuppressed(rollbackFailure);
+            }
+            throw failure;
+        }
+        try {
+            Files.delete(tx.resolve(RECEIVE_PENDING));
+            force(tx);
+            retireReceiveArchive(live, RECEIVE_ACCEPTED);
+        }
+        catch (IOException cleanupFailure) {
+            // The explicit acceptance record and refs are durable. Never report a rejection after this point.
+            log.warn("Could not finish cleaning up the accepted receive at {}", live, cleanupFailure);
+        }
+    }
+
+    private static void verifyAndForceReceive(Path live) throws IOException {
         try (var repository = openFileRepository(live); var walk = new ObjectWalk(repository)) {
             for (var ref : repository.getRefDatabase().getRefsByPrefix(Constants.R_REFS)) {
                 if (ref.getObjectId() != null) {
@@ -340,40 +422,12 @@ public final class RepositoryArchive {
                 return FileVisitResult.CONTINUE;
             }
         });
-        var tx = transaction(live);
-        if (!Files.deleteIfExists(tx.resolve("unverified"))) {
-            // Recovery of a previously accepted receive (including journals written by older versions).
-            retireReceiveArchive(live);
-            return;
-        }
-        try {
-            // The restored tree has already been forced. Record that recovery may keep its changed refs before retiring the archive.
-            force(tx);
-        }
-        catch (IOException failure) {
-            // Persisting the decision failed. The archive is still intact; take the unacknowledged tree out of service.
-            try {
-                beginRefPublication(live);
-            }
-            catch (IOException rollbackFailure) {
-                failure.addSuppressed(rollbackFailure);
-                move(live, tx.resolve("retired"));
-            }
-            throw failure;
-        }
-        try {
-            retireReceiveArchive(live);
-        }
-        catch (IOException cleanupFailure) {
-            // Both the new refs and the decision are durable. A later admission will finish removing the archive and journal.
-            log.warn("Could not finish cleaning up the accepted receive at {}", live, cleanupFailure);
-        }
     }
 
-    private static void retireReceiveArchive(Path live) throws IOException {
-        Files.delete(zipPath(live));
+    private static void retireReceiveArchive(Path live, String operation) throws IOException {
+        Files.deleteIfExists(zipPath(live));
         force(live.getParent());
-        finish(transaction(live), "receive");
+        finish(transaction(live), operation);
     }
 
     private static Repository openFileRepository(Path dir) throws IOException {
@@ -451,6 +505,7 @@ public final class RepositoryArchive {
         Files.deleteIfExists(tx.resolve("staging.zip"));
         Files.deleteIfExists(tx.resolve("unverified"));
         force(tx);
+        force(tx.getParent());
         Files.delete(tx.resolve(operation));
         force(tx);
         Files.delete(tx);

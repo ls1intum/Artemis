@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.domain.ArtifactType;
 import de.tum.cit.aet.artemis.hyperion.domain.ConsistencyIssueCategory;
@@ -53,6 +55,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionReviewCommentContextRende
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -64,19 +67,22 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
-import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 
 class HyperionCodeGenerationExecutionServiceTest {
 
     private static final String COMMIT_HASH = "abc123abc123abc123abc123abc123abc123abc1";
+
+    @Mock
+    private ProgrammingExerciseTestRepository authoringRepository;
 
     @Mock
     private GitService gitService;
@@ -150,8 +156,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         this.service = new HyperionCodeGenerationExecutionService("main", gitService, repositoryService, solutionProgrammingExerciseParticipationRepository,
                 templateProgrammingExerciseParticipationRepository, programmingSubmissionRepository, buildLogEntryService, resultRepository, continuousIntegrationTriggerService,
                 programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy, programmingSubmissionService,
-                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves,
-                org.mockito.Mockito.mock(ProgrammingExerciseRepository.class));
+                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves, authoringRepository);
 
         this.user = new User();
         user.setLogin("testuser");
@@ -829,12 +834,35 @@ class HyperionCodeGenerationExecutionServiceTest {
     }
 
     @Test
+    void repositoryReassignmentDuringGenerationPreventsTheCommitAndBuild() throws Exception {
+        var checkout = mock(Repository.class);
+        var uri = new LocalVCRepositoryUri(java.net.URI.create("http://localhost"), "ABC", "abc-solution");
+        Runnable update = mock(Runnable.class);
+        when(repositoryService.commitChanges(eq(checkout), eq(user), any())).thenAnswer(invocation -> {
+            invocation.getArgument(2, WorkingCopyCommit.Publication.class).publish(update);
+            return COMMIT_HASH;
+        });
+        var denied = new AccessForbiddenException("The authoring job's repository changed.");
+        doThrow(denied).when(authoringRepository).publishAuthoringRefs(exercise.getId(), uri.getProjectKey(), uri.toString(), update);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "commitAndGetHash", checkout, user, uri, exercise, RepositoryType.SOLUTION)).isSameAs(denied);
+        verifyNoInteractions(update, continuousIntegrationTriggerService);
+    }
+
+    @Test
     void commitAndGetHash_withSuccessfulCommit_returnsHash() throws Exception {
         Repository mockRepository = mock(Repository.class);
         LocalVCRepositoryUri repositoryUri = mock(LocalVCRepositoryUri.class);
         SolutionProgrammingExerciseParticipation mockParticipation = mock(SolutionProgrammingExerciseParticipation.class);
 
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(mockRepository), eq(user), any());
+        var publish = mock(Runnable.class);
+        when(repositoryService.commitChanges(eq(mockRepository), eq(user), any())).thenAnswer(call -> {
+            call.getArgument(2, WorkingCopyCommit.Publication.class).publish(publish);
+            return COMMIT_HASH;
+        });
+        org.mockito.Mockito.doAnswer(call -> {
+            call.getArgument(3, Runnable.class).run();
+            return null;
+        }).when(authoringRepository).publishAuthoringRefs(eq(exercise.getId()), any(), any(), eq(publish));
         when(gitService.getLastCommitHash(repositoryUri)).thenReturn("new-commit-hash");
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(exercise)).thenReturn(mockParticipation);
         doNothing().when(continuousIntegrationTriggerService).triggerBuild(mockParticipation, "new-commit-hash", RepositoryType.SOLUTION);
@@ -843,6 +871,7 @@ class HyperionCodeGenerationExecutionServiceTest {
 
         assertThat(ReflectionTestUtils.getField(result, "commitHash")).isEqualTo("new-commit-hash");
         assertThat(ReflectionTestUtils.getField(result, "buildTriggered")).isEqualTo(true);
+        verify(publish).run();
         verify(continuousIntegrationTriggerService).triggerBuild(mockParticipation, "new-commit-hash", RepositoryType.SOLUTION);
     }
 
@@ -911,6 +940,17 @@ class HyperionCodeGenerationExecutionServiceTest {
         String result = ReflectionTestUtils.invokeMethod(service, "extractBuildLogs", mockResult);
 
         assertThat(result).isEqualTo("Build failed to produce a result.");
+    }
+
+    @Test
+    void inaccessibleBuildOutputDoesNotHideTheResultOfAPublishedChange() {
+        var result = mock(Result.class);
+        var submission = mock(ProgrammingSubmission.class);
+        when(result.getSubmission()).thenReturn(submission);
+        when(buildLogEntryService.getLatestBuildLogs(submission)).thenThrow(new IllegalStateException("Build log unavailable"));
+        when(result.getFeedbacks()).thenThrow(new org.hibernate.LazyInitializationException("Feedback no longer loaded"));
+        String feedback = ReflectionTestUtils.invokeMethod(service, "extractBuildFeedback", result);
+        assertThat(feedback).isEqualTo("Build logs could not be retrieved. Build failed with errors.");
     }
 
     @Test

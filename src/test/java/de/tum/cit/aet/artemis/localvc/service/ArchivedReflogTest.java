@@ -52,8 +52,11 @@ class ArchivedReflogTest {
         try (var git = Git.init().setBare(true).setDirectory(temp.toFile()).call()) {
             var path = temp.resolve("logs/HEAD");
             Files.createDirectories(path.getParent());
-            FileUtils.writeStringToFile(path.toFile(), OLD + " " + NEW + " " + IDENT + "\tcommit: initial\n", StandardCharsets.UTF_8);
-            assertThat(git.getRepository().getReflogReader(Constants.HEAD).getReverseEntry(Integer.MAX_VALUE)).isNull();
+            FileUtils.writeStringToFile(path.toFile(), OLD + " " + NEW + " " + IDENT + "\tcommit: initial\npartial", StandardCharsets.UTF_8);
+            var live = git.getRepository().getReflogReader(Constants.HEAD);
+            var archived = new ArchivedReflog(Files.readAllBytes(path));
+            assertThat(archived.getLastEntry().getComment()).isEqualTo(live.getLastEntry().getComment()).isEqualTo("commit: initial");
+            assertThat(live.getReverseEntry(Integer.MAX_VALUE)).isNull();
             assertThat(new ArchivedReflog(Files.readAllBytes(path)).getReverseEntry(Integer.MAX_VALUE)).isNull();
         }
     }
@@ -61,14 +64,14 @@ class ArchivedReflogTest {
     @Test
     void readsOnlyTheRequestedSuffixAndReportsCorruptionWhenReached() throws IOException {
         String valid = OLD + " " + NEW + " " + IDENT + "\tcheckout: moving from incomplete";
-        var logs = new ArchivedReflog(("incomplete earlier record\n" + valid).getBytes(UTF_8));
+        var logs = new ArchivedReflog(("incomplete earlier record\n" + valid + "\n").getBytes(UTF_8));
         assertThat(logs.getReverseEntries(1)).extracting(ReflogEntry::getComment).containsExactly("checkout: moving from incomplete");
         assertThat(logs.getLastEntry().parseCheckout()).isNull();
         assertThatThrownBy(logs::getReverseEntries).isInstanceOf(IOException.class);
 
         var invalidId = new ArchivedReflog(("z" + OLD.substring(1) + " " + NEW + " " + IDENT + "\n").getBytes(UTF_8));
         assertThatThrownBy(invalidId::getLastEntry).isInstanceOf(IOException.class);
-        var noComment = new ArchivedReflog((OLD + " " + NEW + " " + IDENT).getBytes(UTF_8));
+        var noComment = new ArchivedReflog((OLD + " " + NEW + " " + IDENT + "\n").getBytes(UTF_8));
         assertThat(noComment.getLastEntry().getComment()).isEmpty();
     }
 }

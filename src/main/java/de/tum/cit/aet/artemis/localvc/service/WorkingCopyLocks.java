@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -10,7 +11,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
  * Serializes index changes, commits, checkout, pull and clone operations for each normalized working-copy path on this node.
  * Fixed lock striping bounds memory use; unrelated paths sharing a stripe only wait for each other.
  */
-final class WorkingCopyLocks {
+public final class WorkingCopyLocks {
 
     private static final WorkingCopyLocks SHARED = new WorkingCopyLocks();
 
@@ -46,10 +47,29 @@ final class WorkingCopyLocks {
     }
 
     @FunctionalInterface
-    interface Lease extends AutoCloseable {
+    public interface Lease extends AutoCloseable {
 
         @Override
         void close();
+    }
+
+    /**
+     * Pin the editor checkout from path validation through the filesystem change. Acquire before admitting the bare repository.
+     *
+     * @param checkout path of the node-local editor checkout
+     * @return the lease to release when the operation finishes
+     * @throws IOException if interrupted while waiting for the checkout
+     */
+    public static Lease lockEditor(Path checkout) throws IOException {
+        if (checkout == null) {
+            throw new IllegalStateException("The repository has no local path");
+        }
+        try {
+            return SHARED.acquire(checkout);
+        }
+        catch (CanceledException e) {
+            throw new IOException("Interrupted while waiting for the editor checkout", e);
+        }
     }
 
     /** Acquires the same interruptible lock for operations that also perform checked I/O. */

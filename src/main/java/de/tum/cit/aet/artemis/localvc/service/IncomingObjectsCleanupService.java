@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -42,9 +44,9 @@ public class IncomingObjectsCleanupService {
     public void cleanup() {
         Instant threshold = Instant.now().minus(MIN_AGE);
         int removed = 0;
-        try (DirectoryStream<Path> projects = Files.newDirectoryStream(localVCBasePath, Files::isDirectory)) {
+        try (DirectoryStream<Path> projects = Files.newDirectoryStream(localVCBasePath, path -> Files.isDirectory(path, NOFOLLOW_LINKS))) {
             for (Path project : projects) {
-                try (DirectoryStream<Path> repositories = Files.newDirectoryStream(project, Files::isDirectory)) {
+                try (DirectoryStream<Path> repositories = Files.newDirectoryStream(project, path -> Files.isDirectory(path, NOFOLLOW_LINKS))) {
                     for (Path repository : repositories) {
                         removed += removeOldPlaces(repository, threshold);
                     }
@@ -66,9 +68,10 @@ public class IncomingObjectsCleanupService {
         int removed = 0;
         try (DirectoryStream<Path> places = Files.newDirectoryStream(repository, PushQuarantine.DIRECTORY_PREFIX + "*")) {
             for (Path place : places) {
-                if (Files.isDirectory(place) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold)) {
+                if (Files.isDirectory(place, NOFOLLOW_LINKS) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold)) {
                     try (var ignored = LocalVCRepositoryStorageService.admit(repository)) {
-                        if (Files.isDirectory(place) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold) && FileUtils.deleteQuietly(place.toFile())) {
+                        if (Files.isDirectory(place, NOFOLLOW_LINKS) && Files.getLastModifiedTime(place).toInstant().isBefore(threshold)
+                                && FileUtils.deleteQuietly(place.toFile())) {
                             removed++;
                         }
                     }

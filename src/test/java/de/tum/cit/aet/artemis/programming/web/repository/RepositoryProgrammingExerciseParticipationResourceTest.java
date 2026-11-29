@@ -499,6 +499,7 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void updateParticipationFiles_savesTheFilesWhenEverythingIsInOrder() throws Exception {
         withAccessibleParticipation();
 
+        when(repository.getLocalPath()).thenReturn(java.nio.file.Path.of("editor"));
         var response = resource.updateParticipationFiles(PARTICIPATION_ID, List.of(), false);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

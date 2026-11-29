@@ -398,6 +398,18 @@ class QuarantinedReceivePackProtocolTest {
     }
 
     @Test
+    void exceptionPropagatingReceiveAlsoCleansItsQuarantineAfterPublishing() throws Exception {
+        var commit = commit(null, Entry.file("answer.txt", "submitted"));
+        var report = new ByteArrayOutputStream();
+        var reached = new AtomicBoolean();
+        try (var server = openServer()) {
+            var receiver = newReceivePack(server, reached);
+            receiver.receiveWithExceptionPropagation(new ByteArrayInputStream(pushOf(ObjectId.zeroId(), commit, DEFAULT_REF, Set.of())), report, new ByteArrayOutputStream());
+        }
+        assertAccepted(parseReport(report.toByteArray(), reached.get(), null), commit, DEFAULT_REF);
+    }
+
+    @Test
     void aPushWithManyObjectsIsStoredAsAPackThatIsReadable() throws Exception {
         // above the number of objects that JGit unpacks into single files, so that the pack itself is kept
         Entry[] entries = new Entry[300];

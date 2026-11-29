@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
@@ -12,6 +13,8 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.function.IORunnable;
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.PushCommand;
@@ -119,15 +122,21 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
             }
         }, context).run();
         var path = destination == null ? null : Path.of(destination.getPath()).toAbsolutePath().normalize();
+        String result;
         try {
-            return ScopedValue.where(PUBLICATION, new Publication(checkout, path, reauthorize)).call(push::run);
+            result = ScopedValue.where(PUBLICATION, new Publication(checkout, path, reauthorize)).call(push::run);
         }
-        finally {
-            // Preserve the endpoint's access-denied response even though Git carries authorization failure as a ref status.
-            if (failure.get() != null) {
-                throw failure.get();
+        catch (GitAPIException | RuntimeException e) {
+            if (failure.get() == null) {
+                throw e;
             }
+            throw failure.get();
         }
+        // Git can return normally with the denial encoded as a rejected ref status.
+        if (failure.get() != null) {
+            throw failure.get();
+        }
+        return result;
     }
 
     static void cloneCheckout(CloneCommand clone, String uri, Path directory, String branch, boolean selectBranch) throws GitAPIException, IOException {
@@ -197,17 +206,14 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
             if (lease == null) {
                 lease = LocalVCRepositoryStorageService.admit(live);
             }
-            if (!LocalVCRepositoryStorageService.archived(live, lease)) {
-                if (PUBLICATION.isBound() && PUBLICATION.get().matches(local, uri)) {
-                    // A failed force-with-lease can fetch the origin to reset its checkout before leaving the scope.
-                    return new VirtualFetch(this, LocalVCRepositoryStorageService.openRead(live));
-                }
+            boolean archived = LocalVCRepositoryStorageService.archived(live, lease);
+            if (!archived && !(PUBLICATION.isBound() && PUBLICATION.get().matches(local, uri))) {
                 return fileTransport().openFetch();
             }
-            Repository archived = RepositoryArchive.open(live);
-            lease.close();
-            lease = null;
-            return new VirtualFetch(this, archived);
+            // A failed force-with-lease can fetch the origin to reset its checkout before leaving the scope.
+            try (var repository = openProtocolRepository(archived)) {
+                return new VirtualFetch(this, repository);
+            }
         }
         catch (Exception e) {
             close();
@@ -221,22 +227,30 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
             if (lease == null) {
                 lease = LocalVCRepositoryStorageService.admit(live);
             }
-            if (!LocalVCRepositoryStorageService.archived(live, lease)) {
-                if (PUBLICATION.isBound()) {
-                    verifyGuardedTransport(this);
-                    return new VirtualPush(this, LocalVCRepositoryStorageService.openRead(live), PUBLICATION.get().guard(), false);
-                }
+            boolean archived = LocalVCRepositoryStorageService.archived(live, lease);
+            if (!archived && !PUBLICATION.isBound()) {
                 return fileTransport().openPush();
             }
-            Repository archived = RepositoryArchive.open(live);
-            lease.close();
-            lease = null;
-            return new VirtualPush(this, archived, PUBLICATION.isBound() ? PUBLICATION.get().guard() : null, true);
+            if (PUBLICATION.isBound()) {
+                verifyGuardedTransport(this);
+            }
+            try (var repository = openProtocolRepository(archived)) {
+                return new VirtualPush(this, repository, PUBLICATION.isBound() ? PUBLICATION.get().guard() : null, archived);
+            }
         }
         catch (Exception e) {
             close();
             throw new TransportException(uri, "Could not push to the LocalVC repository", e);
         }
+    }
+
+    private Repository openProtocolRepository(boolean archived) throws IOException {
+        if (!archived) {
+            return LocalVCRepositoryStorageService.openRead(live);
+        }
+        var snapshot = LocalVCRepositoryStorageService.openDetachedArchive(live, lease);
+        lease = null;
+        return snapshot;
     }
 
     @Override
@@ -256,78 +270,129 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
     }
 
     /** Bounded pipes connect JGit’s ordinary negotiation to the read-only repository on a virtual thread. */
-    private record ProtocolStreams(PipedInputStream input, PipedOutputStream output) {
+    private record ProtocolStreams(PipedInputStream input, PipedOutputStream output) implements Closeable {
 
-        static ProtocolStreams connect(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
-            var offers = new PipedInputStream(65536);
-            var requests = new PipedInputStream(65536);
-            var toClient = new PipedOutputStream(offers);
-            var toServer = new PipedOutputStream(requests);
-            Thread.startVirtualThread(() -> {
-                try (repository; toClient; requests) {
-                    if (push) {
-                        ArchivedReceivePack.Factory factory = destination -> {
-                            if (guard == null) {
-                                return new StorageReceivePack(destination);
-                            }
-                            ReceivePack receive = QuarantinedReceivePack.create(destination, (pack, commands) -> {
-                            });
-                            if (!(receive instanceof QuarantinedReceivePack quarantined)) {
-                                throw new IOException("Guarded local publication requires a file repository");
-                            }
-                            quarantined.guardPublication(guard);
-                            return quarantined;
-                        };
-                        var receiver = archived ? new ArchivedReceivePack(repository, live, factory) : factory.create(repository);
-                        try {
-                            receiver.receive(requests, toClient, null);
-                        }
-                        finally {
-                            receiver.getRevWalk().close();
-                        }
+        ProtocolStreams() {
+            this(new PipedInputStream(65536), new PipedOutputStream());
+        }
+
+        void startServer(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
+            var server = new ProtocolStreams();
+            repository.incrementOpen();
+            boolean started = false;
+            try {
+                output.connect(server.input);
+                server.output.connect(input);
+                Thread.startVirtualThread(() -> {
+                    try (repository; server) {
+                        server.serve(repository, live, push, guard, archived);
                     }
-                    else {
-                        try (var upload = new UploadPack(repository)) {
-                            upload.upload(requests, toClient, null);
-                        }
+                    catch (IOException ignored) {
+                        // Closing the pipes propagates a failed transfer or cancelled client to the other end.
                     }
+                });
+                started = true;
+            }
+            finally {
+                if (!started) {
+                    IOUtils.closeQuietly(server);
+                    repository.close();
                 }
-                catch (IOException ignored) {
-                    // Closing the pipes propagates a failed transfer or cancelled client to the other end.
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            IOUtils.close(output, input);
+        }
+
+        private void serve(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
+            if (push) {
+                ArchivedReceivePack.Factory factory = destination -> {
+                    if (guard == null) {
+                        return new StorageReceivePack(destination);
+                    }
+                    ReceivePack receive = QuarantinedReceivePack.create(destination, (pack, commands) -> {
+                    });
+                    if (!(receive instanceof QuarantinedReceivePack quarantined)) {
+                        throw new IOException("Guarded local publication requires a file repository");
+                    }
+                    quarantined.guardPublication(guard);
+                    return quarantined;
+                };
+                var receiver = archived ? new ArchivedReceivePack(repository, live, factory) : factory.create(repository);
+                try {
+                    receiver.receive(input, output, null);
                 }
-            });
-            return new ProtocolStreams(offers, toServer);
+                finally {
+                    receiver.getRevWalk().close();
+                }
+            }
+            else {
+                try (var upload = new UploadPack(repository)) {
+                    upload.upload(input, output, null);
+                }
+            }
+        }
+    }
+
+    private static void initializeConnection(IORunnable initialize, Runnable close) throws IOException {
+        boolean connected = false;
+        try {
+            initialize.run();
+            connected = true;
+        }
+        finally {
+            if (!connected) {
+                close.run();
+            }
         }
     }
 
     private static final class VirtualFetch extends BasePackFetchConnection {
 
+        private final ProtocolStreams streams = new ProtocolStreams();
+
         VirtualFetch(LocalVCStorageTransport transport, Repository repository) throws IOException {
             super(transport);
-            var streams = ProtocolStreams.connect(repository, transport.live, false, null, true);
-            init(streams.input(), streams.output());
-            try {
+            initializeConnection(() -> {
+                streams.startServer(repository, transport.live, false, null, true);
+                init(streams.input(), streams.output());
                 readAdvertisedRefs();
+            }, this::close);
+        }
+
+        @Override
+        public void close() {
+            try {
+                super.close();
             }
-            catch (TransportException e) {
-                close();
-                throw e;
+            finally {
+                IOUtils.closeQuietly(streams);
             }
         }
     }
 
     private static final class VirtualPush extends BasePackPushConnection {
 
+        private final ProtocolStreams streams = new ProtocolStreams();
+
         VirtualPush(LocalVCStorageTransport transport, Repository repository, Consumer<Runnable> guard, boolean archived) throws IOException {
             super(transport);
-            var streams = ProtocolStreams.connect(repository, transport.live, true, guard, archived);
-            init(streams.input(), streams.output());
-            try {
+            initializeConnection(() -> {
+                streams.startServer(repository, transport.live, true, guard, archived);
+                init(streams.input(), streams.output());
                 readAdvertisedRefs();
+            }, this::close);
+        }
+
+        @Override
+        public void close() {
+            try {
+                super.close();
             }
-            catch (TransportException e) {
-                close();
-                throw e;
+            finally {
+                IOUtils.closeQuietly(streams);
             }
         }
     }

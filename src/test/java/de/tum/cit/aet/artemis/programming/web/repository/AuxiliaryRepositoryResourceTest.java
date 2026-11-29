@@ -419,6 +419,7 @@ class AuxiliaryRepositoryResourceTest {
         missing.setFileContent("content");
         java.io.File onDisk = java.io.File.createTempFile("aux", ".java");
         onDisk.deleteOnExit();
+        when(repository.getLocalPath()).thenReturn(onDisk.toPath().getParent());
         when(gitService.getFileByName(repository, "Saved.java")).thenReturn(Optional.of(new de.tum.cit.aet.artemis.programming.domain.File(onDisk, repository)));
         when(gitService.getFileByName(repository, "Missing.java")).thenReturn(Optional.empty());
 
@@ -435,6 +436,7 @@ class AuxiliaryRepositoryResourceTest {
         var saved = new FileSubmission();
         saved.setFileName("Saved.java");
         saved.setFileContent("unchanged");
+        when(repository.getLocalPath()).thenReturn(temp);
         var path = temp.resolve("Saved.java");
         FileUtils.writeStringToFile(path.toFile(), "unchanged", StandardCharsets.UTF_8);
         when(gitService.getFileByName(repository, "Saved.java")).thenReturn(Optional.of(new de.tum.cit.aet.artemis.programming.domain.File(path, repository)));
@@ -497,6 +499,7 @@ class AuxiliaryRepositoryResourceTest {
         withPrincipalUser();
         when(gitService.getOrCheckoutRepository(any(LocalVCRepositoryUri.class), anyBoolean(), anyBoolean())).thenReturn(repository);
 
+        when(repository.getLocalPath()).thenReturn(java.nio.file.Path.of("editor"));
         var response = auxiliaryRepositoryResource.updateAuxiliaryFiles(AUXILIARY_REPOSITORY_ID, List.of(), false, principal);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

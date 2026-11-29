@@ -62,33 +62,24 @@ final class ArchivedGitRepository extends DfsRepository {
     }
 
     static ArchivedGitRepository open(Path path, Runnable onClose) throws IOException {
-        try (var contents = ArchiveContents.open(path)) {
-            var channel = FileChannel.open(path, READ);
-            try {
-                var key = java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS).fileKey();
-                return new ArchivedGitRepository(contents, channel, key, onClose);
-            }
-            catch (IOException | RuntimeException e) {
-                channel.close();
-                throw e;
-            }
-        }
+        return new ArchivedGitRepository(path, onClose);
     }
 
-    private ArchivedGitRepository(ArchiveContents contents, FileChannel channel, Object fileKey, Runnable onClose) throws IOException {
+    private ArchivedGitRepository(Path path, Runnable onClose) throws IOException {
         // An anonymous description keeps the JGit block cache isolated even across deletion and reuse of a repository name.
         super(new Builder().setBare().setRepositoryDescription(new DfsRepositoryDescription()));
-        this.channel = channel;
-        this.fileKey = fileKey;
         this.onClose = onClose;
-        try {
+        try (var contents = ArchiveContents.open(path)) {
             getConfig().fromText(new String(contents.metadata(ArchiveContents.TREE + "config"), UTF_8));
+            this.objects = new Objects(contents.entries());
+            this.references = new References(contents.metadata(ArchiveContents.REFS));
         }
         catch (ConfigInvalidException e) {
             throw new IOException("Invalid archived Git config", e);
         }
-        this.objects = new Objects(contents.entries());
-        this.references = new References(contents.metadata(ArchiveContents.REFS));
+        this.fileKey = java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS).fileKey();
+        // The caller pins this generation throughout construction. Transfer the pack descriptor only after metadata has closed successfully.
+        this.channel = FileChannel.open(path, READ);
     }
 
     boolean isGenerationAt(Path currentZip) throws IOException {
@@ -110,7 +101,7 @@ final class ArchivedGitRepository extends DfsRepository {
     public ReflogReader getReflogReader(String name) throws IOException {
         var log = objects.entries.get(ArchiveContents.TREE + "logs/" + name);
         if (log == null) {
-            return null;
+            return exactRef(name) == null ? null : ArchivedReflog.EMPTY;
         }
         if (log.getSize() > ArchiveContents.MAX_METADATA) {
             throw new IOException("Archived reflog exceeds metadata limit");
@@ -224,7 +215,8 @@ final class ArchivedGitRepository extends DfsRepository {
 
         @Override
         public ReflogReader getReflogReader(Ref ref) throws IOException {
-            return ArchivedGitRepository.this.getReflogReader(ref.getName());
+            var reader = ArchivedGitRepository.this.getReflogReader(ref.getName());
+            return reader == null ? ArchivedReflog.EMPTY : reader;
         }
 
         @Override

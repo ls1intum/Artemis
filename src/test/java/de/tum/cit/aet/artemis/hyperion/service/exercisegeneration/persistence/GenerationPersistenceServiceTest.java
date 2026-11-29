@@ -1649,8 +1649,9 @@ class GenerationPersistenceServiceTest {
         verify(exerciseVersionService, never()).createExerciseVersionOrThrow(any(), any());
     }
 
-    @Test
-    void persist_surfacesManualReviewWhenRemoteAdvancedAfterAmbiguousCommitFailure() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void persistSurfacesManualReviewWhenThePublishedCommitCannotBeConfirmed(boolean remoteUnavailable) throws Exception {
         Repository repository = mock(Repository.class);
         stubRepositoryWorkingTree(repository);
         when(gitService.getOrCheckoutRepositoryOnBranch(any(LocalVCRepositoryUri.class), any(Path.class), eq("main"))).thenReturn(repository);
@@ -1658,7 +1659,12 @@ class GenerationPersistenceServiceTest {
         when(repositoryService.getFiles(any())).thenReturn(Map.of());
         when(gitService.getLocalHeadHash(repository)).thenReturn("template-before", "template-after");
         when(gitService.commitStagedChanges(any(), anyString(), any())).thenReturn("template-after");
-        when(gitService.getLastCommitHash(templateUri, "main")).thenReturn("manual-after");
+        if (remoteUnavailable) {
+            when(gitService.getLastCommitHash(templateUri, "main")).thenThrow(new de.tum.cit.aet.artemis.programming.exception.GitException("Repository storage unavailable"));
+        }
+        else {
+            when(gitService.getLastCommitHash(templateUri, "main")).thenReturn("manual-after");
+        }
         Mockito.doThrow(new org.eclipse.jgit.api.errors.NoHeadException("push result was lost")).when(gitService).pushCommitWithLease(any(), anyString(), anyString(), anyString());
 
         GenerationOutcome outcome = outcomeWith(Map.of("Template.java", "t"), Map.of("Solution.java", "s"), Map.of("Test.java", "x"), "");

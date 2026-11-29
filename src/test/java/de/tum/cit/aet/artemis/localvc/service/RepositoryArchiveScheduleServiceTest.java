@@ -136,6 +136,7 @@ class RepositoryArchiveScheduleServiceTest {
         var order = inOrder(inventory, storage);
         order.verify(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any());
         order.verify(inventory).findStudents(41, Pageable.ofSize(2));
+        order.verify(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_TWO)), any());
     }
 
     @Test

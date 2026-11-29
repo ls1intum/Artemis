@@ -128,6 +128,44 @@ class LocalVCRepositoryCopyTest {
     }
 
     @Test
+    void laterAttemptCopiesTheArchivedTemplateToItsOwnRepository() throws Exception {
+        seedRepository("abc-exercise", "template");
+        archive(pathFor("abc-exercise"));
+        var attempt = localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "student1", 2, SetupCommit.UNCHANGED);
+        assertThat(attempt).isEqualTo(uriFor("abc2-student1"));
+        assertThat(readFileFromBranchHead("abc2-student1")).isEqualTo("template");
+        assertThat(pathFor("abc-exercise")).doesNotExist();
+    }
+
+    @Test
+    void indeterminateHealthNeverOverwritesAnExistingArchive() throws Exception {
+        seedRepository("abc-student1", "original");
+        Path target = pathFor("abc-student1");
+        archive(target);
+        Path zip = RepositoryArchive.zipPath(target);
+        try (var file = new java.io.RandomAccessFile(zip.toFile(), "rw")) {
+            file.setLength(20);
+        }
+        byte[] before = Files.readAllBytes(zip);
+        assertThatThrownBy(this::retryCopy).isInstanceOf(VersionControlException.class).hasMessageContaining("health");
+        assertThat(Files.readAllBytes(zip)).isEqualTo(before);
+        assertThat(target).doesNotExist();
+    }
+
+    @Test
+    void writableHandlePinsTheLiveRepositoryUntilClosed() throws Exception {
+        seedRepository("abc-student1", "original");
+        var uri = uriFor("abc-student1");
+        archive(pathFor("abc-student1"));
+        try (var writable = bareGitRepositoryService.getBareRepository(uri, true)) {
+            assertThat(writable.resolve(Constants.HEAD)).isNotNull();
+            assertThat(storage.archiveIfIdle(uri, () -> true)).isFalse();
+        }
+        assertThat(storage.archiveIfIdle(uri, () -> true)).isTrue();
+        assertThat(RepositoryArchive.zipPath(pathFor("abc-student1"))).isRegularFile();
+    }
+
+    @Test
     void retrySeedsAnArchivedEmptyTarget() throws Exception {
         seedRepository("abc-exercise", "template");
         Path target = pathFor("abc-student1");

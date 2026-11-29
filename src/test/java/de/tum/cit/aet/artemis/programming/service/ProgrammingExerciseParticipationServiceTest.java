@@ -429,7 +429,7 @@ class ProgrammingExerciseParticipationServiceTest {
         assertThat(baseDir.resolve("student/Main.java")).as("the student's own files are gone").doesNotExist();
         // Deleting the git folder would destroy the repository rather than reset it, taking the whole history with it.
         assertThat(baseDir.resolve("student/.git")).as("the repository itself survives the reset").isDirectory();
-        verify(gitService).commitAndPush(org.mockito.ArgumentMatchers.eq(target), any(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());
+        verify(gitService).commitResetTreeAndPush(org.mockito.ArgumentMatchers.eq(target), any(), any());
     }
 
     @Test
@@ -452,7 +452,7 @@ class ProgrammingExerciseParticipationServiceTest {
         }
 
         var message = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(gitService).commitAndPush(org.mockito.ArgumentMatchers.eq(target), message.capture(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());
+        verify(gitService).commitResetTreeAndPush(org.mockito.ArgumentMatchers.eq(target), message.capture(), any());
         assertThat(message.getValue()).startsWith("Reset Exercise").contains("Co-authored-by: Anna Studentin <anna.studentin@example.com>");
     }
 
@@ -467,7 +467,7 @@ class ProgrammingExerciseParticipationServiceTest {
         participationService.resetRepository(target.getRemoteRepositoryUri(), source.getRemoteRepositoryUri(), Runnable::run);
 
         var message = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(gitService).commitAndPush(org.mockito.ArgumentMatchers.eq(target), message.capture(), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.isNull());
+        verify(gitService).commitResetTreeAndPush(org.mockito.ArgumentMatchers.eq(target), message.capture(), any());
         assertThat(message.getValue()).isEqualTo("Reset Exercise").doesNotContain("Co-authored-by");
     }
 

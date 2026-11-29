@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -302,8 +303,9 @@ public abstract class RepositoryResource {
     protected ResponseEntity<Map<String, String>> saveFilesAndCommitChanges(Long domainId, List<FileSubmission> submissions, boolean commit, RepositoryLoader repositoryLoader) {
         OptionalLong exerciseId = getExerciseIdForMutation(domainId, RepositoryActionType.WRITE);
         return executeAndCheckForExceptions(() -> {
-            try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
-                Repository repository = repositoryLoader.load();
+            try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId);
+                    Repository repository = repositoryLoader.load();
+                    var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
                 Map<String, String> fileSaveResult = saveFileSubmissions(submissions, repository);
 
                 if (commit) {
@@ -443,7 +445,7 @@ public abstract class RepositoryResource {
      * @param repository  the git repository in which the file changes should be saved
      * @return a map of <filename, error | null>
      */
-    protected Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository) {
+    private Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository) {
         // If updating the file fails due to an IOException, we send an error message for the specific file and try to update the rest
         Map<String, String> fileSaveResult = new HashMap<>();
         submissions.forEach(submission -> {
