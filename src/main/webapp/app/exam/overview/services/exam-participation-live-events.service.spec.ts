@@ -576,7 +576,7 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(prompt).not.toHaveBeenCalled();
     });
 
-    it('keeps a pre-start working time change in history while waiting and prompts when writing begins', () => {
+    it('keeps a pre-start working time change in history when writing begins', () => {
         const start = dayjs();
         const clock = vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(start.subtract(1, 'minute'));
         currentlyLoadedStudentExamSubject.next({ id: 42, started: true, workingTime: 5400, exam: { id: 24, startDate: start, course: { id: 12 } } });
@@ -590,7 +590,10 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(prompt).not.toHaveBeenCalled();
         clock.mockReturnValue(start);
         service['replayEvents']();
-        expect(prompt).toHaveBeenCalledExactlyOnceWith(update);
+        expect(prompt).not.toHaveBeenCalled();
+        const reopenedHistory = vi.fn();
+        service.observeAllEvents().subscribe(reopenedHistory);
+        expect(reopenedHistory).toHaveBeenCalledExactlyOnceWith([update]);
     });
 
     it('uses the fresh state after starting or submitting the same student exam', () => {
