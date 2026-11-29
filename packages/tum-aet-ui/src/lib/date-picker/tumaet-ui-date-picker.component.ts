@@ -97,6 +97,8 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
     readonly hideLabelName = input(false, { transform: booleanAttribute });
     /** Hides the built-in validation message without changing validity or `aria-invalid`. */
     readonly hideValidationMessage = input(false, { transform: booleanAttribute });
+    /** Hides the current-time shortcut for fields that require a future instant, such as a hide-until date. */
+    readonly hideNow = input(false, { transform: booleanAttribute });
     /** Defer text errors until blur while continuing to emit validity during typing. */
     readonly validateOnBlur = input(false, { transform: booleanAttribute });
     /** Shows the browser time-zone indicator beside the label. */
@@ -171,6 +173,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         return true;
     });
     protected readonly isOpen = signal(false);
+    protected readonly showNow = computed(() => !this.hideNow() && !this.dateOnly() && !this.timeOnly());
     protected readonly nowAllowed = signal(true);
     protected readonly panelId = computed(() => `${this.inputId()}-dialog`);
     protected readonly activeMonth = signal(dayjs().startOf('month'));
@@ -227,7 +230,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
             }
         });
         effect((onCleanup) => {
-            if ((!this.inline() && !this.isOpen()) || this.dateOnly() || this.timeOnly() || this.disabled()) {
+            if ((!this.inline() && !this.isOpen()) || !this.showNow() || this.disabled()) {
                 return;
             }
 
