@@ -24,12 +24,18 @@
                         fluid
                         [min]="1"
                         [max]="9999"
+                        [scoreAccuracy]="scoreAccuracy()"
+                        [previousValue]="originalExercise()?.maxPoints"
                         name="points"
                         inputId="field_points"
                         [(ngModel)]="programmingExercise().maxPoints"
                         #maxScore="ngModel"
                     />
-                    @if (maxScore?.invalid && (maxScore?.dirty || maxScore?.touched) && maxScore?.errors) {
+                    @if (maxScore?.hasError('scorePrecision')) {
+                        <tumaet-ui-message severity="error" class="mt-1">
+                            <span jhiTranslate="artemisApp.exercise.form.points.precision" [translateValues]="{ accuracy: scoreAccuracy() }"></span>
+                        </tumaet-ui-message>
+                    } @else if (maxScore?.invalid && (maxScore?.dirty || maxScore?.touched) && maxScore?.errors) {
                         <tumaet-ui-message severity="error" class="mt-1"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
                     }
                 </div>
@@ -47,12 +53,18 @@
                         fluid
                         [min]="0"
                         [max]="9999"
+                        [scoreAccuracy]="scoreAccuracy()"
+                        [previousValue]="originalExercise()?.bonusPoints"
                         name="bonusPoints"
                         inputId="field_bonusPoints"
                         [(ngModel)]="programmingExercise().bonusPoints"
                         #bonusPoints="ngModel"
                     />
-                    @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
+                    @if (bonusPoints?.hasError('scorePrecision')) {
+                        <tumaet-ui-message severity="error" class="mt-1">
+                            <span jhiTranslate="artemisApp.exercise.form.bonusPoints.precision" [translateValues]="{ accuracy: scoreAccuracy() }"></span>
+                        </tumaet-ui-message>
+                    } @else if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
                         <tumaet-ui-message severity="error" class="mt-1" [hidden]="programmingExercise().includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY">
                             <span jhiTranslate="artemisApp.exercise.bonusPointsError"></span>
                         </tumaet-ui-message>

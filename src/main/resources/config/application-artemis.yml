@@ -7,8 +7,8 @@ artemis:
     ai:
       enabled: false
       # Home calls the LLM preset assigned here (see artemis.llm), independently of Iris and Atlas.
-      # location: LOCAL # LOCAL or CLOUD: where the preset's endpoint runs; LOCAL_AI consent never permits CLOUD.
-      # llm-preset: <preset>
+      # local-llm-preset: <preset> # Approved local inference for students who chose Local AI.
+      # cloud-llm-preset: <preset> # External inference for students who chose Cloud AI.
       # Fixed limits: 3 seconds, at most 160 output tokens, 4 workers, no queued work or retries.
   tum-live:
     integration-enabled: false
@@ -219,7 +219,7 @@ artemis:
   #     large:
   #       endpoint: main
   #       model: gpt-6.1-terra                     # deployment name on Microsoft Foundry
-  #       api: responses                           # responses, chat-completions or embeddings
+  #       api: responses                           # responses or embeddings
   #       reasoning-effort: medium
   #     generation:
   #       endpoint: main
@@ -358,20 +358,16 @@ artemis:
   weaviate:
     enabled: false
 
-# Spring AI: only the session memory of the Atlas chat agent; models and endpoints are configured under artemis.llm.
-spring:
-  ai:
-    chat:
-      client:
-        enabled: #{${artemis.hyperion.enabled} or ${artemis.atlas.enabled}}
+# spring:
   # data:
-    # Redis configuration, in case `artemis.continuous-integration.data-store` is set to `Redis`
+    # Redis configuration when `artemis.distributed-data.provider` is set to `Redis`
     # redis:
       # host: # hostname or IP
       # port: 6379
       # username: # username
       # password: # password
-      # client-name *must* be unique for each Artemis instance and *must* start with `artemis`
+      # Omit client-name to generate a unique name. An explicit name must start with artemis and be unique per process.
+      # Build agents append a unique suffix on each start so cleanup can distinguish old job assignments.
       # client-name: # artemis-...
 
 management:
