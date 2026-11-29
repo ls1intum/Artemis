@@ -6,6 +6,11 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 services:
+    artemis-app-jplag:
+        extends:
+            file: ./jplag.yml
+            service: artemis-app-jplag
+
     artemis-app-node-1:
         container_name: artemis-app-node-1
         extends:
@@ -152,3 +157,6 @@ networks:
     artemis:
         driver: "bridge"
         name: artemis
+
+volumes:
+    artemis-broker-data:

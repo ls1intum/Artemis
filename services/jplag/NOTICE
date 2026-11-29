@@ -1,0 +1,6 @@
+Artemis JPlag worker
+
+The Artemis source license is distributed in LICENSE.
+The worker bundles the unmodified JPlag 6.3.0 engine and language modules.
+JPlag source and license: https://github.com/jplag/JPlag/tree/v6.3.0
+Third-party notices and licenses are retained in the library archives in /opt/jplag/lib.

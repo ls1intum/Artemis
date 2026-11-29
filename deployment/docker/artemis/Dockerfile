@@ -39,6 +39,9 @@ WORKDIR /opt/artemis
 # copy gradle related files
 COPY gradlew gradlew.bat ./
 COPY build.gradle gradle.properties settings.gradle ./
+COPY services/jplag/settings.gradle services/jplag/build.gradle services/jplag/
+COPY services/jplag/client/build.gradle services/jplag/client/
+COPY services/jplag/worker/build.gradle services/jplag/worker/
 COPY gradle gradle/
 # copy pnpm related files and install node modules
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./

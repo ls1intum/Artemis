@@ -7,17 +7,26 @@ services:
         container_name: artemis-activemq-broker
         image: docker.io/apache/artemis:${ACTIVEMQ_VERSION}${ACTIVEMQ_IMAGE_VARIANT}
         pull_policy: missing
+        # Recreate configuration from the current credentials each time the container starts.
+        working_dir: /run/artemis-instance
+        tmpfs:
+            - /run/artemis-instance:uid=1001,gid=1001,mode=0700,exec
+        command: [run, --properties, /etc/artemis-policy/jplag-broker.properties]
         environment:
             ARTEMIS_USER: ${BROKER_USER:-guest}
             ARTEMIS_PASSWORD: ${BROKER_PASSWORD:-guest}
             # "--http-host 0.0.0.0 --relax-jolokia" is the default
             # "--nio" is apparently required to make it work on ARM CPUs
-            EXTRA_ARGS: --http-host 0.0.0.0 --relax-jolokia --nio
+            EXTRA_ARGS: --http-host 0.0.0.0 --relax-jolokia --nio --data /var/lib/artemis-instance/data
             # Temporary: the image ships a JDK older than 25.0.5.1, so the Base64 intrinsics stay off (CVE-2026-114938).
             # Remove the option once the image of ACTIVEMQ_VERSION ships JDK 25.0.5.1 or newer.
             JDK_JAVA_OPTIONS: -XX:-UseBASE64Intrinsics
         ports:
-            - "61613:61616"
+            - "${BROKER_BIND_ADDRESS:-127.0.0.1}:61613:61616"
+        volumes:
+            - ../helm/artemis/files/jplag-broker.properties:/etc/artemis-policy/jplag-broker.properties:ro
+            # The image initializes this volume as uid 1001 and creates its journal underneath it.
+            - artemis-broker-data:/var/lib/artemis-instance
         healthcheck:
             test: wget -nv -t1 --spider http://localhost:8161/ || exit 1
             start_period: 600s
@@ -27,3 +36,6 @@ networks:
   artemis:
     driver: "bridge"
     name: artemis
+
+volumes:
+    artemis-broker-data:

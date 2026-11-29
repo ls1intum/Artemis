@@ -1,0 +1,42 @@
+# Containerized core nodes and this worker communicate on the private Compose network.
+services:
+    activemq-broker:
+        extends:
+            file: ./broker.yml
+            service: activemq-broker
+        ports: !reset []
+        networks: [artemis]
+        restart: unless-stopped
+
+    artemis-app-jplag:
+        image: ghcr.io/ls1intum/artemis-jplag:${ARTEMIS_DOCKER_TAG:-latest}
+        build:
+            context: ../..
+            dockerfile: services/jplag/Dockerfile
+        environment:
+            JPLAG_BROKER_URL: ${JPLAG_BROKER_URL:-tcp://activemq-broker:61616}
+            JPLAG_BROKER_USERNAME: ${JPLAG_WORKER_USERNAME:-${BROKER_USER:-guest}}
+            JPLAG_BROKER_PASSWORD: ${JPLAG_WORKER_PASSWORD:-${BROKER_PASSWORD:-guest}}
+            JPLAG_TIMEOUT_SECONDS: ${JPLAG_TIMEOUT_SECONDS:-3600}
+        networks: [artemis]
+        restart: unless-stopped
+        init: true
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: [no-new-privileges:true]
+        volumes:
+            - /work
+        cpus: 2
+        mem_limit: 4g
+        pids_limit: 256
+        depends_on:
+            activemq-broker:
+                condition: service_healthy
+
+networks:
+    artemis:
+        driver: "bridge"
+        name: artemis
+
+volumes:
+    artemis-broker-data:

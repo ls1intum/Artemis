@@ -1,0 +1,60 @@
+---
+id: jplag-worker
+title: Deploying the JPlag Worker
+sidebar_label: JPlag Worker
+last_reviewed: 2026-11-29
+---
+
+Artemis uses a Java worker to compare text and programming submissions, run continuous plagiarism checks and generate native JPlag reports. Each core node sends the submissions to Apache ActiveMQ Artemis and waits for its own result. Workers connect outbound to the broker. A worker on VM 3 can therefore process a request from VM 2 without either VM exposing an HTTP endpoint for JPlag.
+
+## Docker Compose
+
+The standard Artemis Compose stacks include one worker and a persistent broker. Use the same image tag for the server and the worker. For a server launched from your IDE, run this from the repository root:
+
+```bash
+docker compose --env-file .env -f deployment/docker/jplag-local.yml up -d --build --wait
+```
+
+This publishes the broker on the loopback interface at port 61616. For production, set a strong broker username and password before the initial deployment and restrict network access to the core and worker hosts. Set `BROKER_USER` and `BROKER_PASSWORD` in Compose. To rotate them, update the broker, core, worker and websocket relay credentials together and run `docker compose up -d` with your usual Compose file and environment. Compose recreates the affected containers. The journal stays in the broker data volume, so pending jobs survive the change.
+
+## Multiple VMs
+
+1. Reuse the Apache ActiveMQ Artemis instance that relays websocket traffic. Enable a private **CORE** acceptor, normally on port 61616. A dedicated STOMP-only port cannot accept these connections. The reference multi-node Compose file maps host port 61613 to the broker's multiplexed container port 61616. Set `BROKER_BIND_ADDRESS` to the broker host's private interface when remote VMs need that mapping.
+2. Set `JPLAG_BROKER_URL`, `JPLAG_BROKER_USERNAME` and `JPLAG_BROKER_PASSWORD` in each core node's environment. For example, use `tcp://broker.internal:61616` for a native CORE acceptor or `tcp://broker.internal:61613` for the reference port mapping. In Compose, use `JPLAG_CORE_USERNAME` and `JPLAG_CORE_PASSWORD` for core credentials, and the corresponding `JPLAG_WORKER_USERNAME` and `JPLAG_WORKER_PASSWORD` for worker credentials.
+3. Put the same broker URL and the worker's username and password in a private environment file on each worker VM. Use the three `JPLAG_BROKER_*` variable names inside the file. Start the worker with the release tag of the Artemis server:
+
+```bash
+docker run -d --name artemis-jplag --restart unless-stopped --init \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 4g --cpus 2 --pids-limit 256 \
+  --mount type=volume,destination=/work \
+  --env-file /etc/artemis/jplag-worker.env \
+  "ghcr.io/ls1intum/artemis-jplag:${ARTEMIS_DOCKER_TAG:?set the Artemis image tag}"
+```
+
+Each replica processes one job at a time and needs its own writable scratch volume. All replicas consume the same jobs queue. The broker transports the source archive and the result, so code and submissions can stay on the core node's existing storage until a check starts. Protect the broker transport and disks as you would stored submissions. Exclude expired submission payloads from long-lived backups.
+
+## Broker provisioning
+
+Use a private, persistent broker with these two durable ANYCAST queues. Each queue has the same name as its address.
+
+| Address and queue | Core role | Worker role |
+| --- | --- | --- |
+| `artemis.jplag.jobs.v1` | Send | Consume |
+| `artemis.jplag.results.v1` | Consume | Send |
+
+Pre-create the queues or grant the application permission to create their addresses and durable queues. Restrict queue access to the application roles.
+
+The bundled broker applies a [JPlag-specific retention policy](https://github.com/ls1intum/Artemis/blob/develop/deployment/helm/artemis/files/jplag-broker.properties). For an external broker, merge that file into its broker properties or add it to the list of files passed to `artemis run --properties`. Reserve `artemis.jplag.discard` as an address without any queues. This releases expired and undeliverable student work. Apache ActiveMQ Artemis's stock configuration would move those messages into persistent expiry and dead-letter queues.
+
+Allow for up to 512 MiB of uncompressed input per job, up to 50,000 archive entries, and up to 512 MiB per result. Monitor queue depth, oldest message age, consumer count, journal and large-message disk space, and worker scratch usage. If the broker also carries websocket traffic, size it for both workloads.
+
+## Kubernetes
+
+The chart deploys a worker and a broker with persistent storage by default. Set `jplag.replicas` to increase concurrent checks. Each worker gets a private scratch volume. With an existing external broker, set `broker.deploy=false`, configure the websocket relay's `broker.externalAddresses` and set `jplag.brokerUrl` to its CORE endpoint. Supply credentials through your deployment's secret values for `jplag.coreAuth` and `jplag.workerAuth`.
+
+## Deadlines and recovery
+
+`JPLAG_TIMEOUT_SECONDS` defaults to 3600 seconds. Configure the client, reverse proxy and core node with a suitable request timeout for the largest course you support. The budget includes time spent waiting in the queue. The broker can redeliver an unfinished job if a worker goes away. The worker publishes the reply and acknowledges the request in one transaction. A live core node can reconnect to receive its reply after a broker restart. If the originating core process exits, the instructor needs to start a new check. Expired jobs and abandoned replies are discarded by the configured broker policy.
+
+To verify a deployment, run a plagiarism check on two similar programming submissions, inspect the highlighted matches, then download and open the native JPlag report. A growing jobs queue with no consumers usually means the worker is down or its CORE connection or permissions are incorrect.

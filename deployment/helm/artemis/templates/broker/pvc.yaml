@@ -1,0 +1,16 @@
+{{- if .Values.broker.deploy }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "artemis.brokerName" . }}-data
+  labels:
+    {{- include "artemis.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.broker.persistence.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.broker.persistence.size | quote }}
+{{- end }}

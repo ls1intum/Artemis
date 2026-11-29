@@ -49,6 +49,7 @@ jobs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       tag: ${{ steps.resolve.outputs.tag }}
+      has_jplag: ${{ steps.resolve.outputs.has_jplag }}
       needs_build: ${{ steps.resolve.outputs.needs_build }}
     steps:
       - name: Resolve deploy target (commit / PR / branch)
@@ -114,11 +115,32 @@ jobs:
             exit 1
           fi
 
+          # The remote helper uses the named branch's Compose model and pins its images to head_sha.
+          # An older branch can still deploy its matching standalone Artemis image.
+          worker_path=services/jplag/Dockerfile
+          # The GraphQL variables are expanded by GitHub.
+          # shellcheck disable=SC2016
+          worker_requirements=$(gh api graphql \
+            -f query='query($owner:String!, $name:String!, $target:String!, $branch:String!) {
+              repository(owner:$owner, name:$name) {
+                target:object(expression:$target) { oid }
+                branch:object(expression:$branch) { oid }
+              }
+            }' -f owner="$OWNER" -f name="${REPO#*/}" \
+            -f target="${head_sha}:$worker_path" -f branch="refs/heads/${BRANCH_NAME}:$worker_path" \
+            --jq '.data.repository | [(.target != null), (.branch != null)] | @tsv')
+          read -r has_jplag branch_has_jplag <<< "$worker_requirements"
+          if [[ "$has_jplag" != "$branch_has_jplag" ]]; then
+            echo "::error::The deployment branch and requested commit use different plagiarism worker configurations. Deploy from a branch pointing to the requested commit."
+            exit 1
+          fi
+
           {
             echo "pr_number=$pr_number"
             echo "head_sha=$head_sha"
             echo "tag=sha-$head_sha"
             echo "needs_build=$needs_build"
+            echo "has_jplag=$has_jplag"
           } >> "$GITHUB_OUTPUT"
           echo "Resolved commit $head_sha (pr='$pr_number', needs_build=$needs_build) -> deploy tag sha-$head_sha"
 
@@ -138,6 +160,18 @@ jobs:
       image-name: ls1intum/artemis
       docker-file: ./deployment/docker/artemis/Dockerfile
       tags: ${{ needs.determine-build-context.outputs.tag }}
+
+  conditional-jplag:
+    name: Build JPlag Worker On-The-Fly
+    if: ${{ needs.determine-build-context.outputs.needs_build == 'true' && needs.determine-build-context.outputs.has_jplag == 'true' }}
+    needs: determine-build-context
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/ci-jplag.yml
+    with:
+      commit_sha: ${{ needs.determine-build-context.outputs.head_sha }}
+      publish: true
 
   # PR / develop / main: the exact commit's `sha-<commit>` image must already exist in the registry.
   # Checking the registry (not a per-run artifact) is immune to run ordering and artifact expiry.
@@ -164,12 +198,17 @@ jobs:
       - name: Verify deployable image exists
         env:
           IMAGE: ${{ env.IMAGE_NAME }}
+          HAS_JPLAG: ${{ needs.determine-build-context.outputs.has_jplag }}
           SHA: ${{ needs.determine-build-context.outputs.head_sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REGISTRY_USER: ${{ github.actor }}
         run: |
           set -Eeuo pipefail
-          bash "${WORKFLOW_CHECKOUT_ROOT}/verify-image-build/.github/actions/verify-image-build/verify-image-build.sh"
+          verify="${WORKFLOW_CHECKOUT_ROOT}/verify-image-build/.github/actions/verify-image-build/verify-image-build.sh"
+          bash "$verify"
+          if [[ "$HAS_JPLAG" == true ]]; then
+            IMAGE=ghcr.io/ls1intum/artemis-jplag bash "$verify"
+          fi
 
       - name: Cleanup verify checkout
         if: always()
@@ -180,6 +219,7 @@ jobs:
     needs:
       - determine-build-context
       - conditional-build
+      - conditional-jplag
       - verify-image-build
     # Deploy once the image is ready (verified or just built) and the migration gate passed or did
     # not apply. `!cancelled()` (not `always()`) so a Cancel truly stops a queued deploy.
@@ -189,7 +229,9 @@ jobs:
     # accepted risk (test servers are limited to accredited developers); a PR-less check is out of scope.
     if: >-
       !cancelled()
-      && (needs.conditional-build.result == 'success' || needs.verify-image-build.result == 'success')
+      && (needs.verify-image-build.result == 'success' ||
+          (needs.conditional-build.result == 'success' &&
+            (needs.determine-build-context.outputs.has_jplag == 'false' || needs.conditional-jplag.result == 'success')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

@@ -292,6 +292,9 @@ dependencyManagement {
 configurations {
     mockitoAgent
     structuralOracleGrader
+    jplagWorkerTestRuntime {
+        attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME)) }
+    }
 }
 
 repositories {
@@ -339,20 +342,7 @@ configurations.configureEach {
     exclude group: "commons-jxpath", module: "commons-jxpath"
     exclude group: "com.fasterxml.woodstox", module: "woodstox-core"
 
-    // those are transitive dependencies of JPlag Text --> Stanford NLP
-    // Note: we exclude them because they are not needed and might have security vulnerabilities
-    exclude group: "org.apache.lucene", module: "lucene-queryparser"
-    exclude group: "org.apache.lucene", module: "lucene-core"
-    exclude group: "org.apache.lucene", module: "lucene-analyzers-common"
-
     exclude group: "org.jasypt", module: "jasypt"
-
-    // required by JPlag, but not used in this project
-    exclude group: "xerces", module: "xercesImpl"
-    // required by JPlag, but not used in this project
-    exclude group: "xalan", module: "xalan"
-    // required by JPlag, but not used in this project
-    exclude group: "xalan", module: "serializer"
 
     // Keep compile-time annotation marker jars out of the runtime artifact.
     exclude group: "com.google.android", module: "annotations"
@@ -363,11 +353,6 @@ configurations.configureEach {
     exclude group: "net.logstash.logback", module: "logstash-logback-encoder"
 
     exclude group: "javax.transaction", module: "javax.transaction-api"
-
-    // JPlag depends on those, but they are not really needed
-    exclude group: "org.jgrapht", module: "jgrapht-core"
-    exclude group: "org.apfloat", module: "apfloat"
-    exclude group: "xom", module: "xom"
 
     // the following two outdated commons libraries should not be used anymore due to security vulnerabilities
     // there are newer versions available: commons-configuration2 and commons-lang3 which are actively maintained
@@ -387,44 +372,9 @@ dependencies {
     implementation "jakarta.ws.rs:jakarta.ws.rs-api:4.0.0"
     implementation "org.glassfish.jersey.core:jersey-common:4.0.3"
 
-    // JPlag uses ICU core for detection. Java 25 supplies the decoders for the repository encodings we support.
-    components {
-        withModule("de.jplag:language-api") {
-            allVariants {
-                withDependencies {
-                    removeAll { it.group == "com.ibm.icu" && it.name == "icu4j-charset" }
-                }
-            }
-        }
-    }
-    implementation "de.jplag:jplag:${jplag_version}"
-
-    implementation "de.jplag:c:${jplag_version}"
-    implementation "de.jplag:cpp:${jplag_version}"
-    implementation "de.jplag:csharp:${jplag_version}"
-    implementation "de.jplag:golang:${jplag_version}"
-    implementation "de.jplag:java:${jplag_version}"
-    implementation "de.jplag:javascript:${jplag_version}"
-    implementation "de.jplag:kotlin:${jplag_version}"
-    implementation "de.jplag:python-3:${jplag_version}"
-    implementation "de.jplag:rlang:${jplag_version}"
-    implementation "de.jplag:rust:${jplag_version}"
-    implementation "de.jplag:swift:${jplag_version}"
-    // Stanford CoreNLP, which JPlag Text uses for tokenization, declares libraries for features JPlag does not call (SUTime date
-    // parsing with jollyday and joda-time, XML/JSON annotator output, the macOS Java extensions), and jaxb-impl/jaxb-core duplicate the classes of
-    // org.glassfish.jaxb:jaxb-runtime/jaxb-core that Hibernate brings. Scoped to this dependency, not the global exclude block
-    // above, so other libraries that bring the same jars are not affected.
-    implementation("de.jplag:text:${jplag_version}") {
-        exclude group: "com.sun.xml.bind", module: "jaxb-impl"
-        exclude group: "com.sun.xml.bind", module: "jaxb-core"
-        exclude group: "org.glassfish", module: "jakarta.json"
-        exclude group: "com.apple", module: "AppleJavaExtensions"
-        exclude group: "javax.activation", module: "javax.activation-api"
-        exclude group: "de.jollyday", module: "jollyday"
-        exclude group: "joda-time", module: "joda-time"
-        exclude group: "jakarta.servlet", module: "jakarta.servlet-api"
-    }
-    implementation "de.jplag:typescript:${jplag_version}"
+    implementation "de.tum.cit.aet.jplag:client:1.0"
+    // Existing Spring tests run the real analysis engine in a separate JVM.
+    jplagWorkerTestRuntime "de.tum.cit.aet.jplag:worker:1.0"
 
     // Align all Spring AI modules to the same version, pinned to a release addressing
     // GHSA-q62f-h9x2-gcqc (ChatMemory DEFAULT_CONVERSATION_ID cross-user leakage).
@@ -708,7 +658,7 @@ dependencies {
     implementation "com.mysql:mysql-connector-j:${mysql_connector_version}"
     implementation "org.postgresql:postgresql:42.7.14"
 
-    // Charset detection for repository files and JPlag, and browser-compatible UTS #46 normalization for the image host policy.
+    // Charset detection for repository files, and browser-compatible UTS #46 normalization for the image host policy.
     implementation "com.ibm.icu:icu4j:79.1"
     // Required by exam session service
     implementation "com.github.seancfoley:ipaddress:5.6.2"
@@ -820,8 +770,9 @@ apply from: "gradle/test.gradle"
 
 // Keep Ares' own global test configuration off the Artemis test classpath.
 tasks.withType(Test).configureEach {
-    inputs.files(configurations.structuralOracleGrader)
+    inputs.files(configurations.structuralOracleGrader, configurations.jplagWorkerTestRuntime)
     doFirst {
+        systemProperty "jplag.worker.test.classpath", configurations.jplagWorkerTestRuntime.asPath
         systemProperty "artemis.test.structuralOracleGraderJar", configurations.structuralOracleGrader.singleFile.absolutePath
     }
 }

@@ -9,6 +9,11 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 services:
+  artemis-app-jplag:
+    extends:
+      file: ./jplag.yml
+      service: artemis-app-jplag
+
   redis:
     extends:
       file: ./redis.yml
@@ -84,5 +89,6 @@ networks:
     name: artemis
 
 volumes:
+  artemis-broker-data:
   artemis-postgres-data:
     name: artemis-postgres-data

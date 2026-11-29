@@ -42,3 +42,7 @@ CITATION.cff
 LICENSE
 README.md
 .github/SECURITY.md
+
+# The JPlag client is a composite build. Only its Gradle inputs belong in the server image context.
+services/jplag/.gradle
+services/jplag/**/build

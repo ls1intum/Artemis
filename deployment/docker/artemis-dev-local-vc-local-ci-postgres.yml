@@ -14,6 +14,9 @@
 #       ARTEMIS_DOCKER_GROUP_ID=$(getent group docker | cut -d: -f3) docker compose ...
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - jplag.yml
+
 services:
     artemis-app:
         extends:

@@ -13,20 +13,33 @@ metadata:
     app.kubernetes.io/component: broker
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels:
       {{- include "artemis.selectorLabels" . | nindent 6 }}
       app.kubernetes.io/component: broker
   template:
     metadata:
+      annotations:
+        checksum/auth: {{ .Values.broker.auth | toJson | sha256sum }}
+        checksum/policy: {{ .Files.Get "files/jplag-broker.properties" | sha256sum }}
       labels:
         {{- include "artemis.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: broker
     spec:
+      securityContext: {fsGroup: 1001}
+      volumes:
+        - name: policy
+          configMap:
+            name: {{ include "artemis.brokerName" . }}-policy
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "artemis.brokerName" . }}-data
       containers:
         - name: broker
           image: "{{ .Values.broker.image.repository }}:{{ .Values.broker.image.tag }}"
           imagePullPolicy: {{ .Values.broker.image.pullPolicy }}
+          args: [run, --properties, /etc/artemis-policy/jplag-broker.properties]
           env:
             - name: ARTEMIS_USER
               valueFrom:
@@ -40,6 +53,9 @@ spec:
                   key: SPRING_WEBSOCKET_BROKER_PASSWORD
             - name: EXTRA_ARGS
               value: "--http-host 0.0.0.0 --relax-jolokia --nio"
+          volumeMounts:
+            - {name: policy, mountPath: /etc/artemis-policy, readOnly: true}
+            - {name: data, mountPath: /var/lib/artemis-instance/data}
           ports:
             - name: stomp
               containerPort: {{ .Values.broker.stompPort }}

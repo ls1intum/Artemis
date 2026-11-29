@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -12,6 +12,10 @@ This page documents the required upgrade path for Artemis, what the database mig
 
 **Upgrading to 10.9?** Choose the distributed data provider for your deployment before starting the new version.
 See [10.9 provider migration](#select-the-distributed-data-provider).
+
+## Deploy the JPlag worker
+
+Text and programming plagiarism checks now require a JPlag worker connected to a durable Apache ActiveMQ Artemis broker. Upgrade the worker with the server. The supplied Docker Compose and Helm deployments include it. For VM installations, provision the queues, configure the core nodes and start at least one worker before enabling scheduled checks. See [Deploying the JPlag Worker](/admin/production-setup/jplag-worker).
 
 ## How the Schema Is Applied
 

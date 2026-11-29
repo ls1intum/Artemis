@@ -5,6 +5,9 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - jplag.yml
+
 services:
     artemis-app:
         extends:
