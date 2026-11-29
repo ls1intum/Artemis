@@ -432,9 +432,32 @@ describe('ExamResultSummaryComponent', () => {
                 3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo,
             });
 
-            await component.printPDF();
+            const solution = document.createElement('jhi-example-solution');
+            solution.setAttribute('data-modeling', '');
+            solution.setAttribute('aria-busy', 'true');
+            fixture.nativeElement.appendChild(solution);
+            const printing = component.printPDF();
+            await new Promise<void>((resolve) => setTimeout(resolve, 100));
+            expect(printStub).not.toHaveBeenCalled();
+            solution.setAttribute('aria-busy', 'false');
+            await printing;
 
             expect(loadSpy).not.toHaveBeenCalled();
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('rechecks the selected view while waiting for a modeling summary', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            loadModelingSummary().mockResolvedValue(undefined);
+            fixture.detectChanges();
+            const printing = component.printPDF();
+            await new Promise<void>((resolve) => setTimeout(resolve, 100));
+            component.exerciseInfos.set({ ...component.exerciseInfos(), 3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo });
+            const solution = document.createElement('jhi-example-solution');
+            solution.setAttribute('data-modeling', '');
+            solution.setAttribute('aria-busy', 'false');
+            fixture.nativeElement.appendChild(solution);
+            await printing;
             expect(printStub).toHaveBeenCalledOnce();
         });
 

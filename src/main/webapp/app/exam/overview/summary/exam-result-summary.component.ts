@@ -391,13 +391,11 @@ export class ExamResultSummaryComponent implements OnInit {
      * covers the drawing of the diagram. The wait is bounded, and a chunk or a request that fails does not stop the export.
      */
     private async waitForDeferredSummaries(): Promise<void> {
-        // An exercise that shows its example solution has no modeling summary: the template replaces it with the example solution
-        const exerciseInfos = this.exerciseInfos();
-        const expectedSummaries =
-            this.studentExam().exercises?.filter((exercise) => exercise.type === ExerciseType.MODELING && !exerciseInfos[exercise.id!]?.displayExampleSolution).length ?? 0;
-        if (expectedSummaries === 0) {
+        const modelingExercises = this.studentExam().exercises?.filter((exercise) => exercise.type === ExerciseType.MODELING) ?? [];
+        if (!modelingExercises.length) {
             return;
         }
+        const showsSubmission = (exercise: Exercise) => !!this.exerciseInfos()[exercise.id!]?.participation && !this.exerciseInfos()[exercise.id!]?.displayExampleSolution;
         // One limit for the code and for the rendering, so that a download that never finishes cannot block the export either
         const deadline = Date.now() + MODELING_SUMMARY_WAIT_LIMIT_MS;
         let limitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -405,8 +403,7 @@ export class ExamResultSummaryComponent implements OnInit {
             limitTimer = setTimeout(() => resolve('timeout'), MODELING_SUMMARY_WAIT_LIMIT_MS);
         });
         try {
-            const outcome = await Promise.race([this.loadModelingSummary().then(() => 'loaded' as const), limit]);
-            if (outcome === 'timeout') {
+            if (modelingExercises.some(showsSubmission) && (await Promise.race([this.loadModelingSummary(), limit])) === 'timeout') {
                 return; // print what is there
             }
         } catch {
@@ -418,7 +415,10 @@ export class ExamResultSummaryComponent implements OnInit {
         while (Date.now() < deadline) {
             const renderedSummaries = root.querySelectorAll('jhi-modeling-exam-summary').length;
             const busySubmissions = root.querySelectorAll('jhi-modeling-submission[aria-busy="true"]').length;
-            if (renderedSummaries >= expectedSummaries && busySubmissions === 0) {
+            const expectedSummaries = modelingExercises.filter(showsSubmission).length;
+            const expectedSolutions = modelingExercises.filter((exercise) => this.exerciseInfos()[exercise.id!]?.displayExampleSolution).length;
+            const readySolutions = root.querySelectorAll('jhi-example-solution[data-modeling][aria-busy="false"]').length;
+            if (renderedSummaries >= expectedSummaries && busySubmissions === 0 && readySolutions >= expectedSolutions) {
                 return;
             }
             await new Promise<void>((resolve) => setTimeout(resolve, 50));

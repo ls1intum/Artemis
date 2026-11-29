@@ -28,6 +28,7 @@
                             <dd class="max-w-max bg-(--editor-outline-background)">
                                 @defer (on idle) {
                                     <jhi-modeling-editor
+                                        #exampleDiagram
                                         [readOnly]="true"
                                         [diagramType]="exampleSolutionInfo()?.modelingExercise?.diagramType"
                                         [umlModel]="exampleSolutionInfo()?.exampleSolutionUML"

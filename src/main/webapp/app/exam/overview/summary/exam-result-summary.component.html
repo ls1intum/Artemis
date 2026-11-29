@@ -147,7 +147,7 @@
                         @if (exerciseInfos()[exercise.id!].displayExampleSolution) {
                             <div>
                                 @if (exercise.id !== undefined) {
-                                    <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                    <jhi-example-solution [attr.data-modeling]="exercise.type === MODELING ? '' : null" [exerciseId]="exercise.id" [displayHeader]="false" />
                                 }
                             </div>
                         } @else {
