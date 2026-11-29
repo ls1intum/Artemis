@@ -11,6 +11,9 @@
 # like the one of the redis service, so a deployment only has to set that one variable.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app-node-1:
         &artemis-app-base
@@ -21,6 +24,8 @@ services:
         image: ghcr.io/ls1intum/artemis:${ARTEMIS_DOCKER_TAG:-latest}
         depends_on:
             &depends-on-base
+            artemis-app-plantuml:
+                condition: service_healthy
             postgres:
                 condition: service_healthy
             redis:

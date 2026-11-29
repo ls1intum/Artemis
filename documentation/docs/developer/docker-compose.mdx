@@ -2,7 +2,7 @@
 id: docker-compose
 title: Docker Compose Setup
 sidebar_label: Docker Compose
-last_reviewed: 2026-11-14
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -16,7 +16,7 @@ import dockerStructure from './assets/artemis-docker-file-structure.drawio.png';
 
    We **DON'T support** the usage of the **Compose standalone** binary (`docker-compose` command) as its installation method [is no longer supported by Docker](https://docs.docker.com/compose/install/).
 
-   We recommend the latest version of Docker Desktop or Docker Engine and Docker CLI with Docker Compose Plugin. The minimum version for Docker Compose is 1.27.0+ as of this version the [latest Compose file format is supported](https://docs.docker.com/compose/compose-file/compose-versioning/#versioning).
+   Use Docker Compose 2.20.0 or later. The stacks use the [Compose include directive](https://docs.docker.com/reference/compose-file/include/) to share the diagram renderer. See [Deploy the diagram renderer](/admin/production-setup/diagram-renderer).
 
    <Callout variant={CalloutVariant.info}>
        Make sure that Docker Desktop has enough memory (~ 6GB). To adapt it, go to `Settings -> Resources`.

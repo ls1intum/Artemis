@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
-import de.tum.cit.aet.artemis.core.config.llm.LlmEnabled;
+import de.tum.cit.aet.artemis.core.config.CoreOrHyperionWorkerEnabled;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Endpoint;
@@ -34,7 +34,7 @@ import io.micrometer.observation.ObservationRegistry;
  * {@code LlmClientArchitectureTest} keeps it so. Responses presets use {@link OpenAiResponsesChatModel}, and embeddings presets use
  * {@link #embed}. Both use the configured endpoint and preset options.
  */
-@Conditional(LlmEnabled.class)
+@Conditional(CoreOrHyperionWorkerEnabled.class)
 @Lazy
 @Service
 public class LlmClientService {

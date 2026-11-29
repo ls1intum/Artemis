@@ -20,6 +20,7 @@ const sidebars: SidebarsConfig = {
             },
             items: [
                 'production-setup/security',
+                'production-setup/diagram-renderer',
                 'production-setup/network-model',
                 'production-setup/hardening-checklist',
                 'production-setup/integrated-code-lifecycle-setup',

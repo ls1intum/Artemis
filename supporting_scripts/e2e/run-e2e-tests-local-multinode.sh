@@ -211,7 +211,7 @@ if [ "$SKIP_BUILD" = false ] && [ "$SKIP_UP" = false ]; then
     docker compose "${COMPOSE_ARGS[@]}" build \
         --build-arg WAR_FILE_STAGE=external_builder \
         --pull \
-        artemis-app-node-1 artemis-app-node-2 artemis-app-node-3
+        artemis-app-node-1 artemis-app-node-2 artemis-app-node-3 artemis-app-plantuml
     echo -e "${GREEN}Image built${NC}"
 else
     echo ""

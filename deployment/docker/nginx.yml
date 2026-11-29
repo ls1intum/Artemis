@@ -39,9 +39,12 @@ services:
             test: wget -q --spider --no-check-certificate https://127.0.0.1 || exit 1
             start_period: 60s
         networks:
+            - diagrams
             - artemis
 
 networks:
+    diagrams:
+        internal: true
     artemis:
         driver: "bridge"
         name: artemis

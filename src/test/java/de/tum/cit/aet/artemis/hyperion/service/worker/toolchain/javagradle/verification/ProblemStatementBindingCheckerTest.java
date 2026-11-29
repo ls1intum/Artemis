@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -96,12 +97,15 @@ class ProblemStatementBindingCheckerTest {
     }
 
     @Test
-    void validatesStyledDiagramLabelsWithThePlantUmlParser() {
-        assertThat(ProblemStatementBindingChecker.hasInvalidDiagramSyntax("@startuml\nclass Unclosed")).isTrue();
-        assertThat(ProblemStatementBindingChecker.hasInvalidDiagramSyntax("@startuml\nenum <color:testsColor(testEnum)>Result</color> {\nOK\n}\n@enduml")).isTrue();
-        assertThat(ProblemStatementBindingChecker
-                .hasInvalidDiagramSyntax("@startuml\nenum \"<color:testsColor(testEnum)>Result</color>\" as Result {\nOK\n}\nclass Handler\nHandler ..> Result : returns\n@enduml"))
-                .isFalse();
+    void passesEachDiagramToTheValidatorWithResolvedTaskColors() {
+        List<String> sources = new ArrayList<>();
+        String statement = "Instructions\n@startuml\nclass A #testsColor(testA())\n@enduml\ntext\n@startuml\nclass Unclosed";
+
+        assertThat(ProblemStatementBindingChecker.hasInvalidDiagramSyntax(statement, source -> {
+            sources.add(source);
+            return source.endsWith("@enduml");
+        })).isTrue();
+        assertThat(sources).containsExactly("@startuml\nclass A #grey\n@enduml", "@startuml\nclass Unclosed");
     }
 
     @Test
