@@ -99,7 +99,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                 WHERE p.exercise = e AND p.testRun = FALSE AND
             """ + OWNED + ")";
 
-    String OPEN = " AND (e.startDate IS NULL OR e.startDate <= :asOf) AND (" + CLOSES + " IS NULL OR " + CLOSES + " > :asOf) "
+    String OPEN = " AND (e.startDate IS NULL OR e.startDate <= :asOf) AND COALESCE(" + CLOSES + " > :asOf, TRUE) "
             + " AND (q.id IS NULL OR (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.INDIVIDUAL AND " + BATCH_DUE + " IS NULL) OR EXISTS ("
             + "SELECT b.id FROM QuizBatch b WHERE b.quizExercise = q AND b.startTime <= :asOf AND FUNCTION('timestampadd', SECOND, q.duration + " + QUIZ_GRACE_PERIOD_IN_SECONDS
             + ", b.startTime) > :asOf AND " + RELEVANT_BATCH + "))";
@@ -168,17 +168,26 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
         ZonedDateTime getQuizFeedbackDate();
     }
 
-    @Query("SELECT MIN(CASE WHEN e.releaseDate > :asOf THEN e.releaseDate END) AS releaseDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND e.startDate > :asOf THEN e.startDate END) AS startDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND " + DUE + " > :asOf THEN " + DUE + " END) AS dueDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND " + DUE + " > :dueSoon THEN " + DUE + " END) AS dueOutsideWindow, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NULL AND e.assessmentDueDate > :asOf AND EXISTS ("
-            + "SELECT r.id FROM Result r JOIN r.submission s JOIN TREAT(s.participation AS StudentParticipation) p "
-            + "WHERE p.exercise=e AND p.testRun=FALSE AND r.rated=TRUE AND r.completionDate IS NOT NULL AND r.completionDate <= :asOf AND " + OWNED
-            + " AND NOT (TYPE(e)=ProgrammingExercise AND r.assessmentType=de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)) "
-            + "THEN e.assessmentDueDate END) AS feedbackDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NOT NULL AND e.dueDate > :asOf THEN e.dueDate END) AS quizFeedbackDate " + FROM
-            + ACCESSIBLE)
+    @Query("""
+            SELECT MIN(CASE WHEN h.releaseDate > :asOf THEN h.releaseDate END) AS releaseDate,
+                   MIN(CASE WHEN h.startDate > :asOf THEN h.startDate END) AS startDate,
+                   MIN(CASE WHEN h.dueDate > :asOf THEN h.dueDate END) AS dueDate,
+                   MIN(CASE WHEN h.dueDate > :dueSoon THEN h.dueDate END) AS dueOutsideWindow,
+                   MIN(h.feedbackDate) AS feedbackDate, MIN(h.quizFeedbackDate) AS quizFeedbackDate
+            FROM (SELECT e.releaseDate AS releaseDate,
+                         CASE WHEN e.releaseDate IS NULL OR e.releaseDate <= :asOf THEN e.startDate END AS startDate,
+                         CASE WHEN e.releaseDate IS NULL OR e.releaseDate <= :asOf THEN
+            """ + DUE + """
+                         END AS dueDate,
+                         CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NULL AND e.assessmentDueDate > :asOf AND EXISTS (
+                             SELECT r.id FROM Result r JOIN r.submission s JOIN TREAT(s.participation AS StudentParticipation) p
+                             WHERE p.exercise = e AND p.testRun = FALSE AND r.rated = TRUE AND r.completionDate IS NOT NULL AND r.completionDate <= :asOf AND
+            """ + OWNED + """
+                             AND NOT (TYPE(e) = ProgrammingExercise AND r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC))
+                             THEN e.assessmentDueDate END AS feedbackDate,
+                         CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NOT NULL AND e.dueDate > :asOf
+                             THEN e.dueDate END AS quizFeedbackDate
+            """ + FROM + ACCESSIBLE + ") h")
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon);
 
     @Query("SELECT MIN(b.startTime) " + FROM + " JOIN QuizBatch b ON b.quizExercise=q " + VISIBLE + " AND b.startTime > :asOf AND " + RELEVANT_BATCH)
@@ -191,31 +200,37 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
     @Nullable
     ZonedDateTime findNextQuizBatchEnd(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
 
-    @Query("SELECT COUNT(DISTINCT COALESCE(g.id, -e.id)) AS released, COUNT(DISTINCT CASE WHEN " + SUBMITTED + " THEN COALESCE(g.id, -e.id) END) AS submitted, "
-            + "COUNT(DISTINCT CASE WHEN " + DUE + " > :asOf AND " + DUE + " <= :dueSoon THEN COALESCE(g.id, -e.id) END) AS due, " + "COUNT(DISTINCT CASE WHEN " + DUE
-            + " > :asOf AND " + DUE + " <= :dueSoon AND " + SUBMITTED + " THEN COALESCE(g.id, -e.id) END) AS dueSubmitted " + FROM + VISIBLE)
+    // The derived table gives each visible exercise one group key, effective deadline and submission flag.
+    // Keep the indexed submission checks in SUBMITTED shared with the other Home queries.
+    @Query("""
+            SELECT COUNT(DISTINCT h.groupKey) AS released,
+                   COUNT(DISTINCT CASE WHEN h.submitted THEN h.groupKey END) AS submitted,
+                   COUNT(DISTINCT CASE WHEN h.dueDate > :asOf AND h.dueDate <= :dueSoon THEN h.groupKey END) AS due,
+                   COUNT(DISTINCT CASE WHEN h.submitted AND h.dueDate > :asOf AND h.dueDate <= :dueSoon THEN h.groupKey END) AS dueSubmitted
+            FROM (SELECT COALESCE(g.id, -e.id) AS groupKey,
+            """ + DUE + " AS dueDate, " + SUBMITTED + " AS submitted " + FROM + VISIBLE + ") h")
     Counts countForHome(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon);
 
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + DUE + " <= :dueSoon ORDER BY " + DUE + ", e.id")
+    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + DUE + " <= :dueSoon ORDER BY dueDate, e.id")
     List<Item> findDeadline(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon,
             Pageable pageable);
 
-    @Query(SELECT + ACTIVITY + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + ACTIVITY + " IS NOT NULL ORDER BY " + ACTIVITY + " DESC, e.id")
+    @Query(SELECT + ACTIVITY + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + ACTIVITY + " IS NOT NULL ORDER BY activityAt DESC, e.id")
     List<Item> findInProgress(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
 
-    @Query(SELECT + FEEDBACK + " AS activityAt " + FROM + VISIBLE + " AND " + FEEDBACK + " > :since ORDER BY " + FEEDBACK + " DESC, e.id")
+    @Query(SELECT + FEEDBACK + " AS activityAt " + FROM + VISIBLE + " AND " + FEEDBACK + " > :since ORDER BY activityAt DESC, e.id")
     List<Item> findFeedback(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
             Pageable pageable);
 
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + " AND " + PUBLICATION + " > :since AND " + PUBLICATION + " <= :asOf ORDER BY " + PUBLICATION + " DESC, e.id")
+    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + " AND " + PUBLICATION + " > :since AND " + PUBLICATION + " <= :asOf ORDER BY activityAt DESC, e.id")
     List<Item> findUpdates(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
             Pageable pageable);
 
     @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + PUBLICATION + " > :since AND " + PUBLICATION
-            + " <= :asOf ORDER BY " + PUBLICATION + " DESC, e.id")
+            + " <= :asOf ORDER BY activityAt DESC, e.id")
     List<Item> findNewAction(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
             Pageable pageable);
 
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " ORDER BY " + DUE + " NULLS LAST, e.id")
+    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " ORDER BY dueDate NULLS LAST, e.id")
     List<Item> findAvailableAction(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
 }

@@ -120,6 +120,23 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void countsSubmittedWorkInTheOpenClosedDueWindow() {
+        var release = base.minusDays(1);
+        var alreadyDue = exercise(release, base);
+        var lastDue = exercise(release, base.plusHours(72));
+        exercise(release, base.plusHours(72).plusSeconds(1));
+        exercise(release, null);
+        submit(alreadyDue, student, true);
+        submit(lastDue, student, true);
+
+        var progress = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant()).progress();
+        assertThat(progress.releasedExercises()).isEqualTo(4);
+        assertThat(progress.submittedExercises()).isEqualTo(2);
+        assertThat(progress.currentlyDueExercises()).isOne();
+        assertThat(progress.currentlyDueSubmitted()).isOne();
+    }
+
+    @Test
     void teamSubmissionBelongsToItsMembersAndUnassignedTeamsDoNotCount() {
         var assigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
         var unassigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
