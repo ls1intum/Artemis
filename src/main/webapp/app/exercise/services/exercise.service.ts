@@ -25,7 +25,7 @@ import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.ser
 import { ExerciseDeletionSummaryDTO } from 'app/exercise/shared/entities/exercise-deletion-summary.model';
 import { EntitySummaryCategory } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { summaryCategories, summaryCategory, summaryItem } from 'app/shared-ui/delete-dialog/entity-summary.util';
-import { UMLModel } from '@tumaet/apollon';
+import { UMLModel } from '@tumaet/apollon/model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { validateStrictDateSequence } from 'app/exercise/util/exercise.utils';
 
@@ -237,11 +237,11 @@ export class ExerciseService {
         const isQuiz = exerciseType === ExerciseType.QUIZ;
 
         return summaryCategories([
+            summaryCategory(`${prefix}.category.regenerateExams`, [summaryItem(`${prefix}.numberOfStudentExams`, dto.numberOfStudentExams)]),
             summaryCategory(`${prefix}.category.studentWork`, [
                 summaryItem(`${prefix}.numberOfStudentParticipations`, dto.numberOfStudentParticipations),
                 summaryItem(`${prefix}.numberOfTeams`, dto.numberOfTeams),
                 summaryItem(`${prefix}.numberOfSubmissions`, dto.numberOfSubmissions),
-                summaryItem(`${prefix}.numberOfStudentExams`, dto.numberOfStudentExams),
             ]),
             summaryCategory(`${prefix}.category.assessment`, [
                 summaryItem(`${prefix}.numberOfResults`, dto.numberOfResults),

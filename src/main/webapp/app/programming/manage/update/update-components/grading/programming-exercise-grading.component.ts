@@ -62,6 +62,8 @@ export class ProgrammingExerciseGradingComponent implements AfterViewInit {
     programmingExerciseCreationConfig = input.required<ProgrammingExerciseCreationConfig>();
     importOptions = input.required<ImportOptions>();
     isEditFieldDisplayedRecord = input.required<Record<ProgrammingExerciseInputField, boolean>>();
+    scoreAccuracy = input(1);
+    originalExercise = input<ProgrammingExercise>();
     exercisePartOfExerciseGroup = input<boolean>(false);
     editGroupDates = output<void>();
     editable = input(true);
