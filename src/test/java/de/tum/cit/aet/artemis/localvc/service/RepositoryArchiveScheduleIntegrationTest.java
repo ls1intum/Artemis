@@ -106,6 +106,47 @@ class RepositoryArchiveScheduleIntegrationTest extends AbstractSpringIntegration
         }
     }
 
+    @Test
+    void anOpenExerciseWithAnotherProjectKeyAndHostKeepsTheSharedRepositoryLive(@TempDir Path volume) throws Exception {
+        var now = ZonedDateTime.parse("2026-11-10T03:00:00Z");
+        var ended = exercises.addCourseWithOneProgrammingExercise(false, "Ended", "ARCHDONE");
+        var open = exercises.addCourseWithOneProgrammingExercise(false, "Open", "ARCHOPEN");
+        ended.setStartDate(now.minusMonths(3));
+        ended.setEndDate(now.minusMonths(1));
+        open.setStartDate(now.minusDays(5));
+        open.setEndDate(now.plusMonths(1));
+        courseRepository.saveAndFlush(ended);
+        courseRepository.saveAndFlush(open);
+        var live = createTestsRepository(volume, ended.getId());
+        var closedExercise = exerciseRepository.findAllWithCategoriesByCourseId(ended.getId()).getFirst();
+        var openExercise = exerciseRepository.findAllWithCategoriesByCourseId(open.getId()).getFirst();
+        var legacy = new AuxiliaryRepository();
+        legacy.setExercise(openExercise);
+        legacy.setName("shared-fixtures");
+        legacy.setCheckoutDirectory("fixtures");
+        legacy.setRepositoryUri("https://legacy.example" + URI.create(closedExercise.getTestRepositoryUri()).getRawPath());
+        auxiliaries.saveAndFlush(legacy);
+        var settings = new RepositoryArchiveScheduleProperties(false, 20, Duration.ofDays(15), LocalTime.of(2, 0), LocalTime.of(6, 0), ZoneOffset.UTC, Set.of(ended.getId()));
+        var storage = new LocalVCRepositoryStorageService(volume);
+        storage.start();
+        try {
+            TimeUtil.setClock(Clock.fixed(now.toInstant(), ZoneOffset.UTC));
+            var scheduler = archiveDuringWindow(settings, () -> new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri));
+            scheduler.run();
+            assertThat(live.resolve("HEAD")).isRegularFile();
+            assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+            auxiliaries.deleteById(legacy.getId());
+            TimeUtil.setClock(Clock.fixed(now.plusDays(1).toInstant(), ZoneOffset.UTC));
+            scheduler.run();
+            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        }
+        finally {
+            TimeUtil.resetClock();
+            storage.stop();
+            inventory.deleteAllInBatch();
+        }
+    }
+
     private Path createTestsRepository(Path volume, long courseId) throws Exception {
         var exercise = exerciseRepository.findAllWithCategoriesByCourseId(courseId).getFirst();
         var uri = new LocalVCRepositoryUri(baseUri, exercise.getProjectKey(), exercise.getProjectKey().toLowerCase(Locale.ROOT) + "-tests");

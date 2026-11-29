@@ -62,6 +62,14 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
             """)
     List<ArchiveCandidateDTO> findAuxiliaries(@Param("afterId") long afterId, Pageable page);
 
+    // Each arm probes its generated filename index. A question mark marks exceptional URI spellings requiring Java decoding.
+    @Query(value = """
+            SELECT repository_url FROM participation WHERE archive_repo_name IN :names
+            UNION ALL SELECT test_repository_url FROM exercise WHERE archive_repo_name IN :names
+            UNION ALL SELECT repository_url FROM programming_exercise_auxiliary_repositories WHERE archive_repo_name IN :names
+            """, nativeQuery = true)
+    List<String> findPhysicalRepositoryUris(@Param("names") Collection<String> names, Pageable page);
+
     // Collect all owners before resolving the deadline. The same URL can occur on several records (e.g. imported exercises).
     @Query("""
             WITH owners AS (
@@ -91,7 +99,7 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
                 LEFT JOIN g.exam exam
                 LEFT JOIN exam.course ec
             """)
-    List<ArchiveOwnerDTO> findOwners(@Param("uris") Collection<String> uris);
+    List<ArchiveOwnerDTO> findOwners(@Param("uris") Collection<String> uris, Pageable page);
 
     // Restrict by indexed project key and exercise ownership before testing URI spelling. An installation can have
     // several historical hostnames, escaped paths or extra .git suffixes which all resolve to the same physical path.

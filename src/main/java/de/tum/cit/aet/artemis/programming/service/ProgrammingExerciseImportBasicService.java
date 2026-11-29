@@ -200,6 +200,7 @@ public class ProgrammingExerciseImportBasicService {
         final var desiredTeamAssignmentConfig = newExercise.isExamExercise() ? null : newExercise.getTeamAssignmentConfig();
         // Likewise an exam exercise keeps the default plagiarism detection settings in its permanent row.
         final var desiredPlagiarismDetectionConfig = newExercise.isExamExercise() ? null : newExercise.getPlagiarismDetectionConfig();
+        setupTestRepository(newExercise);
         newExercise = programmingExerciseRepository.save(newExercise);
         // The configurations name the exercise, so they are written once that exercise exists.
         programmingExerciseBuildConfigRepository.saveForExercise(buildConfig, newExercise);
@@ -219,7 +220,6 @@ public class ProgrammingExerciseImportBasicService {
         // creating an exercise.
         programmingExerciseParticipationService.setupInitialTemplateParticipation(newExercise);
         programmingExerciseParticipationService.setupInitialSolutionParticipation(newExercise);
-        setupTestRepository(newExercise);
 
         // Copy the test cases, then the tasks. Tasks reference the newly created test cases via the returned id mapping.
         final Map<Long, Long> newTestCaseIdByOldId = importTestCases(sourceExercise, newExercise);

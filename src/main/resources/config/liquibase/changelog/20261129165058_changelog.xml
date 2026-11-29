@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <property name="archiveNameCollation" value='COLLATE "C"' dbms="postgresql"/>
+    <property name="archiveNameCollation" value="CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" dbms="mysql"/>
+    <property name="archiveNameCollation" value="" dbms="h2"/>
+    <property name="archiveFoldCollation" value='COLLATE "C"' dbms="postgresql"/>
+    <property name="archiveFoldCollation" value="COLLATE utf8mb4_bin" dbms="mysql"/>
+    <property name="archiveFoldCollation" value="" dbms="h2"/>
+    <property name="archiveNameStorage" value="STORED" dbms="postgresql,mysql"/>
+    <property name="archiveNameStorage" value="" dbms="h2"/>
+    <property name="archiveNameConcat" value="textcat" dbms="postgresql"/>
+    <property name="archiveNameConcat" value="CONCAT" dbms="mysql,h2"/>
+    <property name="archiveProjectPattern" value="^[A-Za-z][A-Za-z0-9+.-]*://[^/%?#]+(/[^/%?#]+)*/git/[A-Za-z0-9]+/"/>
+    <property name="archiveNamePattern" value="^[A-Za-z][A-Za-z0-9+.-]*://[^/%?#]+(/[^/%?#]+)*/git/[A-Za-z0-9]+/[A-Za-z0-9._~-]+[.]git$"/>
+    <changeSet id="20261129165058-01-index-localvc-participation-archive-name" author="krusche">
+        <comment>Index the Git filename independently of its stored host and owning exercise.
+            Exceptional URI spellings share an indexed bucket and are resolved by the LocalVC URI parser.</comment>
+        <sql>
+            ALTER TABLE participation ADD COLUMN archive_repo_name VARCHAR(255) ${archiveNameCollation}
+            GENERATED ALWAYS AS (CASE
+                WHEN repository_url IS NULL OR repository_url = '' THEN NULL
+                WHEN REGEXP_LIKE(repository_url, '${archiveNamePattern}', 'c')
+                    AND NOT REGEXP_LIKE(repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}(LOWER(REPLACE(REGEXP_REPLACE(repository_url, '^.*/', ''), '.git', '') ${archiveFoldCollation}), '.git')
+                WHEN REGEXP_LIKE(repository_url, '${archiveProjectPattern}', 'c') AND NOT REGEXP_LIKE(repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}('?', LOWER(REGEXP_REPLACE(REGEXP_REPLACE(repository_url, '^.*/git/', ''), '/.*$', '') ${archiveFoldCollation}))
+                WHEN POSITION('/git/' IN repository_url) = 0 AND repository_url NOT LIKE 'git/%' AND POSITION('%' IN repository_url) = 0 THEN NULL
+                ELSE '?' END) ${archiveNameStorage}
+        </sql>
+        <createIndex tableName="participation" indexName="idx_participation_archive_name"><column name="archive_repo_name"/></createIndex>
+        <rollback>
+            <dropIndex tableName="participation" indexName="idx_participation_archive_name"/>
+            <dropColumn tableName="participation" columnName="archive_repo_name"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261129165058-02-index-localvc-exercise-archive-name" author="krusche">
+        <comment>Index the Git filename independently of its stored host and owning exercise.
+            Exceptional URI spellings share an indexed bucket and are resolved by the LocalVC URI parser.</comment>
+        <sql>
+            ALTER TABLE exercise ADD COLUMN archive_repo_name VARCHAR(255) ${archiveNameCollation}
+            GENERATED ALWAYS AS (CASE
+                WHEN test_repository_url IS NULL OR test_repository_url = '' THEN NULL
+                WHEN REGEXP_LIKE(test_repository_url, '${archiveNamePattern}', 'c')
+                    AND NOT REGEXP_LIKE(test_repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}(LOWER(REPLACE(REGEXP_REPLACE(test_repository_url, '^.*/', ''), '.git', '') ${archiveFoldCollation}), '.git')
+                WHEN REGEXP_LIKE(test_repository_url, '${archiveProjectPattern}', 'c') AND NOT REGEXP_LIKE(test_repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}('?', LOWER(REGEXP_REPLACE(REGEXP_REPLACE(test_repository_url, '^.*/git/', ''), '/.*$', '') ${archiveFoldCollation}))
+                WHEN POSITION('/git/' IN test_repository_url) = 0 AND test_repository_url NOT LIKE 'git/%' AND POSITION('%' IN test_repository_url) = 0 THEN NULL
+                ELSE '?' END) ${archiveNameStorage}
+        </sql>
+        <createIndex tableName="exercise" indexName="idx_exercise_archive_name"><column name="archive_repo_name"/></createIndex>
+        <rollback>
+            <dropIndex tableName="exercise" indexName="idx_exercise_archive_name"/>
+            <dropColumn tableName="exercise" columnName="archive_repo_name"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261129165058-03-index-localvc-programming-archive-name" author="krusche">
+        <comment>Index the Git filename independently of its stored host and owning exercise.
+            Exceptional URI spellings share an indexed bucket and are resolved by the LocalVC URI parser.</comment>
+        <sql>
+            ALTER TABLE programming_exercise_auxiliary_repositories ADD COLUMN archive_repo_name VARCHAR(255) ${archiveNameCollation}
+            GENERATED ALWAYS AS (CASE
+                WHEN repository_url IS NULL OR repository_url = '' THEN NULL
+                WHEN REGEXP_LIKE(repository_url, '${archiveNamePattern}', 'c')
+                    AND NOT REGEXP_LIKE(repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}(LOWER(REPLACE(REGEXP_REPLACE(repository_url, '^.*/', ''), '.git', '') ${archiveFoldCollation}), '.git')
+                WHEN REGEXP_LIKE(repository_url, '${archiveProjectPattern}', 'c') AND NOT REGEXP_LIKE(repository_url, '/git(/[^/?#]+)*/git/', 'c')
+                THEN ${archiveNameConcat}('?', LOWER(REGEXP_REPLACE(REGEXP_REPLACE(repository_url, '^.*/git/', ''), '/.*$', '') ${archiveFoldCollation}))
+                WHEN POSITION('/git/' IN repository_url) = 0 AND repository_url NOT LIKE 'git/%' AND POSITION('%' IN repository_url) = 0 THEN NULL
+                ELSE '?' END) ${archiveNameStorage}
+        </sql>
+        <createIndex tableName="programming_exercise_auxiliary_repositories" indexName="idx_aux_archive_name"><column name="archive_repo_name"/></createIndex>
+        <rollback>
+            <dropIndex tableName="programming_exercise_auxiliary_repositories" indexName="idx_aux_archive_name"/>
+            <dropColumn tableName="programming_exercise_auxiliary_repositories" columnName="archive_repo_name"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -10,8 +10,11 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -46,6 +49,11 @@ import de.tum.cit.aet.artemis.localvc.repository.RepositoryArchiveCursorReposito
 public class RepositoryArchiveScheduleService {
 
     private static final int MAX_CACHED_PROJECTS = 1024;
+
+    // Fetch one additional record to distinguish an exhaustive owner set from an incomplete one.
+    private static final int MAX_OWNER_ROWS = 256;
+
+    private static final Pageable OWNER_PAGE = Pageable.ofSize(MAX_OWNER_ROWS + 1);
 
     private static final Logger log = LoggerFactory.getLogger(RepositoryArchiveScheduleService.class);
 
@@ -124,7 +132,7 @@ public class RepositoryArchiveScheduleService {
             cursor.complete(window, now());
             return;
         }
-        var owners = inventory.findOwners(candidates.stream().map(ArchiveCandidateDTO::uri).distinct().toList()).stream().collect(Collectors.groupingBy(ArchiveOwnerDTO::uri));
+        var owners = ownersByFolder(candidates.stream().map(ArchiveCandidateDTO::uri).distinct().toList());
         var checked = new HashSet<String>();
         // Discovery shares one aggregate per real exam within this page. Publication always reads current working periods.
         var examTimes = new HashMap<Long, ArchiveExamTimesDTO>();
@@ -145,12 +153,13 @@ public class RepositoryArchiveScheduleService {
                             log.warn("LocalVC archive deferred project {} because it contains a noncanonical repository URL", uri.getProjectKey());
                         }
                     }
-                    else if (eligibility.eligible(owners.getOrDefault(candidate.uri(), List.of()), uri.getProjectKey(), now(),
+                    else if (eligibility.eligible(owners.getOrDefault(folder(uri), List.of()), uri.getProjectKey(), now(),
                             owner -> examTimes.computeIfAbsent(owner.examId(), ignored -> eligibility.sharedExamTimes(owner)))
                             && projects.computeIfAbsent(uri.getProjectKey(), key -> hasCanonicalProjectUris(uri))) {
                         eligibleCount++;
                         if (!settings.dryRun() && storage.archiveIfIdle(uri,
-                                () -> within(window) && eligibility.eligible(inventory.findOwners(List.of(candidate.uri())), uri.getProjectKey(), now())
+                                () -> within(window)
+                                        && eligibility.eligible(ownersByFolder(List.of(candidate.uri())).getOrDefault(folder(uri), List.of()), uri.getProjectKey(), now())
                                         && projects.compute(uri.getProjectKey(), (key, previous) -> hasCanonicalProjectUris(uri)) && within(window))) {
                             archivedCount++;
                         }
@@ -175,6 +184,70 @@ public class RepositoryArchiveScheduleService {
         }
         log.info("LocalVC archive scan of {} after id {}: {} eligible, {} archived (dry run: {})", cursor.getSource(), cursor.getAfterId(), eligibleCount, archivedCount,
                 settings.dryRun());
+    }
+
+    private Map<String, List<ArchiveOwnerDTO>> ownersByFolder(List<String> candidates) {
+        if (candidates.size() > MAX_OWNER_ROWS) {
+            return resolveSmallerBatches(candidates);
+        }
+        Set<String> names = new HashSet<>();
+        names.add("?");
+        Map<String, String> folders = new LinkedHashMap<>();
+        for (String candidate : candidates) {
+            try {
+                var uri = new LocalVCRepositoryUri(candidate);
+                names.add(uri.getRelativeRepositoryPath().getFileName().toString().toLowerCase(Locale.ROOT));
+                names.add("?" + uri.getProjectKey().toLowerCase(Locale.ROOT));
+                folders.put(candidate, folder(uri));
+            }
+            catch (RuntimeException ignored) {
+                // This record does not address a LocalVC folder.
+            }
+        }
+        if (folders.isEmpty()) {
+            return Map.of();
+        }
+        var stored = inventory.findPhysicalRepositoryUris(names, OWNER_PAGE);
+        if (stored.size() > MAX_OWNER_ROWS) {
+            return resolveSmallerBatches(candidates);
+        }
+        var candidateFolders = Set.copyOf(folders.values());
+        for (String address : stored) {
+            try {
+                var location = folder(new LocalVCRepositoryUri(address));
+                if (candidateFolders.contains(location)) {
+                    folders.put(address, location);
+                }
+            }
+            catch (RuntimeException ignored) {
+                // An invalid URI cannot be opened through LocalVC.
+            }
+        }
+        if (folders.size() > MAX_OWNER_ROWS) {
+            return resolveSmallerBatches(candidates);
+        }
+        var owners = inventory.findOwners(List.copyOf(folders.keySet()), OWNER_PAGE);
+        if (owners.size() > MAX_OWNER_ROWS) {
+            return resolveSmallerBatches(candidates);
+        }
+        return owners.stream().filter(owner -> folders.containsKey(owner.uri())).collect(Collectors.groupingBy(owner -> folders.get(owner.uri())));
+    }
+
+    private Map<String, List<ArchiveOwnerDTO>> resolveSmallerBatches(List<String> candidates) {
+        if (candidates.size() == 1) {
+            // The caller cannot establish eligibility with a partial list, even when every returned owner is closed.
+            log.warn("LocalVC archive deferred {} because more than {} matching repository records need review", folder(new LocalVCRepositoryUri(candidates.getFirst())),
+                    MAX_OWNER_ROWS);
+            return Map.of();
+        }
+        int middle = candidates.size() / 2;
+        var owners = new HashMap<>(ownersByFolder(candidates.subList(0, middle)));
+        owners.putAll(ownersByFolder(candidates.subList(middle, candidates.size())));
+        return owners;
+    }
+
+    private static String folder(LocalVCRepositoryUri uri) {
+        return uri.folderNameForRepositoryUri().toLowerCase(Locale.ROOT);
     }
 
     private boolean hasCanonicalProjectUris(LocalVCRepositoryUri uri) {

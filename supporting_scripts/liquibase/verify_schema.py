@@ -220,6 +220,18 @@ ALLOWED_TEXT_INTRODUCTIONS: dict[tuple[str, str, str, str, str], str] = {
 # explicit, reviewed attestation that the changeset adds no unbounded-text column; it cannot be
 # machine-verified for opaque SQL and is a deliberate, documented trust point.
 UNVERIFIABLE_CHANGESETS: dict[tuple[str, str, str], tuple[str, tuple[tuple[str, str], ...]]] = {
+    ("config/liquibase/changelog/20261129165058_changelog.xml", "20261129165058-01-index-localvc-participation-archive-name", "krusche"): (
+        "The generated participation.archive_repo_name column is explicitly VARCHAR(255) on every database.",
+        (),
+    ),
+    ("config/liquibase/changelog/20261129165058_changelog.xml", "20261129165058-02-index-localvc-exercise-archive-name", "krusche"): (
+        "The generated exercise.archive_repo_name column is explicitly VARCHAR(255) on every database.",
+        (),
+    ),
+    ("config/liquibase/changelog/20261129165058_changelog.xml", "20261129165058-03-index-localvc-programming-archive-name", "krusche"): (
+        "The generated programming_exercise_auxiliary_repositories.archive_repo_name column is explicitly VARCHAR(255) on every database.",
+        (),
+    ),
     ("config/liquibase/changelog/20261128191008_changelog.xml", "20261128191008-02-localvc-index-project-uris", "krusche"): (
         "The generated participation.archive_uri_parent column is explicitly VARCHAR(255) on every database.",
         (),

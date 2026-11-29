@@ -57,7 +57,8 @@ The worker runs on the single scheduling node, which must have both the `schedul
 By default it converts eligible repositories across all courses between **02:00 and 06:00 UTC**, with a 15-day delay
 and pages of 20. Existing installations pick up the historical backlog on their next nightly run. The database upgrade
 adds a stored URI prefix and indexes the repository URLs and participation types used by this scan. On large installations,
-schedule the upgrade in a maintenance window and allow space for the participation table rewrite and its indexes.
+schedule the upgrade in a maintenance window and allow space for rewrites of the participation, exercise and
+auxiliary repository tables and for their new indexes.
 
 To preview eligibility for a single course during a local maintenance window, override these settings on the scheduling node.
 
@@ -78,6 +79,14 @@ from its oldest ID in a subsequent window, so a changed deadline or a busy repos
 logs the number of eligible candidates per page. A shared URI must be eligible for every owner. The worker defers
 a project and logs its key if several exercises share that key or a repository has a historical hostname or ambiguous
 URL spelling. Check the owning exercise and reconcile its repository URLs with the current LocalVC URLs.
+
+The migration indexes repository filenames on participations, exercises and auxiliary repositories, independently of
+the stored host and the owning exercise's project key. The worker checks every owner of a matching LocalVC folder,
+including references on another host, again before publishing the ZIP. It decodes unusual URI spellings in Java.
+Each address or owner lookup reads at most 257 rows. If more than 256 match, the worker retries smaller batches.
+When a single repository still exceeds the limit, it keeps that repository live and logs its folder for review.
+Reconcile duplicate records and historical URLs for that folder. Apply the Liquibase migration before enabling
+the worker on an upgraded installation.
 
 For graded course repositories, the 15 elapsed days start at the individual or team deadline, then at the exercise
 deadline if no individual deadline exists, and finally at course end if neither deadline exists. Practice, template,
