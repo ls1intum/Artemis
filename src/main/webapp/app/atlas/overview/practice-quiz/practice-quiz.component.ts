@@ -408,6 +408,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
     }
 
     private resetView(): void {
+        // An error of the quiz being left must not stay on the overview
+        this.errorMessage.set(null);
         this.state.set('OVERVIEW');
         this.reviewSession.set(null);
         this.currentSession.set(null);

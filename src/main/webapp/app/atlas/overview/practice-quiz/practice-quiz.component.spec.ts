@@ -289,6 +289,20 @@ describe('PracticeQuizComponent', () => {
         expect(component.state()).toBe('QUIZ');
     });
 
+    it('should clear a failed submission error when returning to the overview', () => {
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(mockSession));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        vi.spyOn(practiceQuizService, 'submitSession').mockReturnValue(throwError(() => ({})));
+        component.ngOnInit();
+        component.submitQuiz();
+        expect(component.errorMessage()).not.toBeNull();
+
+        component.backToOverview();
+
+        expect(component.state()).toBe('OVERVIEW');
+        expect(component.errorMessage()).toBeNull();
+    });
+
     it('should keep the review open while a new quiz from Practice Again is still loading', () => {
         const pendingStart = new Subject<PracticeSessionDTO>();
         vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
