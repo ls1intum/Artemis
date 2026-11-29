@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
@@ -6,7 +6,7 @@ import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
-import { BehaviorSubject, Observable, Subject, Subscription, distinct, filter, map, tap } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, distinct, filter, map, of, retry, tap, throwError } from 'rxjs';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { User } from 'app/account/user/user.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
@@ -96,6 +96,7 @@ export class ExamParticipationLiveEventsService {
     // Undefined until this attempt's history confirms its deadline. Null means the server reports no writing attempt.
     private historyDeadline?: dayjs.Dayjs | null;
     private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
+    private latestWorkingTimePromptId?: number;
     private applyingSystemEvent = false;
     private lastAcknowledgedEventStatus?: StudentExamAcknowledgedEvents;
 
@@ -167,6 +168,7 @@ export class ExamParticipationLiveEventsService {
             this.historyRequestVersion++;
             this.historyDeadline = undefined;
             this.latestWorkingTimeChange = undefined;
+            this.latestWorkingTimePromptId = undefined;
             if (studentExam?.id === this.studentExamId) {
                 return;
             }
@@ -319,6 +321,11 @@ export class ExamParticipationLiveEventsService {
             const update = event as WorkingTimeUpdateEvent;
             if (!this.latestWorkingTimeChange || update.id > this.latestWorkingTimeChange.id) {
                 if (this.isWritingWindowOpen(this.latestWorkingTimeChange) && (!this.studentExam?.ended || this.latestWorkingTimeChange)) {
+                    if (!this.isScheduleOnlyWorkingTimeUpdate(update)) {
+                        this.latestWorkingTimePromptId = update.id;
+                    } else if (this.latestWorkingTimeChange?.newWorkingTime !== update.newWorkingTime) {
+                        this.latestWorkingTimePromptId = undefined;
+                    }
                     this.latestWorkingTimeChange = update;
                 } else if (this.isWritingWindowOpen(update, event.createdDate) && !this.fetchEventsTimeoutHandle) {
                     // Only a change that might reopen an expired attempt needs verification against the persisted deadline.
@@ -385,41 +392,60 @@ export class ExamParticipationLiveEventsService {
         // if the user has since navigated to a different exam (prevents stale event contamination).
         const requestStudentExamId = this.studentExamId;
         const version = ++this.historyRequestVersion;
-        this.httpClient.get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, { observe: 'response' }).subscribe((response) => {
-            if (this.studentExamId !== requestStudentExamId) {
-                return;
-            }
-            const fetchedEvents = response.body ?? [];
-            fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
-            if (version === this.historyRequestVersion && response.headers.get('X-Artemis-Student-Exam-Id') === String(requestStudentExamId)) {
-                // The history endpoint orders events by descending ID.
-                const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
-                const deadline = response.headers.get('X-Artemis-Individual-End');
-                this.historyDeadline = deadline ? dayjs(deadline) : null;
-                if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
-                    const start = latest && this.individualStart(latest);
-                    this.latestWorkingTimeChange = latest && this.historyDeadline && start?.add(latest.newWorkingTime, 'seconds').isSame(this.historyDeadline) ? latest : undefined;
+        this.httpClient
+            .get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, { observe: 'response' })
+            .pipe(
+                retry({
+                    count: 1,
+                    delay: (error: HttpErrorResponse) => {
+                        if (version !== this.historyRequestVersion || requestStudentExamId !== this.studentExamId) {
+                            return EMPTY;
+                        }
+                        return error.status === 0 || error.status >= 500 ? of(null) : throwError(() => error);
+                    },
+                }),
+            )
+            .subscribe((response) => {
+                if (this.studentExamId !== requestStudentExamId) {
+                    return;
                 }
-            }
+                const fetchedEvents = response.body ?? [];
+                fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
+                if (version === this.historyRequestVersion && response.headers.get('X-Artemis-Student-Exam-Id') === String(requestStudentExamId)) {
+                    // The history endpoint orders events by descending ID.
+                    const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
+                    const deadline = response.headers.get('X-Artemis-Individual-End');
+                    this.historyDeadline = deadline ? dayjs(deadline) : null;
+                    if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
+                        const start = latest && this.individualStart(latest);
+                        this.latestWorkingTimeChange =
+                            latest && this.historyDeadline && start?.add(latest.newWorkingTime, 'seconds').isSame(this.historyDeadline) ? latest : undefined;
+                        // A later schedule-only update sets the deadline, but only an actual duration change needs acknowledgment.
+                        const realChange = fetchedEvents.find(
+                            (event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && !this.isScheduleOnlyWorkingTimeUpdate(event),
+                        );
+                        this.latestWorkingTimePromptId = realChange && realChange.newWorkingTime === this.latestWorkingTimeChange?.newWorkingTime ? realChange.id : undefined;
+                    }
+                }
 
-            // Build a set of IDs already present in the in-memory array (from WebSocket delivery)
-            // and only add events from the REST response that we don't already have.
-            const existingIds = new Set(this.events.map((e) => e.id));
-            const newEvents = fetchedEvents.filter((e) => !existingIds.has(e.id));
-            this.events = [...this.events, ...newEvents];
-            // Sort newest-first for consistent display order, since WebSocket events (unshifted)
-            // and REST events (appended) may interleave in unpredictable order.
-            this.events.sort((a, b) => b.createdDate.valueOf() - a.createdDate.valueOf());
+                // Build a set of IDs already present in the in-memory array (from WebSocket delivery)
+                // and only add events from the REST response that we don't already have.
+                const existingIds = new Set(this.events.map((e) => e.id));
+                const newEvents = fetchedEvents.filter((e) => !existingIds.has(e.id));
+                this.events = [...this.events, ...newEvents];
+                // Sort newest-first for consistent display order, since WebSocket events (unshifted)
+                // and REST events (appended) may interleave in unpredictable order.
+                this.events.sort((a, b) => b.createdDate.valueOf() - a.createdDate.valueOf());
 
-            // Replay all events through both subjects. Observers that have already seen an event
-            // (via prior WebSocket delivery) will ignore the duplicate thanks to the distinct()
-            // operator in their pipe. Observers that were created after the initial WebSocket
-            // emission (e.g., the working time subscriber set up during exam initialization)
-            // will now receive and process the event for the first time.
-            this.replayEvents();
+                // Replay all events through both subjects. Observers that have already seen an event
+                // (via prior WebSocket delivery) will ignore the duplicate thanks to the distinct()
+                // operator in their pipe. Observers that were created after the initial WebSocket
+                // emission (e.g., the working time subscriber set up during exam initialization)
+                // will now receive and process the event for the first time.
+                this.replayEvents();
 
-            this.allEventsSubject.next(this.events);
-        });
+                this.allEventsSubject.next(this.events);
+            });
     }
 
     /**
@@ -541,7 +567,7 @@ export class ExamParticipationLiveEventsService {
     private isWorkingTimeRelevant(event: ExamLiveEvent): boolean {
         const update = this.latestWorkingTimeChange;
         // When a change reopens the attempt, only that change needs acknowledging. Earlier events stay in history.
-        if ((this.studentExam?.ended || !this.isWritingWindowOpen()) && event.id !== update?.id) {
+        if ((this.studentExam?.ended || !this.isWritingWindowOpen()) && event.id !== this.latestWorkingTimePromptId) {
             return false;
         }
         return this.isWritingWindowOpen(update, event.createdDate);

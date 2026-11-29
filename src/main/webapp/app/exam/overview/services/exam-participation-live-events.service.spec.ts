@@ -491,7 +491,7 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(history).toHaveBeenLastCalledWith([update]);
     });
 
-    it.each(['websocket', 'reconnect'])('prompts only for a new extension that restores an expired attempt (%s)', (channel) => {
+    it.each(['websocket', 'reconnect', 'retry', 'schedule'])('prompts only for a new extension that restores an expired attempt (%s)', (channel) => {
         const now = dayjs();
         vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
         const startDate = now.subtract(40, 'minutes');
@@ -511,7 +511,15 @@ describe('ExamParticipationLiveEventsService', () => {
             service['fetchPreviousExamEvents']();
         }
         expect(userEvents).not.toHaveBeenCalled();
-        httpMock.expectOne(url).flush([update, previous], {
+        if (channel === 'retry') {
+            // A superseded success cannot authorize the extension. The newer request must confirm it.
+            const olderRequest = httpMock.expectOne(url);
+            service['fetchPreviousExamEvents']();
+            olderRequest.flush([update, previous]);
+            httpMock.expectOne(url).flush(null, { status: 503, statusText: 'Service Unavailable' });
+        }
+        const scheduleOnly = { ...update, id: 53, oldWorkingTime: 5400, newWorkingTime: 5400 };
+        httpMock.expectOne(url).flush(channel === 'schedule' ? [scheduleOnly, update, previous] : [update, previous], {
             headers: { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': startDate.add(5400, 'seconds').toISOString() },
         });
         expect(userEvents.mock.calls.map(([event]) => event.id)).toEqual([52]);
