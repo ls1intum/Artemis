@@ -479,6 +479,8 @@ public class StudentExamResource {
     /**
      * GET /courses/{courseId}/exams/{examId}/student-exams/live-events : Get all exam live events for the student exam of the requesting student.
      * This will include all global events for the exam and all events for the specific student exam.
+     * The X-Artemis-Student-Exam-Id header identifies the attempt. For a started, unsubmitted attempt with a known deadline,
+     * X-Artemis-Individual-End gives its individual end instant, excluding the grace period.
      *
      * @param courseId the id of the course
      * @param examId   the id of the exam
@@ -504,7 +506,16 @@ public class StudentExamResource {
                 .toList();
 
         log.debug("getExamLiveEvents done in {}ms for user {}", System.currentTimeMillis() - start, currentUser.getLogin());
-        return ResponseEntity.ok(examLiveEvents);
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
+        // Include the persisted personal deadline alongside history. A client holding an older, ended attempt can
+        // then distinguish a genuine reopening from replay of an extension that was subsequently revoked.
+        if (Boolean.TRUE.equals(studentExam.isStarted()) && !Boolean.TRUE.equals(studentExam.isSubmitted()) && studentExam.getWorkingTime() != null) {
+            var endDate = studentExam.getIndividualEndDate();
+            if (endDate != null) {
+                response.header("X-Artemis-Individual-End", endDate.toInstant().toString());
+            }
+        }
+        return response.body(examLiveEvents);
     }
 
     /**

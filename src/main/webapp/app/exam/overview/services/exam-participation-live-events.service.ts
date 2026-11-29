@@ -92,7 +92,9 @@ export class ExamParticipationLiveEventsService {
     private examId?: number;
     private studentExamId?: number;
     private studentExam?: StudentExam;
-    private studentExamLoadedAt?: dayjs.Dayjs;
+    private historyRequestVersion = 0;
+    // Undefined until this attempt's history confirms its deadline. Null means the server reports no writing attempt.
+    private historyDeadline?: dayjs.Dayjs | null;
     private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
     private applyingSystemEvent = false;
     private lastAcknowledgedEventStatus?: StudentExamAcknowledgedEvents;
@@ -162,7 +164,8 @@ export class ExamParticipationLiveEventsService {
                 return;
             }
             this.studentExam = studentExam;
-            this.studentExamLoadedAt = this.serverDateService.now();
+            this.historyRequestVersion++;
+            this.historyDeadline = undefined;
             this.latestWorkingTimeChange = undefined;
             if (studentExam?.id === this.studentExamId) {
                 return;
@@ -312,6 +315,18 @@ export class ExamParticipationLiveEventsService {
         }
 
         this.convertEventDatesFromServer(event);
+        if (event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE) {
+            const update = event as WorkingTimeUpdateEvent;
+            if (!this.latestWorkingTimeChange || update.id > this.latestWorkingTimeChange.id) {
+                if (this.isWritingWindowOpen(this.latestWorkingTimeChange) && (!this.studentExam?.ended || this.latestWorkingTimeChange)) {
+                    this.latestWorkingTimeChange = update;
+                } else if (this.isWritingWindowOpen(update, event.createdDate) && !this.fetchEventsTimeoutHandle) {
+                    // Only a change that might reopen an expired attempt needs verification against the persisted deadline.
+                    // The delayed initial history request already performs this check when it is still pending.
+                    this.fetchPreviousExamEvents();
+                }
+            }
+        }
         event.user = this.studentExam?.user;
 
         // Add to the front of the array (newest first) and notify all observers
@@ -332,11 +347,6 @@ export class ExamParticipationLiveEventsService {
             // The dates are optional (see the type); convert them only when present and keep undefined otherwise.
             workingTimeEvent.newStartDate = convertDateFromServer(workingTimeEvent.newStartDate);
             workingTimeEvent.newEndDate = convertDateFromServer(workingTimeEvent.newEndDate);
-            // Only a change made since the latest loaded attempt can supersede its deadline. This also applies
-            // to events backfilled after a disconnect, which may arrive out of order alongside older history.
-            if (!workingTimeEvent.createdDate.isBefore(this.studentExamLoadedAt) && (!this.latestWorkingTimeChange || workingTimeEvent.id > this.latestWorkingTimeChange.id)) {
-                this.latestWorkingTimeChange = workingTimeEvent;
-            }
         }
     }
 
@@ -374,15 +384,23 @@ export class ExamParticipationLiveEventsService {
         // Capture the current student exam ID at request time so we can discard the response
         // if the user has since navigated to a different exam (prevents stale event contamination).
         const requestStudentExamId = this.studentExamId;
-        this.httpClient.get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`).subscribe((fetchedEvents: ExamLiveEvent[]) => {
-            // Guard: if the student exam changed while the request was in flight, discard the response
+        const version = ++this.historyRequestVersion;
+        this.httpClient.get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, { observe: 'response' }).subscribe((response) => {
             if (this.studentExamId !== requestStudentExamId) {
                 return;
             }
-
-            fetchedEvents.forEach((event) => {
-                this.convertEventDatesFromServer(event);
-            });
+            const fetchedEvents = response.body ?? [];
+            fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
+            if (version === this.historyRequestVersion && response.headers.get('X-Artemis-Student-Exam-Id') === String(requestStudentExamId)) {
+                // The history endpoint orders events by descending ID.
+                const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
+                const deadline = response.headers.get('X-Artemis-Individual-End');
+                this.historyDeadline = deadline ? dayjs(deadline) : null;
+                if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
+                    const start = latest && this.individualStart(latest);
+                    this.latestWorkingTimeChange = latest && this.historyDeadline && start?.add(latest.newWorkingTime, 'seconds').isSame(this.historyDeadline) ? latest : undefined;
+                }
+            }
 
             // Build a set of IDs already present in the in-memory array (from WebSocket delivery)
             // and only add events from the REST response that we don't already have.
@@ -521,23 +539,38 @@ export class ExamParticipationLiveEventsService {
 
     /** Whether the student can still use a working time change, including a personal extension beyond the regular exam end. */
     private isWorkingTimeRelevant(event: ExamLiveEvent): boolean {
+        const update = this.latestWorkingTimeChange;
+        // When a change reopens the attempt, only that change needs acknowledging. Earlier events stay in history.
+        if ((this.studentExam?.ended || !this.isWritingWindowOpen()) && event.id !== update?.id) {
+            return false;
+        }
+        return this.isWritingWindowOpen(update, event.createdDate);
+    }
+
+    private individualStart(update?: WorkingTimeUpdateEvent): dayjs.Dayjs | undefined {
         const studentExam = this.studentExam;
         const exam = studentExam?.exam;
-        if (!studentExam?.started || studentExam.submitted || !exam) {
-            return false;
+        if (!exam) {
+            return undefined;
         }
-        // An instructor can extend an expired attempt while the hand-in screen is open. Its loaded "ended" flag then
-        // predates the new deadline. Older history must never override the current attempt returned by the server.
-        const update = this.latestWorkingTimeChange;
-        const workingTime = update?.newWorkingTime ?? studentExam.workingTime;
-        if ((studentExam.ended && (!update || event.createdDate.isBefore(this.studentExamLoadedAt))) || workingTime === undefined) {
-            return false;
-        }
-        // Supervised attempts share the exam start; practice attempts get their own timer when the student starts.
         const sessionEnd = testExamSupervisedSessionEndDate(exam);
         const sharedStart = isRealExam(exam) || (sessionEnd && studentExam.startedDate?.isBefore(sessionEnd));
-        const startDate = sharedStart ? (update?.newStartDate ?? exam.startDate) : studentExam.startedDate;
-        return !!startDate && this.serverDateService.now().isBefore(startDate.add(workingTime, 'seconds'));
+        return sharedStart ? (update?.newStartDate ?? exam.startDate) : studentExam.startedDate;
+    }
+
+    private isWritingWindowOpen(update?: WorkingTimeUpdateEvent, eventDate?: dayjs.Dayjs): boolean {
+        const start = this.individualStart(update);
+        const workingTime = update?.newWorkingTime ?? this.studentExam?.workingTime;
+        if (!this.studentExam?.started || this.studentExam.submitted || this.historyDeadline === null || !start || workingTime === undefined) {
+            return false;
+        }
+        const now = this.serverDateService.now();
+        return (
+            !eventDate?.isBefore(start) &&
+            !now.isBefore(start) &&
+            now.isBefore(start.add(workingTime, 'seconds')) &&
+            (!!update || !this.historyDeadline || now.isBefore(this.historyDeadline))
+        );
     }
 
     /**

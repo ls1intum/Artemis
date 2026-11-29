@@ -15,6 +15,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -1427,6 +1428,32 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var examDb = examRepository.findById(exam1.getId()).orElseThrow();
         assertThat(capturedEvent.newStartDate()).isEqualTo(examDb.getStartDate().toInstant());
         assertThat(capturedEvent.newEndDate()).isEqualTo(examDb.getEndDate().toInstant());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistoryIncludesCurrentPersonalDeadline() throws Exception {
+        var start = ZonedDateTime.now().minusMinutes(30).withNano(0);
+        exam1.setVisibleDate(start.minusMinutes(10));
+        exam1.setStartDate(start);
+        examRepository.save(exam1);
+        studentExam1.setStartedAndStartDate(start);
+        studentExam1.setSubmitted(false);
+        studentExamRepository.save(studentExam1);
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isArray())
+                .andExpect(header().string("X-Artemis-Student-Exam-Id", studentExam1.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", start.plusSeconds(studentExam1.getWorkingTime()).toInstant().toString()));
+
+        // A schedule change can update only the exam row. Use its current start even without a student exam modification.
+        exam1.setStartDate(start.plusMinutes(5));
+        examRepository.save(exam1);
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isArray())
+                .andExpect(header().string("X-Artemis-Individual-End", start.plusMinutes(5).plusSeconds(studentExam1.getWorkingTime()).toInstant().toString()));
+
+        studentExam1.setSubmitted(true);
+        studentExamRepository.save(studentExam1);
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isArray()).andExpect(header().doesNotExist("X-Artemis-Individual-End"));
     }
 
     @Test
