@@ -7,7 +7,7 @@ import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { ActivatedRoute, Params } from '@angular/router';
-import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
@@ -125,6 +125,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     ],
 })
 export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDestroy, OnInit {
+    private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
@@ -647,6 +648,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                             this.isExamMode.set(true);
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                                 this.programmingExercise.exerciseGroup = res.body!;
+                                this.changeDetector.markForCheck();
                                 if (
                                     !params['exerciseId'] &&
                                     this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage &&
@@ -666,6 +668,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                             this.isExamMode.set(false);
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
                                 this.programmingExercise.course = res.body!;
+                                this.changeDetector.markForCheck();
                                 if (!params['exerciseId'] && this.programmingExercise.course?.defaultProgrammingLanguage && !this.isImportFromFile && !this.isExternalImport) {
                                     this.selectedProgrammingLanguage = this.programmingExercise.course.defaultProgrammingLanguage!;
                                 }
@@ -848,6 +851,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (courseId && params['examId'] && params['exerciseGroupId']) {
             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                 this.programmingExercise.exerciseGroup = res.body!;
+                this.changeDetector.markForCheck();
                 // Set course to undefined if a normal exercise is imported
                 this.programmingExercise.course = undefined;
             });
@@ -856,6 +860,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         } else if (courseId) {
             this.courseService.findForManagement(courseId).subscribe((res) => {
                 this.programmingExercise.course = res.body!;
+                this.changeDetector.markForCheck();
                 // Set exerciseGroup to undefined if an exam exercise is imported
                 this.programmingExercise.exerciseGroup = undefined;
             });

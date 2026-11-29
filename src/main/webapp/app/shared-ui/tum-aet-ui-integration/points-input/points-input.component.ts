@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, booleanAttribute, computed, effect, forwardRef, input, numberAttribute, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, booleanAttribute, computed, effect, forwardRef, inject, input, numberAttribute, signal } from '@angular/core';
 import { AbstractControl, ControlValueAccessor, FormsModule, NG_VALIDATORS, NG_VALUE_ACCESSOR, ValidationErrors, Validator } from '@angular/forms';
 import { TumAetUiInputNumberComponent } from '@tumaet/ui-angular/input-number';
 
@@ -31,6 +31,8 @@ export function exceedsScorePrecision(value: number, accuracy: number, previousV
     changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PointsInputComponent implements ControlValueAccessor, Validator {
+    private readonly changeDetector = inject(ChangeDetectorRef);
+
     /** Lower bound applied when the field is left, and reported as `min` error while it is violated. */
     readonly min = input<number>();
     /** Upper bound applied when the field is left, and reported as `max` error while it is violated. */
@@ -71,6 +73,7 @@ export class PointsInputComponent implements ControlValueAccessor, Validator {
             this.scoreAccuracy();
             this.previousValue();
             this.onValidatorChange();
+            this.changeDetector.markForCheck();
         });
     }
 

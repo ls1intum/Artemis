@@ -1410,6 +1410,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(existingDetailsSpy).not.toHaveBeenCalledWith(sourceCourse.id, ExerciseType.PROGRAMMING);
         });
 
+        it.each([false, true])('refreshes the grading field when the destination loads asynchronously (exam: %s)', async (examDestination) => {
+            const destination = { ...course, accuracyOfScores: 5 } as Course;
+            const loadedCourse = new Subject<HttpResponse<Course>>();
+            const loadedGroup = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(loadedCourse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(loadedGroup);
+            route = TestBed.inject(ActivatedRoute);
+            route.params = of(examDestination ? { courseId, examId: 7, exerciseGroupId: 8 } : { courseId });
+            route.data = of({ programmingExercise: new ProgrammingExercise({ ...course, accuracyOfScores: 1 } as Course, undefined) });
+
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const grading = comp.exerciseGradingComponent()!;
+            expect(grading.scoreAccuracy()).toBe(1);
+            const points = fixture.nativeElement.querySelector('#field_points') as HTMLInputElement;
+            points.value = '8.123';
+            points.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            const precisionMessage = () => fixture.nativeElement.querySelector('[data-testid="points-field"] tumaet-ui-message');
+            expect(grading.maxScoreField()?.hasError('scorePrecision')).toBe(true);
+            expect(precisionMessage()).not.toBeNull();
+
+            if (examDestination) {
+                loadedGroup.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: destination } } as ExerciseGroup }));
+            } else {
+                loadedCourse.next(new HttpResponse({ body: destination }));
+            }
+            await fixture.whenStable();
+            expect(grading.scoreAccuracy()).toBe(5);
+            expect(grading.maxScoreField()?.valid).toBe(true);
+            expect(precisionMessage()).toBeNull();
+        });
+
         it('should correctly import into an exam exercise', () => {
             const examId = 1;
             const exerciseGroupId = 1;
