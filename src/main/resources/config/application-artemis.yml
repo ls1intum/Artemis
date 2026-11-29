@@ -219,7 +219,7 @@ artemis:
   #     large:
   #       endpoint: main
   #       model: gpt-6.1-terra                     # deployment name on Microsoft Foundry
-  #       api: responses                           # responses, chat-completions or embeddings
+  #       api: responses                           # responses or embeddings
   #       reasoning-effort: medium
   #     generation:
   #       endpoint: main
@@ -358,20 +358,16 @@ artemis:
   weaviate:
     enabled: false
 
-# Spring AI: only the session memory of the Atlas chat agent; models and endpoints are configured under artemis.llm.
-spring:
-  ai:
-    chat:
-      client:
-        enabled: #{${artemis.hyperion.enabled} or ${artemis.atlas.enabled}}
+# spring:
   # data:
-    # Redis configuration, in case `artemis.continuous-integration.data-store` is set to `Redis`
+    # Redis configuration when `artemis.distributed-data.provider` is set to `Redis`
     # redis:
       # host: # hostname or IP
       # port: 6379
       # username: # username
       # password: # password
-      # client-name *must* be unique for each Artemis instance and *must* start with `artemis`
+      # Omit client-name to generate a unique name. An explicit name must start with artemis and be unique per process.
+      # Build agents append a unique suffix on each start so cleanup can distinguish old job assignments.
       # client-name: # artemis-...
 
 management:
