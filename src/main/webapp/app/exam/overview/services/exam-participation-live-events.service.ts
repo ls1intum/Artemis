@@ -97,6 +97,7 @@ export class ExamParticipationLiveEventsService {
     private historyDeadline?: dayjs.Dayjs | null;
     private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
     private latestWorkingTimePromptId?: number;
+    private latestTimerEventId = 0;
     private applyingSystemEvent = false;
     private lastAcknowledgedEventStatus?: StudentExamAcknowledgedEvents;
 
@@ -183,6 +184,7 @@ export class ExamParticipationLiveEventsService {
                 this.fetchEventsTimeoutHandle = undefined;
             }
             this.events = [];
+            this.latestTimerEventId = 0;
 
             // Live events are only enabled for real student exams, not for instructor test runs.
             // Test runs are short-lived instructor-only dry runs where live event delivery is
@@ -460,6 +462,9 @@ export class ExamParticipationLiveEventsService {
     }
 
     private deliverEvent(event: ExamLiveEvent) {
+        if (event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE) {
+            this.latestTimerEventId = Math.max(this.latestTimerEventId, event.id);
+        }
         this.applyingSystemEvent = true;
         try {
             this.newSystemEventSubject.next(event);
@@ -542,6 +547,8 @@ export class ExamParticipationLiveEventsService {
                 (event: ExamLiveEvent) =>
                     !this.lastAcknowledgedEventStatus?.acknowledgedEvents[String(event.id)]?.system && (eventTypes.length === 0 || eventTypes.includes(event.eventType)),
             ),
+            // Replaying history after a socket update must not roll the timer back to an earlier duration or schedule.
+            filter((event) => event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || event.id === this.latestTimerEventId),
             tap((event: ExamLiveEvent) => this.setEventAcknowledgeTimestamps(event)),
             distinct((event) => event.id),
         );

@@ -536,6 +536,10 @@ describe('ExamParticipationLiveEventsService', () => {
         vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
         const startDate = now.subtract(40, 'minutes');
         currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 }, startDate }, started: true, ended: true, workingTime: 1800 });
+        const timerEvents = vi.fn();
+        service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timerEvents);
+        const history = vi.fn();
+        service.observeAllEvents().subscribe(history);
         const prompts = vi.fn();
         service.observeNewEventsAsUser([], startDate).subscribe(prompts);
         const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, createdDate: now, oldWorkingTime: 1800, newWorkingTime: 5400 };
@@ -543,6 +547,8 @@ describe('ExamParticipationLiveEventsService', () => {
         const request = httpMock.expectOne('/api/exam/courses/12/exams/24/student-exams/live-events');
         mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', { ...extension, id: 53, oldWorkingTime: 5400, newWorkingTime: duration });
         request.flush([extension], { headers: { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': startDate.add(5400, 'seconds').toISOString() } });
+        expect(timerEvents.mock.calls.map(([event]) => event.id)).toEqual([53]);
+        expect(history.mock.lastCall?.[0].map((event: ExamLiveEvent) => event.id)).toEqual(duration === 5400 ? [52] : [53, 52]);
         expect(prompts.mock.calls.map(([event]) => event.id)).toEqual(duration === 5400 ? [52] : []);
     });
 
