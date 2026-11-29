@@ -121,6 +121,42 @@ class LocalVCServicePathValidationTest {
     }
 
     @Test
+    void missingRepositoryChecksDoNotCreateAProjectOrARepository() throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
+        var live = uri.getLocalRepositoryPath(baseDir);
+        assertThat(localVCService.repositoryExists(uri)).isFalse();
+        assertThat(live.getParent()).doesNotExist();
+
+        Files.createDirectory(live.getParent());
+        assertThat(localVCService.isValidGitRepository(uri)).isFalse();
+        assertThat(live.getParent()).isEmptyDirectory();
+    }
+
+    @Test
+    void retryingCreationKeepsTheOriginalArchivedRepository() throws Exception {
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
+        var live = uri.getLocalRepositoryPath(baseDir);
+        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
+        var storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        try {
+            localVCService.createRepository("ABC", "abc-first");
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+
+            ReflectionTestUtils.setField(localVCService, "defaultBranch", "new-default");
+            localVCService.createRepository("ABC", "abc-first");
+
+            assertThat(live).doesNotExist();
+            try (var archive = LocalVCRepositoryStorageService.openRead(live)) {
+                assertThat(archive.exactRef("HEAD").getTarget().getName()).isEqualTo("refs/heads/main");
+            }
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
     void isValidGitRepositoryChecksArchivedMetadataWithoutRestoringTheDirectory() throws Exception {
         var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
         var live = uri.getLocalRepositoryPath(baseDir);
