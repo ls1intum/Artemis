@@ -20,7 +20,7 @@ set -e
 #                         supporting_scripts/ci/E2E-tests/determine-relevant-tests.sh
 #   --skip-server       Reuse already-running server
 #   --skip-client       Reuse already-running client
-#   --skip-db           Reuse already-running Postgres
+#   --skip-db           Reuse running PostgreSQL and PlantUML renderer
 #   --headed            Run Playwright in headed mode
 #   --ui                Open Playwright UI mode
 #   --video             Enable video recording (off by default to save CPU)
@@ -315,7 +315,7 @@ if [ "$SKIP_DB" = false ]; then
     echo -e "${GREEN}Postgres ready (${ELAPSED}s)${NC}"
 else
     echo ""
-    echo -e "${YELLOW}Step 1: Skipping Postgres (--skip-db)${NC}"
+    echo -e "${YELLOW}Step 1: Reusing PostgreSQL and PlantUML renderer (--skip-db)${NC}"
 fi
 
 # =============================================================================
