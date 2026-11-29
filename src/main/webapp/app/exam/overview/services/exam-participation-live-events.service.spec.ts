@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { Observable, Subject, firstValueFrom } from 'rxjs';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
+import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ExamLiveEvent, ExamLiveEventType, ExamParticipationLiveEventsService, WorkingTimeUpdateEvent } from 'app/exam/overview/services/exam-participation-live-events.service';
 import dayjs from 'dayjs/esm';
@@ -101,7 +102,7 @@ describe('ExamParticipationLiveEventsService', () => {
         vi.useFakeTimers();
         try {
             mockWebsocketService.setConnectionState(new ConnectionState(false, false));
-            currentlyLoadedStudentExamSubject.next({ id: 42, exam: { id: 24, course: { id: 12 } } });
+            currentlyLoadedStudentExamSubject.next({ id: 42, started: true, workingTime: 107, exam: { id: 24, startDate: dayjs(), course: { id: 12 } } });
             const systemEvents: ExamLiveEvent[] = [];
             const userEvents: ExamLiveEvent[] = [];
             service.observeNewEventsAsSystem().subscribe((event) => systemEvents.push(event));
@@ -444,6 +445,63 @@ describe('ExamParticipationLiveEventsService', () => {
 
         expect(received.map((event) => event.id)).not.toContain(1);
         expect(received.map((event) => event.id)).toContain(2);
+    });
+
+    it.each([
+        { scenario: 'never started', started: false, prompt: false },
+        { scenario: 'already submitted', submitted: true, prompt: false },
+        { scenario: 'already ended on the server', ended: true, prompt: false },
+        { scenario: 'individual real exam time elapsed', workingMinutes: 55, prompt: false },
+        { scenario: 'personal extension beyond the regular end', prompt: true },
+        { scenario: 'ongoing test exam attempt', examMode: ExamMode.TEST, workingMinutes: 20, prompt: true },
+        { scenario: 'expired test exam attempt', examMode: ExamMode.TEST, workingMinutes: 5, prompt: false },
+        { scenario: 'expired supervised attempt', examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION, startedMinutesAgo: 40, workingMinutes: 55, prompt: false },
+        { scenario: 'practice attempt after a supervised session', examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION, workingMinutes: 20, prompt: true },
+    ])('keeps working time changes in history and prompts only while relevant: $scenario', (scenario) => {
+        const startDate = dayjs().subtract(1, 'hour');
+        const studentExam = {
+            id: 42,
+            started: scenario.started ?? true,
+            submitted: scenario.submitted,
+            ended: scenario.ended,
+            workingTime: (scenario.workingMinutes ?? 90) * 60,
+            startedDate: dayjs().subtract(scenario.startedMinutesAgo ?? 10, 'minutes'),
+            exam: { id: 24, course: { id: 12 }, startDate, endDate: startDate.add(30, 'minutes'), workingTime: 1800, examMode: scenario.examMode ?? ExamMode.REAL },
+        };
+        currentlyLoadedStudentExamSubject.next(studentExam);
+        const userEvents = vi.fn();
+        const systemEvents = vi.fn();
+        const history = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(userEvents);
+        service.observeNewEventsAsSystem().subscribe(systemEvents);
+        service.observeAllEvents().subscribe(history);
+        const update = { id: 51, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, createdDate: dayjs(), oldWorkingTime: 1800, newWorkingTime: studentExam.workingTime };
+        mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', update);
+        expect(userEvents).toHaveBeenCalledTimes(scenario.prompt ? 1 : 0);
+        expect(systemEvents).toHaveBeenCalledWith(update);
+        expect(history).toHaveBeenLastCalledWith([update]);
+    });
+
+    it('uses the fresh state after starting or submitting the same student exam', () => {
+        const startDate = dayjs();
+        const attempt = { id: 42, workingTime: 1800, exam: { id: 24, startDate, course: { id: 12 } } };
+        currentlyLoadedStudentExamSubject.next({ ...attempt, started: false });
+        const userEvents = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(userEvents);
+        const sendUpdate = (id: number) =>
+            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', {
+                id,
+                eventType: ExamLiveEventType.WORKING_TIME_UPDATE,
+                createdDate: startDate,
+                oldWorkingTime: 1200,
+                newWorkingTime: 1800,
+            });
+        sendUpdate(1);
+        currentlyLoadedStudentExamSubject.next({ ...attempt, started: true });
+        sendUpdate(2);
+        currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, submitted: true });
+        sendUpdate(3);
+        expect(userEvents.mock.calls.map(([event]) => event.id)).toEqual([2]);
     });
 
     // Regression test for issue #13071: a schedule-only working time update (working time unchanged) is sent purely to

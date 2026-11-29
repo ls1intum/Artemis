@@ -2,6 +2,8 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
+import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
 import { BehaviorSubject, Observable, Subject, Subscription, distinct, filter, map, tap } from 'rxjs';
@@ -84,6 +86,7 @@ export class ExamParticipationLiveEventsService {
     private examParticipationService = inject(ExamParticipationService);
     private localStorageService = inject(LocalStorageService);
     private httpClient = inject(HttpClient);
+    private serverDateService = inject(ArtemisServerDateService);
 
     private courseId?: number;
     private examId?: number;
@@ -151,6 +154,8 @@ export class ExamParticipationLiveEventsService {
         // "Start Exam") — in the latter case we skip re-initialization.
         this.examParticipationService.currentlyLoadedStudentExam.subscribe((studentExam) => {
             if (studentExam?.id === this.studentExamId) {
+                // Starting, extending or submitting an existing attempt changes which notifications still apply.
+                this.studentExam = studentExam;
                 return;
             }
 
@@ -495,6 +500,20 @@ export class ExamParticipationLiveEventsService {
         return event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && (event as WorkingTimeUpdateEvent).oldWorkingTime === (event as WorkingTimeUpdateEvent).newWorkingTime;
     }
 
+    /** Whether the student can still use a working time change, including a personal extension beyond the regular exam end. */
+    private isWorkingTimeRelevant(): boolean {
+        const studentExam = this.studentExam;
+        const exam = studentExam?.exam;
+        if (!studentExam?.started || studentExam.submitted || studentExam.ended || !exam || studentExam.workingTime === undefined) {
+            return false;
+        }
+        // Supervised attempts share the exam start; practice attempts get their own timer when the student starts.
+        const sessionEnd = testExamSupervisedSessionEndDate(exam);
+        const sharedStart = isRealExam(exam) || (sessionEnd && studentExam.startedDate?.isBefore(sessionEnd));
+        const startDate = sharedStart ? exam.startDate : studentExam.startedDate;
+        return !!startDate && this.serverDateService.now().isBefore(startDate.add(studentExam.workingTime, 'seconds'));
+    }
+
     /**
      * Returns an observable that emits events intended for user-facing notification
      * (e.g., the exam live events overlay that shows announcements and attendance checks).
@@ -503,6 +522,7 @@ export class ExamParticipationLiveEventsService {
      *   - Problem statement updates created before the exam start date are suppressed,
      *     because instructors may update problem statements during the preparation phase
      *     and students should not see stale pre-exam notifications.
+     *   - Working time changes need acknowledgment only during the student’s own attempt. Real changes remain in history.
      *   - Schedule-only working time updates (working time unchanged) are suppressed; they only drive the countdown.
      *
      * @param eventTypes    optional filter for specific event types
@@ -522,7 +542,8 @@ export class ExamParticipationLiveEventsService {
                     // problem statement update created between the old and new start hidden until the new start.
                     !(event.eventType === ExamLiveEventType.PROBLEM_STATEMENT_UPDATE && event.createdDate.isBefore(resolveExamStartDate())) &&
                     // Suppress schedule-only working time updates (working time unchanged); they only drive the countdown
-                    !this.isScheduleOnlyWorkingTimeUpdate(event),
+                    !this.isScheduleOnlyWorkingTimeUpdate(event) &&
+                    (event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || this.isWorkingTimeRelevant()),
             ),
             tap((event: ExamLiveEvent) => this.setEventAcknowledgeTimestamps(event)),
             distinct((event) => event.id),
