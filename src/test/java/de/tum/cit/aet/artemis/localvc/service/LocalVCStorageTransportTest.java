@@ -2,8 +2,14 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -191,6 +197,40 @@ class LocalVCStorageTransportTest {
                 }
             }).isInstanceOf(TransportException.class).hasRootCauseInstanceOf(IllegalArgumentException.class);
             assertThat(closed.await(5, TimeUnit.SECONDS)).isTrue();
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void releasesBothPipeEndsWhenTheWorkerCannotRetainItsRepository(@TempDir Path root) throws Exception {
+        var live = Files.createDirectories(root.resolve("PROJECT")).resolve("project-user.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        var closed = new AtomicInteger();
+        try (var transport = Transport.open(new URIish(LocalVCStorageTransport.uri(live).toString())); var archives = mockStatic(RepositoryArchive.class, call -> {
+            if (call.getMethod().getName().equals("open") && call.getArguments().length == 1) {
+                var snapshot = spy(RepositoryArchive.open(live, closed::incrementAndGet));
+                doCallRealMethod().doThrow(new IllegalStateException("cannot retain worker handle")).when(snapshot).incrementOpen();
+                return snapshot;
+            }
+            return call.callRealMethod();
+        })) {
+            try (var inputs = mockConstruction(PipedInputStream.class); var outputs = mockConstruction(PipedOutputStream.class)) {
+                assertThatThrownBy(transport::openFetch).isInstanceOf(TransportException.class).hasRootCauseMessage("cannot retain worker handle");
+                assertThat(inputs.constructed()).hasSize(2);
+                assertThat(outputs.constructed()).hasSize(2);
+                for (var input : inputs.constructed()) {
+                    verify(input).close();
+                }
+                for (var output : outputs.constructed()) {
+                    verify(output).close();
+                }
+            }
+            assertThat(closed.get()).isOne();
         }
         finally {
             storage.stop();

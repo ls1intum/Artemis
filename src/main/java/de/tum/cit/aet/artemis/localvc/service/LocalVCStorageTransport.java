@@ -33,6 +33,7 @@ import org.eclipse.jgit.transport.Transport;
 import org.eclipse.jgit.transport.TransportProtocol;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UploadPack;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.concurrent.DelegatingSecurityContextRunnable;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -317,31 +318,6 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
             this(new PipedInputStream(65536), new PipedOutputStream());
         }
 
-        void startServer(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
-            var server = new ProtocolStreams();
-            repository.incrementOpen();
-            boolean started = false;
-            try {
-                output.connect(server.input);
-                server.output.connect(input);
-                Thread.startVirtualThread(() -> {
-                    try (repository; server) {
-                        server.serve(repository, live, push, guard, archived);
-                    }
-                    catch (IOException ignored) {
-                        // Closing the pipes propagates a failed transfer or cancelled client to the other end.
-                    }
-                });
-                started = true;
-            }
-            finally {
-                if (!started) {
-                    IOUtils.closeQuietly(server);
-                    repository.close();
-                }
-            }
-        }
-
         @Override
         public void close() throws IOException {
             IOUtils.close(output, input);
@@ -377,6 +353,45 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
         }
     }
 
+    /** The connection owns both ends until the worker starts, then owns only its client end. */
+    private static final class ProtocolPipe implements Closeable {
+
+        private final ProtocolStreams client = new ProtocolStreams();
+
+        private @Nullable ProtocolStreams server = new ProtocolStreams();
+
+        void startServer(Repository repository, Path live, boolean push, Consumer<Runnable> guard, boolean archived) throws IOException {
+            var worker = server;
+            if (worker == null) {
+                throw new IllegalStateException("The Git protocol worker has already started");
+            }
+            client.output().connect(worker.input());
+            worker.output().connect(client.input());
+            repository.incrementOpen();
+            try {
+                Thread.startVirtualThread(() -> {
+                    try (repository; worker) {
+                        worker.serve(repository, live, push, guard, archived);
+                    }
+                    catch (IOException ignored) {
+                        // Closing the pipes propagates a failed transfer or cancelled client to the other end.
+                    }
+                });
+            }
+            catch (RuntimeException | Error failure) {
+                repository.close();
+                throw failure;
+            }
+            server = null;
+        }
+
+        @Override
+        public void close() throws IOException {
+            // Initialization failure also closes the endpoints that never reached a worker.
+            IOUtils.close(client, server);
+        }
+    }
+
     private static void initializeConnection(IORunnable initialize, Runnable close) throws IOException {
         boolean connected = false;
         try {
@@ -392,13 +407,13 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
 
     private static final class VirtualFetch extends BasePackFetchConnection {
 
-        private final ProtocolStreams streams = new ProtocolStreams();
+        private final ProtocolPipe pipe = new ProtocolPipe();
 
         VirtualFetch(LocalVCStorageTransport transport, Repository repository) throws IOException {
             super(transport);
             initializeConnection(() -> {
-                streams.startServer(repository, transport.live, false, null, true);
-                init(streams.input(), streams.output());
+                pipe.startServer(repository, transport.live, false, null, true);
+                init(pipe.client.input(), pipe.client.output());
                 readAdvertisedRefs();
             }, this::close);
         }
@@ -409,20 +424,20 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
                 super.close();
             }
             finally {
-                IOUtils.closeQuietly(streams);
+                IOUtils.closeQuietly(pipe);
             }
         }
     }
 
     private static final class VirtualPush extends BasePackPushConnection {
 
-        private final ProtocolStreams streams = new ProtocolStreams();
+        private final ProtocolPipe pipe = new ProtocolPipe();
 
         VirtualPush(LocalVCStorageTransport transport, Repository repository, Consumer<Runnable> guard, boolean archived) throws IOException {
             super(transport);
             initializeConnection(() -> {
-                streams.startServer(repository, transport.live, true, guard, archived);
-                init(streams.input(), streams.output());
+                pipe.startServer(repository, transport.live, true, guard, archived);
+                init(pipe.client.input(), pipe.client.output());
                 readAdvertisedRefs();
             }, this::close);
         }
@@ -433,7 +448,7 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
                 super.close();
             }
             finally {
-                IOUtils.closeQuietly(streams);
+                IOUtils.closeQuietly(pipe);
             }
         }
     }
