@@ -108,7 +108,7 @@ public abstract class AbstractContinuousIntegrationResultService implements Cont
             // A skipped test did not run, but the build reported why. Keep that reason instead of the generic "no result" message,
             // and give it the not-executed grading semantics (positive = null): it counts towards the total, but not as passed.
             for (final var skippedTest : job.skippedTests()) {
-                feedbackCreationService.createSkippedTestFeedback(skippedTest.name(), skippedTest.testMessages(), activeTestCases).ifPresent(result::addTestCaseFeedback);
+                feedbackCreationService.createSkippedTestFeedback(skippedTest.name(), skippedTest.testMessages(), activeTestCases, result).ifPresent(result::addTestCaseFeedback);
             }
             result.setTestCaseCount(result.getTestCaseCount() + job.skippedTests().size());
         });

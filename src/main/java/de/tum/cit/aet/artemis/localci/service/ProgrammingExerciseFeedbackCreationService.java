@@ -289,16 +289,21 @@ public class ProgrammingExerciseFeedbackCreationService {
      * failed assumption), matched to its active test case. The row carries the skip reason if the build reported one, and
      * keeps the not-executed grading semantics (positive = {@code null}): the test counts towards the total, but not as
      * passed. This is what lets a skipped test be told apart from one that produced no result at all.
+     * <p>
+     * A test case that already has feedback in the result gets none: a skipped occurrence of a test that also ran or was
+     * already skipped (e.g. a test of the same name in another class) must not count as a duplicate test case, which would
+     * set the score to 0.
      *
      * @param testName        the skipped test case's name
      * @param skipMessages    the skip reason(s) reported by the build, if any
      * @param activeTestCases all active test cases of the exercise
-     * @return the feedback row, or an empty Optional if the test is not known to Artemis
+     * @param result          the result the feedback is for
+     * @return the feedback row, or an empty Optional if the test is not known to Artemis or already has feedback in the result
      */
-    public Optional<TestCaseFeedback> createSkippedTestFeedback(String testName, List<String> skipMessages, Set<ProgrammingExerciseTestCase> activeTestCases) {
+    public Optional<TestCaseFeedback> createSkippedTestFeedback(String testName, List<String> skipMessages, Set<ProgrammingExerciseTestCase> activeTestCases, Result result) {
         String storedTestName = ProgrammingExerciseTestCase.normalizeTestName(testName);
         var testCase = activeTestCases.stream().filter(test -> storedTestName.equalsIgnoreCase(test.getTestName())).findAny();
-        if (testCase.isEmpty()) {
+        if (testCase.isEmpty() || !testCase.get().wasNotExecuted(result)) {
             return Optional.empty();
         }
         TestCaseFeedback feedback = new TestCaseFeedback();
