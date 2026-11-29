@@ -2,7 +2,7 @@
 id: database
 title: Database
 sidebar_label: Database
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -615,6 +615,16 @@ long countUsersByLoginOrNameInCourse(@Param("loginOrName") String loginOrName, @
 </details>
 
 ## Best Practices
+
+### Repository query initialization
+
+Production builds use Spring Data's HQL parser at build time to record metadata for fixed `@Query` methods. Core reuses that metadata when it creates the repositories. Hibernate still validates the queries against the entity model at startup. Methods with dynamic projections, sorting or pagination use the normal Spring Data parser.
+
+To exercise the production metadata locally when changing repository queries or upgrading Spring Data, run the equivalence tests with the following command.
+
+```bash
+./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' -x webapp
+```
 
 ### Choosing Collection Types
 

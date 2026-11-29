@@ -45,8 +45,8 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
                  WHEN m.addedDate IS NULL OR m.releaseDate > m.addedDate THEN m.releaseDate ELSE m.addedDate END
             """;
 
-    String LECTURE_UPDATES = "SELECT m.lectureId AS id, m.title AS title, MAX(" + PUBLICATION + ") AS publicationDate FROM (SELECT l.id AS lectureId, l.title AS title, "
-            + RELEASE + " AS releaseDate, " + ADDED + " AS addedDate " + BASE + ") m GROUP BY m.lectureId, m.title ";
+    String LECTURE_UPDATES = "SELECT m.lectureId AS id, m.title AS title, MAX(" + PUBLICATION + ") AS publicationDate FROM (SELECT l.id AS lectureId, l.title AS title, " + RELEASE
+            + " AS releaseDate, " + ADDED + " AS addedDate " + BASE + ") m GROUP BY m.lectureId, m.title ";
 
     interface Item {
 
