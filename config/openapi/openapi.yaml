@@ -6492,6 +6492,10 @@ paths:
         in: query
         required: true
         schema: {type: number, format: double}
+      - name: bonusPercentage
+        in: query
+        required: false
+        schema: {type: number, format: double}
       responses:
         '200':
           description: OK
@@ -12493,7 +12497,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         title: {type: string}
-        description: {type: string}
+        description: {type: string, maxLength: 50000, minLength: 0}
         startDate: {type: string, format: date-time}
         endDate: {type: string, format: date-time}
         isTutorialLecture: {type: boolean}
