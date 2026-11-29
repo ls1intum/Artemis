@@ -15,10 +15,17 @@ def base = 'de/tum/cit/aet/artemis/'
     'aiworker/service/messaging/**',
     'aiworker/service/sandbox/**',
     'core/config/AiWorkerProfileValidation.java',
+    'core/config/ArtemisJacksonDefaults.java',
+    'core/config/RawJsonStringDeserializer.java',
     'core/config/SpringAIAutoConfigurationFilter.java',
+    'core/config/StrictIntegerDeserializer.java',
+    'core/config/StrictLongDeserializer.java',
+    'core/config/StrictStringDeserializer.java',
     'core/config/TaskSchedulingConfiguration.java',
     'core/config/llm/**',
+    'core/exception/LlmResponseException.java',
     'core/service/llm/**',
+    'core/util/JsonObjectMapper.java',
     'hyperion/protocol/**',
     'hyperion/runtime/**',
     'hyperion/service/worker/**'
@@ -43,7 +50,8 @@ tasks.named(aiworker.processResourcesTaskName) {
 addWorkerProviderDependencies(aiworker.implementationConfigurationName)
 // Share module versions, platform attributes and exclusions with the universal executable.
 def workerLibraries = [
-    'spring-ai-bom', 'spring-ai-starter-model-openai', 'spring-boot-starter-actuator', 'spring-boot-starter-opentelemetry',
+    'spring-ai-bom', 'spring-ai-client-chat', 'spring-boot-starter-restclient',
+    'spring-boot-starter-actuator', 'spring-boot-starter-opentelemetry',
     'jackson-dataformat-xml', 'jackson-dataformat-yaml', 'opentelemetry-exporter-otlp',
     'docker-java-core', 'docker-java-transport-zerodep', 'jtokkit', 'org.eclipse.jgit', 'qdox', 'plantuml-mit',
     'commons-compress', 'commons-lang3', 'commons-io'
@@ -54,6 +62,7 @@ configurations.implementation.dependencies.withType(ExternalModuleDependency).al
     }
 }
 dependencies.add(aiworker.implementationConfigurationName, 'org.springframework.boot:spring-boot-starter-jackson')
+dependencies.add(aiworker.runtimeOnlyConfigurationName, 'org.springframework.ai:spring-ai-autoconfigure-model-chat-observation')
 
 registerRoleWar('bootAiWorkerWar', 'aiworker', 'de.tum.cit.aet.artemis.aiworker.AiWorkerApplication', aiworker)
 

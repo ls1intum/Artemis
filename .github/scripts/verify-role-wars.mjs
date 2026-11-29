@@ -11,6 +11,7 @@ const lib = 'WEB-INF/lib/';
 const client = classes + 'static/index.html';
 const agent = app + 'buildagent/service/BuildJobExecutionService.class';
 const ai = app + 'hyperion/service/worker/HyperionWorkloadService.class';
+const responsesModel = app + 'core/service/llm/OpenAiResponsesChatModel.class';
 const workerExclusions = [
     classes + 'static/',
     classes + 'config/liquibase/',
@@ -21,7 +22,7 @@ const workerExclusions = [
 const roles = {
     universal: { required: [client, agent, ai], forbidden: [], budget: Infinity, client: true },
     core: {
-        required: [app + 'CoreApp.class', client, classes + 'prompts/hyperion/variants/plan_quiz.st'],
+        required: [app + 'CoreApp.class', client, classes + 'prompts/hyperion/variants/plan_quiz.st', responsesModel],
         forbidden: [
             app + 'buildagent/service/',
             app + 'localci/service/scaparser/ReportParser',
@@ -30,7 +31,7 @@ const roles = {
             lib + 'docker-java-core-',
             lib + 'docker-java-transport',
         ],
-        budget: 415,
+        budget: 325,
         client: true,
     },
     buildagent: {
@@ -40,9 +41,9 @@ const roles = {
         client: false,
     },
     aiworker: {
-        required: [ai, app + 'aiworker/AiWorkerApplication.class'],
+        required: [ai, app + 'aiworker/AiWorkerApplication.class', responsesModel],
         forbidden: [...workerExclusions, app + 'buildagent/service/', lib + 'kubernetes-', lib + 'tomcat-embed-core-'],
-        budget: 230,
+        budget: 135,
         client: false,
     },
 };
