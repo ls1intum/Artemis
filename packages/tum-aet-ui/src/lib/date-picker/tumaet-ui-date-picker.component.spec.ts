@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { FormField, form, required } from '@angular/forms/signals';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import dayjs from 'dayjs/esm';
+import utc from 'dayjs/esm/plugin/utc';
 import { TumAetUiDatePickerComponent } from './tumaet-ui-date-picker.component';
 
 @Component({
@@ -50,6 +51,7 @@ describe('TumAetUiDatePickerComponent', () => {
     });
 
     afterEach(() => {
+        vi.unstubAllEnvs();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
@@ -311,6 +313,22 @@ describe('TumAetUiDatePickerComponent', () => {
         fixture.detectChanges();
         button.click();
         expect(component.value()?.valueOf()).toBe(Date.now());
+    });
+
+    it.each([
+        ['America/Los_Angeles', 'min', '2026-07-16T05:00:00Z', '2026-07-16T12:00:00Z'],
+        ['Europe/Berlin', 'max', '2026-07-15T22:30:00Z', '2026-07-15T12:00:00Z'],
+    ] as const)('respects the local calendar day in %s for a UTC %s', (timezone, bound, now, limit) => {
+        vi.stubEnv('TZ', timezone);
+        dayjs.extend(utc);
+        vi.setSystemTime(new Date(now));
+        fixture.componentRef.setInput(bound, dayjs.utc(limit));
+        openPanel();
+
+        const button = pickerButton('Now')!;
+        expect(button.disabled).toBe(true);
+        button.click();
+        expect(component.value()).toBeUndefined();
     });
 
     it.each([

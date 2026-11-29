@@ -29,7 +29,16 @@ import { TumAetUiButtonComponent } from '../button/tumaet-ui-button.component';
 import { TumAetUiOverlayService } from '../overlay/tumaet-ui-overlay.service';
 import { TumAetUiTooltipDirective } from '../tooltip/tumaet-ui-tooltip.directive';
 import { TumAetUiCalendarComponent } from './tumaet-ui-calendar.component';
-import { TIME_REGEX, combineDateAndTime, formatDisplay, matchesDisplayFormat, normalizeDisplayText, parseDisplay, valuesEqual } from './tumaet-ui-date-picker.util';
+import {
+    TIME_REGEX,
+    combineDateAndTime,
+    formatDisplay,
+    isDayOutsideRange,
+    matchesDisplayFormat,
+    normalizeDisplayText,
+    parseDisplay,
+    valuesEqual,
+} from './tumaet-ui-date-picker.util';
 import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
 import type { TumAetUiInputSize } from '../input/tumaet-ui-input.variants';
 
@@ -241,7 +250,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
             let timeout: ReturnType<typeof setTimeout>;
             const refresh = () => {
                 const now = dayjs();
-                this.nowAllowed.set(this.canSelectNow(now));
+                this.nowAllowed.set(!isDayOutsideRange(now, min, max));
                 // Only the first allowed midnight and the first excluded midnight can change availability.
                 const next = firstDay?.isAfter(now) ? firstDay : afterLastDay;
                 if (next?.isAfter(now)) {
@@ -376,13 +385,9 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.commit(combineDateAndTime(day, time));
     }
 
-    private canSelectNow(now: dayjs.Dayjs): boolean {
-        return this.nearestAllowedDay(now).isSame(now, 'day');
-    }
-
     protected selectNow(): void {
         const now = dayjs();
-        if (this.canSelectNow(now)) {
+        if (!isDayOutsideRange(now, this.min(), this.max())) {
             this.replaceValue(now);
             this.close();
         }
