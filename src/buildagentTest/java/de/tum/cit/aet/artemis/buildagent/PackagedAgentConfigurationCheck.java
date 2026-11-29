@@ -12,10 +12,10 @@ public final class PackagedAgentConfigurationCheck {
     }
 
     public static void main(String[] args) {
-        checkProfileDefaults(new String[] { "prod", "buildagent" }, Map.of("spring.hazelcast.localInstances", "false", "artemis.continuous-integration.build-runner", "docker",
-                "spring.threads.virtual.enabled", "true", "spring.task.scheduling.pool.size", "2"));
-        checkProfileDefaults(new String[] { "prod", "buildagent", "k8s" }, Map.of("spring.hazelcast.localInstances", "false", "artemis.continuous-integration.build-runner",
-                "kubernetes", "artemis.continuous-integration.kubernetes.workload-service-account", "artemis-localci-workload"));
+        checkProfileDefaults(new String[] { "prod", "buildagent" }, Map.of("spring.data.redis.client-name", "artemis-artemis-build-agent-1",
+                "artemis.continuous-integration.build-runner", "docker", "spring.threads.virtual.enabled", "true", "spring.task.scheduling.pool.size", "2"));
+        checkProfileDefaults(new String[] { "prod", "buildagent", "k8s" }, Map.of("spring.data.redis.client-name", "artemis-artemis-build-agent-1",
+                "artemis.continuous-integration.build-runner", "kubernetes", "artemis.continuous-integration.kubernetes.workload-service-account", "artemis-localci-workload"));
     }
 
     private static void checkProfileDefaults(String[] profiles, Map<String, String> expected) {

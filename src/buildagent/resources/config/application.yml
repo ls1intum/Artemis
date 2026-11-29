@@ -15,16 +15,11 @@ spring:
             thread-name-prefix: artemis-scheduling-
             pool:
                 size: 2
-    hazelcast:
-        localInstances: false
     data:
         redis:
             client-name: artemis-${artemis.continuous-integration.build-agent.short-name}
             repositories:
                 enabled: false
-    cloud:
-        refresh:
-            enabled: false
 
 artemis:
     version: "#project.version#"
@@ -51,23 +46,3 @@ management:
             base-path: /management
             exposure:
                 include: health
-
-eureka:
-    client:
-        region: default
-        service-url:
-            defaultZone: http://admin:${jhipster.registry.password:admin}@localhost:8761/eureka/
-        fetch-registry: true
-        register-with-eureka: true
-        instance-info-replication-interval-seconds: 15
-        registry-fetch-interval-seconds: 15
-    instance:
-        prefer-ip-address: true
-        appname: Artemis
-        instanceId: ${artemis.continuous-integration.build-agent.short-name}
-        lease-renewal-interval-in-seconds: 10
-        lease-expiration-duration-in-seconds: 30
-        health-check-url-path: /management/health
-        metadata-map:
-            zone: primary
-            profile: ${spring.profiles.active:buildagent}

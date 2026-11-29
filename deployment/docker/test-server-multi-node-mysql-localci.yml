@@ -10,11 +10,11 @@ services:
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
-            service: artemis-app-core
+            service: artemis-app-localci-core
         depends_on:
             mysql:
                 condition: service_healthy
-            jhipster-registry:
+            redis:
                 condition: service_healthy
             activemq-broker:
                 condition: service_healthy
@@ -22,10 +22,7 @@ services:
             SPRING_PROFILES_ACTIVE: prod,core,localvc,localci,scheduling,docker
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_JPA_DATABASE: MYSQL
-            ARTEMIS_DISTRIBUTEDDATA_PROVIDER: Hazelcast
-            EUREKA_CLIENT_ENABLED: "true"
-            EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://admin:${REGISTRY_PASSWORD:-admin}@artemis-jhipster-registry:8761/eureka/
-            JHIPSTER_REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:-admin}
+            SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -39,11 +36,11 @@ services:
         container_name: artemis-app-node-2
         extends:
             file: ./test-server-services.yml
-            service: artemis-app-core
+            service: artemis-app-localci-core
         depends_on:
             mysql:
                 condition: service_healthy
-            jhipster-registry:
+            redis:
                 condition: service_healthy
             activemq-broker:
                 condition: service_healthy
@@ -53,10 +50,7 @@ services:
             SPRING_PROFILES_ACTIVE: prod,core,localvc,localci,docker
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_JPA_DATABASE: MYSQL
-            ARTEMIS_DISTRIBUTEDDATA_PROVIDER: Hazelcast
-            EUREKA_CLIENT_ENABLED: "true"
-            EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://admin:${REGISTRY_PASSWORD:-admin}@artemis-jhipster-registry:8761/eureka/
-            JHIPSTER_REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:-admin}
+            SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
         env_file:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
@@ -66,16 +60,14 @@ services:
             - ${ARTEMIS_LEGAL_MOUNT:-./.docker-data/artemis-legal}:/opt/artemis/legal
             - ${ARTEMIS_DATA_EXPORT_MOUNT:-./.docker-data/artemis-data-exports}:/opt/artemis/data-exports
 
-    jhipster-registry:
+    redis:
         extends:
-            file: ./broker-registry.yml
-            service: jhipster-registry
-        networks:
-            - artemis
+            file: ./test-server-redis.yml
+            service: redis
 
     activemq-broker:
         extends:
-            file: ./broker-registry.yml
+            file: ./broker.yml
             service: activemq-broker
         restart: always
         networks:
@@ -101,10 +93,6 @@ services:
                 condition: service_healthy
         environment:
             ARTEMIS_VERSIONCONTROL_URL: http://artemis-app-node-1:8080
-            ARTEMIS_DISTRIBUTEDDATA_PROVIDER: Hazelcast
-            EUREKA_CLIENT_ENABLED: "true"
-            EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://admin:${REGISTRY_PASSWORD:-admin}@artemis-jhipster-registry:8761/eureka/
-            JHIPSTER_REGISTRY_PASSWORD: ${REGISTRY_PASSWORD:-admin}
 
     nginx:
         extends:

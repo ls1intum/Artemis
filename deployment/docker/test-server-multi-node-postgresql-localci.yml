@@ -5,8 +5,7 @@
 #
 # Two core nodes behind nginx for HTTP and Git over SSH, and one dedicated LocalCI agent.
 #
-# The nodes share their state through Valkey on the Redis distributed data provider, so no Hazelcast instance and no
-# JHipster Registry is involved. All three processes connect with the same REDIS_PASSWORD.
+# All three processes connect to the same Valkey service using REDIS_PASSWORD.
 # ----------------------------------------------------------------------------------------------------------------------
 
 services:
@@ -15,7 +14,7 @@ services:
         container_name: artemis-app-node-1
         extends:
             file: ./test-server-services.yml
-            service: artemis-app-core
+            service: artemis-app-localci-core
         depends_on:
             &depends-on-base
             postgres:
@@ -33,7 +32,6 @@ services:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_1_ENV_FILE:-./artemis/config/node1.env}
-            - ./artemis/config/test-server-redis.env
         volumes:
             - ${ARTEMIS_VOLUME_MOUNT:-./.docker-data/artemis-data}:/opt/artemis/data
             - ${ARTEMIS_LEGAL_MOUNT:-./.docker-data/artemis-legal}:/opt/artemis/legal
@@ -55,11 +53,10 @@ services:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_2_ENV_FILE:-./artemis/config/node2.env}
-            - ./artemis/config/test-server-redis.env
 
     activemq-broker:
         extends:
-            file: ./broker-registry.yml
+            file: ./broker.yml
             service: activemq-broker
         restart: always
         networks:
@@ -75,7 +72,6 @@ services:
       volumes:
         - ${DATABASE_VOLUME_MOUNT:-./.docker-data/artemis-postgres-data}:/var/lib/postgresql
 
-
     artemis-app-buildagent:
         extends:
             file: ./test-server-services.yml
@@ -85,13 +81,10 @@ services:
                 condition: service_healthy
         environment:
             ARTEMIS_VERSIONCONTROL_URL: http://artemis-app-node-1:8080
-            SPRING_DATA_REDIS_CLIENTNAME: artemis-buildagent
-        env_file:
-            - ./artemis/config/test-server-redis.env
 
     redis:
         extends:
-            file: ./test-server-services.yml
+            file: ./test-server-redis.yml
             service: redis
 
     nginx:
@@ -104,11 +97,8 @@ services:
             artemis-app-node-2:
                 condition: service_started
         restart: always
-        # The build agents clone through the server's public hostname. Resolved through public DNS, their connection
-        # would leave the container network and come back through docker-proxy, which hides the agent behind the
-        # bridge gateway, so the address it presents would not be the one the build agent address check observed
-        # on its Valkey connection. With the hostname as an alias, docker's DNS resolves it to nginx inside the
-        # network and nginx announces the agent's own address.
+        # Resolve the public Git hostname to nginx on the container network so the core sees each agent's origin
+        # consistently on both the address-reporting request and the subsequent clone.
         networks:
             artemis:
                 aliases:

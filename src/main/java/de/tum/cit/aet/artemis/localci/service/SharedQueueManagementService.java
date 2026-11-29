@@ -87,7 +87,7 @@ public class SharedQueueManagementService {
     }
 
     /**
-     * Initialize relevant data from hazelcast
+     * Initialize relevant data from the distributed store
      * EventListener cannot be used here, as the bean is lazy
      * <a href="https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation">Spring Docs</a>
      */
@@ -99,7 +99,6 @@ public class SharedQueueManagementService {
         // Register a listener for client (build agent) disconnections.
         // When a build agent disconnects, we remove its entry from the map which triggers
         // the MapEntryRemovedEvent and subsequently the orphan job handling.
-        // This is only active on core nodes (cluster members), not on build agents (clients).
         var listenerId = this.distributedDataAccessService.addClientDisconnectionListener(this::handleClientDisconnection);
         if (listenerId != null) {
             log.info("Registered client disconnection listener for build agent cleanup");
@@ -119,51 +118,16 @@ public class SharedQueueManagementService {
             log.warn("Build agent client disconnected with blank name. Skipping map removal.");
             return;
         }
-        log.warn("Build agent client disconnected: {}. Removing from build agent information map.", clientIdentifier);
-        String agentKey = resolveBuildAgentKey(clientIdentifier);
-        if (agentKey == null) {
-            log.debug("Build agent {} was not found in the distributed map (may have already been removed).", clientIdentifier);
-            return;
-        }
-        var removedAgent = this.distributedDataAccessService.getDistributedBuildAgentInformation().remove(agentKey);
-        if (removedAgent != null) {
-            log.info("Removed build agent {} (map key {}) from distributed map. MapEntryRemovedEvent will trigger orphan job handling.", clientIdentifier, agentKey);
-        }
-    }
-
-    /**
-     * Resolves the key under which a disconnected client is stored in the build agent information map.
-     *
-     * <p>
-     * The identifier a provider reports is its own notion of client identity, and it does not have to be the map key:
-     * <ul>
-     * <li>Hazelcast names its client after {@code artemis.continuous-integration.build-agent.short-name}, which is
-     * exactly the map key, so the identifier matches directly.</li>
-     * <li>The Redis provider reports {@code spring.data.redis.client-name}, a property unrelated to the short name.
-     * It only ever matches the member address the agent stored for itself, so looking up by key alone silently misses
-     * and crashed agents would stay in the map forever.</li>
-     * </ul>
-     *
-     * @param clientIdentifier the identifier of the disconnected client
-     * @return the map key of the matching build agent, or {@code null} if no agent matches
-     */
-    @Nullable
-    private String resolveBuildAgentKey(String clientIdentifier) {
-        var buildAgents = this.distributedDataAccessService.getDistributedBuildAgentInformation();
-        if (buildAgents.get(clientIdentifier) != null) {
-            return clientIdentifier;
-        }
-        for (var entry : buildAgents.entrySet()) {
-            BuildAgentInformation agentInformation = entry.getValue();
-            if (agentInformation != null && agentInformation.buildAgent() != null && clientIdentifier.equals(agentInformation.buildAgent().memberAddress())) {
-                return entry.getKey();
+        var registrations = distributedDataAccessService.getDistributedBuildAgentInformation();
+        for (var entry : registrations.entrySet()) {
+            if (entry.getValue().buildAgent() != null && clientIdentifier.equals(entry.getValue().buildAgent().memberAddress())) {
+                distributedDataAccessService.removeBuildAgentRegistration(entry.getKey(), clientIdentifier, true);
             }
         }
-        return null;
     }
 
     /**
-     * Pushes the last build dates for all docker images to the hazelcast map dockerImageCleanupInfo, only executed on the main node (with active scheduling)
+     * Pushes the last build dates for all docker images to the distributed map dockerImageCleanupInfo, only executed on the main node (with active scheduling)
      * This method is scheduled to run every 5 minutes with an initial delay of 30 seconds. Both can be changed with
      * {@code artemis.continuous-integration.image-cleanup.info-push-interval-seconds} and
      * {@code artemis.continuous-integration.image-cleanup.info-push-delay-seconds}.
@@ -175,7 +139,7 @@ public class SharedQueueManagementService {
             distributedDataAccessService.getDistributedDockerImageCleanupInfo().clear();
             Set<DockerImageBuild> lastBuildDatesForDockerImages = buildJobRepository.findAllLastBuildDatesForDockerImages();
             for (DockerImageBuild dockerImageBuild : lastBuildDatesForDockerImages) {
-                // Hazelcast maps do not allow null keys or values, so skip entries with null values
+                // Distributed maps do not allow null keys or values, so skip entries with null values
                 if (dockerImageBuild.dockerImage() != null && dockerImageBuild.lastBuildCompletionDate() != null) {
                     distributedDataAccessService.getDistributedDockerImageCleanupInfo().put(dockerImageBuild.dockerImage(), dockerImageBuild.lastBuildCompletionDate());
                 }
@@ -557,7 +521,7 @@ public class SharedQueueManagementService {
      * This can happen when:
      * <ul>
      * <li>A build agent crashes</li>
-     * <li>A Hazelcast client (build agent) disconnects from the cluster</li>
+     * <li>A build agent disconnects from the cluster</li>
      * <li>Network issues cause the agent to be evicted</li>
      * </ul>
      *
@@ -570,62 +534,41 @@ public class SharedQueueManagementService {
      * @param removedAgent the build agent information that was removed
      */
     private void requeueOrphanedJobsOf(BuildAgentInformation removedAgent) {
-        requeueOrphanedJobsOf(removedAgent.buildAgent().name());
-    }
-
-    /**
-     * Re-queues every processing job still assigned to the named agent.
-     *
-     * <p>
-     * Safe to call more than once and from more than one node: each job is taken out of the processing map with an
-     * atomic remove, and only the caller that actually removed it re-queues it.
-     *
-     * @param agentName the build agent whose jobs have to be handed to somebody else
-     */
-    private void requeueOrphanedJobsOf(String agentName) {
-        log.info("Checking for orphaned jobs from removed build agent: {}", agentName);
-
-        // Find all processing jobs assigned to the removed agent
-        List<BuildJobQueueItem> orphanedJobs = distributedDataAccessService.getProcessingJobs().stream()
-                .filter(job -> job.buildAgent() != null && Objects.equals(job.buildAgent().name(), agentName)).toList();
-
-        if (orphanedJobs.isEmpty()) {
-            log.debug("No orphaned jobs found for removed agent {}", agentName);
+        BuildAgentDTO removed = removedAgent.buildAgent();
+        var jobs = distributedDataAccessService.getProcessingJobs();
+        var current = distributedDataAccessService.getDistributedBuildAgentInformation().get(removed.name());
+        if (current != null && sameProcess(removed, current.buildAgent())) {
             return;
         }
+        jobs.stream().filter(job -> sameProcess(removed, job.buildAgent())).forEach(this::requeueOrphanedJob);
+    }
 
-        log.warn("Found {} orphaned job(s) from removed agent {}. Re-queuing for immediate retry.", orphanedJobs.size(), agentName);
+    private static boolean sameProcess(BuildAgentDTO first, @Nullable BuildAgentDTO second) {
+        return second != null && Objects.equals(first.name(), second.name()) && Objects.equals(first.memberAddress(), second.memberAddress());
+    }
 
-        for (BuildJobQueueItem job : orphanedJobs) {
-            try {
-                // Atomically remove the job from the processing jobs map.
-                // IMPORTANT: Only the node that successfully removes the job should re-queue it.
-                // When multiple core nodes receive the entryRemoved event, all will try to handle
-                // the orphaned jobs. By checking the return value, we ensure only one node re-queues.
-                BuildJobQueueItem removedJob = distributedDataAccessService.getDistributedProcessingJobs().remove(job.id());
-                if (removedJob == null) {
-                    // Job was already removed by another node - skip to avoid duplicate re-queuing
-                    log.debug("Orphaned job {} was already removed from processing jobs (handled by another node). Skipping.", job.id());
-                    continue;
-                }
-
-                if (job.retryCount() >= MAX_ORPHANED_JOB_RETRIES) {
-                    // Max retries exceeded - mark as failed
-                    log.error("Orphaned job {} exceeded max retries ({}). Marking as FAILED.", job.id(), MAX_ORPHANED_JOB_RETRIES);
-                    buildJobRepository.updateBuildJobStatus(job.id(), BuildStatus.FAILED);
-                }
-                else {
-                    // Re-queue with incremented retry count for immediate retry on another agent
-                    // Using empty BuildAgentDTO so any available agent can pick it up
-                    BuildJobQueueItem retryJob = new BuildJobQueueItem(job, new BuildAgentDTO("", "", ""), job.retryCount() + 1);
-                    distributedDataAccessService.getDistributedBuildJobQueue().add(retryJob);
-                    log.info("Re-queued orphaned job {} (participation {}) with retry count {}. Will be processed by next available agent.", job.id(), job.participationId(),
-                            retryJob.retryCount());
-                }
+    /** Claims the observed attempt, allowing another core node or a newly assigned attempt to win the race. */
+    private void requeueOrphanedJob(BuildJobQueueItem job) {
+        try {
+            if (!distributedDataAccessService.removeProcessingAttempt(job)) {
+                return;
             }
-            catch (Exception e) {
-                log.error("Failed to handle orphaned job {} from agent {}: {}", job.id(), agentName, e.getMessage(), e);
+            if (job.retryCount() >= MAX_ORPHANED_JOB_RETRIES) {
+                // Max retries exceeded - mark as failed
+                log.error("Orphaned job {} exceeded max retries ({}). Marking as FAILED.", job.id(), MAX_ORPHANED_JOB_RETRIES);
+                buildJobRepository.updateBuildJobStatus(job.id(), BuildStatus.FAILED);
             }
+            else {
+                // Re-queue with incremented retry count for immediate retry on another agent
+                // Using empty BuildAgentDTO so any available agent can pick it up
+                BuildJobQueueItem retryJob = new BuildJobQueueItem(job, new BuildAgentDTO("", "", ""), job.retryCount() + 1);
+                distributedDataAccessService.getDistributedBuildJobQueue().add(retryJob);
+                log.info("Re-queued orphaned job {} (participation {}) with retry count {}. Will be processed by next available agent.", job.id(), job.participationId(),
+                        retryJob.retryCount());
+            }
+        }
+        catch (Exception e) {
+            log.error("Failed to handle orphaned job {} from agent {}: {}", job.id(), job.buildAgent().name(), e.getMessage(), e);
         }
     }
 
@@ -640,7 +583,7 @@ public class SharedQueueManagementService {
      * Re-queues processing jobs whose build agent is gone but whose removal never reached this node.
      *
      * <p>
-     * Removing the agent entry normally raises a map removal event and {@link #requeueOrphanedJobsOf(String)} runs from
+     * Removing the agent entry normally raises a map removal event and {@link #requeueOrphanedJobsOf(BuildAgentInformation)} runs from
      * the listener. That event is best effort: the Redis provider publishes it on a non-durable topic after the removal
      * and cannot resend it, so a publish failure or a moment without a subscriber loses it. The jobs then stay in the
      * processing map forever, and because {@code LocalCIMissingJobService} reads that same map to decide whether a job
@@ -656,19 +599,15 @@ public class SharedQueueManagementService {
         if (!distributedDataAccessService.isConnectedToCluster()) {
             return;
         }
-        Set<String> knownAgents = distributedDataAccessService.getBuildAgentInformation().stream().map(BuildAgentInformation::buildAgent).filter(Objects::nonNull)
-                .map(BuildAgentDTO::name).filter(Objects::nonNull).collect(Collectors.toSet());
-
         ZonedDateTime assignedBefore = ZonedDateTime.now().minus(ORPHANED_JOB_GRACE_PERIOD);
-        Set<String> vanishedAgents = distributedDataAccessService.getProcessingJobs().stream().filter(job -> startedBefore(job, assignedBefore)).map(BuildJobQueueItem::buildAgent)
-                .filter(Objects::nonNull).map(BuildAgentDTO::name).filter(name -> StringUtils.isNotBlank(name) && !knownAgents.contains(name)).collect(Collectors.toSet());
-
-        if (vanishedAgents.isEmpty()) {
+        var candidates = distributedDataAccessService.getProcessingJobs().stream().filter(job -> startedBefore(job, assignedBefore))
+                .filter(job -> job.buildAgent() != null && StringUtils.isNotBlank(job.buildAgent().name())).toList();
+        if (candidates.isEmpty()) {
             return;
         }
-        log.warn("Found processing jobs assigned to {} build agent(s) that no longer exist: {}. Their removal event never arrived; re-queuing their jobs.", vanishedAgents.size(),
-                vanishedAgents);
-        vanishedAgents.forEach(this::requeueOrphanedJobsOf);
+        var knownAgents = distributedDataAccessService.getBuildAgentInformation().stream().map(BuildAgentInformation::buildAgent).filter(Objects::nonNull)
+                .collect(Collectors.toMap(BuildAgentDTO::name, Function.identity()));
+        candidates.stream().filter(job -> !sameProcess(job.buildAgent(), knownAgents.get(job.buildAgent().name()))).forEach(this::requeueOrphanedJob);
     }
 
     /**

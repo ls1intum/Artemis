@@ -30,7 +30,7 @@ export function sameTestServerConfiguration(first, second, cwd = process.cwd()) 
     if (first === second) return true;
     const diff = execFileSync('git', ['diff', '--name-only', first, second, '--', '.env', 'docker', 'deployment/docker'], { cwd, encoding: 'utf8' });
     const inputs =
-        /^(?:deployment\/)?docker\/(?:test-server-[^/]*\.yml|(?:artemis|mysql|nginx|postgres|redis|broker-registry)\.yml|artemis\/config\/.*\.env|(?:nginx|mysql|postgres|registry)\/)/;
+        /^(?:deployment\/)?docker\/(?:test-server-[^/]*\.yml|(?:artemis|mysql|nginx|postgres|redis|broker|broker-registry)\.yml|artemis\/config\/.*\.env|(?:nginx|mysql|postgres|registry)\/)/;
     return !diff.split('\n').some((path) => path === '.env' || inputs.test(path));
 }
 

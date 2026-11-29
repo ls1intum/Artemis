@@ -30,7 +30,10 @@ test('test servers render role-specific images and profiles with Ansible overrid
         DOCKER_GROUP_ID: '1009',
     };
     for (const nodeFile of [env.ARTEMIS_NODE_1_ENV_FILE, env.ARTEMIS_NODE_2_ENV_FILE]) {
-        writeFileSync(nodeFile, "SPRING_PROFILES_ACTIVE='prod,buildagent,core,localvc,localci,docker'\n");
+        writeFileSync(
+            nodeFile,
+            "SPRING_PROFILES_ACTIVE='prod,buildagent,core,localvc,localci,docker'\nARTEMIS_DISTRIBUTEDDATA_PROVIDER=local\nSPRING_DATA_REDIS_PASSWORD=stale\nSPRING_DATA_REDIS_CLIENTNAME=duplicate\n",
+        );
     }
     for (const db of ['postgresql', 'mysql']) {
         for (const kind of ['jenkins', 'localci', 'multi-node']) {
@@ -60,15 +63,23 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert(services.nginx.depends_on[serviceName]);
                 if (localci) {
                     assert.equal(core.environment.ARTEMIS_VERSIONCONTROL_BUILDAGENTUSESSH, 'true');
-                    assert.equal(core.environment.ARTEMIS_DISTRIBUTEDDATA_PROVIDER, agent.environment.ARTEMIS_DISTRIBUTEDDATA_PROVIDER);
-                    if (core.environment.ARTEMIS_DISTRIBUTEDDATA_PROVIDER === 'Redis') {
-                        assert.equal(core.environment.SPRING_DATA_REDIS_PASSWORD, env.REDIS_PASSWORD);
-                        assert.equal(agent.environment.SPRING_DATA_REDIS_PASSWORD, env.REDIS_PASSWORD);
-                        assert.notEqual(core.environment.SPRING_DATA_REDIS_CLIENTNAME, agent.environment.SPRING_DATA_REDIS_CLIENTNAME);
-                    }
+                    assert.equal(core.depends_on.redis.condition, 'service_healthy');
                 }
             }
             if (localci) {
+                const participants = [...cores.map(([, service]) => service), agent];
+                assert.equal(services.redis.environment.REDISCLI_AUTH, env.REDIS_PASSWORD);
+                assert(services.redis.command.includes('>' + env.REDIS_PASSWORD));
+                for (const { environment } of participants) {
+                    assert.equal(environment.ARTEMIS_DISTRIBUTEDDATA_PROVIDER, 'Redis');
+                    assert.equal(environment.SPRING_DATA_REDIS_HOST, services.redis.container_name);
+                    assert.equal(environment.SPRING_DATA_REDIS_PORT, '6379');
+                    assert.equal(environment.SPRING_DATA_REDIS_USERNAME, 'artemis');
+                    assert.equal(environment.SPRING_DATA_REDIS_PASSWORD, env.REDIS_PASSWORD);
+                    assert.match(environment.SPRING_DATA_REDIS_CLIENTNAME, /^artemis-/);
+                }
+                const clientNames = participants.map(({ environment }) => environment.SPRING_DATA_REDIS_CLIENTNAME);
+                assert.equal(new Set(clientNames).size, participants.length);
                 assert.equal(agent.image, 'ghcr.io/ls1intum/artemis-buildagent:' + tag);
                 assert.equal(agent.build.args.ARTEMIS_ROLE, 'buildagent');
                 assert.equal(agent.environment.SPRING_PROFILES_ACTIVE, 'prod,buildagent');

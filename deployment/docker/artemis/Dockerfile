@@ -126,7 +126,8 @@ COPY --from=war_file /opt/artemis/Artemis.war Artemis.war
 RUN set -eu; \
   case "$ARTEMIS_ROLE" in universal) title=Artemis ;; core|buildagent|aiworker) title="Artemis $ARTEMIS_ROLE" ;; *) exit 1 ;; esac; \
   jar xf Artemis.war META-INF/MANIFEST.MF; \
-  if ! tr -d '\r' < META-INF/MANIFEST.MF | grep -Fxq "Implementation-Title: $title"; then \
+  tr -d '\r' < META-INF/MANIFEST.MF > manifest.txt; \
+  if ! grep -Fxq "Implementation-Title: $title" manifest.txt; then \
     echo "The supplied WAR does not match ARTEMIS_ROLE=$ARTEMIS_ROLE" >&2; exit 1; \
   fi; \
   java -Djarmode=tools -jar Artemis.war extract --destination /extract/app; \
@@ -295,7 +296,7 @@ ENV SPRING_PROFILES_ACTIVE=prod,buildagent
 VOLUME ["/opt/artemis/data"]
 
 FROM runtime_web AS runtime_universal
-EXPOSE 5701 7921
+EXPOSE 7921
 VOLUME ["/opt/artemis/config", "/opt/artemis/data", "/opt/artemis/public/content"]
 
 FROM runtime_universal AS runtime_core

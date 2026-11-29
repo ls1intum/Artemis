@@ -18,6 +18,8 @@ test('dedicated agent requires its runner configuration, logging rules and relea
             classes + 'logback-spring.xml',
             classes + 'logback/message-converters.xml',
             pkg + 'core/config/CrlfEscapingMessageConverter.class',
+            pkg + 'core/config/WorkerDistributedDataConfiguration.class',
+            pkg + 'core/service/distributed/redisson/RedisClientNameCustomizer.class',
             pkg + 'buildagent/service/BuildJobExecutionService.class',
             pkg + 'buildagent/BuildAgentApplication.class',
             classes + 'config/application-k8s.yml',

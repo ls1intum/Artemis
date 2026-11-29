@@ -80,8 +80,6 @@ public abstract class AbstractArchitectureTest {
 
     protected static JavaClasses allClasses;
 
-    protected static JavaClasses allClassesWithHazelcast;
-
     protected static JavaClasses productionClasses;
 
     @BeforeAll
@@ -95,9 +93,6 @@ public abstract class AbstractArchitectureTest {
             }
             productionClasses = new ClassFileImporter().withImportOption(new ImportOption.DoNotIncludeTests()).importLocations(artemisLocations);
             allClasses = new ClassFileImporter().importLocations(artemisLocations);
-            // Also include Hazelcast method declarations for testNoHazelcastUsageInConstructors.
-            artemisLocations.addAll(Locations.ofPackage("com.hazelcast.core"));
-            allClassesWithHazelcast = new ClassFileImporter().importLocations(artemisLocations);
         }
         ensureClassSetsNonEmpty();
         ensureAllClassesFound();

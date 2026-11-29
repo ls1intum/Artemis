@@ -12,6 +12,7 @@ const client = classes + 'static/index.html';
 const agent = app + 'buildagent/service/BuildJobExecutionService.class';
 const ai = app + 'hyperion/service/worker/HyperionWorkloadService.class';
 const responsesModel = app + 'core/service/llm/OpenAiResponsesChatModel.class';
+const workerRedis = [app + 'core/config/WorkerDistributedDataConfiguration.class', app + 'core/service/distributed/redisson/RedisClientNameCustomizer.class'];
 const workerExclusions = [
     classes + 'static/',
     classes + 'config/liquibase/',
@@ -31,19 +32,19 @@ const roles = {
             lib + 'docker-java-core-',
             lib + 'docker-java-transport',
         ],
-        budget: 325,
+        budget: 285,
         client: true,
     },
     buildagent: {
-        required: [agent, app + 'buildagent/BuildAgentApplication.class', classes + 'config/application-k8s.yml'],
+        required: [...workerRedis, agent, app + 'buildagent/BuildAgentApplication.class', classes + 'config/application-k8s.yml'],
         forbidden: [...workerExclusions, app + 'hyperion/', lib + 'openai-java-', lib + 'plantuml-'],
-        budget: 130,
+        budget: 100,
         client: false,
     },
     aiworker: {
-        required: [ai, app + 'aiworker/AiWorkerApplication.class', responsesModel],
+        required: [...workerRedis, ai, app + 'aiworker/AiWorkerApplication.class', responsesModel],
         forbidden: [...workerExclusions, app + 'buildagent/service/', lib + 'kubernetes-', lib + 'tomcat-embed-core-'],
-        budget: 135,
+        budget: 95,
         client: false,
     },
 };

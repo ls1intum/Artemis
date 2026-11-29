@@ -109,6 +109,7 @@ test('select and verify systemd WARs before entering the external update playboo
     await setup('artemis_production');
     await writeFile(join(dir, 'Artemis-core.war'), 'wrong bytes');
     await rejectsBeforeRestart({ artemis_war_directory: dir });
+    await writeFile(join(dir, 'Artemis-core.war'), 'Artemis-core.war');
     await rm(join(dir, 'Artemis-buildagent.war'));
     await rejectsBeforeRestart({ artemis_war_directory: dir });
 });

@@ -2,7 +2,7 @@
 id: index
 title: Production Setup
 sidebar_label: Production Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 The general setup steps are described in the [development setup steps](/developer/setup).
@@ -22,7 +22,9 @@ Installations that combine both profiles in one JVM use the universal `Artemis.w
 Before an upgrade or rollback, suspend new submissions and drain queued builds,
 running builds and pending results. Drain AI generation and pending deliveries
 on installations with generation workers. Take deployment and database backups
-appropriate to the release's migrations.
+appropriate to the release's migrations. If the Redis data schema changes, back up the store and
+stop all Artemis processes before starting the new release, as described in the
+[distributed-data upgrade procedure](/admin/production-setup/distributed-data#prepare-an-upgrade).
 
 In the **Deploy Artemis with Ansible** workflow, enter the CI branch and exact commit SHA,
 or enter a numeric release tag. For a rollback to a universal release, enter that tag and
@@ -64,8 +66,8 @@ before reopening admission. See [AI Worker operations](/admin/aiworker).
 
 The test-server Compose files use the core image for HTTP and Git. LocalCI stacks run
 `artemis-app-buildagent` with its own workspace and generated SSH key. Only the agent
-mounts the grading Docker socket. Set a unique Valkey password through `REDIS_PASSWORD`
-on Redis stacks. Set `NGINX_PUBLIC_HOSTNAME` to the test server's public DNS name so
+mounts the grading Docker socket. The core nodes and agent connect to the same Valkey
+service. Set its password through `REDIS_PASSWORD`. Set `NGINX_PUBLIC_HOSTNAME` to the test server's public DNS name so
 agent SSH clones go through nginx inside the application network. The test-server workflow copies the supported runner limits, proxy, image cleanup and Git settings
 from Ansible's rendered environment into a worker-only file before switching images.
 If you invoke the external helper yourself, run this on the test host after rendering the configuration:

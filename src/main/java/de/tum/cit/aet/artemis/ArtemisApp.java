@@ -27,7 +27,6 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 
 import de.tum.cit.aet.artemis.core.PrintStartupBeansEvent;
-import de.tum.cit.aet.artemis.core.config.AiWorkerProfileValidation;
 import de.tum.cit.aet.artemis.core.config.AllowedDockerRegistries;
 import de.tum.cit.aet.artemis.core.config.ArtemisCompatibleVersionsConfiguration;
 import de.tum.cit.aet.artemis.core.config.ArtemisConfigHelper;
@@ -39,6 +38,7 @@ import de.tum.cit.aet.artemis.core.config.InternalAccessConfiguration;
 import de.tum.cit.aet.artemis.core.config.LicenseConfiguration;
 import de.tum.cit.aet.artemis.core.config.ProgrammingLanguageConfiguration;
 import de.tum.cit.aet.artemis.core.config.TheiaConfiguration;
+import de.tum.cit.aet.artemis.core.config.WorkerProfileValidation;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 
 @SpringBootApplication
@@ -69,9 +69,6 @@ public class ArtemisApp {
         if (activeProfiles.contains(SPRING_PROFILE_DEVELOPMENT) && activeProfiles.contains(ArtemisConstants.SPRING_PROFILE_PRODUCTION)) {
             log.error("You have misconfigured your application! It should not run with both the 'dev' and 'prod' profiles at the same time.");
         }
-        if (activeProfiles.contains(SPRING_PROFILE_DEVELOPMENT) && activeProfiles.contains(ArtemisConstants.SPRING_PROFILE_CLOUD)) {
-            log.error("You have misconfigured your application! It should not run with both the 'dev' and 'cloud' profiles at the same time.");
-        }
         if (activeProfiles.contains(PROFILE_CORE)) {
             InternalAccessConfiguration.warnIfFullyOpen(env);
             AllowedDockerRegistries.from(env).logActiveList();
@@ -84,16 +81,11 @@ public class ArtemisApp {
      * @param args the command line arguments
      */
     public static void main(String[] args) {
-        SpringApplication app = new SpringApplication(ArtemisApp.class);
-        run(app, args);
+        run(new SpringApplication(ArtemisApp.class), args);
     }
 
     static void run(SpringApplication app, String[] args) {
-        DefaultProfileUtil.addDefaultProfile(app);
-        app.addListeners((ApplicationEnvironmentPreparedEvent event) -> {
-            Environment environment = event.getEnvironment();
-            AiWorkerProfileValidation.validate(environment);
-        });
+        configureApplication(app);
         // The upload root of FilePathConverter is not set here. It is set by FileUploadPathEnvironmentPostProcessor,
         // before the context is created, because ApplicationReadyEvent fires inside run() and its listeners resolve
         // file locations.
@@ -113,6 +105,16 @@ public class ArtemisApp {
         if (env.acceptsProfiles(Profiles.of(PROFILE_CORE))) {
             deferredEagerBeanInitialization(context);
         }
+    }
+
+    /**
+     * Sets the default profile and validates the node role for executable and servlet-container deployments.
+     *
+     * @param app the application being prepared
+     */
+    public static void configureApplication(SpringApplication app) {
+        DefaultProfileUtil.addDefaultProfile(app);
+        app.addListeners((ApplicationEnvironmentPreparedEvent event) -> WorkerProfileValidation.validate(event.getEnvironment()));
     }
 
     private static boolean isWorkerOnly(Environment environment) {

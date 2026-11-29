@@ -357,7 +357,7 @@ jobs:
               - 'deployment/docker/test-server-*'
               - 'deployment/docker/prepare-test-server-agent.sh'
               - 'deployment/docker/artemis/config/**'
-              - 'deployment/docker/{artemis,nginx,mysql,postgres,redis,broker-registry}.yml'
+              - 'deployment/docker/{artemis,nginx,mysql,postgres,redis,broker}.yml'
               - '.github/python-dependencies/**'
               - '.env'
               - '.github/workflows/**'

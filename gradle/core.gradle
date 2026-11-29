@@ -10,7 +10,7 @@ sourceSets {
             exclude "**/hyperion/service/worker/**"
             exclude "**/aiworker/config/DockerConfiguration.java", "**/aiworker/config/WorkerSandboxConfiguration.java"
             exclude "**/aiworker/config/WorkerSandboxImageResolver.java", "**/aiworker/config/WorkerSettings.java"
-            exclude "**/aiworker/config/WorkerDistributedDataConfiguration.java", "**/aiworker/config/WorkerMessaging.java", "**/aiworker/config/telemetry/**"
+            exclude "**/core/config/WorkerDistributedDataConfiguration.java", "**/aiworker/config/WorkerMessaging.java", "**/aiworker/config/telemetry/**"
             exclude "**/aiworker/service/sandbox/**", "**/aiworker/service/WorkerSupervisorService.java"
             exclude "**/aiworker/service/messaging/WorkerCommandListener.java", "**/aiworker/service/messaging/WorkerEventPublisher.java"
         }

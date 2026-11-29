@@ -8,13 +8,13 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.annotation.Import;
 
-import de.tum.cit.aet.artemis.core.config.AiWorkerProfileValidation;
-import de.tum.cit.aet.artemis.core.config.WorkerProviderConfiguration;
+import de.tum.cit.aet.artemis.core.config.WorkerDistributedDataConfiguration;
+import de.tum.cit.aet.artemis.core.config.WorkerProfileValidation;
 
 /** Headless supervisor with the shipped Hyperion generation workload. */
 @SpringBootApplication(scanBasePackages = { "de.tum.cit.aet.artemis.aiworker", "de.tum.cit.aet.artemis.hyperion.service.worker", "de.tum.cit.aet.artemis.core.config.llm",
         "de.tum.cit.aet.artemis.core.service.llm" })
-@Import(WorkerProviderConfiguration.class)
+@Import(WorkerDistributedDataConfiguration.class)
 public class AiWorkerApplication {
 
     /**
@@ -30,7 +30,7 @@ public class AiWorkerApplication {
             if (!environment.matchesProfiles(PROFILE_AIWORKER)) {
                 throw new IllegalArgumentException("The AI Worker executable requires the aiworker profile");
             }
-            AiWorkerProfileValidation.validate(environment);
+            WorkerProfileValidation.validate(environment);
         });
         app.run(args);
     }
