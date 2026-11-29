@@ -417,9 +417,7 @@ export class ExamParticipationLiveEventsService {
                     const deadline = response.headers.get('X-Artemis-Individual-End');
                     this.historyDeadline = deadline ? dayjs(deadline) : null;
                     if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
-                        const start = latest && this.individualStart(latest);
-                        this.latestWorkingTimeChange =
-                            latest && this.historyDeadline && start?.add(latest.newWorkingTime, 'seconds').isSame(this.historyDeadline) ? latest : undefined;
+                        this.latestWorkingTimeChange = latest && this.historyDeadline && this.historyConfirmsUpdate(latest, this.historyDeadline) ? latest : undefined;
                         // A later schedule-only update sets the deadline, but only an actual duration change needs acknowledgment.
                         const realChange = fetchedEvents.find(
                             (event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && !this.isScheduleOnlyWorkingTimeUpdate(event),
@@ -571,6 +569,21 @@ export class ExamParticipationLiveEventsService {
             return false;
         }
         return this.isWritingWindowOpen(update, event.createdDate);
+    }
+
+    private historyConfirmsUpdate(update: WorkingTimeUpdateEvent, deadline: dayjs.Dayjs): boolean {
+        const start = this.individualStart(update);
+        if (!start?.add(update.newWorkingTime, 'seconds').isSame(deadline)) {
+            return false;
+        }
+        // Socket events can arrive after the server snapshots history but before its response reaches the browser.
+        return !this.events.some((event) => {
+            if (event.id <= update.id || event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE) {
+                return false;
+            }
+            const newer = event as WorkingTimeUpdateEvent;
+            return !this.isScheduleOnlyWorkingTimeUpdate(newer) || newer.newWorkingTime !== update.newWorkingTime || (!!newer.newStartDate && !newer.newStartDate.isSame(start));
+        });
     }
 
     private individualStart(update?: WorkingTimeUpdateEvent): dayjs.Dayjs | undefined {
