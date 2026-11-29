@@ -24,7 +24,6 @@ public final class StaticQueryEnhancerSelector implements QueryEnhancerSelector,
 
     private static final Logger log = LoggerFactory.getLogger(StaticQueryEnhancerSelector.class);
 
-    // Spring creates a selector for each repository. The index belongs to the application class loader.
     private static final Map<String, QueryEnhancer> QUERIES = readIndex(StaticQueryEnhancerSelector.class.getResourceAsStream("/META-INF/artemis/static-queries.csv"));
 
     @Override

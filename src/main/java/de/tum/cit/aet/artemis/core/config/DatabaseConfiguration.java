@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -26,4 +27,10 @@ import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 @EnableJpaAuditing(auditorAwareRef = "springSecurityAuditorAware")
 @EnableTransactionManagement
 public class DatabaseConfiguration {
+
+    /** Spring Data looks up this concrete type when creating each repository factory. */
+    @Bean
+    static StaticQueryEnhancerSelector staticQueryEnhancerSelector() {
+        return new StaticQueryEnhancerSelector();
+    }
 }
