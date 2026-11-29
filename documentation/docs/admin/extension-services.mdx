@@ -2,7 +2,7 @@
 id: extensions-setup
 title: Setup of Extension Services
 sidebar_label: Extensions Setup
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -21,7 +21,7 @@ Artemis therefore distinguishes two kinds of components on `/management/health` 
 | Component                                                                                                                                                                       | Status when it fails | HTTP status of `/management/health` |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------- |
 | Critical components: database, distributed data store (when Redis is configured), websocket broker, continuous integration server (LocalCI or Jenkins), disk space | `DOWN`               | 503                                 |
-| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
+| Optional external systems: Athena, Iris (Pyris), Hermes, Apollon, PlantUML, Weaviate, the sharing platform, Hyperion workers                                                              | `DEGRADED`           | 200                                 |
 
 The status of the whole instance is the most severe status of its components: `DOWN` before `OUT_OF_SERVICE` before `DEGRADED` before `UP`.
 An instance with a failing optional system reports `DEGRADED` and keeps answering with HTTP 200, so a container health check, a load balancer or a deployment check that only looks at the HTTP status does not restart or remove an instance because a service it does not need is in maintenance.
