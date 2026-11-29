@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
@@ -371,6 +372,21 @@ final class ArchiveContents implements AutoCloseable {
 
     Map<String, ZipArchiveEntry> entries() {
         return Collections.unmodifiableMap(entries);
+    }
+
+    /** Only the original HEAD and config files and the derived ref listing belong to an empty JGit repository. */
+    void verifyEmptyForRepair() throws IOException {
+        for (var item : items) {
+            if (!item.name.endsWith("/") && !item.name.equals(TREE + Constants.HEAD) && !item.name.equals(TREE + "config") && !item.name.equals(REFS)) {
+                throw new IOException("Branchless archive contains repository data at " + item.name);
+            }
+        }
+        var head = new String(metadata(TREE + Constants.HEAD), UTF_8).stripTrailing();
+        if (!entries.containsKey(TREE + "objects/") || !entries.containsKey(TREE + "refs/") || !head.startsWith("ref: " + Constants.R_HEADS)
+                || !Repository.isValidRefName(head.substring("ref: ".length()))) {
+            throw new IOException("Invalid archived unborn repository");
+        }
+        verify();
     }
 
     void verify() throws IOException {

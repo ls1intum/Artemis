@@ -25,11 +25,8 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.eclipse.jgit.api.CloneCommand;
 import org.eclipse.jgit.api.CommitCommand;
-import org.eclipse.jgit.api.FetchCommand;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.LsRemoteCommand;
-import org.eclipse.jgit.api.PullCommand;
-import org.eclipse.jgit.api.PushCommand;
 import org.eclipse.jgit.api.ResetCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.InvalidRefNameException;
@@ -37,14 +34,12 @@ import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.NoHeadException;
 import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
-import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.revwalk.RevCommit;
-import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.PushResult;
 import org.eclipse.jgit.transport.RefLeaseSpec;
 import org.eclipse.jgit.transport.RefSpec;
@@ -84,16 +79,7 @@ public class GitService extends AbstractGitService {
     @Value("${artemis.repo-clone-path}")
     private Path repoClonePath;
 
-    /**
-     * Get the URI for a {@link LocalVCRepositoryUri}. This either retrieves the SSH URI, if SSH is used, the HTTP(S) URI, or the path to the repository's folder if the local VCS
-     * is
-     * used.
-     * This method is for internal use (getting the URI for cloning the repository into the Artemis file system).
-     * For the local VCS however, the repository is cloned from the folder defined in the environment variable "artemis.version-control.local-vcs-repo-path".
-     *
-     * @param vcsRepositoryUri the {@link LocalVCRepositoryUri} for which to get the URI
-     * @return the URI (SSH, HTTP(S), or local path)
-     */
+    /** Selects the storage-aware server transport for a managed LocalVC repository. */
     @Override
     protected URI getGitUri(@NonNull LocalVCRepositoryUri vcsRepositoryUri) {
         return LocalVCStorageTransport.uri(vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath));
@@ -271,71 +257,33 @@ public class GitService extends AbstractGitService {
 
     private Repository checkoutRepositoryLocked(LocalVCRepositoryUri sourceRepoUri, LocalVCRepositoryUri targetRepoUri, Path localPath, boolean pullOnGet, String defaultBranch,
             boolean writeAccess, boolean selectCloneBranch) throws GitAPIException {
-        // First try to just retrieve the git repository from our server, as it might already be checked out.
-        // If the sourceRepoUri differs from the targetRepoUri, we attempt to clone the source repo into the target directory
         deleteIncompleteWorkingCopy(localPath);
         Repository repository = getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
-
-        // Note: in case the actual git repository in the file system is corrupt (e.g. by accident), we will get an exception here
-        // the exception will then delete the folder, so that the next attempt would be successful.
-        if (repository != null) {
-            if (pullOnGet) {
-                try {
-                    pull(repository);
-                }
-                catch (JGitInternalException | NoHeadException | TransportException e) {
-                    // E.g., LockFailedException
-                    // The repository must be closed before deleting its directory: open pack file handles prevent the
-                    // deletion on network file systems (NFS), which would leave a corrupt working copy behind that breaks
-                    // every subsequent access. Same pattern as AbstractGitService.deleteLocalRepository.
-                    repository.closeBeforeDelete();
-                    // cleanup the folder to avoid problems in the future.
-                    // 'deleteQuietly' is the same as 'deleteDirectory' but is not throwing an exception, thus we avoid another try-catch block.
-                    // 'deleteQuietly' also returns false when there was nothing to delete, so only report an error if the directory is actually left behind.
-                    if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
-                        log.error("Could not delete directory after failed pull: {}", localPath.toAbsolutePath());
-                    }
-                    throw new GitException(e);
-                }
-            }
-            return repository;
-        }
-        // If the git repository can't be found on our server, clone it from the remote.
-        else {
-            // Clone repository.
+        if (repository == null) {
             try {
                 var gitUriAsString = getGitUriAsString(sourceRepoUri);
                 log.debug("Cloning from {} to {}", gitUriAsString, localPath);
-                // make sure the directory to copy into is empty
                 FileUtils.deleteDirectory(localPath.toFile());
-                CloneCommand clone = cloneCommand().setURI(gitUriAsString).setDirectory(localPath.toFile()).setTransportConfigCallback(_ -> {
-                    // The first fetch must finish GC before callers can copy or delete this checkout.
-                    try (Git initializedCheckout = Git.open(localPath.toFile())) {
-                        var config = initializedCheckout.getRepository().getConfig();
-                        config.setBoolean(ConfigConstants.CONFIG_GC_SECTION, null, ConfigConstants.CONFIG_KEY_AUTODETACH, false);
-                        config.save();
-                    }
-                    catch (IOException e) {
-                        throw new UncheckedIOException(e);
-                    }
-                });
-                if (selectCloneBranch) {
-                    clone.setBranch(defaultBranch);
-                }
-                cloneWithoutSymbolicLinks(clone);
+                LocalVCStorageTransport.cloneCheckout(cloneCommand(), gitUriAsString, localPath, defaultBranch, selectCloneBranch);
             }
             catch (IOException | UncheckedIOException | URISyntaxException | GitAPIException | InvalidPathException e) {
-                // cleanup the folder to avoid problems in the future.
-                // 'deleteQuietly' is the same as 'deleteDirectory' but is not throwing an exception, thus we avoid another try-catch block.
-                // 'deleteQuietly' also returns false when there was nothing to delete (JGit's CloneCommand already cleans up
-                // its own directory on failure), so only report an error if the directory is actually left behind.
-                if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
-                    log.error("Could not delete directory after failed clone: {}", localPath.toAbsolutePath());
-                }
+                deleteFailedWorkingCopy(localPath, "clone");
                 throw new GitException(e);
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
         }
+        if (pullOnGet) {
+            try {
+                pull(repository);
+            }
+            catch (JGitInternalException | NoHeadException | TransportException e) {
+                // Close pack handles before deleting a failed checkout on NFS.
+                repository.closeBeforeDelete();
+                deleteFailedWorkingCopy(localPath, "pull");
+                throw new GitException(e);
+            }
+        }
+        return repository;
     }
 
     /**
@@ -364,16 +312,7 @@ public class GitService extends AbstractGitService {
      */
     public @Nullable EditorWrite tryAdmitLiveEditorWrite(Repository checkout) throws IOException {
         var uri = checkout.getRemoteRepositoryUri();
-        if (!archiveAccessEnabled(uri)) {
-            return RepositoryStorageLocks.UNGUARDED::close;
-        }
-        Path path = uri.getLocalRepositoryPath(localVCBasePath);
-        var lease = LocalVCRepositoryStorageService.admit(path);
-        if (!LocalVCRepositoryStorageService.archived(path, lease)) {
-            return lease::close;
-        }
-        lease.close();
-        return null;
+        return archiveAccessEnabled(uri) ? EditorRepositoryAccess.tryAdmitLiveWrite(uri.getLocalRepositoryPath(localVCBasePath)) : RepositoryStorageLocks.UNGUARDED::close;
     }
 
     /**
@@ -384,12 +323,8 @@ public class GitService extends AbstractGitService {
      * @throws IOException if the repository cannot be admitted or restored
      */
     public EditorWrite admitEditorWrite(Repository checkout) throws IOException {
-        LocalVCRepositoryUri uri = checkout.getRemoteRepositoryUri();
-        if (!archiveAccessEnabled(uri)) {
-            return () -> {
-            };
-        }
-        return LocalVCRepositoryStorageService.admitWrite(uri.getLocalRepositoryPath(localVCBasePath))::close;
+        var uri = checkout.getRemoteRepositoryUri();
+        return archiveAccessEnabled(uri) ? LocalVCRepositoryStorageService.admitWrite(uri.getLocalRepositoryPath(localVCBasePath))::close : RepositoryStorageLocks.UNGUARDED::close;
     }
 
     @FunctionalInterface
@@ -417,60 +352,7 @@ public class GitService extends AbstractGitService {
      * @throws IOException     if the archive or working copy cannot be read
      */
     public EditorRead openEditorRead(LocalVCRepositoryUri uri, EditorCheckout checkout) throws GitAPIException, IOException {
-        Path localPath = getDefaultLocalCheckOutPathOfRepo(uri);
-        // Checkout, pull and push already acquire the working-copy lock before accessing the bare volume. Follow that order here too.
-        try {
-            return workingCopyLocks.withLock(localPath, () -> {
-                try {
-                    return openEditorReadLocked(uri, localPath, checkout);
-                }
-                catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            });
-        }
-        catch (UncheckedIOException e) {
-            throw e.getCause();
-        }
-    }
-
-    private EditorRead openEditorReadLocked(LocalVCRepositoryUri uri, Path localPath, EditorCheckout checkout) throws IOException, GitAPIException {
-        Path live = uri.getLocalRepositoryPath(localVCBasePath);
-        try (var pin = LocalVCRepositoryStorageService.admit(live)) {
-            if (!LocalVCRepositoryStorageService.archived(live, pin)) {
-                return new EditorRead(checkout.open(), false);
-            }
-            try (var archive = LocalVCRepositoryStorageService.openRead(live)) {
-                if (!Files.notExists(localPath)) {
-                    // Open directly: an unreadable working copy must be reported and must never enter checkout's repair/deletion path.
-                    try (var existing = linkRepositoryForExistingGit(localPath, uri, defaultBranch, false, false)) {
-                        if (!isWorkingCopyClean(existing) || hasUnpublishedHead(existing, archive)) {
-                            existing.incrementOpen();
-                            return new EditorRead(existing, true);
-                        }
-                    }
-                }
-                archive.incrementOpen();
-                return new EditorRead(archive, false);
-            }
-        }
-    }
-
-    private static boolean hasUnpublishedHead(Repository checkout, org.eclipse.jgit.lib.Repository archive) throws IOException {
-        var localHead = checkout.resolve(Constants.HEAD);
-        if (localHead == null) {
-            return false;
-        }
-        var published = archive.resolve(Constants.HEAD);
-        if (published == null || localHead.equals(published)) {
-            return published == null;
-        }
-        try (var walk = new RevWalk(archive)) {
-            return !walk.isMergedInto(walk.parseCommit(localHead), walk.parseCommit(published));
-        }
-        catch (MissingObjectException e) {
-            return true;
-        }
+        return EditorRepositoryAccess.openRead(this, uri, localVCBasePath, checkout);
     }
 
     public Path getDefaultLocalCheckOutPathOfRepo(LocalVCRepositoryUri targetUrl) {
@@ -491,6 +373,13 @@ public class GitService extends AbstractGitService {
             throw new EntityNotFoundException("Cannot resolve the local repository path because the repository URI is null. The repository most likely does not exist.");
         }
         return targetUrl.resolveFolderBelow(targetPath);
+    }
+
+    private static void deleteFailedWorkingCopy(Path localPath, String operation) {
+        // A failed clone may already have removed its working directory.
+        if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
+            log.error("Could not delete directory after failed {}: {}", operation, localPath.toAbsolutePath());
+        }
     }
 
     /**
@@ -605,7 +494,7 @@ public class GitService extends AbstractGitService {
                 RevCommit commit = GitService.commit(git).setMessage(message).setAllowEmpty(emptyCommit).setCommitter(identity.getName(), identity.getEmailAddress()).call();
                 log.debug("commitAndPush -> Push {}", repo.getLocalPath());
                 setRemoteUrl(repo);
-                pushCommand(git).call();
+                LocalVCStorageTransport.pushCommand(git).call();
                 // Returned rather than discarded so callers can identify the commit they just created. Reading the repository head
                 // afterwards is not equivalent: the online editor shares one working copy per repository, so a concurrent commit
                 // to the same repository can move the head between the commit and the read.
@@ -650,7 +539,7 @@ public class GitService extends AbstractGitService {
         try (Git git = new Git(repo)) {
             setRemoteUrl(repo);
             String remoteRef = "refs/heads/" + branch;
-            Iterable<PushResult> pushResults = pushCommand(git).setRefSpecs(new RefSpec(commitHash + ":" + remoteRef))
+            Iterable<PushResult> pushResults = LocalVCStorageTransport.pushCommand(git).setRefSpecs(new RefSpec(commitHash + ":" + remoteRef))
                     .setRefLeaseSpecs(new RefLeaseSpec(remoteRef, expectedRemoteHead)).call();
             assertPushAccepted(pushResults, remoteRef);
         }
@@ -680,7 +569,7 @@ public class GitService extends AbstractGitService {
                 git.reset().setMode(ResetCommand.ResetType.HARD).setRef(commitHash).call();
                 String remoteRef = "refs/heads/" + branch;
                 log.debug("resetToCommitAndForcePush -> Force-push {} back to {} on branch {} if remote still is {}", repo.getLocalPath(), commitHash, branch, expectedCurrentHash);
-                Iterable<PushResult> pushResults = pushCommand(git).setForce(true).setRefSpecs(new RefSpec("HEAD:" + remoteRef))
+                Iterable<PushResult> pushResults = LocalVCStorageTransport.pushCommand(git).setForce(true).setRefSpecs(new RefSpec("HEAD:" + remoteRef))
                         .setRefLeaseSpecs(new RefLeaseSpec(remoteRef, expectedCurrentHash)).call();
                 assertPushAccepted(pushResults, remoteRef);
                 pushed = true;
@@ -722,7 +611,7 @@ public class GitService extends AbstractGitService {
         try (Git git = new Git(repo)) {
             log.debug("Fetch {}", repo.getLocalPath());
             setRemoteUrl(repo);
-            fetchCommand(git).setForceUpdate(true).setRemoveDeletedRefs(true).call();
+            git.fetch().setForceUpdate(true).setRemoveDeletedRefs(true).call();
         }
     }
 
@@ -770,7 +659,7 @@ public class GitService extends AbstractGitService {
                 try (Git git = new Git(repo)) {
                     log.debug("Pull ignore conflicts {}", repo.getLocalPath());
                     setRemoteUrl(repo);
-                    pullCommand(git).call();
+                    git.pull().call();
                 }
                 return null;
             });
@@ -797,7 +686,7 @@ public class GitService extends AbstractGitService {
             try (Git git = new Git(repo)) {
                 log.info("Pull {}", repo.getLocalPath());
                 setRemoteUrl(repo);
-                pullCommand(git).call();
+                git.pull().call();
             }
             return null;
         });
@@ -883,19 +772,11 @@ public class GitService extends AbstractGitService {
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        try {
-            workingCopyLocks.withLock(localPath, () -> {
-                try {
-                    replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
-                }
-                catch (IOException exception) {
-                    throw new UncheckedIOException(exception);
-                }
-                return null;
-            });
+        try (var ignored = workingCopyLocks.acquire(localPath)) {
+            replacement.replace(getOrCheckoutRepositoryDiscardingLocalChanges(repoUri, true));
         }
-        catch (UncheckedIOException exception) {
-            throw exception.getCause();
+        catch (UncheckedIOException e) {
+            throw e.getCause();
         }
     }
 
@@ -1067,9 +948,8 @@ public class GitService extends AbstractGitService {
      */
     public void deleteLocalRepository(LocalVCRepositoryUri repoUri) {
         try {
-            if (repoUri != null && checkedOutRepositoryAlreadyExists(repoUri)) {
-                // We need to close the possibly still open repository otherwise an IOException will be thrown on Windows
-                Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
+            if (repoUri != null) {
+                Path localPath = getDefaultLocalCheckOutPathOfRepo(repoUri);
                 Repository repo = getExistingCheckedOutRepositoryByLocalPath(localPath, repoUri);
                 if (repo != null) {
                     deleteLocalRepository(repo);
@@ -1097,33 +977,6 @@ public class GitService extends AbstractGitService {
             // 'deleteQuietly' is the same as 'deleteDirectory' but is not throwing an exception, thus we avoid a try-catch block.
             FileUtils.deleteQuietly(folderPath.toFile());
         }
-    }
-
-    /**
-     * Checks if repo was already checked out and is present on disk
-     *
-     * @param repoUri URL of the remote repository.
-     * @return True if repo exists on disk
-     */
-    private boolean checkedOutRepositoryAlreadyExists(LocalVCRepositoryUri repoUri) {
-        Path localCheckedOutRepoPath = getDefaultLocalCheckOutPathOfRepo(repoUri);
-        return Files.exists(localCheckedOutRepoPath);
-    }
-
-    private PullCommand pullCommand(Git git) {
-        return git.pull();
-    }
-
-    private PushCommand pushCommand(Git git) {
-        var command = git.push();
-        if (LocalVCStorageTransport.guardedPush()) {
-            command.setTransportConfigCallback(LocalVCStorageTransport::verifyGuardedTransport);
-        }
-        return command;
-    }
-
-    private FetchCommand fetchCommand(Git git) {
-        return git.fetch();
     }
 
     protected LsRemoteCommand lsRemoteCommand(Git git) {

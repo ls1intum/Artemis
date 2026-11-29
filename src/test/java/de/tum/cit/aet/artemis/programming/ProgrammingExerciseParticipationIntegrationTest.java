@@ -1888,6 +1888,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
     }
 
+    private void openProgrammingExerciseForPractice() {
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(2));
+        programmingExercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise = programmingExerciseRepository.save(programmingExercise);
+    }
+
     /**
      * Starts the exercise and gives it real template, solution and tests repositories, so that a reset has a source to copy from.
      */
@@ -1916,7 +1922,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_noAccessToGradedParticipation_forbidden() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         practiceParticipation.setPracticeMode(true);
@@ -1939,7 +1945,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationOfOtherExercise_badRequest() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var otherExercise = (ProgrammingExercise) programmingExerciseUtilService.addCourseWithOneProgrammingExercise().getExercises().iterator().next();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise, TEST_PREFIX + "student1");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
@@ -1954,7 +1960,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationIsTheParticipationItself_badRequest() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         participation.setPracticeMode(true);
         participationRepository.save(participation);
@@ -1971,7 +1977,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationOfOtherExerciseNotReadable_forbidden() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var otherExercise = (ProgrammingExercise) programmingExerciseUtilService.addCourseWithOneProgrammingExercise().getExercises().iterator().next();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise, TEST_PREFIX + "student2");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");

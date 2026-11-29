@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import static de.tum.cit.aet.artemis.localvc.service.RepositoryArchiveScheduleService.archiveDuringWindow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.URI;
@@ -64,7 +65,7 @@ class RepositoryArchiveScheduleIntegrationTest extends AbstractSpringIntegration
         storage.start();
         try {
             TimeUtil.setClock(Clock.fixed(opening.toInstant(), ZoneOffset.UTC));
-            new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri).archive();
+            archiveDuringWindow(settings, () -> new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri)).run();
             assertThat(eligible).doesNotExist();
             assertThat(RepositoryArchive.zipPath(eligible)).isRegularFile();
             assertThat(deferred.resolve("HEAD")).isRegularFile();
@@ -72,9 +73,10 @@ class RepositoryArchiveScheduleIntegrationTest extends AbstractSpringIntegration
             assertThat(inventory.findAll()).hasSize(Source.values().length).allSatisfy(cursor -> assertThat(cursor.getCompletedWindow()).isEqualTo(opening.toLocalDate()));
 
             // A fresh worker must see the completed window, even when another repository becomes eligible within it.
-            var restarted = new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri);
+            var worker = new RepositoryArchiveScheduleService(inventory, storage, settings, baseUri);
+            var restarted = archiveDuringWindow(settings, () -> worker);
             TimeUtil.setClock(Clock.fixed(opening.plusHours(1).toInstant(), ZoneOffset.UTC));
-            restarted.archive();
+            restarted.run();
             assertThat(deferred.resolve("HEAD")).isRegularFile();
 
             // A legacy hostname on another owner can address the same physical repository after the base URL changed.
@@ -86,13 +88,13 @@ class RepositoryArchiveScheduleIntegrationTest extends AbstractSpringIntegration
             alias.setRepositoryUri("https://old.example" + URI.create(exercise.getTestRepositoryUri()).getPath());
             auxiliaries.saveAndFlush(alias);
             TimeUtil.setClock(Clock.fixed(opening.plusDays(1).toInstant(), ZoneOffset.UTC));
-            restarted.archive();
+            restarted.run();
             assertThat(deferred.resolve("HEAD")).isRegularFile();
             assertThat(RepositoryArchive.zipPath(deferred)).doesNotExist();
 
             auxiliaries.deleteById(alias.getId());
             TimeUtil.setClock(Clock.fixed(opening.plusDays(2).toInstant(), ZoneOffset.UTC));
-            restarted.archive();
+            restarted.run();
             assertThat(deferred).doesNotExist();
             assertThat(RepositoryArchive.zipPath(deferred)).isRegularFile();
             assertThat(inventory.findAll()).allSatisfy(cursor -> assertThat(cursor.getCompletedWindow()).isEqualTo(opening.plusDays(2).toLocalDate()));

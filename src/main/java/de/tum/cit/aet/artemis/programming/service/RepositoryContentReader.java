@@ -1,13 +1,17 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguration.isBinaryFile;
+import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_FILE_CONTENT_BYTES;
+import static de.tum.cit.aet.artemis.programming.service.RepositoryService.MAX_TOTAL_CONTENT_BYTES;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -20,6 +24,7 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.PathFilterGroup;
@@ -28,6 +33,9 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.programming.domain.FileType;
 
 /**
  * Reads file content of a commit through one shared JGit traversal for full-repository exports, selected files, single-file lookups and the bounded context of a language
@@ -45,6 +53,107 @@ final class RepositoryContentReader {
     }
 
     private RepositoryContentReader() {
+    }
+
+    static Map<String, FileType> filesAndFolders(Map<String, ObjectId> blobs) {
+        Map<String, FileType> files = new HashMap<>();
+        for (String path : blobs.keySet()) {
+            files.put(path, FileType.FILE);
+            for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
+                files.put(path.substring(0, slash), FileType.FOLDER);
+            }
+        }
+        return files;
+    }
+
+    static Map<String, ObjectId> getBlobIdsAtCommit(Repository bareRepository, String commitId) throws IOException {
+        return getBlobIdsAtCommit(bareRepository, requireCommit(bareRepository, commitId));
+    }
+
+    static ObjectId requireCommit(Repository bareRepository, String commitId) throws IOException {
+        ObjectId commitObjectId;
+        try {
+            commitObjectId = resolveCommit(bareRepository, commitId);
+        }
+        catch (MissingObjectException e) {
+            // a full object id is not looked up when it is parsed, only when it is resolved to a commit
+            commitObjectId = null;
+        }
+        if (commitObjectId == null) {
+            throw new EntityNotFoundException("Commit", commitId);
+        }
+        return commitObjectId;
+    }
+
+    static Map<String, ObjectId> getBlobIdsAtCommit(Repository bareRepository, ObjectId commitObjectId) throws IOException {
+        Map<String, ObjectId> blobIds = new HashMap<>();
+        try (RevWalk revWalk = new RevWalk(bareRepository); TreeWalk treeWalk = new TreeWalk(bareRepository)) {
+            treeWalk.addTree(revWalk.parseCommit(commitObjectId).getTree());
+            treeWalk.setRecursive(true);
+            while (treeWalk.next()) {
+                FileMode fileMode = treeWalk.getFileMode(0);
+                if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
+                    blobIds.put(treeWalk.getPathString(), treeWalk.getObjectId(0));
+                }
+            }
+        }
+        return blobIds;
+    }
+
+    @Nullable
+    static ObjectId resolveCommit(Repository repository, String commitHash) throws IOException {
+        ObjectId commitId = repository.resolve(commitHash + "^{commit}");
+        if (commitId == null) {
+            log.warn("Cannot resolve a commit in the repository {}", repository.getDirectory());
+        }
+        return commitId;
+    }
+
+    static byte[] readCommittedFile(Repository repository, @Nullable ObjectId commit, String filename) throws IOException {
+        if (commit != null) {
+            try (var walk = new RevWalk(repository); var file = TreeWalk.forPath(repository, filename, walk.parseCommit(commit).getTree())) {
+                if (file != null && file.getFileMode(0) != FileMode.SYMLINK && file.getFileMode(0).getObjectType() == Constants.OBJ_BLOB) {
+                    try (var bytes = repository.open(file.getObjectId(0)).openStream()) {
+                        return bytes.readAllBytes();
+                    }
+                }
+            }
+        }
+        throw new FileNotFoundException("File not found in repository: " + filename);
+    }
+
+    static Map<String, String> readLatest(Repository repository, @Nullable ZonedDateTime deadline) throws IOException {
+        ObjectId headCommitId = repository.resolve("HEAD");
+        if (headCommitId == null) {
+            log.warn("Cannot resolve HEAD. The repository might be empty.");
+            return Map.of();
+        }
+
+        if (deadline == null) {
+            return read(repository, headCommitId, null, BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, false, false);
+        }
+        long epochSeconds = deadline.toInstant().getEpochSecond();
+        try (RevWalk walk = new RevWalk(repository)) {
+            walk.markStart(walk.parseCommit(headCommitId));
+            walk.sort(RevSort.COMMIT_TIME_DESC, true);
+
+            for (RevCommit commit : walk) {
+                if (((long) commit.getCommitTime()) <= epochSeconds) {
+                    return read(repository, commit.getId(), null, BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, false, false);
+                }
+            }
+        }
+
+        // No commit older than or equal to deadline
+        return Map.of();
+    }
+
+    static Map<String, String> readCommit(Repository repository, @NonNull String commitHash) throws IOException {
+        ObjectId commitId = resolveCommit(repository, commitHash);
+        if (commitId == null) {
+            return Map.of();
+        }
+        return read(repository, commitId, null, BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, true, true);
     }
 
     /**

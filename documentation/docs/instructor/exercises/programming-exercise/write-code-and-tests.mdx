@@ -2,13 +2,14 @@
 id: write-code-and-tests
 title: Write the Exercise Code and Tests
 sidebar_label: Write the Exercise Code and Tests
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../../src/components/Image/Image";
 
+import closedEditor from '../assets/programming/closed-solution-repository.png';
 import instructorEditor from '../assets/programming/code-editor-instructor.png';
 import collaborativeCodeEditor from '../assets/programming/collaborative-editing-code-editor.png';
 import collaborativeMetadataModal from '../assets/programming/collaborative-editing-metadata-modal.png';
@@ -127,6 +128,10 @@ This action requires Editor access. The editor lets you switch between the exerc
 <Image src={instructorEditor} alt="Online editor on the template repository, with the tasks beside the code" size={ImageSize.large} caption="Editing the template repository" />
 
 You can switch between different repositories and **Submit** the code when done.
+At course end, the template, solution, tests and auxiliary repositories become read-only. You can still open the files,
+clone the repositories and fetch their history. Extending the course reopens authoring at the original repository URLs.
+
+<Image src={closedEditor} alt="Locked solution repository showing the Hello World source file" size={ImageSize.medium} caption="The solution remains available for inspection after the course ends" />
 
 <Callout variant={CalloutVariant.info}>
 

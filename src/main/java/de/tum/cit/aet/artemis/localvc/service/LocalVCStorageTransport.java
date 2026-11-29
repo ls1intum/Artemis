@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service;
 import java.io.IOException;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,8 +12,12 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
+import org.eclipse.jgit.api.CloneCommand;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.PushCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.TransportException;
+import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.BasePackFetchConnection;
 import org.eclipse.jgit.transport.BasePackPushConnection;
@@ -125,8 +130,30 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
         }
     }
 
-    static boolean guardedPush() {
-        return PUBLICATION.isBound();
+    static void cloneCheckout(CloneCommand clone, String uri, Path directory, String branch, boolean selectBranch) throws GitAPIException, IOException {
+        clone.setURI(uri).setDirectory(directory.toFile()).setTransportConfigCallback(_ -> {
+            // The first fetch must finish GC before callers can copy or delete this checkout.
+            try (var checkout = Git.open(directory.toFile())) {
+                var config = checkout.getRepository().getConfig();
+                config.setBoolean(ConfigConstants.CONFIG_GC_SECTION, null, ConfigConstants.CONFIG_KEY_AUTODETACH, false);
+                config.save();
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        if (selectBranch) {
+            clone.setBranch(branch);
+        }
+        AbstractGitService.cloneWithoutSymbolicLinks(clone);
+    }
+
+    static PushCommand pushCommand(Git git) {
+        var command = git.push();
+        if (PUBLICATION.isBound()) {
+            command.setTransportConfigCallback(LocalVCStorageTransport::verifyGuardedTransport);
+        }
+        return command;
     }
 
     static void verifyGuardedTransport(Transport transport) {

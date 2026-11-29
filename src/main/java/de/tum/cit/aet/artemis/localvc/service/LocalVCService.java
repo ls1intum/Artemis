@@ -5,8 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.commons.io.FileUtils;
@@ -175,10 +178,20 @@ public class LocalVCService extends AbstractVersionControlService {
         Path quarantinePath = repositoryPath.resolveSibling(repositoryPath.getFileName() + QUARANTINE_DIRECTORY_SUFFIX + UUID.randomUUID());
         try (var ignored = LocalVCRepositoryStorageService.transition(repositoryPath)) {
             RepositoryArchive.recover(repositoryPath);
-            if (LocalVCRepositoryStorageService.archived(repositoryPath) || BareGitRepositoryService.isLiveBareRepositoryHealthy(repositoryPath)) {
+            boolean archived = LocalVCRepositoryStorageService.archived(repositoryPath);
+            if (BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, archived)) {
                 return false;
             }
-            FileUtil.publishAtomically(repositoryPath, quarantinePath);
+            Path generation = archived ? RepositoryArchive.zipPath(repositoryPath) : repositoryPath;
+            if (archived) {
+                try (var contents = ArchiveContents.open(generation)) {
+                    contents.verifyEmptyForRepair();
+                }
+            }
+            else if (Files.readAttributes(generation, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
+                verifyEmptyLiveRepository(generation);
+            }
+            FileUtil.publishAtomically(generation, quarantinePath);
         }
         catch (NoSuchFileException alreadyTakenByAnotherRequest) {
             return false;
@@ -192,6 +205,16 @@ public class LocalVCService extends AbstractVersionControlService {
             log.warn("Could not delete the broken repository moved aside to {}", quarantinePath);
         }
         return true;
+    }
+
+    /** A push or a restore can leave tags, reflogs or unreachable objects in a live repository with no branches. */
+    private static void verifyEmptyLiveRepository(Path directory) throws IOException {
+        var skeleton = Set.of(directory.resolve(Constants.HEAD), directory.resolve("config"));
+        try (var paths = Files.find(directory, Integer.MAX_VALUE, (path, attrs) -> !attrs.isDirectory() && !(attrs.isRegularFile() && skeleton.contains(path)))) {
+            if (paths.findAny().isPresent()) {
+                throw new IOException("Branchless repository contains data at " + directory);
+            }
+        }
     }
 
     @Override

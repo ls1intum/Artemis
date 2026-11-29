@@ -91,7 +91,10 @@ and transition directories are private to that account, and restoration preserve
 serving the volume runs an archive-capable version before the first conversion. Keep the shared
 `.artemis-repository-locks` file in place. Stop all processes serving the volume before replacing it or remounting the store. Use standalone repositories with no
 external Git writers or consumers of their object stores through Git alternates. Leave room for both staging and a
-trial restoration of the largest candidate. The worker checks the original and trial trees for access control lists,
+trial restoration of the largest candidate. Each ZIP supports up to 100,000 entries and 8 GiB of entry data,
+including the additional pack used to serve loose Git objects. The virtual reader limits individual metadata
+entries, including the manifest, configuration, reflogs and pack indexes, to 16 MiB. Repositories exceeding
+these limits stay live. Enable debug logging for `RepositoryArchive` to see why staging was deferred. The worker checks the original and trial trees for access control lists,
 including inherited directory defaults. Repositories with extended ACLs stay live. Install the `attr` package
 on Linux archive and restore nodes (included in the Artemis image), or provide `/usr/bin/python3` with Linux
 extended-attribute support. On macOS the check uses the system `find` and `/usr/bin/python3`. It defers

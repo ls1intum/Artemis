@@ -170,26 +170,17 @@ public class BareGitRepositoryService extends AbstractGitService {
     /**
      * Checks whether the bare repository at the given URI is healthy, i.e. it can be opened and has at least one branch.
      * <p>
-     * An unhealthy repository is either corrupt (e.g. a half-deleted skeleton without HEAD and config, as left behind by a
-     * partially failed deletion) or unborn (created, but it never received its initial branch, e.g. after a failed ref
-     * update during a repository copy). In both cases the repository does not contain any commits on any branch, so it can
-     * safely be deleted and recreated without losing data. False is only returned for these definitive diagnoses; an
-     * unexpected failure during the check (e.g. a transient I/O error) throws instead, so that callers do not mistake a
-     * healthy repository for a corrupt one and delete it.
+     * An unborn repository can remain after a failed copy. A repository without branches may still hold tags, reflogs
+     * or unreachable objects. Repair checks the current generation under exclusive storage admission before moving it aside.
      *
      * @param repositoryUri the URI of the bare repository to check
-     * @return true if the repository can be opened and has at least one branch (loose or packed), false if it is definitively unborn or corrupt
+     * @return true if the repository can be opened and has at least one branch (loose or packed), false if it is missing, has no branches or is not a bare repository
      * @throws GitException if the health of the repository could not be determined
      */
     public boolean isBareRepositoryHealthy(LocalVCRepositoryUri repositoryUri) {
         var localPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
         try (var pin = LocalVCRepositoryStorageService.admit(localPath)) {
-            if (LocalVCRepositoryStorageService.archived(localPath, pin)) {
-                try (var archived = RepositoryArchive.open(localPath)) {
-                    return archived.isBare();
-                }
-            }
-            return isLiveBareRepositoryHealthy(localPath);
+            return isBareRepositoryHealthy(localPath, LocalVCRepositoryStorageService.archived(localPath, pin));
         }
         catch (IOException | RuntimeException e) {
             throw new GitException("Could not check the health of the bare repository at " + localPath, e);
@@ -197,8 +188,8 @@ public class BareGitRepositoryService extends AbstractGitService {
     }
 
     /** Caller holds the physical generation stable through the health check and any subsequent repair. */
-    static boolean isLiveBareRepositoryHealthy(Path path) throws IOException {
-        try (var repository = new FileRepositoryBuilder().setBare().setGitDir(path.toFile()).setMustExist(true).build()) {
+    static boolean isBareRepositoryHealthy(Path path, boolean archived) throws IOException {
+        try (var repository = archived ? RepositoryArchive.open(path) : new FileRepositoryBuilder().setBare().setGitDir(path.toFile()).setMustExist(true).build()) {
             return !repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS).isEmpty();
         }
         catch (RepositoryNotFoundException e) {

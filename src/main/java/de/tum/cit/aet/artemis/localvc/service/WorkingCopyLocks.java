@@ -40,6 +40,20 @@ final class WorkingCopyLocks {
      * @throws GitAPIException if checkout fails
      */
     <T> T withLock(Path path, CheckoutOperation<T> operation) throws GitAPIException {
+        try (var ignored = acquire(path)) {
+            return operation.run();
+        }
+    }
+
+    @FunctionalInterface
+    interface Lease extends AutoCloseable {
+
+        @Override
+        void close();
+    }
+
+    /** Acquires the same interruptible lock for operations that also perform checked I/O. */
+    Lease acquire(Path path) throws CanceledException {
         ReentrantLock lock = locks[Math.floorMod(path.toAbsolutePath().normalize().hashCode(), locks.length)];
         try {
             lock.lockInterruptibly();
@@ -48,12 +62,7 @@ final class WorkingCopyLocks {
             // Do not leave a ForkJoin worker interrupted: its next JGit checkout could otherwise fail in interruptible NIO and delete the working copy.
             throw new CanceledException("Waiting for a working copy got interrupted.");
         }
-        try {
-            return operation.run();
-        }
-        finally {
-            lock.unlock();
-        }
+        return lock::unlock;
     }
 
     @FunctionalInterface

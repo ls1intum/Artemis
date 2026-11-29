@@ -1,15 +1,15 @@
-import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { faBackward } from '@fortawesome/free-solid-svg-icons';
-import { ParticipationService } from 'app/exercise/participation/participation.service';
+import { getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { InitializationState } from 'app/exercise/shared/entities/participation/participation.model';
-import { getExerciseDueDate } from 'app/exercise/util/exercise.utils';
+import { repositoryDeadlinePassed } from 'app/programming/shared/utils/repository-deadline';
 import { finalize } from 'rxjs/operators';
 import { AlertService } from 'app/foundation/service/alert.service';
-import dayjs from 'dayjs/esm';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent, TumAetUiPopoverTriggerDirective } from '@tumaet/ui-angular/popover';
 import { FormsModule } from '@angular/forms';
@@ -36,61 +36,72 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     ],
 })
 export class ResetRepoButtonComponent {
-    private participationService = inject(ParticipationService);
+    private readonly clock = inject(ArtemisServerDateService);
     private programmingExerciseParticipationService = inject(ProgrammingExerciseParticipationService);
     private alertService = inject(AlertService);
 
     readonly FeatureToggle = FeatureToggle;
-    readonly INITIALIZED = InitializationState.INITIALIZED;
 
     readonly exercise = input.required<ProgrammingExercise>();
-    readonly participations = input.required<StudentParticipation[]>();
+    readonly participation = input.required<StudentParticipation>();
+    readonly gradedParticipation = input<StudentParticipation>();
     readonly smallButtons = input.required<boolean>();
 
     readonly popover = viewChild<TumAetUiPopoverComponent>('resetPopover');
 
-    private readonly _gradedParticipation = signal<StudentParticipation | undefined>(undefined);
-    private readonly _practiceParticipation = signal<StudentParticipation | undefined>(undefined);
-    private readonly _beforeIndividualDueDate = signal(true);
-    private readonly _isLoading = signal(false);
-
-    readonly gradedParticipation = computed(() => this._gradedParticipation());
-    readonly practiceParticipation = computed(() => this._practiceParticipation());
-    readonly beforeIndividualDueDate = computed(() => this._beforeIndividualDueDate());
-    readonly isLoading = computed(() => this._isLoading());
-
+    private readonly deadline = computed(() => {
+        const participation = this.participation();
+        const exercise = this.exercise();
+        const courseEnd = getCourseFromExercise(exercise)?.endDate;
+        return participation.testRun ? courseEnd : (participation.individualDueDate ?? exercise.dueDate ?? courseEnd);
+    });
+    private readonly deadlinePassed = repositoryDeadlinePassed(this.deadline);
+    private readonly practiceWindowStarted = repositoryDeadlinePassed(() => {
+        const due = this.exercise().dueDate;
+        if (!this.participation().testRun || !due) {
+            return undefined;
+        }
+        const extension = this.gradedParticipation()?.individualDueDate;
+        return extension && extension.isAfter(due) ? extension : due;
+    });
+    readonly resettableId = computed(() => {
+        const participation = this.participation();
+        if (participation.initializationState !== InitializationState.INITIALIZED || this.deadlinePassed() || (participation.testRun && !this.practiceWindowStarted())) {
+            return undefined;
+        }
+        return participation.id;
+    });
+    readonly gradedSourceId = computed(() => (this.participation().testRun ? this.gradedParticipation()?.id : undefined));
+    readonly isLoading = signal(false);
     readonly faBackward = faBackward;
+    protected readonly confirmationId = signal<number | undefined>(undefined);
 
     constructor() {
         effect(() => {
-            const participations = this.participations();
-            const exercise = this.exercise();
-            untracked(() => {
-                if (!exercise || !participations) {
-                    return;
-                }
-                const gradedParticipation = this.participationService.getSpecificStudentParticipation(participations, false);
-                this._gradedParticipation.set(gradedParticipation);
-                this._practiceParticipation.set(this.participationService.getSpecificStudentParticipation(participations, true));
-                const individualDueDate = getExerciseDueDate(exercise, gradedParticipation);
-                this._beforeIndividualDueDate.set(!individualDueDate || dayjs().isBefore(individualDueDate));
-            });
+            const confirmed = this.confirmationId();
+            if (confirmed !== undefined && confirmed !== this.resettableId()) {
+                this.confirmationId.set(undefined);
+                this.popover()?.close();
+            }
         });
     }
 
     resetRepository(gradedParticipationId?: number) {
-        // Ignore further clicks (or an Enter in the form) while a reset is already running
-        if (this._isLoading()) {
+        const participationId = this.resettableId();
+        const deadline = this.deadline();
+        // A suspended tab can receive the click before its deadline timer runs.
+        if (participationId === undefined || participationId !== this.confirmationId() || (deadline && this.clock.now().isAfter(deadline)) || this.isLoading()) {
             return;
         }
-        this._isLoading.set(true);
-        // eslint-disable-next-line @typescript-eslint/no-non-null-asserted-optional-chain
-        const participationId = this._practiceParticipation()?.id ?? this._gradedParticipation()?.id!;
+        if (gradedParticipationId !== undefined && gradedParticipationId !== this.gradedSourceId()) {
+            return;
+        }
+        this.isLoading.set(true);
         this.programmingExerciseParticipationService
             .resetRepository(participationId, gradedParticipationId)
             .pipe(
                 finalize(() => {
-                    this._isLoading.set(false);
+                    this.isLoading.set(false);
                     this.popover()?.close();
                 }),
             )

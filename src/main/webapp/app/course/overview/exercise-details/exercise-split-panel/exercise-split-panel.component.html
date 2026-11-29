@@ -38,8 +38,10 @@
                 />
             </div>
             <jhi-problem-statement [exerciseInput]="exercise()" [participationInput]="studentParticipation()" />
-            @if (exercise().type === ExerciseType.PROGRAMMING && exercise().studentParticipations && exercise().studentParticipations!.length) {
-                <jhi-reset-repo-button [exercise]="exercise()" [participations]="exercise().studentParticipations!" [smallButtons]="false" />
+            @if (exercise().type === ExerciseType.PROGRAMMING) {
+                @if (participationMode() === 'practice' ? practiceParticipation() : gradedStudentParticipation(); as participation) {
+                    <jhi-reset-repo-button [exercise]="exercise()" [participation]="participation" [gradedParticipation]="gradedStudentParticipation()" [smallButtons]="false" />
+                }
             }
             @if (exampleSolutionInfo()?.exampleSolutionPublished) {
                 <tumaet-ui-panel data-testid="example-solution-panel" [header]="'artemisApp.exercise.exampleSolution' | artemisTranslate" toggleable [collapsed]="true">

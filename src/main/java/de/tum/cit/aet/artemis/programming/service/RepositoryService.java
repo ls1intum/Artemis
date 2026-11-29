@@ -27,15 +27,9 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.function.IOConsumer;
 import org.apache.commons.text.StringEscapeUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
-import org.eclipse.jgit.revwalk.RevCommit;
-import org.eclipse.jgit.revwalk.RevSort;
-import org.eclipse.jgit.revwalk.RevWalk;
-import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -173,7 +167,7 @@ public class RepositoryService {
      */
     public Map<String, String> getFilesContentAtCommit(LocalVCRepositoryUri repositoryUri, String commitId, @Nullable Set<String> selectedFilePaths) throws IOException {
         try (var repository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
-            ObjectId commitObjectId = resolveCommit(repository, commitId);
+            ObjectId commitObjectId = RepositoryContentReader.resolveCommit(repository, commitId);
             if (commitObjectId == null) {
                 return Map.of();
             }
@@ -202,23 +196,12 @@ public class RepositoryService {
      */
     public Map<String, FileType> getFilesAtCommit(ProgrammingExerciseParticipation participation, String commitId) throws IOException {
         try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
-            return filesAndFolders(getBlobIdsAtCommit(bareRepository, commitId));
+            return RepositoryContentReader.filesAndFolders(RepositoryContentReader.getBlobIdsAtCommit(bareRepository, commitId));
         }
-    }
-
-    private Map<String, FileType> filesAndFolders(Map<String, ObjectId> blobs) {
-        Map<String, FileType> files = new HashMap<>();
-        for (String path : blobs.keySet()) {
-            files.put(path, FileType.FILE);
-            for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
-                files.put(path.substring(0, slash), FileType.FOLDER);
-            }
-        }
-        return files;
     }
 
     public Map<String, FileType> listCommittedFiles(org.eclipse.jgit.lib.Repository repository) throws IOException {
-        return filesAndFolders(editorBlobIds(repository));
+        return RepositoryContentReader.filesAndFolders(editorBlobIds(repository));
     }
 
     /**
@@ -230,17 +213,7 @@ public class RepositoryService {
      * @throws IOException if the path is missing or its contents cannot be read
      */
     public ResponseEntity<byte[]> readCommittedFile(org.eclipse.jgit.lib.Repository repository, String filename) throws IOException {
-        ObjectId head = repository.resolve(Constants.HEAD);
-        if (head != null) {
-            try (var walk = new RevWalk(repository); var file = TreeWalk.forPath(repository, filename, walk.parseCommit(head).getTree())) {
-                if (file != null && file.getFileMode(0) != FileMode.SYMLINK && file.getFileMode(0).getObjectType() == Constants.OBJ_BLOB) {
-                    try (var bytes = repository.open(file.getObjectId(0)).openStream()) {
-                        return fileAttachment(filename, bytes.readAllBytes());
-                    }
-                }
-            }
-        }
-        throw new FileNotFoundException("File not found in repository: " + filename);
+        return fileAttachment(filename, RepositoryContentReader.readCommittedFile(repository, repository.resolve(Constants.HEAD), filename));
     }
 
     public Map<String, String> readCommittedEditorContent(org.eclipse.jgit.lib.Repository repository, boolean omitBinaries) throws IOException {
@@ -280,7 +253,7 @@ public class RepositoryService {
             return ids;
         }
         ObjectId head = repository.resolve(Constants.HEAD);
-        return head == null ? Map.of() : getBlobIdsAtCommit(repository, head);
+        return head == null ? Map.of() : RepositoryContentReader.getBlobIdsAtCommit(repository, head);
     }
 
     /**
@@ -295,15 +268,8 @@ public class RepositoryService {
      */
     public ResponseEntity<byte[]> getFileAtCommit(ProgrammingExerciseParticipation participation, String commitId, String filename) throws IOException {
         try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
-            ObjectId blobId = getBlobIdsAtCommit(bareRepository, commitId).get(filename);
-            if (blobId == null) {
-                throw new FileNotFoundException("File not found in commit " + commitId + ": " + filename);
-            }
-            byte[] content;
-            try (InputStream inputStream = bareRepository.open(blobId).openStream()) {
-                content = inputStream.readAllBytes();
-            }
-            return fileAttachment(filename, content);
+            ObjectId commit = RepositoryContentReader.requireCommit(bareRepository, commitId);
+            return fileAttachment(filename, RepositoryContentReader.readCommittedFile(bareRepository, commit, filename));
         }
     }
 
@@ -322,41 +288,12 @@ public class RepositoryService {
         try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false);
                 var bareTemplateRepository = bareGitRepositoryService.getBareRepository(templateParticipation.getVcsRepositoryUri(), false)) {
             ObjectId templateCommitId = bareTemplateRepository.resolve(Constants.HEAD + "^{commit}");
-            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : getBlobIdsAtCommit(bareTemplateRepository, templateCommitId);
+            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : RepositoryContentReader.getBlobIdsAtCommit(bareTemplateRepository, templateCommitId);
             Map<String, Boolean> filesWithInformationAboutChange = new HashMap<>();
-            getBlobIdsAtCommit(bareRepository, commitId).forEach((path, blobId) -> filesWithInformationAboutChange.put(path, !blobId.equals(templateBlobIds.get(path))));
+            RepositoryContentReader.getBlobIdsAtCommit(bareRepository, commitId)
+                    .forEach((path, blobId) -> filesWithInformationAboutChange.put(path, !blobId.equals(templateBlobIds.get(path))));
             return filesWithInformationAboutChange;
         }
-    }
-
-    private Map<String, ObjectId> getBlobIdsAtCommit(org.eclipse.jgit.lib.Repository bareRepository, String commitId) throws IOException {
-        ObjectId commitObjectId;
-        try {
-            commitObjectId = resolveCommit(bareRepository, commitId);
-        }
-        catch (MissingObjectException e) {
-            // a full object id is not looked up when it is parsed, only when it is resolved to a commit
-            commitObjectId = null;
-        }
-        if (commitObjectId == null) {
-            throw new EntityNotFoundException("Commit", commitId);
-        }
-        return getBlobIdsAtCommit(bareRepository, commitObjectId);
-    }
-
-    private Map<String, ObjectId> getBlobIdsAtCommit(org.eclipse.jgit.lib.Repository bareRepository, ObjectId commitObjectId) throws IOException {
-        Map<String, ObjectId> blobIds = new HashMap<>();
-        try (RevWalk revWalk = new RevWalk(bareRepository); TreeWalk treeWalk = new TreeWalk(bareRepository)) {
-            treeWalk.addTree(revWalk.parseCommit(commitObjectId).getTree());
-            treeWalk.setRecursive(true);
-            while (treeWalk.next()) {
-                FileMode fileMode = treeWalk.getFileMode(0);
-                if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
-                    blobIds.put(treeWalk.getPathString(), treeWalk.getObjectId(0));
-                }
-            }
-        }
-        return blobIds;
     }
 
     /**
@@ -413,12 +350,7 @@ public class RepositoryService {
      *                         opening and reading the file stream.
      */
     public Map<String, String> getFilesContentFromBareRepository(org.eclipse.jgit.lib.Repository repository, @NonNull String commitHash) throws IOException {
-        ObjectId commitId = resolveCommit(repository, commitHash);
-        if (commitId == null) {
-            return Map.of();
-        }
-        return RepositoryContentReader.read(repository, commitId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, true,
-                true);
+        return RepositoryContentReader.readCommit(repository, commitHash);
     }
 
     /**
@@ -435,7 +367,7 @@ public class RepositoryService {
         if (filePath.isBlank()) {
             return Optional.empty();
         }
-        ObjectId commitId = resolveCommit(repository, commitHash);
+        ObjectId commitId = RepositoryContentReader.resolveCommit(repository, commitHash);
         if (commitId == null) {
             return Optional.empty();
         }
@@ -453,14 +385,7 @@ public class RepositoryService {
      * @throws IOException if an error occurs while accessing the repository.
      */
     public Map<String, String> getFilesContentFromBareRepositoryForLastCommit(org.eclipse.jgit.lib.Repository repository) throws IOException {
-        ObjectId headCommitId = repository.resolve("HEAD"); // Resolve HEAD if no commit ID is provided
-        if (headCommitId == null) {
-            log.warn("Cannot resolve HEAD. The repository might be empty.");
-            return Map.of();
-        }
-
-        return RepositoryContentReader.read(repository, headCommitId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES,
-                false, false);
+        return RepositoryContentReader.readLatest(repository, null);
     }
 
     /**
@@ -552,31 +477,7 @@ public class RepositoryService {
      * @throws IOException if an error occurs while accessing the repository.
      */
     public Map<String, String> getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(org.eclipse.jgit.lib.Repository repository, ZonedDateTime deadline) throws IOException {
-        if (deadline == null) {
-            return getFilesContentFromBareRepositoryForLastCommit(repository);
-        }
-
-        ObjectId headCommitId = repository.resolve("HEAD");
-        if (headCommitId == null) {
-            log.warn("Cannot resolve HEAD. The repository might be empty.");
-            return Map.of();
-        }
-
-        long epochSeconds = deadline.toInstant().getEpochSecond();
-        try (RevWalk walk = new RevWalk(repository)) {
-            walk.markStart(walk.parseCommit(headCommitId));
-            walk.sort(RevSort.COMMIT_TIME_DESC, true);
-
-            for (RevCommit commit : walk) {
-                if (((long) commit.getCommitTime()) <= epochSeconds) {
-                    return RepositoryContentReader.read(repository, commit.getId(), null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES,
-                            MAX_TOTAL_CONTENT_BYTES, false, false);
-                }
-            }
-        }
-
-        // No commit older than or equal to deadline
-        return Map.of();
+        return RepositoryContentReader.readLatest(repository, deadline);
     }
 
     /**
@@ -596,15 +497,6 @@ public class RepositoryService {
             log.debug("Bare repository for {} before deadline {} is unavailable, falling back to checked out repository", repositoryUri, deadline, exception);
             return getFilesContentFromCheckedOutRepository(repositoryUri, deadline);
         }
-    }
-
-    @Nullable
-    private ObjectId resolveCommit(org.eclipse.jgit.lib.Repository repository, String commitHash) throws IOException {
-        ObjectId commitId = repository.resolve(commitHash + "^{commit}");
-        if (commitId == null) {
-            log.warn("Cannot resolve a commit in the repository {}", repository.getDirectory());
-        }
-        return commitId;
     }
 
     private Map<String, String> getFilesContentFromCheckedOutRepository(LocalVCRepositoryUri repositoryUri, ZonedDateTime deadline) throws IOException {

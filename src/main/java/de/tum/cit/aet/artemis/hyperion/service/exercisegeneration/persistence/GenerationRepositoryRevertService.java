@@ -22,7 +22,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 
 /** Restores captured repository heads without overwriting later instructor commits. */
 @Lazy
@@ -36,12 +35,12 @@ public class GenerationRepositoryRevertService {
 
     private final GitService gitService;
 
-    private final ProgrammingExerciseRepository programmingExerciseRepository;
+    private final GenerationRepositoryPublication publication;
 
     private final TempFileUtilService tempFileUtilService;
 
     public GenerationRepositoryRevertService(GitService gitService, TempFileUtilService tempFileUtilService, ProgrammingExerciseRepository programmingExerciseRepository) {
-        this.programmingExerciseRepository = programmingExerciseRepository;
+        this.publication = new GenerationRepositoryPublication(gitService, programmingExerciseRepository);
         this.gitService = gitService;
         this.tempFileUtilService = tempFileUtilService;
     }
@@ -69,7 +68,7 @@ public class GenerationRepositoryRevertService {
                         repositoryType);
                 return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
             }
-            ProgrammingRepositoryDeadline.checkCourseOpen(programmingExerciseRepository.findCourseEndForAuthoring(exercise.getId()));
+            publication.checkCourseOpen(exercise.getId());
             var resetResult = revertRepository(exercise.getId(), repositoryType, uri, head, baseline.expectedCurrentHeadFor(repositoryType), repositoryBranch);
             mutationAttempted |= resetResult.mutationAttempted();
             if (!resetResult.successful()) {
@@ -127,12 +126,7 @@ public class GenerationRepositoryRevertService {
                     throw new IllegalStateException("Current repository HEAD " + currentHead + " differs from the generated commit " + expectedCurrentHead);
                 }
                 mutationAttempted = true;
-                var destination = repository;
-                de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit.pushWithPublicationGuard(gitService, destination,
-                        refs -> programmingExerciseRepository.publishAuthoringRefs(exerciseId, uri.getProjectKey(), uri.toString(), refs), () -> {
-                            gitService.resetToCommitAndForcePush(destination, head, expectedCurrentHead, repositoryBranch);
-                            return head;
-                        });
+                publication.restoreHead(exerciseId, uri, repository, repositoryBranch, expectedCurrentHead, head);
             }
             refreshCachedCheckout(uri, repositoryBranch);
             log.info("Reverted the {} repository of exercise {} back to its pre-generated commit {}", repositoryType, exerciseId, head);

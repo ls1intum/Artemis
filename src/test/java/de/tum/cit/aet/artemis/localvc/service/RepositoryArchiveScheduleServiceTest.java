@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import static de.tum.cit.aet.artemis.localvc.service.RepositoryArchiveScheduleService.archiveDuringWindow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -55,7 +56,7 @@ class RepositoryArchiveScheduleServiceTest {
 
     private final RepositoryArchiveEligibility eligibility = new RepositoryArchiveEligibility(inventory, settings);
 
-    private final RepositoryArchiveScheduleService service = new RepositoryArchiveScheduleService(inventory, storage, settings, URI.create("https://git.example"));
+    private final Runnable archive = archiveDuringWindow(settings, () -> new RepositoryArchiveScheduleService(inventory, storage, settings, URI.create("https://git.example")));
 
     @AfterEach
     void resetClock() {
@@ -116,7 +117,7 @@ class RepositoryArchiveScheduleServiceTest {
             assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
             return false;
         });
-        service.archive();
+        archive.run();
         assertThat(student.getAfterId()).isEqualTo(41);
         assertThat(student.getCompletedWindow()).isNull();
         verify(inventory, never()).findStudents(45, Pageable.ofSize(2));
@@ -128,7 +129,7 @@ class RepositoryArchiveScheduleServiceTest {
             assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
             return false;
         }).when(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_TWO)), any());
-        service.archive();
+        archive.run();
         assertThat(student.getAfterId()).isZero();
         assertThat(student.getCompletedWindow()).isEqualTo(NOW.plusDays(1).toLocalDate());
         var order = inOrder(inventory, storage);
@@ -147,14 +148,14 @@ class RepositoryArchiveScheduleServiceTest {
             assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
             return false;
         });
-        service.archive();
+        archive.run();
         verify(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any());
     }
 
     @Test
     void skipsInventoryAtTheEndOfTheWindow() {
         clock(NOW.withHour(6));
-        service.archive();
+        archive.run();
         verifyNoInteractions(inventory, storage);
     }
 

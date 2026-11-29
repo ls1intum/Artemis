@@ -1072,24 +1072,25 @@ describe('ExerciseHeaderActionsComponent', () => {
         });
     });
 
-    it('keeps only the rightmost resume action primary as practice availability changes', () => {
+    it('offers graded resume during an individual extension and practice resume after it ends', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.id = 7;
-        exercise.dueDate = dayjs().subtract(1, 'day');
+        exercise.dueDate = dayjs().subtract(2, 'days');
         const graded = { id: 10, testRun: false, initializationState: InitializationState.INACTIVE, individualDueDate: dayjs().add(1, 'day') } as StudentParticipation;
         const practice = { id: 20, testRun: true, initializationState: InitializationState.INACTIVE } as StudentParticipation;
         exercise.studentParticipations = [graded, practice];
         createComponent(exercise);
-        const gradedButton = fixture.nativeElement.querySelector('#resume-exercise-7');
-        const practiceButton = fixture.nativeElement.querySelector('#resume-practice-exercise-7');
-        expect(gradedButton.classList.contains('tumaet:bg-button-secondary')).toBe(true);
-        expect(practiceButton.classList.contains('tumaet:bg-button-primary')).toBe(true);
-
-        const updated = Object.assign(new ProgrammingExercise(undefined, undefined), exercise, { studentParticipations: [graded] });
-        fixture.componentRef.setInput('exercise', updated);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('#resume-practice-exercise-7')).toBeNull();
         expect(fixture.nativeElement.querySelector('#resume-exercise-7').classList.contains('tumaet:bg-button-primary')).toBe(true);
+        expect(fixture.nativeElement.querySelector('#resume-practice-exercise-7')).toBeNull();
+
+        const afterExtension = new ProgrammingExercise(undefined, undefined);
+        afterExtension.id = exercise.id;
+        afterExtension.dueDate = exercise.dueDate;
+        afterExtension.studentParticipations = [{ ...graded, individualDueDate: dayjs().subtract(1, 'day') } as StudentParticipation, practice];
+        fixture.componentRef.setInput('exercise', afterExtension);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#resume-exercise-7')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#resume-practice-exercise-7').classList.contains('tumaet:bg-button-primary')).toBe(true);
     });
 
     describe('quiz action', () => {

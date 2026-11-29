@@ -23,6 +23,8 @@ import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.ObjectWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.util.FS;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Publishes a complete bare repository between two sibling representations. Callers hold exclusive storage admission during
@@ -30,6 +32,8 @@ import org.eclipse.jgit.util.FS;
  * repository volume, so recovery does not rely on another volume or a database transaction surviving the same crash.
  */
 public final class RepositoryArchive {
+
+    private static final Logger log = LoggerFactory.getLogger(RepositoryArchive.class);
 
     private RepositoryArchive() {
     }
@@ -126,7 +130,8 @@ public final class RepositoryArchive {
             move(staging, zipPath(live));
             move(live, tx.resolve("retired"));
         }
-        catch (ArchiveContents.UnsupportedRepositoryException ignored) {
+        catch (ArchiveContents.UnsupportedRepositoryException ex) {
+            log.debug("Deferred archiving of {}: {}", live, ex.getMessage());
             recover(live);
             return false;
         }

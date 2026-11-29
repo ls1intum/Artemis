@@ -1,12 +1,19 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.returnsFirstArg;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
@@ -14,8 +21,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.scheduling.annotation.SchedulingConfigurer;
+import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
+import de.tum.cit.aet.artemis.core.util.TimeUtil;
 import de.tum.cit.aet.artemis.localvc.config.RepositoryArchiveScheduleProperties;
+import de.tum.cit.aet.artemis.localvc.domain.RepositoryArchiveCursor;
 import de.tum.cit.aet.artemis.localvc.repository.RepositoryArchiveCursorRepository;
 
 class RepositoryArchiveProfileTest {
@@ -44,6 +55,31 @@ class RepositoryArchiveProfileTest {
             assertThat(settings.end()).isEqualTo(LocalTime.of(6, 0));
             assertThat(settings.zone()).isEqualTo(ZoneId.of("UTC"));
         });
+    }
+
+    @Test
+    void registeredMinuteTimerStartsTheWorkerOnlyInsideItsWindow() {
+        TimeUtil.setClock(Clock.fixed(Instant.parse("2026-11-29T12:00:00Z"), ZoneOffset.UTC));
+        try {
+            node("localvc", "scheduling").run(context -> {
+                var tasks = new ScheduledTaskRegistrar();
+                context.getBean(SchedulingConfigurer.class).configureTasks(tasks);
+                assertThat(tasks.getFixedDelayTaskList()).singleElement().satisfies(task -> {
+                    assertThat(task.getIntervalDuration()).isEqualTo(Duration.ofMinutes(1));
+                    task.getRunnable().run();
+                    assertThat(context.getBeanFactory().containsSingleton("repositoryArchiveScheduleService")).isFalse();
+
+                    var inventory = context.getBean(RepositoryArchiveCursorRepository.class);
+                    when(inventory.saveAndFlush(any(RepositoryArchiveCursor.class))).thenAnswer(returnsFirstArg());
+                    TimeUtil.setClock(Clock.fixed(Instant.parse("2026-11-30T02:00:00Z"), ZoneOffset.UTC));
+                    task.getRunnable().run();
+                    verify(inventory).findAll();
+                });
+            });
+        }
+        finally {
+            TimeUtil.resetClock();
+        }
     }
 
     @ParameterizedTest

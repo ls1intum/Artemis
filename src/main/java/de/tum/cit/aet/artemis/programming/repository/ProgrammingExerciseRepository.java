@@ -6,6 +6,10 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SHORT_NAME_PATTERN;
 import static de.tum.cit.aet.artemis.core.config.Constants.TITLE_NAME_PATTERN;
 import static org.springframework.data.jpa.repository.EntityGraph.EntityGraphType.LOAD;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -13,14 +17,19 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 
+import jakarta.persistence.QueryHint;
+
 import org.hibernate.Hibernate;
+import org.hibernate.jpa.HibernateHints;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -434,36 +443,53 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return exercises.getFirst();
     }
 
-    @Query(value = "SELECT id FROM course WHERE id = :courseId FOR SHARE", nativeQuery = true)
+    /**
+     * Lock the matching rows in the SELECT itself. These queries return scalar IDs, so there are no entities to lock in a follow-on query.
+     * Hibernate renders a shared lock for PostgreSQL and MySQL and an exclusive lock for H2.
+     */
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @QueryHints({ @QueryHint(name = HibernateHints.HINT_NATIVE_LOCK_MODE, value = "PESSIMISTIC_READ"),
+            @QueryHint(name = HibernateHints.HINT_FOLLOW_ON_STRATEGY, value = "DISALLOW") })
+    @interface RefPublicationLock {
+    }
+
+    @RefPublicationLock
+    @NativeQuery("SELECT id FROM course WHERE id = :courseId")
     List<Long> lockCourseForRefPublication(@Param("courseId") long courseId);
 
-    @Query(value = "SELECT id FROM exercise WHERE id = :exerciseId FOR SHARE", nativeQuery = true)
+    @RefPublicationLock
+    @NativeQuery("SELECT id FROM exercise WHERE id = :exerciseId")
     List<Long> lockExerciseForRefPublication(@Param("exerciseId") long exerciseId);
 
-    @Query(value = "SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri FOR SHARE", nativeQuery = true)
+    @RefPublicationLock
+    @NativeQuery("SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri")
     List<Long> lockParticipationForRefPublication(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
 
-    @Query(value = "SELECT id FROM exam WHERE id = :examId FOR SHARE", nativeQuery = true)
+    @RefPublicationLock
+    @NativeQuery("SELECT id FROM exam WHERE id = :examId")
     List<Long> lockExamForRefPublication(@Param("examId") long examId);
 
-    @Query(value = """
+    @RefPublicationLock
+    @NativeQuery("""
             SELECT se.id FROM student_exam se JOIN student_exam_participation sp ON sp.student_exam_id = se.id
-            WHERE se.exam_id = :examId AND sp.participation_id = :participationId FOR SHARE
-            """, nativeQuery = true)
+            WHERE se.exam_id = :examId AND sp.participation_id = :participationId
+            """)
     List<Long> lockAttemptForRefPublication(@Param("examId") long examId, @Param("participationId") long participationId);
 
-    @Query(value = """
+    @RefPublicationLock
+    @NativeQuery("""
             SELECT graded.id FROM participation practice
                 JOIN participation graded ON graded.exercise_id = practice.exercise_id
             WHERE practice.id = :participationId AND practice.test_run = TRUE
                 AND (graded.test_run = FALSE OR graded.test_run IS NULL)
                 AND (graded.student_id = practice.student_id OR EXISTS (
                     SELECT 1 FROM team_student ts WHERE ts.team_id = graded.team_id AND ts.student_id = practice.student_id))
-            FOR SHARE
-            """, nativeQuery = true)
+            """)
     List<Long> lockGradedOwnerForPracticePublication(@Param("participationId") long participationId);
 
-    @Query(value = "SELECT sp.id FROM submission_policy sp JOIN exercise e ON e.submission_policy_id = sp.id WHERE e.id = :exerciseId FOR SHARE", nativeQuery = true)
+    @RefPublicationLock
+    @NativeQuery("SELECT sp.id FROM submission_policy sp JOIN exercise e ON e.submission_policy_id = sp.id WHERE e.id = :exerciseId")
     List<Long> lockSubmissionPolicyForRefPublication(@Param("exerciseId") long exerciseId);
 
     /**

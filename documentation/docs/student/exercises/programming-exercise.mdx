@@ -2,7 +2,7 @@
 id: programming-exercise
 title: Programming Exercise
 sidebar_label: Programming Exercise
-last_reviewed: 2026-11-07
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -11,6 +11,7 @@ import Image, {ImageSize} from "../../../src/components/Image/Image";
 
 import exerciseWorkflow from './assets/programming/ExerciseWorkflow.png';
 import onlineEditor from './assets/programming/OnlineEditor.png';
+import closedEditor from './assets/programming/closed-repository.png';
 import buildNotificationsLight from './assets/programming/build-notifications-light.png';
 import buildNotificationsDark from './assets/programming/build-notifications-dark.png';
 import buildWindowNotice from './assets/programming/build-window-notice.png';
@@ -30,7 +31,7 @@ Participating in a programming exercise involves the following steps:
 4. **Upload solution:** Submit your changes by committing and pushing them to the remote server (or by clicking submit in the online editor)
 5. **Receive feedback:** The continuous integration server automatically verifies your submission by executing test cases and provides feedback on which parts are correct or incorrect
 6. **Review result:** Review the build result and feedback in Artemis. If the build fails, you can reattempt to solve the exercise
-7. **Practice mode (after due date):** After the due date, you can continue working in practice mode to improve your solution
+7. **Practice mode (after due date):** After your graded deadline, you can continue working in practice mode until the course ends
 
 <Image src={exerciseWorkflow} alt="Exercise Workflow" size={ImageSize.large} caption="Programming Exercise Workflow" />
 
@@ -39,6 +40,11 @@ Participating in a programming exercise involves the following steps:
   The results from practice mode submissions after the due date are not graded and do not affect your score.
 
 </Callout>
+
+After your graded deadline, **Submission closed** appears in the exercise header. You can still open files in the editor or clone the repository.
+If your instructor extends your deadline, you can submit again using the same repository URL.
+
+<Image src={closedEditor} alt="Submission closed above the graded repository, with the Makefile still open in the editor" size={ImageSize.medium} caption="Reading a graded repository after the deadline" />
 
 ### Exercises with a Build Window
 

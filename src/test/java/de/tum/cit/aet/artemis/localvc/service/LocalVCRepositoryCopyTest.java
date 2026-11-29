@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
 import java.net.URI;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
@@ -27,9 +29,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.localvc.service.vcs.SetupCommit;
+import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 
 /**
  * Unit tests for the repository copy in {@link LocalVCService}, i.e. the step that provisions the student repository when a programming exercise is started.
@@ -51,11 +56,17 @@ class LocalVCRepositoryCopyTest {
 
     private LocalVCService localVCService;
 
+    private BareGitRepositoryService bareGitRepositoryService;
+
+    private LocalVCRepositoryStorageService storage;
+
     private ExecutorService executor;
 
     @BeforeEach
     void setUp() {
-        BareGitRepositoryService bareGitRepositoryService = new BareGitRepositoryService();
+        storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        bareGitRepositoryService = new BareGitRepositoryService();
         ReflectionTestUtils.setField(bareGitRepositoryService, "localVCBasePath", baseDir);
         // Spring injects this in production, and the copy writes the repository configuration and HEAD from it.
         ReflectionTestUtils.setField(bareGitRepositoryService, "defaultBranch", DEFAULT_BRANCH);
@@ -67,8 +78,9 @@ class LocalVCRepositoryCopyTest {
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws IOException {
         executor.shutdownNow();
+        storage.stop();
     }
 
     @Test
@@ -116,6 +128,102 @@ class LocalVCRepositoryCopyTest {
     }
 
     @Test
+    void retrySeedsAnArchivedEmptyTarget() throws Exception {
+        seedRepository("abc-exercise", "template");
+        Path target = pathFor("abc-student1");
+        Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
+        archive(target);
+
+        retryCopy();
+
+        assertThat(readFileFromBranchHead("abc-student1")).isEqualTo("template");
+        assertThat(RepositoryArchive.zipPath(target)).doesNotExist();
+    }
+
+    @Test
+    void retryKeepsAnArchivedStudentBranch() throws Exception {
+        seedRepository("abc-student1", "student work");
+        Path target = pathFor("abc-student1");
+        archive(target);
+        byte[] original = Files.readAllBytes(RepositoryArchive.zipPath(target));
+
+        retryCopy();
+
+        assertThat(localVCService.quarantineBrokenRepository(uriFor("abc-student1"))).isFalse();
+        assertThat(target).doesNotExist();
+        assertThat(Files.readAllBytes(RepositoryArchive.zipPath(target))).isEqualTo(original);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void retryPreservesArchivedObjectsWithoutBranches(boolean tagged) throws Exception {
+        Path target = pathFor("abc-student1");
+        ObjectId blob;
+        try (var git = Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call(); var insert = git.getRepository().newObjectInserter()) {
+            blob = insert.insert(Constants.OBJ_BLOB, new byte[] { 1, 2, 3 });
+            insert.flush();
+            if (tagged) {
+                var tag = git.getRepository().updateRef("refs/tags/student");
+                tag.setNewObjectId(blob);
+                tag.update();
+            }
+        }
+        archive(target);
+        seedRepository("abc-exercise", "template");
+
+        assertThatThrownBy(this::retryCopy).isInstanceOf(VersionControlException.class);
+
+        assertThat(target).doesNotExist();
+        try (var archived = RepositoryArchive.open(target)) {
+            assertThat(archived.open(blob).getBytes()).containsExactly(1, 2, 3);
+            if (tagged) {
+                assertThat(archived.resolve("refs/tags/student")).isEqualTo(blob);
+            }
+        }
+    }
+
+    @Test
+    void repairRechecksARepositoryRestoredAndWrittenSinceTheHealthCheck() throws Exception {
+        Path target = pathFor("abc-student1");
+        Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
+        archive(target);
+        assertThat(bareGitRepositoryService.isBareRepositoryHealthy(uriFor("abc-student1"))).isFalse();
+        try (var ignored = LocalVCRepositoryStorageService.transition(target)) {
+            RepositoryArchive.restore(target);
+        }
+        ObjectId blob;
+        try (var git = Git.open(target.toFile()); var insert = git.getRepository().newObjectInserter()) {
+            blob = insert.insert(Constants.OBJ_BLOB, new byte[] { 4, 5 });
+            insert.flush();
+        }
+
+        assertThatThrownBy(() -> localVCService.quarantineBrokenRepository(uriFor("abc-student1"))).isInstanceOf(VersionControlException.class);
+
+        try (var git = Git.open(target.toFile())) {
+            assertThat(git.getRepository().open(blob).getBytes()).containsExactly(4, 5);
+        }
+    }
+
+    @Test
+    void retryPreservesAnArchivedEmptyTargetWithACorruptHeadFile() throws Exception {
+        Path target = pathFor("abc-student1");
+        Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
+        archive(target);
+        Path zip = RepositoryArchive.zipPath(target);
+        try (var entries = org.apache.commons.compress.archivers.zip.ZipFile.builder().setPath(zip).get(); var file = new java.io.RandomAccessFile(zip.toFile(), "rw")) {
+            file.seek(entries.getEntry("tree/HEAD").getDataOffset());
+            file.write('X');
+        }
+        byte[] corrupt = Files.readAllBytes(zip);
+        seedRepository("abc-exercise", "template");
+
+        assertThatThrownBy(this::retryCopy).isInstanceOf(VersionControlException.class);
+
+        assertThat(target).doesNotExist();
+        assertThat(Files.readAllBytes(zip)).isEqualTo(corrupt);
+    }
+
+    @Test
     void copyRepositoryWithoutHistory_repairingTheSameBrokenRepositoryTwiceConcurrently_keepsTheRepairedOne() throws Exception {
         // Both requests find the same unborn leftover and both set out to repair it. Repairing by deleting it where it lies would let the slower request delete the
         // repository the faster one has published at that path in the meantime; moving it aside has one winner, so the repaired repository survives.
@@ -151,6 +259,16 @@ class LocalVCRepositoryCopyTest {
                     .containsExactlyInAnyOrder("abc-exercise.git", "abc-student1.git");
         }
         assertThat(readFileFromBranchHead("abc-student1")).as("the corrupt leftover is replaced by a working copy of the template").isEqualTo("template");
+    }
+
+    private void retryCopy() {
+        localVCService.copyRepositoryWithoutHistory(PROJECT_KEY, "abc-exercise", DEFAULT_BRANCH, PROJECT_KEY, "student1", null, SetupCommit.UNCHANGED);
+    }
+
+    private void archive(Path target) throws IOException {
+        try (var ignored = LocalVCRepositoryStorageService.transition(target)) {
+            assertThat(RepositoryArchive.archive(target)).isTrue();
+        }
     }
 
     private LocalVCRepositoryUri uriFor(String repositorySlug) {

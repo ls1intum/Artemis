@@ -1316,6 +1316,25 @@ describe('CodeEditorInstructorBaseContainerComponent - file sync binding', () =>
         expect(model.setValue).not.toHaveBeenCalled();
     });
 
+    it('closes the previous collaborative document when another file is opened', () => {
+        const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
+        const sync = makeFileSyncStub(stateReplaced$, { doc: {}, text: { toString: () => '', toJSON: () => '' }, awareness: {} });
+        internals(comp).fileSyncService = sync;
+        const { model } = makeMonacoDoubles();
+        setCodeEditorContainer(comp, makeContainerStub(model, 'file contents'));
+        const binding = { destroy: vi.fn() };
+        vi.spyOn(internals(comp), 'createFileBinding').mockImplementation(() => {
+            internals(comp).currentFileBinding = binding;
+        });
+
+        comp.onFileLoad('src/Main.java');
+        expect(sync.closeFile).not.toHaveBeenCalled();
+        comp.onFileLoad('src/Helper.java');
+        expect(binding.destroy).toHaveBeenCalledOnce();
+        expect(sync.closeFile).toHaveBeenCalledExactlyOnceWith('src/Main.java');
+        expect(sync.openFile).toHaveBeenLastCalledWith('src/Helper.java', 'file contents');
+    });
+
     it('normalizes CRLF fallback content and enforces LF EOL before binding', () => {
         const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
         const { model } = makeMonacoDoubles();

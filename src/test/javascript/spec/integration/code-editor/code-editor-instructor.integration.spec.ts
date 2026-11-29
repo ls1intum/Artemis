@@ -13,6 +13,7 @@ vi.mock('y-monaco', () => {
 });
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import dayjs from 'dayjs/esm';
 import { provideTranslateService } from '@ngx-translate/core';
 import { JhiLanguageHelper } from 'app/core/language/shared/language.helper';
 import { AccountService } from 'app/core/auth/account.service';
@@ -44,6 +45,7 @@ import { ParticipationService } from 'app/exercise/participation/participation.s
 import { Course } from 'app/course/shared/entities/course.model';
 import { HyperionGenerationActivityFacade } from 'app/hyperion/exercise-generation/hyperion-generation-activity.facade';
 import { CodeEditorFileSyncService } from 'app/exercise/synchronization/services/code-editor-file-sync.service';
+import { ExerciseEditorSyncTarget } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { SolutionProgrammingExerciseParticipation } from 'app/exercise/shared/entities/participation/solution-programming-exercise-participation.model';
@@ -83,7 +85,7 @@ import { CodeEditorMonacoComponent } from 'app/programming/shared/code-editor/mo
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -152,7 +154,7 @@ describe('CodeEditorInstructorIntegration', () => {
                 { provide: CodeEditorBuildLogService, useClass: MockCodeEditorBuildLogService },
                 { provide: ParticipationWebsocketService, useClass: MockParticipationWebsocketService },
                 { provide: ResultService, useClass: MockResultService },
-                { provide: ParticipationService, useClass: MockParticipationService },
+                { provide: ParticipationService, useFactory: () => Object.assign(new MockParticipationService(), { delete: vi.fn() }) },
                 {
                     provide: ProgrammingExerciseParticipationService,
                     useClass: MockProgrammingExerciseParticipationService,
@@ -232,6 +234,115 @@ describe('CodeEditorInstructorIntegration', () => {
         expect(findWithParticipationsStub).toHaveBeenCalledWith(exercise.id);
         expect(comp.loadingState()).toBe(comp.LOADING_STATE.INITIALIZING);
     };
+
+    it('stops collaboration at course end and keeps staff repositories read-only when switching repositories', () => {
+        vi.useFakeTimers();
+        try {
+            const course = new Course();
+            course.id = 1;
+            course.endDate = dayjs().add(1, 'minute');
+            const exercise = new ProgrammingExercise(course, undefined);
+            exercise.id = 1;
+            exercise.templateParticipation!.id = 3;
+            exercise.templateParticipation!.repositoryUri = 'template';
+            exercise.solutionParticipation!.id = 4;
+            exercise.solutionParticipation!.repositoryUri = 'solution';
+            exercise.studentParticipations = [{ id: 5 }];
+
+            initContainer(exercise);
+            findWithParticipationsSubject.next({ body: exercise });
+            containerFixture.detectChanges();
+            const editor = comp.codeEditorContainer()!;
+            const sync = editor.fileSyncService()!;
+            const stop = vi.spyOn(sync, 'reset');
+            const init = vi.spyOn(sync, 'init');
+            const openFile = vi.spyOn(sync, 'openFile');
+            expect(editor.editable()).toBe(true);
+
+            vi.advanceTimersByTime(60_001);
+            containerFixture.detectChanges();
+            expect(editor.editable()).toBe(false);
+            expect(editor.fileSyncService()).toBeUndefined();
+            expect(stop).toHaveBeenCalled();
+
+            domainService.setDomain([DomainType.PARTICIPATION, exercise.solutionParticipation!]);
+            containerFixture.detectChanges();
+            editor.onFileLoad.emit('Solution.java');
+            expect(comp.selectedRepository).toBe(RepositoryType.SOLUTION);
+            expect(editor.editable()).toBe(false);
+            expect(init).not.toHaveBeenCalled();
+            expect(openFile).not.toHaveBeenCalled();
+
+            domainService.setDomain([DomainType.PARTICIPATION, exercise.studentParticipations[0]]);
+            containerFixture.detectChanges();
+            expect(comp.selectedRepository).toBe(RepositoryType.ASSIGNMENT);
+            expect(editor.editable()).toBe(true);
+            expect(editor.fileSyncService()).toBeUndefined();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('changes the collaboration target when switching from the template to an auxiliary repository and then to tests', () => {
+        const exercise = new ProgrammingExercise({ id: 1 }, undefined);
+        exercise.id = 1;
+        exercise.templateParticipation!.id = 3;
+        exercise.templateParticipation!.repositoryUri = 'template';
+        exercise.auxiliaryRepositories = [{ id: 7, name: 'test-data' }];
+        const sync = TestBed.inject(CodeEditorFileSyncService);
+        const init = vi.spyOn(sync, 'init');
+        const stop = vi.spyOn(sync, 'reset');
+
+        initContainer(exercise);
+        findWithParticipationsSubject.next({ body: exercise });
+        containerFixture.detectChanges();
+        routeSubject.next({ exerciseId: 1, repositoryType: RepositoryType.AUXILIARY, repositoryId: 7 });
+        containerFixture.detectChanges();
+        expect(comp.selectedAuxiliaryRepositoryName).toBe('test-data');
+        expect(comp.codeEditorContainer()!.selectedAuxiliaryRepositoryId()).toBe(7);
+        expect(init).toHaveBeenLastCalledWith(1, ExerciseEditorSyncTarget.AUXILIARY_REPOSITORY, 7);
+
+        stop.mockClear();
+        init.mockClear();
+        routeSubject.next({ exerciseId: 1, repositoryType: RepositoryType.TESTS });
+        containerFixture.detectChanges();
+        expect(stop).toHaveBeenCalledBefore(init);
+        expect(init).toHaveBeenCalledExactlyOnceWith(1, ExerciseEditorSyncTarget.TESTS_REPOSITORY, undefined);
+        expect(comp.codeEditorContainer()!.selectedAuxiliaryRepositoryId()).toBeUndefined();
+    });
+
+    it('creates an assignment repository and returns to the template when the selected assignment is deleted', () => {
+        const exercise = new ProgrammingExercise({ id: 1 }, undefined);
+        exercise.id = 1;
+        exercise.isAtLeastInstructor = true;
+        exercise.templateParticipation!.id = 3;
+        exercise.templateParticipation!.repositoryUri = 'template';
+        const assignment: ProgrammingExerciseStudentParticipation = { id: 5, repositoryUri: 'assignment' };
+        const created = new Subject<ProgrammingExerciseStudentParticipation>();
+        const deleted = new Subject<HttpResponse<void>>();
+        const start = vi.spyOn(TestBed.inject(CourseExerciseService), 'startExercise').mockReturnValue(created);
+        const remove = vi.spyOn(TestBed.inject(ParticipationService), 'delete').mockReturnValue(deleted);
+
+        initContainer(exercise);
+        findWithParticipationsSubject.next({ body: exercise });
+        containerFixture.detectChanges();
+        comp.createAssignmentParticipation();
+        expect(start).toHaveBeenCalledWith(1, exercise);
+        expect(comp.loadingState()).toBe(comp.LOADING_STATE.CREATING_ASSIGNMENT_REPO);
+        created.next(assignment);
+        expect(comp.exercise()?.studentParticipations).toEqual([assignment]);
+        expect(comp.loadingState()).toBe(comp.LOADING_STATE.CLEAR);
+
+        domainService.setDomain([DomainType.PARTICIPATION, assignment]);
+        expect(comp.selectedRepository).toBe(RepositoryType.ASSIGNMENT);
+        comp.deleteAssignmentParticipation();
+        expect(navigateSpy).toHaveBeenCalledWith(['../..', RepositoryType.TEMPLATE, 3], { relativeTo: route });
+        expect(remove).toHaveBeenCalledWith(5, { deleteBuildPlan: true, deleteRepository: true });
+        expect(comp.loadingState()).toBe(comp.LOADING_STATE.DELETING_ASSIGNMENT_REPO);
+        deleted.next(new HttpResponse<void>());
+        expect(comp.exercise()?.studentParticipations).toEqual([]);
+        expect(comp.loadingState()).toBe(comp.LOADING_STATE.CLEAR);
+    });
 
     it('preserves real editor files after remote invalidation blocks a repository switch, but allows saved uncommitted navigation', async () => {
         const course = new Course();

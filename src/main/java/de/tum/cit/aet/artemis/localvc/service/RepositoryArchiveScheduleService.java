@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.util.TimeUtil.now;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -11,17 +12,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.stereotype.Service;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -35,7 +39,7 @@ import de.tum.cit.aet.artemis.localvc.dto.ArchiveOwnerDTO;
 import de.tum.cit.aet.artemis.localvc.repository.RepositoryArchiveCursorRepository;
 
 @Service
-@Lazy(false)
+@Lazy
 @Profile("scheduling & localvc")
 @ConditionalOnProperty(name = "artemis.version-control.repository-archive.scheduling-enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(RepositoryArchiveScheduleProperties.class)
@@ -64,17 +68,23 @@ public class RepositoryArchiveScheduleService {
         this.baseUri = baseUri;
     }
 
-    /** A tick also resumes a worker that started after the beginning of the window. */
-    @Scheduled(fixedDelay = 60000)
-    public void archive() {
-        LocalDate window = settings.windowAt(now());
-        if (window == null || Thread.currentThread().isInterrupted()) {
-            return;
-        }
-        scan(window);
+    /** Register the timer at startup, even on scheduling nodes that do not run deferred core initialization. */
+    @Bean
+    static SchedulingConfigurer repositoryArchiveSchedule(RepositoryArchiveScheduleProperties settings, ObjectProvider<RepositoryArchiveScheduleService> worker) {
+        return tasks -> tasks.addFixedDelayTask(archiveDuringWindow(settings, worker::getObject), Duration.ofMinutes(1));
     }
 
-    private void scan(LocalDate window) {
+    /** Resolve the inventory worker only when a tick falls inside the archiving window. */
+    static Runnable archiveDuringWindow(RepositoryArchiveScheduleProperties settings, Supplier<RepositoryArchiveScheduleService> worker) {
+        return () -> {
+            LocalDate window = settings.windowAt(now());
+            if (window != null && !Thread.currentThread().isInterrupted()) {
+                worker.get().scan(window);
+            }
+        };
+    }
+
+    void scan(LocalDate window) {
         var cursors = new EnumMap<Source, RepositoryArchiveCursor>(Source.class);
         inventory.findAll().forEach(cursor -> cursors.put(cursor.getSource(), cursor));
         for (Source source : Source.values()) {
