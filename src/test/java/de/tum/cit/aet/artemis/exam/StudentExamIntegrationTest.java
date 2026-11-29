@@ -107,6 +107,7 @@ import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.WorkingTimeUpdateEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
+import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
@@ -209,6 +210,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private SubmissionVersionRepository submissionVersionRepository;
+
+    @Autowired
+    private ExamLiveEventsService examLiveEventsService;
 
     @Autowired
     private ExamQuizService examQuizService;
@@ -1454,6 +1458,39 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExam1.setSubmitted(true);
         studentExamRepository.save(studentExam1);
         request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isArray()).andExpect(header().doesNotExist("X-Artemis-Individual-End"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistorySelectsTheRequestedTestExamAttempt() throws Exception {
+        var firstAttempt = studentExamForTestExam1;
+        var firstStart = ZonedDateTime.now().minusHours(2).withNano(0);
+        firstAttempt.setStartedAndStartDate(firstStart);
+        studentExamRepository.save(firstAttempt);
+        var retake = examUtilService.addStudentExamForTestExam(testExam1, student1);
+        var retakeStart = firstStart.plusHours(1);
+        retake.setStartedAndStartDate(retakeStart);
+        studentExamRepository.save(retake);
+        examLiveEventsService.createAndSendExamAttendanceCheckEvent(firstAttempt, "First attempt");
+        examLiveEventsService.createAndSendExamAttendanceCheckEvent(retake, "Retake");
+
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url).param("studentExamId", firstAttempt.getId().toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].text").value("First attempt")).andExpect(jsonPath("$[1]").doesNotExist())
+                .andExpect(header().string("X-Artemis-Student-Exam-Id", firstAttempt.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", firstStart.plusSeconds(firstAttempt.getWorkingTime()).toInstant().toString()));
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Retake")).andExpect(jsonPath("$[1]").doesNotExist())
+                .andExpect(header().string("X-Artemis-Student-Exam-Id", retake.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", retakeStart.plusSeconds(retake.getWorkingTime()).toInstant().toString()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistoryRejectsAttemptsForOtherStudentsOrExams() throws Exception {
+        var otherStudentsAttempt = examUtilService.addStudentExamForTestExam(testExam1, TEST_PREFIX + "student2");
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url).param("studentExamId", otherStudentsAttempt.getId().toString())).andExpect(status().isForbidden());
+        request.performMvcRequest(get(url).param("studentExamId", studentExamForTestExam2.getId().toString())).andExpect(status().isConflict());
     }
 
     @Test

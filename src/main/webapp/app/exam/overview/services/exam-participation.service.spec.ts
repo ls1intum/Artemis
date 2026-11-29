@@ -54,13 +54,15 @@ describe('ExamParticipationService', () => {
 
     it('should load a StudentExam with exercises for conduction', async () => {
         const returnedFromService = Object.assign({ started: true }, studentExam);
+        const onServerLoad = vi.fn();
         service
-            .loadStudentExamWithExercisesForConduction(1, 1, 1)
+            .loadStudentExamWithExercisesForConduction(1, 1, 1, 'student', onServerLoad)
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
 
         const req = httpMock.expectOne({ method: 'GET' });
         req.flush(returnedFromService);
+        expect(onServerLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: returnedFromService.id }));
     });
 
     it('converts the personal start of a test exam when loading conduction', () => {
@@ -86,9 +88,10 @@ describe('ExamParticipationService', () => {
         studentExam.id = 42;
         service.saveStudentExamToLocalStorage(1, 1, studentExam);
 
+        const onServerLoad = vi.fn();
         let received: StudentExam | undefined;
         service
-            .loadStudentExamWithExercisesForConduction(1, 1, 1)
+            .loadStudentExamWithExercisesForConduction(1, 1, 1, 'student', onServerLoad)
             .pipe(take(1))
             .subscribe((resp) => (received = resp));
 
@@ -96,6 +99,7 @@ describe('ExamParticipationService', () => {
 
         expect(received).toBeDefined();
         expect(received!.id).toBe(42);
+        expect(onServerLoad).not.toHaveBeenCalled();
     });
 
     it('should propagate the error and not fall back to the locally cached exam when the summary request fails', async () => {

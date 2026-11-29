@@ -101,6 +101,8 @@ export class ExamParticipationService {
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
      * @param studentExamId the id of the student Exam which should be loaded
+     * @param purpose selects the conduction endpoint permitted for the caller
+     * @param onServerLoad receives the fresh timing before starting or waiting on the cover. The offline fallback skips this callback.
      * @returns the studentExam with Exercises for the conduction-phase
      */
     public loadStudentExamWithExercisesForConduction(
@@ -108,10 +110,12 @@ export class ExamParticipationService {
         examId: number,
         studentExamId: number,
         purpose: 'student' | 'instructor-owner' = 'student',
+        onServerLoad?: (studentExam: StudentExam) => void,
     ): Observable<StudentExam | undefined> {
         const suffix = purpose === 'instructor-owner' ? '/for-instructor' : '';
         const url = this.getResourceURL(courseId, examId) + '/student-exams/' + studentExamId + '/conduction' + suffix;
         return this.getStudentExamFromServer(url).pipe(
+            tap(onServerLoad),
             // During the conduction, blocking the student on a failed request would be worse than letting them work on
             // the copy cached on this device, which is a faithful snapshot of the exam they were handed.
             catchError(() => of(this.getStudentExamFromLocalStorage(courseId, examId))),

@@ -507,6 +507,33 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         this.sidebarToggle.set(toggleSidebar);
     }
 
+    conductionExamLoaded(snapshot: StudentExam, coverAtRequest: StudentExam) {
+        const current = this.studentExam();
+        const duration = snapshot.workingTime;
+        if (!snapshot.id || snapshot.id !== current?.id || duration === undefined || !snapshot.exam) {
+            return;
+        }
+        const { startDate, endDate } = snapshot.exam;
+        const sessionEnd = testExamSupervisedSessionEndDate(snapshot.exam);
+        const sharedStart = isRealExam(snapshot.exam) || (sessionEnd && snapshot.startedDate?.isBefore(sessionEnd));
+        const individualStart = sharedStart ? startDate : snapshot.startedDate;
+        const apply = (event?: WorkingTimeUpdateEvent) => {
+            this.setWorkingTime(event?.newWorkingTime ?? duration, event?.newStartDate ?? startDate, event?.newEndDate ?? endDate, event?.newStartDate ?? individualStart);
+        };
+
+        // An event received while this request was in flight may be newer than its response.
+        if (
+            current !== coverAtRequest &&
+            (current.workingTime !== duration || startDate?.valueOf() !== this.exam().startDate?.valueOf() || endDate?.valueOf() !== this.exam().endDate?.valueOf())
+        ) {
+            if (individualStart) {
+                this.liveEventsService.reconcileWorkingTime(snapshot.id, individualStart.add(duration, 'seconds'), apply);
+            }
+            return;
+        }
+        apply();
+    }
+
     /**
      * exam start text confirmed and name entered, start button clicked and exam active
      *
@@ -517,9 +544,11 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      */
     examStarted(studentExam: StudentExam, resumedFromFailedSave = false) {
         if (studentExam) {
-            // Keep working time
+            // The cover may have received another live change while waiting for the scheduled start.
             studentExam.workingTime = this.studentExam()?.workingTime ?? studentExam.workingTime;
             studentExam.exam = cloneWith(this.exam(), studentExam.exam ?? {});
+            studentExam.exam.startDate = this.exam().startDate ?? studentExam.exam.startDate;
+            studentExam.exam.endDate = this.exam().endDate ?? studentExam.exam.endDate;
             this.studentExam.set(studentExam);
             // no need to change the whole page layout for test runs
             if (this.testRunId()) {
@@ -979,14 +1008,17 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
      * @param startDate the start date of the exam
      */
     initIndividualEndDates(startDate: dayjs.Dayjs) {
+        this.setIndividualEndDates(startDate);
+        this.subscribeToWorkingTimeUpdates(startDate);
+    }
+
+    private setIndividualEndDates(startDate: dayjs.Dayjs) {
         this.individualStudentEndDate.set(dayjs(startDate).add(this.studentExam().workingTime ?? 0, 'seconds'));
         this.individualStudentEndDateWithGracePeriod.set(
             this.individualStudentEndDate()
                 .clone()
                 .add(this.exam().gracePeriod ?? 0, 'seconds'),
         );
-
-        this.subscribeToWorkingTimeUpdates(startDate);
     }
 
     private subscribeToWorkingTimeUpdates(startDate: dayjs.Dayjs) {
@@ -999,33 +1031,26 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         this.workingTimeUpdateEventsSubscription = (
             this.liveEventsService.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]) as Observable<WorkingTimeUpdateEvent>
         ).subscribe((event: WorkingTimeUpdateEvent) => {
-            // A new top-level reference is required, not a copy: children bind `[studentExam]="studentExam()"`, and
-            // Angular compares a property binding with `Object.is` before it reaches their `input()`, so re-setting the
-            // same reference would leave the cover page showing the old working time. `withSameValues` carries every
-            // nested value over untouched, so the submissions the exercise components are editing stay the same objects.
-            const studentExam = StudentExam.withSameValues(this.studentExam());
-            studentExam.workingTime = event.newWorkingTime;
-            this.studentExam.set(studentExam);
+            this.setWorkingTime(event.newWorkingTime, event.newStartDate, event.newEndDate, event.newStartDate ?? startDate);
             this.examParticipationService.currentlyLoadedStudentExam.next(this.studentExam());
-            // A real-exam event carries the exam's (possibly changed) start/end date; apply it so the pre-start
-            // countdown and the start-based content visibility (isActive/isVisible) recompute. A test-exam event omits
-            // the schedule (the exam dates are only its availability window, not the student's conduction window), so
-            // the exam dates are left untouched and the end date is derived from the student's own start below.
-            if (event.newStartDate) {
-                // Same reasoning as above: the cover page's start/end dates are derived in a child effect.
-                const exam = Exam.withSameValues(this.exam());
-                exam.startDate = event.newStartDate;
-                exam.endDate = event.newEndDate ?? exam.endDate;
-                this.exam.set(exam);
-            }
-            // Derive the end date from the new start when present, otherwise from the start captured when the
-            // subscription was created (the exam start for real exams, the student's startedDate for test exams),
-            // instead of a stale value.
-            const effectiveStartDate = event.newStartDate ?? startDate;
-            this.individualStudentEndDate.set(dayjs(effectiveStartDate).add(this.studentExam().workingTime!, 'seconds'));
-            this.individualStudentEndDateWithGracePeriod.set(this.individualStudentEndDate().clone().add(this.exam().gracePeriod!, 'seconds'));
             this.liveEventsService.acknowledgeEvent(event, false);
         });
+    }
+
+    private setWorkingTime(duration: number, examStart: dayjs.Dayjs | undefined, examEnd: dayjs.Dayjs | undefined, individualStart: dayjs.Dayjs | undefined) {
+        // Replace the cover's input while keeping the exercise and submission objects the student is editing.
+        const studentExam = StudentExam.withSameValues(this.studentExam());
+        studentExam.workingTime = duration;
+        this.studentExam.set(studentExam);
+        if (examStart) {
+            const exam = Exam.withSameValues(this.exam());
+            exam.startDate = examStart;
+            exam.endDate = examEnd ?? exam.endDate;
+            this.exam.set(exam);
+        }
+        if (individualStart) {
+            this.setIndividualEndDates(individualStart);
+        }
     }
 
     private subscribeToProblemStatementUpdates() {

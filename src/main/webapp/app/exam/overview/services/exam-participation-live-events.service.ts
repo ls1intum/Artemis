@@ -97,7 +97,9 @@ export class ExamParticipationLiveEventsService {
     private historyDeadline?: dayjs.Dayjs | null;
     private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
     private latestWorkingTimePromptId?: number;
-    private latestTimerEventId = 0;
+    private latestTimerUpdate?: WorkingTimeUpdateEvent;
+    private timerUpdateApplies = false;
+    private pendingTimerReconciliation?: { snapshotDeadline: dayjs.Dayjs; applyConfirmed: (event?: WorkingTimeUpdateEvent) => void };
     private applyingSystemEvent = false;
     private lastAcknowledgedEventStatus?: StudentExamAcknowledgedEvents;
 
@@ -167,9 +169,12 @@ export class ExamParticipationLiveEventsService {
             }
             this.studentExam = studentExam;
             this.historyRequestVersion++;
+            this.pendingTimerReconciliation = undefined;
             this.historyDeadline = undefined;
             this.latestWorkingTimeChange = undefined;
             this.latestWorkingTimePromptId = undefined;
+            // The UI now has the freshly loaded timer. A replay must not reinstall an earlier event over it.
+            this.timerUpdateApplies = false;
             if (studentExam?.id === this.studentExamId) {
                 return;
             }
@@ -184,7 +189,8 @@ export class ExamParticipationLiveEventsService {
                 this.fetchEventsTimeoutHandle = undefined;
             }
             this.events = [];
-            this.latestTimerEventId = 0;
+            this.allEventsSubject.next(this.events);
+            this.latestTimerUpdate = undefined;
 
             // Live events are only enabled for real student exams, not for instructor test runs.
             // Test runs are short-lived instructor-only dry runs where live event delivery is
@@ -220,14 +226,11 @@ export class ExamParticipationLiveEventsService {
                     this.fetchPreviousExamEvents();
                 }, 2000);
             } else {
-                // No valid student exam (or it's a test run) — reset all identity fields so that
-                // the reconnection handler doesn't fetch events for a stale exam, and emit an
-                // empty event list so that any UI components observing events clear their state.
+                // Prevent reconnects from fetching history after leaving the exam or entering a test run.
                 this.studentExamId = undefined;
                 this.examId = undefined;
                 this.courseId = undefined;
                 this.studentExam = undefined;
-                this.allEventsSubject.next([]);
             }
         });
     }
@@ -238,6 +241,7 @@ export class ExamParticipationLiveEventsService {
      * Loading a student exam again initializes the service anew.
      */
     public reset() {
+        this.pendingTimerReconciliation = undefined;
         this.lastAcknowledgedEventStatus = undefined;
         this.unsubscribeFromExamLiveEvents();
         if (this.fetchEventsTimeoutHandle) {
@@ -250,6 +254,19 @@ export class ExamParticipationLiveEventsService {
         this.courseId = undefined;
         this.studentExam = undefined;
         this.allEventsSubject.next([]);
+    }
+
+    /** Resolves a timing change delivered while the conduction request was in flight. */
+    public reconcileWorkingTime(studentExamId: number, snapshotDeadline: dayjs.Dayjs, applyConfirmed: (event?: WorkingTimeUpdateEvent) => void): void {
+        if (studentExamId !== this.studentExamId) {
+            return;
+        }
+        this.pendingTimerReconciliation = { snapshotDeadline, applyConfirmed };
+        if (this.fetchEventsTimeoutHandle) {
+            clearTimeout(this.fetchEventsTimeoutHandle);
+            this.fetchEventsTimeoutHandle = undefined;
+        }
+        this.fetchPreviousExamEvents();
     }
 
     /**
@@ -321,15 +338,21 @@ export class ExamParticipationLiveEventsService {
         this.convertEventDatesFromServer(event);
         if (event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE) {
             const update = event as WorkingTimeUpdateEvent;
+            const wasWriting = this.isWritingWindowOpen(this.latestWorkingTimeChange) && (!this.studentExam?.ended || !!this.latestWorkingTimeChange);
+            const mightReopen = !wasWriting && this.isWritingWindowOpen(update);
+            if (!this.latestTimerUpdate || update.id > this.latestTimerUpdate.id) {
+                this.latestTimerUpdate = update;
+                this.timerUpdateApplies = !mightReopen;
+            }
             if (!this.latestWorkingTimeChange || update.id > this.latestWorkingTimeChange.id) {
-                if (this.isWritingWindowOpen(this.latestWorkingTimeChange) && (!this.studentExam?.ended || this.latestWorkingTimeChange)) {
+                if (wasWriting) {
                     if (!this.isScheduleOnlyWorkingTimeUpdate(update)) {
                         this.latestWorkingTimePromptId = update.id;
                     } else if (this.latestWorkingTimeChange?.newWorkingTime !== update.newWorkingTime) {
                         this.latestWorkingTimePromptId = undefined;
                     }
                     this.latestWorkingTimeChange = update;
-                } else if (this.isWritingWindowOpen(update, event.createdDate) && !this.fetchEventsTimeoutHandle) {
+                } else if (mightReopen && !this.fetchEventsTimeoutHandle) {
                     // Only a change that might reopen an expired attempt needs verification against the persisted deadline.
                     // The delayed initial history request already performs this check when it is still pending.
                     this.fetchPreviousExamEvents();
@@ -393,9 +416,15 @@ export class ExamParticipationLiveEventsService {
         // Capture the current student exam ID at request time so we can discard the response
         // if the user has since navigated to a different exam (prevents stale event contamination).
         const requestStudentExamId = this.studentExamId;
+        if (requestStudentExamId === undefined) {
+            return;
+        }
         const version = ++this.historyRequestVersion;
         this.httpClient
-            .get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, { observe: 'response' })
+            .get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, {
+                observe: 'response',
+                params: { studentExamId: requestStudentExamId },
+            })
             .pipe(
                 retry({
                     count: 1,
@@ -408,14 +437,16 @@ export class ExamParticipationLiveEventsService {
                 }),
             )
             .subscribe((response) => {
-                if (this.studentExamId !== requestStudentExamId) {
+                // Practice exams have multiple attempts. Verify the response identity before delivering any of its events.
+                const responseStudentExamId = response.headers.get('X-Artemis-Student-Exam-Id');
+                if (this.studentExamId !== requestStudentExamId || (responseStudentExamId !== null && responseStudentExamId !== String(requestStudentExamId))) {
                     return;
                 }
                 const fetchedEvents = response.body ?? [];
                 fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
-                if (version === this.historyRequestVersion && response.headers.get('X-Artemis-Student-Exam-Id') === String(requestStudentExamId)) {
-                    // The history endpoint orders events by descending ID.
-                    const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
+                // The history endpoint orders events by descending ID.
+                const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
+                if (version === this.historyRequestVersion && responseStudentExamId !== null) {
                     const deadline = response.headers.get('X-Artemis-Individual-End');
                     this.historyDeadline = deadline ? dayjs(deadline) : null;
                     if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
@@ -426,6 +457,10 @@ export class ExamParticipationLiveEventsService {
                         );
                         this.latestWorkingTimePromptId = realChange && realChange.newWorkingTime === this.latestWorkingTimeChange?.newWorkingTime ? realChange.id : undefined;
                     }
+                }
+
+                if (version === this.historyRequestVersion && latest) {
+                    this.reconcileTimerUpdate(latest, responseStudentExamId === null ? undefined : this.historyDeadline);
                 }
 
                 // Build a set of IDs already present in the in-memory array (from WebSocket delivery)
@@ -444,6 +479,19 @@ export class ExamParticipationLiveEventsService {
                 // will now receive and process the event for the first time.
                 this.replayEvents();
 
+                if (version === this.historyRequestVersion && this.pendingTimerReconciliation) {
+                    const { snapshotDeadline, applyConfirmed } = this.pendingTimerReconciliation;
+                    this.pendingTimerReconciliation = undefined;
+                    // A newer socket update already drives the countdown. Only settle this conflict using history
+                    // which includes that update and an authoritative deadline for this attempt.
+                    if (responseStudentExamId !== null && this.historyDeadline && (!this.latestTimerUpdate || (latest && latest.id >= this.latestTimerUpdate.id))) {
+                        if (latest && this.timerUpdateApplies) {
+                            applyConfirmed(latest);
+                        } else if (snapshotDeadline.isSame(this.historyDeadline)) {
+                            applyConfirmed();
+                        }
+                    }
+                }
                 this.allEventsSubject.next(this.events);
             });
     }
@@ -462,9 +510,6 @@ export class ExamParticipationLiveEventsService {
     }
 
     private deliverEvent(event: ExamLiveEvent) {
-        if (event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE) {
-            this.latestTimerEventId = Math.max(this.latestTimerEventId, event.id);
-        }
         this.applyingSystemEvent = true;
         try {
             this.newSystemEventSubject.next(event);
@@ -548,7 +593,7 @@ export class ExamParticipationLiveEventsService {
                     !this.lastAcknowledgedEventStatus?.acknowledgedEvents[String(event.id)]?.system && (eventTypes.length === 0 || eventTypes.includes(event.eventType)),
             ),
             // Replaying history after a socket update must not roll the timer back to an earlier duration or schedule.
-            filter((event) => event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || event.id === this.latestTimerEventId),
+            filter((event) => event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || (this.timerUpdateApplies && event.id === this.latestTimerUpdate?.id)),
             tap((event: ExamLiveEvent) => this.setEventAcknowledgeTimestamps(event)),
             distinct((event) => event.id),
         );
@@ -576,6 +621,19 @@ export class ExamParticipationLiveEventsService {
             return false;
         }
         return this.isWritingWindowOpen(update, event.createdDate);
+    }
+
+    private reconcileTimerUpdate(latest: WorkingTimeUpdateEvent, deadline: dayjs.Dayjs | null | undefined): void {
+        if (!this.latestTimerUpdate || latest.id >= this.latestTimerUpdate.id) {
+            this.latestTimerUpdate = latest;
+            // Pre-start attempts and older servers have no deadline header, but their schedule still drives the cover.
+            this.timerUpdateApplies = deadline
+                ? this.historyConfirmsUpdate(latest, deadline)
+                : deadline === undefined || (!this.studentExam?.started && !this.studentExam?.submitted);
+        } else if (!this.timerUpdateApplies && deadline && this.isScheduleOnlyWorkingTimeUpdate(this.latestTimerUpdate)) {
+            // A newer socket schedule can arrive in flight without changing the duration or deadline that history confirms.
+            this.timerUpdateApplies = this.historyConfirmsUpdate(latest, deadline) && this.historyConfirmsUpdate(this.latestTimerUpdate, deadline);
+        }
     }
 
     private historyConfirmsUpdate(update: WorkingTimeUpdateEvent, deadline: dayjs.Dayjs): boolean {
@@ -610,10 +668,13 @@ export class ExamParticipationLiveEventsService {
         if (!this.studentExam?.started || this.studentExam.submitted || this.historyDeadline === null || !start || workingTime === undefined) {
             return false;
         }
+        // Practice check-in can start the personal timer up to five minutes before the cover releases the exercises.
+        const scheduledStart = update?.newStartDate ?? this.studentExam.exam?.startDate;
+        const writingStart = scheduledStart?.isAfter(start) ? scheduledStart : start;
         const now = this.serverDateService.now();
         return (
-            !eventDate?.isBefore(start) &&
-            !now.isBefore(start) &&
+            !eventDate?.isBefore(writingStart) &&
+            !now.isBefore(writingStart) &&
             now.isBefore(start.add(workingTime, 'seconds')) &&
             (!!update || !this.historyDeadline || now.isBefore(this.historyDeadline))
         );

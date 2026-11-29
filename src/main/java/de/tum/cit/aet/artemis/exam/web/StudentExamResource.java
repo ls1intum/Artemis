@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -482,25 +483,27 @@ public class StudentExamResource {
      * The X-Artemis-Student-Exam-Id header identifies the attempt. For a started, unsubmitted attempt with a known deadline,
      * X-Artemis-Individual-End gives its individual end instant, excluding the grace period.
      *
-     * @param courseId the id of the course
-     * @param examId   the id of the exam
+     * @param courseId      the id of the course
+     * @param examId        the id of the exam
+     * @param studentExamId the attempt to read, or omit to read the requesting student's latest attempt
      * @return the list of exam live events
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/live-events")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId,
+            @RequestParam(required = false) Long studentExamId) {
         long start = System.currentTimeMillis();
         User currentUser = userRepository.getUserWithAuthorities();
         log.debug("REST request to get the exam live events for exam {} by user {}", examId, currentUser.getLogin());
 
-        StudentExam studentExam = studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId());
+        StudentExam studentExam = studentExamId == null ? studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId())
+                : studentExamRepository.findByIdElseThrow(studentExamId);
+        studentExamAccessService.checkStudentExamAccessElseThrow(courseId, examId, studentExam, currentUser);
 
         if (studentExam.isTestRun()) {
             throw new BadRequestAlertException("Test runs do not have live events", ENTITY_NAME, "testRunNoLiveEvents");
         }
-
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
 
         List<ExamLiveEventBaseDTO> examLiveEvents = examLiveEventRepository.findAllByStudentExamIdOrGlobalByExamId(examId, studentExam.getId()).stream().map(ExamLiveEvent::asDTO)
                 .toList();

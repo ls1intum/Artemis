@@ -106,7 +106,26 @@ describe('ExamParticipationCoverComponent', () => {
         vi.spyOn(accountService, 'isAtLeastInstructorInCourse').mockReturnValue(true);
         const load = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockReturnValue(of(studentExam));
         component.startExam();
-        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner');
+        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner', expect.any(Function));
+    });
+
+    it('waits when the conduction response postpones a start that the cover already considers past', () => {
+        const now = dayjs();
+        exam.startDate = now.subtract(1, 'minute');
+        const postponed = { id: studentExam.id, exam: { ...exam, startDate: now.add(2, 'minutes') } } as StudentExam;
+        vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now);
+        vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockImplementation((courseId, examId, studentExamId, purpose, onServerLoad) => {
+            onServerLoad!(postponed);
+            return of(postponed);
+        });
+        const loaded = vi.spyOn(component.conductionLoaded, 'emit');
+        const started = vi.spyOn(component.onExamStarted, 'emit');
+
+        component.startExam();
+
+        expect(loaded).toHaveBeenCalledExactlyOnceWith({ snapshot: postponed, coverAtRequest: studentExam });
+        expect(component.waitingForExamStart()).toBe(true);
+        expect(started).not.toHaveBeenCalled();
     });
 
     it('should initialize accountName when identity resolves', async () => {

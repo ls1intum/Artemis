@@ -30,7 +30,7 @@ import { TestRunRibbonComponent } from 'app/exam/manage/test-runs/test-run-ribbo
 import { ExamBarComponent } from 'app/exam/overview/exam-bar/exam-bar.component';
 import { ExamParticipationCoverComponent } from 'app/exam/overview/exam-cover/exam-participation-cover.component';
 import { ExamNavigationSidebarComponent } from 'app/exam/overview/exam-navigation-sidebar/exam-navigation-sidebar.component';
-import { ExamLiveEvent, ExamParticipationLiveEventsService } from 'app/exam/overview/services/exam-participation-live-events.service';
+import { ExamLiveEvent, ExamParticipationLiveEventsService, WorkingTimeUpdateEvent } from 'app/exam/overview/services/exam-participation-live-events.service';
 import { ExamParticipationComponent } from 'app/exam/overview/exam-participation/exam-participation.component';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ExamExerciseOverviewPageComponent } from 'app/exam/overview/exercises/exercise-overview-page/exam-exercise-overview-page.component';
@@ -233,6 +233,67 @@ describe('ExamParticipationComponent', () => {
         const resetSpy = vi.spyOn(examParticipationLiveEventsService, 'reset');
         comp.ngOnDestroy();
         expect(resetSpy).toHaveBeenCalledOnce();
+    });
+
+    describe('conduction timing', () => {
+        const start = dayjs('2026-10-15T10:00:00Z');
+        const earlier = start.subtract(10, 'minutes');
+        const cover = { id: 3, workingTime: 5400, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(90, 'minutes') } } as StudentExam;
+
+        beforeEach(() => {
+            comp.studentExam.set(cover);
+            comp.exam.set(cover.exam!);
+            comp.testRunId.set(undefined!);
+            comp.testExam.set(false);
+            vi.spyOn(comp, 'startAutoSaveTimer').mockImplementation(() => {});
+        });
+
+        it('uses the fresh duration and schedule when a live reduction was missed before requesting conduction', () => {
+            const fresh = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: earlier, endDate: earlier.add(45, 'minutes') } } as StudentExam;
+            comp.conductionExamLoaded(fresh, cover);
+            comp.examStarted(fresh);
+
+            expect(comp.studentExam().workingTime).toBe(2700);
+            expect(comp.exam().startDate).toEqual(earlier);
+            expect(comp.individualStudentEndDate()).toEqual(earlier.add(45, 'minutes'));
+        });
+
+        it.each(['snapshot', 'event'])('keeps an extension received in flight until history confirms the %s', (confirmed) => {
+            const snapshot = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(45, 'minutes') } } as StudentExam;
+            const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
+            const events = new Subject<WorkingTimeUpdateEvent>();
+            vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
+            const reconcile = vi.fn<ExamParticipationLiveEventsService['reconcileWorkingTime']>();
+            examParticipationLiveEventsService.reconcileWorkingTime = reconcile;
+
+            comp.initIndividualEndDates(start);
+            events.next(live);
+            comp.conductionExamLoaded(snapshot, cover);
+            comp.examStarted(snapshot);
+
+            expect(comp.studentExam().workingTime).toBe(6000);
+            expect(comp.studentExam().exam?.startDate).toEqual(earlier);
+            expect(reconcile).toHaveBeenCalledExactlyOnceWith(3, start.add(45, 'minutes'), expect.any(Function));
+            reconcile.mock.calls[0][2](confirmed === 'event' ? live : undefined);
+            expect(comp.studentExam().workingTime).toBe(confirmed === 'event' ? 6000 : 2700);
+            expect(comp.exam().startDate).toEqual(confirmed === 'event' ? earlier : start);
+            expect(comp.individualStudentEndDate()).toEqual(confirmed === 'event' ? live.newEndDate : start.add(45, 'minutes'));
+        });
+
+        it('keeps the live duration and schedule received after loading while waiting for the start', () => {
+            const snapshot = { id: 3, exercises: [], workingTime: 2700, exam: { examMode: ExamMode.REAL, startDate: start, endDate: start.add(45, 'minutes') } } as StudentExam;
+            const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
+            const events = new Subject<WorkingTimeUpdateEvent>();
+            vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
+            comp.conductionExamLoaded(snapshot, cover);
+            comp.initIndividualEndDates(start);
+            events.next(live);
+
+            comp.examStarted(snapshot);
+            expect(comp.studentExam().workingTime).toBe(6000);
+            expect(comp.studentExam().exam?.startDate).toEqual(earlier);
+            expect(comp.individualStudentEndDate()).toEqual(live.newEndDate);
+        });
     });
 
     describe('ExamParticipationSummaryComponent for TestRuns', () => {
