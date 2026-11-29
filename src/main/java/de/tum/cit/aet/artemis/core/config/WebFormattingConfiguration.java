@@ -11,15 +11,19 @@ import org.springframework.format.datetime.standard.DateTimeFormatterRegistrar;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Configure the converters to use the ISO format for dates by default.
+ * Configures conversion of web request parameters and headers.
  */
 @Profile(PROFILE_CORE)
 @Configuration
 @Lazy
-public class DateTimeFormatConfiguration implements WebMvcConfigurer {
+public class WebFormattingConfiguration implements WebMvcConfigurer {
 
     @Override
     public void addFormatters(@NonNull FormatterRegistry registry) {
+        // String headers and parameters already have the requested type. Without an exact converter, Spring Data's
+        // Object-to-Object converter inspects every repository before MVC falls back to returning the same string.
+        registry.addConverter(String.class, String.class, value -> value);
+
         DateTimeFormatterRegistrar registrar = new DateTimeFormatterRegistrar();
         registrar.setUseIsoFormat(true);
         registrar.registerFormatters(registry);
