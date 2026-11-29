@@ -168,34 +168,18 @@ public class FileUploadSubmissionService extends SubmissionService {
         }
         Long submissionId = fileUploadSubmission.getId();
         Optional<FileUploadSubmission> previousSubmission;
+        String newFilePath;
         if (submissionId == null) {
             previousSubmission = participation.findLatestSubmission();
             // The submission id is part of both the directory on disk and the public path.
             fileUploadSubmission = fileUploadSubmissionRepository.save(fileUploadSubmission);
+            newFilePath = storeFileForNewSubmission(file, exercise.getId(), fileUploadSubmission.getId());
         }
         else {
-            previousSubmission = participation.getSubmissions().stream().filter(submission -> submissionId.equals(submission.getId())).map(FileUploadSubmission.class::cast)
-                    .findFirst();
-            if (previousSubmission.isEmpty()) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "The submission no longer belongs to this participation.");
-            }
-        }
-        boolean replacingFile = submissionId != null && previousSubmission.map(FileUploadSubmission::getFilePath).isPresent();
-        String newFilePath;
-        try {
-            newFilePath = fileUploadService.saveSubmissionFile(file, exercise.getId(), fileUploadSubmission.getId(), replacingFile);
-        }
-        catch (IOException | RuntimeException failure) {
-            // A failed first upload leaves only the row reserved for its storage directory. It has no participation and cannot be retried by the client.
-            if (submissionId == null) {
-                try {
-                    fileUploadSubmissionRepository.deleteById(fileUploadSubmission.getId());
-                }
-                catch (RuntimeException cleanupFailure) {
-                    failure.addSuppressed(cleanupFailure);
-                }
-            }
-            throw failure;
+            var existingSubmission = participation.getSubmissions().stream().filter(submission -> submissionId.equals(submission.getId())).map(FileUploadSubmission.class::cast)
+                    .findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The submission no longer belongs to this participation."));
+            previousSubmission = Optional.of(existingSubmission);
+            newFilePath = fileUploadService.saveSubmissionFile(file, exercise.getId(), submissionId, existingSubmission.getFilePath() != null);
         }
 
         // update submission properties
@@ -220,6 +204,22 @@ public class FileUploadSubmissionService extends SubmissionService {
         previousSubmission.filter(previous -> previous.getFilePath() != null && !newFilePath.equals(previous.getFilePath()))
                 .ifPresent(previous -> previous.deleteReplacedFile(newLocation.path()));
         return fileUploadSubmission;
+    }
+
+    private String storeFileForNewSubmission(MultipartFile file, long exerciseId, long submissionId) throws IOException {
+        try {
+            return fileUploadService.saveSubmissionFile(file, exerciseId, submissionId, false);
+        }
+        catch (IOException | RuntimeException failure) {
+            // The reserved row has no participation until the first file is saved. The client cannot retry it.
+            try {
+                fileUploadSubmissionRepository.deleteById(submissionId);
+            }
+            catch (RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
     /**

@@ -1029,7 +1029,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         String path = "courses/" + course.getId() + "/conversations/" + conversation.getId() + "/" + filename;
         var current = fileUploadRepository.save(new FileUpload("/api/files/" + path, "original.png", conversation.getId(), FileUploadEntityType.CONVERSATION));
         var orphan = fileUploadRepository.save(new FileUpload(path, "orphan.png", Long.MAX_VALUE, FileUploadEntityType.CONVERSATION));
-        var unassigned = fileUploadRepository.save(new FileUpload(ARTEMIS_FILE_PATH_PREFIX + path, "unassigned.png", null, FileUploadEntityType.CONVERSATION));
+        var unassigned = fileUploadRepository.save(expiredConversationUpload(ARTEMIS_FILE_PATH_PREFIX + path, "unassigned.png"));
         Path directory = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId());
         Files.createDirectories(directory);
         byte[] content = { 1, 2, 3 };
@@ -1043,11 +1043,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         fileUploadScheduleService.cleanupOrphanedFileUploads();
         assertThat(fileUploadRepository.existsById(orphan.getId())).isFalse();
         assertThat(fileUploadRepository.existsById(unassigned.getId())).isTrue();
-        unassigned.setCreationDate(ZonedDateTime.now().minusDays(FileUploadScheduleService.DAYS_UNTIL_NULL_ENTITY_FILES_ARE_DELETED + 1));
-        fileUploadRepository.save(unassigned);
-        var expired = new FileUpload(path.replace(filename, "expired.png"), "expired.png", null, FileUploadEntityType.CONVERSATION);
-        expired.setCreationDate(unassigned.getCreationDate());
-        expired = fileUploadRepository.save(expired);
+        var expired = fileUploadRepository.save(expiredConversationUpload(path.replace(filename, "expired.png"), "expired.png"));
         Path expiredFile = directory.resolve("expired.png");
         FileUtils.writeByteArrayToFile(expiredFile.toFile(), content);
         fileUploadScheduleService.cleanupNullEntityFileUploads();
@@ -1061,6 +1057,14 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         conversationService.deleteConversation(conversation.getId());
         fileUploadScheduleService.cleanupOrphanedFileUploads();
         assertThat(file).doesNotExist();
+    }
+
+    private static FileUpload expiredConversationUpload(String path, String filename) {
+        var createdAt = ZonedDateTime.now().minusDays(FileUploadScheduleService.DAYS_UNTIL_NULL_ENTITY_FILES_ARE_DELETED + 1);
+        try (var clock = Mockito.mockStatic(ZonedDateTime.class, Mockito.CALLS_REAL_METHODS)) {
+            clock.when(ZonedDateTime::now).thenReturn(createdAt);
+            return new FileUpload(path, filename, null, FileUploadEntityType.CONVERSATION);
+        }
     }
 
     @Test

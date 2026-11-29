@@ -296,7 +296,7 @@ public class FileUploadService {
         try {
             FileUtil.validateExtension(filename, true);
         }
-        catch (BadRequestAlertException e) {
+        catch (BadRequestAlertException _) {
             log.warn("Skipping Markdown asset {} with an unsupported extension", filename);
             return;
         }
@@ -356,7 +356,7 @@ public class FileUploadService {
         try {
             writeNewUpload(file, target);
         }
-        catch (FileAlreadyExistsException collision) {
+        catch (FileAlreadyExistsException _) {
             // Two uploads retaining the same name can arrive in the same millisecond.
             String uniqueFilename = FileUtil.generateFilename(prefix + UUID.randomUUID() + "_", originalName, keepFilename);
             target = FileUtil.resolveWithinDirectoryElseThrow(directory, uniqueFilename);

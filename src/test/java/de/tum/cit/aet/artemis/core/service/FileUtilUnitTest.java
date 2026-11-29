@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -90,7 +91,7 @@ class FileUtilUnitTest {
     void generatedFilenamesAlwaysIncludeMilliseconds(String timestamp, String expected) {
         var instant = ZonedDateTime.parse(timestamp);
         try (var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
-            clock.when(ZonedDateTime::now).thenReturn(instant);
+            clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
             assertThat(FileUtil.generateFilename("Markdown_", "notes.pdf", true)).isEqualTo("Markdown_" + expected + "_notes.pdf");
         }
     }

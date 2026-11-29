@@ -27,7 +27,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -97,8 +99,12 @@ class FileUploadSubmissionServiceTest {
         participation.setExercise(exercise);
         participation.setInitializationState(InitializationState.FINISHED);
         update.setId(4L);
-        when(participationService.findSubmitParticipant(exercise, user)).thenReturn(team);
+    }
+
+    private void givenTeamLock(boolean available) {
+        when(participationService.findSubmitParticipant(exercise, user)).thenReturn(participation.getParticipant());
         when(distributedDataProvider.getLock("file-upload-submission:3:2")).thenReturn(lock);
+        when(lock.tryLock(any(Duration.class))).thenReturn(available);
     }
 
     @Test
@@ -109,7 +115,7 @@ class FileUploadSubmissionServiceTest {
         participation.addSubmission(old);
         var file = new MockMultipartFile("file", "b.pdf", "application/pdf", new byte[] { 1 });
         String newPath = "file-upload-exercises/3/submissions/4/b.pdf";
-        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        givenTeamLock(true);
         when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
         when(fileUploadService.saveSubmissionFile(file, 3L, 4L, true)).thenReturn(newPath);
         when(repository.save(update)).thenReturn(update);
@@ -142,7 +148,7 @@ class FileUploadSubmissionServiceTest {
             update.setFilePath("file-upload-exercises/3/submissions/4/previous.pdf");
             participation.addSubmission(update);
         }
-        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        givenTeamLock(true);
         when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
         var failure = new IOException("Upload interrupted");
         when(fileUploadService.saveSubmissionFile(file, 3L, 4L, !firstUpload)).thenThrow(failure);
@@ -160,10 +166,70 @@ class FileUploadSubmissionServiceTest {
     }
 
     @Test
+    void reportsBothTheUploadFailureAndAFailedReservationCleanup() throws Exception {
+        givenTeamLock(true);
+        when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
+        var input = new FileUploadSubmission();
+        when(repository.save(input)).thenReturn(update);
+        var file = new MockMultipartFile("file", new byte[] { 1 });
+        var uploadFailure = new IOException("Upload interrupted");
+        when(fileUploadService.saveSubmissionFile(file, 3L, 4L, false)).thenThrow(uploadFailure);
+        var cleanupFailure = new IllegalStateException("Reservation cleanup failed");
+        doThrow(cleanupFailure).when(repository).deleteById(4L);
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(input, file, exercise, user)).isSameAs(uploadFailure).hasSuppressedException(cleanupFailure);
+
+        verify(lock).unlock();
+    }
+
+    @Test
+    void rejectsAnUploadWithoutAParticipantBeforeLocking() {
+        var file = new MockMultipartFile("file", new byte[] { 1 });
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(update, file, exercise, user)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.FAILED_DEPENDENCY));
+
+        verifyNoInteractions(distributedDataProvider, fileUploadService, repository);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void rejectsAnUploadWhenTheCurrentParticipationNoLongerHasTheLockedOwner(boolean reassignedToAnotherTeam) {
+        givenTeamLock(true);
+        var changedParticipation = new StudentParticipation();
+        if (reassignedToAnotherTeam) {
+            var otherTeam = new Team();
+            otherTeam.setId(5L);
+            changedParticipation.setParticipant(otherTeam);
+        }
+        when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(changedParticipation));
+        var file = new MockMultipartFile("file", new byte[] { 1 });
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(update, file, exercise, user)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verifyNoInteractions(fileUploadService, repository);
+        verify(lock).unlock();
+    }
+
+    @Test
+    void rejectsAnUpdateWhoseSubmissionIsAbsentFromTheLockedParticipation() {
+        givenTeamLock(true);
+        when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
+        var file = new MockMultipartFile("file", new byte[] { 1 });
+
+        assertThatThrownBy(() -> service.handleFileUploadSubmission(update, file, exercise, user)).isInstanceOfSatisfying(ResponseStatusException.class,
+                error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verifyNoInteractions(fileUploadService, repository);
+        verify(lock).unlock();
+    }
+
+    @Test
     void checksWhetherTheExamIsStillOpenAfterAcquiringTheLock() {
         exercise.setCourse(null);
         exercise.setExerciseGroup(new ExerciseGroup());
-        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        givenTeamLock(true);
         doThrow(new AccessForbiddenException()).when(examSubmissionApi).checkSubmissionAllowanceElseThrow(exercise, user);
         var file = new MockMultipartFile("file", new byte[] { 1 });
 
@@ -179,7 +245,7 @@ class FileUploadSubmissionServiceTest {
 
     @Test
     void releasesTheTeamLockWhenTheFileIsRejected() {
-        when(lock.tryLock(any(Duration.class))).thenReturn(true);
+        givenTeamLock(true);
         when(participationService.findOneByExerciseAndStudentWithEagerSubmissionsAnyState(exercise, user)).thenReturn(Optional.of(participation));
         var empty = new MockMultipartFile("file", new byte[0]);
 
@@ -191,6 +257,7 @@ class FileUploadSubmissionServiceTest {
 
     @Test
     void leavesTheSubmissionUntouchedWhenAnotherTeamMemberHoldsTheLock() {
+        givenTeamLock(false);
         var file = new MockMultipartFile("file", new byte[] { 1 });
         assertThatThrownBy(() -> service.handleFileUploadSubmission(update, file, exercise, user)).isInstanceOf(ServiceUnavailableException.class);
 

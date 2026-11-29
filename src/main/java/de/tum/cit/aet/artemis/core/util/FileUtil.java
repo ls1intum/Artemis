@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -274,7 +275,7 @@ public class FileUtil {
      * @return the generated filename
      */
     public static String generateFilename(String filenamePrefix, String sanitizedFilename, boolean keepFilename) {
-        String timestamp = ZonedDateTime.now().format(FILENAME_TIMESTAMP);
+        String timestamp = ZonedDateTime.now(ZoneId.systemDefault()).format(FILENAME_TIMESTAMP);
         if (keepFilename) {
             return filenamePrefix + timestamp + "_" + sanitizedFilename;
         }

@@ -57,40 +57,16 @@ public class FileUpload extends DomainObject {
         return path;
     }
 
-    public void setPath(String path) {
-        this.path = path;
-    }
-
     public String getFilename() {
         return filename;
-    }
-
-    public void setFilename(String filename) {
-        this.filename = filename;
     }
 
     public Long getEntityId() {
         return entityId;
     }
 
-    public void setEntityId(Long entityId) {
-        this.entityId = entityId;
-    }
-
     public FileUploadEntityType getEntityType() {
         return entityType;
-    }
-
-    public void setEntityType(FileUploadEntityType entityType) {
-        this.entityType = entityType;
-    }
-
-    public ZonedDateTime getCreationDate() {
-        return creationDate;
-    }
-
-    public void setCreationDate(ZonedDateTime createdAt) {
-        this.creationDate = createdAt;
     }
 
     @Override

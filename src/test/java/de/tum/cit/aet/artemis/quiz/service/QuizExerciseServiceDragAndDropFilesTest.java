@@ -1,8 +1,10 @@
 package de.tum.cit.aet.artemis.quiz.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -16,12 +18,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.assessment.repository.ResultRepository;
 import de.tum.cit.aet.artemis.communication.service.conversation.ChannelService;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
@@ -34,8 +39,8 @@ import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
-import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizSubmissionRepository;
+import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 
 /**
  * Unit tests for the file handling of drag and drop questions in the {@link QuizExerciseService}, in particular for questions or drag items without a stored file.
@@ -48,13 +53,15 @@ class QuizExerciseServiceDragAndDropFilesTest {
 
     private Path originalUploadPath;
 
+    private final QuizExerciseTestRepository quizExerciseRepository = mock(QuizExerciseTestRepository.class);
+
     private QuizExerciseService quizExerciseService;
 
     @BeforeEach
     void setUp() {
         originalUploadPath = FilePathConverter.getFileUploadPath();
         FilePathConverter.setFileUploadPath(uploadRoot);
-        quizExerciseService = new QuizExerciseService(mock(QuizExerciseRepository.class), mock(ResultRepository.class), mock(QuizSubmissionRepository.class),
+        quizExerciseService = new QuizExerciseService(quizExerciseRepository, mock(ResultRepository.class), mock(QuizSubmissionRepository.class),
                 mock(InstanceMessageSendService.class), Optional.empty(), mock(QuizStatisticsService.class), mock(QuizBatchService.class), mock(ExerciseSpecificationService.class),
                 mock(ExerciseService.class), mock(UserRepository.class), mock(QuizBatchRepository.class), mock(ChannelService.class), mock(GroupNotificationScheduleService.class),
                 Optional.empty(), Optional.empty(), mock(CompetencyExerciseLinkService.class), Optional.empty(), Optional.empty(), mock(ExerciseConfigurationService.class),
@@ -162,4 +169,34 @@ class QuizExerciseServiceDragAndDropFilesTest {
         assertThat(question.getBackgroundFilePath()).isEqualTo("existing-background.png");
         assertThat(question.getDragItems().getFirst().getPictureFilePath()).isEqualTo("existing-picture.png");
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void updateRequiresTheReferencedFilesBeforeRemovingTheCurrentPicture(boolean duplicateUpload) throws Exception {
+        var existing = new DragAndDropQuestion();
+        existing.addDragItem(pictureItem("old.png"));
+        Path oldFile = FilePathConverter.getDragItemFilePath().resolve("old.png");
+        FileUtils.writeStringToFile(oldFile.toFile(), "original", StandardCharsets.UTF_8);
+        var updated = new DragAndDropQuestion();
+        updated.addDragItem(pictureItem("replacement.png"));
+        List<MultipartFile> uploads = duplicateUpload ? List.of(image("replacement.png"), image("replacement.png")) : List.of(image("wrong.png"));
+
+        assertThatThrownBy(() -> quizExerciseService.handleDndQuizFileUpdates(quizOf(updated), quizOf(existing), uploads)).isInstanceOf(BadRequestAlertException.class);
+
+        assertThat(oldFile).hasContent("original");
+        assertThat(FilePathConverter.getDragItemFilePath().toFile().list()).containsExactly("old.png");
+    }
+
+    @Test
+    void deletionCollectsTheRemainingPicturesWhenOneStoredReferenceIsMalformed() {
+        var question = new DragAndDropQuestion();
+        question.setBackgroundFilePath("background.png");
+        question.addDragItem(pictureItem("bad" + (char) 0 + ".png"));
+        question.addDragItem(pictureItem("picture.png"));
+        when(quizExerciseRepository.findByIdWithQuestionsElseThrow(14L)).thenReturn(quizOf(question));
+
+        assertThat(quizExerciseService.collectDragAndDropImagePaths(14L)).containsExactlyInAnyOrder(FilePathConverter.getDragAndDropBackgroundFilePath().resolve("background.png"),
+                FilePathConverter.getDragItemFilePath().resolve("picture.png"));
+    }
+
 }

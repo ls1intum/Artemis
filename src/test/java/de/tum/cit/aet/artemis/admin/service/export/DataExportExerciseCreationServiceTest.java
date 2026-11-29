@@ -3,10 +3,13 @@ package de.tum.cit.aet.artemis.admin.service.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -96,18 +99,7 @@ class DataExportExerciseCreationServiceTest {
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     void exportsOnlyTheRecordedSubmissionFile(boolean submittedFileExists, @TempDir Path storage) throws Exception {
-        var exercise = new FileUploadExercise();
-        exercise.setId(12L);
-        exercise.setTitle("Portfolio");
-        exercise.setCourse(new Course());
-        var participation = new StudentParticipation();
-        participation.setId(15L);
-        participation.setExercise(exercise);
-        exercise.setStudentParticipations(Set.of(participation));
-        var submission = new FileUploadSubmission();
-        submission.setId(18L);
-        submission.setFilePath("file-upload-exercises/12/submissions/18/final.pdf");
-        participation.addSubmission(submission);
+        var exercise = exerciseWithFileUploadSubmission();
 
         FileUtils.writeStringToFile(storage.resolve(".submission-pending.tmp").toFile(), "incomplete upload", StandardCharsets.UTF_8);
         if (submittedFileExists) {
@@ -128,6 +120,42 @@ class DataExportExerciseCreationServiceTest {
             assertThat(export.resolve("final.pdf")).doesNotExist();
             assertThat(export.resolve("submission_file_no_longer_exists.md")).isRegularFile();
         }
+    }
+
+    @Test
+    void recordsAMissingFileWhenCopyingAnExistingSubmissionFails(@TempDir Path storage) throws Exception {
+        var exercise = exerciseWithFileUploadSubmission();
+        Path submittedFile = storage.resolve("final.pdf");
+        FileUtils.writeStringToFile(submittedFile.toFile(), "submitted bytes", StandardCharsets.UTF_8);
+        try (var paths = mockStatic(FilePathConverter.class); var copies = mockStatic(FileUtils.class, CALLS_REAL_METHODS)) {
+            paths.when(() -> FilePathConverter.buildFileUploadSubmissionPath(12L, 18L)).thenReturn(storage);
+            copies.when(() -> FileUtils.copyFileToDirectory(any(File.class), any(File.class))).thenThrow(new IOException("Could not read submitted file"));
+
+            dataExportExerciseCreationService.createNonProgrammingExerciseExport(exercise, exercisesDir, student);
+
+            Path export = exerciseDirectory();
+            copies.verify(() -> FileUtils.copyFileToDirectory(submittedFile.toFile(), export.toFile()));
+        }
+
+        assertThat(exerciseDirectory().resolve("final.pdf")).doesNotExist();
+        assertThat(exerciseDirectory().resolve("submission_file_no_longer_exists.md")).content().contains("Your submitted file");
+    }
+
+    private FileUploadExercise exerciseWithFileUploadSubmission() {
+        var exercise = new FileUploadExercise();
+        exercise.setId(12L);
+        exercise.setTitle("Portfolio");
+        exercise.setCourse(new Course());
+        var participation = new StudentParticipation();
+        participation.setId(15L);
+        participation.setExercise(exercise);
+        exercise.setStudentParticipations(Set.of(participation));
+        var submission = new FileUploadSubmission();
+        submission.setId(18L);
+        submission.setFilePath("file-upload-exercises/12/submissions/18/final.pdf");
+        participation.addSubmission(submission);
+
+        return exercise;
     }
 
     /**

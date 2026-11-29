@@ -157,6 +157,43 @@ class AttachmentServiceFileReplacementTest {
     }
 
     @Test
+    void failureToScheduleDeletionOfReplacedFileKeepsThePublishedStudentVersion() throws IOException {
+        when(attachmentRepository.updateStudentVersionIfUnchangedSince(eq(ATTACHMENT_ID), anyString(), eq(1), eq("hash-1"), eq(OLD_STUDENT_VERSION))).thenReturn(1);
+        doThrow(new IllegalStateException("scheduler unavailable")).when(fileService).schedulePathForDeletion(oldStudentVersionPath(), 0);
+
+        attachmentService.replaceUploadedStudentVersionFile(PDF, attachment, ATTACHMENT_VIDEO_UNIT_ID, "student.pdf");
+
+        var published = ArgumentCaptor.forClass(String.class);
+        verify(attachmentRepository).updateStudentVersionIfUnchangedSince(eq(ATTACHMENT_ID), published.capture(), eq(1), eq("hash-1"), eq(OLD_STUDENT_VERSION));
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(published.getValue()).isNotEqualTo(OLD_STUDENT_VERSION);
+        verify(fileService, never()).schedulePathForDeletion(new FileSystemLocation.StudentVersionSlides(ATTACHMENT_VIDEO_UNIT_ID, published.getValue()).path(), 0);
+    }
+
+    @Test
+    void removalKeepsTheFileWhenItsDatabaseReferenceCannotBeRead() {
+        when(attachmentRepository.findStudentVersionStateById(ATTACHMENT_ID)).thenThrow(new IllegalStateException("database unavailable"));
+
+        attachmentService.removeStudentVersionFile(attachment);
+
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(OLD_STUDENT_VERSION);
+        verify(attachmentRepository, never()).clearStudentVersionOfFileIfUnchanged(anyLong(), anyString(), any(), any());
+        verify(fileService, never()).schedulePathForDeletion(any(), anyLong());
+    }
+
+    @Test
+    void discardingAStagedStudentVersionOnlyDeletesTheUnpublishedFile() throws IOException {
+        String staged = attachmentService.stageUploadedStudentVersionFile(PDF, ATTACHMENT_VIDEO_UNIT_ID, "student.pdf");
+
+        attachmentService.discardStagedStudentVersionFile(ATTACHMENT_VIDEO_UNIT_ID, staged);
+
+        Path stagedPath = new FileSystemLocation.StudentVersionSlides(ATTACHMENT_VIDEO_UNIT_ID, staged).path();
+        verify(fileService).schedulePathForDeletion(stagedPath, 0);
+        verify(fileService).evictCacheForPath(stagedPath);
+        verify(fileService, never()).schedulePathForDeletion(oldStudentVersionPath(), 0);
+        assertThat(FileSystemLocation.storedFilename(attachment.getStudentVersion())).isEqualTo(OLD_STUDENT_VERSION);
+    }
+
+    @Test
     void publishingDeletesTheFileTheStatementReplacedNotTheCallersOlderOne() throws IOException {
         // The caller's entity still points at old.pdf, but the request read fresh.pdf before staging, and that is what the statement replaced
         when(attachmentRepository.updateSubmittedStudentVersionWhileSplitPending(eq(ATTACHMENT_ID), eq(ATTACHMENT_VIDEO_UNIT_ID), anyString(), eq(1), eq("hash-1"),

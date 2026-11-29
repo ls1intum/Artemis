@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.ARTEMIS_FILE_PATH_PRE
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -13,11 +14,16 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +36,7 @@ import org.springframework.web.multipart.MultipartFile;
 import de.tum.cit.aet.artemis.core.domain.FileUpload;
 import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
@@ -68,6 +75,26 @@ class FileUploadServiceTest {
     }
 
     @Test
+    void keepsBothMarkdownFilesUploadedWithTheSameNameInTheSameMillisecond() {
+        var instant = ZonedDateTime.parse("2026-11-29T17:30:00Z");
+        var secondImage = new MockMultipartFile("file", image.getOriginalFilename(), "image/png", "second".getBytes(StandardCharsets.UTF_8));
+        try (var locations = mockStatic(FilePathConverter.class); var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(directory);
+            clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
+
+            var first = fileUploadService.saveMarkdownFile(image, true);
+            var second = fileUploadService.saveMarkdownFile(secondImage, true);
+
+            Path firstName = Path.of(first.getPath()).getFileName();
+            Path secondName = Path.of(second.getPath()).getFileName();
+            assertThat(firstName.toString()).isEqualTo("Markdown_2026-11-29T17-30-00-000_my_image.png");
+            assertThat(secondName.toString()).matches("Markdown_[0-9a-f-]{36}_2026-11-29T17-30-00-000_my_image\\.png");
+            assertThat(directory.resolve(firstName)).hasContent("content");
+            assertThat(directory.resolve(secondName)).hasContent("second");
+        }
+    }
+
+    @Test
     void savesConversationFileAndTracksItsPublicUriAndDownloadName() {
         try (var locations = mockStatic(FilePathConverter.class)) {
             locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11, 22)).thenReturn(directory);
@@ -94,6 +121,53 @@ class FileUploadServiceTest {
     }
 
     @Test
+    void preservesMetadataFailureWhenConversationFileCleanupAlsoFails() {
+        var failure = new IllegalStateException("Database unavailable");
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11, 22)).thenReturn(directory);
+            when(fileUploadRepository.save(any(FileUpload.class))).thenAnswer(invocation -> {
+                FileUpload upload = invocation.getArgument(0);
+                Path path = directory.resolve(Path.of(upload.getPath()).getFileName());
+                // A non-empty directory makes the subsequent deletion fail on every file system.
+                Files.delete(path);
+                Files.createFile(Files.createDirectory(path).resolve("child"));
+                throw failure;
+            });
+
+            assertThatThrownBy(() -> fileUploadService.saveConversationFile(image, 11, 22)).isSameAs(failure);
+            assertThat(failure.getSuppressed()).singleElement().isInstanceOf(DirectoryNotEmptyException.class);
+        }
+    }
+
+    @Test
+    void failedConversationUploadLeavesNoFileOrMetadata() throws IOException {
+        MultipartFile interrupted = mock(MultipartFile.class);
+        var failure = new IOException("Upload interrupted");
+        when(interrupted.getOriginalFilename()).thenReturn(image.getOriginalFilename());
+        when(interrupted.getInputStream()).thenThrow(failure);
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11, 22)).thenReturn(directory);
+
+            assertThatThrownBy(() -> fileUploadService.saveConversationFile(interrupted, 11, 22)).isInstanceOf(InternalServerErrorException.class).hasCause(failure);
+            assertThat(directory).isEmptyDirectory();
+            verifyNoInteractions(fileUploadRepository);
+        }
+    }
+
+    @Test
+    void reportsExamImageWriteFailure() throws IOException {
+        Path blockedDirectory = directory.resolve("22");
+        FileUtils.writeStringToFile(blockedDirectory.toFile(), "existing file", StandardCharsets.UTF_8);
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(FilePathConverter::getStudentImageFilePath).thenReturn(directory);
+
+            assertThatThrownBy(() -> fileUploadService.saveExamUserImage(22, image.getBytes())).isInstanceOf(InternalServerErrorException.class)
+                    .hasCauseInstanceOf(IOException.class);
+            assertThat(blockedDirectory).hasContent("existing file");
+        }
+    }
+
+    @Test
     void rejectsUnsupportedMarkdownExtensionBeforeWriting() {
         try (var locations = mockStatic(FilePathConverter.class)) {
             locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(directory);
@@ -102,6 +176,39 @@ class FileUploadServiceTest {
             assertThat(directory).isEmptyDirectory();
             verifyNoInteractions(fileUploadRepository);
         }
+    }
+
+    @Test
+    void ignoresDirectoryEntriesWhenRestoringMarkdownAssets() throws IOException {
+        Path entry = Files.createDirectory(directory.resolve("diagram.png"));
+        Path uploads = Files.createDirectory(directory.resolve("uploads"));
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(uploads);
+
+            fileUploadService.restoreMarkdownFile(entry);
+            assertThat(uploads).isEmptyDirectory();
+        }
+    }
+
+    @Test
+    void reportsRestoreFailureWhenTheMarkdownDirectoryIsAFile() throws IOException {
+        Path entry = directory.resolve("diagram.png");
+        FileUtils.writeStringToFile(entry.toFile(), "archived image", StandardCharsets.UTF_8);
+        Path blockedDirectory = directory.resolve("uploads");
+        FileUtils.writeStringToFile(blockedDirectory.toFile(), "existing file", StandardCharsets.UTF_8);
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(blockedDirectory);
+
+            assertThatThrownBy(() -> fileUploadService.restoreMarkdownFile(entry)).isInstanceOf(FileAlreadyExistsException.class);
+            assertThat(blockedDirectory).hasContent("existing file");
+        }
+    }
+
+    @Test
+    void rejectsSubmissionWithoutAFilename() {
+        var unnamed = mock(MultipartFile.class);
+        assertThatThrownBy(() -> fileUploadService.saveSubmissionFile(unnamed, 11, 22, false)).isInstanceOf(IOException.class).hasMessage("Missing submission filename");
+        assertThat(directory).isEmptyDirectory();
     }
 
     @Test

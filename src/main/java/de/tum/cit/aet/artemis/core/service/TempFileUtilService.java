@@ -7,9 +7,14 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
@@ -156,18 +161,50 @@ public class TempFileUtilService {
     }
 
     /**
-     * Installs a staged file in place of its target, using an atomic rename where supported.
+     * Installs a staged file in place of its target, using an atomic rename where supported. On POSIX file systems, a replacement keeps the target's group and permission bits
+     * and a new file uses ordinary creation permissions for the target directory. The JDK's Linux POSIX attribute view exposes only mode bits, so extended ACL
+     * entries on a replacement come from the parent directory.
      *
      * @param source the temporary file in the target directory
      * @param target the destination to create or replace
      * @throws IOException if the file could not be moved
      */
     public void moveReplacing(Path source, Path target) throws IOException {
+        var targetView = Files.getFileAttributeView(target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (targetView != null) {
+            var attributes = publicationAttributes(source.getParent(), targetView);
+            var stagedView = Files.getFileAttributeView(source, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (!stagedView.readAttributes().group().equals(attributes.group())) {
+                stagedView.setGroup(attributes.group());
+            }
+            stagedView.setPermissions(attributes.permissions());
+        }
         try {
             source.getFileSystem().provider().move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         }
         catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ignored) {
             source.getFileSystem().provider().move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private PosixFileAttributes publicationAttributes(Path directory, PosixFileAttributeView targetView) throws IOException {
+        try {
+            var attributes = targetView.readAttributes();
+            if (attributes.isRegularFile()) {
+                return attributes;
+            }
+        }
+        catch (NoSuchFileException _) {
+            // A new upload uses the directory's normal file creation permissions.
+        }
+        // Let the filesystem apply the current umask or default ACL to an empty sibling. The staged upload stays private while it is being written.
+        var ordinaryFileMode = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-"));
+        Path sibling = Files.createTempFile(directory, ".permissions-", ".tmp", ordinaryFileMode);
+        try {
+            return Files.readAttributes(sibling, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        }
+        finally {
+            Files.delete(sibling);
         }
     }
 
