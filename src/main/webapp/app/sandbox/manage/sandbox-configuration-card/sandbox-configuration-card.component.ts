@@ -276,7 +276,7 @@ export class SandboxConfigurationCardComponent {
      */
     private reloadWhenVisibleAgain(): void {
         const exerciseId = this.loadedExerciseId;
-        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id || TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
+        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id || this.isOperationRunning()) {
             return;
         }
         this.loadConfiguration(exerciseId);
@@ -299,6 +299,11 @@ export class SandboxConfigurationCardComponent {
         this.lastSettledActive.set(true);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
+    }
+
+    /** Whether a change of the shown exercise is still running. A failed change stays in {@link pendingOperation} only so that Retry can re-run it. */
+    private isOperationRunning(): boolean {
+        return this.pendingOperation !== undefined && !this.hasFailedOperation();
     }
 
     private loadVersions(exerciseId: number): void {
@@ -341,11 +346,16 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 this.loading.set(false);
-                // A change that started or completed while the configuration was still loading owns the state now; a late load must not overwrite its
-                // result with the state from before it.
-                if (this.pendingOperation || this.operationCount !== operationsBefore) {
+                // A change that is still running, or that started or completed while the configuration was still loading, owns the state now; a late
+                // load must not overwrite its result with the state from before it.
+                if (this.isOperationRunning() || this.operationCount !== operationsBefore) {
                     return;
                 }
+                // A failed change kept only for Retry does not: this load read the repository after the change failed, e.g. after a fix through Git,
+                // so the repository as it is now replaces the failure.
+                this.pendingOperation = undefined;
+                this.hasFailedOperation.set(false);
+                this.failedActivation.set(false);
                 this.settle(configuration);
             },
             error: () => {

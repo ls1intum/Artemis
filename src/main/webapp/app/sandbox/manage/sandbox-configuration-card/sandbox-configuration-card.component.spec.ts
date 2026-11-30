@@ -563,6 +563,39 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
         });
 
+        it('shows the repository as it is after a failed change was fixed through Git', () => {
+            initEdit(misconfiguredConfig());
+            api.deactivate.mockReturnValueOnce(throwError(() => new Error('DEACTIVATE_FAILED')));
+            deactivateConfirmed();
+            expect(comp.hasFailedOperation()).toBe(true);
+            expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig()));
+            hideAndShow();
+
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+            expect(comp.hasFailedOperation()).toBe(false);
+            expect(comp.isMisconfigured()).toBe(false);
+            expect(comp.isToggleDisabled()).toBe(false);
+            expect(comp.isVersionSelectDisabled()).toBe(false);
+        });
+
+        it('still discards a load that started before a change failed', () => {
+            initEdit(configuredConfig());
+            const deactivate$ = new Subject<SandboxConfiguration>();
+            api.deactivate.mockReturnValueOnce(deactivate$.asObservable());
+            deactivateConfirmed();
+            const lateLoad$ = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValueOnce(lateLoad$.asObservable());
+            comp.retryLoadConfiguration();
+
+            deactivate$.error(new Error('DEACTIVATE_FAILED'));
+            lateLoad$.next(inactiveConfig());
+
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.hasFailedOperation()).toBe(true);
+        });
+
         it('loads the versions again only if loading them failed', () => {
             api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
             initEdit(configuredConfig());
