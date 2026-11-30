@@ -59,7 +59,7 @@ public class LocalVCRepositoryStorageService {
             if (VOLUMES.isEmpty()) {
                 Transport.register(LocalVCStorageTransport.PROTOCOL);
             }
-            var volume = VOLUMES.computeIfAbsent(physical, path -> new RegisteredVolume(path, new RepositoryStorageLocks(path), new HashMap<>()));
+            var volume = VOLUMES.computeIfAbsent(physical, path -> new RegisteredVolume(path, new RepositoryStorageLocks(), new HashMap<>()));
             VOLUMES.put(root, volume);
             volume.registrations().merge(root, 1, Integer::sum);
         }
@@ -139,7 +139,7 @@ public class LocalVCRepositoryStorageService {
     }
 
     static RepositoryStorageLocks.Lease admitCreation(Path live) throws IOException {
-        // The first repository on a fresh installation also provisions the volume that holds the lock file.
+        // The first repository on a fresh installation also provisions the volume for the project.
         Files.createDirectories(live.toAbsolutePath().normalize().getParent().getParent());
         return transition(live);
     }
@@ -172,7 +172,7 @@ public class LocalVCRepositoryStorageService {
         if (!live.startsWith(root) || live.getNameCount() != root.getNameCount() + 2) {
             return false;
         }
-        // The historical scan revisits old IDs. A stable cold repository requires neither a volume lock, a ZIP probe nor an eligibility callback.
+        // The historical scan revisits old IDs. Skip stable cold repositories before loading their owners again.
         if (!directoryPresent(live) && !RepositoryArchive.needsRecovery(live)) {
             return false;
         }
