@@ -148,6 +148,11 @@ class UserOwnedContentDeletionServiceTest extends AbstractSpringIntegrationIndep
         consent.setCourse(course);
         consent.setActive(true);
         scienceCourseConsentRepository.save(consent);
+        ScienceCourseConsent otherConsent = new ScienceCourseConsent();
+        otherConsent.setUser(other);
+        otherConsent.setCourse(course);
+        otherConsent.setActive(true);
+        scienceCourseConsentRepository.save(otherConsent);
         scienceEventRepository.save(ScienceEvent.of(user.getLogin(), ScienceEventType.SCIENCE__OPT_IN, null, course.getId(), ZonedDateTime.now()));
         scienceEventRepository.save(ScienceEvent.of(user.getLogin(), ScienceEventType.EXERCISE__OPEN, null, null, ZonedDateTime.now()));
         ScienceEvent otherEvent = scienceEventRepository.save(ScienceEvent.of(other.getLogin(), ScienceEventType.EXERCISE__OPEN, null, course.getId(), ZonedDateTime.now()));
@@ -157,6 +162,8 @@ class UserOwnedContentDeletionServiceTest extends AbstractSpringIntegrationIndep
 
         assertThat(scienceEventRepository.findAllByIdentity(user.getLogin())).isEmpty();
         assertThat(scienceCourseConsentRepository.findByUserIdAndCourseId(user.getId(), course.getId())).isEmpty();
+        assertThat(scienceCourseConsentRepository.findByUserIdAndCourseId(other.getId(), course.getId()))
+                .hasValueSatisfying(remaining -> assertThat(remaining.isActive()).isTrue());
         assertThat(scienceEventRepository.findById(otherEvent.getId())).isPresent();
     }
 
