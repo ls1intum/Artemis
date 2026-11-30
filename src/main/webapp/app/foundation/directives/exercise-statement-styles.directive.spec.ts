@@ -36,7 +36,7 @@ describe('ExerciseStatementStylesDirective', () => {
         const second = TestBed.createDirective(ExerciseStatementStylesDirective, { tagName: 'div' });
         second.detectChanges();
         await vi.waitFor(() => expect(doc.adoptedStyleSheets).toHaveLength(2));
-        expect(request).toHaveBeenCalledExactlyOnceWith(asset, expect.objectContaining({ mode: 'same-origin' }));
+        expect(request).toHaveBeenCalledExactlyOnceWith(asset, expect.objectContaining({ mode: 'same-origin', cache: 'no-cache' }));
         expect(first.nativeElement.hasAttribute(marker)).toBe(true);
         expect(second.nativeElement.hasAttribute(marker)).toBe(true);
         expect(doc.adoptedStyleSheets[0]).toBe(existing);

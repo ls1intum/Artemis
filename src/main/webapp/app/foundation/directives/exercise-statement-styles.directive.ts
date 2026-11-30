@@ -19,7 +19,7 @@ class ExerciseStatementStyles {
     }
 
     private async install(): Promise<void> {
-        const response = await window.fetch(STYLESHEET_PATH, { mode: 'same-origin', redirect: 'error' });
+        const response = await window.fetch(STYLESHEET_PATH, { mode: 'same-origin', redirect: 'error', cache: 'no-cache' });
         if (!response.ok || response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'text/css') {
             throw new Error(`Expected a CSS response from ${STYLESHEET_PATH} (HTTP ${response.status}).`);
         }

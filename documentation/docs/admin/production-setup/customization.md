@@ -5,6 +5,9 @@ sidebar_label: Customization
 last_reviewed: 2026-11-30
 ---
 
+import Image, {ImageSize} from "../../../src/components/Image/Image";
+import exerciseStatementStyles from "./assets/customization/exercise-statement-styles.png";
+
 You can define the following custom assets for Artemis to be used
 instead of the TUM defaults:
 
@@ -40,6 +43,10 @@ and conditional rules such as `@media`, `@supports` and `@container`. Global def
     content: "ⓘ ";
 }
 ```
+
+<Image src={exerciseStatementStyles} size={ImageSize.large}
+       alt="A student’s exercise instructions with a hint marked by a vertical border and an information symbol"
+       caption="The exercise-hint class in the student view of a text exercise" />
 
 Keep this file under deployment administrator control. Its rules can change how students see exercise
 content and its URLs can load resources. Put essential instructions in the problem statement text so
