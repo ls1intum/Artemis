@@ -15,12 +15,15 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.core.exception.LockedAlertException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 
 /**
- * Spring Data JPA repository that creates correction-round results atomically for tutor assessments and automatic feedback on empty or unsubmitted exams.
+ * Spring Data JPA repository that creates and claims manual correction-round results under the submission lock.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -28,8 +31,8 @@ import de.tum.cit.aet.artemis.exercise.domain.Submission;
 public interface ManualResultCreationRepository extends ArtemisJpaRepository<Result, Long> {
 
     /**
-     * Takes the row lock of the submission, so that tutors who create a manual result for it queue up instead of creating one each.
-     * Only meaningful inside the transaction of {@link #saveManualResultIfCorrectionRoundIsFree}.
+     * Takes the row lock of the submission to serialize manual result creation and claims.
+     * Only meaningful within the transaction that reads and writes the round's result.
      *
      * @param submissionId the id of the submission to lock
      * @return the id of the locked submission, empty if it does not exist
@@ -77,6 +80,40 @@ public interface ManualResultCreationRepository extends ArtemisJpaRepository<Res
             return Optional.empty();
         }
         return Optional.of(save(newResult));
+    }
+
+    @Query("""
+            SELECT r FROM Result r
+            LEFT JOIN FETCH r.assessor
+            LEFT JOIN FETCH r.assessmentNote
+            WHERE r.id = :resultId AND r.submission.id = :submissionId
+            """)
+    Optional<Result> findResultForAssessmentClaim(@Param("submissionId") long submissionId, @Param("resultId") long resultId);
+
+    /**
+     * Reloads an existing result under the submission lock and assigns the requester if the result is unassigned.
+     *
+     * @param submissionId       the submission to lock
+     * @param resultId           the result selected for the requested round
+     * @param requester          the user opening the assessment
+     * @param mayOpenOtherDrafts whether the requester may open another assessor's draft
+     * @return the result, or empty if it has been deleted in the meantime
+     * @throws LockedAlertException if the result is an unfinished draft of another assessor and the requester may not open it
+     */
+    @Transactional
+    default Optional<Result> claimExistingManualResult(long submissionId, long resultId, User requester, boolean mayOpenOtherDrafts) {
+        lockSubmissionForManualResultCreation(submissionId);
+        return findResultForAssessmentClaim(submissionId, resultId).map(result -> {
+            User assessor = result.getAssessor();
+            if (assessor != null && !mayOpenOtherDrafts && result.getCompletionDate() == null && !assessor.getId().equals(requester.getId())) {
+                throw new LockedAlertException("This submission is being assessed by another tutor", "submission", "alreadyAssessed");
+            }
+            if (assessor == null) {
+                result.setAssessor(requester);
+            }
+            result.setAssessmentType(AssessmentType.MANUAL);
+            return result;
+        });
     }
 
     /**

@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -35,11 +37,10 @@ import de.tum.cit.aet.artemis.text.service.TextSubmissionService;
 import de.tum.cit.aet.artemis.text.util.TextExerciseUtilService;
 
 /**
- * Two tutors who open the same submission at the same time must not both create a result for the same correction round.
+ * Two tutors who open the same submission at the same time must not both take the same correction round.
  * <p>
  * The tests hold the lock of the submission row in a transaction of their own, so that the request under test reaches the
- * point where it creates its result while the result of the other tutor is not committed yet. This makes the interleaving
- * that produced duplicate results deterministic instead of depending on timing.
+ * point where it creates or claims the result while the other tutor's write is uncommitted. This makes the interleaving deterministic.
  */
 class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndependentTest {
 
@@ -72,11 +73,15 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
         textExercise = ExerciseUtilService.findTextExerciseWithTitle(course.getExercises(), "Text");
     }
 
-    @Test
+    @ParameterizedTest(name = "existing unassigned draft: {0}")
+    @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
-    void retrieveParticipationForSubmission_otherTutorCreatesResultAtTheSameTime_locked() throws Exception {
+    void retrieveParticipationForSubmission_otherTutorTakesRoundAtTheSameTime_locked(boolean existingDraft) throws Exception {
         TextSubmission submission = textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true),
                 TEST_PREFIX + "student1");
+        if (existingDraft) {
+            resultRepository.save(newManualResult(submission, 0));
+        }
         long otherTutorId = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1").getId();
         String url = "/api/text/text-submissions/" + submission.getId() + "/for-assessment";
         String databaseProductName = jdbcTemplate.execute((ConnectionCallback<String>) connection -> connection.getMetaData().getDatabaseProductName());
@@ -84,10 +89,15 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
         // one worker for the request, one for the observer that waits until the request is blocked on the held lock
         try (var executor = Executors.newFixedThreadPool(2)) {
             CompletableFuture<Void> openedByThisTutor = new TransactionTemplate(transactionManager).execute(status -> {
-                // the other tutor opens the submission: it holds the lock of the submission and has created, but not yet committed, its result of round 0
+                // The other tutor's result or assignment remains uncommitted until this request tries to take the round.
                 jdbcTemplate.queryForList("SELECT id FROM submission WHERE id = ? FOR UPDATE", submission.getId());
-                jdbcTemplate.update("INSERT INTO result (submission_id, exercise_id, correction_round, assessment_type, assessor_id) VALUES (?, ?, 0, 'MANUAL', ?)",
-                        submission.getId(), textExercise.getId(), otherTutorId);
+                if (existingDraft) {
+                    jdbcTemplate.update("UPDATE result SET assessor_id = ? WHERE submission_id = ? AND correction_round = 0", otherTutorId, submission.getId());
+                }
+                else {
+                    jdbcTemplate.update("INSERT INTO result (submission_id, exercise_id, correction_round, assessment_type, assessor_id) VALUES (?, ?, 0, 'MANUAL', ?)",
+                            submission.getId(), textExercise.getId(), otherTutorId);
+                }
                 int holder = currentDatabaseSessionId(databaseProductName);
 
                 var opened = CompletableFuture.runAsync(() -> {
@@ -111,6 +121,23 @@ class TextSubmissionLockConcurrencyTest extends AbstractSpringIntegrationIndepen
         }
 
         assertThat(countResultsOfRound(submission.getId(), 0)).as("only the result of the other tutor exists for round 0").isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT assessor_id FROM result WHERE submission_id = ? AND correction_round = 0", Long.class, submission.getId()))
+                .as("the losing request leaves the assessor unchanged").isEqualTo(otherTutorId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor2", roles = "USER")
+    void retrieveParticipationForSubmission_existingUnassignedDraft_isReused() throws Exception {
+        TextSubmission submission = textExerciseUtilService.saveTextSubmission(textExercise, ParticipationFactory.generateTextSubmission("Some text", Language.ENGLISH, true),
+                TEST_PREFIX + "student1");
+        Result draft = resultRepository.save(newManualResult(submission, 0));
+        long tutorId = userUtilService.getUserByLogin(TEST_PREFIX + "tutor2").getId();
+
+        var response = request.get("/api/text/text-submissions/" + submission.getId() + "/for-assessment", HttpStatus.OK, TextParticipationDTO.class);
+
+        assertThat(response).isNotNull();
+        assertThat(countResultsOfRound(submission.getId(), 0)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT assessor_id FROM result WHERE id = ?", Long.class, draft.getId())).isEqualTo(tutorId);
     }
 
     @Test

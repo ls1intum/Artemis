@@ -452,7 +452,7 @@ public class TextAssessmentResource extends AssessmentResource {
                         .build();
             }
 
-            // If another tutor creates a result after this snapshot, the repository rejects the insert under the submission lock.
+            // A claim or creation that races with this snapshot is checked under the submission lock.
             textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
             result = textSubmission.getResultForCorrectionRound(correctionRound);
         }

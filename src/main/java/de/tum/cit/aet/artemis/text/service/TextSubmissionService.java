@@ -199,12 +199,23 @@ public class TextSubmissionService extends SubmissionService {
     }
 
     /**
-     * Locks a submission already loaded with its results and assessors, using the same snapshot as the caller's existing-result checks.
+     * Opens the result for a submission already loaded by the caller. An existing draft is checked again under the submission lock.
      *
      * @param textSubmission  the submission to lock
      * @param correctionRound the round to lock
      */
     public void lockTextSubmissionToBeAssessed(TextSubmission textSubmission, int correctionRound) {
+        var existingResult = textSubmission.getResultForCorrectionRound(correctionRound);
+        if (existingResult != null) {
+            User requester = userRepository.getUserWithAuthorities();
+            boolean mayOpenOtherDrafts = authCheckService.isAtLeastInstructorForExercise(textSubmission.getParticipation().getExercise(), requester);
+            var claimedResult = manualResultCreationRepository.claimExistingManualResult(textSubmission.getId(), existingResult.getId(), requester, mayOpenOtherDrafts);
+            textSubmission.getResults().remove(existingResult);
+            if (claimedResult.isPresent()) {
+                textSubmission.addResult(claimedResult.get());
+                return;
+            }
+        }
         lockSubmission(textSubmission, correctionRound);
     }
 

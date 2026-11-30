@@ -95,9 +95,9 @@ public class SubmissionService {
 
     protected final FeedbackService feedbackService;
 
-    private final Optional<AthenaApi> athenaApi;
+    protected final ManualResultCreationRepository manualResultCreationRepository;
 
-    private final ManualResultCreationRepository manualResultCreationRepository;
+    private final Optional<AthenaApi> athenaApi;
 
     public SubmissionService(SubmissionRepository submissionRepository, UserRepository userRepository, AuthorizationCheckService authCheckService,
             ResultRepository resultRepository, StudentParticipationRepository studentParticipationRepository, ParticipationService participationService,
