@@ -188,6 +188,15 @@ class SandboxResourceIntegrationTest extends AbstractSandboxIntegrationTest {
     }
 
     @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void bothEndpointsReportANonexistentExerciseToAdministrators() throws Exception {
+        String missingExercisePath = "/api/sandbox/programming-exercises/" + (programmingExercise.getId() + 1_000_000);
+
+        request.get(missingExercisePath + "/configuration", HttpStatus.NOT_FOUND, SandboxConfigurationDTO.class);
+        request.get(missingExercisePath + "/framework-versions", HttpStatus.NOT_FOUND, SandboxFrameworkVersionsDTO.class);
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void aTestClassThatSwitchesItsPolicyOffIsReportedWhileAnotherKeepsTheSandboxActive() throws Exception {
         pushTestFiles(Map.of("test/de/example/ClassTest.java", TEST_CLASS.replace("SortingTest", "ClassTest").replace(ACTIVE_ANNOTATION, INACTIVE_ANNOTATION)));
