@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -54,6 +54,8 @@ public class OpenAPIConfiguration {
     private static final String OK_STATUS_CODE = "200";
 
     private static final int RESOURCE_NUMBER_OF_CHARACTERS = 9;
+
+    private static final Pattern WORD = Pattern.compile("[A-Za-z0-9]+");
 
     private static final int DTO_NUMBER_OF_CHARACTERS = 3;
 
@@ -142,7 +144,8 @@ public class OpenAPIConfiguration {
     @Bean
     public OperationCustomizer apiClassOperationIdCustomizer() {
         return (operation, handlerMethod) -> {
-            if (operation.getTags() != null && !operation.getTags().isEmpty()) {
+            // schemaCustomizer drops a tag too short to have the resource suffix, and the operation goes to the default client class.
+            if (operation.getTags() != null && !operation.getTags().isEmpty() && operation.getTags().getFirst().length() > RESOURCE_NUMBER_OF_CHARACTERS) {
                 String prefix = apiClassName(operation.getTags().getFirst()) + "_";
                 if (!operation.getOperationId().startsWith(prefix)) {
                     operation.setOperationId(prefix + operation.getOperationId());
@@ -160,8 +163,7 @@ public class OpenAPIConfiguration {
      * @return the API class name
      */
     public static String apiClassName(String tag) {
-        String name = tag.length() > RESOURCE_NUMBER_OF_CHARACTERS ? withoutResourceSuffix(tag) : tag;
-        return Arrays.stream(name.split("[^A-Za-z0-9]+")).filter(word -> !word.isEmpty()).map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+        return WORD.matcher(withoutResourceSuffix(tag)).results().map(word -> Character.toUpperCase(word.group().charAt(0)) + word.group().substring(1))
                 .collect(Collectors.joining());
     }
 
