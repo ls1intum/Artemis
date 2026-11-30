@@ -100,19 +100,21 @@ public class FeatureToggleService {
      *
      * @return The map of features
      */
-    private DistributedMap<Feature, Boolean> getFeaturesMap() {
+    private synchronized DistributedMap<Feature, Boolean> getFeaturesMap() {
         if (this.features == null) {
-            initFeatures();
+            this.features = initFeatures();
         }
         return this.features;
     }
 
     /**
-     * Initialize relevant data from the distributed data provider
+     * Initialize relevant data from the distributed data provider.
+     *
+     * @return the map after its default entries have been initialized
      */
-    private void initFeatures() {
+    private DistributedMap<Feature, Boolean> initFeatures() {
         // The map is shared across all nodes by the distributed data provider.
-        features = distributedDataProvider.getMap("features");
+        DistributedMap<Feature, Boolean> features = distributedDataProvider.getMap("features");
         features.putIfAbsent(Feature.SmartQuizzes, false);
 
         // Features without a specific default start enabled.
@@ -165,6 +167,18 @@ public class FeatureToggleService {
 
         if (rateLimitConfigurationService.isRateLimitingEnabled() && !features.containsKey(Feature.RateLimit)) {
             features.put(Feature.RateLimit, true);
+        }
+        return features;
+    }
+
+    /**
+     * Applies an explicit Smart Quizzes startup value to the shared toggle and notifies clients if it changed.
+     *
+     * @param enabled the configured value
+     */
+    public void applySmartQuizzesStartupValue(boolean enabled) {
+        if (getFeaturesMap().replace(Feature.SmartQuizzes, !enabled, enabled)) {
+            sendUpdate();
         }
     }
 
