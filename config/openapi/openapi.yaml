@@ -12,7 +12,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}:
     get:
       tags: [tutorial-group]
-      operationId: getTutorialGroup
+      operationId: TutorialGroup_getTutorialGroup
       parameters:
       - name: courseId
         in: path
@@ -30,7 +30,7 @@ paths:
               schema: {$ref: '#/components/schemas/TutorialGroupDetailData'}
     put:
       tags: [tutorial-group]
-      operationId: updateTutorialGroup
+      operationId: TutorialGroup_updateTutorialGroup
       parameters:
       - name: courseId
         in: path
@@ -49,7 +49,7 @@ paths:
         '200': {description: OK}
     delete:
       tags: [tutorial-group]
-      operationId: deleteTutorialGroup
+      operationId: TutorialGroup_deleteTutorialGroup
       parameters:
       - name: courseId
         in: path
@@ -64,7 +64,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}:
     put:
       tags: [tutorial-group-session]
-      operationId: updateSession
+      operationId: TutorialGroupSession_updateSession
       parameters:
       - name: courseId
         in: path
@@ -91,7 +91,7 @@ paths:
               schema: {$ref: '#/components/schemas/TutorialGroupSession'}
     delete:
       tags: [tutorial-group-session]
-      operationId: deleteSession
+      operationId: TutorialGroupSession_deleteSession
       parameters:
       - name: courseId
         in: path
@@ -110,7 +110,7 @@ paths:
   ? /api/tutorialgroup/courses/{courseId}/tutorial-groups-configurations/{tutorialGroupsConfigurationId}/tutorial-free-periods/{tutorialFreePeriodId}
   : get:
       tags: [tutorial-group-free-period]
-      operationId: getOneOfConfiguration
+      operationId: TutorialGroupFreePeriod_getOneOfConfiguration
       parameters:
       - name: courseId
         in: path
@@ -132,7 +132,7 @@ paths:
               schema: {$ref: '#/components/schemas/TutorialGroupFreePeriod'}
     put:
       tags: [tutorial-group-free-period]
-      operationId: update
+      operationId: TutorialGroupFreePeriod_update
       parameters:
       - name: courseId
         in: path
@@ -159,7 +159,7 @@ paths:
               schema: {$ref: '#/components/schemas/TutorialGroupFreePeriod'}
     delete:
       tags: [tutorial-group-free-period]
-      operationId: delete
+      operationId: TutorialGroupFreePeriod_delete
       parameters:
       - name: courseId
         in: path
@@ -178,7 +178,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups-configurations/{tutorialGroupsConfigurationId}:
     put:
       tags: [tutorial-groups-configuration]
-      operationId: update_1
+      operationId: TutorialGroupsConfiguration_update
       parameters:
       - name: courseId
         in: path
@@ -202,7 +202,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/{action}:
     put:
       tags: [quiz-exercise]
-      operationId: performActionForQuizExercise
+      operationId: QuizExercise_performActionForQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -223,7 +223,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/re-evaluate:
     put:
       tags: [quiz-exercise-evaluation]
-      operationId: reEvaluateQuizExercise
+      operationId: QuizExerciseEvaluation_reEvaluateQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -250,7 +250,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/end-now:
     put:
       tags: [quiz-exercise]
-      operationId: endQuizExercise
+      operationId: QuizExercise_endQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -265,7 +265,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/add-batch:
     put:
       tags: [quiz-exercise-batch]
-      operationId: addBatch
+      operationId: QuizExerciseBatch_addBatch
       parameters:
       - name: quizExerciseId
         in: path
@@ -280,7 +280,7 @@ paths:
   /api/quiz/quiz-batches/{quizBatchId}/start-batch:
     put:
       tags: [quiz-exercise-batch]
-      operationId: startBatch
+      operationId: QuizExerciseBatch_startBatch
       parameters:
       - name: quizBatchId
         in: path
@@ -295,7 +295,7 @@ paths:
   /api/quiz/quiz-exercises/{exerciseId}:
     put:
       tags: [quiz-exercise-creation-update]
-      operationId: updateQuizExercise
+      operationId: QuizExerciseCreationUpdate_updateQuizExercise
       parameters:
       - name: exerciseId
         in: path
@@ -330,7 +330,7 @@ paths:
   /api/quiz/leaderboard-settings:
     get:
       tags: [quiz-training]
-      operationId: getLeaderboardSettings
+      operationId: QuizTraining_getLeaderboardSettings
       responses:
         '200':
           description: OK
@@ -339,7 +339,7 @@ paths:
               schema: {$ref: '#/components/schemas/LeaderboardSetting'}
     put:
       tags: [quiz-training]
-      operationId: updateLeaderboardSettings
+      operationId: QuizTraining_updateLeaderboardSettings
       requestBody:
         content:
           application/json:
@@ -350,7 +350,7 @@ paths:
   /api/quiz/exercises/{exerciseId}/submissions/exam:
     put:
       tags: [quiz-submission]
-      operationId: submitQuizForExam
+      operationId: QuizSubmission_submitQuizForExam
       parameters:
       - name: exerciseId
         in: path
@@ -370,7 +370,7 @@ paths:
   /api/lecture/lectures:
     get:
       tags: [lecture]
-      operationId: getAllLecturesOnPage
+      operationId: Lecture_getAllLecturesOnPage
       parameters:
       - name: page
         in: query
@@ -402,7 +402,7 @@ paths:
               schema: {$ref: '#/components/schemas/SearchResultPageDTOSimpleLecture'}
     put:
       tags: [lecture]
-      operationId: updateLecture
+      operationId: Lecture_updateLecture
       requestBody:
         content:
           application/json:
@@ -423,7 +423,7 @@ paths:
         at once, and only its units can stay hidden with a releaseDate in the future.
         channelName names the lecture''s communication channel and is derived from
         the title if omitted.'
-      operationId: createLecture
+      operationId: Lecture_createLecture
       requestBody:
         content:
           application/json:
@@ -438,7 +438,7 @@ paths:
   /api/lecture/lectures/{lectureId}/text-units:
     put:
       tags: [text-unit]
-      operationId: updateTextUnit
+      operationId: TextUnit_updateTextUnit
       parameters:
       - name: lectureId
         in: path
@@ -457,7 +457,7 @@ paths:
               schema: {$ref: '#/components/schemas/TextUnit'}
     post:
       tags: [text-unit]
-      operationId: createTextUnit
+      operationId: TextUnit_createTextUnit
       parameters:
       - name: lectureId
         in: path
@@ -477,7 +477,7 @@ paths:
   /api/lecture/lectures/{lectureId}/online-units:
     put:
       tags: [online-unit]
-      operationId: updateOnlineUnit
+      operationId: OnlineUnit_updateOnlineUnit
       parameters:
       - name: lectureId
         in: path
@@ -496,7 +496,7 @@ paths:
               schema: {$ref: '#/components/schemas/OnlineUnit'}
     post:
       tags: [online-unit]
-      operationId: createOnlineUnit
+      operationId: OnlineUnit_createOnlineUnit
       parameters:
       - name: lectureId
         in: path
@@ -516,7 +516,7 @@ paths:
   /api/lecture/lectures/{lectureId}/lecture-units-order:
     put:
       tags: [lecture-unit]
-      operationId: updateLectureUnitsOrder
+      operationId: LectureUnit_updateLectureUnitsOrder
       parameters:
       - name: lectureId
         in: path
@@ -540,7 +540,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/{attachmentVideoUnitId}:
     get:
       tags: [attachment-video-unit]
-      operationId: getAttachmentVideoUnit
+      operationId: AttachmentVideoUnit_getAttachmentVideoUnit
       parameters:
       - name: attachmentVideoUnitId
         in: path
@@ -558,7 +558,7 @@ paths:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
     put:
       tags: [attachment-video-unit]
-      operationId: updateAttachmentVideoUnit
+      operationId: AttachmentVideoUnit_updateAttachmentVideoUnit
       parameters:
       - name: lectureId
         in: path
@@ -602,7 +602,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/{attachmentVideoUnitId}/student-version:
     put:
       tags: [attachment-video-unit]
-      operationId: updateAttachmentVideoUnitStudentVersion
+      operationId: AttachmentVideoUnit_updateAttachmentVideoUnitStudentVersion
       parameters:
       - name: lectureId
         in: path
@@ -629,7 +629,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolSettings
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolSettings
       parameters:
       - name: courseId
         in: path
@@ -643,7 +643,7 @@ paths:
               schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
     put:
       tags: [hyperion-quiz-question-pool]
-      operationId: updateQuizQuestionPoolSettings
+      operationId: HyperionQuizQuestionPool_updateQuizQuestionPoolSettings
       parameters:
       - name: courseId
         in: path
@@ -663,7 +663,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/review:
     put:
       tags: [hyperion-quiz-question-pool]
-      operationId: updateQuizQuestionPoolReview
+      operationId: HyperionQuizQuestionPool_updateQuizQuestionPoolReview
       parameters:
       - name: courseId
         in: path
@@ -687,7 +687,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/lecture-units/{lectureUnitId}/relevance:
     put:
       tags: [hyperion-quiz-question-pool]
-      operationId: updateQuizQuestionPoolLectureUnitRelevance
+      operationId: HyperionQuizQuestionPool_updateQuizQuestionPoolLectureUnitRelevance
       parameters:
       - name: courseId
         in: path
@@ -711,7 +711,7 @@ paths:
   /api/assessment/results/{resultId}/rating/{ratingValue}:
     put:
       tags: [rating]
-      operationId: updateRatingForResult
+      operationId: Rating_updateRatingForResult
       parameters:
       - name: resultId
         in: path
@@ -729,7 +729,7 @@ paths:
               schema: {type: integer, format: int32}
     post:
       tags: [rating]
-      operationId: createRatingForResult
+      operationId: Rating_createRatingForResult
       parameters:
       - name: resultId
         in: path
@@ -748,7 +748,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/example-submissions:
     put:
       tags: [example-submission]
-      operationId: updateExampleSubmission
+      operationId: ExampleSubmission_updateExampleSubmission
       parameters:
       - name: exerciseId
         in: path
@@ -767,7 +767,7 @@ paths:
               schema: {$ref: '#/components/schemas/ExampleSubmissionDetail'}
     post:
       tags: [example-submission]
-      operationId: createExampleSubmission
+      operationId: ExampleSubmission_createExampleSubmission
       parameters:
       - name: exerciseId
         in: path
@@ -787,7 +787,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments/{assessmentId}:
     put:
       tags: [presentation-assessment]
-      operationId: updatePresentationAssessment
+      operationId: PresentationAssessment_updatePresentationAssessment
       parameters:
       - name: courseId
         in: path
@@ -810,7 +810,7 @@ paths:
               schema: {$ref: '#/components/schemas/PresentationAssessment'}
     delete:
       tags: [presentation-assessment]
-      operationId: deletePresentationAssessment
+      operationId: PresentationAssessment_deletePresentationAssessment
       parameters:
       - name: courseId
         in: path
@@ -825,7 +825,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments/{assessmentId}/instances/{instanceId}:
     put:
       tags: [presentation-assessment]
-      operationId: updatePresentationAssessmentInstance
+      operationId: PresentationAssessment_updatePresentationAssessmentInstance
       parameters:
       - name: courseId
         in: path
@@ -852,7 +852,7 @@ paths:
               schema: {$ref: '#/components/schemas/PresentationAssessmentInstance'}
     delete:
       tags: [presentation-assessment]
-      operationId: deletePresentationAssessmentInstance
+      operationId: PresentationAssessment_deletePresentationAssessmentInstance
       parameters:
       - name: courseId
         in: path
@@ -871,7 +871,7 @@ paths:
   /api/assessment/courses/{courseId}/grading-scale:
     get:
       tags: [grading-scale]
-      operationId: getGradingScaleForCourse
+      operationId: GradingScale_getGradingScaleForCourse
       parameters:
       - name: courseId
         in: path
@@ -885,7 +885,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     put:
       tags: [grading-scale]
-      operationId: updateGradingScaleForCourse
+      operationId: GradingScale_updateGradingScaleForCourse
       parameters:
       - name: courseId
         in: path
@@ -904,7 +904,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     post:
       tags: [grading-scale]
-      operationId: createGradingScaleForCourse
+      operationId: GradingScale_createGradingScaleForCourse
       parameters:
       - name: courseId
         in: path
@@ -923,7 +923,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     delete:
       tags: [grading-scale]
-      operationId: deleteGradingScaleForCourse
+      operationId: GradingScale_deleteGradingScaleForCourse
       parameters:
       - name: courseId
         in: path
@@ -934,7 +934,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale:
     get:
       tags: [grading-scale]
-      operationId: getGradingScaleForExam
+      operationId: GradingScale_getGradingScaleForExam
       parameters:
       - name: courseId
         in: path
@@ -952,7 +952,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     put:
       tags: [grading-scale]
-      operationId: updateGradingScaleForExam
+      operationId: GradingScale_updateGradingScaleForExam
       parameters:
       - name: courseId
         in: path
@@ -975,7 +975,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     post:
       tags: [grading-scale]
-      operationId: createGradingScaleForExam
+      operationId: GradingScale_createGradingScaleForExam
       parameters:
       - name: courseId
         in: path
@@ -998,7 +998,7 @@ paths:
               schema: {$ref: '#/components/schemas/GradingScale'}
     delete:
       tags: [grading-scale]
-      operationId: deleteGradingScaleForExam
+      operationId: GradingScale_deleteGradingScaleForExam
       parameters:
       - name: courseId
         in: path
@@ -1013,7 +1013,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses/{bonusId}:
     put:
       tags: [bonus]
-      operationId: updateBonus
+      operationId: Bonus_updateBonus
       parameters:
       - name: courseId
         in: path
@@ -1040,7 +1040,7 @@ paths:
               schema: {$ref: '#/components/schemas/BonusResponse'}
     delete:
       tags: [bonus]
-      operationId: deleteBonus
+      operationId: Bonus_deleteBonus
       parameters:
       - name: courseId
         in: path
@@ -1059,7 +1059,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups:
     get:
       tags: [tutorial-group]
-      operationId: getTutorialGroupsForCourse
+      operationId: TutorialGroup_getTutorialGroupsForCourse
       parameters:
       - name: courseId
         in: path
@@ -1075,7 +1075,7 @@ paths:
                 items: {$ref: '#/components/schemas/TutorialGroupSummary'}
     post:
       tags: [tutorial-group]
-      operationId: createTutorialGroup
+      operationId: TutorialGroup_createTutorialGroup
       parameters:
       - name: courseId
         in: path
@@ -1095,7 +1095,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions:
     post:
       tags: [tutorial-group-session]
-      operationId: createSession
+      operationId: TutorialGroupSession_createSession
       parameters:
       - name: courseId
         in: path
@@ -1119,7 +1119,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/import-registrations:
     post:
       tags: [tutorial-group]
-      operationId: importRegistrations
+      operationId: TutorialGroup_importRegistrations
       parameters:
       - name: courseId
         in: path
@@ -1147,7 +1147,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/batch-register:
     post:
       tags: [tutorial-group]
-      operationId: batchRegisterStudents
+      operationId: TutorialGroup_batchRegisterStudents
       parameters:
       - name: courseId
         in: path
@@ -1169,7 +1169,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/import:
     post:
       tags: [tutorial-group]
-      operationId: importTutorialGroupsWithRegistrations
+      operationId: TutorialGroup_importTutorialGroupsWithRegistrations
       parameters:
       - name: courseId
         in: path
@@ -1194,7 +1194,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups-configurations/{tutorialGroupsConfigurationId}/tutorial-free-periods:
     post:
       tags: [tutorial-group-free-period]
-      operationId: create
+      operationId: TutorialGroupFreePeriod_create
       parameters:
       - name: courseId
         in: path
@@ -1218,7 +1218,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups-configurations:
     get:
       tags: [tutorial-groups-configuration]
-      operationId: getOneOfCourse
+      operationId: TutorialGroupsConfiguration_getOneOfCourse
       parameters:
       - name: courseId
         in: path
@@ -1232,7 +1232,7 @@ paths:
               schema: {$ref: '#/components/schemas/TutorialGroupConfiguration'}
     post:
       tags: [tutorial-groups-configuration]
-      operationId: create_1
+      operationId: TutorialGroupsConfiguration_create
       parameters:
       - name: courseId
         in: path
@@ -1252,7 +1252,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/join:
     post:
       tags: [quiz-exercise-batch]
-      operationId: joinBatch
+      operationId: QuizExerciseBatch_joinBatch
       parameters:
       - name: quizExerciseId
         in: path
@@ -1272,7 +1272,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/evaluate:
     post:
       tags: [quiz-exercise-evaluation]
-      operationId: evaluateQuizExercise
+      operationId: QuizExerciseEvaluation_evaluateQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -1283,7 +1283,7 @@ paths:
   /api/quiz/quiz-exercises/{exerciseId}/start-participation:
     post:
       tags: [quiz-participation]
-      operationId: startParticipation
+      operationId: QuizParticipation_startParticipation
       parameters:
       - name: exerciseId
         in: path
@@ -1298,7 +1298,7 @@ paths:
   /api/quiz/exercises/{exerciseId}/submissions/preview:
     post:
       tags: [quiz-submission]
-      operationId: submitForPreview
+      operationId: QuizSubmission_submitForPreview
       parameters:
       - name: exerciseId
         in: path
@@ -1318,7 +1318,7 @@ paths:
   /api/quiz/exercises/{exerciseId}/submissions/practice:
     post:
       tags: [quiz-submission]
-      operationId: submitForPractice
+      operationId: QuizSubmission_submitForPractice
       parameters:
       - name: exerciseId
         in: path
@@ -1338,7 +1338,7 @@ paths:
   /api/quiz/exercises/{exerciseId}/submissions/live:
     post:
       tags: [quiz-submission]
-      operationId: saveOrSubmitForLiveMode
+      operationId: QuizSubmission_saveOrSubmitForLiveMode
       parameters:
       - name: exerciseId
         in: path
@@ -1362,7 +1362,7 @@ paths:
   /api/quiz/exercise-groups/{exerciseGroupId}/quiz-exercises:
     post:
       tags: [quiz-exercise-creation-update]
-      operationId: createExamQuizExercise
+      operationId: QuizExerciseCreationUpdate_createExamQuizExercise
       parameters:
       - name: exerciseGroupId
         in: path
@@ -1393,7 +1393,7 @@ paths:
   /api/quiz/courses/{courseId}/training-questions:
     post:
       tags: [quiz-training]
-      operationId: getQuizQuestionsForPractice
+      operationId: QuizTraining_getQuizQuestionsForPractice
       parameters:
       - name: courseId
         in: path
@@ -1444,7 +1444,7 @@ paths:
   /api/quiz/courses/{courseId}/training-questions/{trainingQuestionId}/submit:
     post:
       tags: [quiz-training]
-      operationId: submitForTraining
+      operationId: QuizTraining_submitForTraining
       parameters:
       - name: courseId
         in: path
@@ -1472,7 +1472,7 @@ paths:
   /api/quiz/courses/{courseId}/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getQuizExercisesForCourse
+      operationId: QuizExerciseRetrieval_getQuizExercisesForCourse
       parameters:
       - name: courseId
         in: path
@@ -1488,7 +1488,7 @@ paths:
                 items: {$ref: '#/components/schemas/QuizExerciseForCourse'}
     post:
       tags: [quiz-exercise-creation-update]
-      operationId: createCourseQuizExercise
+      operationId: QuizExerciseCreationUpdate_createCourseQuizExercise
       parameters:
       - name: courseId
         in: path
@@ -1519,7 +1519,7 @@ paths:
   /api/quiz/courses/{courseId}/leaderboard-entry:
     post:
       tags: [quiz-training]
-      operationId: initializeLeaderboardEntry
+      operationId: QuizTraining_initializeLeaderboardEntry
       parameters:
       - name: courseId
         in: path
@@ -1535,7 +1535,7 @@ paths:
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/retry-processing:
     post:
       tags: [lecture-unit]
-      operationId: retryProcessing
+      operationId: LectureUnit_retryProcessing
       parameters:
       - name: lectureId
         in: path
@@ -1554,7 +1554,7 @@ paths:
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/completion:
     post:
       tags: [lecture-unit]
-      operationId: completeLectureUnit
+      operationId: LectureUnit_completeLectureUnit
       parameters:
       - name: lectureUnitId
         in: path
@@ -1573,7 +1573,7 @@ paths:
   /api/lecture/lectures/{lectureId}/exercise-units:
     get:
       tags: [exercise-unit]
-      operationId: getAllExerciseUnitsOfLecture
+      operationId: ExerciseUnit_getAllExerciseUnitsOfLecture
       parameters:
       - name: lectureId
         in: path
@@ -1589,7 +1589,7 @@ paths:
                 items: {$ref: '#/components/schemas/ExerciseUnit'}
     post:
       tags: [exercise-unit]
-      operationId: createExerciseUnit
+      operationId: ExerciseUnit_createExerciseUnit
       parameters:
       - name: lectureId
         in: path
@@ -1620,7 +1620,7 @@ paths:
         Artemis web interface. The unit is returned at once; splitting the PDF into
         slides and indexing it for Iris continue in the background, and their progress
         is reported by the lecture unit status endpoint.'
-      operationId: createAttachmentVideoUnit
+      operationId: AttachmentVideoUnit_createAttachmentVideoUnit
       parameters:
       - name: lectureId
         in: path
@@ -1649,7 +1649,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/upload:
     post:
       tags: [attachment-video-unit]
-      operationId: uploadSlidesForProcessing
+      operationId: AttachmentVideoUnit_uploadSlidesForProcessing
       parameters:
       - name: lectureId
         in: path
@@ -1672,7 +1672,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/split/{filename}:
     post:
       tags: [attachment-video-unit]
-      operationId: createAttachmentVideoUnits
+      operationId: AttachmentVideoUnit_createAttachmentVideoUnits
       parameters:
       - name: lectureId
         in: path
@@ -1698,7 +1698,7 @@ paths:
   /api/lecture/lectures/import:
     post:
       tags: [lecture]
-      operationId: importLecture
+      operationId: Lecture_importLecture
       parameters:
       - name: sourceLectureId
         in: query
@@ -1717,7 +1717,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/tumlive-upload:
     get:
       tags: [tum-live-upload]
-      operationId: getUploadState
+      operationId: TumLiveUpload_getUploadState
       parameters:
       - name: lectureUnitId
         in: path
@@ -1731,7 +1731,7 @@ paths:
               schema: {$ref: '#/components/schemas/TumLiveUploadState'}
     post:
       tags: [tum-live-upload]
-      operationId: startUpload
+      operationId: TumLiveUpload_startUpload
       parameters:
       - name: lectureUnitId
         in: path
@@ -1745,7 +1745,7 @@ paths:
               schema: {$ref: '#/components/schemas/TumLiveUploadStart'}
     delete:
       tags: [tum-live-upload]
-      operationId: discardUpload
+      operationId: TumLiveUpload_discardUpload
       parameters:
       - name: lectureUnitId
         in: path
@@ -1760,7 +1760,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/tumlive-upload/file:
     post:
       tags: [tum-live-upload]
-      operationId: transferUpload
+      operationId: TumLiveUpload_transferUpload
       parameters:
       - name: lectureUnitId
         in: path
@@ -1782,7 +1782,7 @@ paths:
   /api/lecture/courses/{courseId}/lectures:
     get:
       tags: [lecture]
-      operationId: getLecturesForCourse
+      operationId: Lecture_getLecturesForCourse
       parameters:
       - name: courseId
         in: path
@@ -1799,7 +1799,7 @@ paths:
                 uniqueItems: true
     post:
       tags: [lecture]
-      operationId: createLectureSeries
+      operationId: Lecture_createLectureSeries
       parameters:
       - name: courseId
         in: path
@@ -1817,7 +1817,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generation/variants:
     post:
       tags: [hyperion-programming-variant]
-      operationId: generateProgrammingVariant
+      operationId: HyperionProgrammingVariant_generateProgrammingVariant
       parameters:
       - name: exerciseId
         in: path
@@ -1837,7 +1837,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generation/runs/{runId}/revert:
     post:
       tags: [hyperion-exercise-generation]
-      operationId: revertExerciseGeneration
+      operationId: HyperionExerciseGeneration_revertExerciseGeneration
       parameters:
       - name: exerciseId
         in: path
@@ -1856,7 +1856,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise:
     post:
       tags: [hyperion-exercise-generation]
-      operationId: generateExercise
+      operationId: HyperionExerciseGeneration_generateExercise
       parameters:
       - name: exerciseId
         in: path
@@ -1876,7 +1876,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generate-code:
     post:
       tags: [hyperion-code-generation]
-      operationId: generateCode
+      operationId: HyperionCodeGeneration_generateCode
       parameters:
       - name: exerciseId
         in: path
@@ -1896,7 +1896,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/consistency-check:
     post:
       tags: [hyperion-problem-statement]
-      operationId: checkExerciseConsistency
+      operationId: HyperionProblemStatement_checkExerciseConsistency
       parameters:
       - name: exerciseId
         in: path
@@ -1915,7 +1915,7 @@ paths:
   /api/hyperion/exercises/{exerciseId}/generate-variant:
     post:
       tags: [hyperion-exercise-variant]
-      operationId: generateVariant
+      operationId: HyperionExerciseVariant_generateVariant
       parameters:
       - name: exerciseId
         in: path
@@ -1935,7 +1935,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/select:
     post:
       tags: [hyperion-quiz-question-pool]
-      operationId: selectQuizQuestionPoolQuestions
+      operationId: HyperionQuizQuestionPool_selectQuizQuestionPoolQuestions
       parameters:
       - name: courseId
         in: path
@@ -1955,7 +1955,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/build:
     post:
       tags: [hyperion-quiz-question-pool]
-      operationId: startQuizQuestionPoolBuild
+      operationId: HyperionQuizQuestionPool_startQuizQuestionPoolBuild
       parameters:
       - name: courseId
         in: path
@@ -1970,7 +1970,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/build/cancel:
     post:
       tags: [hyperion-quiz-question-pool]
-      operationId: cancelQuizQuestionPoolBuild
+      operationId: HyperionQuizQuestionPool_cancelQuizQuestionPoolBuild
       parameters:
       - name: courseId
         in: path
@@ -1981,7 +1981,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-exercises/refine-question:
     post:
       tags: [hyperion-quiz-question-generation]
-      operationId: refineQuizQuestion
+      operationId: HyperionQuizQuestionGeneration_refineQuizQuestion
       parameters:
       - name: courseId
         in: path
@@ -2001,7 +2001,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-exercises/refine-all-questions:
     post:
       tags: [hyperion-quiz-question-generation]
-      operationId: refineAllQuizQuestions
+      operationId: HyperionQuizQuestionGeneration_refineAllQuizQuestions
       parameters:
       - name: courseId
         in: path
@@ -2021,7 +2021,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-exercises/generate-questions:
     post:
       tags: [hyperion-quiz-question-generation]
-      operationId: generateQuizQuestions
+      operationId: HyperionQuizQuestionGeneration_generateQuizQuestions
       parameters:
       - name: courseId
         in: path
@@ -2041,7 +2041,7 @@ paths:
   /api/hyperion/courses/{courseId}/programming-exercises/generation/metadata-suggestion:
     post:
       tags: [hyperion-exercise-generation]
-      operationId: suggestGenerationMetadata
+      operationId: HyperionExerciseGeneration_suggestGenerationMetadata
       parameters:
       - name: courseId
         in: path
@@ -2061,7 +2061,7 @@ paths:
   /api/hyperion/courses/{courseId}/problem-statements/rewrite:
     post:
       tags: [hyperion-problem-statement]
-      operationId: rewriteProblemStatement
+      operationId: HyperionProblemStatement_rewriteProblemStatement
       parameters:
       - name: courseId
         in: path
@@ -2081,7 +2081,7 @@ paths:
   /api/hyperion/courses/{courseId}/problem-statements/refine/targeted:
     post:
       tags: [hyperion-problem-statement]
-      operationId: refineProblemStatementTargeted
+      operationId: HyperionProblemStatement_refineProblemStatementTargeted
       parameters:
       - name: courseId
         in: path
@@ -2101,7 +2101,7 @@ paths:
   /api/hyperion/courses/{courseId}/problem-statements/refine/global:
     post:
       tags: [hyperion-problem-statement]
-      operationId: refineProblemStatementGlobally
+      operationId: HyperionProblemStatement_refineProblemStatementGlobally
       parameters:
       - name: courseId
         in: path
@@ -2121,7 +2121,7 @@ paths:
   /api/hyperion/courses/{courseId}/problem-statements/generate:
     post:
       tags: [hyperion-problem-statement]
-      operationId: generateProblemStatement
+      operationId: HyperionProblemStatement_generateProblemStatement
       parameters:
       - name: courseId
         in: path
@@ -2141,7 +2141,7 @@ paths:
   /api/hyperion/courses/{courseId}/faq/rewrite:
     post:
       tags: [hyperion-faq]
-      operationId: rewriteFaq
+      operationId: HyperionFaq_rewriteFaq
       parameters:
       - name: courseId
         in: path
@@ -2161,7 +2161,7 @@ paths:
   /api/hyperion/courses/{courseId}/checklist-analysis:
     post:
       tags: [hyperion-problem-statement]
-      operationId: analyzeChecklist
+      operationId: HyperionProblemStatement_analyzeChecklist
       parameters:
       - name: courseId
         in: path
@@ -2181,7 +2181,7 @@ paths:
   /api/hyperion/courses/{courseId}/checklist-analysis/sections/{section}:
     post:
       tags: [hyperion-problem-statement]
-      operationId: analyzeChecklistSection
+      operationId: HyperionProblemStatement_analyzeChecklistSection
       parameters:
       - name: courseId
         in: path
@@ -2207,7 +2207,7 @@ paths:
   /api/hyperion/courses/{courseId}/checklist-actions:
     post:
       tags: [hyperion-problem-statement]
-      operationId: applyChecklistAction
+      operationId: HyperionProblemStatement_applyChecklistAction
       parameters:
       - name: courseId
         in: path
@@ -2227,7 +2227,7 @@ paths:
   /api/hyperion/courses/{courseId}/assessment-criteria/generate:
     post:
       tags: [hyperion-assessment-criteria-generation]
-      operationId: generateAssessmentCriteria
+      operationId: HyperionAssessmentCriteriaGeneration_generateAssessmentCriteria
       parameters:
       - name: courseId
         in: path
@@ -2247,7 +2247,7 @@ paths:
   /api/hyperion/authoring-runs/access:
     post:
       tags: [hyperion-authoring-run]
-      operationId: checkAuthoringRunAccess
+      operationId: HyperionAuthoringRun_checkAuthoringRunAccess
       requestBody:
         content:
           application/json:
@@ -2269,7 +2269,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/tutor-participations:
     post:
       tags: [tutor-participation]
-      operationId: initTutorParticipation
+      operationId: TutorParticipation_initTutorParticipation
       parameters:
       - name: exerciseId
         in: path
@@ -2284,7 +2284,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/manual-assessments:
     post:
       tags: [assessment-upload]
-      operationId: uploadManualAssessments
+      operationId: AssessmentUpload_uploadManualAssessments
       parameters:
       - name: exerciseId
         in: path
@@ -2307,7 +2307,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/external-submission-results:
     post:
       tags: [result]
-      operationId: createResultForExternalSubmission
+      operationId: Result_createResultForExternalSubmission
       parameters:
       - name: exerciseId
         in: path
@@ -2331,7 +2331,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/example-submissions/{exampleSubmissionId}/prepare-assessment:
     post:
       tags: [example-submission]
-      operationId: prepareExampleAssessment
+      operationId: ExampleSubmission_prepareExampleAssessment
       parameters:
       - name: exerciseId
         in: path
@@ -2346,7 +2346,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/example-submissions/import:
     post:
       tags: [example-submission]
-      operationId: importExampleSubmission
+      operationId: ExampleSubmission_importExampleSubmission
       parameters:
       - name: exerciseId
         in: path
@@ -2365,7 +2365,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/assess-example-submission:
     post:
       tags: [tutor-participation]
-      operationId: assessExampleSubmissionForTutorParticipation
+      operationId: TutorParticipation_assessExampleSubmissionForTutorParticipation
       parameters:
       - name: exerciseId
         in: path
@@ -2385,7 +2385,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments:
     get:
       tags: [presentation-assessment]
-      operationId: getPresentationAssessments
+      operationId: PresentationAssessment_getPresentationAssessments
       parameters:
       - name: courseId
         in: path
@@ -2401,7 +2401,7 @@ paths:
                 items: {$ref: '#/components/schemas/PresentationAssessment'}
     post:
       tags: [presentation-assessment]
-      operationId: createPresentationAssessment
+      operationId: PresentationAssessment_createPresentationAssessment
       parameters:
       - name: courseId
         in: path
@@ -2421,7 +2421,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments/{assessmentId}/instances:
     post:
       tags: [presentation-assessment]
-      operationId: savePresentationAssessmentInstances
+      operationId: PresentationAssessment_savePresentationAssessmentInstances
       parameters:
       - name: courseId
         in: path
@@ -2447,7 +2447,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses:
     get:
       tags: [bonus]
-      operationId: getBonusForExam
+      operationId: Bonus_getBonusForExam
       parameters:
       - name: courseId
         in: path
@@ -2469,7 +2469,7 @@ paths:
               schema: {$ref: '#/components/schemas/BonusResponse'}
     post:
       tags: [bonus]
-      operationId: createBonusForExam
+      operationId: Bonus_createBonusForExam
       parameters:
       - name: courseId
         in: path
@@ -2493,7 +2493,7 @@ paths:
   /api/assessment/complaints:
     get:
       tags: [complaint]
-      operationId: getComplaintBySubmissionId
+      operationId: Complaint_getComplaintBySubmissionId
       parameters:
       - name: submissionId
         in: query
@@ -2537,7 +2537,7 @@ paths:
                 - {$ref: '#/components/schemas/Complaint'}
     post:
       tags: [complaint]
-      operationId: createComplaint
+      operationId: Complaint_createComplaint
       requestBody:
         content:
           application/json:
@@ -2552,7 +2552,7 @@ paths:
   /api/assessment/complaints/{complaintId}/response:
     post:
       tags: [complaint-response]
-      operationId: lockComplaint
+      operationId: ComplaintResponse_lockComplaint
       parameters:
       - name: complaintId
         in: path
@@ -2566,7 +2566,7 @@ paths:
               schema: {$ref: '#/components/schemas/ComplaintResponse'}
     delete:
       tags: [complaint-response]
-      operationId: removeLockFromComplaint
+      operationId: ComplaintResponse_removeLockFromComplaint
       parameters:
       - name: complaintId
         in: path
@@ -2576,7 +2576,7 @@ paths:
         '200': {description: OK}
     patch:
       tags: [complaint-response]
-      operationId: refreshLockOrResolveComplaint
+      operationId: ComplaintResponse_refreshLockOrResolveComplaint
       parameters:
       - name: complaintId
         in: path
@@ -2596,7 +2596,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}/cancel:
     patch:
       tags: [tutorial-group-session]
-      operationId: cancelSession
+      operationId: TutorialGroupSession_cancelSession
       parameters:
       - name: courseId
         in: path
@@ -2619,7 +2619,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/sessions/{sessionId}/activate:
     patch:
       tags: [tutorial-group-session]
-      operationId: activateSession
+      operationId: TutorialGroupSession_activateSession
       parameters:
       - name: courseId
         in: path
@@ -2638,7 +2638,7 @@ paths:
   /api/tutorialgroup/tutorial-groups/{tutorialGroupId}/title:
     get:
       tags: [tutorial-group]
-      operationId: getTitle
+      operationId: TutorialGroup_getTitle
       parameters:
       - name: tutorialGroupId
         in: path
@@ -2653,7 +2653,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/unregistered-students:
     get:
       tags: [tutorial-group]
-      operationId: searchUnregisteredStudents
+      operationId: TutorialGroup_searchUnregisteredStudents
       parameters:
       - name: courseId
         in: path
@@ -2686,7 +2686,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/schedule:
     get:
       tags: [tutorial-group]
-      operationId: getTutorialGroupSchedule
+      operationId: TutorialGroup_getTutorialGroupSchedule
       parameters:
       - name: courseId
         in: path
@@ -2705,7 +2705,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/registered-students:
     get:
       tags: [tutorial-group]
-      operationId: getRegisteredStudents
+      operationId: TutorialGroup_getRegisteredStudents
       parameters:
       - name: courseId
         in: path
@@ -2727,7 +2727,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/language-values:
     get:
       tags: [tutorial-group]
-      operationId: getUniqueLanguageValues
+      operationId: TutorialGroup_getUniqueLanguageValues
       parameters:
       - name: courseId
         in: path
@@ -2745,7 +2745,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/for-tutor:
     get:
       tags: [tutorial-group]
-      operationId: getTutorialGroupsForCourseForTutor
+      operationId: TutorialGroup_getTutorialGroupsForCourseForTutor
       parameters:
       - name: courseId
         in: path
@@ -2762,7 +2762,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/for-instructor:
     get:
       tags: [tutorial-group]
-      operationId: getTutorialGroupsForCourseForInstructor
+      operationId: TutorialGroup_getTutorialGroupsForCourseForInstructor
       parameters:
       - name: courseId
         in: path
@@ -2779,7 +2779,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/export/json:
     get:
       tags: [tutorial-group]
-      operationId: exportTutorialGroupsToJSON
+      operationId: TutorialGroup_exportTutorialGroupsToJSON
       parameters:
       - name: courseId
         in: path
@@ -2802,7 +2802,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/export/csv:
     get:
       tags: [tutorial-group]
-      operationId: exportTutorialGroupsToCSV
+      operationId: TutorialGroup_exportTutorialGroupsToCSV
       parameters:
       - name: courseId
         in: path
@@ -2823,7 +2823,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-free-periods/session-counts:
     get:
       tags: [tutorial-group-free-period]
-      operationId: getSessionCounts
+      operationId: TutorialGroupFreePeriod_getSessionCounts
       parameters:
       - name: courseId
         in: path
@@ -2848,7 +2848,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-free-periods/session-counts-per-period:
     get:
       tags: [tutorial-group-free-period]
-      operationId: getSessionCountsPerFreePeriod
+      operationId: TutorialGroupFreePeriod_getSessionCountsPerFreePeriod
       parameters:
       - name: courseId
         in: path
@@ -2865,7 +2865,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-free-periods/overlapping-session-count:
     get:
       tags: [tutorial-group-free-period]
-      operationId: getOverlappingSessionCount
+      operationId: TutorialGroupFreePeriod_getOverlappingSessionCount
       parameters:
       - name: courseId
         in: path
@@ -2899,7 +2899,7 @@ paths:
         accepted for compatibility but match nothing. When courseIds is not specified, the search is performed
         globally across all courses the authenticated user has access to. Per-type access rules are
         enforced server-side via compound Weaviate filters.
-      operationId: globalSearch
+      operationId: GlobalSearch_globalSearch
       parameters:
       - name: q
         in: query
@@ -2969,7 +2969,7 @@ paths:
       summary: List the courses a global search can be scoped to
       description: Returns every course the user has access to, active and past, with
         an active flag.
-      operationId: getCourseFilterOptions
+      operationId: GlobalSearch_getCourseFilterOptions
       responses:
         '200':
           description: The courses the user can filter the global search by
@@ -2981,7 +2981,7 @@ paths:
   /api/quiz/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getAllExercisesOnPage
+      operationId: QuizExerciseRetrieval_getAllExercisesOnPage
       parameters:
       - name: page
         in: query
@@ -3022,7 +3022,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getQuizExercise
+      operationId: QuizExerciseRetrieval_getQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -3036,7 +3036,7 @@ paths:
               schema: {$ref: '#/components/schemas/QuizExerciseDetails'}
     delete:
       tags: [quiz-exercise-deletion]
-      operationId: deleteQuizExercise
+      operationId: QuizExerciseDeletion_deleteQuizExercise
       parameters:
       - name: quizExerciseId
         in: path
@@ -3047,7 +3047,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/statistics/questions/{questionId}:
     get:
       tags: [quiz-statistics]
-      operationId: getQuizQuestionStatistic
+      operationId: QuizStatistics_getQuizQuestionStatistic
       parameters:
       - name: quizExerciseId
         in: path
@@ -3066,7 +3066,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/statistics/points:
     get:
       tags: [quiz-statistics]
-      operationId: getQuizPointStatistic
+      operationId: QuizStatistics_getQuizPointStatistic
       parameters:
       - name: quizExerciseId
         in: path
@@ -3081,7 +3081,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/statistics/overview:
     get:
       tags: [quiz-statistics]
-      operationId: getQuizStatisticsOverview
+      operationId: QuizStatistics_getQuizStatisticsOverview
       parameters:
       - name: quizExerciseId
         in: path
@@ -3096,7 +3096,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/for-student:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getQuizExerciseForStudent
+      operationId: QuizExerciseRetrieval_getQuizExerciseForStudent
       parameters:
       - name: quizExerciseId
         in: path
@@ -3111,7 +3111,7 @@ paths:
   /api/quiz/quiz-exercises/{quizExerciseId}/for-exam:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getQuizExerciseForExam
+      operationId: QuizExerciseRetrieval_getQuizExerciseForExam
       parameters:
       - name: quizExerciseId
         in: path
@@ -3126,7 +3126,7 @@ paths:
   /api/quiz/quiz-exercises/{exerciseId}/participations/{participationId}/result:
     get:
       tags: [quiz-participation]
-      operationId: getParticipationResult
+      operationId: QuizParticipation_getParticipationResult
       parameters:
       - name: exerciseId
         in: path
@@ -3149,7 +3149,7 @@ paths:
   /api/quiz/quiz-exercises/{exerciseId}/export:
     get:
       tags: [quiz-exercise]
-      operationId: exportExercise
+      operationId: QuizExercise_exportExercise
       parameters:
       - name: exerciseId
         in: path
@@ -3164,7 +3164,7 @@ paths:
   /api/quiz/exams/{examId}/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getQuizExercisesForExam
+      operationId: QuizExerciseRetrieval_getQuizExercisesForExam
       parameters:
       - name: examId
         in: path
@@ -3181,7 +3181,7 @@ paths:
   /api/quiz/courses/{courseId}/training/leaderboard:
     get:
       tags: [quiz-training]
-      operationId: getQuizTrainingLeaderboard
+      operationId: QuizTraining_getQuizTrainingLeaderboard
       parameters:
       - name: courseId
         in: path
@@ -3196,7 +3196,7 @@ paths:
   /api/lecture/lectures/{lectureId}:
     get:
       tags: [lecture]
-      operationId: getLecture
+      operationId: Lecture_getLecture
       parameters:
       - name: lectureId
         in: path
@@ -3210,7 +3210,7 @@ paths:
               schema: {$ref: '#/components/schemas/SimpleLecture'}
     delete:
       tags: [lecture]
-      operationId: deleteLecture
+      operationId: Lecture_deleteLecture
       parameters:
       - name: lectureId
         in: path
@@ -3225,7 +3225,7 @@ paths:
   /api/lecture/lectures/{lectureId}/title:
     get:
       tags: [lecture]
-      operationId: getLectureTitle
+      operationId: Lecture_getLectureTitle
       parameters:
       - name: lectureId
         in: path
@@ -3240,7 +3240,7 @@ paths:
   /api/lecture/lectures/{lectureId}/text-units/{textUnitId}:
     get:
       tags: [text-unit]
-      operationId: getTextUnit
+      operationId: TextUnit_getTextUnit
       parameters:
       - name: textUnitId
         in: path
@@ -3259,7 +3259,7 @@ paths:
   /api/lecture/lectures/{lectureId}/online-units/{onlineUnitId}:
     get:
       tags: [online-unit]
-      operationId: getOnlineUnit
+      operationId: OnlineUnit_getOnlineUnit
       parameters:
       - name: onlineUnitId
         in: path
@@ -3284,7 +3284,7 @@ paths:
         is IDLE, TRANSCRIBING, INGESTING, DONE, FAILED or SKIPPED. Poll this after
         uploading slides; DONE or SKIPPED means nothing more is pending. The list
         is empty when processing is not enabled on this instance.'
-      operationId: getUnitStatuses
+      operationId: LectureUnit_getUnitStatuses
       parameters:
       - name: lectureId
         in: path
@@ -3301,7 +3301,7 @@ paths:
   /api/lecture/lectures/{lectureId}/details:
     get:
       tags: [lecture]
-      operationId: getLectureWithDetails
+      operationId: Lecture_getLectureWithDetails
       parameters:
       - name: lectureId
         in: path
@@ -3316,7 +3316,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/slides-to-remove/{filename}:
     get:
       tags: [attachment-video-unit]
-      operationId: getSlidesToRemove
+      operationId: AttachmentVideoUnit_getSlidesToRemove
       parameters:
       - name: lectureId
         in: path
@@ -3341,7 +3341,7 @@ paths:
   /api/lecture/lectures/{lectureId}/attachment-video-units/data/{filename}:
     get:
       tags: [attachment-video-unit]
-      operationId: getAttachmentVideoUnitsData
+      operationId: AttachmentVideoUnit_getAttachmentVideoUnitsData
       parameters:
       - name: lectureId
         in: path
@@ -3360,7 +3360,7 @@ paths:
   /api/lecture/lectures/online-units/fetch-online-resource:
     get:
       tags: [online-unit]
-      operationId: getOnlineResource
+      operationId: OnlineUnit_getOnlineResource
       parameters:
       - name: link
         in: query
@@ -3379,7 +3379,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}:
     get:
       tags: [lecture-unit]
-      operationId: getLectureUnitById
+      operationId: LectureUnit_getLectureUnitById
       parameters:
       - name: lectureUnitId
         in: path
@@ -3399,7 +3399,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/transcript:
     get:
       tags: [lecture-transcription]
-      operationId: getTranscript
+      operationId: LectureTranscription_getTranscript
       parameters:
       - name: lectureUnitId
         in: path
@@ -3414,7 +3414,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/transcript/status:
     get:
       tags: [lecture-transcription]
-      operationId: getTranscriptStatus
+      operationId: LectureTranscription_getTranscriptStatus
       parameters:
       - name: lectureUnitId
         in: path
@@ -3429,7 +3429,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/playlist:
     get:
       tags: [attachment-video-unit-playlist]
-      operationId: getPlaylist
+      operationId: AttachmentVideoUnitPlaylist_getPlaylist
       parameters:
       - name: lectureUnitId
         in: path
@@ -3444,7 +3444,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/material-versions:
     get:
       tags: [lecture-unit]
-      operationId: getLectureUnitMaterialVersions
+      operationId: LectureUnit_getLectureUnitMaterialVersions
       parameters:
       - name: lectureUnitId
         in: path
@@ -3459,7 +3459,7 @@ paths:
   /api/lecture/lecture-units/{lectureUnitId}/for-learning-path-node-details:
     get:
       tags: [lecture-unit]
-      operationId: getLectureUnitForLearningPathNodeDetails
+      operationId: LectureUnit_getLectureUnitForLearningPathNodeDetails
       parameters:
       - name: lectureUnitId
         in: path
@@ -3474,7 +3474,7 @@ paths:
   /api/lecture/courses/{courseId}/tutorial-lectures:
     get:
       tags: [lecture]
-      operationId: getTutorialLecturesForCourse
+      operationId: Lecture_getTutorialLecturesForCourse
       parameters:
       - name: courseId
         in: path
@@ -3492,7 +3492,7 @@ paths:
   /api/lecture/courses/{courseId}/tumlive-upload-availability:
     get:
       tags: [tum-live-upload]
-      operationId: getTumLiveUploadAvailability
+      operationId: TumLiveUpload_getTumLiveUploadAvailability
       parameters:
       - name: courseId
         in: path
@@ -3507,7 +3507,7 @@ paths:
   /api/lecture/courses/{courseId}/tumlive-uploads:
     get:
       tags: [tum-live-upload]
-      operationId: getUploadedUnits
+      operationId: TumLiveUpload_getUploadedUnits
       parameters:
       - name: courseId
         in: path
@@ -3524,7 +3524,7 @@ paths:
   /api/lecture/courses/{courseId}/lectures-with-slides:
     get:
       tags: [lecture]
-      operationId: getLecturesWithSlidesForCourse
+      operationId: Lecture_getLecturesWithSlidesForCourse
       parameters:
       - name: courseId
         in: path
@@ -3541,7 +3541,7 @@ paths:
   /api/lecture/courses/{courseId}/lectures-for-overview:
     get:
       tags: [lecture]
-      operationId: getLecturesForCourseOverview
+      operationId: Lecture_getLecturesForCourseOverview
       parameters:
       - name: courseId
         in: path
@@ -3559,7 +3559,7 @@ paths:
   /api/lecture/courses/{courseId}/learning-statistics:
     get:
       tags: [lecture]
-      operationId: getLearningStatistics
+      operationId: Lecture_getLearningStatistics
       parameters:
       - name: courseId
         in: path
@@ -3576,7 +3576,7 @@ paths:
   /api/hyperion/variant-jobs:
     get:
       tags: [hyperion-exercise-variant]
-      operationId: getJobsOfCurrentUser
+      operationId: HyperionExerciseVariant_getJobsOfCurrentUser
       responses:
         '200':
           description: OK
@@ -3588,7 +3588,7 @@ paths:
   /api/hyperion/variant-jobs/{jobId}:
     get:
       tags: [hyperion-exercise-variant]
-      operationId: getJobDetail
+      operationId: HyperionExerciseVariant_getJobDetail
       parameters:
       - name: jobId
         in: path
@@ -3602,7 +3602,7 @@ paths:
               schema: {$ref: '#/components/schemas/VariantJobDetail'}
     delete:
       tags: [hyperion-exercise-variant]
-      operationId: cancelJob
+      operationId: HyperionExerciseVariant_cancelJob
       parameters:
       - name: jobId
         in: path
@@ -3613,7 +3613,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generation/runs/{runId}:
     get:
       tags: [hyperion-authoring-run]
-      operationId: getAuthoringRunStatus
+      operationId: HyperionAuthoringRun_getAuthoringRunStatus
       parameters:
       - name: exerciseId
         in: path
@@ -3632,7 +3632,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generation/capabilities:
     get:
       tags: [hyperion-exercise-generation]
-      operationId: getGenerationCapabilities
+      operationId: HyperionExerciseGeneration_getGenerationCapabilities
       parameters:
       - name: exerciseId
         in: path
@@ -3647,7 +3647,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/status:
     get:
       tags: [hyperion-exercise-generation]
-      operationId: getExerciseGenerationStatus
+      operationId: HyperionExerciseGeneration_getExerciseGenerationStatus
       parameters:
       - name: exerciseId
         in: path
@@ -3662,7 +3662,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/artifacts:
     get:
       tags: [hyperion-exercise-generation]
-      operationId: getRetainedGenerationArtifacts
+      operationId: HyperionExerciseGeneration_getRetainedGenerationArtifacts
       parameters:
       - name: exerciseId
         in: path
@@ -3677,7 +3677,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/code-generation/active-job:
     get:
       tags: [hyperion-code-generation]
-      operationId: getActiveCodeGenerationJob
+      operationId: HyperionCodeGeneration_getActiveCodeGenerationJob
       parameters:
       - name: exerciseId
         in: path
@@ -3692,7 +3692,7 @@ paths:
   /api/hyperion/programming-exercises/generation/supported-languages:
     get:
       tags: [hyperion-exercise-generation]
-      operationId: getSupportedGenerationLanguages
+      operationId: HyperionExerciseGeneration_getSupportedGenerationLanguages
       responses:
         '200':
           description: OK
@@ -3708,7 +3708,7 @@ paths:
   /api/hyperion/programming-exercises/generation/effort-profiles:
     get:
       tags: [hyperion-exercise-generation]
-      operationId: getGenerationEffortProfiles
+      operationId: HyperionExerciseGeneration_getGenerationEffortProfiles
       responses:
         '200':
           description: OK
@@ -3720,7 +3720,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/selection-candidates:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolSelectionCandidates
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolSelectionCandidates
       parameters:
       - name: courseId
         in: path
@@ -3737,7 +3737,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolQuestions
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolQuestions
       parameters:
       - name: courseId
         in: path
@@ -3767,7 +3767,7 @@ paths:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolPage'}
     delete:
       tags: [hyperion-quiz-question-pool]
-      operationId: deleteQuizQuestionPoolQuestions
+      operationId: HyperionQuizQuestionPool_deleteQuizQuestionPoolQuestions
       parameters:
       - name: courseId
         in: path
@@ -3786,7 +3786,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/progress:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolProgress
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolProgress
       parameters:
       - name: courseId
         in: path
@@ -3801,7 +3801,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/plan:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolPlan
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolPlan
       parameters:
       - name: courseId
         in: path
@@ -3816,7 +3816,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/lecture-units:
     get:
       tags: [hyperion-quiz-question-pool]
-      operationId: getQuizQuestionPoolLectureUnits
+      operationId: HyperionQuizQuestionPool_getQuizQuestionPoolLectureUnits
       parameters:
       - name: courseId
         in: path
@@ -3833,7 +3833,7 @@ paths:
   /api/hyperion/authoring-runs:
     get:
       tags: [hyperion-authoring-run]
-      operationId: getAuthoringRuns
+      operationId: HyperionAuthoringRun_getAuthoringRuns
       parameters:
       - name: beforeId
         in: query
@@ -3848,7 +3848,7 @@ paths:
   /api/hyperion/admin/generations:
     get:
       tags: [admin-hyperion-generation-monitoring]
-      operationId: getActiveGenerations
+      operationId: AdminHyperionGenerationMonitoring_getActiveGenerations
       responses:
         '200':
           description: OK
@@ -3860,7 +3860,7 @@ paths:
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot:
     get:
       tags: [admin-hyperion-generation]
-      operationId: getWedgedSlot
+      operationId: AdminHyperionGeneration_getWedgedSlot
       parameters:
       - name: exerciseId
         in: path
@@ -3875,7 +3875,7 @@ paths:
   /api/global-search/admin/courses/{courseId}/units/{unitId}/content:
     get:
       tags: [ingestion-browser]
-      operationId: getUnitContent
+      operationId: IngestionBrowser_getUnitContent
       parameters:
       - name: courseId
         in: path
@@ -3900,7 +3900,7 @@ paths:
   /api/global-search/admin/courses/{courseId}/entities:
     get:
       tags: [ingestion-browser]
-      operationId: getIndexedEntityRecords
+      operationId: IngestionBrowser_getIndexedEntityRecords
       parameters:
       - name: courseId
         in: path
@@ -3921,7 +3921,7 @@ paths:
   /api/global-search/admin/courses/{courseId}/browser:
     get:
       tags: [ingestion-browser]
-      operationId: getCourseBrowserData
+      operationId: IngestionBrowser_getCourseBrowserData
       parameters:
       - name: courseId
         in: path
@@ -3936,7 +3936,7 @@ paths:
   /api/calendar/subscription-token:
     get:
       tags: [calendar]
-      operationId: getCalendarEventSubscriptionToken
+      operationId: Calendar_getCalendarEventSubscriptionToken
       responses:
         '200':
           description: OK
@@ -3946,7 +3946,7 @@ paths:
   /api/calendar/subscription-token/rotate:
     post:
       tags: [calendar]
-      operationId: rotateCalendarEventSubscriptionToken
+      operationId: Calendar_rotateCalendarEventSubscriptionToken
       responses:
         '200':
           description: OK
@@ -3957,7 +3957,7 @@ paths:
     get:
       tags: [calendar]
       summary: Get calendar events grouped by month
-      operationId: getCalendarEventsOverlappingMonths
+      operationId: Calendar_getCalendarEventsOverlappingMonths
       parameters:
       - name: courseId
         in: path
@@ -3992,7 +3992,7 @@ paths:
   /api/calendar/courses/{courseId}/calendar-events-ics:
     get:
       tags: [calendar]
-      operationId: getCalendarEventSubscriptionFile
+      operationId: Calendar_getCalendarEventSubscriptionFile
       parameters:
       - name: courseId
         in: path
@@ -4026,7 +4026,7 @@ paths:
   /api/athena/text-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
-      operationId: getTextFeedbackSuggestions
+      operationId: Athena_getTextFeedbackSuggestions
       parameters:
       - name: exerciseId
         in: path
@@ -4047,7 +4047,7 @@ paths:
   /api/athena/programming-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
-      operationId: getProgrammingFeedbackSuggestions
+      operationId: Athena_getProgrammingFeedbackSuggestions
       parameters:
       - name: exerciseId
         in: path
@@ -4068,7 +4068,7 @@ paths:
   /api/athena/modeling-exercises/{exerciseId}/submissions/{submissionId}/feedback-suggestions:
     get:
       tags: [athena]
-      operationId: getModelingFeedbackSuggestions
+      operationId: Athena_getModelingFeedbackSuggestions
       parameters:
       - name: exerciseId
         in: path
@@ -4089,7 +4089,7 @@ paths:
   /api/assessment/results/{resultId}/rating:
     get:
       tags: [rating]
-      operationId: getRatingForResult
+      operationId: Rating_getRatingForResult
       parameters:
       - name: resultId
         in: path
@@ -4104,7 +4104,7 @@ paths:
   /api/assessment/participations/{participationId}/results/{resultId}/details:
     get:
       tags: [result]
-      operationId: getResultDetails
+      operationId: Result_getResultDetails
       parameters:
       - name: participationId
         in: path
@@ -4125,7 +4125,7 @@ paths:
   /api/assessment/participations/{participationId}/results/build-job-ids:
     get:
       tags: [result]
-      operationId: getBuildJobIdsForResultsOfParticipation
+      operationId: Result_getBuildJobIdsForResultsOfParticipation
       parameters:
       - name: participationId
         in: path
@@ -4142,7 +4142,7 @@ paths:
   /api/assessment/grading-scales:
     get:
       tags: [grading-scale]
-      operationId: getAllGradingScalesInInstructorGroupOnPage
+      operationId: GradingScale_getAllGradingScalesInInstructorGroupOnPage
       parameters:
       - name: searchTerm
         in: query
@@ -4171,7 +4171,7 @@ paths:
   /api/assessment/feedbacks/{feedbackId}/long-feedback:
     get:
       tags: [long-feedback-text]
-      operationId: getLongFeedback
+      operationId: LongFeedbackText_getLongFeedback
       parameters:
       - name: feedbackId
         in: path
@@ -4186,7 +4186,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/results-with-points-per-criterion:
     get:
       tags: [result]
-      operationId: getResultsForExerciseWithPointsPerCriterion
+      operationId: Result_getResultsForExerciseWithPointsPerCriterion
       parameters:
       - name: exerciseId
         in: path
@@ -4207,7 +4207,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/manual-assessments/template:
     get:
       tags: [assessment-upload]
-      operationId: downloadManualAssessmentTemplate
+      operationId: AssessmentUpload_downloadManualAssessmentTemplate
       parameters:
       - name: exerciseId
         in: path
@@ -4222,7 +4222,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/feedback-details:
     get:
       tags: [result]
-      operationId: getFeedbackDetailsPaged
+      operationId: Result_getFeedbackDetailsPaged
       parameters:
       - name: exerciseId
         in: path
@@ -4287,7 +4287,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/feedback-details-participation:
     get:
       tags: [result]
-      operationId: getAffectedStudentsWithFeedback
+      operationId: Result_getAffectedStudentsWithFeedback
       parameters:
       - name: exerciseId
         in: path
@@ -4324,7 +4324,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/feedback-details-max-count:
     get:
       tags: [result]
-      operationId: getMaxCount
+      operationId: Result_getMaxCount
       parameters:
       - name: exerciseId
         in: path
@@ -4339,7 +4339,7 @@ paths:
   /api/assessment/exercises/{exerciseId}/external-submission-candidates:
     get:
       tags: [result]
-      operationId: searchExternalSubmissionCandidates
+      operationId: Result_searchExternalSubmissionCandidates
       parameters:
       - name: exerciseId
         in: path
@@ -4368,7 +4368,7 @@ paths:
   /api/assessment/exams/{examId}/exam-scores:
     get:
       tags: [participant-score]
-      operationId: getScoresOfExam
+      operationId: ParticipantScore_getScoresOfExam
       parameters:
       - name: examId
         in: path
@@ -4385,7 +4385,7 @@ paths:
   /api/assessment/example-submissions/{exampleSubmissionId}:
     get:
       tags: [example-submission]
-      operationId: getExampleSubmission
+      operationId: ExampleSubmission_getExampleSubmission
       parameters:
       - name: exampleSubmissionId
         in: path
@@ -4399,7 +4399,7 @@ paths:
               schema: {$ref: '#/components/schemas/ExampleSubmissionDetail'}
     delete:
       tags: [example-submission]
-      operationId: deleteExampleSubmission
+      operationId: ExampleSubmission_deleteExampleSubmission
       parameters:
       - name: exampleSubmissionId
         in: path
@@ -4410,7 +4410,7 @@ paths:
   /api/assessment/courses/{courseId}/rating:
     get:
       tags: [rating]
-      operationId: getRatingForInstructorDashboard
+      operationId: Rating_getRatingForInstructorDashboard
       parameters:
       - name: courseId
         in: path
@@ -4445,7 +4445,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments/student-rows:
     get:
       tags: [presentation-assessment]
-      operationId: getPresentationAssessmentStudentRows
+      operationId: PresentationAssessment_getPresentationAssessmentStudentRows
       parameters:
       - name: courseId
         in: path
@@ -4497,7 +4497,7 @@ paths:
   /api/assessment/courses/{courseId}/presentation-assessments/statistics:
     get:
       tags: [presentation-assessment]
-      operationId: getPresentationAssessmentStatistics
+      operationId: PresentationAssessment_getPresentationAssessmentStatistics
       parameters:
       - name: courseId
         in: path
@@ -4512,7 +4512,7 @@ paths:
   /api/assessment/courses/{courseId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
-      operationId: getGradeStepByPercentageForCourse
+      operationId: GradeStep_getGradeStepByPercentageForCourse
       parameters:
       - name: courseId
         in: path
@@ -4535,7 +4535,7 @@ paths:
   /api/assessment/courses/{courseId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
-      operationId: getAllGradeStepsForCourse
+      operationId: GradeStep_getAllGradeStepsForCourse
       parameters:
       - name: courseId
         in: path
@@ -4550,7 +4550,7 @@ paths:
   /api/assessment/courses/{courseId}/grading-scale/grade-steps/{gradeStepId}:
     get:
       tags: [grade-step]
-      operationId: getGradeStepsByIdForCourse
+      operationId: GradeStep_getGradeStepsByIdForCourse
       parameters:
       - name: courseId
         in: path
@@ -4569,7 +4569,7 @@ paths:
   /api/assessment/courses/{courseId}/grade-scores:
     get:
       tags: [participant-score]
-      operationId: getGradeScoresForCourse
+      operationId: ParticipantScore_getGradeScoresForCourse
       parameters:
       - name: courseId
         in: path
@@ -4584,7 +4584,7 @@ paths:
   /api/assessment/courses/{courseId}/exercises/{exerciseId}/tutor-effort:
     get:
       tags: [tutor-effort]
-      operationId: calculateTutorEfforts
+      operationId: TutorEffort_calculateTutorEfforts
       parameters:
       - name: courseId
         in: path
@@ -4605,7 +4605,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/match-grade-step:
     get:
       tags: [grade-step]
-      operationId: getGradeStepByPercentageForExam
+      operationId: GradeStep_getGradeStepByPercentageForExam
       parameters:
       - name: courseId
         in: path
@@ -4628,7 +4628,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/grade-steps:
     get:
       tags: [grade-step]
-      operationId: getAllGradeStepsForExam
+      operationId: GradeStep_getAllGradeStepsForExam
       parameters:
       - name: courseId
         in: path
@@ -4647,7 +4647,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/grading-scale/grade-steps/{gradeStepId}:
     get:
       tags: [grade-step]
-      operationId: getGradeStepsByIdForExam
+      operationId: GradeStep_getGradeStepsByIdForExam
       parameters:
       - name: courseId
         in: path
@@ -4670,7 +4670,7 @@ paths:
   /api/assessment/courses/{courseId}/exams/{examId}/bonuses/calculate-raw:
     get:
       tags: [bonus]
-      operationId: calculateGradeWithBonus
+      operationId: Bonus_calculateGradeWithBonus
       parameters:
       - name: courseId
         in: path
@@ -4711,7 +4711,7 @@ paths:
   /api/assessment/courses/{courseId}/course-scores:
     get:
       tags: [participant-score]
-      operationId: getScoresOfCourse
+      operationId: ParticipantScore_getScoresOfCourse
       parameters:
       - name: courseId
         in: path
@@ -4728,7 +4728,7 @@ paths:
   /api/assessment/complaints/for-tutor:
     get:
       tags: [complaint]
-      operationId: getComplaintsForTutorByExerciseId
+      operationId: Complaint_getComplaintsForTutorByExerciseId
       parameters:
       - name: exerciseId
         in: query
@@ -4759,7 +4759,7 @@ paths:
   /api/assessment/complaints/for-assessment:
     get:
       tags: [complaint]
-      operationId: getComplaintBySubmissionIdForAssessment
+      operationId: Complaint_getComplaintBySubmissionIdForAssessment
       parameters:
       - name: submissionId
         in: query
@@ -4774,7 +4774,7 @@ paths:
   /api/aiworker/admin/workers:
     get:
       tags: [admin-ai-worker]
-      operationId: getWorkers
+      operationId: AdminAiWorker_getWorkers
       responses:
         '200':
           description: OK
@@ -4786,7 +4786,7 @@ paths:
   /api/tutorialgroup/courses/{courseId}/tutorial-groups/{tutorialGroupId}/deregister/{studentLogin}:
     delete:
       tags: [tutorial-group]
-      operationId: deregisterStudent
+      operationId: TutorialGroup_deregisterStudent
       parameters:
       - name: courseId
         in: path
@@ -4805,7 +4805,7 @@ paths:
   /api/quiz/participations/{participationId}/quiz-submissions/{submissionId}/results/{resultId}:
     delete:
       tags: [quiz-assessment]
-      operationId: deleteAssessment
+      operationId: QuizAssessment_deleteAssessment
       parameters:
       - name: participationId
         in: path
@@ -4824,7 +4824,7 @@ paths:
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}:
     delete:
       tags: [lecture-unit]
-      operationId: deleteLectureUnit
+      operationId: LectureUnit_deleteLectureUnit
       parameters:
       - name: lectureUnitId
         in: path
@@ -4843,7 +4843,7 @@ paths:
   /api/hyperion/programming-exercises/{exerciseId}/generate-exercise/jobs/{jobId}:
     delete:
       tags: [hyperion-exercise-generation]
-      operationId: cancelExerciseGeneration
+      operationId: HyperionExerciseGeneration_cancelExerciseGeneration
       parameters:
       - name: exerciseId
         in: path
@@ -4858,7 +4858,7 @@ paths:
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
     delete:
       tags: [hyperion-quiz-question-pool]
-      operationId: deleteQuizQuestionPoolQuestion
+      operationId: HyperionQuizQuestionPool_deleteQuizQuestionPoolQuestion
       parameters:
       - name: courseId
         in: path
@@ -4873,7 +4873,7 @@ paths:
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}:
     delete:
       tags: [admin-hyperion-generation]
-      operationId: recoverWedgedSlot
+      operationId: AdminHyperionGeneration_recoverWedgedSlot
       parameters:
       - name: exerciseId
         in: path
@@ -4892,7 +4892,7 @@ paths:
   /api/hyperion/admin/exercises/{exerciseId}/generations/{generationId}:
     delete:
       tags: [admin-hyperion-generation-monitoring]
-      operationId: cancelGeneration
+      operationId: AdminHyperionGenerationMonitoring_cancelGeneration
       parameters:
       - name: exerciseId
         in: path

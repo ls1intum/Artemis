@@ -8,8 +8,8 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { LectureUnitGetLectureUnitById200Response } from './lecture-unit-get-lecture-unit-by-id200response';
 import type { LectureDetailsCourse } from './lecture-details-course';
-import type { GetLectureUnitById200Response } from './get-lecture-unit-by-id200response';
 
 export interface LectureDetails {
     id?: number;
@@ -19,5 +19,5 @@ export interface LectureDetails {
     endDate?: string;
     isTutorialLecture?: boolean;
     course?: LectureDetailsCourse;
-    lectureUnits?: Array<GetLectureUnitById200Response>;
+    lectureUnits?: Array<LectureUnitGetLectureUnitById200Response>;
 }

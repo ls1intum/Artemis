@@ -23,7 +23,7 @@ import type { LectureDetails } from 'app/openapi/model/lecture-details';
 import type { GetLectures } from 'app/openapi/model/get-lectures';
 import type { LectureForOverview as GeneratedLectureForOverview } from 'app/openapi/model/lecture-for-overview';
 import type { LectureUnit as GeneratedLectureUnit } from 'app/openapi/model/lecture-unit';
-import type { GetLectureUnitById200Response } from 'app/openapi/model/get-lecture-unit-by-id200response';
+import type { LectureUnitGetLectureUnitById200Response } from 'app/openapi/model/lecture-unit-get-lecture-unit-by-id200response';
 import type { LectureSlidesAttachmentVideoUnit } from 'app/openapi/model/lecture-slides-attachment-video-unit';
 import type { Attachment as GeneratedAttachment } from 'app/openapi/model/attachment';
 import type { LectureDetailsAttachment } from 'app/openapi/model/lecture-details-attachment';
@@ -45,7 +45,7 @@ import type { AttachmentVideoUnit as GeneratedAttachmentVideoUnit } from 'app/op
  */
 
 /** Every generated shape of a lecture unit: as a unit endpoint returns it, inside lecture details, or with its slides. */
-type AnyGeneratedLectureUnit = GeneratedLectureUnit | GetLectureUnitById200Response | LectureSlidesAttachmentVideoUnit;
+type AnyGeneratedLectureUnit = GeneratedLectureUnit | LectureUnitGetLectureUnitById200Response | LectureSlidesAttachmentVideoUnit;
 type AnyGeneratedAttachment = GeneratedAttachment | LectureDetailsAttachment | LectureSlidesAttachment;
 type AnyGeneratedCompetencyLink = CompetencyLink | LectureDetailsCompetencyLink;
 type AnyGeneratedLecture = SimpleLecture | LectureDetails | GetLectures;

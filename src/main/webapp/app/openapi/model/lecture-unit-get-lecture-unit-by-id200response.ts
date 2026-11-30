@@ -13,4 +13,4 @@ import type { LectureDetailsExerciseUnit } from './lecture-details-exercise-unit
 import type { LectureDetailsOnlineUnit } from './lecture-details-online-unit';
 import type { LectureDetailsTextUnit } from './lecture-details-text-unit';
 
-export type GetLectureUnitById200Response = LectureDetailsAttachmentUnit | LectureDetailsExerciseUnit | LectureDetailsOnlineUnit | LectureDetailsTextUnit;
+export type LectureUnitGetLectureUnitById200Response = LectureDetailsAttachmentUnit | LectureDetailsExerciseUnit | LectureDetailsOnlineUnit | LectureDetailsTextUnit;

@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -9,6 +10,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -39,6 +41,7 @@ import io.swagger.v3.oas.models.servers.Server;
  * This class customizes the OpenAPI schema to:
  * - Remove "DTO" suffixes from schema names and properties.
  * - Adjust response schemas to use a binary format for CSV responses.
+ * - Name each operation after its API class and handler method, so operation ids never clash across controllers.
  * - Set application metadata such as title, version, and contact information.
  */
 @Configuration
@@ -124,6 +127,39 @@ public class OpenAPIConfiguration {
         };
     }
 
+    /**
+     * Names every operation of the application specification {@code <ApiClass>_<handlerMethod>}, for example {@code TutorialGroupFreePeriod_create}.
+     * <p>
+     * The generated client has one class per tag and drops the prefix again ({@code removeOperationIdPrefix} in {@code gradle/openapi.gradle}), so
+     * the method is {@code create} in {@code TutorialGroupFreePeriodApi}. springdoc needs operation ids that are unique in the whole specification,
+     * and appends _1 to a repeated one; the prefix makes the id unique as soon as the handler name is unique in its API class. Handlers of
+     * different controllers can therefore share a name. The prefix comes from the tag that {@link #schemaCustomizer()} leaves on the operation,
+     * because the tag decides the class. springdoc runs this customizer a second time on an operation that two handlers share (same path and
+     * HTTP method), so an id that already has its prefix stays as it is.
+     *
+     * @return an {@link OperationCustomizer} that prefixes the operation id of every operation with its API class
+     */
+    @Bean
+    public OperationCustomizer apiClassOperationIdCustomizer() {
+        return (operation, handlerMethod) -> {
+            if (operation.getTags() != null && !operation.getTags().isEmpty() && operation.getTags().getFirst().length() > RESOURCE_NUMBER_OF_CHARACTERS) {
+                String prefix = apiClassName(withoutResourceSuffix(operation.getTags().getFirst())) + "_";
+                if (!operation.getOperationId().startsWith(prefix)) {
+                    operation.setOperationId(prefix + operation.getOperationId());
+                }
+            }
+            return operation;
+        };
+    }
+
+    /**
+     * The name the client generator gives the class of a tag, without its Api suffix: tutorial-group-free-period becomes TutorialGroupFreePeriod.
+     */
+    private static String apiClassName(String tag) {
+        return Arrays.stream(tag.split("[^A-Za-z0-9]+")).filter(word -> !word.isEmpty()).map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+                .collect(Collectors.joining());
+    }
+
     private void removeDtoSuffixFromResponseSchemas(Operation operation) {
         ApiResponses responses = operation.getResponses();
         if (responses == null) {
@@ -180,8 +216,12 @@ public class OpenAPIConfiguration {
                     log.warn("Tag '{}' is shorter than expected and cannot be trimmed.", tag);
                     return false;
                 }
-            }).map(tag -> tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS)).toList());
+            }).map(OpenAPIConfiguration::withoutResourceSuffix).toList());
         }
+    }
+
+    private static String withoutResourceSuffix(String tag) {
+        return tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS);
     }
 
     private void removeDTOSuffixesFromSchemaRecursively(Schema<?> schema) {
