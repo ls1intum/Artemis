@@ -14,7 +14,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.util.UUID;
 
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
@@ -205,8 +205,7 @@ public class TempFileUtilService {
             // A new upload uses the directory's normal file creation permissions.
         }
         // Let the filesystem apply the current umask or default ACL to an empty sibling. The staged upload stays private while it is being written.
-        var ordinaryFileMode = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-"));
-        Path sibling = Files.createTempFile(directory, ".permissions-", ".tmp", ordinaryFileMode);
+        Path sibling = Files.createFile(directory.resolve(".permissions-" + UUID.randomUUID() + ".tmp"));
         try {
             return Files.readAttributes(sibling, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         }
