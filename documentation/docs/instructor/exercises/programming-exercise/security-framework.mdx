@@ -34,8 +34,8 @@ Two things in the tests repository control the sandbox:
   With `activated = false` as an additional argument, the class runs without the sandbox.
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
-the sandbox blocks, when you do not want to maintain a policy that permits them. The tests themselves stay
-unchanged either way. See [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares)
+the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the
+policy file and the `@Policy` annotations of the test classes, never the test methods themselves. See [Testing with Ares](/instructor/exercises/programming-exercise/write-code-and-tests#testing-with-ares)
 for writing tests with Ares.
 
 ## Where to Find the Setting
@@ -54,8 +54,10 @@ Administrators can switch the card off for the whole instance with `artemis.sand
 
 ## States of the Card
 
-The card always shows the state of the tests repository as Ares applies it when the tests run. Artemis stores no
-separate setting, so a change you make in the repository yourself is reflected the next time you open the form.
+The card shows what Artemis finds when it inspects the tests repository: the policy files, the `@Policy` annotations
+and the pinned Ares version. Artemis stores no separate setting, so a change you make in the repository yourself is
+reflected the next time you open the form. Whether Ares accepts the policy when the tests run shows only in the
+template and solution build results, see [Configured](#configured).
 
 ### Configured
 
@@ -130,8 +132,8 @@ If an activation, deactivation or version change fails, the card shows **Error**
 not accept the restored policy, you can also choose another version under **Framework version**: Artemis activates
 the sandbox with it and pins it only if the activation succeeds.
 
-A failed **Repair** or version change of a **Misconfigured** exercise does not show **Error**. The card stays
-**Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
+A failed **Repair**, **Deactivate** or version change of a **Misconfigured** exercise does not show **Error**. The
+card stays **Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
 
 If the card cannot load the Ares versions, it says so and offers **Retry**. Until then, the version select stays
 locked, and activating uses the version the exercise pins.
@@ -191,13 +193,16 @@ not to. Choose an older version only if an exercise must keep behaving exactly a
 running course. The selector shows the versions as plain numbers, such as `2.2.1 (latest)`.
 
 The version can be changed while the sandbox is **Configured** or **Misconfigured**, and the change is again one
-commit followed by new template and solution builds. For a **Misconfigured** exercise, selecting a version runs the
+commit followed by new template and solution builds. While the sandbox is **Inactive**, the selector is locked:
+activating it pins a version it can use, after which you can change it. If a policy file has an invalid path or is
+too large, no version can repair it, so the selector is locked as well; fix the file in the tests repository or
+deactivate the sandbox. For a **Misconfigured** exercise, selecting a version runs the
 activation with that version, so it also repairs the policy as described in [Activate the Sandbox](#activate-the-sandbox).
 This lets you switch to a version that accepts the policy if the pinned version rejects it. If the repair is not
 possible, the exercise stays on its previous version and the card shows the error.
 
 If the repository pins a version that is no longer offered, the selector shows it as no longer supported, and you can
-switch to a supported one.
+switch to a supported one while the sandbox is **Configured** or **Misconfigured**.
 
 Ares fails every test if the policy uses a field that the pinned version does not know. Artemis therefore checks
 each version against the policy files of the exercise, using a compatibility manifest that lists the fields and

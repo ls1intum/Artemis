@@ -235,6 +235,8 @@ export class SandboxConfigurationCardComponent {
     private visit = 0;
     /** Counts the loads of the configuration, so a late load never overwrites a newer one. */
     private loadCount = 0;
+    /** Counts the changes started, so a load that began before a change never overwrites the state the change committed. */
+    private operationCount = 0;
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
@@ -295,6 +297,7 @@ export class SandboxConfigurationCardComponent {
     private loadConfiguration(exerciseId: number): void {
         this.loadedExerciseId = exerciseId;
         const load = ++this.loadCount;
+        const operationsBefore = this.operationCount;
         this.loadFailed.set(false);
         this.loading.set(true);
         this.sandboxApi.getConfiguration(exerciseId).subscribe({
@@ -303,8 +306,9 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 this.loading.set(false);
-                // A change started while the configuration was still loading owns the state now; a late load must not overwrite its result.
-                if (this.pendingOperation) {
+                // A change started while the configuration was still loading owns the state now, also after it settled; a late load must not overwrite
+                // its result with the state from before it.
+                if (this.pendingOperation || this.operationCount !== operationsBefore) {
                     return;
                 }
                 this.settle(configuration);
@@ -441,12 +445,14 @@ export class SandboxConfigurationCardComponent {
      * The single place the card sends a change: show the transient state immediately, then settle to the returned configuration on success, or drop to
      * ERROR on failure, keeping the failed change so Retry re-runs exactly it. A failed change of a MISCONFIGURED exercise leaves it misconfigured, so Repair
      * and Deactivate stay available. Retry is offered too: the server may have pushed a repair with another version before it failed, which Repair, with the
-     * restored version, would change again.
+     * restored version, would change again. On failure, the card shows the version pinned before the change and then the version the repository pins,
+     * because a change can fail after its commit, e.g. when the builds cannot start.
      */
     private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>, activation = false): void {
         const visit = this.visit;
+        const exerciseId = this.loadedExerciseId;
+        const operation = ++this.operationCount;
         const statusOnFailure = this.isMisconfigured() ? SandboxCardStatus.MISCONFIGURED : SandboxCardStatus.ERROR;
-        // A misconfigured exercise falls back to its settled state on failure, which includes the version the repository still pins.
         const versionBefore = this.state().frameworkVersion;
         this.pendingOperation = { visit, transientPatch, run, activation };
         this.hasFailedOperation.set(false);
@@ -456,6 +462,7 @@ export class SandboxConfigurationCardComponent {
             next: (configuration) => {
                 // The card was reused for another exercise while this ran; its state belongs to that visit now.
                 if (visit !== this.visit) {
+                    this.reloadIfShownAgain(exerciseId);
                     return;
                 }
                 this.pendingOperation = undefined;
@@ -463,17 +470,41 @@ export class SandboxConfigurationCardComponent {
             },
             error: (error: unknown) => {
                 if (visit !== this.visit) {
+                    this.reloadIfShownAgain(exerciseId);
                     return;
                 }
                 const errorDetail = this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
                 this.failedActivation.set(activation);
-                if (statusOnFailure === SandboxCardStatus.MISCONFIGURED) {
-                    this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
-                } else {
-                    this.patchState({ status: statusOnFailure, errorDetail });
+                this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
+                if (exerciseId !== undefined) {
+                    this.showPinnedVersionAfterFailure(exerciseId, operation);
                 }
             },
+        });
+    }
+
+    /**
+     * A change of an exercise the card left can finish after the card returned to that exercise (A, B, A), and the load on return may have read the
+     * repository before the change committed. Its result belongs to the earlier visit, so the card reloads the exercise instead.
+     */
+    private reloadIfShownAgain(exerciseId: number | undefined): void {
+        if (exerciseId !== undefined && exerciseId === this.loadedExerciseId && this.programmingExercise().id === exerciseId) {
+            this.loadConfiguration(exerciseId);
+        }
+    }
+
+    /** Shows the version the repository pins after a failed change, keeping the failure and Retry, unless another change started meanwhile. */
+    private showPinnedVersionAfterFailure(exerciseId: number, operation: number): void {
+        const visit = this.visit;
+        this.sandboxApi.getConfiguration(exerciseId).subscribe({
+            next: (configuration) => {
+                if (visit === this.visit && operation === this.operationCount && !TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
+                    this.patchState({ frameworkVersion: configuration.frameworkVersion });
+                }
+            },
+            // The version from before the change stays shown.
+            error: () => undefined,
         });
     }
 

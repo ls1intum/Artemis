@@ -140,12 +140,15 @@
                         <div class="sf-version">
                             <span class="sf-caps">
                                 <span jhiTranslate="artemisApp.sandbox.frameworkVersion"></span>
-                                <fa-icon
-                                    [icon]="faQuestionCircle"
-                                    class="cursor-help text-[10px]"
+                                <button
+                                    type="button"
+                                    class="sf-help"
                                     [tumAetUiTooltip]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate"
+                                    [attr.aria-label]="'artemisApp.sandbox.frameworkVersionHelp' | artemisTranslate"
                                     data-testid="sandbox-framework-version-help"
-                                />
+                                >
+                                    <fa-icon [icon]="faQuestionCircle" class="text-[10px]" />
+                                </button>
                             </span>
                             <tumaet-ui-select
                                 inputId="sandboxFrameworkVersion"

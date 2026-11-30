@@ -189,6 +189,15 @@
     background: currentcolor;
 }
 
+.sf-help {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: help;
+}
+
 .sf-retry {
     display: inline-flex;
     align-items: center;

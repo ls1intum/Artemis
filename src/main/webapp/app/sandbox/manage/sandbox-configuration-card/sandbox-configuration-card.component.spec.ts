@@ -867,6 +867,59 @@ describe('SandboxConfigurationCardComponent', () => {
     });
 
     describe('loading', () => {
+        it('never lets a load that began before a change overwrite the state the change committed', () => {
+            const load$ = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(load$);
+            fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+            fixture.detectChanges();
+            api.activate.mockReturnValue(of(configuredConfig()));
+            comp.onActivate();
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+
+            load$.next(inactiveConfig());
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
+        it('reloads an exercise when a change started before leaving it settles after returning to it', () => {
+            initEdit(configuredConfig());
+            const deactivation$ = new Subject<SandboxConfiguration>();
+            api.deactivate.mockReturnValue(deactivation$);
+            deactivateConfirmed();
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+            // On return, the load reads the repository before the deactivation committed.
+            fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+            fixture.detectChanges();
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+
+            api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+            deactivation$.next(inactiveConfig());
+
+            expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+        });
+
+        it('shows the confirmed version after a failed version change, also one the change committed before it failed, and keeps Retry', () => {
+            initEdit(configuredConfig('3.4.1'));
+            api.updateFrameworkVersion.mockReturnValue(throwError(() => new Error('BUILDS_NOT_STARTED')));
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.4.1')));
+
+            comp.onFrameworkVersionChanged('3.3.0');
+
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.state().frameworkVersion).toBe('3.4.1');
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            comp.onRetry();
+
+            expect(api.updateFrameworkVersion).toHaveBeenLastCalledWith(42, { frameworkVersion: '3.3.0' });
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.state().frameworkVersion).toBe('3.3.0');
+            expect(comp.hasFailedOperation()).toBe(true);
+        });
+
         it('loads nothing in edit mode for an exercise without id, also on retry', () => {
             fixture.componentRef.setInput('programmingExercise', javaExercise());
             fixture.detectChanges();
@@ -1148,6 +1201,14 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         toggle().triggerEventHandler('changed', false);
         expect(confirm).toHaveBeenCalledOnce();
         expect(api.deactivate).not.toHaveBeenCalled();
+    });
+
+    it('offers the help of the framework version as a button that keyboard users can focus', () => {
+        const element = renderEdit(configuredConfig());
+        const help = query(element, 'sandbox-framework-version-help') as HTMLButtonElement;
+        expect(help.tagName).toBe('BUTTON');
+        expect(help.type).toBe('button');
+        expect(help.getAttribute('aria-label')).toBe('artemisApp.sandbox.frameworkVersionHelp');
     });
 
     it('shows a load error with Retry for the versions, and disables Repair when no version accepts the policy files', () => {
