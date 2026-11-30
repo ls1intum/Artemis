@@ -6653,6 +6653,10 @@ components:
           type: array
           items: {$ref: '#/components/schemas/QuizQuestionReEvaluate'}
           minItems: 1
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
       required: [includedInOverallScore, quizQuestions, randomizeQuestionOrder, title]
     RewriteFaqResponse:
       type: object
