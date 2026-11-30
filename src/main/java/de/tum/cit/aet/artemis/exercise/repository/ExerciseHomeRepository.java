@@ -2,7 +2,7 @@ package de.tum.cit.aet.artemis.exercise.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.time.ZonedDateTime;
+import java.sql.Timestamp;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
@@ -32,28 +32,28 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
         long getDueSubmitted();
 
         @Nullable
-        ZonedDateTime getReleaseDate();
+        Timestamp getReleaseDate();
 
         @Nullable
-        ZonedDateTime getStartDate();
+        Timestamp getStartDate();
 
         @Nullable
-        ZonedDateTime getDueDate();
+        Timestamp getDueDate();
 
         @Nullable
-        ZonedDateTime getDueOutsideWindow();
+        Timestamp getDueOutsideWindow();
 
         @Nullable
-        ZonedDateTime getFeedbackDate();
+        Timestamp getFeedbackDate();
 
         @Nullable
-        ZonedDateTime getQuizFeedbackDate();
+        Timestamp getQuizFeedbackDate();
 
         @Nullable
-        ZonedDateTime getNextBatchStart();
+        Timestamp getNextBatchStart();
 
         @Nullable
-        ZonedDateTime getNextBatchClose();
+        Timestamp getNextBatchClose();
 
         @Nullable
         String getCandidateKind();
@@ -65,19 +65,21 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
         String getTitle();
 
         @Nullable
-        ZonedDateTime getEffectiveDueDate();
+        Timestamp getEffectiveDueDate();
 
         @Nullable
-        ZonedDateTime getActivityAt();
+        Timestamp getActivityAt();
     }
 
     /**
      * Computes activity, deadlines and feedback once for the accessible exercises before ranking candidates. The summary is
      * present even when there are no candidates. When there are candidates, each row carries the same summary.
+     * Dates are stored as UTC timestamps without a time zone. Matching the database type in the CTE preserves UTC
+     * during comparisons and aggregation regardless of the database session's time zone.
      * <p>
      * Submission status includes other exercises in a visible variant group, whether or not those exercises are themselves
      * visible. Student and team ownership use separate indexed lookups. The distinct projections keep the reused CTEs
-     * materialized on dialects that omit the materialization hint.
+     * materialized on MySQL, which omits the materialization hint. H2 uses {@link ExerciseHomeH2Repository}.
      *
      * @param courseId         the course to summarize
      * @param userId           the student to summarize it for
@@ -94,10 +96,11 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                 WHERE m.id = :userId
             ), eligibleExercises AS MATERIALIZED (
                 SELECT DISTINCT e.id AS exerciseId, e.title AS title, e.exerciseVariantGroup.id AS variantGroupId,
-                       e.releaseDate AS releaseDate, e.startDate AS startDate, e.dueDate AS courseDueDate, e.assessmentDueDate AS assessmentDueDate,
-                       CASE WHEN e.releaseDate IS NULL THEN e.createdDate
-                            WHEN e.createdDate IS NULL OR e.releaseDate > e.createdDate THEN e.releaseDate ELSE e.createdDate END AS publicationDate,
-                       (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AS released,
+                       CAST(e.releaseDate AS Timestamp) AS releaseDate, CAST(e.startDate AS Timestamp) AS startDate,
+                       CAST(e.dueDate AS Timestamp) AS courseDueDate, CAST(e.assessmentDueDate AS Timestamp) AS assessmentDueDate,
+                       CAST(CASE WHEN e.releaseDate IS NULL THEN e.createdDate
+                            WHEN e.createdDate IS NULL OR e.releaseDate > e.createdDate THEN e.releaseDate ELSE e.createdDate END AS Timestamp) AS publicationDate,
+                       (e.releaseDate IS NULL OR e.releaseDate <= CAST(:asOf AS Timestamp)) AS released,
                        CASE WHEN e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL THEN TRUE ELSE FALSE END AS individual,
                        (TYPE(e) = QuizExercise) AS quiz,
                        (TYPE(e) = ProgrammingExercise) AS programming,
@@ -117,18 +120,18 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                 WHERE e.exerciseVariantGroup.id IN (SELECT a.variantGroupId FROM eligibleExercises a WHERE a.released AND a.variantGroupId IS NOT NULL)
             ), ownedParticipations AS MATERIALIZED (
                 SELECT p.id AS participationId, scope.exerciseId AS exerciseId, scope.variantGroupId AS variantGroupId,
-                       p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate, TRUE AS studentOwner
+                       CAST(p.individualDueDate AS Timestamp) AS individualDueDate, CAST(p.initializationDate AS Timestamp) AS initializationDate, TRUE AS studentOwner
                 FROM StudentParticipation p JOIN participationScope scope ON scope.exerciseId = p.exercise.id
                 WHERE p.student.id = :userId AND p.testRun = FALSE
                 UNION ALL
                 SELECT p.id AS participationId, scope.exerciseId AS exerciseId, scope.variantGroupId AS variantGroupId,
-                       p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate, FALSE AS studentOwner
+                       CAST(p.individualDueDate AS Timestamp) AS individualDueDate, CAST(p.initializationDate AS Timestamp) AS initializationDate, FALSE AS studentOwner
                 FROM StudentParticipation p JOIN participationScope scope ON scope.exerciseId = p.exercise.id
                 WHERE p.team.id IN (SELECT t.teamId FROM myTeams t) AND p.testRun = FALSE
             ), ownedWork AS MATERIALIZED (
                 SELECT DISTINCT p.participationId AS participationId, p.exerciseId AS exerciseId, p.variantGroupId AS variantGroupId, p.studentOwner AS studentOwner,
                        p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate,
-                       s.id AS submissionId, s.submitted AS submitted, s.submissionDate AS submissionDate
+                       s.id AS submissionId, s.submitted AS submitted, CAST(s.submissionDate AS Timestamp) AS submissionDate
                 FROM ownedParticipations p LEFT JOIN Submission s ON s.participation.id = p.participationId
             ), submittedWork AS (
                 SELECT COALESCE(w.variantGroupId, -w.exerciseId) AS workId,
@@ -148,14 +151,14 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                 FROM ownedParticipations p JOIN QuizSubmission qs ON qs.participation.id = p.participationId
                 WHERE p.studentOwner AND qs.quizBatch IS NOT NULL
             ), batchTimes AS MATERIALIZED (
-                SELECT a.exerciseId AS exerciseId, b.startTime AS batchStart,
-                       TIMESTAMPADD(SECOND, a.quizDuration, b.startTime) AS batchDue,
-                       TIMESTAMPADD(SECOND, a.quizDuration + :quizGraceSeconds, b.startTime) AS batchClose
+                SELECT a.exerciseId AS exerciseId, CAST(b.startTime AS Timestamp) AS batchStart,
+                       TIMESTAMPADD(SECOND, a.quizDuration, CAST(b.startTime AS Timestamp)) AS batchDue,
+                       TIMESTAMPADD(SECOND, a.quizDuration + :quizGraceSeconds, CAST(b.startTime AS Timestamp)) AS batchClose
                 FROM QuizBatch b JOIN eligibleExercises a ON a.exerciseId = b.quizExercise.id
                 LEFT JOIN joinedBatches j ON j.exerciseId = a.exerciseId AND j.batchId = b.id
                 WHERE a.released AND a.quiz AND (a.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED OR j.batchId IS NOT NULL)
             ), batchFacts AS (
-                SELECT b.exerciseId AS exerciseId, CAST(MAX(b.batchDue) AS ZonedDateTime) AS batchDue, MAX(b.batchClose) AS batchClose,
+                SELECT b.exerciseId AS exerciseId, MAX(b.batchDue) AS batchDue, MAX(b.batchClose) AS batchClose,
                        MAX(CASE WHEN b.batchStart <= :asOf AND b.batchClose > :asOf THEN 1 ELSE 0 END) AS activeBatch,
                        MIN(CASE WHEN b.batchStart > :asOf THEN b.batchStart END) AS nextBatchStart,
                        MIN(CASE WHEN b.batchClose > :asOf THEN b.batchClose END) AS nextBatchClose
@@ -163,7 +166,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                 GROUP BY b.exerciseId
             ), feedbackFacts AS (
                 SELECT w.exerciseId AS exerciseId,
-                       MAX(CASE
+                       CAST(MAX(CASE
                            WHEN a.quiz THEN CASE WHEN a.courseDueDate <= :asOf
                                THEN CASE WHEN a.courseDueDate > r.completionDate THEN a.courseDueDate ELSE r.completionDate END END
                            WHEN r.assessmentType IN (
@@ -171,13 +174,13 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                                de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA) THEN r.completionDate
                            WHEN a.assessmentDueDate IS NULL OR a.assessmentDueDate <= :asOf
                                THEN CASE WHEN a.assessmentDueDate > r.completionDate THEN a.assessmentDueDate ELSE r.completionDate END
-                       END) AS feedbackAt,
+                       END) AS Timestamp) AS feedbackAt,
                        MAX(CASE WHEN NOT a.quiz AND a.assessmentDueDate > :asOf
                            AND NOT (a.programming AND r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)
                            THEN a.assessmentDueDate END) AS nextFeedback
                 FROM ownedWork w JOIN Result r ON r.submission.id = w.submissionId
                 JOIN eligibleExercises a ON a.exerciseId = w.exerciseId
-                WHERE a.released AND (a.individual OR NOT w.studentOwner) AND r.rated = TRUE AND r.completionDate <= :asOf
+                WHERE a.released AND (a.individual OR NOT w.studentOwner) AND r.rated = TRUE AND r.completionDate <= CAST(:asOf AS Timestamp)
                 GROUP BY w.exerciseId
             ), exerciseFacts AS MATERIALIZED (
                 SELECT DISTINCT a.exerciseId AS exerciseId, a.title AS title, a.released AS released, a.releaseDate AS releaseDate, a.startDate AS startDate,
@@ -208,7 +211,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                        MIN(CASE WHEN f.released AND f.effectiveDue > :dueSoon THEN f.effectiveDue END) AS dueOutsideWindow,
                        MIN(f.nextFeedback) AS feedbackDate,
                        MIN(CASE WHEN f.released AND f.quizFeedbackDate > :asOf THEN f.quizFeedbackDate END) AS quizFeedbackDate,
-                       MIN(f.nextBatchStart) AS nextBatchStart, CAST(MIN(f.nextBatchClose) AS ZonedDateTime) AS nextBatchClose
+                       MIN(f.nextBatchStart) AS nextBatchStart, MIN(f.nextBatchClose) AS nextBatchClose
                 FROM exerciseFacts f
             ), candidates AS (
                 (SELECT 'DEADLINE_SOON' AS kind, 1 AS kindOrder, f.exerciseId AS exerciseId, f.title AS title, f.effectiveDue AS effectiveDue,
@@ -250,6 +253,6 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
             LEFT JOIN candidates c ON TRUE
             ORDER BY c.kindOrder, c.activityAt DESC, c.exerciseId
             """)
-    List<Row> findHomeSummary(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon,
-            @Param("since") ZonedDateTime since, @Param("quizGraceSeconds") int quizGraceSeconds);
+    List<Row> findHomeSummary(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") Timestamp asOf, @Param("dueSoon") Timestamp dueSoon,
+            @Param("since") Timestamp since, @Param("quizGraceSeconds") int quizGraceSeconds);
 }

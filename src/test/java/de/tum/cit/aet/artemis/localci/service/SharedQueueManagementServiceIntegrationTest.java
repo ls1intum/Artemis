@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 
 import jakarta.persistence.EntityManagerFactory;
 
@@ -109,6 +110,21 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
                 assertThat(sql.toLowerCase(Locale.ROOT)).contains("group by");
             }
         });
+    }
+
+    @Test
+    void testLastBuildDatesAtAndAboveIndexedImageLimit() {
+        var started = ZonedDateTime.parse("2026-01-01T12:00:00Z");
+        buildJobRepository.saveAll(IntStream.range(0, 1024).mapToObj(index -> imageBuild("image" + index, started)).toList());
+        buildJobRepository.save(imageBuild(null, started));
+
+        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).hasSize(1025).extracting(DockerImageBuild::dockerImage).contains(null, "image1023");
+
+        buildJobRepository.saveAll(List.of(imageBuild("overflow", started), imageBuild("image0", started.plusMinutes(1))));
+
+        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).hasSize(1026)
+                .extracting(DockerImageBuild::dockerImage, build -> build.lastBuildCompletionDate().toInstant())
+                .contains(tuple(null, started.toInstant()), tuple("image0", started.plusMinutes(1).toInstant()), tuple("overflow", started.toInstant()));
     }
 
     private static BuildJob imageBuild(String image, ZonedDateTime started) {

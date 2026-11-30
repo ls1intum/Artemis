@@ -2,6 +2,18 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.io.Serial;
+import java.util.Map;
+
+import org.hibernate.SessionFactory;
+import org.hibernate.SessionFactoryObserver;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -26,4 +38,35 @@ import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 @EnableJpaAuditing(auditorAwareRef = "springSecurityAuditorAware")
 @EnableTransactionManagement
 public class DatabaseConfiguration {
+
+    @Bean
+    DatabaseDialect databaseDialect() {
+        return new DatabaseDialect();
+    }
+
+    public static final class DatabaseDialect implements HibernatePropertiesCustomizer, SessionFactoryObserver {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private transient volatile Dialect dialect;
+
+        @Override
+        public void customize(Map<String, Object> hibernateProperties) {
+            hibernateProperties.putIfAbsent(AvailableSettings.SESSION_FACTORY_OBSERVER, this);
+        }
+
+        @Override
+        public void sessionFactoryCreated(SessionFactory factory) {
+            dialect = factory.unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect();
+        }
+
+        public boolean isPostgreSql() {
+            return dialect instanceof PostgreSQLDialect;
+        }
+
+        public boolean isH2() {
+            return dialect instanceof H2Dialect;
+        }
+    }
 }
