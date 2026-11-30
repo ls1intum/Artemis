@@ -45,7 +45,7 @@ catalog:
   concurrently: 10.0.7
   cross-env: 10.1.0
   dayjs: 1.11.23
-  eslint: 10.14.0
+  eslint: 10.16.0
   eslint-plugin-storybook: 10.6.7
   jsdom: 30.0.1
   lodash-es: 4.18.1
@@ -156,13 +156,15 @@ overrides:
   '@babel/runtime': '7.29.10'
   '@babel/plugin-transform-modules-systemjs': '7.29.8'
   '@sinonjs/fake-timers': '15.4.0'
-  ajv: '8.20.0'
+  # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
+  'ajv@6': '6.15.0'
+  'ajv@8': '8.20.0'
   brace-expansion: '5.0.13'
   debug: '4.4.3'
   diff: '9.0.0'
   dompurify: '3.4.17'
   esbuild: '0.28.2'
-  # Moved to 4.x on 2026-11-14 although ajv asks for ^3: ajv is only used by build and lint tooling (angular-devkit schematics, eslint),
+  # Moved to 4.x on 2026-11-14 although Ajv 8 asks for ^3: it is used by Angular build tooling,
   # and the production build, the client tests and lint pass.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
@@ -244,7 +246,6 @@ packageExtensions:
 # Patch files applied by pnpm to specific transitive dependencies during install
 # (the pnpm-native replacement for the old patch-package/postinstall flow).
 patchedDependencies:
-  'eslint@10.14.0': 'config/pnpm/patches/eslint+10.14.0.patch'
   y-monaco@0.1.6: config/pnpm/patches/y-monaco@0.1.6.patch
 
 # Allowlist of dependencies permitted to run install-time build / lifecycle scripts.

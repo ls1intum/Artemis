@@ -2,7 +2,7 @@
 id: notifications
 title: Notifications
 sidebar_label: Notifications
-last_reviewed: 2026-11-06
+last_reviewed: 2026-11-28
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -47,11 +47,11 @@ In addition to course-specific notifications, Artemis can send email alerts for 
 * **New Passkey Added** – Alerts you when a new passkey is registered.
 * **VCS Token Expired** – Informs you when your VCS (Version Control System) token expires.
 * **SSH Key Expired** – Warns you when your SSH key is no longer valid.
-* **Maintenance** – Notifies you about scheduled system maintenance windows.
 
-These notifications are enabled by default to protect your account. You can manage your preferences under:
+Instructors of ongoing courses can also receive **System Announcements** by email when administrators send a system notification.
 
-**User Settings → Notifications**
+The notification types listed above are on by default for standard accounts and off by default for test accounts. You can change each setting under **User Settings → Profile → Notifications**.
+For emails without their own setting, such as password resets, see [email delivery for test users](/admin/email-delivery#test-users-do-not-receive-e-mail-until-they-ask-for-it).
 
 <Image src={userSettingsImg} alt={"user-settings"} size={ImageSize.small} />
 

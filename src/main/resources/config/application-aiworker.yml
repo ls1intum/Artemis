@@ -3,8 +3,6 @@
 spring:
     application:
         name: Artemis
-    hazelcast:
-        localInstances: false
     main:
         web-application-type: none
     liquibase:
@@ -22,16 +20,6 @@ spring:
             - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
             - org.springframework.boot.jdbc.autoconfigure.JdbcClientAutoConfiguration
             - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
-    ai:
-        model:
-            chat: none
-            embedding: none
-            image: none
-            moderation: none
-            decision: none
-            audio:
-                speech: none
-                transcription: none
 artemis:
     aiworker:
         id: ${AI_WORKER_ID}
@@ -55,7 +43,3 @@ management:
         metrics:
             export:
                 enabled: false
-eureka:
-    client:
-        enabled: true
-        register-with-eureka: false

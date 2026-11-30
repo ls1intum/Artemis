@@ -7,7 +7,7 @@ import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tu
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { usesCanonicalProblemStatementSync } from 'app/hyperion/exercise-generation/hyperion-generation-support';
 import { ActivatedRoute, Params } from '@angular/router';
-import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { ProgrammingExerciseBuildConfig } from 'app/programming/shared/entities/programming-exercise-build.config';
@@ -19,7 +19,7 @@ import type { ProgrammingExerciseImport } from 'app/programming/api/programming-
 import { TranslateService } from '@ngx-translate/core';
 import { catchError, finalize, map, switchMap, take, tap } from 'rxjs/operators';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { Exercise, ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, IncludedInOverallScore, ValidationReason, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
@@ -64,6 +64,7 @@ import { ProgrammingExerciseLanguageComponent } from 'app/programming/manage/upd
 import { ProgrammingExerciseGradingComponent } from 'app/programming/manage/update/update-components/grading/programming-exercise-grading.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { ImportOptions } from 'app/programming/manage/programming-exercises';
+import { exceedsScorePrecision } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { IS_DISPLAYED_IN_SIMPLE_MODE, ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule, NgForm } from '@angular/forms';
@@ -97,6 +98,8 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     'artemisApp.exercise.form.bonusPoints.undefined',
     'artemisApp.exercise.form.bonusPoints.customMin',
     'artemisApp.exercise.form.bonusPoints.customMax',
+    'artemisApp.exercise.form.points.precision',
+    'artemisApp.exercise.form.bonusPoints.precision',
     'artemisApp.exercise.form.maxPenalty.pattern',
     'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.required',
     'artemisApp.programmingExercise.submissionPolicy.submissionLimitWarning.pattern',
@@ -132,6 +135,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     ],
 })
 export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDestroy, OnInit {
+    private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
@@ -234,7 +238,13 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         return !!this.externalImport();
     }
 
-    isEdit = false;
+    private readonly editMode = signal(false);
+    get isEdit(): boolean {
+        return this.editMode();
+    }
+    set isEdit(value: boolean) {
+        this.editMode.set(value);
+    }
     isCreate = false;
     readonly isExamMode = signal<boolean>(undefined!);
     isLocalCIEnabled = false;
@@ -304,7 +314,14 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     );
     readonly beforeStatementSave = () => this.revalidateGenerationContents();
 
-    backupExercise!: ProgrammingExercise; // set in ngOnInit() from the loaded programming exercise, before any edit/update action reads it
+    private readonly storedExercise = signal<ProgrammingExercise | undefined>(undefined);
+    get backupExercise(): ProgrammingExercise {
+        // The route supplies the original exercise before edit and update actions read it.
+        return this.storedExercise()!;
+    }
+    set backupExercise(value: ProgrammingExercise) {
+        this.storedExercise.set(value);
+    }
     readonly isSaving = signal<boolean>(undefined!);
     goBackAfterSaving = false;
     problemStatementLoaded = false;
@@ -647,6 +664,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                             this.isExamMode.set(true);
                             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                                 this.programmingExercise.exerciseGroup = res.body!;
+                                this.changeDetector.markForCheck();
                                 if (
                                     !params['exerciseId'] &&
                                     this.programmingExercise.exerciseGroup.exam?.course?.defaultProgrammingLanguage &&
@@ -666,6 +684,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                             this.isExamMode.set(false);
                             this.courseService.findForManagement(this.courseId()).subscribe((res) => {
                                 this.programmingExercise.course = res.body!;
+                                this.changeDetector.markForCheck();
                                 if (!params['exerciseId'] && this.programmingExercise.course?.defaultProgrammingLanguage && !this.isImportFromFile && !this.isExternalImport) {
                                     this.selectedProgrammingLanguage = this.programmingExercise.course.defaultProgrammingLanguage!;
                                 }
@@ -861,6 +880,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (courseId && params['examId'] && params['exerciseGroupId']) {
             this.exerciseGroupService.find(params['courseId'], params['examId'], params['exerciseGroupId']).subscribe((res) => {
                 this.programmingExercise.exerciseGroup = res.body!;
+                this.changeDetector.markForCheck();
                 // Set course to undefined if a normal exercise is imported
                 this.programmingExercise.course = undefined;
             });
@@ -869,6 +889,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         } else if (courseId) {
             this.courseService.findForManagement(courseId).subscribe((res) => {
                 this.programmingExercise.course = res.body!;
+                this.changeDetector.markForCheck();
                 // Set exerciseGroup to undefined if an exam exercise is imported
                 this.programmingExercise.exerciseGroup = undefined;
             });
@@ -1481,6 +1502,10 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         }
     }
 
+    protected get scoreAccuracy(): number {
+        return getCourseFromExercise(this.programmingExercise)?.accuracyOfScores ?? 1;
+    }
+
     private validateExercisePoints(validationErrorReasons: ValidationReason[]): void {
         if (this.programmingExercise.maxPoints === undefined || this.programmingExercise.maxPoints === null) {
             validationErrorReasons.push({
@@ -1496,6 +1521,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             validationErrorReasons.push({
                 translateKey: 'artemisApp.exercise.form.points.customMax',
                 translateValues: {},
+            });
+        } else if (exceedsScorePrecision(this.programmingExercise.maxPoints, this.scoreAccuracy, this.isEdit ? this.backupExercise?.maxPoints : undefined)) {
+            validationErrorReasons.push({
+                translateKey: 'artemisApp.exercise.form.points.precision',
+                translateValues: { accuracy: this.scoreAccuracy },
             });
         }
     }
@@ -1519,6 +1549,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
             validationErrorReasons.push({
                 translateKey: 'artemisApp.exercise.form.bonusPoints.customMax',
                 translateValues: {},
+            });
+        } else if (exceedsScorePrecision(this.programmingExercise.bonusPoints, this.scoreAccuracy, this.isEdit ? this.backupExercise?.bonusPoints : undefined)) {
+            validationErrorReasons.push({
+                translateKey: 'artemisApp.exercise.form.bonusPoints.precision',
+                translateValues: { accuracy: this.scoreAccuracy },
             });
         }
     }
