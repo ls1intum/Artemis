@@ -38,18 +38,26 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.github.dockerjava.api.async.ResultCallback;
 import com.github.dockerjava.api.command.CopyArchiveToContainerCmd;
 import com.github.dockerjava.api.command.CreateContainerCmd;
+import com.github.dockerjava.api.command.CreateContainerResponse;
 import com.github.dockerjava.api.command.ExecCreateCmd;
 import com.github.dockerjava.api.command.ExecCreateCmdResponse;
 import com.github.dockerjava.api.command.ExecStartCmd;
+import com.github.dockerjava.api.command.InspectContainerCmd;
+import com.github.dockerjava.api.command.InspectContainerResponse;
 import com.github.dockerjava.api.command.InspectExecCmd;
 import com.github.dockerjava.api.command.InspectExecResponse;
+import com.github.dockerjava.api.command.InspectImageResponse;
+import com.github.dockerjava.api.command.RenameContainerCmd;
+import com.github.dockerjava.api.command.StopContainerCmd;
 import com.github.dockerjava.api.model.Capability;
 import com.github.dockerjava.api.model.Container;
+import com.github.dockerjava.api.model.ContainerConfig;
 import com.github.dockerjava.api.model.HostConfig;
 
 import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.localci.exception.ContainerNetworkNotAllowedException;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
+import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.shared.base.AbstractArtemisBuildAgentTest;
 
 class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
@@ -123,6 +131,105 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
     private HostConfig captureHostConfig() {
         verify(createContainerCmd).withHostConfig(hostConfigCaptor.capture());
         return hostConfigCaptor.getValue();
+    }
+
+    @Test
+    void gradleContainerMatchesEffectiveLimitsAndDefaultNetwork() {
+        Object previous = ReflectionTestUtils.getField(buildJobContainerService, "allowedCustomNetworks");
+        try {
+            ReflectionTestUtils.setField(buildJobContainerService, "maxMemory", 2048);
+            ReflectionTestUtils.setField(buildJobContainerService, "maxMemorySwap", 2048);
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(null)).isTrue();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, null, 0, 0, 0))).isTrue();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(List.of(), " bridge ", 2, 2048, 2048))).isTrue();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(List.of(), "", 4, 4096, 4096))).isTrue();
+            for (var config : List.of(new DockerRunConfig(null, "none", 0, 0, 0), new DockerRunConfig(null, "host", 0, 0, 0), new DockerRunConfig(null, "mirror", 0, 0, 0),
+                    new DockerRunConfig(null, null, 1, 0, 0), new DockerRunConfig(null, null, 0, 1024, 0), new DockerRunConfig(null, null, 0, 0, 1024))) {
+                assertThat(buildJobContainerService.matchesGradleContainerConfig(config)).as("custom flags %s", config).isFalse();
+            }
+
+            ReflectionTestUtils.setField(buildJobContainerService, "allowedCustomNetworks", List.of("mirror"));
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(null)).isFalse();
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(null, "bridge", 0, 0, 0))).isFalse();
+        }
+        finally {
+            ReflectionTestUtils.setField(buildJobContainerService, "maxMemory", MAX_XXX_VALUE);
+            ReflectionTestUtils.setField(buildJobContainerService, "maxMemorySwap", MAX_XXX_VALUE);
+            ReflectionTestUtils.setField(buildJobContainerService, "allowedCustomNetworks", previous);
+        }
+    }
+
+    @Test
+    void gradleContainerAcceptsOnlyTheExactGradingJvmOptions() {
+        String jvmOptions = "JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
+        assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(List.of(jvmOptions), null, 0, 0, 0))).isTrue();
+        for (var env : List.of(List.of("JAVA_TOOL_OPTIONS="), List.of("JAVA_TOOL_OPTIONS=-Xmx128m"), List.of("SCRIPT=echo hello"), List.of(jvmOptions, "CI=true"),
+                List.of(jvmOptions, jvmOptions))) {
+            assertThat(buildJobContainerService.matchesGradleContainerConfig(new DockerRunConfig(env, null, 0, 0, 0))).isFalse();
+        }
+    }
+
+    @Test
+    void preparesOfflineWithTheImageUserAndCleansUpUnsuccessfulWarmup() {
+        CreateContainerResponse created = new CreateContainerResponse();
+        created.setId(DUMMY_CONTAINER_ID);
+        when(createContainerCmd.exec()).thenReturn(created);
+        var stop = mock(StopContainerCmd.class);
+        when(dockerClient.stopContainerCmd(DUMMY_CONTAINER_ID)).thenReturn(stop);
+        when(stop.withTimeout(15)).thenReturn(stop);
+        var inspected = dockerClient.inspectExecCmd("exec-1234").exec();
+        when(inspected.getExitCodeLong()).thenReturn(0L, 1L);
+
+        assertThat(buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME)).isEqualTo(DUMMY_CONTAINER_ID);
+        verify(execCreateCmd, never()).withUser(anyString());
+        var args = ArgumentCaptor.forClass(String[].class);
+        verify(execCreateCmd).withCmd(args.capture());
+        assertThat(args.getValue()[2]).contains("--offline --daemon help", "wrapper/dists", "mktemp -d");
+        assertThat(args.getValue()[4]).matches("gradle-[0-9.]+-bin");
+        assertThat(captureHostConfig()).isEqualTo(buildAgentConfiguration.hostConfig());
+
+        assertThatThrownBy(() -> buildJobContainerService.prepareGradleContainer(CONTAINER_NAME, IMAGE_NAME)).isInstanceOf(LocalCIException.class);
+        verify(stop).exec();
+    }
+
+    @Test
+    void adoptsOnlyRunningContainerWithCurrentImage() {
+        var inspect = mock(InspectContainerCmd.class);
+        var container = mock(InspectContainerResponse.class);
+        var state = mock(InspectContainerResponse.ContainerState.class);
+        var image = mock(InspectImageResponse.class);
+        var config = mock(ContainerConfig.class);
+        var rename = mock(RenameContainerCmd.class);
+        when(dockerClient.inspectContainerCmd(DUMMY_CONTAINER_ID)).thenReturn(inspect);
+        when(inspect.exec()).thenReturn(container);
+        when(container.getState()).thenReturn(state);
+        when(container.getConfig()).thenReturn(config);
+        when(config.getImage()).thenReturn(IMAGE_NAME);
+        when(container.getImageId()).thenReturn("sha256:original");
+        when(dockerClient.inspectImageCmd(IMAGE_NAME).exec()).thenReturn(image);
+        when(image.getId()).thenReturn("sha256:changed", "sha256:original");
+        when(dockerClient.renameContainerCmd(DUMMY_CONTAINER_ID)).thenReturn(rename);
+        when(rename.withName(CONTAINER_NAME)).thenReturn(rename);
+
+        when(state.getRunning()).thenReturn(false, true, true);
+        assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
+        assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
+        verify(rename, never()).exec();
+        buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME);
+        verify(rename).exec();
+    }
+
+    @Test
+    void adoptedJobKeepsScriptAndEnvironmentThroughSetupAndExecution(@TempDir Path repository) {
+        String script = "printf '%s\\n' \"$SCRIPT\"\n";
+        String jvmOptions = "JAVA_TOOL_OPTIONS=-XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
+        buildJobContainerService.populateBuildJobContainer(DUMMY_CONTAINER_ID, "job", repository, repository, null, new Path[0], new String[0], ProgrammingLanguage.JAVA, null,
+                null, null, script);
+        buildJobContainerService.runScriptInContainer(DUMMY_CONTAINER_ID, "job", script, new DockerRunConfig(List.of(jvmOptions), null, 0, 0, 0));
+        verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script));
+        verify(execCreateCmd).withEnv(List.of("SCRIPT=" + script, jvmOptions));
+        verify(execCreateCmd).withCmd("bash", "-c", "echo \"$SCRIPT\" > /var/tmp/script.sh");
+        verify(execCreateCmd).withCmd("bash", "/var/tmp/script.sh");
     }
 
     @Test

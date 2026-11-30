@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.DockerRunConfig;
 import de.tum.cit.aet.artemis.buildagent.service.BuildAgentDockerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildJobContainerService;
 import de.tum.cit.aet.artemis.buildagent.service.BuildLogsMap;
+import de.tum.cit.aet.artemis.buildagent.service.GradleContainerPoolService;
 import de.tum.cit.aet.artemis.localci.exception.DockerImagePullException;
 import de.tum.cit.aet.artemis.localci.exception.LocalCIException;
 
@@ -53,14 +54,18 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
     private final BuildLogsMap buildLogsMap;
 
+    private final GradleContainerPoolService gradleContainerPool;
+
     private final String buildContainerPrefix;
 
     public DockerBuildJobRunner(BuildAgentConfiguration buildAgentConfiguration, BuildJobContainerService buildJobContainerService, BuildAgentDockerService buildAgentDockerService,
-            BuildLogsMap buildLogsMap, @Value("${artemis.continuous-integration.build-container-prefix:local-ci-}") String buildContainerPrefix) {
+            BuildLogsMap buildLogsMap, GradleContainerPoolService gradleContainerPool,
+            @Value("${artemis.continuous-integration.build-container-prefix:local-ci-}") String buildContainerPrefix) {
         this.buildAgentConfiguration = buildAgentConfiguration;
         this.buildJobContainerService = buildJobContainerService;
         this.buildAgentDockerService = buildAgentDockerService;
         this.buildLogsMap = buildLogsMap;
+        this.gradleContainerPool = gradleContainerPool;
         this.buildContainerPrefix = buildContainerPrefix;
     }
 
@@ -85,7 +90,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
     @Override
     public BuildJobRunnerResult execute(BuildJobQueueItem buildJob, PreparedBuildJob preparedBuildJob) {
         String containerName = executionName(buildJob.id());
-        boolean executionCreated = false;
+        String containerId = null;
         boolean resultHandedOff = false;
         try {
             try {
@@ -99,34 +104,41 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
             BuildConfig buildConfig = buildJob.buildConfig();
             DockerRunConfig runConfig = buildConfig.dockerRunConfig() != null ? buildConfig.dockerRunConfig() : new DockerRunConfig(null, null, 0, 0, 0);
-            var container = buildJobContainerService.configureContainer(containerName, buildConfig.dockerImage(), buildConfig.buildScript(), runConfig);
-            executionCreated = true;
-            buildJobContainerService.startContainer(container.getId());
+            containerId = gradleContainerPool.claim(buildConfig, containerName, preparedBuildJob.auxiliaryRepositories().isEmpty() ? preparedBuildJob.testRepository() : null);
+            boolean prewarmed = containerId != null;
+            if (prewarmed) {
+                append(buildJob.id(), "Using a prewarmed Gradle container");
+            }
+            else {
+                containerId = buildJobContainerService.configureContainer(containerName, buildConfig.dockerImage(), buildConfig.buildScript(), runConfig).getId();
+                buildJobContainerService.startContainer(containerId);
+            }
 
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Started Docker execution " + containerName + " ~~~~~~~~~~~~~~~~~~~~");
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Populating build environment with repositories and build script ~~~~~~~~~~~~~~~~~~~~");
-            buildJobContainerService.populateBuildJobContainer(container.getId(), buildJob.id(), preparedBuildJob.assignmentRepository(), preparedBuildJob.testRepository(),
+            buildJobContainerService.populateBuildJobContainer(containerId, buildJob.id(), preparedBuildJob.assignmentRepository(), preparedBuildJob.testRepository(),
                     preparedBuildJob.solutionRepository(), preparedBuildJob.auxiliaryRepositories().toArray(Path[]::new),
                     buildJob.repositoryInfo().auxiliaryRepositoryCheckoutDirectories(), buildConfig.programmingLanguage(), buildConfig.assignmentCheckoutPath(),
-                    buildConfig.testCheckoutPath(), buildConfig.solutionCheckoutPath());
+                    buildConfig.testCheckoutPath(), buildConfig.solutionCheckoutPath(), prewarmed ? buildConfig.buildScript() : null);
 
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
-            int exitCode = buildJobContainerService.runScriptInContainer(container.getId(), buildJob.id());
+            int exitCode = prewarmed ? buildJobContainerService.runScriptInContainer(containerId, buildJob.id(), buildConfig.buildScript(), runConfig)
+                    : buildJobContainerService.runScriptInContainer(containerId, buildJob.id());
             ZonedDateTime completedAt = ZonedDateTime.now();
             append(buildJob.id(), "~~~~~~~~~~~~~~~~~~~~ Finished executing build script for build job " + buildJob.id() + " ~~~~~~~~~~~~~~~~~~~~");
 
-            buildJobContainerService.moveResultsToSpecifiedDirectory(container.getId(), buildConfig.resultPaths(),
+            buildJobContainerService.moveResultsToSpecifiedDirectory(containerId, buildConfig.resultPaths(),
                     LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY);
             InputStream archive;
             try {
-                archive = buildJobContainerService.getArchiveFromContainer(container.getId(), LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY,
-                        buildJob.id());
+                archive = buildJobContainerService.getArchiveFromContainer(containerId, LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY + LOCAL_CI_RESULTS_DIRECTORY, buildJob.id());
             }
             catch (NotFoundException e) {
                 log.warn("No result archive was produced by Docker execution {}", containerName, e);
                 archive = null;
             }
-            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> buildJobContainerService.stopContainer(containerName));
+            String completedContainerId = containerId;
+            BuildJobRunnerResult result = new BuildJobRunnerResult(archive, exitCode, completedAt, () -> stopContainer(containerName, completedContainerId));
             resultHandedOff = true;
             return result;
         }
@@ -142,8 +154,8 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             throw new LocalCIException("Docker execution failed for build job " + buildJob.id(), e);
         }
         finally {
-            if (executionCreated && !resultHandedOff) {
-                buildJobContainerService.stopContainer(containerName);
+            if (containerId != null && !resultHandedOff) {
+                stopContainer(containerName, containerId);
             }
         }
     }
@@ -169,6 +181,20 @@ public class DockerBuildJobRunner implements BuildJobRunner {
     @Override
     public void cleanupOrphans() {
         buildAgentDockerService.cleanUpContainers();
+    }
+
+    @Override
+    public void releaseIdleResources() {
+        gradleContainerPool.drain();
+    }
+
+    private void stopContainer(String containerName, String containerId) {
+        try {
+            buildJobContainerService.stopContainer(containerName);
+        }
+        finally {
+            gradleContainerPool.release(containerId);
+        }
     }
 
     private String executionName(String buildJobId) {

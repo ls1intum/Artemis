@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.buildagent.service;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -55,7 +56,9 @@ class BuildAgentDockerCleanupTest {
 
     private final RemoveImageCmd removeImage = mock(RemoveImageCmd.class);
 
-    private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, distributed, containers, mock(TaskScheduler.class));
+    private final GradleContainerPoolService pool = mock(GradleContainerPoolService.class);
+
+    private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, distributed, containers, mock(TaskScheduler.class), pool);
 
     @BeforeEach
     void setUp() {
@@ -70,6 +73,18 @@ class BuildAgentDockerCleanupTest {
         ReflectionTestUtils.setField(service, "buildContainerPrefix", "local-ci-");
         ReflectionTestUtils.setField(service, "buildAgentShortName", "agent");
         ReflectionTestUtils.setField(service, "imageCleanupDiskSpaceThresholdMb", 100);
+    }
+
+    @Test
+    void cleanupKeepsOwnedWarmContainersAndRemovesAnOrphanFromAPreviousProcess() {
+        Container spare = container("spare", new String[] { "/local-ci-gradle-prewarm-new" }, 0);
+        Container orphan = container("orphan", new String[] { "/local-ci-gradle-prewarm-old" }, 0);
+        when(listContainers.exec()).thenReturn(List.of(spare, orphan));
+        when(pool.protectsFromCleanup(eq("spare"), eq("/local-ci-gradle-prewarm-new"), any())).thenReturn(true);
+        service.cleanUpContainers();
+        service.cleanUpContainers();
+        verify(containers, never()).stopUnresponsiveContainer("spare");
+        verify(containers, times(2)).stopUnresponsiveContainer("orphan");
     }
 
     @Test

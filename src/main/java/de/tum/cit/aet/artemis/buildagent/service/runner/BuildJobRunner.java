@@ -32,6 +32,12 @@ public interface BuildJobRunner {
     }
 
     /**
+     * Releases resources reserved for future jobs before this agent closes its runner connections.
+     */
+    default void releaseIdleResources() {
+    }
+
+    /**
      * Removes execution resources left behind by interrupted build-agent processes.
      */
     default void cleanupOrphans() {
