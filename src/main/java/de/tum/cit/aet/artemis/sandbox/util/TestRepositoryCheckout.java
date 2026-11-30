@@ -125,8 +125,8 @@ public final class TestRepositoryCheckout {
     }
 
     private static BuildFiles buildFiles(Path repositoryRoot) {
-        return new BuildFiles(readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
-                readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
+        return new BuildFiles(readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
+                readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
     }
 
     /**
@@ -134,8 +134,8 @@ public final class TestRepositoryCheckout {
      * @return the build tool of the repository, if it has a Gradle or Maven build file that pins an Ares version
      */
     public static Optional<BuildTool> detectBuildTool(Path repositoryRoot) {
-        return TestRepositoryFiles.detectBuildTool(readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
-                readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
+        return TestRepositoryFiles.detectBuildTool(readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
+                readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
     }
 
     /**
@@ -143,8 +143,8 @@ public final class TestRepositoryCheckout {
      * @return the Ares version pinned in the build file, if any
      */
     public static Optional<String> readAresVersion(Path repositoryRoot) {
-        return TestRepositoryFiles.parseAresVersion(readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
-                readFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
+        return TestRepositoryFiles.parseAresVersion(readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.GRADLE_BUILD_FILE)).orElse(null),
+                readBuildFileIfPresent(repositoryRoot.resolve(TestRepositoryFiles.MAVEN_BUILD_FILE)).orElse(null));
     }
 
     /**
@@ -389,7 +389,9 @@ public final class TestRepositoryCheckout {
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                    if (attributes.isRegularFile() && TestRepositoryFiles.isJavaSourcePath(repositoryRoot.relativize(file).toString().replace('\\', '/'), isFile)) {
+                    // Like the reader of a commit, the checkout skips a Java source above the size limit, so both see the same sources.
+                    if (attributes.isRegularFile() && attributes.size() <= TestRepositoryFiles.MAX_SOURCE_SIZE
+                            && TestRepositoryFiles.isJavaSourcePath(repositoryRoot.relativize(file).toString().replace('\\', '/'), isFile)) {
                         files.add(file);
                     }
                     return FileVisitResult.CONTINUE;
@@ -417,6 +419,16 @@ public final class TestRepositoryCheckout {
 
     private static Optional<String> readFileIfPresent(Path file) {
         return Files.isRegularFile(file) ? Optional.of(readFile(file)) : Optional.empty();
+    }
+
+    /** Reads a build file like the reader of a commit: a build file above {@link TestRepositoryFiles#MAX_SOURCE_SIZE} counts as missing. */
+    private static Optional<String> readBuildFileIfPresent(Path file) {
+        try {
+            return Files.isRegularFile(file) && Files.size(file) <= TestRepositoryFiles.MAX_SOURCE_SIZE ? Optional.of(readFile(file)) : Optional.empty();
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static String readFile(Path file) {
