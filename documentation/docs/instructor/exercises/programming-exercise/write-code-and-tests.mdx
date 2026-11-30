@@ -197,7 +197,18 @@ The problem statement is what students read, and it is *interactive*: when you b
 Edit it either with **Edit** on the exercise, or with **Edit in editor** in the action bar to have it side by side with the code. Both editors synchronize in real time when several people work at once — see [Collaborative Editing](#collaborative-editing).
 
 Use the CSS classes provided by your institution for recurring elements such as hints and examples.
-Your administrator can [install the shared stylesheet](/admin/production-setup/customization#style-exercise-problem-statements).
+For example, if your administrator has defined `.exercise-hint` in the
+[shared stylesheet](/admin/production-setup/customization#style-exercise-problem-statements),
+paste this HTML directly into the Markdown editor and replace the hint text:
+
+```html
+<div class="exercise-hint">
+    Hint: Consider a list that contains only negative numbers.
+</div>
+```
+
+Open the exercise preview to see how the hint will appear to students.
+
 Embedded SVGs can specify drawing properties such as `fill`, `stroke` and `stroke-width` directly as
 presentation attributes or in a drawing element’s `style` attribute. For inline styles, use a plain color
 such as `stroke: #245580` or `fill: none`. The conversion omits paint server references such as

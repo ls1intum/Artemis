@@ -44,6 +44,15 @@ describe('ExerciseStatementStylesheetComponent', () => {
         expect(button('save')).toBeNull();
     });
 
+    it('shows the literal markup for the preview hint even on a read-only deployment', () => {
+        load(false);
+        const snippet: HTMLElement = fixture.nativeElement.querySelector('[data-testid="stylesheet-usage-example"]');
+        expect(snippet).not.toBeNull();
+        expect(snippet.textContent).toContain('<div class="exercise-hint">');
+        expect(snippet.textContent.trimEnd()).toMatch(/<\/div>$/);
+        expect(snippet.querySelector('div')).toBeNull();
+    });
+
     it('saves even an empty stylesheet with the loaded revision only after an explicit click', () => {
         load();
         expect(button('save').disabled).toBe(true);

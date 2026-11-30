@@ -27,8 +27,8 @@ Ansible and Docker. The administration page reads the same file used by the exer
 current CSS, provides a preview, and saves edits when the Artemis process has write access.
 
 <Image src={exerciseStatementStylesheetEditor} size={ImageSize.large}
-       alt="Admin editor showing the deployment stylesheet and a preview of the exercise hint"
-       caption="Previewing an exercise hint in the stylesheet editor" />
+       alt="Admin editor showing the CSS rule, the HTML to paste into a problem statement, and the rendered hint"
+       caption="Using the exercise-hint class in a problem statement" />
 
 For a deployment-managed file, create `./exercise-statement.css` on the Docker host and mount it
 read-only. Admins can still view its contents in Artemis:

@@ -47,13 +47,23 @@
             </div>
         </div>
         @if (stylesheet()) {
-            <section class="min-w-0" aria-labelledby="stylesheet-preview-heading">
-                <h2 id="stylesheet-preview-heading" class="mt-0 mb-2 text-base font-semibold" jhiTranslate="artemisApp.exerciseStatementStylesheet.preview"></h2>
-                <p class="mb-3 text-sm text-muted-color" jhiTranslate="artemisApp.exerciseStatementStylesheet.previewDescription"></p>
-                <div class="rounded-md border border-(--border-color) p-4">
-                    <jhi-exercise-statement-stylesheet-preview data-testid="stylesheet-preview" [preview]="preview()" />
-                </div>
-            </section>
+            <div class="flex min-w-0 flex-col gap-4">
+                <section aria-labelledby="stylesheet-usage-heading">
+                    <h2 id="stylesheet-usage-heading" class="mt-0 mb-2 text-base font-semibold" jhiTranslate="artemisApp.exerciseStatementStylesheet.usageTitle"></h2>
+                    <p class="mb-2 text-sm text-muted-color" jhiTranslate="artemisApp.exerciseStatementStylesheet.usageDescription"></p>
+                    <pre
+                        class="m-0 whitespace-pre-wrap rounded-md border border-(--border-color) p-3 text-sm"
+                    ><code data-testid="stylesheet-usage-example">&lt;div class="exercise-hint"&gt;
+  <span jhiTranslate="artemisApp.exerciseStatementStylesheet.sampleHint"></span>
+&lt;/div&gt;</code></pre>
+                </section>
+                <section aria-labelledby="stylesheet-preview-heading">
+                    <h2 id="stylesheet-preview-heading" class="mt-0 mb-2 text-base font-semibold" jhiTranslate="artemisApp.exerciseStatementStylesheet.preview"></h2>
+                    <div class="rounded-md border border-(--border-color) p-4">
+                        <jhi-exercise-statement-stylesheet-preview data-testid="stylesheet-preview" [preview]="preview()" />
+                    </div>
+                </section>
+            </div>
         }
     </div>
 </div>
