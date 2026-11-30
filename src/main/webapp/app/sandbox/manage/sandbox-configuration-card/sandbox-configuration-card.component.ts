@@ -235,7 +235,10 @@ export class SandboxConfigurationCardComponent {
     private visit = 0;
     /** Counts the loads of the configuration, so a late load never overwrites a newer one. */
     private loadCount = 0;
-    /** Counts the changes started, so a load that began before a change never overwrites the state the change committed. */
+    /**
+     * Counts the changes of the shown exercise that started or completed, so a load that began before a change started or completed never overwrites the
+     * state the change committed.
+     */
     private operationCount = 0;
 
     constructor() {
@@ -306,8 +309,8 @@ export class SandboxConfigurationCardComponent {
                     return;
                 }
                 this.loading.set(false);
-                // A change started while the configuration was still loading owns the state now, also after it settled; a late load must not overwrite
-                // its result with the state from before it.
+                // A change that started or completed while the configuration was still loading owns the state now; a late load must not overwrite its
+                // result with the state from before it.
                 if (this.pendingOperation || this.operationCount !== operationsBefore) {
                     return;
                 }
@@ -451,7 +454,7 @@ export class SandboxConfigurationCardComponent {
     private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>, activation = false): void {
         const visit = this.visit;
         const exerciseId = this.loadedExerciseId;
-        const operation = ++this.operationCount;
+        this.operationCount++;
         const statusOnFailure = this.isMisconfigured() ? SandboxCardStatus.MISCONFIGURED : SandboxCardStatus.ERROR;
         const versionBefore = this.state().frameworkVersion;
         this.pendingOperation = { visit, transientPatch, run, activation };
@@ -465,6 +468,7 @@ export class SandboxConfigurationCardComponent {
                     this.reloadIfShownAgain(exerciseId);
                     return;
                 }
+                this.operationCount++;
                 this.pendingOperation = undefined;
                 this.settle(configuration);
             },
@@ -473,6 +477,7 @@ export class SandboxConfigurationCardComponent {
                     this.reloadIfShownAgain(exerciseId);
                     return;
                 }
+                const operation = ++this.operationCount;
                 const errorDetail = this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
                 this.failedActivation.set(activation);

@@ -882,6 +882,24 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
         });
 
+        it('never lets a load that began while a change ran overwrite the state the change committed', () => {
+            initEdit(configuredConfig());
+            const deactivation$ = new Subject<SandboxConfiguration>();
+            api.deactivate.mockReturnValue(deactivation$);
+            deactivateConfirmed();
+            const load$ = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(load$);
+            comp.retryLoadConfiguration();
+
+            deactivation$.next(inactiveConfig());
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+            // The load read the repository before the deactivation committed.
+            load$.next(configuredConfig());
+
+            expect(comp.loading()).toBe(false);
+            expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+        });
+
         it('reloads an exercise when a change started before leaving it settles after returning to it', () => {
             initEdit(configuredConfig());
             const deactivation$ = new Subject<SandboxConfiguration>();
