@@ -95,9 +95,16 @@ Use this procedure for a plain Java Gradle exercise that already uses Ares 2 on 
    JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew test
    ```
 
-3. **Check grading on the regular Java image.** Save the plan and rebuild the solution and template. Compare their test names and scores with their previous results. A Java syntax error should stop in the compile phase and show the file and line. A submission that compiles but fails an assertion should reach the test phase and identify the failing test.
+   If the exercise uses static code analysis, keep the additional **Static code analysis** phase and its **Execute at end regardless of previous failures** setting. For the standard Java rules, use the following script and keep the existing result paths so Artemis can read the findings even when a test fails.
 
-4. **Optionally select the prepared Gradle image.** Ask your administrator for the versioned `<release>-gradle` image that matches your Artemis template. For a standard exercise, align `build.gradle`, `settings.gradle`, the Gradle wrapper and the applied Gradle scripts with the generated reference. Its grading project is named `artemis-grading`, so different exercise titles can share the same image. Select the image in **Edit build plan**, save, and rebuild the solution. On a Docker build agent, look for `Reusing configuration cache` in **both** phase logs. Custom plugins, mirrors or tasks can prevent reuse. You can keep the regular Java image and the improvements from the first three steps. See the [prepared image and runner requirements](/admin/production-setup/localci-build-environment#preconfigure-a-java-gradle-grading-image).
+   ```bash
+   chmod +x ./gradlew
+   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew check -x test
+   ```
+
+3. **Check grading on the regular Java image.** Save the plan and rebuild the solution and template. Compare their test names and scores with their previous results. A Java syntax error should stop in the compile phase and show the file and line. A submission that compiles but fails an assertion should reach the test phase and identify the failing test. For exercises with static analysis, also compare the Checkstyle, PMD and SpotBugs findings on the same submission.
+
+4. **Optionally select the prepared Gradle image.** For exercises with static analysis, use the regular Java image. For the two-phase plan, ask your administrator for the versioned `<release>-gradle` image that matches your Artemis template. For a standard exercise, align `build.gradle`, `settings.gradle`, the Gradle wrapper and the applied Gradle scripts with the generated reference. Its grading project is named `artemis-grading`, so different exercise titles can share the same image. Select the image in **Edit build plan**, save, and rebuild the solution. On a Docker build agent, look for `Reusing configuration cache` in **both** phase logs. Custom plugins, mirrors or tasks can prevent reuse. You can keep the regular Java image and the improvements from the first three steps. See the [prepared image and runner requirements](/admin/production-setup/localci-build-environment#preconfigure-a-java-gradle-grading-image).
 
 ## Edit Repositories Checkout Paths (Optional)
 
