@@ -88,7 +88,7 @@ public class SandboxConfigurationService {
     private static final Map<ProjectType, Path> TEMPLATE_BUILD_FILES = templateBuildFiles();
 
     /** Which policy fields each Ares release accepts, see {@link AresCompatibilityManifest}. */
-    private static final Path COMPATIBILITY_MANIFEST = Path.of("sandbox", "ares-compatibility.yml");
+    private static final Path COMPATIBILITY_MANIFEST = Path.of("sandbox/ares-compatibility.yml");
 
     private final BareGitRepositoryService bareGitRepositoryService;
 
