@@ -116,6 +116,8 @@ public class BuildAgentDockerService implements EnvironmentAware {
 
     private final TaskScheduler taskScheduler;
 
+    private final GradleContainerPoolService gradleContainerPool;
+
     private boolean isFirstCleanup = true;
 
     @Value("${artemis.continuous-integration.image-cleanup.enabled:false}")
@@ -203,11 +205,12 @@ public class BuildAgentDockerService implements EnvironmentAware {
     private static final String ARM64_ARCHITECTURE = "arm64";
 
     public BuildAgentDockerService(BuildAgentConfiguration buildAgentConfiguration, DistributedDataAccessService distributedDataAccessService,
-            BuildJobContainerService buildJobContainerService, @Qualifier("taskScheduler") TaskScheduler taskScheduler) {
+            BuildJobContainerService buildJobContainerService, @Qualifier("taskScheduler") TaskScheduler taskScheduler, GradleContainerPoolService gradleContainerPool) {
         this.buildAgentConfiguration = buildAgentConfiguration;
         this.distributedDataAccessService = distributedDataAccessService;
         this.buildJobContainerService = buildJobContainerService;
         this.taskScheduler = taskScheduler;
+        this.gradleContainerPool = gradleContainerPool;
     }
 
     @Override
@@ -306,6 +309,7 @@ public class BuildAgentDockerService implements EnvironmentAware {
         }
 
         DockerClient dockerClient = buildAgentConfiguration.getDockerClient();
+        Instant staleBefore = isFirstCleanup ? Instant.EPOCH : Instant.now().minus(Duration.ofMinutes(containerExpiryMinutes));
         if (isFirstCleanup) {
             // Cleanup all dangling build containers after the application has started
             try {
@@ -350,7 +354,12 @@ public class BuildAgentDockerService implements EnvironmentAware {
 
         if (!danglingBuildContainers.isEmpty()) {
             log.info("Found {} dangling build containers", danglingBuildContainers.size());
-            danglingBuildContainers.forEach(container -> buildJobContainerService.stopUnresponsiveContainer(container.getId()));
+            for (Container container : danglingBuildContainers) {
+                // Docker keeps the original creation date when an idle container is renamed for a job.
+                if (!gradleContainerPool.protectsFromCleanup(container.getId(), container.getNames()[0], staleBefore)) {
+                    buildJobContainerService.stopUnresponsiveContainer(container.getId());
+                }
+            }
         }
         log.info("Cleanup dangling build containers done");
     }

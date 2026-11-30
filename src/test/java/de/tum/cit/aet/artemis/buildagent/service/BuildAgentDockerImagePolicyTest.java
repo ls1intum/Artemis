@@ -56,7 +56,7 @@ class BuildAgentDockerImagePolicyTest {
     private final BuildLogsMap logs = mock(BuildLogsMap.class);
 
     private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, mock(DistributedDataAccessService.class), mock(BuildJobContainerService.class),
-            mock(TaskScheduler.class));
+            mock(TaskScheduler.class), mock(GradleContainerPoolService.class));
 
     private String originalOs;
 
