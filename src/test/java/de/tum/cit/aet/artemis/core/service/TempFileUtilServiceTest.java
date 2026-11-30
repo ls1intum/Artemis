@@ -8,14 +8,20 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.AccessDeniedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystem;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.GroupPrincipal;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.spi.FileSystemProvider;
 
@@ -123,6 +129,36 @@ class TempFileUtilServiceTest {
         try (var files = Files.list(tempDirectory)) {
             assertThat(files).containsExactly(targetPath);
         }
+    }
+
+    @Test
+    void reportsTheRequiredGroupBeforeMovingAReplacementItCannotPublish() throws Exception {
+        var service = new TempFileUtilService(tempDirectory);
+        Path source = mock(Path.class);
+        Path target = mock(Path.class);
+        FileSystem fileSystem = mock(FileSystem.class);
+        FileSystemProvider provider = mock(FileSystemProvider.class);
+        when(source.getFileSystem()).thenReturn(fileSystem);
+        when(target.getFileSystem()).thenReturn(fileSystem);
+        when(fileSystem.provider()).thenReturn(provider);
+        var stagedView = mock(PosixFileAttributeView.class);
+        var targetView = mock(PosixFileAttributeView.class);
+        when(provider.getFileAttributeView(source, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)).thenReturn(stagedView);
+        when(provider.getFileAttributeView(target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS)).thenReturn(targetView);
+        var stagedAttributes = mock(PosixFileAttributes.class);
+        var targetAttributes = mock(PosixFileAttributes.class);
+        GroupPrincipal sharedGroup = () -> "artemis-shared";
+        when(stagedView.readAttributes()).thenReturn(stagedAttributes);
+        when(targetView.readAttributes()).thenReturn(targetAttributes);
+        when(targetAttributes.isRegularFile()).thenReturn(true);
+        when(stagedAttributes.group()).thenReturn(() -> "publisher");
+        when(targetAttributes.group()).thenReturn(sharedGroup);
+        var denied = new AccessDeniedException("group change denied");
+        doThrow(denied).when(stagedView).setGroup(sharedGroup);
+
+        assertThatThrownBy(() -> service.moveReplacing(source, target)).isInstanceOf(java.io.IOException.class).hasMessageContaining("artemis-shared").hasCause(denied);
+        verify(provider, never()).move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        verify(provider, never()).move(source, target, StandardCopyOption.REPLACE_EXISTING);
     }
 
     @Test

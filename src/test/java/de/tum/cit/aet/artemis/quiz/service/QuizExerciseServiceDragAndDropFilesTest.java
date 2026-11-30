@@ -17,7 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.quiz.test_repository.QuizExerciseTestRepository;
 /**
  * Unit tests for the file handling of drag and drop questions in the {@link QuizExerciseService}, in particular for questions or drag items without a stored file.
  */
-@ResourceLock("FilePathConverter")
+@Isolated("Repoints the process-wide upload root while other tests may read it")
 class QuizExerciseServiceDragAndDropFilesTest {
 
     @TempDir

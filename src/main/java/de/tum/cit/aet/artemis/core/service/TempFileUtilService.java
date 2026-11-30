@@ -175,7 +175,14 @@ public class TempFileUtilService {
             var attributes = publicationAttributes(source.getParent(), targetView);
             var stagedView = Files.getFileAttributeView(source, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
             if (!stagedView.readAttributes().group().equals(attributes.group())) {
-                stagedView.setGroup(attributes.group());
+                try {
+                    stagedView.setGroup(attributes.group());
+                }
+                catch (IOException cause) {
+                    String message = "Cannot replace %s: the staged upload could not be assigned to group %s".formatted(target, attributes.group().getName());
+                    log.warn(message, cause);
+                    throw new IOException(message, cause);
+                }
             }
             stagedView.setPermissions(attributes.permissions());
         }

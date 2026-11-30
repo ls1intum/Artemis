@@ -14,11 +14,11 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Gatherers;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.lang3.RandomStringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -186,7 +186,7 @@ public class FileUploadService {
         String originalFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
         String filename = FileUtil.generateFilename("", originalFilename, false);
         Path path = getTemporaryLectureFilePath(lectureId, filename);
-        writeNewUpload(file, path);
+        FileUtil.writeNewFileElseThrow(file, path);
         fileService.schedulePathForDeletion(path, minutesUntilDeletion);
         return filename;
     }
@@ -302,14 +302,9 @@ public class FileUploadService {
         }
 
         Path target = FileUtil.resolveWithinDirectoryElseThrow(FilePathConverter.getMarkdownFilePath(), filename);
-        try (var input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
-            FileUtil.writeNewFileElseThrow(input, target);
-        }
-        catch (FileAlreadyExistsException e) {
-            if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                throw e;
-            }
-            // Another exercise can already reference this name, including one imported concurrently.
+        // Another exercise can already reference this name, including one imported concurrently.
+        if (!FileUtil.writeNewFileIfAbsent(() -> Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS), target) && (!Files.isRegularFile(target) || !Files.isReadable(target))) {
+            throw new FileAlreadyExistsException(target.toString(), null, "Destination is not a readable regular file");
         }
     }
 
@@ -353,22 +348,14 @@ public class FileUploadService {
     private static Path writeNamedUpload(MultipartFile file, String originalName, Path directory, String prefix, boolean keepFilename) throws IOException {
         String filename = FileUtil.generateFilename(prefix, originalName, keepFilename);
         Path target = FileUtil.resolveWithinDirectoryElseThrow(directory, filename);
-        try {
-            writeNewUpload(file, target);
-        }
-        catch (FileAlreadyExistsException _) {
-            // Two uploads retaining the same name can arrive in the same millisecond.
-            String uniqueFilename = FileUtil.generateFilename(prefix + UUID.randomUUID() + "_", originalName, keepFilename);
+        if (!FileUtil.writeNewFileIfAbsent(file, target)) {
+            // Replace the 23-character timestamp on collision so even a name at the filesystem limit still fits.
+            String uniqueFilename = keepFilename ? prefix + RandomStringUtils.secure().nextAlphanumeric(22) + "_" + originalName
+                    : FileUtil.generateFilename(prefix, originalName, false);
             target = FileUtil.resolveWithinDirectoryElseThrow(directory, uniqueFilename);
-            writeNewUpload(file, target);
+            FileUtil.writeNewFileElseThrow(file, target);
         }
         return target;
-    }
-
-    private static void writeNewUpload(MultipartFile file, Path target) throws IOException {
-        try (var input = file.getInputStream()) {
-            FileUtil.writeNewFileElseThrow(input, target);
-        }
     }
 
     /**

@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.core.service;
 import static de.tum.cit.aet.artemis.core.config.Constants.ARTEMIS_FILE_PATH_PREFIX;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.abort;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.argThat;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryNotEmptyException;
@@ -22,6 +24,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,19 +80,22 @@ class FileUploadServiceTest {
     @Test
     void keepsBothMarkdownFilesUploadedWithTheSameNameInTheSameMillisecond() {
         var instant = ZonedDateTime.parse("2026-11-29T17:30:00Z");
-        var secondImage = new MockMultipartFile("file", image.getOriginalFilename(), "image/png", "second".getBytes(StandardCharsets.UTF_8));
+        // The first generated name fills a 255-byte filesystem component.
+        String originalName = "a".repeat(218) + ".png";
+        var firstImage = new MockMultipartFile("file", originalName, "image/png", "first".getBytes(StandardCharsets.UTF_8));
+        var secondImage = new MockMultipartFile("file", originalName, "image/png", "second".getBytes(StandardCharsets.UTF_8));
         try (var locations = mockStatic(FilePathConverter.class); var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
             locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(directory);
             clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
 
-            var first = fileUploadService.saveMarkdownFile(image, true);
+            var first = fileUploadService.saveMarkdownFile(firstImage, true);
             var second = fileUploadService.saveMarkdownFile(secondImage, true);
 
             Path firstName = Path.of(first.getPath()).getFileName();
             Path secondName = Path.of(second.getPath()).getFileName();
-            assertThat(firstName.toString()).isEqualTo("Markdown_2026-11-29T17-30-00-000_my_image.png");
-            assertThat(secondName.toString()).matches("Markdown_[0-9a-f-]{36}_2026-11-29T17-30-00-000_my_image\\.png");
-            assertThat(directory.resolve(firstName)).hasContent("content");
+            assertThat(firstName.toString()).isEqualTo("Markdown_2026-11-29T17-30-00-000_" + originalName);
+            assertThat(secondName.toString()).matches("Markdown_[A-Za-z0-9]{22}_" + Pattern.quote(originalName));
+            assertThat(directory.resolve(firstName)).hasContent("first");
             assertThat(directory.resolve(secondName)).hasContent("second");
         }
     }
@@ -155,6 +161,28 @@ class FileUploadServiceTest {
     }
 
     @Test
+    void conversationUploadRemovesWrittenBytesWhenClosingTheInputFails() throws IOException {
+        // A failure in the upload stream must not be mistaken for an existing destination.
+        var failure = new FileAlreadyExistsException("multipart staging file");
+        var interrupted = mock(MultipartFile.class);
+        when(interrupted.getOriginalFilename()).thenReturn(image.getOriginalFilename());
+        when(interrupted.getInputStream()).thenReturn(new ByteArrayInputStream(image.getBytes()) {
+
+            @Override
+            public void close() throws IOException {
+                throw failure;
+            }
+        });
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11, 22)).thenReturn(directory);
+            assertThatThrownBy(() -> fileUploadService.saveConversationFile(interrupted, 11, 22)).isInstanceOf(InternalServerErrorException.class).hasCause(failure);
+            assertThat(directory).isEmptyDirectory();
+            verify(interrupted).getInputStream();
+            verifyNoInteractions(fileUploadRepository);
+        }
+    }
+
+    @Test
     void reportsExamImageWriteFailure() throws IOException {
         Path blockedDirectory = directory.resolve("22");
         FileUtils.writeStringToFile(blockedDirectory.toFile(), "existing file", StandardCharsets.UTF_8);
@@ -201,6 +229,33 @@ class FileUploadServiceTest {
 
             assertThatThrownBy(() -> fileUploadService.restoreMarkdownFile(entry)).isInstanceOf(FileAlreadyExistsException.class);
             assertThat(blockedDirectory).hasContent("existing file");
+        }
+    }
+
+    @Test
+    void rejectsADanglingRestoreDestinationAndPreservesAReadableLinkedAsset() throws IOException {
+        Path entry = directory.resolve("diagram.png");
+        FileUtils.writeStringToFile(entry.toFile(), "archived image", StandardCharsets.UTF_8);
+        Path uploads = Files.createDirectory(directory.resolve("uploads"));
+        Path referent = directory.resolve("original.png");
+        Path link = uploads.resolve("diagram.png");
+        try {
+            Files.createSymbolicLink(link, referent);
+        }
+        catch (UnsupportedOperationException | IOException e) {
+            abort("Cannot create a symbolic link on this filesystem: " + e.getMessage());
+        }
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(uploads);
+
+            assertThatThrownBy(() -> fileUploadService.restoreMarkdownFile(entry)).isInstanceOf(FileAlreadyExistsException.class);
+            assertThat(Files.readSymbolicLink(link)).isEqualTo(referent);
+            assertThat(referent).doesNotExist();
+
+            FileUtils.writeStringToFile(referent.toFile(), "linked image", StandardCharsets.UTF_8);
+            fileUploadService.restoreMarkdownFile(entry);
+            assertThat(Files.readSymbolicLink(link)).isEqualTo(referent);
+            assertThat(referent).hasContent("linked image");
         }
     }
 

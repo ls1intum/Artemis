@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -42,6 +43,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -352,21 +354,38 @@ public class FileUtil {
      * companion to {@link #resolveWithinDirectoryElseThrow(Path, String)}, whose containment check is lexical and
      * therefore blind to symlinks on its own.
      *
-     * @param inputStream the stream to write; closed by the caller
-     * @param target      the file to create
+     * @param source supplies the stream after exclusive creation succeeds; its closure is part of the write
+     * @param target the file to create
      * @throws java.nio.file.FileAlreadyExistsException if {@code target} already exists, symlink included
      * @throws IOException                              if creating the directories or writing fails
      */
-    public static void writeNewFileElseThrow(@NonNull InputStream inputStream, @NonNull Path target) throws IOException {
+    public static void writeNewFileElseThrow(@NonNull InputStreamSource source, @NonNull Path target) throws IOException {
+        if (!writeNewFileIfAbsent(source, target)) {
+            throw new FileAlreadyExistsException(target.toString());
+        }
+    }
+
+    /**
+     * Writes and closes the input and output streams for a newly created file.
+     *
+     * @param source supplies the input stream once the target is reserved
+     * @param target the file to create
+     * @return false if exclusive creation found an existing target, true when the write completed
+     * @throws IOException if a directory, stream or cleanup operation fails
+     */
+    public static boolean writeNewFileIfAbsent(@NonNull InputStreamSource source, @NonNull Path target) throws IOException {
         Path parent = target.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        // Opened outside the try so that a failure of the open itself is NOT cleaned up: it throws
-        // FileAlreadyExistsException precisely when the path is somebody else's file or symlink, and that is the case
-        // this method exists to protect. Only once the open succeeds is the file ours to delete.
-        OutputStream outputStream = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-        try (outputStream) {
+        OutputStream outputStream;
+        try {
+            outputStream = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        }
+        catch (FileAlreadyExistsException _) {
+            return false;
+        }
+        try (outputStream; var inputStream = source.getInputStream()) {
             inputStream.transferTo(outputStream);
         }
         catch (IOException | RuntimeException e) {
@@ -376,11 +395,12 @@ public class FileUtil {
             try {
                 Files.deleteIfExists(target);
             }
-            catch (IOException cleanupFailure) {
+            catch (IOException | RuntimeException cleanupFailure) {
                 e.addSuppressed(cleanupFailure);
             }
             throw e;
         }
+        return true;
     }
 
     /**

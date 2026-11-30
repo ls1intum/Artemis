@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -266,6 +266,15 @@ attachments from their public paths. Existing attachments stay in place, and new
 `file_upload.server_file_path` empty. Earlier releases read that column during cleanup. If users have uploaded
 conversation attachments since the upgrade, restore the matching pre-upgrade backups before restarting the
 previous release. This returns the database and uploaded files to the time of the backup.
+
+On shared POSIX storage, check file groups before an upgrade and after restoring a backup. Run `ls -ldn`
+on the upload directory and representative existing files, and compare their numeric group IDs with the
+output of `id -G` for the Artemis service account on each node. Replacing an upload preserves its group and
+permission bits. If a node cannot assign the existing group, the server logs the target and group and keeps
+the original file. Give the service accounts membership in the intended shared group, or correct the group on
+the affected files and configure group inheritance on the directory. Restart service processes after changing
+group membership. Installations with extended ACLs should also verify the directory's default ACL, which new
+inodes inherit on Linux.
 
 ### 10.9: Personal VCS Access Tokens Are Deprecated
 

@@ -115,9 +115,7 @@ class FileUtilUnitTest {
             return;
         }
 
-        try (InputStream inputStream = new ByteArrayInputStream("attacker".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, plantedLink)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(InputStream::nullInputStream, plantedLink)).isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(outsideTarget)).isEqualTo("original");
     }
@@ -126,9 +124,7 @@ class FileUtilUnitTest {
     void writesANewFileAndCreatesMissingParentDirectories(@TempDir Path tempDir) throws Exception {
         Path target = tempDir.resolve("nested").resolve("created").resolve("file.txt");
 
-        try (InputStream inputStream = new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8))) {
-            FileUtil.writeNewFileElseThrow(inputStream, target);
-        }
+        FileUtil.writeNewFileElseThrow(() -> new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8)), target);
 
         assertThat(Files.readString(target)).isEqualTo("content");
     }
@@ -153,7 +149,7 @@ class FileUtilUnitTest {
             }
         };
 
-        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(failingHalfWay, target)).isInstanceOf(IOException.class).hasMessageContaining("stream broke");
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> failingHalfWay, target)).isInstanceOf(IOException.class).hasMessageContaining("stream broke");
 
         assertThat(Files.exists(target)).as("the truncated file must not be left behind").isFalse();
     }
@@ -167,9 +163,9 @@ class FileUtilUnitTest {
         Path target = tempDir.resolve("existing.txt");
         FileUtils.writeStringToFile(target.toFile(), "original", StandardCharsets.UTF_8);
 
-        try (InputStream inputStream = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, target)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> {
+            throw new AssertionError("An existing file must be rejected before opening the upload");
+        }, target)).isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(target)).isEqualTo("original");
     }
@@ -179,9 +175,8 @@ class FileUtilUnitTest {
         Path target = tempDir.resolve("file.txt");
         FileUtils.writeStringToFile(target.toFile(), "original", StandardCharsets.UTF_8);
 
-        try (InputStream inputStream = new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8))) {
-            assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(inputStream, target)).isInstanceOf(FileAlreadyExistsException.class);
-        }
+        assertThatThrownBy(() -> FileUtil.writeNewFileElseThrow(() -> new ByteArrayInputStream("replacement".getBytes(StandardCharsets.UTF_8)), target))
+                .isInstanceOf(FileAlreadyExistsException.class);
 
         assertThat(Files.readString(target)).isEqualTo("original");
     }
