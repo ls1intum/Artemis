@@ -81,6 +81,7 @@ public class RateLimitingProperties {
      * Requests per minute for unauthenticated oidc flow initiation
      * If not specified, uses the default from {@link de.tum.cit.aet.artemis.core.security.RateLimitType#OIDC_AUTHORIZATION}
      */
+    @Positive
     private Integer oidcAuthorizationRequestsPerMinute;
 
     /**
@@ -238,14 +239,7 @@ public class RateLimitingProperties {
      * @param oidcAuthorizationRequestsPerMinute the requests per minute limit
      */
     public void setOidcAuthorizationRequestsPerMinute(Integer oidcAuthorizationRequestsPerMinute) {
-        // Use default value if oidcAuthorizationRequestsPerMinute is <= 0
-        // to prevent IllegalArgumentException for Bucket4j.
-        if (oidcAuthorizationRequestsPerMinute != null && oidcAuthorizationRequestsPerMinute <= 0) {
-            this.oidcAuthorizationRequestsPerMinute = 300;
-        }
-        else {
-            this.oidcAuthorizationRequestsPerMinute = oidcAuthorizationRequestsPerMinute;
-        }
+        this.oidcAuthorizationRequestsPerMinute = oidcAuthorizationRequestsPerMinute;
     }
 
     public Integer getProblemStatementRenderingRequestsPerMinute() {

@@ -78,9 +78,9 @@ public enum RateLimitType {
      * To protect the cluster's memory without blocking legitimate users—such as an entire campus network initiating an exam
      * simultaneously from behind a single NAT address—this limit is configured to be significantly higher than standard authentication limits.
      * <p>
-     * Default: 300 requests per minute per client.
+     * Default: 60 requests per minute per client.
      */
-    OIDC_AUTHORIZATION(300),
+    OIDC_AUTHORIZATION(60),
 
     /**
      * Rate limit for the stateless problem-statement rendering endpoint.
