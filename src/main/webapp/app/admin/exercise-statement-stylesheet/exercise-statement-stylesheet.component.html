@@ -1,0 +1,59 @@
+<h1 *adminTitleBarTitle class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.exerciseStatementStylesheet.title"></h1>
+<div class="mx-auto flex max-w-5xl flex-col gap-4 p-3 sm:p-6">
+    <p class="m-0 text-muted-color" id="stylesheet-description" jhiTranslate="artemisApp.exerciseStatementStylesheet.description"></p>
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="flex min-w-0 flex-col gap-3">
+            @if (stylesheet()) {
+                <div class="flex flex-col gap-2">
+                    <label for="statement-stylesheet" class="font-semibold"><code>public/exercise-statement.css</code></label>
+                    @if (!writable()) {
+                        <p class="m-0 text-muted-color" jhiTranslate="artemisApp.exerciseStatementStylesheet.readOnly"></p>
+                    }
+                    <textarea
+                        #editor
+                        id="statement-stylesheet"
+                        data-testid="stylesheet-editor"
+                        tumAetUiTextarea
+                        class="w-full resize-y font-mono"
+                        rows="14"
+                        spellcheck="false"
+                        autocapitalize="off"
+                        aria-describedby="stylesheet-description"
+                        [value]="draft()"
+                        [readOnly]="!writable() || !!operation()"
+                        (input)="edit(editor.value)"
+                    ></textarea>
+                </div>
+            }
+            <div class="flex flex-wrap items-center gap-2">
+                @if (writable()) {
+                    <button type="button" tumAetUiButton data-testid="stylesheet-save" [disabled]="!canSave()" (click)="save()">
+                        <span [jhiTranslate]="operation() === 'save' ? 'entity.action.saving' : 'entity.action.save'"></span>
+                    </button>
+                }
+                <button type="button" tumAetUiButton severity="secondary" variant="outlined" data-testid="stylesheet-reload" [disabled]="!!operation()" (click)="reload()">
+                    <span [jhiTranslate]="dirty() ? 'artemisApp.exerciseStatementStylesheet.discard' : 'artemisApp.exerciseStatementStylesheet.reload'"></span>
+                </button>
+            </div>
+            @if (errorKey(); as error) {
+                <p class="m-0 text-state-danger" role="alert" data-testid="stylesheet-error" [jhiTranslate]="error"></p>
+            }
+            <div role="status">
+                @if (operation() === 'load') {
+                    <span jhiTranslate="loading"></span>
+                } @else if (justSaved()) {
+                    <span jhiTranslate="artemisApp.exerciseStatementStylesheet.saved"></span>
+                }
+            </div>
+        </div>
+        @if (stylesheet()) {
+            <section class="min-w-0" aria-labelledby="stylesheet-preview-heading">
+                <h2 id="stylesheet-preview-heading" class="mt-0 mb-2 text-base font-semibold" jhiTranslate="artemisApp.exerciseStatementStylesheet.preview"></h2>
+                <p class="mb-3 text-sm text-muted-color" jhiTranslate="artemisApp.exerciseStatementStylesheet.previewDescription"></p>
+                <div class="rounded-md border border-(--border-color) p-4">
+                    <jhi-exercise-statement-stylesheet-preview data-testid="stylesheet-preview" [preview]="preview()" />
+                </div>
+            </section>
+        }
+    </div>
+</div>

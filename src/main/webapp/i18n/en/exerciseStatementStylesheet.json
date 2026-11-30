@@ -1,0 +1,23 @@
+{
+    "artemisApp": {
+        "exerciseStatementStylesheet": {
+            "title": "Exercise statement stylesheet",
+            "description": "These CSS rules apply to exercise problem statements across this Artemis instance.",
+            "readOnly": "Artemis has read-only access to this file. Update it through your deployment to change the styles.",
+            "discard": "Discard changes and reload",
+            "reload": "Reload file",
+            "loadFailed": "Could not load the stylesheet. Try reloading the file.",
+            "conflict": "The file has changed since you opened it. Copy any edits you want to keep, then reload the file before saving.",
+            "writeDenied": "The server refused the write. You can still copy your edits before reloading the file.",
+            "saveFailed": "Could not save the stylesheet. Your edits are still here. Try saving again.",
+            "saved": "Stylesheet saved. Reload open exercise pages to see the changes.",
+            "preview": "Preview",
+            "previewDescription": "The sample includes a heading, a paragraph with <code>code</code>, and a hint with the class <code>exercise-hint</code>.",
+            "sampleTitle": "Find the largest number",
+            "sampleTask": "Implement <code>maximum</code> to return the largest number in a list.",
+            "sampleHint": "Hint: Consider a list that contains only negative numbers.",
+            "previewUnavailable": "This browser does not support the scoped stylesheet preview.",
+            "previewInvalid": "The browser could not parse this stylesheet. Correct the CSS before saving."
+        }
+    }
+}

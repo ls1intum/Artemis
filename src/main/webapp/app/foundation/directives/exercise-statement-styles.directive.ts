@@ -1,4 +1,5 @@
 import { DOCUMENT, Directive, ErrorHandler, Service, booleanAttribute, effect, inject, input } from '@angular/core';
+import { createScopedExerciseStatementSheet } from 'app/foundation/util/exercise-statement-styles.util';
 
 const STYLESHEET_PATH = 'public/exercise-statement.css';
 
@@ -25,23 +26,7 @@ class ExerciseStatementStyles {
         }
         const css = await response.text();
         if (css.trim()) {
-            const sheet = new CSSStyleSheet();
-            // insertRule accepts exactly one rule. The browser parses selectors, pseudo-elements and conditional rules inside this scope.
-            sheet.insertRule(`@scope ([artemis-exercise-statement]) { ${css}\n }`);
-            keepScopedRules(sheet.cssRules[0] as CSSScopeRule);
-            this.document.adoptedStyleSheets.push(sheet);
-        }
-    }
-}
-
-/** @scope limits selector matching. Name-defining rules such as @keyframes and @font-face would still register globally. */
-function keepScopedRules(parent: CSSGroupingRule): void {
-    for (let index = parent.cssRules.length - 1; index >= 0; index--) {
-        const rule = parent.cssRules[index];
-        if (rule instanceof CSSStyleRule || rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule || rule instanceof CSSContainerRule) {
-            keepScopedRules(rule);
-        } else if (typeof CSSNestedDeclarations === 'undefined' || !(rule instanceof CSSNestedDeclarations)) {
-            parent.deleteRule(index);
+            this.document.adoptedStyleSheets.push(createScopedExerciseStatementSheet(css));
         }
     }
 }

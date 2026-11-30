@@ -199,7 +199,9 @@ Edit it either with **Edit** on the exercise, or with **Edit in editor** in the 
 Use the CSS classes provided by your institution for recurring elements such as hints and examples.
 Your administrator can [install the shared stylesheet](/admin/production-setup/customization#style-exercise-problem-statements).
 Embedded SVGs can specify drawing properties such as `fill`, `stroke` and `stroke-width` directly as
-presentation attributes or in a drawing element’s `style` attribute.
+presentation attributes or in a drawing element’s `style` attribute. For inline styles, use a plain color
+such as `stroke: #245580` or `fill: none`. The conversion omits paint server references such as
+`fill: url(#gradient)` and CSS variables such as `stroke: var(--pen)`.
 
 The problem statement is Markdown, plus the two Artemis-specific constructs below.
 

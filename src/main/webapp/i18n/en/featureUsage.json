@@ -733,6 +733,10 @@
                         "name": "Imprint and privacy statement",
                         "description": "Viewing and editing the imprint and the privacy statement."
                     },
+                    "EXERCISE_STATEMENT_STYLESHEET": {
+                        "name": "Exercise statement stylesheet",
+                        "description": "Viewing and editing the CSS file for exercise statements."
+                    },
                     "DEPENDENCIES": {
                         "name": "Dependencies and vulnerabilities",
                         "description": "The software bill of materials and known vulnerabilities."

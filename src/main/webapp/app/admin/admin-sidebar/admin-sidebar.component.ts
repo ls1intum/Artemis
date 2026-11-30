@@ -18,6 +18,7 @@ import {
     faList,
     faLock,
     faMagnifyingGlassChart,
+    faPalette,
     faPlug,
     faPuzzlePiece,
     faRobot,
@@ -329,6 +330,13 @@ export class AdminSidebarComponent {
                 title: 'Features',
                 translation: 'global.menu.admin.sidebar.features',
                 testId: 'admin-features',
+            },
+            {
+                routerLink: '/admin/exercise-statement-stylesheet',
+                icon: faPalette,
+                title: 'Exercise statement stylesheet',
+                translation: 'global.menu.admin.sidebar.exerciseStyles',
+                testId: 'admin-exercise-statement-stylesheet',
             },
             {
                 routerLink: '/admin/imprint',

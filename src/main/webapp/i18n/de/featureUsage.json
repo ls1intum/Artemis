@@ -733,6 +733,10 @@
                         "name": "Impressum und Datenschutzerklärung",
                         "description": "Impressum und Datenschutzerklärung ansehen und bearbeiten."
                     },
+                    "EXERCISE_STATEMENT_STYLESHEET": {
+                        "name": "Stylesheet für Aufgabenstellungen",
+                        "description": "Anzeigen und Bearbeiten der CSS-Datei für Aufgabenstellungen."
+                    },
                     "DEPENDENCIES": {
                         "name": "Abhängigkeiten und Schwachstellen",
                         "description": "Die Softwarestückliste und bekannte Schwachstellen."
