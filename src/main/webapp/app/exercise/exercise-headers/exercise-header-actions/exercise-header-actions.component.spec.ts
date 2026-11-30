@@ -548,7 +548,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             return exercise;
         };
 
-        it('should provide a participation token for a team participation', () => {
+        it('should provide a student git token for a team participation', () => {
             const exercise = programmingExercise([
                 {
                     id: 10,
@@ -562,7 +562,7 @@ describe('ExerciseHeaderActionsComponent', () => {
             createComponent(exercise);
 
             const codeButton = fixture.debugElement.query(By.directive(CodeButtonComponent)).componentInstance as CodeButtonComponent;
-            expect(codeButton.vcsAccessTokenSourceInfo()).toEqual({ returnedTokenType: 'participation-token', participationId: 10 });
+            expect(codeButton.gitTokenSourceInfo()).toEqual({ tokenType: 'student', participationId: 10 });
         });
 
         it('should replace a known participation and emit it', () => {

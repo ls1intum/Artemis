@@ -14,18 +14,18 @@
                 "expand": "Einstellungsmenü ausklappen"
             },
             "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
-            "vcsAccessTokensOverview": {
-                "title": "Repository-Git-Tokens",
-                "description": "Eine Übersicht der Repository-Git-Tokens, mit denen du Repositories über HTTPS klonen kannst. Jedes Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert es sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
+            "gitTokenOverview": {
+                "title": "Git-Tokens",
+                "description": "Eine Übersicht der Git-Tokens, mit denen du Repositories über HTTPS klonen kannst. Jeder Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert ihn sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neuer erstellt.",
                 "table": {
                     "course": "Kurs",
                     "exercise": "Aufgabe",
                     "type": "Typ",
                     "repository": "Repository",
-                    "empty": "Noch keine Zugriffstokens."
+                    "empty": "Noch keine Git-Tokens."
                 },
                 "type": {
-                    "participation": "Teilnahme",
+                    "student": "Studierende",
                     "template": "Vorlage",
                     "solution": "Lösung",
                     "tests": "Tests",
@@ -35,8 +35,8 @@
                 },
                 "revoke": {
                     "label": "Widerrufen",
-                    "question": "Möchtest du dieses VCS-Zugriffstoken wirklich widerrufen? Es funktioniert sofort nicht mehr. Beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neues erstellt.",
-                    "success": "Das VCS-Zugriffstoken wurde widerrufen."
+                    "question": "Möchtest du diesen Git-Token wirklich widerrufen? Er funktioniert sofort nicht mehr. Beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neuer erstellt.",
+                    "success": "Der Git-Token wurde widerrufen."
                 }
             },
             "passkeys": "Passkeys",
@@ -181,7 +181,7 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "infoText": "Das persönliche VCS-Zugriffstoken ist veraltet. Es funktioniert noch bis zu seinem Ablauf, aber du kannst kein neues mehr erstellen. Verwende stattdessen Repository-Zugriffstokens: Der Klon-Dialog eines Repositories erstellt ein Token für genau dieses Repository, und die Übersicht aller deiner Repository-Zugriffstokens findest du weiter unten auf dieser Seite.",
+                "infoText": "Der persönliche VCS-Zugriffstoken ist veraltet. Er funktioniert noch bis zu seinem Ablauf, aber du kannst keinen neuen mehr erstellen. Verwende stattdessen Git-Tokens: Der Klon-Dialog eines Repositories erstellt einen Token für genau dieses Repository, und die Übersicht aller deiner Git-Tokens findest du weiter oben auf dieser Seite.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
                 "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken, es gibt also nichts zu widerrufen.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",
@@ -348,7 +348,7 @@
                     "MAINTENANCE": "Systemankündigungen",
                     "MAVEN_CENTRAL_RATE_LIMIT": "Fehlschlagende Aufgaben-Builds wegen Maven-Central-Rate-Limits (Lehrende)",
                     "PASSWORD_CHANGED": "Passwort geändert",
-                    "CREDENTIALS_REVOKED": "Passkeys, SSH-Schlüssel oder Zugriffstoken widerrufen"
+                    "CREDENTIALS_REVOKED": "Passkeys, SSH-Schlüssel oder Git-Tokens widerrufen"
                 },
                 "viewPasskeySettings": "Passkey-Einstellungen anzeigen",
                 "viewVcsTokenSettings": "VCS-Token-Einstellungen anzeigen",
@@ -381,10 +381,10 @@
             },
             "credentialRevocation": {
                 "title": "Zugangsdaten widerrufen",
-                "explanation": "Passkeys, SSH-Schlüssel und Repository-Zugriffstoken erlauben jeweils für sich allein die Nutzung deines Kontos und funktionieren auch nach einer Passwortänderung weiter. Widerrufe sie hier, wenn eines davon kopiert worden sein könnte oder du es nicht mehr brauchst. Dein Passwort wird dabei nicht geändert.",
+                "explanation": "Passkeys, SSH-Schlüssel und Git-Tokens erlauben jeweils für sich allein die Nutzung deines Kontos und funktionieren auch nach einer Passwortänderung weiter. Widerrufe sie hier, wenn eines davon kopiert worden sein könnte oder du es nicht mehr brauchst. Dein Passwort wird dabei nicht geändert.",
                 "passkeys": "Alle Passkeys löschen. Du musst deine Geräte erneut registrieren, bevor du dich das nächste Mal mit einem Passkey anmeldest.",
                 "sshKeys": "Alle SSH-Schlüssel löschen. Der Repository-Zugriff über SSH funktioniert erst wieder, wenn du einen neuen Schlüssel hinzufügst.",
-                "vcsAccessTokens": "Alle Repository-Zugriffstoken löschen. Das Klonen über HTTPS mit einem Token funktioniert erst wieder, wenn du ein neues Token erstellst.",
+                "gitTokens": "Alle Git-Tokens löschen. Das Klonen über HTTPS mit einem Token funktioniert erst wieder, wenn du einen neuen Token erstellst.",
                 "revoke": "Ausgewählte Zugangsdaten widerrufen",
                 "confirmationQuestion": "Möchtest du die ausgewählten Zugangsdaten wirklich widerrufen? Das kann nicht rückgängig gemacht werden und alles, was sie verwendet, funktioniert sofort nicht mehr.",
                 "success": "Die ausgewählten Zugangsdaten wurden widerrufen."

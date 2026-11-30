@@ -6,7 +6,7 @@ import { AgentAccessSettingsComponent } from 'app/account/user/settings/credenti
 import { CredentialRevocationSettingsComponent } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation-settings.component';
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
-import { VcsAccessTokenOverviewComponent } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.component';
+import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.component';
 import { VcsAccessTokensSettingsComponent } from 'app/account/user/settings/credentials/vcs-access-tokens-settings/vcs-access-tokens-settings.component';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
@@ -22,8 +22,8 @@ class MockSshUserSettingsComponent {}
 @Component({ selector: 'jhi-vcs-access-tokens-settings', template: '' })
 class MockVcsAccessTokensSettingsComponent {}
 
-@Component({ selector: 'jhi-vcs-access-token-overview', template: '' })
-class MockVcsAccessTokenOverviewComponent {}
+@Component({ selector: 'jhi-git-token-overview', template: '' })
+class MockGitTokenOverviewComponent {}
 
 @Component({ selector: 'jhi-agent-access-settings', template: '' })
 class MockAgentAccessSettingsComponent {}
@@ -53,7 +53,7 @@ describe('CredentialsSettingsComponent', () => {
                         PasskeySettingsComponent,
                         SshUserSettingsComponent,
                         VcsAccessTokensSettingsComponent,
-                        VcsAccessTokenOverviewComponent,
+                        GitTokenOverviewComponent,
                         AgentAccessSettingsComponent,
                         CredentialRevocationSettingsComponent,
                     ],
@@ -63,7 +63,7 @@ describe('CredentialsSettingsComponent', () => {
                         MockPasskeySettingsComponent,
                         MockSshUserSettingsComponent,
                         MockVcsAccessTokensSettingsComponent,
-                        MockVcsAccessTokenOverviewComponent,
+                        MockGitTokenOverviewComponent,
                         MockAgentAccessSettingsComponent,
                         MockCredentialRevocationSettingsComponent,
                     ],
@@ -81,7 +81,7 @@ describe('CredentialsSettingsComponent', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-ssh-user-settings')).toBeTruthy();
-        expect(fixture.nativeElement.querySelector('jhi-vcs-access-token-overview')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('jhi-git-token-overview')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-credential-revocation-settings')).toBeTruthy();
     });
 
@@ -128,20 +128,20 @@ describe('CredentialsSettingsComponent', () => {
 
     it('refreshes only the credential lists affected by bulk revocation', () => {
         createComponent();
-        const updateRegisteredPasskeys = vi.fn();
+        const reloadRegisteredPasskeys = vi.fn();
         const refreshSshKeys = vi.fn();
         const clearRevokedToken = vi.fn();
         const loadTokens = vi.fn();
         Object.defineProperties(fixture.componentInstance, {
-            passkeySettings: { value: () => ({ updateRegisteredPasskeys }) },
+            passkeySettings: { value: () => ({ reloadRegisteredPasskeys }) },
             sshSettings: { value: () => ({ refreshSshKeys }) },
             vcsAccessTokenSettings: { value: () => ({ clearRevokedToken }) },
-            vcsAccessTokenOverview: { value: () => ({ loadTokens }) },
+            gitTokenOverview: { value: () => ({ loadTokens }) },
         });
 
-        fixture.componentInstance.onCredentialsRevoked({ passkeys: true, sshKeys: false, vcsAccessTokens: true });
+        fixture.componentInstance.onCredentialsRevoked({ passkeys: true, sshKeys: false, gitTokens: true });
 
-        expect(updateRegisteredPasskeys).toHaveBeenCalledOnce();
+        expect(reloadRegisteredPasskeys).toHaveBeenCalledOnce();
         expect(refreshSshKeys).not.toHaveBeenCalled();
         expect(clearRevokedToken).toHaveBeenCalledOnce();
         expect(loadTokens).toHaveBeenCalledOnce();

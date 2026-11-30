@@ -14,56 +14,56 @@ import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-
 import { ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { RouterLink } from '@angular/router';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
-import { VcsAccessTokenOverviewService } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.service';
-import { VcsAccessTokenOverview, VcsAccessTokenType } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.model';
+import { GitTokenOverviewService } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.service';
+import { GitTokenOverview, GitTokenType } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.model';
 
-const TYPE_LABEL_KEY_PREFIX = 'artemisApp.userSettings.vcsAccessTokensOverview.type.';
+const TYPE_LABEL_KEY_PREFIX = 'artemisApp.userSettings.gitTokenOverview.type.';
 
 /**
- * User-settings page listing the VCS access tokens the current user owns (participation tokens plus repository-scoped staff tokens) and letting them revoke individual tokens.
+ * User-settings page listing the git tokens the current user owns (student and staff git tokens) and letting them revoke individual tokens.
  * The token secret is never shown here — only display metadata (course, exercise, a short repository type and the repository URI). Revoking a token simply lets the next
  * clone-dialog visit re-mint a fresh one. The list is small, so it is loaded in full and the tumaet-ui table paginates, sorts, and filters it client-side.
  */
 @Component({
-    selector: 'jhi-vcs-access-token-overview',
-    templateUrl: './vcs-access-token-overview.component.html',
+    selector: 'jhi-git-token-overview',
+    templateUrl: './git-token-overview.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [TumAetUiTableComponent, TumAetUiButtonComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink],
 })
-export class VcsAccessTokenOverviewComponent implements OnInit {
-    private readonly service = inject(VcsAccessTokenOverviewService);
+export class GitTokenOverviewComponent implements OnInit {
+    private readonly service = inject(GitTokenOverviewService);
     private readonly alertService = inject(AlertService);
     private readonly deleteDialogService = inject(DeleteDialogService);
     private readonly translateService = inject(TranslateService);
 
-    private readonly allTokens = signal<VcsAccessTokenOverview[]>([]);
-    protected readonly rows = signal<VcsAccessTokenOverview[]>([]);
+    private readonly allTokens = signal<GitTokenOverview[]>([]);
+    protected readonly rows = signal<GitTokenOverview[]>([]);
     protected readonly totalCount = signal(0);
     protected readonly isLoading = signal(false);
 
-    protected readonly courseColumnTemplate = viewChild<CellTemplateRef<VcsAccessTokenOverview>>('courseColumn');
-    protected readonly exerciseColumnTemplate = viewChild<CellTemplateRef<VcsAccessTokenOverview>>('exerciseColumn');
-    protected readonly typeColumnTemplate = viewChild<CellTemplateRef<VcsAccessTokenOverview>>('typeColumn');
-    protected readonly repositoryColumnTemplate = viewChild<CellTemplateRef<VcsAccessTokenOverview>>('repositoryColumn');
+    protected readonly courseColumnTemplate = viewChild<CellTemplateRef<GitTokenOverview>>('courseColumn');
+    protected readonly exerciseColumnTemplate = viewChild<CellTemplateRef<GitTokenOverview>>('exerciseColumn');
+    protected readonly typeColumnTemplate = viewChild<CellTemplateRef<GitTokenOverview>>('typeColumn');
+    protected readonly repositoryColumnTemplate = viewChild<CellTemplateRef<GitTokenOverview>>('repositoryColumn');
 
     // Columns drop out as the screen narrows so the table always fits and the revoke action stays on-screen (no horizontal scrolling needed): the wide repository URI only shows on
     // very wide screens (2xl) where there is room for all columns, the course hides below md, and the exercise and type — enough to identify and revoke a token — are always shown.
     // The repository column gets a width floor so, when shown, the URI claims space and renders in ~2 lines instead of being starved by the other columns.
-    protected readonly columns = computed<ColumnDef<VcsAccessTokenOverview>[]>(() => [
-        { field: 'courseTitle', headerKey: 'artemisApp.userSettings.vcsAccessTokensOverview.table.course', sort: true, hideBelow: 'md', templateRef: this.courseColumnTemplate() },
-        { field: 'exerciseTitle', headerKey: 'artemisApp.userSettings.vcsAccessTokensOverview.table.exercise', sort: true, templateRef: this.exerciseColumnTemplate() },
-        { headerKey: 'artemisApp.userSettings.vcsAccessTokensOverview.table.type', templateRef: this.typeColumnTemplate() },
-        { headerKey: 'artemisApp.userSettings.vcsAccessTokensOverview.table.repository', hideBelow: '2xl', width: '20rem', templateRef: this.repositoryColumnTemplate() },
+    protected readonly columns = computed<ColumnDef<GitTokenOverview>[]>(() => [
+        { field: 'courseTitle', headerKey: 'artemisApp.userSettings.gitTokenOverview.table.course', sort: true, hideBelow: 'md', templateRef: this.courseColumnTemplate() },
+        { field: 'exerciseTitle', headerKey: 'artemisApp.userSettings.gitTokenOverview.table.exercise', sort: true, templateRef: this.exerciseColumnTemplate() },
+        { headerKey: 'artemisApp.userSettings.gitTokenOverview.table.type', templateRef: this.typeColumnTemplate() },
+        { headerKey: 'artemisApp.userSettings.gitTokenOverview.table.repository', hideBelow: '2xl', width: '20rem', templateRef: this.repositoryColumnTemplate() },
     ]);
 
     // Row identity (type + id, since ids are only unique within a token table) so the table reuses row DOM across reloads.
-    protected readonly trackByToken: TrackByFunction<VcsAccessTokenOverview> = (_, token) => `${token.tokenType}-${token.id}`;
+    protected readonly trackByToken: TrackByFunction<GitTokenOverview> = (_, token) => `${token.tokenType}-${token.id}`;
 
     private readonly dialogErrorSource = new Subject<string>();
     protected readonly dialogError$ = this.dialogErrorSource.asObservable();
 
     protected readonly faTrash = faTrash;
-    protected readonly VcsAccessTokenType = VcsAccessTokenType;
+    protected readonly GitTokenType = GitTokenType;
     protected readonly RepositoryType = RepositoryType;
 
     private lastQuery: TumAetUiTableQueryEvent = { pageIndex: 0, pageSize: 20 };
@@ -73,7 +73,7 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
     }
 
     /**
-     * Loads the current user's VCS access tokens from the server and applies the current query (page, sort, search) to them.
+     * Loads the current user's git tokens from the server and applies the current query (page, sort, search) to them.
      */
     loadTokens(): void {
         this.isLoading.set(true);
@@ -129,7 +129,7 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
      *
      * @param token the token to build the search text for
      */
-    private searchHaystack(token: VcsAccessTokenOverview): string {
+    private searchHaystack(token: GitTokenOverview): string {
         return [token.courseTitle, token.exerciseTitle, token.studentLogin, token.repositoryUri, this.translateService.instant(this.tokenTypeLabelKey(token))]
             .filter(Boolean)
             .join(' ')
@@ -137,13 +137,13 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
     }
 
     /**
-     * The i18n key of the short label describing a token's repository type (e.g. "Template", "Assignment") or, for a participation token, "Participation".
+     * The i18n key of the short label describing a staff git token's repository type (e.g. "Template", "Assignment") or a student git token.
      *
      * @param token the token to label
      */
-    protected tokenTypeLabelKey(token: VcsAccessTokenOverview): string {
-        if (token.tokenType === VcsAccessTokenType.PARTICIPATION) {
-            return `${TYPE_LABEL_KEY_PREFIX}participation`;
+    protected tokenTypeLabelKey(token: GitTokenOverview): string {
+        if (token.tokenType === GitTokenType.STUDENT) {
+            return `${TYPE_LABEL_KEY_PREFIX}student`;
         }
         switch (token.repositoryType) {
             case RepositoryType.TEMPLATE:
@@ -162,34 +162,34 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
     }
 
     /**
-     * The router link to the token's course, or {@code undefined} if the course is unknown. Participation tokens belong to the current user (who may be a student without
-     * course-management access), so they link to the student-facing course page; repository-scoped staff tokens link to course management.
+     * The router link to the token's course, or {@code undefined} if the course is unknown. Student git tokens belong to the current user (who may be a student without
+     * course-management access), so they link to the student-facing course page; staff git tokens link to course management.
      *
      * @param token the token whose course to link to
      */
-    protected courseLink(token: VcsAccessTokenOverview): (string | number)[] | undefined {
+    protected courseLink(token: GitTokenOverview): (string | number)[] | undefined {
         if (!token.courseId) {
             return undefined;
         }
-        return token.tokenType === VcsAccessTokenType.PARTICIPATION ? ['/courses', token.courseId] : ['/course-management', token.courseId];
+        return token.tokenType === GitTokenType.STUDENT ? ['/courses', token.courseId] : ['/course-management', token.courseId];
     }
 
     /**
      * The router link to the token's exercise, or {@code undefined} if it cannot be built. The target depends on the token kind so it never points a user at a page they cannot open:
-     * participation tokens (owned by the current user, possibly a student) use the student-facing routes, while repository-scoped staff tokens use the course-management routes.
+     * student git tokens use the student-facing routes, while staff git tokens use the course-management routes.
      * Exam exercises are routed through their exam (and, for staff, exercise group).
      *
      * @param token the token whose exercise to link to
      */
-    protected exerciseLink(token: VcsAccessTokenOverview): (string | number)[] | undefined {
+    protected exerciseLink(token: GitTokenOverview): (string | number)[] | undefined {
         if (!token.courseId || !token.exerciseId) {
             return undefined;
         }
-        if (token.tokenType === VcsAccessTokenType.PARTICIPATION) {
+        if (token.tokenType === GitTokenType.STUDENT) {
             // Student-facing routes: exam exercises are reached through the exam, regular exercises through the exercise page.
             return token.examId ? ['/courses', token.courseId, 'exams', token.examId] : ['/courses', token.courseId, 'exercises', token.exerciseId];
         }
-        // Staff repository token: course-management routes (staff have access there).
+        // Staff git token: course-management routes (staff have access there).
         return token.examId && token.exerciseGroupId
             ? ['/course-management', token.courseId, 'exams', token.examId, 'exercise-groups', token.exerciseGroupId, 'programming-exercises', token.exerciseId]
             : ['/course-management', token.courseId, 'programming-exercises', token.exerciseId];
@@ -200,10 +200,10 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
      *
      * @param token the token the user wants to revoke
      */
-    protected openRevokeDialog(token: VcsAccessTokenOverview): void {
+    protected openRevokeDialog(token: GitTokenOverview): void {
         const deleteDialogData: DeleteDialogData = {
             requireConfirmationOnlyForAdditionalChecks: false,
-            deleteQuestion: 'artemisApp.userSettings.vcsAccessTokensOverview.revoke.question',
+            deleteQuestion: 'artemisApp.userSettings.gitTokenOverview.revoke.question',
             translateValues: {},
             actionType: ActionType.Delete,
             buttonType: ButtonType.ERROR,
@@ -218,13 +218,13 @@ export class VcsAccessTokenOverviewComponent implements OnInit {
      *
      * @param token the token to revoke
      */
-    revokeToken(token: VcsAccessTokenOverview): void {
+    revokeToken(token: GitTokenOverview): void {
         this.service.revokeToken(token.tokenType, token.id).subscribe({
             next: () => {
                 this.dialogErrorSource.next('');
                 this.allTokens.set(this.allTokens().filter((candidate) => !(candidate.id === token.id && candidate.tokenType === token.tokenType)));
                 this.applyQuery(this.lastQuery);
-                this.alertService.success('artemisApp.userSettings.vcsAccessTokensOverview.revoke.success');
+                this.alertService.success('artemisApp.userSettings.gitTokenOverview.revoke.success');
             },
             error: (error: HttpErrorResponse) => {
                 this.dialogErrorSource.next(error.message);

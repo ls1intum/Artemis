@@ -9,21 +9,21 @@ import { MockDeleteDialogService } from 'test/helpers/mocks/service/mock-delete-
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { RepositoryType } from 'app/programming/shared/code-editor/model/code-editor.model';
-import { VcsAccessTokenOverviewComponent } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.component';
-import { VcsAccessTokenOverviewService } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.service';
-import { VcsAccessTokenOverview, VcsAccessTokenType } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.model';
+import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.component';
+import { GitTokenOverviewService } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.service';
+import { GitTokenOverview, GitTokenType } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.model';
 
-describe('VcsAccessTokenOverviewComponent', () => {
-    let fixture: ComponentFixture<VcsAccessTokenOverviewComponent>;
-    let comp: VcsAccessTokenOverviewComponent;
+describe('GitTokenOverviewComponent', () => {
+    let fixture: ComponentFixture<GitTokenOverviewComponent>;
+    let comp: GitTokenOverviewComponent;
 
     const serviceMock = { getTokens: vi.fn(), revokeToken: vi.fn() };
     const alertServiceMock = { error: vi.fn(), success: vi.fn(), addAlert: vi.fn() };
 
-    const tokens: VcsAccessTokenOverview[] = [
+    const tokens: GitTokenOverview[] = [
         {
             id: 1,
-            tokenType: VcsAccessTokenType.REPOSITORY,
+            tokenType: GitTokenType.STAFF,
             repositoryType: RepositoryType.TEMPLATE,
             courseId: 10,
             courseTitle: 'Course One',
@@ -33,7 +33,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
         },
         {
             id: 2,
-            tokenType: VcsAccessTokenType.REPOSITORY,
+            tokenType: GitTokenType.STAFF,
             repositoryType: RepositoryType.USER,
             courseId: 20,
             courseTitle: 'Course Two',
@@ -44,7 +44,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
         },
         {
             id: 3,
-            tokenType: VcsAccessTokenType.PARTICIPATION,
+            tokenType: GitTokenType.STUDENT,
             courseId: 10,
             courseTitle: 'Course One',
             exerciseId: 300,
@@ -59,7 +59,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
 
         await TestBed.configureTestingModule({
             providers: [
-                { provide: VcsAccessTokenOverviewService, useValue: serviceMock },
+                { provide: GitTokenOverviewService, useValue: serviceMock },
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: DeleteDialogService, useClass: MockDeleteDialogService },
                 { provide: AlertService, useValue: alertServiceMock },
@@ -67,7 +67,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
                 provideRouter([]),
             ],
         }).compileComponents();
-        fixture = TestBed.createComponent(VcsAccessTokenOverviewComponent);
+        fixture = TestBed.createComponent(GitTokenOverviewComponent);
         comp = fixture.componentInstance;
     });
 
@@ -113,24 +113,24 @@ describe('VcsAccessTokenOverviewComponent', () => {
     });
 
     it('maps every token to a short repository-type label', () => {
-        expect(comp['tokenTypeLabelKey'](tokens[0])).toBe('artemisApp.userSettings.vcsAccessTokensOverview.type.template');
-        expect(comp['tokenTypeLabelKey'](tokens[1])).toBe('artemisApp.userSettings.vcsAccessTokensOverview.type.assignment');
-        expect(comp['tokenTypeLabelKey'](tokens[2])).toBe('artemisApp.userSettings.vcsAccessTokensOverview.type.participation');
+        expect(comp['tokenTypeLabelKey'](tokens[0])).toBe('artemisApp.userSettings.gitTokenOverview.type.template');
+        expect(comp['tokenTypeLabelKey'](tokens[1])).toBe('artemisApp.userSettings.gitTokenOverview.type.assignment');
+        expect(comp['tokenTypeLabelKey'](tokens[2])).toBe('artemisApp.userSettings.gitTokenOverview.type.student');
     });
 
-    it('links staff repository tokens to course management and participation tokens to the student routes', () => {
-        // Repository (staff) token -> course-management (staff have access there).
+    it('links staff git tokens to course management and student git tokens to the student routes', () => {
+        // Staff git token -> course-management (staff have access there).
         expect(comp['courseLink'](tokens[0])).toEqual(['/course-management', 10]);
         expect(comp['exerciseLink'](tokens[0])).toEqual(['/course-management', 10, 'programming-exercises', 100]);
-        // Participation token -> student-facing routes (the owner may be a student without course-management access).
+        // Student git token -> student-facing routes (the owner may be a student without course-management access).
         expect(comp['courseLink'](tokens[2])).toEqual(['/courses', 10]);
         expect(comp['exerciseLink'](tokens[2])).toEqual(['/courses', 10, 'exercises', 300]);
     });
 
-    it('routes exam exercises through the exam (participation) or exercise group (staff)', () => {
-        const staffExamToken: VcsAccessTokenOverview = {
+    it('routes exam exercises through the exam (student) or exercise group (staff)', () => {
+        const staffExamToken: GitTokenOverview = {
             id: 9,
-            tokenType: VcsAccessTokenType.REPOSITORY,
+            tokenType: GitTokenType.STAFF,
             repositoryType: RepositoryType.TEMPLATE,
             courseId: 10,
             courseTitle: 'Course One',
@@ -141,9 +141,9 @@ describe('VcsAccessTokenOverviewComponent', () => {
         };
         expect(comp['exerciseLink'](staffExamToken)).toEqual(['/course-management', 10, 'exams', 5, 'exercise-groups', 7, 'programming-exercises', 100]);
 
-        const participationExamToken: VcsAccessTokenOverview = {
+        const studentExamToken: GitTokenOverview = {
             id: 8,
-            tokenType: VcsAccessTokenType.PARTICIPATION,
+            tokenType: GitTokenType.STUDENT,
             courseId: 10,
             courseTitle: 'Course One',
             examId: 5,
@@ -151,7 +151,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
             exerciseId: 100,
             exerciseTitle: 'Exam Exercise',
         };
-        expect(comp['exerciseLink'](participationExamToken)).toEqual(['/courses', 10, 'exams', 5]);
+        expect(comp['exerciseLink'](studentExamToken)).toEqual(['/courses', 10, 'exams', 5]);
     });
 
     it('revokes a token, removes it from the list and reports success', () => {
@@ -160,10 +160,10 @@ describe('VcsAccessTokenOverviewComponent', () => {
 
         comp.revokeToken(tokens[1]);
 
-        expect(serviceMock.revokeToken).toHaveBeenCalledWith(VcsAccessTokenType.REPOSITORY, 2);
+        expect(serviceMock.revokeToken).toHaveBeenCalledWith(GitTokenType.STAFF, 2);
         expect(comp['rows']().map((token) => token.id)).toEqual([1, 3]);
         expect(comp['totalCount']()).toBe(2);
-        expect(alertServiceMock.success).toHaveBeenCalledWith('artemisApp.userSettings.vcsAccessTokensOverview.revoke.success');
+        expect(alertServiceMock.success).toHaveBeenCalledWith('artemisApp.userSettings.gitTokenOverview.revoke.success');
     });
 
     it('revokes a token through the confirmation dialog', () => {
@@ -173,7 +173,7 @@ describe('VcsAccessTokenOverviewComponent', () => {
         // The mock delete dialog immediately triggers the confirm callback, so this drives the full revoke flow.
         comp['openRevokeDialog'](tokens[0]);
 
-        expect(serviceMock.revokeToken).toHaveBeenCalledWith(VcsAccessTokenType.REPOSITORY, 1);
+        expect(serviceMock.revokeToken).toHaveBeenCalledWith(GitTokenType.STAFF, 1);
         expect(comp['rows']().map((token) => token.id)).toEqual([2, 3]);
     });
 

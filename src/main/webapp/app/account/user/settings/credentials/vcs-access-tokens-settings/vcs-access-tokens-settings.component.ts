@@ -14,7 +14,7 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
 
 /**
  * Shows the deprecation notice of the personal VCS access token and lets the user revoke a token that still exists.
- * New personal tokens cannot be created any more; the repository access tokens replace them.
+ * New personal tokens cannot be created any more; student and staff git tokens replace them.
  */
 @Component({
     selector: 'jhi-vcs-access-tokens-settings',

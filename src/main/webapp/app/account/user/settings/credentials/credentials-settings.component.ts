@@ -5,7 +5,7 @@ import { AgentAccessSettingsComponent } from 'app/account/user/settings/credenti
 import { CredentialRevocationSettingsComponent } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation-settings.component';
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
-import { VcsAccessTokenOverviewComponent } from 'app/account/user/settings/credentials/vcs-access-token-overview/vcs-access-token-overview.component';
+import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.component';
 import { VcsAccessTokensSettingsComponent } from 'app/account/user/settings/credentials/vcs-access-tokens-settings/vcs-access-tokens-settings.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -17,7 +17,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
         PasskeySettingsComponent,
         SshUserSettingsComponent,
         VcsAccessTokensSettingsComponent,
-        VcsAccessTokenOverviewComponent,
+        GitTokenOverviewComponent,
         AgentAccessSettingsComponent,
         CredentialRevocationSettingsComponent,
     ],
@@ -28,7 +28,7 @@ export class CredentialsSettingsComponent {
     private readonly passkeySettings = viewChild(PasskeySettingsComponent);
     private readonly sshSettings = viewChild(SshUserSettingsComponent);
     private readonly vcsAccessTokenSettings = viewChild(VcsAccessTokensSettingsComponent);
-    private readonly vcsAccessTokenOverview = viewChild(VcsAccessTokenOverviewComponent);
+    private readonly gitTokenOverview = viewChild(GitTokenOverviewComponent);
 
     readonly isPasskeyAvailable = this.profileService.isModuleFeatureActive(MODULE_FEATURE_PASSKEY);
     /** The personal VCS access token is deprecated and cannot be created any more, so the section exists for whoever still holds one and may need to revoke it. */
@@ -42,9 +42,9 @@ export class CredentialsSettingsComponent {
         if (choice.sshKeys) {
             this.sshSettings()?.refreshSshKeys();
         }
-        if (choice.vcsAccessTokens) {
+        if (choice.gitTokens) {
             this.vcsAccessTokenSettings()?.clearRevokedToken();
-            this.vcsAccessTokenOverview()?.loadTokens();
+            this.gitTokenOverview()?.loadTokens();
         }
     }
 }

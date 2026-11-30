@@ -815,11 +815,11 @@ describe('AccountService', () => {
             req.flush(null);
         });
 
-        it('should get VCS access token for a participation', () => {
+        it('should get student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.getVcsAccessToken(participationId).subscribe((response) => {
+            accountService.getStudentGitToken(participationId).subscribe((response) => {
                 expect(response.body).toEqual(token);
             });
 
@@ -827,11 +827,11 @@ describe('AccountService', () => {
             req.flush(token);
         });
 
-        it('should create VCS access token for a participation', () => {
+        it('should create student git token for a participation', () => {
             const participationId = 1;
             const token = 'vcs-token';
 
-            accountService.createVcsAccessToken(participationId).subscribe(() => {});
+            accountService.createStudentGitToken(participationId).subscribe(() => {});
 
             const req = httpMock.expectOne({ method: 'PUT', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
             req.flush(token);

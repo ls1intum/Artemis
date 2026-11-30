@@ -702,7 +702,7 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         // a credential change (see AuditEventConstants.SECURITY_EVENT_TYPES).
         assertThat(auditEventService.findAll(AuditLogType.SECURITY, null, Pageable.unpaged())).anySatisfy(event -> {
             assertThat(event.getType()).isEqualTo(Constants.ADMIN_CHANGE_USER_PASSWORD);
-            assertThat(event.getData()).containsEntry("revokedPasskeys", "true").containsEntry("revokedSshKeys", "true").containsEntry("revokedVcsAccessTokens", "true");
+            assertThat(event.getData()).containsEntry("revokedPasskeys", "true").containsEntry("revokedSshKeys", "true").containsEntry("revokedGitTokens", "true");
         });
     }
 

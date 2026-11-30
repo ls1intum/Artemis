@@ -432,12 +432,12 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Sends a request to the server to obtain the VCS access token for a specific participation.
-     * Users can use this access token to clone the repository belonging to a participation.
+     * Sends a request to the server to obtain the student git token for a specific participation.
+     * Students can use this git token to clone the repository belonging to their participation.
      *
-     * @param participationId The participation for which the VCS access token is requested
+     * @param participationId The participation for which the student git token is requested
      */
-    getVcsAccessToken(participationId: number): Observable<HttpResponse<string>> {
+    getStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
         return this.http.get<string>('api/account/participation-vcs-access-token', {
             observe: 'response',
@@ -447,12 +447,12 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Sends a request to the server, to create a VCS access token for a specific participation.
-     * Users can use this access token to clone the repository belonging to a participation.
+     * Sends a request to the server to create a student git token for a specific participation.
+     * Students can use this git token to clone the repository belonging to their participation.
      *
-     * @param participationId The participation for which the VCS access token should get created
+     * @param participationId The participation for which the student git token should be created
      */
-    createVcsAccessToken(participationId: number): Observable<HttpResponse<string>> {
+    createStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
         return this.http.put<string>('api/account/participation-vcs-access-token', null, {
             observe: 'response',

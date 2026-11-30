@@ -487,7 +487,7 @@ export class UserManagementComponent implements OnInit, OnDestroy {
         // Deactivating revokes every credential of the account, so it is confirmed like any other deletion. Activating
         // deletes nothing and is not interrupted.
         if (!isActivated) {
-            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, vcsAccessTokens: true });
+            const confirmed = await this.credentialRevocationConfirmationService.confirm({ passkeys: true, sshKeys: true, gitTokens: true });
             if (!confirmed) {
                 return;
             }

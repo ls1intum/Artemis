@@ -201,8 +201,8 @@ public class AccountResource {
             throw new BadRequestAlertException("At least one credential type must be selected for revocation", ENTITY_NAME, "noCredentialTypeSelected");
         }
         User user = userRepository.getUser();
-        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, vcsAccessTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
-                choice.vcsAccessTokens());
+        log.info("REST request to revoke the credentials of user {}: passkeys={}, sshKeys={}, gitTokens={}", user.getLogin(), choice.passkeys(), choice.sshKeys(),
+                choice.gitTokens());
         accountCredentialRevocationService.revokeSelectedCredentials(user, choice, "revoked by the user");
         accountSecurityNotificationService.credentialsRevoked(user, choice);
         return ResponseEntity.ok().build();

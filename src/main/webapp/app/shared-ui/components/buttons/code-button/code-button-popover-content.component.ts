@@ -136,7 +136,7 @@ export class CodeButtonPopoverContentComponent {
     }
 
     /**
-     * Returns the repository URL for display without exposing a VCS access token.
+     * Returns the repository URL for display without exposing a git token.
      *
      * A token URL has the format `https://username:token@vcs-server.com/repository.git`. The regular expression captures
      * `://username:` as `$1` and `@` as `$2`, then replaces the token between them with `**********`.

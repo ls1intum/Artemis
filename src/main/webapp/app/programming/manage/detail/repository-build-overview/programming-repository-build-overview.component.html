@@ -36,7 +36,7 @@
                             [repositoryUri]="status.participation!.repositoryUri!"
                             [repositoryViewLink]="['.', 'repository', panel.repositoryType]"
                             [exerciseId]="exercise.id"
-                            [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: panel.repositoryType }"
+                            [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: panel.repositoryType }"
                         />
                         <jhi-programming-exercise-instructor-repo-download [exerciseId]="exercise.id" [repositoryType]="panel.repositoryType" />
                     </div>
@@ -137,7 +137,7 @@
                     [repositoryUri]="exercise.testRepositoryUri"
                     [repositoryViewLink]="['.', 'repository', RepositoryType.TESTS]"
                     [exerciseId]="exercise.id"
-                    [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.TESTS }"
+                    [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: RepositoryType.TESTS }"
                 />
                 <jhi-programming-exercise-instructor-repo-download [exerciseId]="exercise.id" [repositoryType]="RepositoryType.TESTS" />
             </div>
@@ -166,7 +166,7 @@
                         [repositoryUri]="repository.repositoryUri"
                         [repositoryViewLink]="['.', 'repository', RepositoryType.AUXILIARY, repository.id]"
                         [exerciseId]="exercise.id"
-                        [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: repository.id }"
+                        [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: repository.id }"
                     />
                     <jhi-programming-exercise-instructor-repo-download
                         [exerciseId]="exercise.id"
