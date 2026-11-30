@@ -39,7 +39,7 @@ jobs:
           python3 supporting_scripts/test_verified_installers.py
 
   deployment-fixtures:
-    name: Ansible and Compose deployment fixtures
+    name: Deployment artifact and Compose fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -49,15 +49,10 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14'
-      - name: Install the deployment runner's locked Ansible dependencies
-        run: python -m pip install --require-hashes -r .github/python-dependencies/requirements.txt
-      - name: Validate inventory selection, rollback and rendered test-server topologies
+      - name: Validate artifact selection, rollback and test-server topologies
         run: |
           shellcheck deployment/docker/prepare-test-server-agent.sh
-          node --test .github/scripts/deployment-artifacts.test.mjs deployment/ansible/role-wars.test.mjs deployment/docker/test-server-roles.test.mjs
+          node --test .github/scripts/deployment-artifacts.test.mjs deployment/docker/test-server-roles.test.mjs
 
   # The test templates are copied verbatim into every new exercise's test repository, so their
   # unit test lives under supporting_scripts/ instead of next to them.

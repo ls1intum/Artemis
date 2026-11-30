@@ -2,7 +2,7 @@
 id: index
 title: Production Setup
 sidebar_label: Production Setup
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 ---
 
 The general setup steps are described in the [development setup steps](/developer/setup).
@@ -30,15 +30,15 @@ In the **Deploy Artemis with Ansible** workflow, enter the CI branch and exact c
 or enter a numeric release tag. For a rollback to a universal release, enter that tag and
 select **Use the universal WAR of the specified rollback release**. The workflow resolves
 the inventory group for the selected environment. For a CI commit that predates role WARs,
-it verifies the universal artifact from the same run and selects its exact versioned filename. Its preflight verifies that each node
-belongs to one artifact group and checks both executable digests before systemd stops.
+it verifies the universal artifact from the same run and selects its exact versioned filename.
+Before stopping a service, the deployment playbook checks every host's role and verifies the selected WARs.
 
-To deploy directly, run the wrapper from an `artemis-ansible` checkout with its dependencies
-installed. Set `source_checkout` to the absolute path of the Artemis source checkout.
-Select the matching inventory cluster and version-update playbook. For a release:
+To deploy directly, use a checkout of [artemis-ansible](https://github.com/ls1intum/artemis-ansible)
+that includes the role WAR playbook. Install its dependencies and select the inventory cluster
+and version-update playbook for the target environment. The following command deploys a release to staging1.
 
 ```bash
-wrapper="$source_checkout/deployment/ansible"
+wrapper="$PWD/playbooks/role-wars"
 update="$PWD/playbooks/artemis-staging1/nodes-version-update.yml"
 args=(-e "@$wrapper/role-wars.yml" -e artemis_cluster=artemis_staging1 -e "artemis_update_playbook=$update")
 ansible-playbook "$wrapper/deploy-role-wars.yml" "${args[@]}" -e "artemis_release=$RELEASE"
@@ -50,12 +50,11 @@ Add `--tags preflight` to check the inputs on the controller without running the
 The collection installs the selected executable at its existing systemd path, saves
 the previous WAR with the `.old` suffix, and waits for node 1 before restarting other nodes.
 For a universal rollback, append `-e artemis_universal_rollback=true` to the release command.
-Older releases without a checksum manifest can be deployed with the collection's original
-command after independently verifying the release:
-
-```bash
-ansible-playbook "$update" -e "artemis_version=$PREVIOUS_RELEASE"
-```
+If that release predates `SHA256SUMS`, the playbook requires GitHub's SHA-256 digest for its
+`Artemis.war` release asset. Dedicated releases and local CI artifacts require a checksum manifest.
+For an older universal release that also lacks a GitHub digest, supply an independently
+verified backup as `Artemis.war` alongside its trusted `SHA256SUMS`. Use
+`artemis_war_directory` and `artemis_universal_rollback=true` for the local deployment.
 
 After core reports healthy, verify the build agent appears in administration. Submit a
 programming exercise and check its logs, feedback and result. For a pool with AI Workers,

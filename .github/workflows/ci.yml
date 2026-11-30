@@ -353,7 +353,6 @@ jobs:
               - 'gradlew'
               - 'gradlew.bat'
             has_workflows:
-              - 'deployment/ansible/**'
               - 'deployment/docker/test-server-*'
               - 'deployment/docker/prepare-test-server-agent.sh'
               - 'deployment/docker/artemis/config/**'

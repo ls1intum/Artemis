@@ -153,13 +153,11 @@ jobs:
         with:
           repository: 'ls1intum/artemis-ansible'
 
-      - name: Check out deployment configuration and Python dependency lock
+      - name: Check out Python dependency lock
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: artemis-deployment
-          sparse-checkout: |
-            .github/python-dependencies
-            deployment/ansible
+          path: artemis-dependency-lock
+          sparse-checkout: .github/python-dependencies
           sparse-checkout-cone-mode: false
 
       - name: Set up Python
@@ -169,7 +167,7 @@ jobs:
 
       - name: Install Artemis-Ansible dependencies
         run: |
-          python3 -m pip install --require-hashes -r artemis-deployment/.github/python-dependencies/requirements.txt
+          python3 -m pip install --require-hashes -r artemis-dependency-lock/.github/python-dependencies/requirements.txt
           ansible-galaxy collection install -r requirements.yml --force
           ansible-galaxy install -r requirements.yml --force
           ansible-galaxy install -r ~/.ansible/collections/ansible_collections/ls1intum/artemis/requirements.yml
@@ -220,8 +218,8 @@ jobs:
             source_args=(-e "artemis_war_directory=$WAR_DIRECTORY")
             if [[ -n "$LEGACY_FILENAME" ]]; then source_args+=(-e artemis_universal_rollback=true); fi
           fi
-          ansible-playbook artemis-deployment/deployment/ansible/deploy-role-wars.yml \
-            -e @artemis-deployment/deployment/ansible/role-wars.yml \
+          ansible-playbook playbooks/role-wars/deploy-role-wars.yml \
+            -e @playbooks/role-wars/role-wars.yml \
             -e "artemis_update_playbook=$(realpath -- "$ANSIBLE_PLAYBOOK_PATH")" \
             -e "artemis_cluster=$cluster" -e "ansible_user=$DEPLOYMENT_USER" "${source_args[@]}"
 
