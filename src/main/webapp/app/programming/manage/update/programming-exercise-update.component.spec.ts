@@ -70,6 +70,7 @@ import { ExerciseMetadataSyncService } from 'app/exercise/synchronization/servic
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { ProblemStatementSyncService } from 'app/exercise/synchronization/services/problem-statement-sync.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
+import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 vi.mock('y-monaco', () => ({
     // Use a real `function` (not an arrow) so the production code can invoke it with `new`.
@@ -559,6 +560,9 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.sandboxCardAvailable()).toBe(true);
         });
 
+        const sandboxCard = (): SandboxConfigurationCardComponent =>
+            fixture.debugElement.query(By.directive(SandboxConfigurationCardComponent)).componentInstance as SandboxConfigurationCardComponent;
+
         it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
             fixture.detectChanges();
             comp.programmingExercise = new ProgrammingExercise(course, undefined);
@@ -575,12 +579,15 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             expect(container.hidden).toBe(true);
             expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            expect(sandboxCard().visible()).toBe(false);
 
             comp.isSimpleMode.set(false);
             fixture.detectChanges();
 
             expect(container.hidden).toBe(false);
             expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+            // The card reloads its configuration when it is shown again, because the tests repository may have changed meanwhile.
+            expect(sandboxCard().visible()).toBe(true);
         });
 
         it('is not available without the sandbox module, for an editor, or while creating or importing an exercise', () => {

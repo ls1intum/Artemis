@@ -75,6 +75,12 @@ export class SandboxConfigurationCardComponent {
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
 
+    /**
+     * Whether the edit form shows the card. The simple mode hides the card instead of removing it, so a change that is still running settles in it. The
+     * tests repository can change while the card is hidden, so it loads the configuration again when it is shown again, as a new card would.
+     */
+    readonly visible = input(true);
+
     /** Only Java templates integrate Ares, and the black-box template runs its tests without it, so the card is shown for the other Java exercises only. */
     readonly isAvailable = computed(() => {
         const exercise = this.programmingExercise();
@@ -240,6 +246,8 @@ export class SandboxConfigurationCardComponent {
      * state the change committed.
      */
     private operationCount = 0;
+    /** Whether the card was visible when {@link visible} last changed, so it reloads only when it is shown again. */
+    private wasVisible = true;
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
@@ -251,6 +259,30 @@ export class SandboxConfigurationCardComponent {
             }
             untracked(() => this.switchToExercise(exerciseId));
         });
+        effect(() => {
+            const visible = this.visible();
+            untracked(() => {
+                if (visible && !this.wasVisible) {
+                    this.reloadWhenVisibleAgain();
+                }
+                this.wasVisible = visible;
+            });
+        });
+    }
+
+    /**
+     * Loads the configuration of the shown exercise again, and the versions if loading them failed. A change that is still running keeps the card as it
+     * is: it settles the card when it completes.
+     */
+    private reloadWhenVisibleAgain(): void {
+        const exerciseId = this.loadedExerciseId;
+        if (exerciseId === undefined || exerciseId !== this.programmingExercise().id || TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
+            return;
+        }
+        this.loadConfiguration(exerciseId);
+        if (this.versionsLoadFailed()) {
+            this.loadVersions(exerciseId);
+        }
     }
 
     private switchToExercise(exerciseId: number): void {

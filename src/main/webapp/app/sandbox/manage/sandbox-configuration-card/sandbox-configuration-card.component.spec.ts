@@ -500,6 +500,97 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
     });
 
+    describe('when the edit form shows it again after the simple mode hid it', () => {
+        function hideAndShow(): void {
+            fixture.componentRef.setInput('visible', false);
+            fixture.detectChanges();
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+        }
+
+        it('loads the configuration again, as a new card would, and shows a load error if that fails', () => {
+            initEdit(configuredConfig());
+            api.getConfiguration.mockReturnValue(of(misconfiguredConfig()));
+
+            hideAndShow();
+
+            expect(api.getConfiguration).toHaveBeenCalledTimes(2);
+            expect(comp.status()).toBe(SandboxCardStatus.MISCONFIGURED);
+
+            api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+            hideAndShow();
+
+            expect(comp.loadFailed()).toBe(true);
+        });
+
+        it('loads nothing while it stays visible or hidden', () => {
+            initEdit(configuredConfig());
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+            fixture.componentRef.setInput('visible', false);
+            fixture.detectChanges();
+
+            expect(api.getConfiguration).toHaveBeenCalledOnce();
+            expect(api.getFrameworkVersions).toHaveBeenCalledOnce();
+        });
+
+        it('loads a card that starts hidden, and loads it again when it is shown', () => {
+            api.getConfiguration.mockReturnValue(of(configuredConfig()));
+            fixture.componentRef.setInput('visible', false);
+            fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+            fixture.detectChanges();
+            expect(api.getConfiguration).toHaveBeenCalledOnce();
+
+            fixture.componentRef.setInput('visible', true);
+            fixture.detectChanges();
+
+            expect(api.getConfiguration).toHaveBeenCalledTimes(2);
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
+        it('keeps a change that is still running, which settles the card when it completes', () => {
+            initEdit(inactiveConfig());
+            const activate$ = new Subject<SandboxConfiguration>();
+            api.activate.mockReturnValue(activate$.asObservable());
+            comp.onActivate();
+
+            hideAndShow();
+
+            expect(api.getConfiguration).toHaveBeenCalledOnce();
+            expect(comp.status()).toBe(SandboxCardStatus.GENERATING);
+            activate$.next(configuredConfig());
+            activate$.complete();
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
+        it('loads the versions again only if loading them failed', () => {
+            api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+            initEdit(configuredConfig());
+            expect(comp.versionsLoadFailed()).toBe(true);
+            api.getFrameworkVersions.mockReturnValue(of(VERSIONS));
+
+            hideAndShow();
+
+            expect(api.getFrameworkVersions).toHaveBeenCalledTimes(2);
+            expect(comp.versionsLoadFailed()).toBe(false);
+            expect(comp.selectableVersions()).toEqual(VERSIONS.selectableVersions);
+
+            hideAndShow();
+
+            expect(api.getFrameworkVersions).toHaveBeenCalledTimes(2);
+        });
+
+        it('reads nothing for a card that is not available', () => {
+            fixture.componentRef.setInput('programmingExercise', javaExercise(42, ProjectType.MAVEN_BLACKBOX));
+            fixture.detectChanges();
+
+            hideAndShow();
+
+            expect(api.getConfiguration).not.toHaveBeenCalled();
+            expect(api.getFrameworkVersions).not.toHaveBeenCalled();
+        });
+    });
+
     it('blocks the toggle and version selector while the edit-mode config is loading', () => {
         const load$ = new Subject<SandboxConfiguration>();
         api.getConfiguration.mockReturnValue(load$.asObservable());
