@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -60,14 +61,19 @@ public class SandboxResource {
     /**
      * GET programming-exercises/:exerciseId/framework-versions : the Ares versions an instructor can pin for an exercise and the version each template
      * starts with. They are the same for every exercise, but only those who can edit an exercise need them.
+     * <p>
+     * Administrators pass the access check without the exercise being loaded, so the endpoint checks that the exercise exists, like the configuration does.
      *
      * @param exerciseId of the programming exercise
-     * @return 200 (OK) with the versions in the body
+     * @return 200 (OK) with the versions in the body, or 404 (Not Found) if there is no programming exercise with this id
      */
     @GetMapping("programming-exercises/{exerciseId}/framework-versions")
     @EnforceAtLeastEditorInExercise
     public ResponseEntity<SandboxFrameworkVersionsDTO> getFrameworkVersions(@PathVariable long exerciseId) {
         log.debug("REST request to get the sandbox framework versions for programming exercise {}", exerciseId);
+        if (!programmingExerciseRepository.existsById(exerciseId)) {
+            throw new EntityNotFoundException("Programming exercise", exerciseId);
+        }
         return ResponseEntity.ok(configurationService.getFrameworkVersions());
     }
 
