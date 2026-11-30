@@ -174,11 +174,13 @@ management:
 
 Hyperion can pre-generate a pool of multiple-choice questions per course, competency and linked lecture unit, each grounded in that unit's slides, transcript or text and judged by a second model call before an instructor reviews them. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives and the mix of difficulties.
 
-Smart Quizzes requires Hyperion and Atlas. On a new installation it starts off. To enable it at startup, set
+Smart Quizzes requires Hyperion and Atlas. On a new installation it starts off by default. To enable it at startup, set
 `artemis.hyperion.quiz-pool.enabled-on-startup` to `true` on every core node. Set it to `false` to start with the
 feature off. Each core node applies the configured value to the shared toggle when it starts, including during a
-rolling restart. If you omit the setting, Artemis uses the existing toggle value or starts off if there is none.
-Redis and Valkey retain the administrator's choice across Artemis restarts. The Local provider starts off on each restart.
+rolling restart.
+
+When you omit the setting, Artemis reuses the toggle value saved in Redis or Valkey. If there is no saved value,
+Smart Quizzes starts off. The Local provider starts with an empty store on every restart.
 
 Administrators can switch **Smart Quizzes** on or off under **Administration → Configuration → Features** while
 Artemis is running. Turning it off removes the course sidebar link, blocks access to the pool, and prevents new
