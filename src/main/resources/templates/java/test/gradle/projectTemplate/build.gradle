@@ -75,9 +75,6 @@ dependencies {
         // Ares brings commons-beanutils 1.9.4 with it, which is affected by CVE-2025-48734
         implementation 'commons-beanutils:commons-beanutils:1.11.0'
     }
-
-    // testImplementation(':${exerciseNamePomXml}')
-    // testImplementation(':${exerciseNamePomXml}-Solution')
 }
 
 abstract class AresJvmArguments implements CommandLineArgumentProvider {

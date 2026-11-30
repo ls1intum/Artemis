@@ -293,6 +293,7 @@ jobs:
               - 'src/main/resources/templates/phases/haskell/**'
               - 'supporting_scripts/check_exercise_image_sync.py'
               - 'supporting_scripts/verify_exercise_images_offline.py'
+              - 'supporting_scripts/prepare_gradle_grading_context.py'
               - 'supporting_scripts/exercise_images/**'
               - 'supporting_scripts/tests/test_exercise_images.py'
             has_helm:
