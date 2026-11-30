@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { unzipSync } from 'fflate';
 
 const mib = 1024 ** 2;
@@ -9,11 +9,13 @@ const classes = 'WEB-INF/classes/';
 const app = classes + 'de/tum/cit/aet/artemis/';
 const lib = 'WEB-INF/lib/';
 const client = classes + 'static/index.html';
+const queryIndexPath = classes + 'META-INF/artemis/static-queries.csv';
 const agent = app + 'buildagent/service/BuildJobExecutionService.class';
 const ai = app + 'hyperion/service/worker/HyperionWorkloadService.class';
 const responsesModel = app + 'core/service/llm/OpenAiResponsesChatModel.class';
 const workerRedis = [app + 'core/config/WorkerDistributedDataConfiguration.class', app + 'core/service/distributed/redisson/RedisClientNameCustomizer.class'];
 const workerExclusions = [
+    queryIndexPath,
     classes + 'static/',
     classes + 'config/liquibase/',
     app + 'admin/web/',
@@ -49,17 +51,17 @@ const roles = {
     },
 };
 
-/** Read only the central directory and the SBOM contents. Nested library sizes are their actual contributions to the archive. */
-export function verifyArchive(war, role, sbom, universalSize = Infinity) {
+/** Read the central directory, optional query index and requested SBOMs. Nested library sizes are their actual contributions to the archive. */
+export function verifyArchive(war, role, sbom, universal) {
     const rules = roles[role];
     const archive = readFileSync(war);
-    const limit = Math.min(rules.budget * mib, universalSize - 1);
+    const limit = Math.min(rules.budget * mib, (universal?.size ?? Infinity) - 1);
     if (archive.length > limit) throw new Error(`${war}: ${archive.length} bytes exceeds the limit of ${limit}`);
     const entries = new Set();
     const libraries = [];
     let resources = 0;
     let clientBytes = 0;
-    const inventories = unzipSync(archive, {
+    const { [queryIndexPath]: queryIndex, ...inventories } = unzipSync(archive, {
         filter: ({ name, size }) => {
             if (name.endsWith('/')) return false;
             entries.add(name);
@@ -67,7 +69,7 @@ export function verifyArchive(war, role, sbom, universalSize = Infinity) {
             if (name.startsWith(lib) && name.endsWith('.jar')) libraries.push([basename(name), size]);
             if (name.startsWith(classes) && !name.endsWith('.class')) resources += size;
             if (name.startsWith(classes + 'static/')) clientBytes += size;
-            return sbom !== undefined && name.startsWith(classes + 'sbom/');
+            return name === queryIndexPath || (sbom !== undefined && name.startsWith(classes + 'sbom/'));
         },
     });
     for (const name of [
@@ -78,6 +80,9 @@ export function verifyArchive(war, role, sbom, universalSize = Infinity) {
         app + 'core/config/CrlfEscapingMessageConverter.class',
     ]) {
         if (!entries.has(name)) throw new Error(`${war}: missing ${name}`);
+    }
+    if (role === 'core' && universal && !isDeepStrictEqual(queryIndex, universal.queryIndex)) {
+        throw new Error(`${war}: static query index differs from the universal WAR`);
     }
     if (sbom !== undefined) {
         const expected = sbom ? ['server', ...(rules.client ? ['client'] : [])].map((name) => classes + 'sbom/' + name + '-sbom.json') : [];
@@ -98,7 +103,7 @@ export function verifyArchive(war, role, sbom, universalSize = Infinity) {
         `${basename(war)}: ${archive.length.toLocaleString('en-US')} bytes (${(archive.length / mib).toFixed(1)} MiB), ${libraries.length} libraries, ${(resources / mib).toFixed(1)} MiB resources including ${(clientBytes / mib).toFixed(1)} MiB client`,
     );
     console.log('  Largest libraries: ' + largest.join(', '));
-    return archive.length;
+    return { size: archive.length, queryIndex };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -107,7 +112,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const [universal, directory] = positionals;
     const original = verifyArchive(universal, 'universal', values.sbom);
     for (const role of ['core', 'buildagent', 'aiworker']) {
-        const size = verifyArchive(join(directory, `Artemis-${role}.war`), role, values.sbom, original);
-        console.log(`  Saves ${((original - size) / mib).toFixed(1)} MiB (${((1 - size / original) * 100).toFixed(1)}%) against this universal WAR`);
+        const { size } = verifyArchive(join(directory, `Artemis-${role}.war`), role, values.sbom, original);
+        console.log(`  Saves ${((original.size - size) / mib).toFixed(1)} MiB (${((1 - size / original.size) * 100).toFixed(1)}%) against this universal WAR`);
     }
 }
