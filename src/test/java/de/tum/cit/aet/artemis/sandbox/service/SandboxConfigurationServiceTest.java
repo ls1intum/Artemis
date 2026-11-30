@@ -436,8 +436,8 @@ class SandboxConfigurationServiceTest {
     void aBuildFileThatIsNoRegularFileOrTooLargeCountsAsMissing() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         String padding = "// padding\n".repeat(110_000);
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.2.1'\n}\n" + padding,
-                StandardCharsets.UTF_8));
+        pushCheckoutChange(
+                checkout -> FileUtils.writeStringToFile(checkout.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.2.1'\n}\n" + padding, StandardCharsets.UTF_8));
 
         // A build file above the size limit is not loaded, so no Ares version is pinned.
         SandboxConfigurationDTO tooLarge = configurationService.getConfiguration(exercise);
@@ -458,8 +458,7 @@ class SandboxConfigurationServiceTest {
     @Test
     void aJavaSourceAboveTheSizeLimitIsNotRead() throws Exception {
         String padding = "// padding\n".repeat(110_000);
-        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS + padding,
-                StandardCharsets.UTF_8));
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS + padding, StandardCharsets.UTF_8));
 
         // Read, the class would be a test class missing from the policy; above the limit it is not loaded at all.
         SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
