@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -440,6 +440,16 @@ The objects of a rejected push are discarded immediately. A server restart can l
 `incoming-*` directories inside bare repositories. On nodes with the `scheduling` and `localvc`
 profiles, the cleanup job removes directories older than one day at 04:15 server time.
 
+
+### Git over SSH
+
+Administrators can switch Git over SSH off at runtime, for example while a weakness in a key type is assessed. Open **Administration > Feature Toggles** and switch off **Git over SSH**. The setting is shared by all nodes and is read for every authentication attempt, so it takes effect at once and needs no restart.
+
+While it is off, the SSH server accepts no public key, neither from users nor from build agents. Users clone and push over HTTPS with a token instead, and the code button does not offer SSH. A session that authenticated before the switch can finish its work. Stored SSH keys are kept and work again when you switch the feature back on.
+
+<Callout variant={CalloutVariant.warning}>
+    Build agents with `artemis.version-control.build-agent-use-ssh: true` clone over SSH. While the feature is off, their builds fail until you switch it on again or set `build-agent-use-ssh` to `false` on the agents and the core nodes, so that agents clone over HTTPS with the clone token of the build job (see [build agent authentication](#build-agent-authentication)).
+</Callout>
 
 ### Generate Key Pairs
 

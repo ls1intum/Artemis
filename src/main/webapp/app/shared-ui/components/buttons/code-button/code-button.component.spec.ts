@@ -487,6 +487,24 @@ describe('CodeButtonComponent', () => {
             });
         });
 
+        it('should not offer SSH authentication while Git over SSH is switched off', async () => {
+            profileInfo = {
+                ...profileInfo,
+                repositoryAuthenticationMechanisms: [RepositoryAuthenticationMethod.SSH, RepositoryAuthenticationMethod.Token, RepositoryAuthenticationMethod.Password],
+                sshCloneURLTemplate,
+            };
+            sshUserSettingsService.getCachedSshKeys.mockResolvedValue([]);
+            featureToggleService.initializeFeatureToggles([FeatureToggle.ProgrammingExercises]);
+            createComponent(false, ProgrammingLanguage.JAVA, 'https://old-user@vcs.example.com/course/exercise.git');
+            await fixture.whenStable();
+
+            expect(component['loadingState']()).toMatchObject({
+                status: 'complete',
+                authenticationMethodData: [{ authenticationMethod: RepositoryAuthenticationMethod.Token }, { authenticationMethod: RepositoryAuthenticationMethod.Password }],
+            });
+            expect(sshUserSettingsService.getCachedSshKeys).not.toHaveBeenCalled();
+        });
+
         it('should show SSH authentication when Token authentication is not configured', async () => {
             profileInfo = {
                 ...profileInfo,

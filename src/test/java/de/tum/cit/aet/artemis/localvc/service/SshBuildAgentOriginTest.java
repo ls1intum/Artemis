@@ -26,6 +26,8 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkConfiguration;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
@@ -77,7 +79,13 @@ class SshBuildAgentOriginTest {
         // No user owns this key, so authentication falls through to the build agent branch
         when(userSshPublicKeyRepository.findByKeyHash(any())).thenReturn(Optional.empty());
         return new GitPublickeyAuthenticatorService(mock(UserRepository.class), Optional.of(distributedDataAccessService), userSshPublicKeyRepository, mock(RateLimitService.class),
-                new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), Optional.of(buildAgentAddressRegistryService));
+                new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), Optional.of(buildAgentAddressRegistryService), sshEnabled());
+    }
+
+    private static FeatureToggleService sshEnabled() {
+        var featureToggleService = mock(FeatureToggleService.class);
+        when(featureToggleService.isFeatureEnabled(Feature.SshGitAccess)).thenReturn(true);
+        return featureToggleService;
     }
 
     private ServerSession sessionFrom(String clientAddress) {
@@ -150,7 +158,7 @@ class SshBuildAgentOriginTest {
         var userSshPublicKeyRepository = mock(UserSshPublicKeyRepository.class);
         when(userSshPublicKeyRepository.findByKeyHash(any())).thenReturn(Optional.empty());
         var service = new GitPublickeyAuthenticatorService(mock(UserRepository.class), Optional.of(distributedDataAccessService), userSshPublicKeyRepository,
-                mock(RateLimitService.class), new BuildAgentNetworkPolicy(new BuildAgentNetworkConfiguration(), new MockEnvironment()), Optional.empty());
+                mock(RateLimitService.class), new BuildAgentNetworkPolicy(new BuildAgentNetworkConfiguration(), new MockEnvironment()), Optional.empty(), sshEnabled());
 
         assertThat(service.authenticate(AGENT_NAME, agentPublicKey, sessionFrom("203.0.113.9"))).isTrue();
     }

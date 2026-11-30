@@ -25,6 +25,8 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.util.IpAddresses;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
@@ -53,6 +55,8 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
 
     private final Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService;
 
+    private final FeatureToggleService featureToggleService;
+
     private static final int AUTHENTICATION_FAILED_CODE = 10;
 
     @Value("${server.url}")
@@ -60,17 +64,33 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
 
     public GitPublickeyAuthenticatorService(UserRepository userRepository, Optional<DistributedDataAccessService> localCIDistributedDataAccessService,
             UserSshPublicKeyRepository userSshPublicKeyRepository, RateLimitService rateLimitService, BuildAgentNetworkPolicy buildAgentNetworkPolicy,
-            Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService) {
+            Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService, FeatureToggleService featureToggleService) {
         this.userRepository = userRepository;
         this.localCIDistributedDataAccessService = localCIDistributedDataAccessService;
         this.userSshPublicKeyRepository = userSshPublicKeyRepository;
         this.rateLimitService = rateLimitService;
         this.buildAgentNetworkPolicy = buildAgentNetworkPolicy;
         this.buildAgentAddressRegistryService = buildAgentAddressRegistryService;
+        this.featureToggleService = featureToggleService;
     }
 
+    /**
+     * Authenticates an SSH session by public key, for users and for build agents.
+     * <p>
+     * An administrator can switch {@link Feature#SshGitAccess} off at runtime. The switch is read for every attempt, so it takes effect on all nodes at once and before
+     * any key is looked at. Sessions that authenticated earlier are not closed.
+     *
+     * @param username  the user name the client presented, which is not used
+     * @param publicKey the key the client authenticates with
+     * @param session   the SSH server session
+     * @return true if the key belongs to an active user or to a registered build agent and Git over SSH is enabled
+     */
     @Override
     public boolean authenticate(String username, PublicKey publicKey, ServerSession session) {
+        if (!featureToggleService.isFeatureEnabled(Feature.SshGitAccess)) {
+            log.info("Refusing SSH authentication from {} because the feature {} is switched off", session.getClientAddress(), Feature.SshGitAccess);
+            return false;
+        }
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
         var userSshPublicKey = userSshPublicKeyRepository.findByKeyHash(keyHash);
         return userSshPublicKey.map(sshPublicKey -> {

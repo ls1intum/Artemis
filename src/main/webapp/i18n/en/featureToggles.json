@@ -230,6 +230,11 @@
                     "name": "SAML2: Require ECDSA Signatures",
                     "description": "Makes SAML2 login refuse responses and assertions whose signature does not use ECDSA. Switch it on only after the identity provider signs with ECDSA. It takes effect at the next login on all nodes.",
                     "disableWarning": "SAML2 login accepts every signature algorithm of the identity provider again."
+                },
+                "SshGitAccess": {
+                    "name": "Git over SSH",
+                    "description": "Allows users and build agents to authenticate with SSH keys for Git operations on the LocalVC SSH server. Switch it off to stop all SSH access immediately, for example while a weakness in a key type is being assessed.",
+                    "disableWarning": "No SSH key is accepted any more. Users must clone and push over HTTPS with a token, and build agents configured with build-agent-use-ssh set to true cannot clone repositories until this is switched back on or they use HTTPS. Sessions that are already open can finish their work."
                 }
             }
         }

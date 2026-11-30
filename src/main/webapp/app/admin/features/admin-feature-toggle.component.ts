@@ -164,6 +164,7 @@ export class AdminFeatureToggleComponent implements OnInit {
         [FeatureToggle.GlobalSearchReconcile]: 'https://docs.artemis.tum.de/admin/global-search-weaviate',
         [FeatureToggle.GlobalSearchReconcileOrphan]: 'https://docs.artemis.tum.de/admin/global-search-weaviate',
         [FeatureToggle.SmartQuizzes]: 'https://docs.artemis.tum.de/admin/hyperion#configure-the-quiz-question-pool',
+        [FeatureToggle.SshGitAccess]: 'https://docs.artemis.tum.de/admin/production-setup/security#git-over-ssh',
     };
 
     /** Documentation links for profile-based features */

@@ -38,6 +38,8 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
@@ -81,6 +83,9 @@ class GitPublickeyAuthenticatorServiceTest {
     private BuildAgentAddressRegistryService buildAgentAddressRegistryService;
 
     @Mock
+    private FeatureToggleService featureToggleService;
+
+    @Mock
     private ServerSession session;
 
     private GitPublickeyAuthenticatorService authenticatorService;
@@ -96,7 +101,8 @@ class GitPublickeyAuthenticatorServiceTest {
     @BeforeEach
     void setUp() {
         authenticatorService = new GitPublickeyAuthenticatorService(userRepository, Optional.of(distributedDataAccessService), userSshPublicKeyRepository, rateLimitService,
-                buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService));
+                buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService), featureToggleService);
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshGitAccess)).thenReturn(true);
         // Rate limiting is keyed by the client address, so the session has to report one for every path that reaches it.
         lenient().when(session.getClientAddress()).thenReturn(new InetSocketAddress("192.0.2.10", 52000));
     }
@@ -239,5 +245,29 @@ class GitPublickeyAuthenticatorServiceTest {
 
         assertThat(authenticatorService.authenticate("buildagent", keyPair.getPublic(), session)).isFalse();
         verify(distributedDataAccessService).getBuildAgentInformation();
+    }
+
+    @Test
+    void authenticate_withGitOverSshSwitchedOff_refusesAnOtherwiseValidUserKeyBeforeLookingAtIt() {
+        when(featureToggleService.isFeatureEnabled(Feature.SshGitAccess)).thenReturn(false);
+
+        boolean authenticated = authenticatorService.authenticate("ge12abc", keyPair.getPublic(), session);
+
+        assertThat(authenticated).isFalse();
+        // The switch is a kill switch: it must not depend on the key, the account or the rate limit being looked at first.
+        verify(userSshPublicKeyRepository, never()).findByKeyHash(anyString());
+        verify(userRepository, never()).findById(any());
+        verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
+    }
+
+    @Test
+    void authenticate_withGitOverSshSwitchedOff_refusesABuildAgentKeyToo() {
+        when(featureToggleService.isFeatureEnabled(Feature.SshGitAccess)).thenReturn(false);
+
+        boolean authenticated = authenticatorService.authenticate("git", keyPair.getPublic(), session);
+
+        assertThat(authenticated).isFalse();
+        verify(distributedDataAccessService, never()).getBuildAgentInformation();
+        verify(session, never()).setAttribute(eq(SshConstants.IS_BUILD_AGENT_KEY), any());
     }
 }

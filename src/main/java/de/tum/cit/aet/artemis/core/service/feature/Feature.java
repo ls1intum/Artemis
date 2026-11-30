@@ -6,5 +6,5 @@ package de.tum.cit.aet.artemis.core.service.feature;
 public enum Feature {
     ProgrammingExercises, PlagiarismChecks, Exports, LearningPaths, Science, StandardizedCompetencies, TutorSuggestions, AtlasML, AtlasAgent, Memiris, LectureContentProcessing,
     RateLimit, GlobalSearch, AutonomousTutor, Deimos, IrisProactiveStruggle, GlobalSearchReconcile, GlobalSearchReconcileOrphan, PresentationAssessments, SmartQuizzes,
-    OidcEs256IdTokens, Saml2EcdsaSignatures
+    OidcEs256IdTokens, Saml2EcdsaSignatures, SshGitAccess
 }

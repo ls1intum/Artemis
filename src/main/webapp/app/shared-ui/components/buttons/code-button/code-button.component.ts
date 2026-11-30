@@ -23,7 +23,7 @@ import { MODULE_FEATURE_THEIA } from 'app/app.constants';
 import { map } from 'rxjs/operators';
 import { notUndefined } from 'app/foundation/util/string-pure.utils';
 import { FeatureToggleDirective } from 'app/foundation/feature-toggle/feature-toggle.directive';
-import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 
 export enum RepositoryAuthenticationMethod {
     Password = 'password',
@@ -67,12 +67,16 @@ export class CodeButtonComponent {
     private readonly sshUserSettingsService = inject(SshUserSettingsService);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly ideSettingsService = inject(IdeSettingsService);
+    private readonly featureToggleService = inject(FeatureToggleService);
     private readonly breakpointObserver = inject(BreakpointObserver);
 
     protected readonly faCircleExclamation = faCircleExclamation;
     protected readonly faCircleNotch = faCircleNotch;
     protected readonly faCode = faCode;
     protected readonly FeatureToggle = FeatureToggle;
+
+    /** Whether an administrator allows Git over SSH. While it is off, the SSH option is not offered. */
+    private readonly sshGitAccessActive = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.SshGitAccess), { initialValue: true });
 
     private readonly resourceLoadingTriggered = signal(false);
     protected readonly showAlternatives = signal(false);
@@ -108,7 +112,7 @@ export class CodeButtonComponent {
     private readonly authenticationMethodDataResource = resource({
         params: ({ chain }) => this.getAuthenticationMethodDataResourceParams(chain),
         loader: ({ params }) => {
-            return this.loadAuthenticationMethodData(params.repositoryUri, params.login, params.tokenUrl);
+            return this.loadAuthenticationMethodData(params.repositoryUri, params.login, params.tokenUrl, params.sshGitAccess);
         },
     });
     private readonly theiaLinkDataResource = resource({
@@ -206,6 +210,7 @@ export class CodeButtonComponent {
             repositoryUri: this.repositoryUri(),
             login,
             tokenUrl,
+            sshGitAccess: this.sshGitAccessActive(),
         };
     }
 
@@ -285,8 +290,13 @@ export class CodeButtonComponent {
         return { status: 'resolved', value: url };
     }
 
-    private async loadAuthenticationMethodData(repositoryUri: string, login: string, tokenUrl: string | undefined): Promise<NonEmptyArray<AuthenticationMethodData>> {
-        const authenticationMethods = this.getAuthenticationMethods();
+    private async loadAuthenticationMethodData(
+        repositoryUri: string,
+        login: string,
+        tokenUrl: string | undefined,
+        sshGitAccess: boolean,
+    ): Promise<NonEmptyArray<AuthenticationMethodData>> {
+        const authenticationMethods = this.getAuthenticationMethods(sshGitAccess);
 
         const authenticationMethodData = (
             await Promise.all(
@@ -302,11 +312,11 @@ export class CodeButtonComponent {
         return [authenticationMethodData[0], ...authenticationMethodData.slice(1)];
     }
 
-    private getAuthenticationMethods(): RepositoryAuthenticationMethod[] {
+    private getAuthenticationMethods(sshGitAccess: boolean): RepositoryAuthenticationMethod[] {
         const authenticationMechanismStrings = this.profileService.getProfileInfo().repositoryAuthenticationMechanisms ?? [];
-        return authenticationMechanismStrings.filter((method): method is RepositoryAuthenticationMethod =>
-            Object.values(RepositoryAuthenticationMethod).includes(method as RepositoryAuthenticationMethod),
-        );
+        return authenticationMechanismStrings
+            .filter((method): method is RepositoryAuthenticationMethod => Object.values(RepositoryAuthenticationMethod).includes(method as RepositoryAuthenticationMethod))
+            .filter((method) => sshGitAccess || method !== RepositoryAuthenticationMethod.SSH);
     }
 
     private async getAuthenticationMethodData(

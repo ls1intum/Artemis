@@ -230,6 +230,11 @@
                     "name": "SAML2: ECDSA-Signaturen verlangen",
                     "description": "Lässt beim SAML2-Login nur noch Antworten und Assertions zu, deren Signatur ECDSA verwendet. Dies erst einschalten, wenn der Identity Provider mit ECDSA signiert. Die Einstellung gilt ab dem nächsten Login auf allen Knoten.",
                     "disableWarning": "Der SAML2-Login akzeptiert wieder jeden Signaturalgorithmus des Identity Providers."
+                },
+                "SshGitAccess": {
+                    "name": "Git über SSH",
+                    "description": "Erlaubt Nutzenden und Build-Agenten, sich für Git-Operationen am SSH-Server von LocalVC mit SSH-Schlüsseln zu authentifizieren. Ausschalten beendet jeden SSH-Zugriff sofort, zum Beispiel solange eine Schwäche eines Schlüsseltyps bewertet wird.",
+                    "disableWarning": "Es wird kein SSH-Schlüssel mehr akzeptiert. Nutzende müssen per HTTPS mit einem Token klonen und pushen, und Build-Agenten mit build-agent-use-ssh auf true können keine Repositories klonen, bis dies wieder eingeschaltet wird oder sie HTTPS verwenden. Bereits geöffnete Sitzungen können ihre Arbeit abschließen."
                 }
             }
         }
