@@ -187,7 +187,8 @@
                     }
                 </div>
 
-                <div class="sf-syncline" data-testid="sandbox-sync-line">
+                <!-- An output element is a polite live region, so screen readers announce when the card loads and when a change completes or fails -->
+                <output class="sf-syncline" data-testid="sandbox-sync-line">
                     @if (isUnsupported()) {
                         <span jhiTranslate="artemisApp.sandbox.sync.unsupported"></span>
                     } @else if (loading()) {
@@ -235,7 +236,7 @@
                             }
                         }
                     }
-                </div>
+                </output>
             </div>
             <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
         }

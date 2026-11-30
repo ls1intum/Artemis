@@ -1260,6 +1260,16 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-retry')).toBeNull();
     });
 
+    it('announces the sync line to screen readers, so they hear when a change completes or fails', () => {
+        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+        fixture.detectChanges();
+        const syncLine = query(fixture.nativeElement as HTMLElement, 'sandbox-sync-line');
+
+        // An output element is a live region with the implicit role "status".
+        expect(syncLine).toBeInstanceOf(HTMLOutputElement);
+        expect(syncLine?.textContent).toContain('sync.inactive');
+    });
+
     it('shows that the config is loading instead of the placeholder status', () => {
         const load$ = new Subject<SandboxConfiguration>();
         api.getConfiguration.mockReturnValue(load$);
