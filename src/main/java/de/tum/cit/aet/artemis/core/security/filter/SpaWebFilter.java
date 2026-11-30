@@ -26,6 +26,7 @@ public class SpaWebFilter extends OncePerRequestFilter {
             !path.startsWith("/git") &&
             !path.startsWith("/webauthn") && // required for passkey authentication
             !path.startsWith("/login/webauthn") && // required for passkey authentication
+            !path.startsWith("/scalar") && // the Scalar API reference, served by the server when enabled
             !path.contains(".") &&
             path.startsWith("/")
         ) {
