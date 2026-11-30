@@ -188,7 +188,7 @@ public class RateLimitingProperties {
         // Use default value if oidcAuthorizationRequestsPerMinute is <= 0
         // to prevent IllegalArgumentException for Bucket4j.
         if (oidcAuthorizationRequestsPerMinute != null && oidcAuthorizationRequestsPerMinute <= 0) {
-            this.oidcAuthorizationRequestsPerMinute = 3000;
+            this.oidcAuthorizationRequestsPerMinute = 300;
         }
         else {
             this.oidcAuthorizationRequestsPerMinute = oidcAuthorizationRequestsPerMinute;
