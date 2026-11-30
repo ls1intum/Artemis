@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -32,8 +33,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * <p>
  * An operation id is {@code <ApiClass>_<handlerMethod>} (see {@code OpenAPIConfiguration#apiClassOperationIdCustomizer}), and the client
  * generator drops the prefix in each API class. Handlers of different controllers may therefore share a name. Two operations of one API class
- * with the same handler name still clash: overloads on different paths or HTTP methods, a handler mapped to several of them, or two controllers with the
- * same {@code @Tag}. springdoc then appends _1 to one id, and the method names would depend on the order springdoc reads the handlers. This
+ * with the same handler name still clash: overloads on different paths or HTTP methods, or a handler mapped to several of them. springdoc then
+ * appends _1 to one id, and the method names would depend on the order springdoc reads the handlers. Each controller must also have an API class
+ * of its own, so that its handler names cannot meet those of another controller. This
  * test reads the controllers that {@code gradle/openapi.gradle} scans, so it fails in the pull request that adds the clash, not when someone
  * regenerates the specification later. {@code pruneOpenApiSpec} rejects a numbered id on regeneration as well.
  */
@@ -50,11 +52,13 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
 
         // springdoc merges handlers on the same path and HTTP method into one operation, hence a set.
         Map<String, Set<String>> operationsById = new TreeMap<>();
+        Map<String, Set<String>> controllersByApiClass = new TreeMap<>();
         productionClasses.stream().filter(javaClass -> isScanned(javaClass.getPackageName(), scannedPackages)).filter(javaClass -> javaClass.isAnnotatedWith(RestController.class))
                 .filter(javaClass -> !javaClass.isAnnotatedWith(Hidden.class)).map(JavaClass::reflect).forEach(controller -> {
                     // springdoc tags an operation with the controller's @Tag, or else with the controller's name; the tag is the API class.
                     Tag tag = AnnotatedElementUtils.findMergedAnnotation(controller, Tag.class);
-                    String apiClass = tag != null ? tag.name() : controller.getSimpleName();
+                    String apiClass = apiClassName(tag != null ? tag.name() : controller.getSimpleName());
+                    controllersByApiClass.computeIfAbsent(apiClass, name -> new TreeSet<>()).add(controller.getName());
                     RequestMapping controllerMapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
                     String[] prefixes = controllerMapping == null || controllerMapping.path().length == 0 ? new String[] { "" } : controllerMapping.path();
                     for (Method method : controller.getMethods()) {
@@ -82,11 +86,23 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
                     }
                 });
 
+        Map<String, Set<String>> sharedApiClasses = new TreeMap<>(controllersByApiClass);
+        sharedApiClasses.values().removeIf(controllers -> controllers.size() == 1);
+        assertThat(sharedApiClasses).as("API classes of the generated client that several controllers share, with those controllers. Give each controller"
+                + " its own class name, and its own @Tag name if it has one.").isEmpty();
+
         Map<String, Set<String>> clashes = new TreeMap<>(operationsById);
         clashes.values().removeIf(operations -> operations.size() == 1);
         assertThat(clashes).as("Handler names that would stand for several operations in one API class of the generated client, with those"
                 + " operations. Give the handler its own name in its controller, and keep a legacy URL alias out with springdoc.paths-to-exclude in " + OPENAPI_GRADLE_SCRIPT + ".")
                 .isEmpty();
+    }
+
+    /**
+     * The generator names a client class after the words of its tag, whatever separates them, so compare tags by their letters and digits, ignoring case.
+     */
+    private static String apiClassName(String tag) {
+        return tag.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
     }
 
     private static String property(String script, String regex) {
