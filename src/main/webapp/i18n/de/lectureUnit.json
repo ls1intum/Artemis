@@ -65,7 +65,8 @@
                 "content": "Inhalt",
                 "namePlaceHolder": "Gib dem Textinhalt einen Namen",
                 "nameRequiredValidationError": "Der Name ist ein Pflichtfeld.",
-                "nameMaxLengthValidationError": "Der Name kann maximal 255 Zeichen lang sein."
+                "nameMaxLengthValidationError": "Der Name kann maximal 255 Zeichen lang sein.",
+                "contentMaxLengthValidationError": "Der Inhalt darf höchstens {{ max }} Zeichen lang sein."
             },
             "editTextUnit": {
                 "title": "Textinhalt bearbeiten"
