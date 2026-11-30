@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
 
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.channels.Channels;
@@ -76,11 +77,21 @@ class ExerciseStatementStylesheetServiceTest {
         var initial = service.getStylesheet();
         try (var channels = mockStatic(Channels.class)) {
             channels.when(() -> Channels.newInputStream(any(ReadableByteChannel.class))).thenCallRealMethod();
-            channels.when(() -> Channels.newOutputStream(any(WritableByteChannel.class))).thenAnswer(invocation -> {
-                OutputStream output = (OutputStream) invocation.callRealMethod();
-                output.write('!');
-                throw new IOException("Simulated partial write");
-            }).thenCallRealMethod();
+            channels.when(() -> Channels.newOutputStream(any(WritableByteChannel.class)))
+                    .thenAnswer(invocation -> new FilterOutputStream((OutputStream) invocation.callRealMethod()) {
+
+                        private boolean interrupted;
+
+                        @Override
+                        public void write(byte[] bytes, int offset, int length) throws IOException {
+                            if (!interrupted) {
+                                interrupted = true;
+                                out.write(bytes, offset, 1);
+                                throw new IOException("Simulated partial write");
+                            }
+                            out.write(bytes, offset, length);
+                        }
+                    });
             assertThatExceptionOfType(ResponseStatusException.class)
                     .isThrownBy(() -> service.updateStylesheet(new UpdateExerciseStatementStylesheetDTO("replacement", initial.revision())))
                     .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);

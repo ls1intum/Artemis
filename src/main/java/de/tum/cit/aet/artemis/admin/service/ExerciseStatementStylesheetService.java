@@ -7,6 +7,7 @@ import static java.nio.file.StandardOpenOption.READ;
 import static java.nio.file.StandardOpenOption.WRITE;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.AccessDeniedException;
@@ -81,7 +82,7 @@ public class ExerciseStatementStylesheetService {
         try {
             return Files.readAllBytes(stylesheet);
         }
-        catch (NoSuchFileException ex) {
+        catch (NoSuchFileException _) {
             return packagedStylesheet();
         }
     }
@@ -118,8 +119,8 @@ public class ExerciseStatementStylesheetService {
     private void createStylesheet(byte[] content) throws IOException {
         // Open before the cleanup block: a concurrent deployment may already own the path.
         var created = FileChannel.open(stylesheet, CREATE_NEW, WRITE);
-        try (created) {
-            replaceContents(created, content);
+        try (created; var output = Channels.newOutputStream(created)) {
+            replaceContents(created, output, content);
         }
         catch (IOException ex) {
             try {
@@ -134,15 +135,15 @@ public class ExerciseStatementStylesheetService {
 
     private void updateExistingStylesheet(byte[] replacement, String revision) throws IOException {
         // Replacing the inode would disconnect single-file bind mounts and discard deployment-owned ACLs.
-        try (var channel = FileChannel.open(stylesheet, READ, WRITE)) {
-            byte[] original = Channels.newInputStream(channel).readAllBytes();
+        try (var channel = FileChannel.open(stylesheet, READ, WRITE); var input = Channels.newInputStream(channel); var output = Channels.newOutputStream(channel)) {
+            byte[] original = input.readAllBytes();
             requireRevision(original, revision);
             try {
-                replaceContents(channel, replacement);
+                replaceContents(channel, output, replacement);
             }
             catch (IOException ex) {
                 try {
-                    replaceContents(channel, original);
+                    replaceContents(channel, output, original);
                 }
                 catch (IOException restoreFailure) {
                     ex.addSuppressed(restoreFailure);
@@ -152,9 +153,9 @@ public class ExerciseStatementStylesheetService {
         }
     }
 
-    private static void replaceContents(FileChannel channel, byte[] content) throws IOException {
+    private static void replaceContents(FileChannel channel, OutputStream output, byte[] content) throws IOException {
         channel.position(0);
-        Channels.newOutputStream(channel).write(content);
+        output.write(content);
         channel.truncate(content.length);
         channel.force(true);
     }

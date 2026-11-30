@@ -7,6 +7,7 @@ import { Observable, finalize } from 'rxjs';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
 import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { createScopedExerciseStatementSheet } from 'app/foundation/util/exercise-statement-styles.util';
 import { ExerciseStatementStylesheetPreviewComponent, StylesheetPreview } from './exercise-statement-stylesheet-preview.component';
 import { ExerciseStatementStylesheet, ExerciseStatementStylesheetService } from './exercise-statement-stylesheet.service';
@@ -15,7 +16,7 @@ import { ExerciseStatementStylesheet, ExerciseStatementStylesheetService } from 
     selector: 'jhi-exercise-statement-stylesheet',
     templateUrl: './exercise-statement-stylesheet.component.html',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [AdminTitleBarTitleDirective, ExerciseStatementStylesheetPreviewComponent, TranslateDirective, TumAetUiButtonDirective, TumAetUiInputDirective],
+    imports: [AdminTitleBarTitleDirective, ArtemisTranslatePipe, ExerciseStatementStylesheetPreviewComponent, TranslateDirective, TumAetUiButtonDirective, TumAetUiInputDirective],
     host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
 })
 export class ExerciseStatementStylesheetComponent implements OnInit, ComponentCanDeactivate {
