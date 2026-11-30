@@ -332,8 +332,9 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     }
 
     protected setActive(index: number): void {
-        // Hovering an option that cannot be chosen keeps the highlight where it is, so Enter still selects the option that was highlighted.
-        if (this.isDisabledUnselectedOption(this.visibleOptions()[index])) {
+        // Hovering an option that cannot be chosen, also the selected one, keeps the highlight where it is, so Enter still selects the option that was
+        // highlighted. Opening the panel can still activate a selected disabled option, so the panel shows the current value.
+        if (this.isOptionDisabled(this.visibleOptions()[index])) {
             return;
         }
         this.keyManager.setActiveItem(index);

@@ -806,6 +806,18 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.3.0' });
         });
 
+        it('does not repair with a pinned version that refuses the policy files while the versions are unknown', () => {
+            api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+            fixture.destroy();
+            createComponent();
+            initEdit({ ...misconfiguredConfig(), versionCompatibilities: [{ version: '3.3.0', verdict: 'INCOMPATIBLE', incompatibilities: ['a'] }] });
+
+            comp.onRepair();
+
+            expect(comp.activationVersion()).toBeUndefined();
+            expect(api.activate).not.toHaveBeenCalled();
+        });
+
         it('neither repairs nor activates when no version accepts the policy files', () => {
             const incompatibilities = ['3.4.1', '3.3.0', '3.2.2'].map((version) => ({ version, verdict: 'INCOMPATIBLE' as const, incompatibilities: ['a'] }));
             initEdit({ ...misconfiguredConfig(), versionCompatibilities: incompatibilities });

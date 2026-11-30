@@ -575,6 +575,12 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
             expect(container.hidden).toBe(true);
             expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+
+            comp.isSimpleMode.set(false);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(false);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
         });
 
         it('is not available without the sandbox module, for an editor, or while creating or importing an exercise', () => {

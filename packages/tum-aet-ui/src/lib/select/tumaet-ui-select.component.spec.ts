@@ -257,6 +257,27 @@ describe('TumAetUiSelectComponent', () => {
             expect(emitSpy).toHaveBeenCalledWith('c');
         });
 
+        it('keeps the highlight when the pointer moves over the selected disabled option', () => {
+            fixture.componentRef.setInput('options', [
+                { label: 'Alpha', value: 'a' },
+                { label: 'Bravo', value: 'b', unavailable: true },
+            ]);
+            component.writeValue('b');
+            fixture.detectChanges();
+            const emitSpy = vi.spyOn(component.selectionChange, 'emit');
+            openPanel();
+            optionElements()[0].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+
+            optionElements()[1].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            expect(triggerButton().getAttribute('aria-activedescendant')).toBe(optionElements()[0].id);
+
+            triggerButton().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            fixture.detectChanges();
+            expect(emitSpy).toHaveBeenCalledWith('a');
+        });
+
         it('skips a disabled option with the keyboard', () => {
             const emitSpy = vi.spyOn(component.selectionChange, 'emit');
             openPanel();

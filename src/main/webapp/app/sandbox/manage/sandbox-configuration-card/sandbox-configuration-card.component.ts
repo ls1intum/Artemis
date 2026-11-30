@@ -181,12 +181,12 @@ export class SandboxConfigurationCardComponent {
             this.hasVersionIndependentProblem(),
     );
     /**
-     * The version an activation or Repair pins. The pinned version is kept while the versions are unknown, because the server validates it, and while it
-     * is selectable and accepts the policy files; otherwise the default version is used. Undefined if no version can be activated.
+     * The version an activation or Repair pins. The pinned version is kept while it accepts the policy files and, once the versions are known, is
+     * selectable; while they are unknown, the server validates the rest. Otherwise the default version is used. Undefined if no version can be activated.
      */
     readonly activationVersion = computed(() => {
         const current = this.state().frameworkVersion;
-        if (current && (this.versions() === undefined || this.canActivateWith(current))) {
+        if (current && (this.versions() === undefined ? !this.isIncompatibleVersion(current) : this.canActivateWith(current))) {
             return current;
         }
         return this.defaultVersion();
