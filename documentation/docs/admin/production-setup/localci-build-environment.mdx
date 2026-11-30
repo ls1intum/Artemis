@@ -180,7 +180,7 @@ A matching phase logs `Reusing configuration cache`. Each submission still compi
 
 The Docker runner can read the prepared cache at `/var/tmp/testing-dir`. The Kubernetes runner mounts a fresh workspace over `/var/tmp`, so it configures both phases for each job.
 The prepared image assumes the default repository configuration and checkout paths. Changing build scripts, mirrors or task selection can cause a cache miss. Custom plugins must support Gradle's configuration cache. Use the regular Java image for other plans.
-Existing exercises keep their stored image and scripts. To opt in, update the grading scripts, phases and image together.
+Existing exercises keep their stored image and scripts. Instructors can [update an existing Java Gradle exercise](/instructor/exercises/programming-exercise/configure-the-build#speed-up-grading-for-an-existing-java-gradle-exercise) and verify cache reuse in both phases.
 
 ### Images from a private registry
 

@@ -2,7 +2,7 @@
 id: configure-the-build
 title: Configure the Build
 sidebar_label: Configure the Build
-last_reviewed: 2026-11-09
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -72,6 +72,32 @@ You can also use a custom Docker image. Make sure to:
   Test custom exercises locally before publishing Docker images and uploading to Artemis for better development experience.
 
 </Callout>
+
+### Speed up grading for an existing Java Gradle exercise
+
+Use this procedure for a plain Java Gradle exercise that already uses Ares 2 on LocalCI. Existing exercises keep the grading files and build plan they were created with. You can update both in place for future builds. Students keep their repositories. Record the current image tag, phase scripts, and template and solution results before you start.
+
+1. **Update the Test repository.** On the updated Artemis installation, create a plain Java Gradle exercise with the same checkout paths and build options. Use its generated **Test** repository as a reference. Compare `build.gradle` with the one in your existing **Test** repository. The optimized script removes Teamscale coverage instrumentation, keeps Ares and its dependencies on the compile and runtime classpaths, and puts only the Ares JAR from that dependency tree on the AspectJ aspect path. JUnit still reports individual test results. Merge the relevant changes and push them to the existing **Test** repository. Preserve your tests, `SecurityPolicy.yaml`, reserved-package checks, custom dependencies and any additional weaving aspects. Exercises with sequential tests or static analysis also need their own source sets and phase commands.
+
+2. **Update the build plan.** In course management, open the exercise and choose **Edit build plan** under **Repositories and builds**. For the standard plain exercise, use the following scripts. Keep each phase's **Inclusion condition**, including **After due date** if you defer tests.
+
+   **Compile** — leave **Tests expected** off.
+
+   ```bash
+   chmod +x ./gradlew
+   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew clean compileJava compileTestJava
+   ```
+
+   **Test** — turn **Tests expected** on and set **Result paths** to `**/test-results/test/*.xml`.
+
+   ```bash
+   chmod +x ./gradlew
+   JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew test
+   ```
+
+3. **Check grading on the regular Java image.** Save the plan and rebuild the solution and template. Compare their test names and scores with their previous results. A Java syntax error should stop in the compile phase and show the file and line. A submission that compiles but fails an assertion should reach the test phase and identify the failing test.
+
+4. **Optionally select the prepared Gradle image.** Ask your administrator for the versioned `<release>-gradle` image that matches your Artemis template. For a standard exercise, align `build.gradle`, `settings.gradle`, the Gradle wrapper and the applied Gradle scripts with the generated reference. Its grading project is named `artemis-grading`, so different exercise titles can share the same image. Select the image in **Edit build plan**, save, and rebuild the solution. On a Docker build agent, look for `Reusing configuration cache` in **both** phase logs. Custom plugins, mirrors or tasks can prevent reuse. You can keep the regular Java image and the improvements from the first three steps. See the [prepared image and runner requirements](/admin/production-setup/localci-build-environment#preconfigure-a-java-gradle-grading-image).
 
 ## Edit Repositories Checkout Paths (Optional)
 
