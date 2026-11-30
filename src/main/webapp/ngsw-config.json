@@ -26,5 +26,5 @@
             }
         }
     ],
-    "navigationUrls": ["!/**/*.*", "!/api/**", "!/login/**", "!/management/**", "!/public/**", "!/saml2/**", "!/v2/**", "!/websocket/**"]
+    "navigationUrls": ["!/**/*.*", "!/api/**", "!/login/**", "!/management/**", "!/public/**", "!/saml2/**", "!/scalar", "!/scalar/**", "!/v2/**", "!/websocket/**"]
 }

@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -522,9 +522,11 @@ artemis:
 With origins configured, Artemis sends `frame-ancestors 'self' <origins>` and no `X-Frame-Options`. The origins of the LTI platforms are added to the ones listed here. An entry that is not of
 that form stops the server at startup.
 
-The OpenAPI specification (`/api-docs`) and the Swagger UI (`/swagger-ui`) are switched off by default
-(`springdoc.api-docs.enabled` and `springdoc.swagger-ui.enabled`). Only where you switch them on, the paths are reachable
-without a login. On a server where they are off, a request to these paths needs a signed-in user like any other path.
+The OpenAPI specification (`/api-docs`) and the Scalar API reference (`/scalar`) are switched off by default
+(`springdoc.api-docs.enabled` and `scalar.enabled`). The `dev` profile switches them on, so a production server must
+not use it. Only where they are on, the paths are reachable without a login. On a server where they are off, a request
+to these paths needs a signed-in user like any other path.
+[Browse the API Reference](/developer/openapi#browse-the-api-reference) shows how to switch them on.
 
 ## Hosts of Images in Markdown
 

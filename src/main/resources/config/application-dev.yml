@@ -57,6 +57,13 @@ spring:
     thymeleaf:
         cache: false
 
+# The dev profile switches on the specification (/api-docs) and the Scalar API reference (/scalar), which are public without a login while on. Production keeps both off through application.yml.
+springdoc:
+    api-docs:
+        enabled: true
+scalar:
+    enabled: true
+
 server:
     port: 8080
     url: http://localhost

@@ -24,7 +24,7 @@ Untrusted input enters through:
   missing check, or a check against the wrong course or exercise, is the typical bug here. Routes that skip
   authentication are the `permitAll` entries in `core/config/SecurityConfiguration.java` (`/api/*/public/**`,
   `/api/*/internal/**` (guarded by `@Internal` instead), `/websocket/**`, `/git/**`, `/management/health`,
-  `/management/info`, `/.well-known/*`, `/api-docs*`, `/swagger-ui/**`, the calendar feed, `/login/webauthn` when passkeys
+  `/management/info`, `/.well-known/*`, `/api-docs*`, `/scalar/**`, the calendar feed, `/login/webauthn` when passkeys
   are on, and the sharing endpoints when the sharing module is on). OIDC and SAML2 login use their own filter chains in
   `account/config/`.
 - **WebSocket (STOMP)** at `/websocket`. Every subscription topic is declared with an access rule; clients may only send to
