@@ -254,7 +254,8 @@ class RepositoryArchiveTest {
         Git.init().setDirectory(live.toFile()).setBare(true).call().close();
         var waiting = new AtomicBoolean();
         assertThat(RepositoryArchive.archive(live, () -> {
-            waiting.set(Files.exists(temp.resolve("reader.git.archive-transition")));
+            assertThat(temp.resolve("reader.git.archive-transition")).doesNotExist();
+            waiting.set(Files.exists(temp.resolve("reader.git.archive-staging")));
             return true;
         }, waiting::get)).isFalse();
         assertThat(live.resolve("HEAD")).isRegularFile();
@@ -263,12 +264,23 @@ class RepositoryArchiveTest {
     }
 
     @Test
+    void preservesUnknownContentAtTheStagingPath() throws Exception {
+        var live = temp.resolve("foreign.git");
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
+        var scratch = Files.createDirectory(temp.resolve("foreign.git.archive-staging"));
+        var existing = Files.createFile(scratch.resolve("keep"));
+        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(java.nio.file.DirectoryNotEmptyException.class);
+        assertThat(existing).isRegularFile();
+        assertThat(live.resolve("HEAD")).isRegularFile();
+    }
+
+    @Test
     void interruptedStagingRollsBackBeforeRestoringInterruptStatus() throws Exception {
         var live = temp.resolve("cancelled.git");
         Git.init().setDirectory(live.toFile()).setBare(true).call().close();
         try {
             assertThat(RepositoryArchive.archive(live, () -> {
-                if (Files.exists(temp.resolve("cancelled.git.archive-transition"))) {
+                if (Files.exists(temp.resolve("cancelled.git.archive-staging"))) {
                     Thread.currentThread().interrupt();
                     return false;
                 }

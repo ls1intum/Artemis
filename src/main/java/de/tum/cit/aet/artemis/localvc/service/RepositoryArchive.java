@@ -115,53 +115,70 @@ public final class RepositoryArchive {
             return false;
         }
         var guard = new StagingGuard(stillEligible, readerWaiting);
-        var tx = begin(live, "archive");
-        var staging = tx.resolve("staging.zip");
-        var trial = tx.resolve("trial");
-        try {
-            try (var source = openFileRepository(live)) {
-                ArchiveContents.write(source, live, staging, guard);
-                try (var contents = ArchiveContents.open(staging)) {
-                    contents.extract(trial, guard);
-                    contents.verifyTree(trial, guard);
-                    contents.verifyTree(live, guard);
-                    var fingerprint = tx.resolve(RETIRED_FINGERPRINT);
-                    FileUtils.writeByteArrayToFile(fingerprint.toFile(), contents.treeFingerprint());
-                    force(fingerprint);
-                    force(tx);
-                }
-                try (var extracted = openFileRepository(trial); var virtual = ArchivedGitRepository.open(staging, () -> {
-                })) {
-                    ArchiveContents.compareRefs(source, extracted, guard);
-                    ArchiveContents.compareRefs(source, virtual, guard);
-                }
+        // Only the scheduling node owns this scratch directory. Other nodes may keep opening the live repository
+        // while the ZIP is built and checked; a read must never mistake an unfinished candidate for crash recovery.
+        var scratch = live.resolveSibling(live.getFileName() + ".archive-staging");
+        FS.getFileStoreAttributes(live.getParent());
+        if (exists(scratch)) {
+            if (!Files.isDirectory(scratch, NOFOLLOW_LINKS)) {
+                throw new IOException("Unexpected archive staging path: " + scratch);
             }
-            deleteTree(trial);
-            force(staging);
+            if (Files.isRegularFile(scratch.resolve("archive-candidate"), NOFOLLOW_LINKS)) {
+                deleteTree(scratch);
+            }
+            else {
+                // A crash between mkdir and marker creation leaves an empty directory. Preserve any unrecognized content.
+                Files.delete(scratch);
+            }
+        }
+        Files.createDirectory(scratch, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        try {
+            Files.createFile(scratch.resolve("archive-candidate"));
+            stageArchive(live, scratch, guard);
             guard.recheck();
-            move(staging, zipPath(live));
-            move(live, tx.resolve("retired"));
+            var tx = begin(live, "archive");
+            try {
+                move(scratch.resolve(RETIRED_FINGERPRINT), tx.resolve(RETIRED_FINGERPRINT));
+                move(scratch.resolve("staging.zip"), zipPath(live));
+                move(live, tx.resolve("retired"));
+            }
+            catch (IOException | RuntimeException e) {
+                tryRecover(live, e);
+                throw e;
+            }
+            finish(tx, "archive");
+            return true;
         }
         catch (ArchiveContents.UnsupportedRepositoryException ex) {
             log.debug("Deferred archiving of {}: {}", live, ex.getMessage());
-            // Journal cleanup forces its directories through interruptible file channels.
-            boolean interrupted = Thread.interrupted();
-            try {
-                recover(live);
-            }
-            finally {
-                if (interrupted) {
-                    Thread.currentThread().interrupt();
-                }
-            }
             return false;
         }
-        catch (IOException | RuntimeException e) {
-            tryRecover(live, e);
-            throw e;
+        finally {
+            deleteTree(scratch);
         }
-        finish(tx, "archive");
-        return true;
+    }
+
+    private static void stageArchive(Path live, Path scratch, StagingGuard guard) throws IOException {
+        var staging = scratch.resolve("staging.zip");
+        var trial = scratch.resolve("trial");
+        try (var source = openFileRepository(live)) {
+            ArchiveContents.write(source, live, staging, guard);
+            try (var contents = ArchiveContents.open(staging)) {
+                contents.extract(trial, guard);
+                contents.verifyTree(trial, guard);
+                contents.verifyTree(live, guard);
+                var fingerprint = scratch.resolve(RETIRED_FINGERPRINT);
+                FileUtils.writeByteArrayToFile(fingerprint.toFile(), contents.treeFingerprint());
+                force(fingerprint);
+            }
+            try (var extracted = openFileRepository(trial); var virtual = ArchivedGitRepository.open(staging, () -> {
+            })) {
+                ArchiveContents.compareRefs(source, extracted, guard);
+                ArchiveContents.compareRefs(source, virtual, guard);
+            }
+        }
+        deleteTree(trial);
+        force(staging);
     }
 
     static void prepareReceive(Path live, Repository advertised) throws IOException {
