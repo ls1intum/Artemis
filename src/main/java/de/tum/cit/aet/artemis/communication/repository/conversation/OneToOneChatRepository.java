@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChat;
+import de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
@@ -20,29 +21,29 @@ import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 public interface OneToOneChatRepository extends ArtemisJpaRepository<OneToOneChat, Long> {
 
     /**
-     * Find all active one-to-one chats of a given user in a given course.
-     * <p>
-     * We join the conversionParticipants twice, because the first time we use it for filtering the chats and binding it to the user ID. The second time, we fetch all participants;
-     * as it's a one-to-one chat, two.
+     * Find the public participant details and course roles for one-to-one chats visible to the requesting user.
      *
      * @param courseId the ID of the course to search in
      * @param userId   the ID of the user to search for
-     * @return a list of one-to-one chats
+     * @return rows for each visible chat, in descending last-message date order
      */
     @Query("""
-            SELECT DISTINCT oneToOneChat
-            FROM OneToOneChat oneToOneChat
-                LEFT JOIN oneToOneChat.conversationParticipants matchingParticipant
-                LEFT JOIN FETCH oneToOneChat.conversationParticipants allParticipants
-                LEFT JOIN FETCH allParticipants.user user
-                LEFT JOIN FETCH user.courseRoles
-                LEFT JOIN FETCH oneToOneChat.course
-            WHERE oneToOneChat.course.id = :courseId
-                AND (oneToOneChat.lastMessageDate IS NOT NULL OR oneToOneChat.creator.id = :userId)
-                AND matchingParticipant.user.id = :userId
-            ORDER BY oneToOneChat.lastMessageDate DESC
+            SELECT new de.tum.cit.aet.artemis.communication.domain.conversation.OneToOneChatListEntry(
+                chat.id, chat.creationDate, chat.lastMessageDate,
+                creator.id, creator.login, creator.firstName, creator.lastName, creator.imageUrl,
+                chatMember.id, chatMember.login, chatMember.firstName, chatMember.lastName, chatMember.imageUrl, memberRole.role
+            )
+            FROM OneToOneChat chat
+                JOIN chat.conversationParticipants requestingParticipant ON requestingParticipant.user.id = :userId
+                JOIN chat.conversationParticipants participant
+                JOIN participant.user chatMember
+                LEFT JOIN chatMember.courseRoles memberRole ON memberRole.course.id = :courseId
+                LEFT JOIN chat.creator creator
+            WHERE chat.course.id = :courseId
+                AND (chat.lastMessageDate IS NOT NULL OR chat.creator.id = :userId)
+            ORDER BY chat.lastMessageDate DESC
             """)
-    List<OneToOneChat> findAllWithParticipantsAndUserCourseRolesByCourseIdAndUserId(@Param("courseId") Long courseId, @Param("userId") Long userId);
+    List<OneToOneChatListEntry> findVisibleChatListEntries(@Param("courseId") Long courseId, @Param("userId") Long userId);
 
     /**
      * Find a one-to-one chat between two users in a given course.

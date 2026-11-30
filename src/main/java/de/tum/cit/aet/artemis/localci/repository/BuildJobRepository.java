@@ -90,14 +90,14 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
         return findBy(Specification.allOf(specifications), query -> query.project(DomainObject_.ID).slice(pageable)).map(BuildJob::getId);
     }
 
-    @Query("""
+    @Query(value = """
             SELECT new de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild(
                 b.dockerImage,
                 MAX(b.buildStartDate)
             )
             FROM BuildJob b
             GROUP BY b.dockerImage
-            """)
+            """, queryRewriter = LastBuildDatesQueryRewriter.class)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
 
     @Query("""
@@ -195,10 +195,11 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     long countBuildJobsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
+    // COUNT(*) can use the covering index for this aggregate because it does not read the primary key.
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO(
                 ROUND(AVG((b.buildCompletionDate - b.buildStartDate) BY SECOND)),
-                COUNT(b),
+                COUNT(*),
                 b.exerciseId
             )
             FROM BuildJob b

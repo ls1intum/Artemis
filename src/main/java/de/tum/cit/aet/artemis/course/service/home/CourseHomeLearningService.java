@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course.service.home;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
+import static de.tum.cit.aet.artemis.core.config.Constants.QUIZ_GRACE_PERIOD_IN_SECONDS;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -10,9 +11,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -30,6 +31,8 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseHomeRepository;
 @Lazy
 @Profile(PROFILE_CORE)
 public class CourseHomeLearningService {
+
+    private static final int DUE_SOON_HOURS = 72;
 
     private final ExerciseHomeRepository exercises;
 
@@ -55,32 +58,39 @@ public class CourseHomeLearningService {
         }
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
         var baseline = ZonedDateTime.ofInstant(since, ZoneOffset.UTC);
-        var counts = exercises.countForHome(courseId, user.getId(), now, now.plusHours(72));
-        var one = PageRequest.of(0, 1);
+        var rows = exercises.findHomeSummary(courseId, user.getId(), now, now.plusHours(DUE_SOON_HOURS), baseline, QUIZ_GRACE_PERIOD_IN_SECONDS);
+        var summary = rows.getFirst();
         List<CourseHomeLearningDTO.CandidateDTO> candidates = new ArrayList<>();
-        add(candidates, exercises.findDeadline(courseId, user.getId(), now, now.plusHours(72), one), CourseHomeWelcomeCase.DEADLINE_SOON);
-        add(candidates, exercises.findInProgress(courseId, user.getId(), now, one), CourseHomeWelcomeCase.IN_PROGRESS);
-        add(candidates, exercises.findFeedback(courseId, user.getId(), now, baseline, one), CourseHomeWelcomeCase.NEW_FEEDBACK);
-        add(candidates, exercises.findNewAction(courseId, user.getId(), now, baseline, one), CourseHomeWelcomeCase.NEW_EXERCISE);
-        add(candidates, exercises.findAvailableAction(courseId, user.getId(), now, one), CourseHomeWelcomeCase.CAUGHT_UP);
-        var updates = exercises.findUpdates(courseId, user.getId(), now, baseline, PageRequest.of(0, 3)).stream().map(row -> item(row, CourseHomeWelcomeCase.NEW_EXERCISE))
-                .toList();
-        var changes = exercises.findChanges(courseId, user.getId(), now, now.plusHours(72));
+        List<CourseHomeDTO.ItemDTO> updates = new ArrayList<>();
+        for (var row : rows) {
+            var kind = row.getCandidateKind();
+            var exerciseId = row.getExerciseId();
+            if (kind == null || exerciseId == null) {
+                continue;
+            }
+            if ("UPDATE".equals(kind)) {
+                updates.add(item(row, exerciseId, CourseHomeWelcomeCase.NEW_EXERCISE));
+            }
+            else {
+                var reason = CourseHomeWelcomeCase.valueOf(kind);
+                candidates.add(new CourseHomeLearningDTO.CandidateDTO(reason, item(row, exerciseId, reason), true));
+            }
+        }
+        var dueOutsideWindow = summary.getDueOutsideWindow();
         var nextRefresh = Stream
-                .of(changes.getReleaseDate(), changes.getStartDate(), changes.getDueDate(),
-                        changes.getDueOutsideWindow() == null ? null : changes.getDueOutsideWindow().minusHours(72), changes.getFeedbackDate(), changes.getQuizFeedbackDate(),
-                        exercises.findNextQuizBatchStart(courseId, user.getId(), now), exercises.findNextQuizBatchEnd(courseId, user.getId(), now))
+                .of(summary.getReleaseDate(), summary.getStartDate(), summary.getDueDate(), dueOutsideWindow == null ? null : dueOutsideWindow.minusHours(DUE_SOON_HOURS),
+                        summary.getFeedbackDate(), summary.getQuizFeedbackDate(), summary.getNextBatchStart(), summary.getNextBatchClose())
                 .filter(Objects::nonNull).map(ZonedDateTime::toInstant).filter(date -> date.isAfter(asOf)).min(Instant::compareTo).orElse(null);
-        return new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(counts.getReleased(), counts.getSubmitted(), counts.getDue(), counts.getDueSubmitted()), candidates, updates,
-                nextRefresh);
+        return new CourseHomeLearningDTO(new CourseHomeDTO.ProgressDTO(summary.getReleased(), summary.getSubmitted(), summary.getDue(), summary.getDueSubmitted()), candidates,
+                List.copyOf(updates), nextRefresh);
     }
 
-    private void add(List<CourseHomeLearningDTO.CandidateDTO> candidates, List<ExerciseHomeRepository.Item> rows, CourseHomeWelcomeCase reason) {
-        rows.forEach(row -> candidates.add(new CourseHomeLearningDTO.CandidateDTO(reason, item(row, reason), true)));
+    private CourseHomeDTO.ItemDTO item(ExerciseHomeRepository.Row row, long exerciseId, CourseHomeWelcomeCase reason) {
+        return new CourseHomeDTO.ItemDTO(row.getTitle(), new CourseHomeTargetDTO(CourseHomeTargetKind.EXERCISE, exerciseId, null, null), toInstant(row.getActivityAt()),
+                toInstant(row.getEffectiveDueDate()), reason.name());
     }
 
-    private CourseHomeDTO.ItemDTO item(ExerciseHomeRepository.Item row, CourseHomeWelcomeCase reason) {
-        return new CourseHomeDTO.ItemDTO(row.getTitle(), new CourseHomeTargetDTO(CourseHomeTargetKind.EXERCISE, row.getId(), null, null),
-                row.getActivityAt() == null ? null : row.getActivityAt().toInstant(), row.getDueDate() == null ? null : row.getDueDate().toInstant(), reason.name());
+    private @Nullable Instant toInstant(@Nullable ZonedDateTime date) {
+        return date == null ? null : date.toInstant();
     }
 }

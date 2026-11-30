@@ -1,11 +1,17 @@
 package de.tum.cit.aet.artemis.localci.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Locale;
 
+import jakarta.persistence.EntityManagerFactory;
+
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
@@ -14,9 +20,12 @@ import org.springframework.scheduling.config.ScheduledTask;
 
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
+import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.localci.domain.BuildJob;
+import de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCILocalVCTest;
+import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalVCTest {
 
@@ -24,6 +33,9 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
     @Autowired
     private ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     /**
      * The scheduled push clears the shared "dockerImageCleanupInfo" map before it refills it from the database. A test that fills the same map itself (for example
@@ -72,6 +84,64 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         assertThat(dockerImageCleanupInfo.get("image1").getSecond()).isEqualTo(now.getSecond());
         assertThat(dockerImageCleanupInfo.get("image2").getSecond()).isEqualTo(now.plusMinutes(1).getSecond());
         assertThat(dockerImageCleanupInfo.get("image3").getSecond()).isEqualTo(now.plusMinutes(2).getSecond());
+    }
+
+    @Test
+    void testLastBuildDatesKeepNullImageAndDateGroups() {
+        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).isEmpty();
+
+        var started = ZonedDateTime.parse("2026-01-01T12:00:00+05:30");
+        buildJobRepository.saveAll(List.of(imageBuild("image1", started), imageBuild("image1", started.plusMinutes(1)), imageBuild("image1", null), imageBuild("image2", null),
+                imageBuild("", started), imageBuild(null, started.plusMinutes(2)), imageBuild(null, null)));
+
+        queryInterceptor.startQueryCount();
+        var imageBuilds = buildJobRepository.findAllLastBuildDatesForDockerImages();
+
+        assertThat(imageBuilds).extracting(DockerImageBuild::dockerImage, build -> build.lastBuildCompletionDate() == null ? null : build.lastBuildCompletionDate().toInstant())
+                .containsExactlyInAnyOrder(tuple("image1", started.plusMinutes(1).toInstant()), tuple("image2", null), tuple("", started.toInstant()),
+                        tuple(null, started.plusMinutes(2).toInstant()));
+        var dialect = entityManagerFactory.unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect();
+        assertThat(queryInterceptor.getStatements()).singleElement().satisfies(sql -> {
+            if (dialect instanceof PostgreSQLDialect) {
+                assertThat(sql.toLowerCase(Locale.ROOT)).contains("with recursive");
+            }
+            else {
+                assertThat(sql.toLowerCase(Locale.ROOT)).contains("group by");
+            }
+        });
+    }
+
+    private static BuildJob imageBuild(String image, ZonedDateTime started) {
+        var buildJob = new BuildJob();
+        buildJob.setDockerImage(image);
+        buildJob.setBuildStartDate(started);
+        return buildJob;
+    }
+
+    @Test
+    void testBuildStatisticsCountSuccessfulJobsWithoutStartDates() {
+        long exerciseId = 42L;
+        var started = ZonedDateTime.parse("2026-01-01T12:00:00Z");
+        buildJobRepository.saveAll(List.of(statisticsBuild(exerciseId, BuildStatus.SUCCESSFUL, started, started.plusSeconds(11)),
+                statisticsBuild(exerciseId, BuildStatus.SUCCESSFUL, started, started.plusSeconds(30)),
+                statisticsBuild(exerciseId, BuildStatus.SUCCESSFUL, null, started.plusSeconds(34)),
+                statisticsBuild(exerciseId, BuildStatus.FAILED, started, started.plusSeconds(42)),
+                statisticsBuild(exerciseId + 1, BuildStatus.SUCCESSFUL, started, started.plusSeconds(50))));
+
+        queryInterceptor.startQueryCount();
+        var statistics = buildJobRepository.findBuildJobStatisticsByExerciseId(exerciseId);
+
+        assertThat(statistics).isEqualTo(new BuildJobStatisticsDTO(21, 3, exerciseId));
+        assertThat(queryInterceptor.getStatements()).singleElement().satisfies(sql -> assertThat(sql.toLowerCase(Locale.ROOT)).contains("count(*)"));
+    }
+
+    private static BuildJob statisticsBuild(long exerciseId, BuildStatus status, ZonedDateTime started, ZonedDateTime completed) {
+        var buildJob = new BuildJob();
+        buildJob.setExerciseId(exerciseId);
+        buildJob.setBuildStatus(status);
+        buildJob.setBuildStartDate(started);
+        buildJob.setBuildCompletionDate(completed);
+        return buildJob;
     }
 
     /**

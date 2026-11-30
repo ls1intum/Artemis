@@ -1,7 +1,6 @@
 package de.tum.cit.aet.artemis.exercise.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
-import static de.tum.cit.aet.artemis.core.config.Constants.QUIZ_GRACE_PERIOD_IN_SECONDS;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -9,7 +8,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,110 +15,13 @@ import org.springframework.stereotype.Repository;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
-/** Scalar counts and bounded candidates for Home; no content or participation graphs are hydrated. */
+/** Scalar counts and bounded candidates for Home. */
 @Repository
 @Lazy
 @Profile(PROFILE_CORE)
 public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, Long> {
 
-    String FROM = """
-             FROM Exercise e LEFT JOIN e.exerciseVariantGroup g
-             LEFT JOIN QuizExercise q ON q.id = e.id
-            """;
-
-    String ACCESSIBLE = """
-             WHERE e.course.id = :courseId AND e.exerciseGroup IS NULL
-             AND (COALESCE(e.course.onlineCourse, FALSE) = FALSE OR EXISTS (
-                 SELECT l.id FROM LtiResourceLaunch l WHERE l.exercise = e AND l.user.id = :userId))
-             AND (e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS (
-                 SELECT t.id FROM Team t JOIN t.students enrolledStudent WHERE t.exercise = e AND enrolledStudent.id = :userId))
-            """;
-
-    String VISIBLE = ACCESSIBLE + " AND (e.releaseDate IS NULL OR e.releaseDate <= :asOf) ";
-
-    String OWNED = """
-             ((p.student.id = :userId AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL)
-               OR EXISTS (SELECT t.id FROM Team t JOIN t.students m WHERE t = p.team AND m.id = :userId))
-            """;
-
-    String COURSE_DUE = """
-            COALESCE((SELECT MAX(p.individualDueDate) FROM StudentParticipation p
-                WHERE p.exercise = e AND p.testRun = FALSE AND
-            """ + OWNED + "), e.dueDate)";
-
-    String JOINED_BATCH = """
-            EXISTS (SELECT qs.id FROM QuizSubmission qs JOIN TREAT(qs.participation AS StudentParticipation) qp
-                WHERE qs.quizBatch = b.id AND qp.exercise = e AND qp.testRun = FALSE AND qp.student.id = :userId)
-            """;
-
-    String RELEVANT_BATCH = "(q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED OR " + JOINED_BATCH + ")";
-
-    String BATCH_DUE = "CAST((SELECT MAX(FUNCTION('timestampadd', SECOND, q.duration, b.startTime)) FROM QuizBatch b WHERE b.quizExercise = q AND " + RELEVANT_BATCH
-            + ") AS ZonedDateTime)";
-
-    String DUE = "COALESCE(" + BATCH_DUE + ", " + COURSE_DUE + ")";
-
-    String BATCH_CLOSES = "(SELECT MAX(FUNCTION('timestampadd', SECOND, q.duration + " + QUIZ_GRACE_PERIOD_IN_SECONDS
-            + ", b.startTime)) FROM QuizBatch b WHERE b.quizExercise = q AND " + RELEVANT_BATCH + ")";
-
-    String CLOSES = "COALESCE(" + BATCH_CLOSES + ", " + COURSE_DUE + ")";
-
-    String PUBLICATION = """
-            CASE WHEN e.releaseDate IS NULL THEN e.createdDate
-                 WHEN e.createdDate IS NULL OR e.releaseDate > e.createdDate THEN e.releaseDate ELSE e.createdDate END
-            """;
-
-    String OWNED_AS_STUDENT = "p.student.id = :userId AND e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL";
-
-    String OWNED_AS_TEAM_MEMBER = "p.team.id IN (SELECT t.id FROM Team t JOIN t.students m WHERE m.id = :userId)";
-
-    String SUBMISSION_OF_EXERCISE = """
-            EXISTS (SELECT s.id FROM Submission s JOIN TREAT(s.participation AS StudentParticipation) p
-                WHERE s.submitted = TRUE AND p.testRun = FALSE AND p.exercise = e AND
-            """;
-
-    String SUBMISSION_IN_VARIANT_GROUP = """
-            EXISTS (SELECT s.id FROM Submission s JOIN TREAT(s.participation AS StudentParticipation) p
-                WHERE s.submitted = TRUE AND p.testRun = FALSE AND p.exercise.exerciseVariantGroup.id = g.id AND
-            """;
-
-    /**
-     * Whether the user, or a team of the user, submitted this exercise or any variant of its group.
-     * Every branch is anchored on the user's own participations (student or team key) and has no OR
-     * between differently indexed columns. The previous single EXISTS with an OR over the exercise, the
-     * variant group and student/team ownership gave the planner no index to start from, so on production
-     * it scanned all ~10 million submitted submissions once per exercise.
-     */
-    String SUBMITTED = "(" + SUBMISSION_OF_EXERCISE + OWNED_AS_STUDENT + ") OR " + SUBMISSION_OF_EXERCISE + OWNED_AS_TEAM_MEMBER + ") OR (g.id IS NOT NULL AND ("
-            + SUBMISSION_IN_VARIANT_GROUP + OWNED_AS_STUDENT + ") OR " + SUBMISSION_IN_VARIANT_GROUP + OWNED_AS_TEAM_MEMBER + "))))";
-
-    String ACTIVITY = """
-            (SELECT MAX(COALESCE(s.submissionDate, p.initializationDate)) FROM StudentParticipation p LEFT JOIN p.submissions s
-                WHERE p.exercise = e AND p.testRun = FALSE AND
-            """ + OWNED + ")";
-
-    String OPEN = " AND (e.startDate IS NULL OR e.startDate <= :asOf) AND (" + CLOSES + " IS NULL OR " + CLOSES + " > :asOf) "
-            + " AND (q.id IS NULL OR (q.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.INDIVIDUAL AND " + BATCH_DUE + " IS NULL) OR EXISTS ("
-            + "SELECT b.id FROM QuizBatch b WHERE b.quizExercise = q AND b.startTime <= :asOf AND FUNCTION('timestampadd', SECOND, q.duration + " + QUIZ_GRACE_PERIOD_IN_SECONDS
-            + ", b.startTime) > :asOf AND " + RELEVANT_BATCH + "))";
-
-    String FEEDBACK = """
-            (SELECT MAX(CASE WHEN TYPE(e) = QuizExercise THEN CASE WHEN e.dueDate > r.completionDate THEN e.dueDate ELSE r.completionDate END
-                 WHEN r.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC,
-                      de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA) THEN r.completionDate
-                 WHEN e.assessmentDueDate > r.completionDate THEN e.assessmentDueDate ELSE r.completionDate END)
-             FROM Result r JOIN r.submission s JOIN TREAT(s.participation AS StudentParticipation) p
-             WHERE p.exercise = e AND p.testRun = FALSE AND r.rated = TRUE AND r.completionDate IS NOT NULL AND r.completionDate <= :asOf
-               AND (TYPE(e) <> QuizExercise OR e.dueDate <= :asOf)
-               AND (TYPE(e) = QuizExercise OR r.assessmentType IN (de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC,
-                    de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
-                    OR e.assessmentDueDate IS NULL OR e.assessmentDueDate <= :asOf)
-               AND
-            """ + OWNED + ")";
-
-    String SELECT = "SELECT e.id AS id, e.title AS title, " + DUE + " AS dueDate, " + PUBLICATION + " AS publicationDate, ";
-
-    interface Counts {
+    interface Row {
 
         long getReleased();
 
@@ -129,25 +30,6 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
         long getDue();
 
         long getDueSubmitted();
-    }
-
-    interface Item {
-
-        long getId();
-
-        String getTitle();
-
-        @Nullable
-        ZonedDateTime getDueDate();
-
-        @Nullable
-        ZonedDateTime getPublicationDate();
-
-        @Nullable
-        ZonedDateTime getActivityAt();
-    }
-
-    interface Changes {
 
         @Nullable
         ZonedDateTime getReleaseDate();
@@ -166,56 +48,208 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
 
         @Nullable
         ZonedDateTime getQuizFeedbackDate();
+
+        @Nullable
+        ZonedDateTime getNextBatchStart();
+
+        @Nullable
+        ZonedDateTime getNextBatchClose();
+
+        @Nullable
+        String getCandidateKind();
+
+        @Nullable
+        Long getExerciseId();
+
+        @Nullable
+        String getTitle();
+
+        @Nullable
+        ZonedDateTime getEffectiveDueDate();
+
+        @Nullable
+        ZonedDateTime getActivityAt();
     }
 
-    @Query("SELECT MIN(CASE WHEN e.releaseDate > :asOf THEN e.releaseDate END) AS releaseDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND e.startDate > :asOf THEN e.startDate END) AS startDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND " + DUE + " > :asOf THEN " + DUE + " END) AS dueDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND " + DUE + " > :dueSoon THEN " + DUE + " END) AS dueOutsideWindow, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NULL AND e.assessmentDueDate > :asOf AND EXISTS ("
-            + "SELECT r.id FROM Result r JOIN r.submission s JOIN TREAT(s.participation AS StudentParticipation) p "
-            + "WHERE p.exercise=e AND p.testRun=FALSE AND r.rated=TRUE AND r.completionDate IS NOT NULL AND r.completionDate <= :asOf AND " + OWNED
-            + " AND NOT (TYPE(e)=ProgrammingExercise AND r.assessmentType=de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)) "
-            + "THEN e.assessmentDueDate END) AS feedbackDate, "
-            + "MIN(CASE WHEN (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AND q.id IS NOT NULL AND e.dueDate > :asOf THEN e.dueDate END) AS quizFeedbackDate " + FROM
-            + ACCESSIBLE)
-    Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon);
-
-    @Query("SELECT MIN(b.startTime) " + FROM + " JOIN QuizBatch b ON b.quizExercise=q " + VISIBLE + " AND b.startTime > :asOf AND " + RELEVANT_BATCH)
-    @Nullable
-    ZonedDateTime findNextQuizBatchStart(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
-
-    @Query("SELECT CAST(MIN(FUNCTION('timestampadd', SECOND, q.duration + " + QUIZ_GRACE_PERIOD_IN_SECONDS + ", b.startTime)) AS ZonedDateTime) " + FROM
-            + " JOIN QuizBatch b ON b.quizExercise=q " + VISIBLE + " AND FUNCTION('timestampadd', SECOND, q.duration + " + QUIZ_GRACE_PERIOD_IN_SECONDS
-            + ", b.startTime) > :asOf AND " + RELEVANT_BATCH)
-    @Nullable
-    ZonedDateTime findNextQuizBatchEnd(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf);
-
-    @Query("SELECT COUNT(DISTINCT COALESCE(g.id, -e.id)) AS released, COUNT(DISTINCT CASE WHEN " + SUBMITTED + " THEN COALESCE(g.id, -e.id) END) AS submitted, "
-            + "COUNT(DISTINCT CASE WHEN " + DUE + " > :asOf AND " + DUE + " <= :dueSoon THEN COALESCE(g.id, -e.id) END) AS due, " + "COUNT(DISTINCT CASE WHEN " + DUE
-            + " > :asOf AND " + DUE + " <= :dueSoon AND " + SUBMITTED + " THEN COALESCE(g.id, -e.id) END) AS dueSubmitted " + FROM + VISIBLE)
-    Counts countForHome(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon);
-
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + DUE + " <= :dueSoon ORDER BY " + DUE + ", e.id")
-    List<Item> findDeadline(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon,
-            Pageable pageable);
-
-    @Query(SELECT + ACTIVITY + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + ACTIVITY + " IS NOT NULL ORDER BY " + ACTIVITY + " DESC, e.id")
-    List<Item> findInProgress(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
-
-    @Query(SELECT + FEEDBACK + " AS activityAt " + FROM + VISIBLE + " AND " + FEEDBACK + " > :since ORDER BY " + FEEDBACK + " DESC, e.id")
-    List<Item> findFeedback(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
-            Pageable pageable);
-
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + " AND " + PUBLICATION + " > :since AND " + PUBLICATION + " <= :asOf ORDER BY " + PUBLICATION + " DESC, e.id")
-    List<Item> findUpdates(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
-            Pageable pageable);
-
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " AND " + PUBLICATION + " > :since AND " + PUBLICATION
-            + " <= :asOf ORDER BY " + PUBLICATION + " DESC, e.id")
-    List<Item> findNewAction(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("since") ZonedDateTime since,
-            Pageable pageable);
-
-    @Query(SELECT + PUBLICATION + " AS activityAt " + FROM + VISIBLE + OPEN + " AND NOT " + SUBMITTED + " ORDER BY " + DUE + " NULLS LAST, e.id")
-    List<Item> findAvailableAction(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, Pageable pageable);
+    /**
+     * Computes activity, deadlines and feedback once for the accessible exercises before ranking candidates. The summary is
+     * present even when there are no candidates. When there are candidates, each row carries the same summary.
+     * <p>
+     * Submission status includes other exercises in a visible variant group, whether or not those exercises are themselves
+     * visible. Student and team ownership use separate indexed lookups. The distinct projections keep the reused CTEs
+     * materialized on dialects that omit the materialization hint.
+     *
+     * @param courseId         the course to summarize
+     * @param userId           the student to summarize it for
+     * @param asOf             the snapshot time
+     * @param dueSoon          the inclusive cutoff for upcoming deadlines
+     * @param since            the exclusive baseline for new feedback and exercises
+     * @param quizGraceSeconds the length of the quiz grace period in seconds
+     * @return the summary and up to one row per candidate kind plus three updates
+     */
+    @Query("""
+            WITH myTeams AS MATERIALIZED (
+                SELECT t.id AS teamId, t.exercise.id AS exerciseId
+                FROM Team t JOIN t.students m
+                WHERE m.id = :userId
+            ), eligibleExercises AS MATERIALIZED (
+                SELECT DISTINCT e.id AS exerciseId, e.title AS title, e.exerciseVariantGroup.id AS variantGroupId,
+                       e.releaseDate AS releaseDate, e.startDate AS startDate, e.dueDate AS courseDueDate, e.assessmentDueDate AS assessmentDueDate,
+                       CASE WHEN e.releaseDate IS NULL THEN e.createdDate
+                            WHEN e.createdDate IS NULL OR e.releaseDate > e.createdDate THEN e.releaseDate ELSE e.createdDate END AS publicationDate,
+                       (e.releaseDate IS NULL OR e.releaseDate <= :asOf) AS released,
+                       CASE WHEN e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL THEN TRUE ELSE FALSE END AS individual,
+                       (TYPE(e) = QuizExercise) AS quiz,
+                       (TYPE(e) = ProgrammingExercise) AS programming,
+                       q.quizMode AS quizMode, q.duration AS quizDuration
+                FROM Exercise e LEFT JOIN QuizExercise q ON q.id = e.id
+                WHERE e.course.id = :courseId AND e.exerciseGroup IS NULL
+                  AND (COALESCE(e.course.onlineCourse, FALSE) = FALSE OR EXISTS (
+                      SELECT 1 FROM LtiResourceLaunch l WHERE l.exercise.id = e.id AND l.user.id = :userId))
+                  AND (e.mode = de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR e.id IN (SELECT t.exerciseId FROM myTeams t))
+            ), participationScope AS (
+                SELECT a.exerciseId AS exerciseId, a.variantGroupId AS variantGroupId
+                FROM eligibleExercises a
+                WHERE a.released AND a.variantGroupId IS NULL
+                UNION ALL
+                SELECT e.id AS exerciseId, e.exerciseVariantGroup.id AS variantGroupId
+                FROM Exercise e
+                WHERE e.exerciseVariantGroup.id IN (SELECT a.variantGroupId FROM eligibleExercises a WHERE a.released AND a.variantGroupId IS NOT NULL)
+            ), ownedParticipations AS MATERIALIZED (
+                SELECT p.id AS participationId, scope.exerciseId AS exerciseId, scope.variantGroupId AS variantGroupId,
+                       p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate, TRUE AS studentOwner
+                FROM StudentParticipation p JOIN participationScope scope ON scope.exerciseId = p.exercise.id
+                WHERE p.student.id = :userId AND p.testRun = FALSE
+                UNION ALL
+                SELECT p.id AS participationId, scope.exerciseId AS exerciseId, scope.variantGroupId AS variantGroupId,
+                       p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate, FALSE AS studentOwner
+                FROM StudentParticipation p JOIN participationScope scope ON scope.exerciseId = p.exercise.id
+                WHERE p.team.id IN (SELECT t.teamId FROM myTeams t) AND p.testRun = FALSE
+            ), ownedWork AS MATERIALIZED (
+                SELECT DISTINCT p.participationId AS participationId, p.exerciseId AS exerciseId, p.variantGroupId AS variantGroupId, p.studentOwner AS studentOwner,
+                       p.individualDueDate AS individualDueDate, p.initializationDate AS initializationDate,
+                       s.id AS submissionId, s.submitted AS submitted, s.submissionDate AS submissionDate
+                FROM ownedParticipations p LEFT JOIN Submission s ON s.participation.id = p.participationId
+            ), submittedWork AS (
+                SELECT COALESCE(w.variantGroupId, -w.exerciseId) AS workId,
+                       MAX(CASE WHEN w.studentOwner THEN 1 ELSE 0 END) AS hasStudentSubmission,
+                       MAX(CASE WHEN w.studentOwner THEN 0 ELSE 1 END) AS hasTeamSubmission
+                FROM ownedWork w
+                WHERE w.submitted = TRUE
+                GROUP BY COALESCE(w.variantGroupId, -w.exerciseId)
+            ), participationFacts AS (
+                SELECT w.exerciseId AS exerciseId, MAX(w.individualDueDate) AS individualDueDate,
+                       MAX(COALESCE(w.submissionDate, w.initializationDate)) AS activityAt
+                FROM ownedWork w JOIN eligibleExercises a ON a.exerciseId = w.exerciseId
+                WHERE a.released AND (a.individual OR NOT w.studentOwner)
+                GROUP BY w.exerciseId
+            ), joinedBatches AS (
+                SELECT DISTINCT p.exerciseId AS exerciseId, qs.quizBatch AS batchId
+                FROM ownedParticipations p JOIN QuizSubmission qs ON qs.participation.id = p.participationId
+                WHERE p.studentOwner AND qs.quizBatch IS NOT NULL
+            ), batchTimes AS MATERIALIZED (
+                SELECT a.exerciseId AS exerciseId, b.startTime AS batchStart,
+                       TIMESTAMPADD(SECOND, a.quizDuration, b.startTime) AS batchDue,
+                       TIMESTAMPADD(SECOND, a.quizDuration + :quizGraceSeconds, b.startTime) AS batchClose
+                FROM QuizBatch b JOIN eligibleExercises a ON a.exerciseId = b.quizExercise.id
+                LEFT JOIN joinedBatches j ON j.exerciseId = a.exerciseId AND j.batchId = b.id
+                WHERE a.released AND a.quiz AND (a.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.SYNCHRONIZED OR j.batchId IS NOT NULL)
+            ), batchFacts AS (
+                SELECT b.exerciseId AS exerciseId, CAST(MAX(b.batchDue) AS ZonedDateTime) AS batchDue, MAX(b.batchClose) AS batchClose,
+                       MAX(CASE WHEN b.batchStart <= :asOf AND b.batchClose > :asOf THEN 1 ELSE 0 END) AS activeBatch,
+                       MIN(CASE WHEN b.batchStart > :asOf THEN b.batchStart END) AS nextBatchStart,
+                       MIN(CASE WHEN b.batchClose > :asOf THEN b.batchClose END) AS nextBatchClose
+                FROM batchTimes b
+                GROUP BY b.exerciseId
+            ), feedbackFacts AS (
+                SELECT w.exerciseId AS exerciseId,
+                       MAX(CASE
+                           WHEN a.quiz THEN CASE WHEN a.courseDueDate <= :asOf
+                               THEN CASE WHEN a.courseDueDate > r.completionDate THEN a.courseDueDate ELSE r.completionDate END END
+                           WHEN r.assessmentType IN (
+                               de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC,
+                               de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA) THEN r.completionDate
+                           WHEN a.assessmentDueDate IS NULL OR a.assessmentDueDate <= :asOf
+                               THEN CASE WHEN a.assessmentDueDate > r.completionDate THEN a.assessmentDueDate ELSE r.completionDate END
+                       END) AS feedbackAt,
+                       MAX(CASE WHEN NOT a.quiz AND a.assessmentDueDate > :asOf
+                           AND NOT (a.programming AND r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)
+                           THEN a.assessmentDueDate END) AS nextFeedback
+                FROM ownedWork w JOIN Result r ON r.submission.id = w.submissionId
+                JOIN eligibleExercises a ON a.exerciseId = w.exerciseId
+                WHERE a.released AND (a.individual OR NOT w.studentOwner) AND r.rated = TRUE AND r.completionDate <= :asOf
+                GROUP BY w.exerciseId
+            ), exerciseFacts AS MATERIALIZED (
+                SELECT DISTINCT a.exerciseId AS exerciseId, a.title AS title, a.released AS released, a.releaseDate AS releaseDate, a.startDate AS startDate,
+                       a.publicationDate AS publicationDate, COALESCE(a.variantGroupId, -a.exerciseId) AS workId,
+                       COALESCE(b.batchDue, p.individualDueDate, a.courseDueDate) AS effectiveDue,
+                       p.activityAt AS activityAt, f.feedbackAt AS feedbackAt, f.nextFeedback AS nextFeedback,
+                       CASE WHEN a.quiz THEN a.courseDueDate END AS quizFeedbackDate,
+                       b.nextBatchStart AS nextBatchStart, b.nextBatchClose AS nextBatchClose,
+                       (COALESCE(s.hasTeamSubmission, 0) = 1 OR (a.individual AND COALESCE(s.hasStudentSubmission, 0) = 1)) AS submitted,
+                       (a.released AND (a.startDate IS NULL OR a.startDate <= :asOf)
+                           AND (COALESCE(b.batchClose, p.individualDueDate, a.courseDueDate) IS NULL
+                               OR COALESCE(b.batchClose, p.individualDueDate, a.courseDueDate) > :asOf)
+                           AND (NOT a.quiz OR (a.quizMode = de.tum.cit.aet.artemis.quiz.domain.QuizMode.INDIVIDUAL AND b.batchDue IS NULL)
+                               OR COALESCE(b.activeBatch, 0) = 1)) AS actionable
+                FROM eligibleExercises a
+                LEFT JOIN participationFacts p ON p.exerciseId = a.exerciseId
+                LEFT JOIN submittedWork s ON s.workId = COALESCE(a.variantGroupId, -a.exerciseId)
+                LEFT JOIN batchFacts b ON b.exerciseId = a.exerciseId
+                LEFT JOIN feedbackFacts f ON f.exerciseId = a.exerciseId
+            ), totals AS (
+                SELECT COUNT(DISTINCT CASE WHEN f.released THEN f.workId END) AS released,
+                       COUNT(DISTINCT CASE WHEN f.released AND f.submitted THEN f.workId END) AS submitted,
+                       COUNT(DISTINCT CASE WHEN f.released AND f.effectiveDue > :asOf AND f.effectiveDue <= :dueSoon THEN f.workId END) AS due,
+                       COUNT(DISTINCT CASE WHEN f.released AND f.effectiveDue > :asOf AND f.effectiveDue <= :dueSoon AND f.submitted THEN f.workId END) AS dueSubmitted,
+                       MIN(CASE WHEN f.releaseDate > :asOf THEN f.releaseDate END) AS releaseDate,
+                       MIN(CASE WHEN f.released AND f.startDate > :asOf THEN f.startDate END) AS startDate,
+                       MIN(CASE WHEN f.released AND f.effectiveDue > :asOf THEN f.effectiveDue END) AS dueDate,
+                       MIN(CASE WHEN f.released AND f.effectiveDue > :dueSoon THEN f.effectiveDue END) AS dueOutsideWindow,
+                       MIN(f.nextFeedback) AS feedbackDate,
+                       MIN(CASE WHEN f.released AND f.quizFeedbackDate > :asOf THEN f.quizFeedbackDate END) AS quizFeedbackDate,
+                       MIN(f.nextBatchStart) AS nextBatchStart, CAST(MIN(f.nextBatchClose) AS ZonedDateTime) AS nextBatchClose
+                FROM exerciseFacts f
+            ), candidates AS (
+                (SELECT 'DEADLINE_SOON' AS kind, 1 AS kindOrder, f.exerciseId AS exerciseId, f.title AS title, f.effectiveDue AS effectiveDue,
+                        f.publicationDate AS activityAt
+                 FROM exerciseFacts f
+                 WHERE f.actionable AND NOT f.submitted AND f.effectiveDue <= :dueSoon
+                 ORDER BY f.effectiveDue, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                UNION ALL
+                (SELECT 'IN_PROGRESS', 2, f.exerciseId, f.title, f.effectiveDue, f.activityAt
+                 FROM exerciseFacts f
+                 WHERE f.actionable AND NOT f.submitted AND f.activityAt IS NOT NULL
+                 ORDER BY f.activityAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                UNION ALL
+                (SELECT 'NEW_FEEDBACK', 3, f.exerciseId, f.title, f.effectiveDue, f.feedbackAt
+                 FROM exerciseFacts f
+                 WHERE f.released AND f.feedbackAt > :since
+                 ORDER BY f.feedbackAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                UNION ALL
+                (SELECT 'NEW_EXERCISE', 4, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
+                 FROM exerciseFacts f
+                 WHERE f.actionable AND NOT f.submitted AND f.publicationDate > :since AND f.publicationDate <= :asOf
+                 ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                UNION ALL
+                (SELECT 'CAUGHT_UP', 5, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
+                 FROM exerciseFacts f
+                 WHERE f.actionable AND NOT f.submitted
+                 ORDER BY f.effectiveDue NULLS LAST, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                UNION ALL
+                (SELECT 'UPDATE', 6, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
+                 FROM exerciseFacts f
+                 WHERE f.released AND f.publicationDate > :since AND f.publicationDate <= :asOf
+                 ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 3 ROWS ONLY)
+            )
+            SELECT t.released AS released, t.submitted AS submitted, t.due AS due, t.dueSubmitted AS dueSubmitted,
+                   t.releaseDate AS releaseDate, t.startDate AS startDate, t.dueDate AS dueDate, t.dueOutsideWindow AS dueOutsideWindow,
+                   t.feedbackDate AS feedbackDate, t.quizFeedbackDate AS quizFeedbackDate, t.nextBatchStart AS nextBatchStart, t.nextBatchClose AS nextBatchClose,
+                   c.kind AS candidateKind, c.exerciseId AS exerciseId, c.title AS title, c.effectiveDue AS effectiveDueDate, c.activityAt AS activityAt
+            FROM totals t
+            LEFT JOIN candidates c ON TRUE
+            ORDER BY c.kindOrder, c.activityAt DESC, c.exerciseId
+            """)
+    List<Row> findHomeSummary(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("dueSoon") ZonedDateTime dueSoon,
+            @Param("since") ZonedDateTime since, @Param("quizGraceSeconds") int quizGraceSeconds);
 }

@@ -149,13 +149,8 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
-    void summariesStayBoundedAndQueriesDoNotGrowWithTheCourse() {
-        for (int i = 0; i < 10; i++)
-            exercise(base.minusDays(1), base.plusDays(5));
-        queryInterceptor.startQueryCount();
-        learning.load(course.getId(), student, Instant.now(), base.minusDays(7).toInstant());
-        long smallQueries = queryInterceptor.getQueryCount();
-        for (int i = 0; i < 990; i++)
+    void largeCourseUsesOneSummaryQueryAfterAuthorization() {
+        for (int i = 0; i < 1000; i++)
             exercise(base.minusDays(1), base.plusDays(5));
         try (var entityLoads = new RequestEntityLoads(entityManagerFactory)) {
             queryInterceptor.startQueryCount();
@@ -163,7 +158,7 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
             assertThat(large.progress().releasedExercises()).isEqualTo(1000);
             assertThat(large.updates()).hasSizeLessThanOrEqualTo(3);
             assertThat(large.candidates()).hasSizeLessThanOrEqualTo(6);
-            assertThat(queryInterceptor.getQueryCount()).isPositive().isLessThanOrEqualTo(smallQueries + 2);
+            assertThat(queryInterceptor.getQueryCount()).isEqualTo(2);
             assertThat(entityLoads.countAll()).isZero();
         }
     }
