@@ -4,25 +4,39 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 
 import org.springframework.aop.MethodBeforeAdvice;
+import org.springframework.aop.Pointcut;
+import org.springframework.aop.PointcutAdvisor;
 import org.springframework.aop.support.AopUtils;
-import org.springframework.aop.support.StaticMethodMatcherPointcutAdvisor;
+import org.springframework.aop.support.StaticMethodMatcherPointcut;
 
 /**
  * Checks a runtime annotation on the declaring class or method, including a composed method annotation.
  * AspectJ's wildcard annotation expression reads class files to also find annotations with CLASS retention.
  * These checks read their annotation values through reflection, so only runtime annotations apply.
  */
-public abstract class RuntimeAnnotationAdvisor extends StaticMethodMatcherPointcutAdvisor {
+public abstract class RuntimeAnnotationAdvisor extends StaticMethodMatcherPointcut implements PointcutAdvisor {
 
     private final Class<? extends Annotation> annotationType;
 
+    private final MethodBeforeAdvice advice;
+
     protected RuntimeAnnotationAdvisor(Class<? extends Annotation> annotationType) {
         this.annotationType = annotationType;
-        setAdvice((MethodBeforeAdvice) (method, arguments, target) -> {
+        this.advice = (method, arguments, target) -> {
             // A JDK proxy supplies its interface method. Preserve its declared constraint when both declarations are annotated.
             Method annotatedMethod = matchesDeclaration(method) ? method : AopUtils.getMostSpecificMethod(method, target.getClass());
             check(annotatedMethod, arguments);
-        });
+        };
+    }
+
+    @Override
+    public Pointcut getPointcut() {
+        return this;
+    }
+
+    @Override
+    public MethodBeforeAdvice getAdvice() {
+        return advice;
     }
 
     @Override
