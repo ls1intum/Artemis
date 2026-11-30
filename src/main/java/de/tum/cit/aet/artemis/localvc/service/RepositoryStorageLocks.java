@@ -305,7 +305,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
         }
 
         private @Nullable Lease tryShared(Thread reader) throws IOException {
-            checkOpen();
+            checkAdmission();
             if (!readers.containsKey(reader) && (waitingWriters > 0 || claimingWriter || !admitShared())) {
                 return null;
             }
@@ -335,7 +335,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
                 interest = null;
             }
             while (interest == null) {
-                checkOpen();
+                checkAdmission();
                 interest = channel().tryLock(2 * INTENT_OFFSET + offset, 1, true);
                 if (interest == null) {
                     awaitChange(deadline);
@@ -387,8 +387,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
         private Lease acquireExclusive(boolean blocking, long deadline) throws IOException {
             waitingWriters++;
             try {
-                while (claimingWriter || (data != null && !data.isShared())) {
-                    checkOpen();
+                while (claimingWriter || exclusiveOwner != null) {
+                    checkAdmission();
                     if (!blocking) {
                         return null;
                     }
@@ -412,7 +412,7 @@ final class RepositoryStorageLocks implements AutoCloseable {
             FileLock intent = null;
             try {
                 do {
-                    checkOpen();
+                    checkAdmission();
                     if (intent == null) {
                         intent = channel().tryLock(INTENT_OFFSET + offset, 1, false);
                     }
@@ -441,9 +441,13 @@ final class RepositoryStorageLocks implements AutoCloseable {
             }
         }
 
-        private void checkOpen() throws IOException {
+        private void checkAdmission() throws IOException {
             if (closing) {
                 throw new IOException("Repository storage is closing");
+            }
+            // A closed writer may still own physical ranges after an unlock failed. Retry before taking either range.
+            if (heldWriterIntent != null && users == 0) {
+                releaseIfIdle();
             }
         }
 
@@ -551,37 +555,37 @@ final class RepositoryStorageLocks implements AutoCloseable {
                         readers.compute(reader, (key, count) -> count == 1 ? null : count - 1);
                     }
                     users--;
-                    if (reader == null || closing || waitingWriters > 0 || System.nanoTime() - validUntil >= 0) {
-                        releaseIfIdle();
-                    }
-                    if (reader == null && heldWriterIntent != null) {
+                    if (reader == null) {
                         exclusiveOwner = null;
-                        try {
-                            heldWriterIntent.release();
-                            heldWriterIntent = null;
-                        }
-                        catch (IOException e) {
-                            throw new UncheckedIOException(e);
-                        }
                     }
                     if (sleepers > 0) {
                         wakeWaiters();
+                    }
+                    if (reader == null || closing || waitingWriters > 0 || System.nanoTime() - validUntil >= 0) {
+                        releaseIfIdle();
                     }
                 }
             }
         }
 
         private void releaseIfIdle() {
-            if (users == 0 && data != null) {
-                try {
+            if (users != 0) {
+                return;
+            }
+            try {
+                if (data != null) {
                     data.release();
                     data = null;
                     verifiedRepository.set(null);
                     liveDirectory.set(null);
                 }
-                catch (IOException e) {
-                    throw new UncheckedIOException(e);
+                if (heldWriterIntent != null) {
+                    heldWriterIntent.release();
+                    heldWriterIntent = null;
                 }
+            }
+            catch (IOException e) {
+                throw new UncheckedIOException(e);
             }
         }
 

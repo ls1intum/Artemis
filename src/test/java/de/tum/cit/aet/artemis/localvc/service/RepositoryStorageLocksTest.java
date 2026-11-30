@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -269,6 +270,28 @@ class RepositoryStorageLocksTest {
             assertThat(locks.hasWaitingAccess(repo)).isFalse();
             try (var writer = locks.tryTransition(repo)) {
                 assertThat(writer).isNotNull();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "data, true", "data, false", "heldWriterIntent, true", "heldWriterIntent, false" })
+    void nextCallerRecoversAfterExclusiveUnlockFails(String failedRange, boolean shared, @TempDir Path root) throws Exception {
+        var repo = root.resolve("course/student.git");
+        try (var locks = new RepositoryStorageLocks(root, Duration.ofSeconds(1)); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var writer = locks.transition(repo);
+            var slot = ReflectionTestUtils.invokeMethod(locks, "repoSlot", repo);
+            var physical = (FileLock) ReflectionTestUtils.getField(slot, failedRange);
+            var failing = mock(FileLock.class, delegatesTo(physical));
+            doThrow(new IOException("unlock failed")).doAnswer(call -> {
+                physical.release();
+                return null;
+            }).when(failing).release();
+            ReflectionTestUtils.setField(slot, failedRange, failing);
+            assertThatThrownBy(writer::close).isInstanceOf(UncheckedIOException.class).hasRootCauseMessage("unlock failed");
+            writer.close();
+            try (var next = workers.submit(() -> shared ? locks.tryAdmit(repo) : locks.tryTransition(repo)).get()) {
+                assertThat(next).isNotNull();
             }
         }
     }
