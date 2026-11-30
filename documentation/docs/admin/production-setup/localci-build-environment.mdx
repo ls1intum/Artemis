@@ -178,6 +178,7 @@ The [Java image repository](https://github.com/ls1intum/artemis-maven-docker) bu
 Once a matching image release is published, select its `<release>-gradle` tag in the build plan editor. The same image can serve standard plain Gradle exercises with different titles.
 A matching phase logs `Reusing configuration cache`. Each submission still compiles its own sources, weaves the classes and runs its tests in a fresh container.
 
+The Docker runner can read the prepared cache at `/var/tmp/testing-dir`. The Kubernetes runner mounts a fresh workspace over `/var/tmp`, so it configures both phases for each job.
 The prepared image assumes the default repository configuration and checkout paths. Changing build scripts, mirrors or task selection can cause a cache miss. Custom plugins must support Gradle's configuration cache. Use the regular Java image for other plans.
 Existing exercises keep their stored image and scripts. To opt in, update the grading scripts, phases and image together.
 

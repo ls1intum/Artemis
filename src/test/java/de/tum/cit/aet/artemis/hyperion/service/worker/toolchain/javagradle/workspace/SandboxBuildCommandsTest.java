@@ -83,8 +83,8 @@ class SandboxBuildCommandsTest {
         var commands = new SandboxBuildCommands(new GenerationResources());
         var context = commands.describeBuildContext(input);
 
-        assertThat(context.phaseScripts()).satisfiesExactly(compile -> assertThat(compile).endsWith("./gradlew clean compileJava compileTestJava"),
-                test -> assertThat(test).endsWith("./gradlew test"));
+        String wrapper = "chmod +x ./gradlew\nJAVA_TOOL_OPTIONS=\"${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}\" ./gradlew ";
+        assertThat(context.phaseScripts()).containsExactly(wrapper + "clean compileJava compileTestJava", wrapper + "test");
         assertThat(context.reportGlobs()).containsExactly("**/test-results/test/*.xml");
         assertThat(context.testCheckoutDir()).isEmpty();
         assertThat(commands.verifyScriptContent(input)).doesNotContain("@@", "mvn ").contains("/opt/aiworker", "__$canonical", "collect_one \"$seq\" \"$report\" \"junit.xml\"");

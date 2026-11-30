@@ -380,8 +380,12 @@ class AssemblyTest(unittest.TestCase):
                 self.assertEqual((context / name).read_bytes(), (second / name).read_bytes(), name)
             self.assertIn("Another-Exercise-Solution", (second / "readme.md").read_text())
             self.assertIn("Another-Exercise-Solution", (second / "assignment/settings.gradle").read_text())
-            recipe = phases.load_phases(TEMPLATES_DIR, "java", "plain_gradle.yaml")
-            self.assertEqual((context / "grade.sh").read_text(), "set -e\n" + "\n".join(phase.script for phase in recipe) + "\n")
+            # Exercise the exported shell script as the image does, recording the wrapper arguments.
+            wrapper = context / "gradlew"
+            wrapper.write_text('#!/bin/sh\necho "$*"\n', encoding="utf-8")
+            wrapper.chmod(0o644)
+            result = subprocess.run(["sh", "grade.sh"], cwd=context, check=True, capture_output=True, text=True)
+            self.assertEqual(result.stdout.splitlines(), ["clean compileJava compileTestJava", "test"])
 
     def test_sections_are_kept_or_dropped(self):
         with tempfile.TemporaryDirectory() as directory:
