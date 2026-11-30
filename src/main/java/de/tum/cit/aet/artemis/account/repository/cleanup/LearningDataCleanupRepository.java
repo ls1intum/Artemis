@@ -114,7 +114,12 @@ public interface LearningDataCleanupRepository extends ArtemisJpaRepository<Quiz
             """)
     List<UserReferenceCount> countScienceCourseConsents(@Param("userIds") Collection<Long> userIds);
 
-    /** Deletes the account's per-course science consent decisions. */
+    /**
+     * Deletes the account's per-course science consent decisions.
+     *
+     * @param userId the account whose decisions are removed
+     * @return the number of consent rows removed
+     */
     @Modifying
     @Transactional // ok because of delete
     @Query("""
@@ -163,11 +168,11 @@ public interface LearningDataCleanupRepository extends ArtemisJpaRepository<Quiz
     int deleteLearnerProfileRow(@Param("userId") long userId);
 
     /**
-     * Deletes all science data for an account before its login is removed or changed. Both parts must be erased
-     * together so that a failure does not leave research data behind after its consent rows have gone.
+     * Deletes the account's science consent and the science events stored under the supplied login. Both deletions
+     * run together so a failure rolls back both.
      *
      * @param userId the account being deleted
-     * @param login  its current login, which identifies its science events
+     * @param login  the account login used to identify its science events
      */
     @SuppressWarnings("java:S6809") // The injected repository proxy opens this outer transaction for both deletes.
     @Transactional // ok: both deletions make up one account science data erasure

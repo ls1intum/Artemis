@@ -2,7 +2,7 @@
 id: science-data-collection
 title: Science Data Collection
 sidebar_label: Science Data Collection
-last_reviewed: 2026-11-20
+last_reviewed: 2026-11-30
 ---
 
 Science data collection records how students move through a course, such as which lectures, exercises, competencies
@@ -140,11 +140,16 @@ Deleting a course deletes its science events, its enablement and the consent dec
 operations described in [Cleanup Service](/admin/cleanup-service) do not remove science events, and resetting the
 student data of an old course keeps them. Account anonymization and deletion erase science data as described below.
 
-Anonymizing or permanently deleting an account erases its science consent and all science events, including decision
-and deletion markers. Future exports contain none of that data. Files already handed to researchers cannot be recalled.
-See [Deleting User Accounts](/admin/user-deletion).
+Anonymizing or permanently deleting an account removes its science consent and deletes science events stored under
+its current login, including decision and deletion markers. Deleted events are absent from future exports. Files
+already handed to researchers cannot be recalled. See [Deleting User Accounts](/admin/user-deletion).
 
 ## Known limitations
+
+**An interaction can still be recorded after account cleanup.** If a request passed its consent check before
+account cleanup and writes its event after cleanup, that event can remain under the old login. Account cleanup
+can also miss events if the login changes during deletion or if an earlier login change took place while the Atlas
+module was disabled.
 
 **Events that predate per-course consent are never exported.** The migration to 10.4 assigns a course to every existing
 event whose resource still exists, so that students can delete those events per course. Since no decision marker
