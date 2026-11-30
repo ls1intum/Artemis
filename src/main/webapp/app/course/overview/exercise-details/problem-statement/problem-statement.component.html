@@ -14,7 +14,7 @@
                 @if (exercise()?.exerciseGroup) {
                     <h3 jhiTranslate="artemisApp.courseOverview.exerciseDetails.problemStatement"></h3>
                 }
-                <p [jhiMarkdown]="exercise()!.problemStatement!"></p>
+                <p jhiExerciseStatement [jhiMarkdown]="exercise()!.problemStatement!"></p>
             </div>
         </div>
     }

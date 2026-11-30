@@ -38,6 +38,7 @@
                 id="problemStatement"
                 class="markdown-editor"
                 [domainActions]="domainActionsProblemStatement"
+                [exerciseStatementPreview]="true"
                 [markdown]="textExercise.problemStatement"
                 (markdownChange)="exerciseState.patch('problemStatement', $event)"
             />

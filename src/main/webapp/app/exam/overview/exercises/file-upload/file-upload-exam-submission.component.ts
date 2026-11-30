@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, input, model, signal } from '@angular/core';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { TranslateService } from '@ngx-translate/core';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import dayjs from 'dayjs/esm';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
@@ -35,6 +36,7 @@ import { finalize } from 'rxjs/operators';
     templateUrl: './file-upload-exam-submission.component.html',
     providers: [{ provide: ExamSubmissionComponent, useExisting: FileUploadExamSubmissionComponent }],
     imports: [
+        ExerciseStatementStylesDirective,
         TranslateDirective,
         ExamExerciseHeaderComponent,
         ResizeableContainerComponent,

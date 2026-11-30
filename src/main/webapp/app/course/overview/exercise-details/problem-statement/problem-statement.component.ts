@@ -8,6 +8,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { ProgrammingExerciseInstructionComponent } from 'app/programming/shared/instructions-render/programming-exercise-instruction.component';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownDirective } from 'app/foundation/directives/markdown.directive';
 
@@ -15,7 +16,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
     selector: 'jhi-problem-statement',
     templateUrl: './problem-statement.component.html',
     styleUrls: ['../../course-overview/course-overview.css'],
-    imports: [ProgrammingExerciseInstructionComponent, TranslateDirective, MarkdownDirective, NgClass],
+    imports: [ExerciseStatementStylesDirective, ProgrammingExerciseInstructionComponent, TranslateDirective, MarkdownDirective, NgClass],
 })
 export class ProblemStatementComponent implements OnInit {
     private route = inject(ActivatedRoute);

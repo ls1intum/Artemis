@@ -2,7 +2,7 @@
 id: write-code-and-tests
 title: Write the Exercise Code and Tests
 sidebar_label: Write the Exercise Code and Tests
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -195,6 +195,11 @@ Values that were not set show as **Unset**. If a whole area is missing from a sn
 The problem statement is what students read, and it is *interactive*: when you bind a task to test cases, Artemis shows each student whether their latest submission passes that task, right inside the description. Getting these bindings right is what turns a wall of text into a checklist students can work through.
 
 Edit it either with **Edit** on the exercise, or with **Edit in editor** in the action bar to have it side by side with the code. Both editors synchronize in real time when several people work at once — see [Collaborative Editing](#collaborative-editing).
+
+Use the CSS classes provided by your institution for recurring elements such as hints and examples.
+Your administrator can [install the shared stylesheet](/admin/production-setup/customization#style-exercise-problem-statements).
+Embedded SVGs can specify drawing properties such as `fill`, `stroke` and `stroke-width` directly as
+presentation attributes or in a drawing element’s `style` attribute.
 
 The problem statement is Markdown, plus the two Artemis-specific constructs below.
 

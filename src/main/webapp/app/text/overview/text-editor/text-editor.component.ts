@@ -2,6 +2,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { RatingComponent } from 'app/exercise/rating/rating.component';
@@ -59,6 +60,7 @@ import { cloneWith } from 'app/foundation/util/deep-clone.util';
     providers: [ParticipationService],
     styleUrls: ['./text-editor.component.css'],
     imports: [
+        ExerciseStatementStylesDirective,
         ResizeableContainerComponent,
         TeamParticipateInfoBoxComponent,
         TranslateDirective,

@@ -3,6 +3,7 @@ import { HttpResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExampleSolutionInfo, ExerciseService } from 'app/exercise/services/exercise.service';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
 import { HeaderExercisePageWithDetailsComponent } from '../exercise-headers/with-details/header-exercise-page-with-details.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -13,7 +14,7 @@ import { MarkdownDirective } from 'app/foundation/directives/markdown.directive'
 @Component({
     selector: 'jhi-example-solution',
     templateUrl: './example-solution.component.html',
-    imports: [HeaderExercisePageWithDetailsComponent, TranslateDirective, ModelingEditorComponent, ArtemisTranslatePipe, MarkdownDirective],
+    imports: [ExerciseStatementStylesDirective, HeaderExercisePageWithDetailsComponent, TranslateDirective, ModelingEditorComponent, ArtemisTranslatePipe, MarkdownDirective],
 })
 export class ExampleSolutionComponent implements OnInit {
     private exerciseService = inject(ExerciseService);
