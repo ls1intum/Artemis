@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.exam.web;
 import static de.tum.cit.aet.artemis.core.config.Constants.EXAM_START_WAIT_TIME_MINUTES;
 import static java.time.ZonedDateTime.now;
 
+import java.time.temporal.ChronoUnit;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -260,8 +261,8 @@ public class StudentExamConductionResource {
         }
 
         if (!Boolean.TRUE.equals(studentExam.isStarted()) || studentExam.getStartedDate() == null) {
-            // Mark the student exam as started with now as the start date if it was not started before
-            var startDate = studentExam.getStartedDate() != null ? studentExam.getStartedDate() : now();
+            // Return the same millisecond-precision start that subsequent deadline reads get from the database.
+            var startDate = studentExam.getStartedDate() != null ? studentExam.getStartedDate() : now().truncatedTo(ChronoUnit.MILLIS);
             studentExam.setStartedAndStartDate(startDate);
             // send those changes in a modifying query to the database
             studentExamRepository.startStudentExam(studentExam.getId(), startDate);

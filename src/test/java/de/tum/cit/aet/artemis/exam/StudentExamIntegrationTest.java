@@ -4432,6 +4432,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
         assertThat(studentExamReceived).isEqualTo(studentExamForTestExam1);
+        var persistedStart = studentExamRepository.findByIdElseThrow(studentExamReceived.getId()).getStartedDate();
+        assertThat(studentExamReceived.getStartedDate()).isNotNull().isEqualTo(persistedStart);
     }
 
     // StudentExamResource - getStudentExamsForCoursePerUser
