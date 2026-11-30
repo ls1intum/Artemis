@@ -512,8 +512,8 @@ public class SecurityConfiguration {
                     // LocalVCFetchFilter/LocalVCPushFilter handle auth
                     .requestMatchers("/git/**").permitAll();
 
-                // The specification and the Scalar API reference are public only where they are switched on (`springdoc.api-docs.enabled`, `scalar.enabled`). By default only the
-                // build-time specification generation switches on the specification. On a running server both stay off, and the requests then need an authenticated user like any other path.
+                // The specification and the Scalar API reference are public only where they are switched on (`springdoc.api-docs.enabled`, `scalar.enabled`). The dev profile
+                // switches both on, and the build-time specification generation switches on the specification. Elsewhere both stay off, and the requests then need an authenticated user like any other path.
                 if (apiDocsEnabled) {
                     requests.requestMatchers("/api-docs", "/api-docs.yaml", "/api-docs/agent").permitAll();
                 }
