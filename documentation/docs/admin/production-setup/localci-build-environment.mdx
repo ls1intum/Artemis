@@ -3,7 +3,7 @@ id: localci-build-environment
 title: LocalCI Build Environment
 sidebar_label: LocalCI Build Environment
 description: What a LocalCI build sees and what an administrator can change - environment variables, user, network, Docker images and registries, dependency caches, templates and build logs.
-last_reviewed: 2026-11-14
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -168,6 +168,26 @@ artemis:
 ```
 
 Exercises that already exist keep the image that they stored.
+
+### Preconfigure a Java Gradle grading image
+
+The standard plain Java Gradle plan compiles and tests a submission in one Gradle invocation. It collects JUnit XML and runs Ares and AspectJ.
+The generated grading template has no coverage agent. The plan uses startup-oriented JVM settings for short jobs. Set `JAVA_TOOL_OPTIONS` in the exercise build plan to supply your own settings for long-running or timing-sensitive tests.
+
+For an exercise with frequent submissions, you can also prepare Gradle's configuration cache in its Docker image. From the matching Artemis checkout, run:
+
+```bash
+python3 supporting_scripts/build_gradle_grading_image.py \
+    --exercise-title "Sorting Example" --tag registry.example.org/artemis/sorting-grader:1
+```
+
+The image builder uses Docker BuildKit and the public templates in the checkout. Use the title from exercise creation. The title is part of the generated Gradle settings and must match for a cache hit.
+Publish the image to a registry accessible to the build agents and select it for that exercise in the build plan editor.
+A matching `clean test` build logs `Reusing configuration cache`. Gradle reads the prepared configuration cache in read-only mode. Each submission compiles its sources, weaves the classes and runs its tests in a fresh container.
+
+This image targets the standard single-test-phase template with default repositories and checkout paths. Custom plugins must support Gradle's configuration cache.
+Changes to the build scripts, task selection or repository configuration can cause a cache miss. Use the regular Java image for other plans, and rebuild the prepared image when updating the exercise template or base image.
+Existing exercises retain the build scripts and plans stored when they were created.
 
 ### Images from a private registry
 

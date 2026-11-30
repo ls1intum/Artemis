@@ -3,13 +3,22 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.process.CommandLineArgumentProvider
 
+// %static-code-analysis-start%
+buildscript {
+    dependencies {
+        constraints {
+            // Resolve SpotBugs against the Kotlin runtime bundled with Gradle and cached in the offline exercise image.
+            classpath "org.jetbrains.kotlin:kotlin-stdlib:${kotlin.KotlinVersion.CURRENT}"
+        }
+    }
+}
+// %static-code-analysis-stop%
 plugins {
     // %static-code-analysis-start%
     id 'checkstyle'
     id 'pmd'
     id 'com.github.spotbugs' version '6.5.13'
     // %static-code-analysis-stop%
-    id 'com.teamscale' version '40.0.1'
     id 'java'
     id 'io.freefair.aspectj.post-compile-weaving' version '9.8.3'
 }
@@ -54,10 +63,9 @@ configurations {
 }
 
 dependencies {
-    // Ares 2 comes with JUnit 5 and AssertJ
-    testImplementation "de.tum.cit.ase:ares:${aresVersion}"
-    // Puts Ares on the aspect path of the AspectJ compiler, otherwise nothing is woven into the student code
-    aspect "de.tum.cit.ase:ares:${aresVersion}"
+    // Keep Ares and its dependencies on the compile and runtime classpaths. Only Ares supplies weaving aspects.
+    implementation "de.tum.cit.ase:ares:${aresVersion}"
+    aspect("de.tum.cit.ase:ares:${aresVersion}") { transitive = false }
     implementation "org.aspectj:aspectjrt:${aspectjVersion}"
     aresAgent "de.tum.cit.ase:ares:${aresVersion}:agent"
     aresAspectjRuntime "org.aspectj:aspectjrt:${aspectjVersion}"
@@ -65,11 +73,9 @@ dependencies {
 
     constraints {
         // Ares brings Guava with it. Keep it on a release that fixes GHSA-xxph-c9ww-hj94 (33.7.2 or newer), like the Maven template
-        testImplementation 'com.google.guava:guava:33.8.0-jre'
-        aspect 'com.google.guava:guava:33.8.0-jre'
+        implementation 'com.google.guava:guava:33.8.0-jre'
         // Ares brings commons-beanutils 1.9.4 with it, which is affected by CVE-2025-48734
-        testImplementation 'commons-beanutils:commons-beanutils:1.11.0'
-        aspect 'commons-beanutils:commons-beanutils:1.11.0'
+        implementation 'commons-beanutils:commons-beanutils:1.11.0'
     }
 
     // testImplementation(':${exerciseNamePomXml}')

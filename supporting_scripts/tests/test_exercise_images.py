@@ -20,6 +20,7 @@ sys.dont_write_bytecode = True
 
 import check_exercise_image_sync as sync_cli  # noqa: E402
 import verify_exercise_images_offline as offline_cli  # noqa: E402
+from build_gradle_grading_image import prepare_context  # noqa: E402
 from exercise_images import assembly, offline, phases, sync_check  # noqa: E402
 from exercise_images.images import IMAGE_SOURCES, TEMPLATES_DIR, configured_images, read_mapping, split_image  # noqa: E402
 
@@ -362,6 +363,16 @@ class TestReportTest(unittest.TestCase):
 
 
 class AssemblyTest(unittest.TestCase):
+    def test_gradle_seed_contains_only_public_build_controls_and_uses_the_localci_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = prepare_context(Path(directory), "Custom Title")
+            files = {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()}
+            self.assertEqual(files, {"Dockerfile", "grade.sh", "gradlew", "settings.gradle", "build.gradle", "gradle/AresReservedPackages.gradle",
+                                     "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"})
+            self.assertIn("rootProject.name = 'Custom-Title-Tests'", (context / "settings.gradle").read_text())
+            recipe = phases.load_phases(TEMPLATES_DIR, "java", "plain_gradle.yaml")
+            self.assertEqual((context / "grade.sh").read_text(), "set -e\n" + "\n".join(phase.script for phase in recipe) + "\n")
+
     def test_sections_are_kept_or_dropped(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "pom.xml"
