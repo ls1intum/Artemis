@@ -50,6 +50,8 @@
                 "-Dspring.profiles.active=test,artemis,core,atlas,scheduling,athena,apollon,theia,dev,localci,localvc",
                 "-Dartemis.lti.enabled=true",
                 "-Dartemis.athena.enabled=true",
+                // Registers the Apollon PDF conversion endpoint. Its beans are lazy and call the conversion service only on a request.
+                "-Dartemis.apollon.enabled=true",
                 // The application specification covers only the packages that are fully DTO-based. The agent specification is
                 // picked by an annotation instead, so it has to scan everything: the global setting applies to its group too.
                 "-Dspringdoc.packages-to-scan=" + (openApiGroup
