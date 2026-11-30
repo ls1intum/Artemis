@@ -1410,6 +1410,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(existingDetailsSpy).not.toHaveBeenCalledWith(sourceCourse.id, ExerciseType.PROGRAMMING);
         });
 
+        it.each([false, true])('refreshes the grading field when the destination loads asynchronously (exam: %s)', async (examDestination) => {
+            const destination = { ...course, accuracyOfScores: 5 } as Course;
+            const loadedCourse = new Subject<HttpResponse<Course>>();
+            const loadedGroup = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(courseService, 'findForManagement').mockReturnValue(loadedCourse);
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(loadedGroup);
+            route = TestBed.inject(ActivatedRoute);
+            route.params = of(examDestination ? { courseId, examId: 7, exerciseGroupId: 8 } : { courseId });
+            route.data = of({ programmingExercise: new ProgrammingExercise({ ...course, accuracyOfScores: 1 } as Course, undefined) });
+
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const grading = comp.exerciseGradingComponent()!;
+            expect(grading.scoreAccuracy()).toBe(1);
+            const points = fixture.nativeElement.querySelector('#field_points') as HTMLInputElement;
+            points.value = '8.123';
+            points.dispatchEvent(new Event('input'));
+            await fixture.whenStable();
+            const precisionMessage = () => fixture.nativeElement.querySelector('[data-testid="points-field"] tumaet-ui-message');
+            expect(grading.maxScoreField()?.hasError('scorePrecision')).toBe(true);
+            expect(precisionMessage()).not.toBeNull();
+
+            if (examDestination) {
+                loadedGroup.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: destination } } as ExerciseGroup }));
+            } else {
+                loadedCourse.next(new HttpResponse({ body: destination }));
+            }
+            await fixture.whenStable();
+            expect(grading.scoreAccuracy()).toBe(5);
+            expect(grading.maxScoreField()?.valid).toBe(true);
+            expect(precisionMessage()).toBeNull();
+        });
+
         it('should correctly import into an exam exercise', () => {
             const examId = 1;
             const exerciseGroupId = 1;
@@ -1773,6 +1806,29 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             comp.programmingExercise.bonusPoints = bonusPoints;
 
             expect(bonusPointReasonKeys()).toEqual([expectedKey]);
+        });
+
+        it('validates imported maximum and bonus points against the destination exam course', () => {
+            comp.programmingExercise.course = undefined;
+            comp.programmingExercise.exerciseGroup = { exam: { course: { accuracyOfScores: 2 } } } as ExerciseGroup;
+            comp.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+            comp.programmingExercise.maxPoints = 10.125;
+            comp.programmingExercise.bonusPoints = 0.125;
+            comp.backupExercise = deepClone(comp.programmingExercise);
+            comp.isEdit = false;
+
+            const precisionReasons = () => comp.getInvalidReasons().filter((reason) => reason.translateKey.endsWith('.precision'));
+            expect(precisionReasons()).toEqual([
+                { translateKey: 'artemisApp.exercise.form.points.precision', translateValues: { accuracy: 2 } },
+                { translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } },
+            ]);
+
+            comp.isEdit = true;
+            expect(precisionReasons()).toEqual([]);
+            comp.programmingExercise.bonusPoints = 0.126;
+            expect(precisionReasons()).toEqual([{ translateKey: 'artemisApp.exercise.form.bonusPoints.precision', translateValues: { accuracy: 2 } }]);
+            comp.programmingExercise.bonusPoints = 0.13;
+            expect(precisionReasons()).toEqual([]);
         });
 
         it.each([0, 5, 9999])('accepts the bonus points %s of an exercise that is included completely in the course score', (bonusPoints) => {

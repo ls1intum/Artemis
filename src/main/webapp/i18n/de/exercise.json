@@ -28,6 +28,7 @@
                 "summary": {
                     "title": "Was gelöscht wird",
                     "category": {
+                        "regenerateExams": "Generiere die individuellen Klausuren vor Klausurbeginn erneut und bereite anschließend den Aufgabenstart vor.",
                         "studentWork": "Studierendenleistungen",
                         "assessment": "Bewertung",
                         "plagiarism": "Plagiatsprüfungen",
@@ -38,7 +39,7 @@
                     "numberOfStudentParticipations": "Teilnahmen von Studierenden",
                     "numberOfTeams": "Teams",
                     "numberOfSubmissions": "Abgaben",
-                    "numberOfStudentExams": "Klausuren von Studierenden, die diese Aufgabe enthalten",
+                    "numberOfStudentExams": "Individuelle Klausuren, aus denen diese Aufgabe entfernt wird",
                     "numberOfResults": "Ergebnisse",
                     "numberOfAssessments": "Manuelle Bewertungen",
                     "numberOfComplaints": "Beschwerden und Feedback-Anfragen",
@@ -397,11 +398,13 @@
                     "maxlength": "Der Package-Name darf nicht mehr als {{ max }} Zeichen enthalten."
                 },
                 "points": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Punkte: {{accuracy}}.",
                     "undefined": "Du musst die Punkte angeben.",
                     "customMin": "Die Punkte müssen mindestens 1 betragen.",
                     "customMax": "Die Punkte dürfen höchstens 9999 betragen."
                 },
                 "bonusPoints": {
+                    "precision": "Maximale Anzahl der Nachkommastellen für Bonuspunkte: {{accuracy}}.",
                     "undefined": "Du musst die Bonuspunkte angeben.",
                     "customMin": "Die Bonuspunkte müssen mindestens 0 betragen.",
                     "customMax": "Die Bonuspunkte dürfen höchstens 9999 betragen."
