@@ -241,6 +241,22 @@ describe('TumAetUiSelectComponent', () => {
             expect(listbox()).not.toBeNull();
         });
 
+        it('keeps the highlight when the pointer moves over a disabled option, so Enter selects the highlighted option', () => {
+            const emitSpy = vi.spyOn(component.selectionChange, 'emit');
+            openPanel();
+            optionElements()[2].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            expect(triggerButton().getAttribute('aria-activedescendant')).toBe(optionElements()[2].id);
+
+            optionElements()[1].dispatchEvent(new MouseEvent('mouseenter'));
+            fixture.detectChanges();
+            expect(triggerButton().getAttribute('aria-activedescendant')).toBe(optionElements()[2].id);
+
+            triggerButton().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            fixture.detectChanges();
+            expect(emitSpy).toHaveBeenCalledWith('c');
+        });
+
         it('skips a disabled option with the keyboard', () => {
             const emitSpy = vi.spyOn(component.selectionChange, 'emit');
             openPanel();

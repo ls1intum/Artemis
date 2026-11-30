@@ -64,10 +64,12 @@
             @if (!isSimpleMode()) {
                 <jhi-programming-exercise-version-control [programmingExercise]="programmingExercise" [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()" />
                 <hr class="mb-12" />
-                @if (sandboxCardAvailable()) {
+            }
+            <!-- The simple mode only hides the sandbox card, so a change that is still running settles in the card the advanced mode shows again -->
+            @if (sandboxCardAvailable()) {
+                <div [hidden]="isSimpleMode()" data-testid="sandbox-card-container">
                     <jhi-sandbox-configuration-card [programmingExercise]="programmingExercise" />
-                    <hr class="mb-12" />
-                }
+                </div>
             }
             <!-- Shown in the advanced mode, collapsed until a window is wanted. The simple mode shows it only for a window that a date change there invalidated, which blocks saving -->
             @if (isBuildTimeWindowDisplayed()) {

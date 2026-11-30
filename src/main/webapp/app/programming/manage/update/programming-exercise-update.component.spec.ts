@@ -559,6 +559,24 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.sandboxCardAvailable()).toBe(true);
         });
 
+        it('only hides the card in the simple mode, so a change that is still running settles in the card the advanced mode shows again', () => {
+            fixture.detectChanges();
+            comp.programmingExercise = new ProgrammingExercise(course, undefined);
+            comp.sandboxCardAvailable.set(true);
+            comp.isSimpleMode.set(false);
+            fixture.detectChanges();
+            const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
+            const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
+            expect(card).toBeDefined();
+            expect(container.hidden).toBe(false);
+
+            comp.isSimpleMode.set(true);
+            fixture.detectChanges();
+
+            expect(container.hidden).toBe(true);
+            expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
+        });
+
         it('is not available without the sandbox module, for an editor, or while creating or importing an exercise', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
             const instructor = vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(true);

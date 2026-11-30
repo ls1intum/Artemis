@@ -20,7 +20,7 @@
                                 inputId="sandboxActivateToggle"
                                 [ngModel]="isToggleOn()"
                                 [ngModelOptions]="{ standalone: true }"
-                                [disabled]="isBusy()"
+                                [disabled]="isToggleDisabled()"
                                 (changed)="$event ? onActivate() : onDeactivate()"
                                 [ariaLabel]="'artemisApp.sandbox.activateLabel' | artemisTranslate"
                                 data-testid="sandbox-activate-toggle"
@@ -115,7 +115,7 @@
                                         type="button"
                                         tumAetUiButton
                                         size="small"
-                                        [disabled]="isBusy() || hasUnrepairableProblem()"
+                                        [disabled]="isBusy() || hasUnrepairableProblem() || !activationVersion()"
                                         (click)="onRepair()"
                                         data-testid="sandbox-repair"
                                         jhiTranslate="artemisApp.sandbox.repair"
@@ -162,6 +162,15 @@
                                 data-testid="sandbox-framework-version-select"
                             />
                         </div>
+                        @if (versionsLoadFailed()) {
+                            <div class="sf-hint text-sm" data-testid="sandbox-versions-load-error">
+                                <span jhiTranslate="artemisApp.sandbox.versionsLoadError"></span>
+                                <button type="button" class="sf-retry" (click)="retryLoadVersions()" data-testid="sandbox-versions-retry">
+                                    <fa-icon [icon]="faRotateRight" />
+                                    <span jhiTranslate="artemisApp.sandbox.retry"></span>
+                                </button>
+                            </div>
+                        }
                         @if (incompatibleVersions().length > 0) {
                             <ul class="sf-list text-sm" data-testid="sandbox-incompatible-versions">
                                 @for (compatibility of incompatibleVersions(); track compatibility.version) {
@@ -228,4 +237,5 @@
             <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
         }
     </section>
+    <hr class="mb-12" />
 }

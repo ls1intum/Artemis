@@ -83,19 +83,21 @@ export class SandboxConfigurationCardComponent {
 
     /** The versions the server offers, or undefined while they load (or if loading failed). */
     readonly versions = signal<SandboxFrameworkVersions | undefined>(undefined);
+    /** True when loading the versions failed, so the card offers to load them again instead of leaving the select without options. */
+    readonly versionsLoadFailed = signal(false);
     /** The Ares versions an instructor can pin, newest first. */
     readonly selectableVersions = computed(() => this.versions()?.selectableVersions ?? []);
     /** The newest selectable version, labeled "(latest)". */
     readonly latestVersion = computed(() => this.selectableVersions()[0]);
     /**
-     * The version an activation pins if the exercise pins none that is still selectable: the version the template of its project type starts with, or the
-     * newest selectable one if that one is no longer selectable, because the server refuses to pin an unsupported version.
+     * The version an activation pins if the exercise pins none it can activate with: the version the template of its project type starts with, or the
+     * newest one it can activate with, because the server refuses to pin an unsupported version or one that does not accept the policy files.
      */
     private readonly defaultVersion = computed(() => {
         const templateVersions = this.versions()?.templateVersions ?? {};
         const projectType = this.programmingExercise().projectType;
         const templateVersion = (projectType ? templateVersions[projectType] : undefined) ?? Object.values(templateVersions)[0];
-        return templateVersion && this.selectableVersions().includes(templateVersion) ? templateVersion : this.latestVersion();
+        return templateVersion && this.canActivateWith(templateVersion) ? templateVersion : this.selectableVersions().find((version) => this.canActivateWith(version));
     });
 
     /** Whether each selectable version accepts the policy files of the exercise, by version; empty if the server checked no policy file. */
@@ -109,8 +111,15 @@ export class SandboxConfigurationCardComponent {
     /** The selectable versions that do not accept the policy files, with what they do not accept. The server refuses to pin them. */
     readonly incompatibleVersions = computed(() => [...this.versionCompatibilities().values()].filter((compatibility) => compatibility.verdict === 'INCOMPATIBLE'));
 
-    /** Dropdown options: the selectable versions, plus the version the exercise currently pins if it is no longer selectable. */
+    /**
+     * Dropdown options: the selectable versions, plus the version the exercise currently pins if it is no longer selectable. While the versions are unknown,
+     * only the pinned version is shown, without calling it unsupported.
+     */
     readonly frameworkVersions = computed<SandboxVersionOption[]>(() => {
+        const current = this.state().frameworkVersion;
+        if (this.versions() === undefined) {
+            return current ? [{ version: current, label: current }] : [];
+        }
         const selectable = this.selectableVersions();
         const options: SandboxVersionOption[] = selectable.map((version) => {
             const suffixes: string[] = [];
@@ -125,7 +134,6 @@ export class SandboxConfigurationCardComponent {
             }
             return { version, label: [version, ...suffixes].join(' '), incompatible: verdict === 'INCOMPATIBLE' };
         });
-        const current = this.state().frameworkVersion;
         if (current && !selectable.includes(current)) {
             options.push({ version: current, label: `${current} ${this.translateService.instant('artemisApp.sandbox.noLongerSupportedSuffix')}` });
         }
@@ -146,6 +154,8 @@ export class SandboxConfigurationCardComponent {
     readonly loading = signal(false);
     /** True after a change failed until it or another one runs, so Retry can re-run it, also when the card fell back to MISCONFIGURED. */
     readonly hasFailedOperation = signal(false);
+    /** True after an activation failed, e.g. because the pinned version does not accept the restored policy, so another version can be activated instead. */
+    private readonly failedActivation = signal(false);
 
     readonly isActive = computed(() => this.status() === SandboxCardStatus.CONFIGURED);
     /** Loading or a change in flight: the spinner shows and the controls are locked, so nothing acts on a state that is not loaded or settled yet. */
@@ -156,18 +166,33 @@ export class SandboxConfigurationCardComponent {
     readonly showToggle = computed(() => !this.isUnsupported() && !this.isMisconfigured());
     readonly showVersionSelect = computed(() => !this.isUnsupported());
     /**
-     * The version select is locked while a change is in flight, in ERROR (Retry re-runs the failed change with its own version, so a version picked now
-     * would not be what happens), while the sandbox is inactive (only an active sandbox pins a version), and while a policy file has a problem that no
-     * version resolves, because picking a version activates with it, which the server rejects for the same file.
+     * The version select is locked while a change is in flight, while the versions are unknown, in ERROR (Retry re-runs the failed change with its own
+     * version, so a version picked now would not be what happens), while the sandbox is inactive (only an active sandbox pins a version), and while a
+     * policy file has a problem that no version resolves, because picking a version activates with it, which the server rejects for the same file. After a
+     * failed activation, it stays open: picking a version activates with that version instead, and pins it only if the activation succeeds.
      */
     readonly isVersionSelectDisabled = computed(
         () =>
             this.isBusy() ||
-            this.status() === SandboxCardStatus.ERROR ||
+            this.versions() === undefined ||
+            (this.status() === SandboxCardStatus.ERROR && !this.failedActivation()) ||
             this.status() === SandboxCardStatus.INACTIVE ||
             this.frameworkVersions().length === 0 ||
             this.hasVersionIndependentProblem(),
     );
+    /**
+     * The version an activation or Repair pins. The pinned version is kept while the versions are unknown, because the server validates it, and while it
+     * is selectable and accepts the policy files; otherwise the default version is used. Undefined if no version can be activated.
+     */
+    readonly activationVersion = computed(() => {
+        const current = this.state().frameworkVersion;
+        if (current && (this.versions() === undefined || this.canActivateWith(current))) {
+            return current;
+        }
+        return this.defaultVersion();
+    });
+    /** The switch is locked while busy, and while it is off and no version can be activated, so it never shows an activation that did not start. */
+    readonly isToggleDisabled = computed(() => this.isBusy() || (!this.isToggleOn() && !this.activationVersion()));
     /** The toggle is on whenever the sandbox is on or being turned on, and on ERROR it shows the last settled state. */
     readonly isToggleOn = computed(() => {
         if (this.deactivationPending()) {
@@ -200,7 +225,7 @@ export class SandboxConfigurationCardComponent {
     );
 
     /** The last change started, so {@link onRetry} can re-run exactly what failed, for the exercise it changes. */
-    private pendingOperation?: { visit: number; transientPatch: Partial<SandboxCardState>; run: () => Observable<SandboxConfiguration> };
+    private pendingOperation?: { visit: number; transientPatch: Partial<SandboxCardState>; run: () => Observable<SandboxConfiguration>; activation: boolean };
     /** The exercise whose configuration the card shows. */
     private loadedExerciseId?: number;
     /**
@@ -232,6 +257,7 @@ export class SandboxConfigurationCardComponent {
         this.visit++;
         this.pendingOperation = undefined;
         this.hasFailedOperation.set(false);
+        this.failedActivation.set(false);
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
         this.loadVersions(exerciseId);
@@ -240,6 +266,7 @@ export class SandboxConfigurationCardComponent {
 
     private loadVersions(exerciseId: number): void {
         this.versions.set(undefined);
+        this.versionsLoadFailed.set(false);
         const visit = this.visit;
         this.sandboxApi.getFrameworkVersions(exerciseId).subscribe({
             next: (versions) => {
@@ -247,9 +274,21 @@ export class SandboxConfigurationCardComponent {
                     this.versions.set(versions);
                 }
             },
-            // Without versions the select stays disabled; activating still works with the version the exercise pins.
-            error: () => undefined,
+            // Without versions the select stays disabled and the card offers to load them again; activating still works with the version the exercise pins.
+            error: () => {
+                if (visit === this.visit) {
+                    this.versionsLoadFailed.set(true);
+                }
+            },
         });
+    }
+
+    /** Retry loading the versions after a load failure. */
+    retryLoadVersions(): void {
+        const exerciseId = this.programmingExercise().id;
+        if (exerciseId !== undefined) {
+            this.loadVersions(exerciseId);
+        }
     }
 
     /** Loads the configuration; a failure shows a load error instead of a misleading INACTIVE state. */
@@ -311,7 +350,7 @@ export class SandboxConfigurationCardComponent {
         this.confirmDeactivation();
     }
 
-    /** An active exercise pins the new version right away; a misconfigured one is repaired with it. */
+    /** An active exercise pins the new version right away; a misconfigured one is repaired with it; after a failed activation, it is activated with it. */
     onFrameworkVersionChanged(version: unknown): void {
         const newVersion = String(version);
         const exerciseId = this.programmingExercise().id;
@@ -320,10 +359,11 @@ export class SandboxConfigurationCardComponent {
         if (exerciseId === undefined || !this.selectableVersions().includes(newVersion) || this.isIncompatibleVersion(newVersion)) {
             return;
         }
-        if (this.isMisconfigured()) {
+        if (this.isMisconfigured() || (this.status() === SandboxCardStatus.ERROR && this.failedActivation())) {
             // Repairing activates with the chosen version, which checks the policy against that version: a policy that only the pinned version refuses
-            // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice.
-            this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: newVersion }, () => this.sandboxApi.activate(exerciseId, { frameworkVersion: newVersion }));
+            // becomes usable, and Repair may be disabled exactly then, so a version picked here must not stay a local, unsaved choice. The same holds after a
+            // failed activation: the server pins the chosen version only if the activation succeeds.
+            this.runActivation(exerciseId, newVersion);
         } else if (this.isActive()) {
             this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: newVersion }, () =>
                 this.sandboxApi.updateFrameworkVersion(exerciseId, { frameworkVersion: newVersion }),
@@ -334,27 +374,26 @@ export class SandboxConfigurationCardComponent {
     /** Retry after an ERROR: re-run whichever change failed (activation, deactivation, a version change or adding test classes). */
     onRetry(): void {
         if (this.pendingOperation?.visit === this.visit) {
-            this.runOperation(this.pendingOperation.transientPatch, this.pendingOperation.run);
+            this.runOperation(this.pendingOperation.transientPatch, this.pendingOperation.run, this.pendingOperation.activation);
         }
     }
 
-    /**
-     * Keep the pinned version. Only once the versions are known and the pinned one is no longer selectable, use the default version. While the versions
-     * are unknown (loading or failed), the server validates the pinned version, and a rejection shows as ERROR.
-     */
-    private versionToActivate(): string | undefined {
-        const current = this.state().frameworkVersion;
-        const versionsKnown = this.versions() !== undefined;
-        return current && (!versionsKnown || this.selectableVersions().includes(current)) ? current : this.defaultVersion();
+    /** Whether an activation can pin the version: it is selectable and does not refuse the policy files. */
+    private canActivateWith(version: string): boolean {
+        return this.selectableVersions().includes(version) && !this.isIncompatibleVersion(version);
     }
 
     private activate(): void {
         const exerciseId = this.programmingExercise().id;
-        const version = this.versionToActivate();
+        const version = this.activationVersion();
         if (exerciseId === undefined || !version) {
             return;
         }
-        this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: version }, () => this.sandboxApi.activate(exerciseId, { frameworkVersion: version }));
+        this.runActivation(exerciseId, version);
+    }
+
+    private runActivation(exerciseId: number, version: string): void {
+        this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: version }, () => this.sandboxApi.activate(exerciseId, { frameworkVersion: version }), true);
     }
 
     /**
@@ -404,13 +443,14 @@ export class SandboxConfigurationCardComponent {
      * and Deactivate stay available. Retry is offered too: the server may have pushed a repair with another version before it failed, which Repair, with the
      * restored version, would change again.
      */
-    private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>): void {
+    private runOperation(transientPatch: Partial<SandboxCardState>, run: () => Observable<SandboxConfiguration>, activation = false): void {
         const visit = this.visit;
         const statusOnFailure = this.isMisconfigured() ? SandboxCardStatus.MISCONFIGURED : SandboxCardStatus.ERROR;
         // A misconfigured exercise falls back to its settled state on failure, which includes the version the repository still pins.
         const versionBefore = this.state().frameworkVersion;
-        this.pendingOperation = { visit, transientPatch, run };
+        this.pendingOperation = { visit, transientPatch, run, activation };
         this.hasFailedOperation.set(false);
+        this.failedActivation.set(false);
         this.patchState(cloneWith(transientPatch, { errorDetail: undefined }));
         run().subscribe({
             next: (configuration) => {
@@ -427,6 +467,7 @@ export class SandboxConfigurationCardComponent {
                 }
                 const errorDetail = this.errorDetailOf(error);
                 this.hasFailedOperation.set(true);
+                this.failedActivation.set(activation);
                 if (statusOnFailure === SandboxCardStatus.MISCONFIGURED) {
                     this.patchState({ status: statusOnFailure, errorDetail, frameworkVersion: versionBefore });
                 } else {

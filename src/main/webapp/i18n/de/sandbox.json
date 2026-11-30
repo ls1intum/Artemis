@@ -69,6 +69,7 @@
             },
             "retry": "Erneut versuchen",
             "loadError": "Sicherheitsstatus konnte nicht geladen werden.",
+            "versionsLoadError": "Ares-Versionen konnten nicht geladen werden.",
             "latestSuffix": "(neueste)",
             "noLongerSupportedSuffix": "(nicht mehr unterstützt)",
             "incompatibleSuffix": "(akzeptiert die Richtlinie nicht)",

@@ -69,6 +69,7 @@
             },
             "retry": "Retry",
             "loadError": "Couldn't load the security status.",
+            "versionsLoadError": "Couldn't load the Ares versions.",
             "latestSuffix": "(latest)",
             "noLongerSupportedSuffix": "(no longer supported)",
             "incompatibleSuffix": "(does not accept the policy)",

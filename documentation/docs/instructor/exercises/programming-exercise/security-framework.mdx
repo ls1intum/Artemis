@@ -2,7 +2,7 @@
 id: security-framework
 title: Security Framework (Ares 2 Sandbox)
 sidebar_label: Security Framework
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -112,6 +112,9 @@ lists the reasons, which can be:
 The toggle cannot change such an exercise. Resolve the listed reasons in the tests repository, or keep managing
 the policy by hand.
 
+Artemis reads Java sources and build files of up to 1 MiB. It skips a larger Java source, and it treats a larger
+build file as missing, so it finds no Ares version in it.
+
 ### Test Classes Missing from the Policy
 
 The card also warns when a test class enforces a policy but is not listed in that policy's
@@ -123,7 +126,15 @@ never removes an entry, so a class you deleted stays in the list until you remov
 ### Error
 
 If an activation, deactivation or version change fails, the card shows **Error** together with the reason, and
-**Retry** runs the failed operation again.
+**Retry** runs the failed operation again. After a failed activation, for example because the pinned version does
+not accept the restored policy, you can also choose another version under **Framework version**: Artemis activates
+the sandbox with it and pins it only if the activation succeeds.
+
+A failed **Repair** or version change of a **Misconfigured** exercise does not show **Error**. The card stays
+**Misconfigured**, shows the reason and **Retry**, and keeps **Repair** and **Deactivate** available.
+
+If the card cannot load the Ares versions, it says so and offers **Retry**. Until then, the version select stays
+locked, and activating uses the version the exercise pins.
 
 ## Deactivate the Sandbox
 

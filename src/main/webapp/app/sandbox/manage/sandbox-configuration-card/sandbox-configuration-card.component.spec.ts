@@ -766,17 +766,91 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.isToggleOn()).toBe(true);
         });
 
-        it('ignores a version picked in ERROR, so Retry runs exactly what failed', () => {
-            initEdit(inactiveConfig());
-            api.activate.mockReturnValue(throwError(() => new Error('ACTIVATION_FAILED')));
-            comp.onActivate();
+        it('ignores a version picked in ERROR after a failed deactivation, so Retry runs exactly what failed', () => {
+            initEdit(configuredConfig());
+            api.deactivate.mockReturnValue(throwError(() => new Error('DEACTIVATION_FAILED')));
+            deactivateConfirmed();
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.isVersionSelectDisabled()).toBe(true);
 
             comp.onFrameworkVersionChanged('3.3.0');
 
             expect(comp.state().frameworkVersion).toBe('3.4.1');
             expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
-            expect(api.activate).toHaveBeenCalledOnce();
+            expect(api.activate).not.toHaveBeenCalled();
+        });
+
+        it('activates with another version after the activation with the pinned one failed, and pins it only through that activation', () => {
+            initEdit(inactiveConfig());
+            api.activate.mockReturnValueOnce(throwError(() => new Error('ACTIVATION_FAILED'))).mockReturnValueOnce(of(configuredConfig('3.3.0')));
+            comp.onActivate();
+            expect(comp.status()).toBe(SandboxCardStatus.ERROR);
+            expect(comp.isVersionSelectDisabled()).toBe(false);
+
+            comp.onFrameworkVersionChanged('3.3.0');
+
+            expect(api.activate).toHaveBeenLastCalledWith(42, { frameworkVersion: '3.3.0' });
+            expect(api.updateFrameworkVersion).not.toHaveBeenCalled();
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+            expect(comp.state().frameworkVersion).toBe('3.3.0');
+            expect(comp.isVersionSelectDisabled()).toBe(false);
+        });
+
+        it('repairs with a version that accepts the policy files when the pinned and the template version refuse them', () => {
+            const incompatible = (version: string) => ({ version, verdict: 'INCOMPATIBLE' as const, incompatibilities: ['regardingTheSupervisedCode.unknown'] });
+            initEdit({ ...misconfiguredConfig(), frameworkVersion: '3.4.1', versionCompatibilities: [incompatible('3.4.1'), incompatible('3.2.2')] });
+            api.activate.mockReturnValue(of(configuredConfig('3.3.0')));
+
+            comp.onRepair();
+
+            expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.3.0' });
+        });
+
+        it('neither repairs nor activates when no version accepts the policy files', () => {
+            const incompatibilities = ['3.4.1', '3.3.0', '3.2.2'].map((version) => ({ version, verdict: 'INCOMPATIBLE' as const, incompatibilities: ['a'] }));
+            initEdit({ ...misconfiguredConfig(), versionCompatibilities: incompatibilities });
+
+            comp.onRepair();
+
+            expect(comp.activationVersion()).toBeUndefined();
+            expect(api.activate).not.toHaveBeenCalled();
+        });
+
+        it('locks the switch while it is off and no version can be activated, and keeps a pinned exercise activatable while the versions are unknown', () => {
+            api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+            fixture.destroy();
+            createComponent();
+            initEdit({ status: 'INACTIVE' });
+
+            expect(comp.activationVersion()).toBeUndefined();
+            expect(comp.isToggleDisabled()).toBe(true);
+            comp.onActivate();
+            expect(api.activate).not.toHaveBeenCalled();
+
+            fixture.destroy();
+            createComponent();
+            initEdit(inactiveConfig());
+
+            expect(comp.activationVersion()).toBe('3.4.1');
+            expect(comp.isToggleDisabled()).toBe(false);
+        });
+
+        it('offers to load the versions again after loading them failed, and does not call the pinned version unsupported meanwhile', () => {
+            api.getFrameworkVersions.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+            fixture.destroy();
+            createComponent();
+            initEdit(configuredConfig('3.3.0'));
+
+            expect(comp.versionsLoadFailed()).toBe(true);
+            expect(comp.frameworkVersions()).toEqual([{ version: '3.3.0', label: '3.3.0' }]);
+            expect(comp.isVersionSelectDisabled()).toBe(true);
+
+            api.getFrameworkVersions.mockReturnValue(of(VERSIONS));
+            comp.retryLoadVersions();
+
+            expect(comp.versionsLoadFailed()).toBe(false);
+            expect(comp.selectableVersions()).toEqual(['3.4.1', '3.3.0', '3.2.2']);
+            expect(comp.isVersionSelectDisabled()).toBe(false);
         });
     });
 
@@ -1062,5 +1136,22 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         toggle().triggerEventHandler('changed', false);
         expect(confirm).toHaveBeenCalledOnce();
         expect(api.deactivate).not.toHaveBeenCalled();
+    });
+
+    it('shows a load error with Retry for the versions, and disables Repair when no version accepts the policy files', () => {
+        api.getFrameworkVersions.mockReturnValueOnce(throwError(() => new Error('LOAD_FAILED')));
+        const element = renderEdit(configuredConfig());
+        expect(query(element, 'sandbox-versions-load-error')).not.toBeNull();
+
+        (query(element, 'sandbox-versions-retry') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(api.getFrameworkVersions).toHaveBeenCalledTimes(2);
+        expect(query(element, 'sandbox-versions-load-error')).toBeNull();
+
+        const incompatibilities = ['3.4.1', '3.3.0', '3.2.2'].map((version) => ({ version, verdict: 'INCOMPATIBLE' as const, incompatibilities: ['a'] }));
+        api.getConfiguration.mockReturnValue(of({ ...misconfiguredConfig(), versionCompatibilities: incompatibilities }));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+        fixture.detectChanges();
+        expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(true);
     });
 });
