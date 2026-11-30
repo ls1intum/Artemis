@@ -226,6 +226,67 @@ describe('QuizParticipationComponent - live mode', () => {
         else expect(alerts).not.toHaveBeenCalled();
     });
 
+    it.each([false, true])('keeps the latest drag-and-drop edit while its previous save is pending (final submit=%s)', (submit) => {
+        fixture.detectChanges();
+        component.remainingTimeSeconds.set(10);
+        const mapping = new DragAndDropMapping({ id: 11, invalid: false }, { id: 12, invalid: false });
+        const saveUrl = '/api/quiz/exercises/1/submissions/live?submit=false';
+        component.onDragAndDropMappingsChange(1, [mapping]);
+        const first = httpMock.expectOne(saveUrl);
+        expect(first.request.body.submittedAnswers).toContainEqual({
+            type: 'drag-and-drop',
+            quizQuestion: { id: 1 },
+            mappings: [{ dragItem: { id: 11 }, dropLocation: { id: 12 } }],
+        });
+
+        component.onDragAndDropMappingsChange(1, []);
+        component.triggerSave();
+        httpMock.expectNone(saveUrl);
+        expect(component.unsavedChanges()).toBe(true);
+        if (submit) {
+            component.submitExercise();
+        } else {
+            first.flush({ id: 7, submissionDate: now.toISOString() });
+        }
+
+        const latest = httpMock.expectOne('/api/quiz/exercises/1/submissions/live?submit=' + submit);
+        expect(latest.request.body.submittedAnswers).toContainEqual({ type: 'drag-and-drop', quizQuestion: { id: 1 }, mappings: [] });
+        expect(component.unsavedChanges()).toBe(true);
+        latest.flush({ id: 7, submitted: submit, submittedAnswers: [], submissionDate: now.toISOString() });
+        if (submit) {
+            // The server rejects an autosave arriving after the final submit.
+            const alerts = vi.spyOn(TestBed.inject(AlertService), 'addAlert');
+            first.flush({}, { status: 400, statusText: 'Already submitted' });
+            expect(alerts).not.toHaveBeenCalled();
+        }
+        expect(component.unsavedChanges()).toBe(false);
+    });
+
+    it.each([false, true])('sends a queued edit once when an older save fails after the deadline (latest save fails=%s)', (latestFails) => {
+        fixture.detectChanges();
+        const saveUrl = '/api/quiz/exercises/1/submissions/live?submit=false';
+        const mapping = new DragAndDropMapping({ id: 11, invalid: false }, { id: 12, invalid: false });
+        component.onDragAndDropMappingsChange(1, [mapping]);
+        const first = httpMock.expectOne(saveUrl);
+        component.onDragAndDropMappingsChange(1, []);
+        component.previousRunning = true;
+        component.remainingTimeSeconds.set(-1);
+        component.checkForQuizEnd();
+        httpMock.expectNone(saveUrl);
+
+        first.flush({}, { status: 503, statusText: 'Service Unavailable' });
+        const latest = httpMock.expectOne(saveUrl);
+        expect(latest.request.body.submittedAnswers).toContainEqual({ type: 'drag-and-drop', quizQuestion: { id: 1 }, mappings: [] });
+        expect(component.unsavedChanges()).toBe(true);
+        if (latestFails) {
+            latest.flush({}, { status: 503, statusText: 'Service Unavailable' });
+        } else {
+            latest.flush({ id: 7, submissionDate: now.toISOString() });
+        }
+        httpMock.expectNone(saveUrl);
+        expect(component.unsavedChanges()).toBe(latestFails);
+    });
+
     it('submits live answers and emits the confirmed submission once', () => {
         fixture.detectChanges();
         component.remainingTimeSeconds.set(10);
@@ -291,6 +352,19 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(alerts).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('Wrong password'), disableTranslation: true }));
     });
 
+    it('falls back to the error message when a rejected join carries no server message', () => {
+        fixture.detectChanges();
+        const alerts = vi.spyOn(TestBed.inject(AlertService), 'addAlert');
+        component.password = 'wrong';
+        component.joinBatch();
+        const req = httpMock.expectOne((r) => r.url.includes('/join'));
+        req.flush({}, { status: 429, statusText: 'Too Many Requests' });
+        const message = alerts.mock.calls.at(-1)?.[0].message as string;
+        expect(message).toContain('Joining the quiz was not possible: ');
+        expect(message).not.toContain('null');
+        expect(message).toContain('429');
+    });
+
     it('should initialize', () => {
         fixture.detectChanges();
         expect(participationSpy).toHaveBeenCalledWith(quizExercise.id);
@@ -301,7 +375,7 @@ describe('QuizParticipationComponent - live mode', () => {
         component.submission.set({ submitted: true });
         fixture.detectChanges();
 
-        const confirmation = () => fixture.nativeElement.querySelector('.quiz-submitted-overlay');
+        const confirmation = () => fixture.nativeElement.querySelector('[data-testid="quiz-submission-confirmation"]');
         expect(confirmation()?.textContent).toContain('artemisApp.quizExercise.successfullySubmittedText');
         const dismissButton = fixture.nativeElement.querySelector('[data-testid="dismiss-quiz-submission-confirmation"]') as HTMLButtonElement;
         expect(dismissButton).not.toBeNull();
@@ -482,6 +556,26 @@ describe('QuizParticipationComponent - live mode', () => {
         expect(checkQuizEndSpy).toHaveBeenCalledTimes(20);
         expect(triggerSaveStub).toHaveBeenCalledOnce();
         vi.useRealTimers();
+    });
+
+    it.each([false, true])('reports success at the deadline only once the final autosave succeeds (failure=%s)', (failed) => {
+        fixture.detectChanges();
+        component.quizExercise().quizMode = QuizMode.BATCHED;
+        component.selectedAnswerOptions().set(2, [{ id: 1, invalid: false }]);
+        component.onSelectionChanged();
+        component.previousRunning = true;
+        component.remainingTimeSeconds.set(-1);
+        const alerts = vi.spyOn(TestBed.inject(AlertService), 'success');
+        component.checkForQuizEnd();
+        const save = httpMock.expectOne('/api/quiz/exercises/1/submissions/live?submit=false');
+        expect(alerts).not.toHaveBeenCalled();
+        if (failed) {
+            save.flush({}, { status: 503, statusText: 'Service Unavailable' });
+        } else {
+            save.flush({ submissionDate: now.toISOString() });
+        }
+        expect(alerts).toHaveBeenCalledTimes(failed ? 0 : 1);
+        expect(component.unsavedChanges()).toBe(failed);
     });
 
     it('should refresh quiz when called directly', () => {
@@ -744,6 +838,8 @@ describe('QuizParticipationComponent - live mode', () => {
         ['live', false, false, 0, false, LiveQuizParticipationStatus.PARTICIPATING],
         ['live', false, true, -100, false, LiveQuizParticipationStatus.SUBMITTED],
         ['live', false, false, -1, true, LiveQuizParticipationStatus.MISSED],
+        ['live', false, false, -1, false, LiveQuizParticipationStatus.MISSED],
+        ['live', true, false, -1, false, LiveQuizParticipationStatus.NOT_STARTED],
     ])('should emit the live quiz status from syncSubmitState', (mode, waiting, submitted, remaining, quizEnded, expected) => {
         component.mode.set(mode as string);
         component.quizExercise.set({ id: 1, quizEnded: quizEnded as boolean } as QuizExercise);

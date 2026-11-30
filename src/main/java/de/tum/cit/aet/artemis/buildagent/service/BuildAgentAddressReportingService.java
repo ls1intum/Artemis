@@ -4,8 +4,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Set;
@@ -17,8 +16,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StreamUtils;
+import org.springframework.web.client.RestClient;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -28,12 +30,6 @@ import de.tum.cit.aet.artemis.localvc.dto.ObservedClientAddressDTO;
 
 /**
  * Publishes the address a core node sees this build agent at, so that its clones can be bound to it.
- * <p>
- * The core nodes prefer to observe an agent's origin themselves, and under Hazelcast they can: an agent's client
- * connects to the cluster members, which are the nodes that serve git, so the address the middleware accepted is the
- * address a clone will arrive from. Under Redis it is not - clients connect to Redis, which is neither a core node nor
- * on the path to one - and the addresses genuinely differ wherever a gateway sits on one path and not the other. The
- * origin binding would then have to be switched off, which is what this restores.
  * <p>
  * <b>Why the agent cannot work this out alone.</b> A host knows only its own socket's local address, which is what it
  * looks like <em>before</em> any NAT between it and the core node. That is precisely why
@@ -68,11 +64,17 @@ public class BuildAgentAddressReportingService {
 
     private static final String OBSERVED_ADDRESS_PATH = "api/localvc/public/observed-client-address";
 
+    private static JdkClientHttpRequestFactory requestFactory() {
+        var requestFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build());
+        requestFactory.setReadTimeout(REQUEST_TIMEOUT);
+        return requestFactory;
+    }
+
     private final DistributedDataAccessService distributedDataAccessService;
 
     private final JsonMapper objectMapper;
 
-    private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build();
+    private final RestClient restClient = RestClient.builder().requestFactory(requestFactory()).build();
 
     @Value("${artemis.version-control.url}")
     private URI localVCBaseUri;
@@ -87,10 +89,6 @@ public class BuildAgentAddressReportingService {
 
     /**
      * Measures and republishes this agent's address.
-     * <p>
-     * Runs on every agent regardless of provider. Under Hazelcast the core nodes observe the same agent anyway and the
-     * registry reads the union, so the two agree and the extra entry costs nothing; where they disagree - a load
-     * balancer on the git path but not on the cluster path - having both is what keeps the agent authorized.
      */
     // The first attempt waits longer than the rest. An agent sharing a JVM with the core node it is configured against
     // is asking itself, and at five seconds the web server is reliably not accepting yet - a guaranteed failure and a
@@ -127,14 +125,15 @@ public class BuildAgentAddressReportingService {
      */
     private String measureObservedAddress() throws Exception {
         URI uri = localVCBaseUri.resolve("/" + OBSERVED_ADDRESS_PATH);
-        HttpRequest request = HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT).GET().build();
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode() != 200) {
-            log.warn("Asking {} for the address it sees this build agent at returned {}", uri, response.statusCode());
-            return null;
-        }
-        ObservedClientAddressDTO observed = objectMapper.readValue(response.body(), ObservedClientAddressDTO.class);
-        return observed == null ? null : observed.address();
+        // The exchange is used, not retrieve(), because every status other than 200 is no address here and not an exception
+        return restClient.get().uri(uri).exchange((request, response) -> {
+            if (response.getStatusCode().value() != 200) {
+                log.warn("Asking {} for the address it sees this build agent at returned {}", uri, response.getStatusCode().value());
+                return null;
+            }
+            ObservedClientAddressDTO observed = objectMapper.readValue(StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8), ObservedClientAddressDTO.class);
+            return observed == null ? null : observed.address();
+        });
     }
 
     /**

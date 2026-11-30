@@ -1,4 +1,4 @@
-import { TumAetUiButtonDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, TemplateRef, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { isEmpty } from 'lodash-es';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
@@ -6,7 +6,7 @@ import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.compo
 import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { Detail } from 'app/shared-ui/detail-overview-list/detail.model';
-import { UMLModel } from '@tumaet/apollon';
+import { UMLModel } from '@tumaet/apollon/model';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { DetailOverviewNavigationBarComponent } from '../detail-overview-navigation-bar/detail-overview-navigation-bar.component';
 import { HelpIconComponent } from '../components/help-icon/help-icon.component';
@@ -53,7 +53,7 @@ export enum DetailType {
 @Component({
     selector: 'jhi-detail-overview-list',
     templateUrl: './detail-overview-list.component.html',
-    styleUrls: ['./detail-overview-list.component.scss'],
+    styleUrls: ['./detail-overview-list.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
         TumAetUiButtonDirective,

@@ -8,7 +8,8 @@ import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { faCheck, faDownLeftAndUpRightToCenter, faExclamationTriangle, faTriangleExclamation, faUpRightAndDownLeftFromCenter, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TranslateService } from '@ngx-translate/core';
 import { captureException } from 'app/core/error-reporting/capture-exception';
-import { type CollaborationUser, UMLDiagramType, UMLModel, collabColorFromName, importDiagram } from '@tumaet/apollon';
+import { type CollaborationUser, UMLDiagramType, collabColorFromName } from '@tumaet/apollon';
+import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ComplaintType } from 'app/assessment/shared/entities/complaint.model';
@@ -58,7 +59,7 @@ const FEEDBACK_PREVIEW_HIGHLIGHT = 'var(--apollon-interactive-selection)';
 @Component({
     selector: 'jhi-modeling-submission',
     templateUrl: './modeling-submission.component.html',
-    styleUrls: ['./modeling-submission.component.scss'],
+    styleUrls: ['./modeling-submission.component.css'],
     imports: [
         ResizeableContainerComponent,
         ModelingEditorComponent,
@@ -115,6 +116,17 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
             points: formatted,
         });
         return credits > 0 ? `+${label}` : label;
+    }
+
+    /**
+     * The title of a feedback's assessment box, shown above its comment. A feedback with a comment in `detailText` holds the
+     * title in `text`; the list then leaves `text` out of the comment it builds with {@link buildFeedbackTextForReview}.
+     */
+    protected feedbackTitle(feedback: Feedback): string | undefined {
+        if (!Feedback.hasDetailText(feedback)) {
+            return undefined;
+        }
+        return Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined;
     }
 
     protected feedbackElementName(feedback: Feedback): string | undefined {

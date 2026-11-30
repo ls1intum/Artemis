@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ChangeDetectorRef, Signal, signal } from '@angular/core';
-import { MockDirective } from 'ng-mocks';
 import { ActivatedRoute, UrlSegment } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { NgModel } from '@angular/forms';
@@ -14,7 +13,6 @@ import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/su
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { SubmissionPolicyUpdateComponent } from 'app/exercise/submission-policy/submission-policy-update.component';
-import { NgbCollapse, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { programmingExerciseCreationConfigMock } from 'test/helpers/mocks/programming-exercise-creation-config-mock';
 import { ProgrammingExerciseInputField } from 'app/programming/manage/update/programming-exercise-update.helper';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -50,8 +48,6 @@ describe('ProgrammingExerciseGradingComponent', () => {
 
     beforeEach(() => {
         TestBed.configureTestingModule({
-            imports: [MockDirective(NgbTooltip), MockDirective(NgbCollapse)],
-
             providers: [
                 { provide: TranslateService, useClass: MockTranslateService },
                 { provide: ActivatedRoute, useValue: route },
@@ -441,7 +437,8 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.formValid).toBe(true);
         });
 
-        it('should take decimal points and bonus points typed with a comma or a point', async () => {
+        it('should take decimal points and bonus points typed with a comma or a point at the course precision', async () => {
+            fixture.componentRef.setInput('scoreAccuracy', 2);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -451,6 +448,12 @@ describe('ProgrammingExerciseGradingComponent', () => {
             expect(comp.programmingExercise().maxPoints).toBe(2.5);
             expect(comp.programmingExercise().bonusPoints).toBe(0.75);
             expect(comp.formValid).toBe(true);
+
+            fixture.componentRef.setInput('scoreAccuracy', 1);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(comp.bonusPointsField()?.hasError('scorePrecision')).toBe(true);
+            expect(comp.formValid).toBe(false);
         });
 
         it('should recalculate the form status when the max points or the bonus points of the first render are edited', async () => {
@@ -512,7 +515,7 @@ describe('ProgrammingExerciseGradingComponent', () => {
         const pointsField = fixture.debugElement.query(By.css('jhi-points-input[name=points]'));
         expect(pointsField.injector.get(NgModel).control.hasError('required')).toBe(true);
         expect(pointsField.componentInstance.min()).toBe(1);
-        const pointsFormGroup = pointsInput.closest('.form-group') as HTMLElement | null;
+        const pointsFormGroup = pointsInput.closest('[data-testid="points-field"]') as HTMLElement | null;
         expect(pointsFormGroup).not.toBeNull();
         expect(pointsFormGroup?.hidden).toBe(false);
 

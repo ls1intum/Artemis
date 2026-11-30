@@ -62,10 +62,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.util.ResourceUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import de.jplag.ParsingException;
 import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.programming.util.RepositoryExportTestUtil;
@@ -249,6 +251,21 @@ class FileUtilUnitTest {
         FileUtil.convertToUTF8(exportTestPath);
         charset = FileUtil.detectCharset(Files.readAllBytes(exportTestPath));
         assertThat(charset).isEqualTo(StandardCharsets.UTF_8);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "UTF-8, A multilingual submission with accents and punctuation — déjà écrit.",
+            "windows-1252, L’été était déjà là et les élèves français préparaient leur dernière épreuve à l’école.", "Shift_JIS, これは日本語の文字コードを判定するための文章です。学校で新しい言語の勉強をしています。" })
+    void decodesRepositoryExportsAndPlagiarismSubmissions(String encoding, String content, @TempDir Path tempDir) throws IOException, ParsingException {
+        Path source = tempDir.resolve("submission.txt");
+        Files.writeString(source, content, Charset.forName(encoding));
+
+        assertThat(de.jplag.util.FileUtils.readFileContent(source.toFile(), true)).isEqualTo(content);
+        var submissionEncoding = de.jplag.util.FileUtils.detectCharsetFromMultiple(List.of(source.toFile()), true);
+        assertThat(Files.readString(source, submissionEncoding)).isEqualTo(content);
+
+        FileUtil.convertToUTF8(source);
+        assertThat(Files.readString(source)).isEqualTo(content);
     }
 
     @Test

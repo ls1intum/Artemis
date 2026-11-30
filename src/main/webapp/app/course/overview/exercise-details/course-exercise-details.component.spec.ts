@@ -79,7 +79,6 @@ import { MockCourseConversationsService } from 'test/helpers/mocks/service/mock-
 import { ScienceEventType } from 'app/foundation/science/science.model';
 import { MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { DialogService } from 'primeng/dynamicdialog';
 import { MockWebsocketService } from 'test/helpers/mocks/service/mock-websocket.service';
 import { CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { provideHttpClient } from '@angular/common/http';
@@ -199,7 +198,6 @@ describe('CourseExerciseDetailsComponent', () => {
                 MockProvider(PlagiarismCasesService),
                 MockProvider(AlertService),
                 MockProvider(IrisSettingsService),
-                MockProvider(DialogService),
                 { provide: CourseConversationsService, useClass: MockCourseConversationsService },
             ],
         });
@@ -308,6 +306,107 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(comp.exercise?.studentParticipations?.map((participation) => participation.id)).toEqual([3]);
         });
 
+        it('should unassign the team and keep the practice participation when the assignment carries no participations', async () => {
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation, practiceParticipation],
+            } as Exercise);
+
+            // The server leaves the empty participation list and the missing team out of the JSON of an unassignment.
+            assignments.next({ exerciseId: 42 } as TeamAssignmentPayload);
+
+            expect(comp.exercise?.studentAssignedTeamId).toBeUndefined();
+            expect(comp.exercise?.studentParticipations?.map((participation) => participation.id)).toEqual([2]);
+        });
+
+        it('should stop showing the participation of the team the student was unassigned from', async () => {
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation],
+            } as Exercise);
+            comp.mergeResultsAndSubmissionsForParticipations();
+            expect(comp.studentParticipations.map((participation) => participation.id)).toEqual([1]);
+
+            assignments.next({ exerciseId: 42 } as TeamAssignmentPayload);
+
+            // there is no practice participation to show instead, and the merge alone would leave the participation of the old team on the page
+            expect(comp.studentParticipations).toEqual([]);
+        });
+
+        it('should evict the participations of the team the student left from the cache, but not the practice participation', async () => {
+            const removeCachedParticipations = vi.spyOn(participationWebsocketService, 'removeCachedParticipations');
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation, practiceParticipation],
+            } as Exercise);
+
+            assignments.next({ exerciseId: 42 } as TeamAssignmentPayload);
+
+            // a page that opens again seeds itself from the cache, and the server response without participations would not replace what the cache restores
+            expect(removeCachedParticipations).toHaveBeenCalledExactlyOnceWith([1]);
+        });
+
+        it('should not evict anything when the assignment brings a team without participations', async () => {
+            const removeCachedParticipations = vi.spyOn(participationWebsocketService, 'removeCachedParticipations');
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation],
+            } as Exercise);
+
+            assignments.next({ exerciseId: 42, teamId: 8 } as TeamAssignmentPayload);
+
+            expect(removeCachedParticipations).not.toHaveBeenCalled();
+        });
+
+        it('should neither replace nor merge the shown participations when the assignment brings a team without participations', async () => {
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation],
+            } as Exercise);
+            comp.mergeResultsAndSubmissionsForParticipations();
+            // The shown participations are updated by the result handler and can be newer than those of the exercise, so merging them again from the exercise would roll them back.
+            const shown = comp.studentParticipations;
+            const merge = vi.spyOn(comp, 'mergeResultsAndSubmissionsForParticipations');
+
+            assignments.next({ exerciseId: 42, teamId: 8 } as TeamAssignmentPayload);
+
+            expect(comp.exercise?.studentAssignedTeamId).toBe(8);
+            expect(merge).not.toHaveBeenCalled();
+            expect(comp.studentParticipations).toBe(shown);
+        });
+
+        it('should keep the participations when the assignment brings a team without participations', async () => {
+            const assignments = await subscribeToAssignments({
+                id: 42,
+                type: ExerciseType.TEXT,
+                teamMode: true,
+                studentAssignedTeamId: 7,
+                studentParticipations: [oldTeamParticipation],
+            } as Exercise);
+            comp.mergeResultsAndSubmissionsForParticipations();
+
+            // the server leaves the empty list of participations of a team that has none out of the JSON, and a message like this can be replayed to a later subscriber
+            assignments.next({ exerciseId: 42, teamId: 8 } as TeamAssignmentPayload);
+
+            expect(comp.exercise?.studentAssignedTeamId).toBe(8);
+            expect(comp.studentParticipations.map((participation) => participation.id)).toEqual([1]);
+        });
+
         it('should ignore the team assignment of another exercise', async () => {
             const assignments = await subscribeToAssignments({
                 id: 42,
@@ -377,7 +476,6 @@ describe('CourseExerciseDetailsComponent', () => {
         expect(comp.studentParticipations[0].submissions![0].results![0]).toStrictEqual(changedResult);
         expect(comp.plagiarismCaseInfo()).toEqual(plagiarismCaseInfo);
         expect(comp.showMoreResults()).toBe(false);
-        expect(comp.exerciseRatedBadge(result)).toBe('bg-info');
     });
 
     it('should not be a quiz exercise', () => {
@@ -1217,6 +1315,28 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(navigateSpy).toHaveBeenCalledExactlyOnceWith(['/courses', 1, 'exercises', 'text-exercises', 42, 'participate', 1, 'submission', 5]);
         });
 
+        it('should alert the Athena feedback even when a newer build result arrives with it', () => {
+            startWith([changed([athenaResult(undefined, undefined)], { exercise: { id: 42 } as Exercise })]);
+            const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
+            comp.exercise!.dueDate = undefined;
+            // The build finished while the feedback was pending, so its result has a higher id than the Athena result.
+            const buildResult = { id: 99, assessmentType: AssessmentType.AUTOMATIC, successful: true, completionDate: dayjs() } as Result;
+
+            participationWebsocketBehaviorSubject.next(changed([athenaResult(true), buildResult], { exercise: { id: 42 } as Exercise }));
+
+            expect(successSpy).toHaveBeenCalledExactlyOnceWith('artemisApp.exercise.athenaFeedbackSuccessful', { title: 'Essay' });
+        });
+
+        it('should not alert an Athena result that was already loaded when the participation is emitted again', () => {
+            startWith([changed([athenaResult(true)], { exercise: { id: 42 } as Exercise })]);
+            const successSpy = vi.spyOn(TestBed.inject(AlertService), 'success');
+            comp.exercise!.dueDate = undefined;
+
+            participationWebsocketBehaviorSubject.next(changed([athenaResult(true)], { exercise: { id: 42 } as Exercise }));
+
+            expect(successSpy).not.toHaveBeenCalled();
+        });
+
         it.each([ExerciseType.TEXT, ExerciseType.MODELING].flatMap((type) => [undefined, false].map((successful) => ({ type, successful }))))(
             'does not reopen prior Athena feedback for a $type pending or failed request (successful=$successful)',
             ({ type, successful }) => {
@@ -1385,6 +1505,49 @@ describe('CourseExerciseDetailsComponent', () => {
             expect(comp.liveQuizStatus()).toBeUndefined();
         });
 
+        describe('focus mode', () => {
+            const runningQuiz = () => {
+                vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(undefined);
+                comp.handleNewExercise({ exercise: { type: ExerciseType.QUIZ, quizBatches: [{ started: true }] } as unknown as Exercise });
+            };
+
+            it('should not know yet before the exercise has loaded, so the sidebars keep their state', () => {
+                expect(comp.focusMode()).toBeUndefined();
+            });
+
+            it('should focus while the student takes a running graded quiz', () => {
+                runningQuiz();
+
+                expect(comp.liveQuizStatus()).toBe(LiveQuizParticipationStatus.PARTICIPATING);
+                expect(comp.focusMode()).toBe(true);
+            });
+
+            it.each([LiveQuizParticipationStatus.NOT_STARTED, LiveQuizParticipationStatus.SUBMITTED, LiveQuizParticipationStatus.MISSED, undefined])(
+                'should not focus for the live quiz status %s',
+                (status) => {
+                    runningQuiz();
+                    comp.onLiveQuizStatusChange(status);
+
+                    expect(comp.focusMode()).toBe(false);
+                },
+            );
+
+            it('should not focus in practice mode', () => {
+                runningQuiz();
+                comp.participationMode.set('practice');
+
+                expect(comp.focusMode()).toBe(false);
+            });
+
+            it('should not focus on an exercise that is not a quiz', () => {
+                vi.spyOn(participationService, 'getSpecificStudentParticipation').mockReturnValue(undefined);
+                comp.handleNewExercise({ exercise: { type: ExerciseType.PROGRAMMING } as unknown as Exercise });
+                comp.onLiveQuizStatusChange(LiveQuizParticipationStatus.PARTICIPATING);
+
+                expect(comp.focusMode()).toBe(false);
+            });
+        });
+
         it('should show the submitted quiz in the graded participation and leave the practice participation alone', () => {
             const graded = { id: 1, testRun: false, submissions: [{ id: 10, submitted: false }] } as unknown as StudentParticipation;
             const practice = { id: 2, testRun: true, submissions: [{ id: 20, submitted: true }] } as unknown as StudentParticipation;
@@ -1496,13 +1659,6 @@ describe('CourseExerciseDetailsComponent', () => {
 
             comp.toggleShowMoreResults();
             expect(comp.showMoreResults()).toBe(false);
-        });
-
-        it.each([
-            { badge: 'bg-success', rated: true },
-            { badge: 'bg-info', rated: false },
-        ])('should use the badge $badge for a result with rated $rated', ({ badge, rated }) => {
-            expect(comp.exerciseRatedBadge({ rated } as Result)).toBe(badge);
         });
     });
 

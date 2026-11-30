@@ -25,6 +25,7 @@ import de.tum.cit.aet.artemis.assessment.dto.GradeStepsDTO;
 import de.tum.cit.aet.artemis.assessment.repository.GradingScaleRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
+import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.test_repository.ExamTestRepository;
 import de.tum.cit.aet.artemis.exam.util.ExamUtilService;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilService;
@@ -214,7 +215,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     @ValueSource(booleans = { false, true })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetAllGradeStepsForExam(boolean testExam) throws Exception {
-        exam.setTestExam(testExam);
+        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
         // Practice results and their theoretical grading key are available without a publication date.
         exam.setPublishResultsDate(testExam ? null : ZonedDateTime.now().minusMinutes(1));
         examRepository.save(exam);
@@ -246,7 +247,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student1", roles = "USER")
     void testGetAllGradeStepsForTestExamStudentNotInCourse() throws Exception {
-        exam.setTestExam(true);
+        exam.setExamMode(ExamMode.TEST);
         examRepository.save(exam);
         gradingScaleRepository.save(examGradingScale);
 
@@ -256,7 +257,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetAllGradeStepsForTestExamRejectsUnrelatedCourse() throws Exception {
-        exam.setTestExam(true);
+        exam.setExamMode(ExamMode.TEST);
         exam.setCourse(courseUtilService.createCourse());
         examRepository.save(exam);
         gradingScaleRepository.save(examGradingScale);
@@ -337,9 +338,10 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
     /**
      * Test get request for a single grade by grade percentage
      */
-    @Test
+    @ParameterizedTest
+    @CsvSource({ "GRADE, gradePercentage=70", "BONUS, gradePercentage=70", "GRADE, gradePercentage=70&bonusPercentage=30", "BONUS, gradePercentage=30&bonusPercentage=70" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetGradeStepByPercentageForCourse() throws Exception {
+    void testGetGradeStepByPercentageForCourse(GradeType gradeType, String percentages) throws Exception {
         String gradeName = "Name";
         GradeStep gradeStep = new GradeStep();
         gradeStep.setGradeName(gradeName);
@@ -349,7 +351,7 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
         gradeStep.setGradingScale(courseGradingScale);
         gradeSteps = Set.of(gradeStep);
         courseGradingScale.setGradeSteps(gradeSteps);
-        courseGradingScale.setGradeType(GradeType.GRADE);
+        courseGradingScale.setGradeType(gradeType);
         gradingScaleRepository.save(courseGradingScale);
 
         // Add student participation to course to avoid receiving no-participation special grade.
@@ -360,10 +362,10 @@ class GradeStepIntegrationTest extends AbstractSpringIntegrationIndependentBatch
         User student = userTestRepository.findOneByLogin(TEST_PREFIX + "student1").orElseThrow();
         participationUtilService.createParticipationSubmissionAndResult(individualTextExerciseId, student, 10.0, 10.0, 70, true);
 
-        GradeDTO foundGrade = request.get("/api/assessment/courses/" + course.getId() + "/grading-scale/match-grade-step?gradePercentage=70", HttpStatus.OK, GradeDTO.class);
+        GradeDTO foundGrade = request.get("/api/assessment/courses/" + course.getId() + "/grading-scale/match-grade-step?" + percentages, HttpStatus.OK, GradeDTO.class);
 
         assertThat(foundGrade.gradeName()).isEqualTo(gradeName);
-        assertThat(foundGrade.gradeType()).isEqualTo(GradeType.GRADE);
+        assertThat(foundGrade.gradeType()).isEqualTo(gradeType);
         assertThat(foundGrade.isPassingGrade()).isTrue();
     }
 

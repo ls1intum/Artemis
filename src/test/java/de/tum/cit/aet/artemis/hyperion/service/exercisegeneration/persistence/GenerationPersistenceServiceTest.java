@@ -145,7 +145,8 @@ class GenerationPersistenceServiceTest {
     void setUp() throws Exception {
         org.mockito.Mockito.when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(org.mockito.ArgumentMatchers.anyLong()))
                 .thenReturn(new de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig());
-        gitService = mock(GitService.class);
+        // The Git-tree regression calls real staging, which needs the constructor to initialize the working-copy locks.
+        gitService = mock(GitService.class, Mockito.withSettings().useConstructor());
         repositoryService = mock(RepositoryService.class);
         participationService = mock(ProgrammingExerciseParticipationService.class);
         continuousIntegrationTriggerService = mock(ContinuousIntegrationTriggerService.class);
@@ -566,8 +567,8 @@ class GenerationPersistenceServiceTest {
 
         assertThatThrownBy(() -> service.persist(exercise, user, outcome, "old statement", null, "job-1", GenerationMode.GENERATE, () -> true, () -> {
             invalidationAttempts.incrementAndGet();
-            throw new IllegalStateException("Hazelcast invalidation failed");
-        })).isInstanceOf(GenerationIncompleteException.class).hasMessageContaining("Hazelcast invalidation failed").satisfies(exception -> {
+            throw new IllegalStateException("Distributed cache invalidation failed");
+        })).isInstanceOf(GenerationIncompleteException.class).hasMessageContaining("Distributed cache invalidation failed").satisfies(exception -> {
             GenerationIncompleteException incomplete = (GenerationIncompleteException) exception;
             assertThat(incomplete.liveExerciseChanged()).isFalse();
         });

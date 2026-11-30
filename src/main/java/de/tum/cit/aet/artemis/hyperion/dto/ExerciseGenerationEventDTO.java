@@ -15,7 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * A single progress event streamed to the instructor over the websocket while an agentic whole-exercise generation/adaptation runs.
  * <p>
- * {@link Serializable} because it is retained (inside {@code JobTranscript}) in a distributed Hazelcast map for reconnect/replay.
+ * {@link Serializable} because it is retained (inside {@code JobTranscript}) in a distributed map for reconnect/replay.
  * <p>
  * Everything except {@code type} and {@code timestamp} is populated only on the events it describes and is {@code null} elsewhere. {@link TerminationReason} is orthogonal to
  * {@link CompletionStatus}: the first says why the attempt loop stopped producing candidates, the second what became of the result.
@@ -98,7 +98,10 @@ public record ExerciseGenerationEventDTO(@Schema(description = "The event kind",
         TOKEN_BUDGET_EXHAUSTED,
         /** The agent loop itself ended in an error before a verdict could be reached. */
         AGENT_ERROR,
-        /** The sandbox or build environment could not host the run, so no attempt was made. */
+        /**
+         * The sandbox or build environment could not host or verify the run: either no attempt was made, or verification failed on a server-side defect, such as server-seeded
+         * structural checks failing on a reference solution that matches the approved API, that no authoring repair can fix.
+         */
         ENVIRONMENT_UNAVAILABLE,
         /** The run failed with an unexpected exception. */
         RUN_FAILED,

@@ -1,4 +1,4 @@
-import { UMLModel, importDiagram } from '@tumaet/apollon';
+import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import dayjs from 'dayjs/esm';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
@@ -25,7 +25,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
     selector: 'jhi-modeling-submission-exam',
     templateUrl: './modeling-exam-submission.component.html',
     providers: [{ provide: ExamSubmissionComponent, useExisting: ModelingExamSubmissionComponent }],
-    styleUrls: ['./modeling-exam-submission.component.scss'],
+    styleUrls: ['./modeling-exam-submission.component.css'],
     // change deactivation must be triggered manually
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [

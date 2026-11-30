@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -139,8 +140,7 @@ public class LocalVCBuildAgentAuthenticationService {
      * based - a job leaves the processing list when it finishes, is cancelled or hits the build timeout, and the token
      * stops working at that moment.
      * <p>
-     * The username is the agent's short name, which is an identifier and not a credential: it is the Hazelcast client
-     * name, the key of the build agent information map, and is shown in the admin UI. It selects whose jobs and whose
+     * The username is the agent's short name. It identifies the agent in the build agent information map, and is shown in the admin UI. It selects whose jobs and whose
      * addresses to check; the token is what authenticates.
      * <p>
      * Every failure falls through to normal user authentication rather than rejecting, because a short name could
@@ -266,6 +266,10 @@ public class LocalVCBuildAgentAuthenticationService {
                 saveBuildAgentVcsAccessLog(localVCRepositoryUri, agentName, matchingBuildJob.id(), peerIpAddress, AuthenticationMechanism.BUILD_JOB_TOKEN);
             }
             return true;
+        }
+        catch (DataAccessException e) {
+            log.warn("Could not authenticate the request as a build agent clone because the database could not be read: {}", e.getMessage());
+            return false;
         }
         catch (Exception e) {
             // Anything unexpected here means this is not a valid build agent clone. Fall through rather than reject,

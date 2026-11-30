@@ -9,7 +9,6 @@ their own infrastructure.
 
 [![CI](https://github.com/ls1intum/Artemis/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/ls1intum/Artemis/actions/workflows/ci.yml)
 [![Documentation](https://github.com/ls1intum/Artemis/actions/workflows/deploy-documentation.yml/badge.svg?event=push)](https://docs.artemis.tum.de)
-[![Code Quality Status](https://app.codacy.com/project/badge/Grade/89860aea5fa74d998ec884f1a875ed0c)](https://app.codacy.com/gh/ls1intum/Artemis/dashboard?branch=develop)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=ls1intum_Artemis&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=ls1intum_Artemis)
 [![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=ls1intum_Artemis&metric=reliability_rating)](https://sonarcloud.io/project/issues?id=ls1intum_Artemis&issueStatuses=OPEN%2CCONFIRMED&types=BUG)
 [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=ls1intum_Artemis&metric=security_rating)](https://sonarcloud.io/project/issues?id=ls1intum_Artemis&issueStatuses=OPEN%2CCONFIRMED&types=VULNERABILITY)
@@ -167,7 +166,7 @@ file into `build/libs` first; see the
 The following command automates deployment to a test server:
 
 ```shell
-./deployment/artemis-server-cli deploy username@artemis-test0.artemis.in.tum.de -w build/libs/Artemis-10.8.war
+./deployment/artemis-server-cli deploy username@artemis-test0.artemis.in.tum.de -w build/libs/Artemis-10.9.war
 ```
 
 ## Repository layout
@@ -192,7 +191,7 @@ Artemis is decomposed into an application client (Angular) and an application se
 For programming exercises, the server contains its own version control (**LocalVC**, an integrated Git
 server) and continuous integration (**LocalCI**, a build queue whose jobs run in Docker containers on
 horizontally scalable build agents). No external version control or CI system is needed. Shared state of
-a multi-node installation goes through a distributed data provider (Hazelcast or Redis), and data is
+a multi-node installation goes through the Redis provider, backed by Redis or Valkey. Course data is
 stored in PostgreSQL. Authentication can be delegated to an external user management system.
 
 ![Top-Level Design](documentation/docs/developer/assets/system-design/TopLevelDesign.svg 'Top-Level Design')

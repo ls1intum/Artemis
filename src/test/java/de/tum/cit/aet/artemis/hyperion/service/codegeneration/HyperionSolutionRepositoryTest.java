@@ -22,8 +22,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-
-import com.openai.errors.OpenAIInvalidDataException;
+import org.springframework.web.client.RestClientException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.CodeGenerationResponseDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedFileDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionProgrammingExerciseContextRendererService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionPromptTemplateService;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionTestChatClients;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
@@ -68,7 +68,8 @@ class HyperionSolutionRepositoryServiceTest {
         // ChatClient merges request options into the model's options, so the mocked ChatModel must return non-null options from getOptions().
         lenient().when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         ChatClient chatClient = ChatClient.create(chatModel);
-        this.solutionRepository = new HyperionSolutionRepositoryService(chatClient, templates, gitService, contextRenderer, llmTokenUsageService);
+        this.solutionRepository = new HyperionSolutionRepositoryService(HyperionTestChatClients.returning(chatClient), templates, gitService, contextRenderer,
+                llmTokenUsageService);
 
         this.user = new User();
         user.setLogin("testuser");
@@ -155,7 +156,7 @@ class HyperionSolutionRepositoryServiceTest {
     @Test
     void generateSolutionPlan_withNonTransientOpenAiException_throwsNetworkingException() {
         when(templates.renderObject(any(String.class), anyMap())).thenReturn("rendered");
-        when(chatModel.call(any(Prompt.class))).thenThrow(new OpenAIInvalidDataException("AI service error"));
+        when(chatModel.call(any(Prompt.class))).thenThrow(new RestClientException("AI service error"));
 
         assertThatThrownBy(() -> solutionRepository.generateSolutionPlan(user, exercise, 1L, "logs", "structure", BUILD_ENVIRONMENT_CONTEXT, "consistency issues"))
                 .isInstanceOf(NetworkingException.class).hasMessageContaining("AI request failed");

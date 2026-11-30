@@ -16,6 +16,7 @@ import {
     isResumeExerciseAvailable,
     isStartExerciseAvailable,
     isStartPracticeAvailable,
+    participationsAfterTeamAssignment,
     validateStrictDateSequence,
     withPracticeParticipations,
 } from 'app/exercise/util/exercise.utils';
@@ -23,7 +24,7 @@ import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { InitializationState } from 'app/exercise/shared/entities/participation/participation.model';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { SubmissionType } from 'app/exercise/shared/entities/submission/submission.model';
+import { SubmissionType } from 'app/exercise/shared/entities/submission/submission-type.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 
 describe('ExerciseUtils', () => {
@@ -351,6 +352,38 @@ describe('ExerciseUtils', () => {
             expect(withPracticeParticipations([teamParticipation], [])).toEqual([]);
             expect(withPracticeParticipations(undefined, [teamParticipation])).toEqual([teamParticipation]);
         });
+
+        it('should drop the team participations and keep the practice participation when the assignment delivers none', () => {
+            // The server leaves an empty list out of the JSON, so an unassignment reaches the client without participations.
+            expect(withPracticeParticipations([teamParticipation, practiceParticipation], undefined)).toEqual([practiceParticipation]);
+            expect(withPracticeParticipations(undefined, undefined)).toEqual([]);
+        });
+    });
+
+    describe('participationsAfterTeamAssignment()', () => {
+        const teamParticipation = { id: 1, testRun: false } as StudentParticipation;
+        const practiceParticipation = { id: 2, testRun: true } as StudentParticipation;
+
+        it('should replace the team participations and keep the practice participation when the assignment delivers participations', () => {
+            const newTeamParticipation = { id: 3, testRun: false } as StudentParticipation;
+
+            expect(participationsAfterTeamAssignment([teamParticipation, practiceParticipation], { teamId: 5, studentParticipations: [newTeamParticipation] })).toEqual([
+                newTeamParticipation,
+                practiceParticipation,
+            ]);
+        });
+
+        it('should drop the team participations and keep the practice participation when the student was unassigned', () => {
+            // An unassignment has no team, and the server leaves its empty list of participations out of the JSON.
+            expect(participationsAfterTeamAssignment([teamParticipation, practiceParticipation], {})).toEqual([practiceParticipation]);
+            expect(participationsAfterTeamAssignment([teamParticipation], {})).toEqual([]);
+        });
+
+        it('should keep the participations when the student got a team that has no participations', () => {
+            // A new team has no participations yet, so the server leaves the empty list out. A message of this kind can also be replayed after the student started the exercise.
+            expect(participationsAfterTeamAssignment([teamParticipation, practiceParticipation], { teamId: 5 })).toEqual([teamParticipation, practiceParticipation]);
+            expect(participationsAfterTeamAssignment(undefined, { teamId: 5 })).toBeUndefined();
+        });
     });
 
     describe('SaveExerciseCommand', () => {
@@ -478,6 +511,10 @@ describe('ExerciseUtils', () => {
             { totalScore: -3, maxPoints: 10, expected: 0 },
             { totalScore: 12.5, maxPoints: 10, expected: 10 },
             { totalScore: 3.14159, maxPoints: 10, expected: 3.14 },
+            // rounding to two decimal places must not lift a total above a maximum with three decimal places
+            { totalScore: 10.006, maxPoints: 10.006, expected: 10.006 },
+            { totalScore: 12, maxPoints: 10.006, expected: 10.006 },
+            { totalScore: 10.004, maxPoints: 10.006, expected: 10 },
         ])('should return $expected for the score $totalScore and the maximum $maxPoints', ({ totalScore, maxPoints, expected }) => {
             expect(getPositiveAndCappedTotalScore(totalScore, maxPoints)).toBe(expected);
         });
