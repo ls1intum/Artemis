@@ -1,6 +1,10 @@
+- name: compile
+  script: |-
+    chmod +x ./gradlew
+    JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew clean compileJava compileTestJava
 - name: test
   script: |-
     chmod +x ./gradlew
-    JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew clean test
+    JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew test
   resultPaths:
     - '**/test-results/test/*.xml'

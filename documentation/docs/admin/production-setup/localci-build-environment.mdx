@@ -171,7 +171,7 @@ Exercises that already exist keep the image that they stored.
 
 ### Preconfigure a Java Gradle grading image
 
-The standard plain Java Gradle plan compiles and tests a submission in one Gradle invocation. It collects JUnit XML and runs Ares and AspectJ.
+The standard plain Java Gradle plan has separate compile and test phases. Compilation errors appear in the compile log, and failed tests produce JUnit feedback. Instructors can keep compilation enabled while deferring tests until the due date.
 The generated grading template has no coverage agent. The plan uses startup-oriented JVM settings for short jobs. Set `JAVA_TOOL_OPTIONS` in the exercise build plan to supply your own settings for long-running or timing-sensitive tests.
 
 For an exercise with frequent submissions, you can also prepare Gradle's configuration cache in its Docker image. From the matching Artemis checkout, run:
@@ -183,9 +183,9 @@ python3 supporting_scripts/build_gradle_grading_image.py \
 
 The image builder uses Docker BuildKit and the public templates in the checkout. Use the title from exercise creation. The title is part of the generated Gradle settings and must match for a cache hit.
 Publish the image to a registry accessible to the build agents and select it for that exercise in the build plan editor.
-A matching `clean test` build logs `Reusing configuration cache`. Gradle reads the prepared configuration cache in read-only mode. Each submission compiles its sources, weaves the classes and runs its tests in a fresh container.
+The image prepares both Gradle invocations. On a cache hit, each phase logs `Reusing configuration cache`. Gradle reads the prepared configuration cache in read-only mode. Each submission compiles its sources, weaves the classes and runs its tests in a fresh container.
 
-This image targets the standard single-test-phase template with default repositories and checkout paths. Custom plugins must support Gradle's configuration cache.
+This image targets the standard plain Gradle template with default repositories and checkout paths. Custom plugins must support Gradle's configuration cache.
 Changes to the build scripts, task selection or repository configuration can cause a cache miss. Use the regular Java image for other plans, and rebuild the prepared image when updating the exercise template or base image.
 Existing exercises retain the build scripts and plans stored when they were created.
 

@@ -5,11 +5,9 @@ import org.gradle.process.CommandLineArgumentProvider
 
 // %static-code-analysis-start%
 buildscript {
-    dependencies {
-        constraints {
-            // Resolve SpotBugs against the Kotlin runtime bundled with Gradle and cached in the offline exercise image.
-            classpath "org.jetbrains.kotlin:kotlin-stdlib:${kotlin.KotlinVersion.CURRENT}"
-        }
+    // The Gradle distribution already supplies the Kotlin standard library to the SpotBugs plugin.
+    configurations.classpath {
+        exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
     }
 }
 // %static-code-analysis-stop%

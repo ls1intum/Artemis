@@ -97,6 +97,10 @@ class ImagesTest(unittest.TestCase):
 
 
 class PhasesTest(unittest.TestCase):
+    def test_plain_gradle_only_expects_junit_results_when_the_test_phase_runs(self):
+        recipe = phases.load_phases(TEMPLATES_DIR, "java", "plain_gradle.yaml")
+        self.assertEqual([(phase.name, phase.result_paths) for phase in recipe], [("compile", ()), ("test", ("**/test-results/test/*.xml",))])
+
     def test_parses_plain_quoted_and_block_scripts(self):
         parsed = phases.parse_phases(
             textwrap.dedent(
