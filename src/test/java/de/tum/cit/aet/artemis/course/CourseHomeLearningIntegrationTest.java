@@ -149,6 +149,33 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void deadlineSelectsOneEligibleExerciseAndBreaksTiesById() {
+        var release = base.minusDays(1);
+        var due = base.plusHours(72);
+        submit(exercise(release, base.plusHours(1)), student, true);
+        exercise(release, base);
+        exercise(release, due.plusSeconds(1));
+        var first = exercise(release, due);
+        exercise(release, due);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), release.toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON).singleElement().satisfies(candidate -> {
+            assertThat(candidate.item().target().id()).isEqualTo(first.getId());
+            assertThat(candidate.item().dueAt()).isEqualTo(due.toInstant());
+        });
+    }
+
+    @Test
+    void undatedOpenWorkRemainsAvailableAndInProgressWithoutADeadline() {
+        var open = exercise(base.minusDays(1), null);
+        participation(open, student);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.item().target().id() == open.getId()).extracting(candidate -> candidate.welcomeCase())
+                .contains(CourseHomeWelcomeCase.CAUGHT_UP, CourseHomeWelcomeCase.IN_PROGRESS).doesNotContain(CourseHomeWelcomeCase.DEADLINE_SOON);
+    }
+
+    @Test
     void personalExtensionKeepsWorkActionableAfterTheOriginalDeadline() {
         var extended = exercise(base.minusDays(2), base.minusDays(1));
         var participation = participation(extended, student);
