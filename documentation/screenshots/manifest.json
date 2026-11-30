@@ -393,12 +393,16 @@
                 "height": 1500
             },
             "source": ["src/main/webapp/app/exam/manage/exams"],
-            "clip": {
-                "x": 410,
-                "y": 240,
-                "width": 1030,
-                "height": 208
-            }
+            "selector": "h5:text-is(\"Exam Configuration\")",
+            "until": "h5:text-is(\"Exam Conduction\")",
+            "steps": [
+                {
+                    "fill": {
+                        "selector": "#field_title",
+                        "value": "Software Engineering Fundamentals"
+                    }
+                }
+            ]
         },
         {
             "id": "exam-exercises-form",
@@ -411,12 +415,8 @@
                 "height": 1500
             },
             "source": ["src/main/webapp/app/exam/manage/exams"],
-            "clip": {
-                "x": 410,
-                "y": 805,
-                "width": 1030,
-                "height": 180
-            }
+            "selector": "h5:text-is(\"Exam Exercises\")",
+            "until": "h5:text-is(\"Exam Assessment and Student Review\")"
         },
         {
             "id": "exam-list",
@@ -800,19 +800,14 @@
             "route": "/course-management/{courseId}/programming-exercises/{exercise:Sorting Algorithms in Java}",
             "steps": [
                 {
-                    "click": "text=More actions"
+                    "click": "[data-testid=\"exercise-more-actions\"]"
                 },
                 {
-                    "waitFor": "text=Download Exercise"
+                    "waitFor": "[data-testid=\"download-exercise\"]"
                 }
             ],
-            "clip": {
-                "x": 960,
-                "y": 236,
-                "width": 460,
-                "height": 210
-            },
-            "source": ["src/main/webapp/app/exercise/detail", "src/main/webapp/i18n/en/exercise-detail.json"]
+            "source": ["src/main/webapp/app/exercise/detail", "src/main/webapp/i18n/en/exercise-detail.json"],
+            "selector": "tumaet-ui-menu:has([data-testid=\"download-exercise\"])"
         },
         {
             "id": "tutorial-group-form",
@@ -1134,16 +1129,11 @@
                     "click": "text=Import Lecture"
                 },
                 {
-                    "waitFor": "text=Search for lecture:"
+                    "waitFor": "#lecture-import-search"
                 }
             ],
-            "clip": {
-                "x": 336,
-                "y": 214,
-                "width": 768,
-                "height": 474
-            },
-            "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"]
+            "source": ["src/main/webapp/app/lecture/manage", "src/main/webapp/i18n/en/lecture.json"],
+            "selector": "[role=dialog]:has(#lecture-import-search)"
         },
         {
             "id": "exercise-result-history",
@@ -1377,13 +1367,8 @@
                     "waitFor": "text=Export as Excel"
                 }
             ],
-            "clip": {
-                "x": 320,
-                "y": 342,
-                "width": 800,
-                "height": 216
-            },
-            "source": ["src/main/webapp/app/course/manage/course-scores", "src/main/webapp/i18n/en/courseScoreCalculation.json"]
+            "source": ["src/main/webapp/app/course/manage/course-scores", "src/main/webapp/i18n/en/courseScoreCalculation.json"],
+            "selector": "[role=dialog]:has-text(\"Export as Excel\")"
         },
         {
             "id": "scores-export-options",
@@ -1393,19 +1378,11 @@
             "route": "/course-management/{courseId}/text-exercises/{exercise:Essay: Monolith or Microservices?}/participations",
             "steps": [
                 {
-                    "click": "button:has-text('Export')"
-                },
-                {
-                    "waitFor": "text=Export Options:"
+                    "click": "[data-testid=\"participation-export-button\"]"
                 }
             ],
-            "clip": {
-                "x": 920,
-                "y": 40,
-                "width": 514,
-                "height": 160
-            },
-            "source": ["src/main/webapp/app/exercise/participation", "src/main/webapp/i18n/en/exercise.json"]
+            "source": ["src/main/webapp/app/exercise/participation", "src/main/webapp/i18n/en/exercise.json"],
+            "selector": "[role=dialog][aria-label=\"Export Options:\"]"
         },
         {
             "id": "text-form-content",
@@ -1627,13 +1604,10 @@
                     "click": "text=Add Existing Questions"
                 },
                 {
-                    "waitFor": "text=Select a Course"
+                    "click": "jhi-quiz-question-list-edit-existing [role=combobox]"
                 },
                 {
-                    "select": {
-                        "selector": "jhi-quiz-question-list-edit-existing select",
-                        "label": "Introduction to Software Engineering"
-                    }
+                    "click": "[role=option]:has-text(\"Introduction to Software Engineering\")"
                 },
                 {
                     "waitFor": "text=Add Selected Questions"
@@ -1677,13 +1651,10 @@
                     "click": "button:has-text(\"Import\")"
                 },
                 {
-                    "waitFor": "text=Select what you want to import"
-                },
-                {
                     "click": "[data-testid=\"import-programming-exercise\"]"
                 },
                 {
-                    "waitFor": "text=Search for exercise"
+                    "waitFor": "[data-testid=\"exercise-import-list\"]"
                 }
             ],
             "selector": "cdk-dialog-container",
@@ -1700,13 +1671,10 @@
                     "click": "button:has-text(\"Import\")"
                 },
                 {
-                    "waitFor": "text=Select what you want to import"
-                },
-                {
                     "click": "[data-testid=\"import-text-exercise\"]"
                 },
                 {
-                    "waitFor": "text=Search for exercise"
+                    "waitFor": "[data-testid=\"exercise-import-list\"]"
                 }
             ],
             "selector": "cdk-dialog-container",
@@ -1723,13 +1691,10 @@
                     "click": "button:has-text(\"Import\")"
                 },
                 {
-                    "waitFor": "text=Select what you want to import"
-                },
-                {
                     "click": "[data-testid=\"import-modeling-exercise\"]"
                 },
                 {
-                    "waitFor": "text=Search for exercise"
+                    "waitFor": "[data-testid=\"exercise-import-list\"]"
                 }
             ],
             "selector": "cdk-dialog-container",
@@ -1746,13 +1711,10 @@
                     "click": "button:has-text(\"Import\")"
                 },
                 {
-                    "waitFor": "text=Select what you want to import"
-                },
-                {
                     "click": "[data-testid=\"import-quiz-exercise\"]"
                 },
                 {
-                    "waitFor": "text=Search for"
+                    "waitFor": "[data-testid=\"exercise-import-list\"]"
                 }
             ],
             "selector": "cdk-dialog-container",
@@ -2083,7 +2045,7 @@
                     "waitFor": "text=Diagram Type"
                 }
             ],
-            "selector": "[role=dialog]:has-text(\"Diagram Type\")",
+            "selector": "form:has(#field_diagramType)",
             "source": ["src/main/webapp/app/quiz/manage"]
         },
         {
@@ -2272,7 +2234,7 @@
                     "click": "text=Competency graph"
                 },
                 {
-                    "waitFor": ".p-dialog:has-text(\"competency relations\")"
+                    "waitFor": "[role=dialog] jhi-competency-graph"
                 }
             ],
             "source": ["src/main/webapp/app/atlas"]
