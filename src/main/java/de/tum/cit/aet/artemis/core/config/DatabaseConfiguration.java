@@ -30,7 +30,7 @@ public class DatabaseConfiguration {
 
     /** Spring Data looks up this concrete type when creating each repository factory. */
     @Bean
-    static StaticQueryEnhancerSelector staticQueryEnhancerSelector() {
+    StaticQueryEnhancerSelector staticQueryEnhancerSelector() {
         return new StaticQueryEnhancerSelector();
     }
 }
