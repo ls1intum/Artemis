@@ -50,8 +50,9 @@ There are variables for several paths:
 ## Nightly LocalVC repository archiving
 
 Artemis stores an inactive bare Git repository as a single sibling `<slug>.git.zip` to reduce the number of files on the LocalVC volume.
-Students and staff can still browse files and history, clone and fetch using the original repository URL. Extending a deadline leaves the ZIP in place.
-The first permitted write restores the repository. A push with no ref updates leaves it archived.
+Live and archived repositories use the same access checks. Users with read permission can browse history at the original URL and, where offline Git access is permitted, clone or fetch over HTTPS or SSH.
+Course-end restrictions on staff repositories and practice take effect as soon as the deadline passes, independently of the nightly schedule and archive delay.
+Extending the applicable deadline leaves the ZIP in place. The first permitted write restores the repository. A push with no ref updates leaves it archived.
 
 The worker runs by default on the single node with both the `scheduling` and `localvc` profiles. Its default window is **02:00–06:00 UTC**.
 It reads candidates in pages of **20**, keeps its position between runs and applies the same policy to the existing backlog and newly closed repositories.

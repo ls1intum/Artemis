@@ -298,16 +298,6 @@ class ProgrammingExerciseParticipationServiceTest {
     }
 
     @Test
-    void findTeamParticipation_returnsWhateverTheRepositoryFinds() {
-        var teamParticipation = new ProgrammingExerciseStudentParticipation();
-        var user = new de.tum.cit.aet.artemis.account.domain.User();
-        user.setId(11L);
-        when(studentParticipationRepository.findTeamParticipationByExerciseIdAndStudentId(EXERCISE_ID, 11L)).thenReturn(Optional.of(teamParticipation));
-
-        assertThat(participationService.findTeamParticipationByExerciseAndUser(exercise, user)).contains(teamParticipation);
-    }
-
-    @Test
     void findProgrammingParticipationWithLatestSubmission_returnsTheParticipation() {
         var participation = new ProgrammingExerciseStudentParticipation();
         when(participationRepository.findByIdWithLatestSubmissionAndResult(3L)).thenReturn(Optional.of(participation));

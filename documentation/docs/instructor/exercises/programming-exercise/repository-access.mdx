@@ -2,7 +2,7 @@
 id: repository-access
 title: Repository Access Configuration
 sidebar_label: Repository Access Configuration
-last_reviewed: 2026-11-06
+last_reviewed: 2026-11-30
 ---
 
 import Callout from '../../../../src/components/Callout/Callout';
@@ -13,7 +13,7 @@ import accessLogDesktopDark from '../assets/programming/vcs-access-log-desktop-d
 import accessLogMobileLight from '../assets/programming/vcs-access-log-mobile-light.webp';
 import accessLogMobileDark from '../assets/programming/vcs-access-log-mobile-dark.webp';
 
-Who may read or write which repository depends on three things: the kind of repository, the role of the user, and where you are in the exercise timeline. The tables below spell out every combination, and the last section covers how to see who actually accessed a repository.
+Repository access depends on the user’s role in the course, the repository they are opening and the applicable deadline.
 
 If you are a student looking for repository access information, see the [student documentation on integrated code lifecycle setup](/student/tools-reference/integrated-code-lifecycle).
 
@@ -49,77 +49,25 @@ Editors and instructors have the same access rights in the table below.
 
 ## Time Periods
 
-- **Before start**: Before exercise/exam start date
-- **Working time**: After start date, before due/end date
-- **After due**: After due/end date
+Graded course repositories open to students at exercise start. Student writes close at the individual or team deadline, otherwise at the exercise due date. Course end is the fallback when neither is set. Submission policies can close a repository earlier. For exams, the student’s own working period and submission status determine when writes close.
 
-<Callout variant={CalloutVariant.info}>
-
-For Instructor Exam Test Run, "Before start" is the test run start date and "After due" is the test run end date (both before exam start).
-
-</Callout>
-
-**Read access (R)** includes `git fetch`, `git clone`, `git pull`.
-**Write access (W)** corresponds to `git push`.
+Practice opens after the graded deadline and any extension have passed. It closes at course end. A student practicing a team exercise works in an individual practice repository.
 
 ## Access Rights Table
 
-| Repository Type               | Role               | Time Period  | Access |
-| ----------------------------- | ------------------ | ------------ | ------ |
-| Base                          | Student            | all          | none   |
-|                               | Teaching Assistant | all          | R      |
-|                               | Instructor         | all          | R/W    |
-| Student Assignment            | Student            | Before start | none   |
-|                               | Student            | Working time | R/W    |
-|                               | Student            | After due    | R¹     |
-|                               | Teaching Assistant | all          | R      |
-|                               | Instructor         | all          | R/W    |
-| Teaching Assistant Assignment | Student            | all          | none   |
-|                               | Teaching Assistant | Before start | R      |
-|                               | Teaching Assistant | Working time | R/W    |
-|                               | Teaching Assistant | After due    | R      |
-|                               | Instructor         | all          | R/W    |
-| Instructor Assignment         | Student            | all          | none   |
-|                               | Teaching Assistant | all          | R      |
-|                               | Instructor         | all          | R/W²   |
-| Student Practice              | Student            | Before start | none   |
-|                               | Student            | Working time | none   |
-|                               | Student            | After due    | R/W    |
-|                               | Teaching Assistant | Before start | none   |
-|                               | Teaching Assistant | Working time | none   |
-|                               | Teaching Assistant | After due    | R      |
-|                               | Instructor         | Before start | none   |
-|                               | Instructor         | Working time | none   |
-|                               | Instructor         | After due    | R/W    |
-| Teaching Assistant Practice   | Student            | all          | none   |
-|                               | Teaching Assistant | Before start | none   |
-|                               | Teaching Assistant | Working time | none   |
-|                               | Teaching Assistant | After due    | R/W    |
-|                               | Instructor         | Before start | none   |
-|                               | Instructor         | Working time | none   |
-|                               | Instructor         | After due    | R/W    |
-| Instructor Practice           | Student            | all          | none   |
-|                               | Teaching Assistant | Before start | none   |
-|                               | Teaching Assistant | Working time | none   |
-|                               | Teaching Assistant | After due    | R      |
-|                               | Instructor         | Before start | none   |
-|                               | Instructor         | Working time | none   |
-|                               | Instructor         | After due    | R/W    |
-| Instructor Exam Test Run      | Student            | all          | none   |
-|                               | Teaching Assistant | all          | R      |
-|                               | Instructor         | all          | R/W    |
+The table describes access to an existing repository. Reading includes browsing files and fetching Git history. Writing includes editor changes and Git pushes.
 
-**Notes:**
+| Repository | Student | Teaching assistant | Editor or instructor |
+| --- | --- | --- | --- |
+| Template, solution, tests and auxiliary | No access | Read | Read and write until course end, then read |
+| Graded course assignment | Owner or team members can read and write during the working period, then read | Can read other assignments for support outside anonymous assessment. Can write their own assignment while it is open | Read and write, including after the graded deadline |
+| Course practice | Owner can write during the practice period and read afterwards | Can write their own practice work during the practice period. Other participants’ repositories follow the same support and assessment restrictions as graded work | Read and write until course end, then read |
+| Student exam assignment | Owner can read and write during their working period and read afterwards. Submitting the exam closes writes | Access to other students’ live repositories is restricted during anonymous assessment | Read and write |
+| Instructor exam test run | No access | Read subject to assessment restrictions | Read and write until course end, then read |
 
-1. Only valid for course exercises. Students cannot read exam exercise repositories after due date.
+These permissions also apply to archived repositories. Extending the course reopens staff authoring. Extending a graded deadline affects the relevant participation. Neither action expands access to other repositories.
 
-2. Instructors can access Instructor Assignment repository via online editor from Course Management (Edit in editor) or Course Overview (Open code editor). After due date, push only via online editor from Course Management or local Git client. Online editor from Course Overview shows locked repository.
-
-<Callout variant={CalloutVariant.info}>
-
-Practice repositories, Teaching Assistant assignment, and instructor assignment repositories only exist for course exercises.
-
-</Callout>
+If the exercise allows only the online editor, students cannot use external Git over HTTPS or SSH, including for read-only access. The setting preserves staff access according to their course role. A participation token authenticates its owner for one repository. Each team member has their own token for the shared graded repository, and their practice repository has a separate token.
 
 ## Who Accessed a Repository
 

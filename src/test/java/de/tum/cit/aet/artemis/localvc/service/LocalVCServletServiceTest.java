@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -17,8 +16,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -53,15 +50,13 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.exercise.domain.ExerciseMode;
-import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
+import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
@@ -336,10 +331,6 @@ class LocalVCServletServiceTest {
 
         private static final long PRACTICE_PARTICIPATION_ID = 5L;
 
-        private GitRepositoryAccessDTO exerciseOfMode(ExerciseMode mode) {
-            return new GitRepositoryAccessDTO(testExercise.getId(), 1L, null, mode, null, null, null, null, null, null, null, null, null, null, null);
-        }
-
         private ProgrammingExerciseStudentParticipation participation(long id, boolean practiceMode) {
             var participation = new ProgrammingExerciseStudentParticipation();
             participation.setId(id);
@@ -347,57 +338,59 @@ class LocalVCServletServiceTest {
             return participation;
         }
 
-        private boolean authenticate(String providedToken, GitRepositoryAccessDTO exercise, Supplier<ProgrammingExerciseParticipation> requestedParticipation) throws Exception {
-            Method method = LocalVCServletService.class.getDeclaredMethod("tryAuthenticationWithParticipationVCSAccessToken", User.class, String.class,
-                    GitRepositoryAccessDTO.class, Supplier.class);
-            method.setAccessible(true);
-            return (boolean) method.invoke(localVCServletService, testUser, providedToken, exercise, requestedParticipation);
+        private boolean authenticate(String token, Supplier<ProgrammingExerciseParticipation> requestedParticipation) {
+            return localVCServletService.tryAuthenticationWithParticipationVCSAccessToken(testUser, token, requestedParticipation);
         }
 
         @Test
-        void teamRepository_acceptsTheTokenOfTheTeamParticipationOfTheUser() throws Exception {
+        void teamRepository_acceptsTheTokenOfTheTeamParticipationOfTheUser() {
             String token = vcsAccessToken('t');
-            when(programmingExerciseParticipationService.findTeamParticipationByExerciseAndUser(testExercise.getId(), testUser))
-                    .thenReturn(Optional.of(participation(TEAM_PARTICIPATION_ID, false)));
             when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
 
-            assertThat(authenticate(token, exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isTrue();
+            assertThat(authenticate(token, () -> participation(TEAM_PARTICIPATION_ID, false))).isTrue();
         }
 
         @Test
-        void practiceRepositoryOfATeamExercise_acceptsOnlyTheTokenOfThePracticeParticipation() throws Exception {
+        void practiceRepositoryOfATeamExercise_acceptsOnlyTheTokenOfThePracticeParticipation() {
             String practiceToken = vcsAccessToken('p');
             String teamToken = vcsAccessToken('t');
             when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), PRACTICE_PARTICIPATION_ID)).thenReturn(Optional.of(practiceToken));
             Supplier<ProgrammingExerciseParticipation> practiceRepository = () -> participation(PRACTICE_PARTICIPATION_ID, true);
 
-            assertThat(authenticate(practiceToken, exerciseOfMode(ExerciseMode.TEAM), practiceRepository)).isTrue();
-            assertThat(authenticate(teamToken, exerciseOfMode(ExerciseMode.TEAM), practiceRepository)).isFalse();
-
-            // the practice repository belongs to the student alone, so the team is never consulted
-            verify(programmingExerciseParticipationService, never()).findTeamParticipationByExerciseAndUser(anyLong(), any(User.class));
+            assertThat(authenticate(practiceToken, practiceRepository)).isTrue();
+            assertThat(authenticate(teamToken, practiceRepository)).isFalse();
         }
 
         @Test
-        void individualRepository_acceptsTheTokenOfTheRequestedParticipation() throws Exception {
+        void individualRepository_acceptsTheTokenOfTheRequestedParticipation() {
             String token = vcsAccessToken('i');
             when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), 3L)).thenReturn(Optional.of(token));
 
-            assertThat(authenticate(token, exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isTrue();
-            assertThat(authenticate(vcsAccessToken('x'), exerciseOfMode(ExerciseMode.INDIVIDUAL), () -> participation(3L, false))).isFalse();
+            assertThat(authenticate(token, () -> participation(3L, false))).isTrue();
+            assertThat(authenticate(vcsAccessToken('x'), () -> participation(3L, false))).isFalse();
         }
 
         @Test
-        void teamRepository_withoutATeamOfTheUser_failsTheAuthentication() throws Exception {
-            when(programmingExerciseParticipationService.findTeamParticipationByExerciseAndUser(testExercise.getId(), testUser)).thenThrow(new EntityNotFoundException("team", 1L));
+        void teamTokenBelongsOnlyToTheRequestedTeamParticipation() {
+            String token = vcsAccessToken('t');
+            when(participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(testUser.getId(), TEAM_PARTICIPATION_ID)).thenReturn(Optional.of(token));
 
-            assertThatThrownBy(() -> authenticate(vcsAccessToken('t'), exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false)))
-                    .isInstanceOf(InvocationTargetException.class).hasCauseInstanceOf(LocalVCAuthException.class);
+            assertThat(authenticate(token, () -> participation(TEAM_PARTICIPATION_ID, false))).isTrue();
+            assertThat(authenticate(token, () -> participation(TEAM_PARTICIPATION_ID + 1, false))).isFalse();
         }
 
         @Test
-        void aPasswordIsNotLookedUpAsAToken() throws Exception {
-            assertThat(authenticate("a-password", exerciseOfMode(ExerciseMode.TEAM), () -> participation(TEAM_PARTICIPATION_ID, false))).isFalse();
+        void staffRepositoryDoesNotAcceptStudentParticipationTokens() {
+            assertThat(authenticate(vcsAccessToken('t'), TemplateProgrammingExerciseParticipation::new)).isFalse();
+            assertThat(authenticate(vcsAccessToken('t'), () -> {
+                throw new EntityNotFoundException("participation", 1L);
+            })).isFalse();
+            verifyNoInteractions(participationVCSAccessTokenRepository);
+        }
+
+        @Test
+        void aPasswordIsNotLookedUpAsAToken() {
+            assertThat(authenticate("a-password", () -> participation(TEAM_PARTICIPATION_ID, false))).isFalse();
 
             verifyNoInteractions(participationVCSAccessTokenRepository, programmingExerciseParticipationService);
         }

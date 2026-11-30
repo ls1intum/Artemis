@@ -125,29 +125,6 @@ public class ProgrammingExerciseParticipationService {
     }
 
     /**
-     * Tries to retrieve a student participation for the given team exercise and user
-     *
-     * @param exercise the exercise for which to find a participation.
-     * @param user     the user who is member of the team to which the participation belongs.
-     * @return the participation for the given exercise and user.
-     * @throws EntityNotFoundException if there is no participation for the given exercise and user.
-     */
-    public Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseAndUser(ProgrammingExercise exercise, User user) {
-        return findTeamParticipationByExerciseAndUser(exercise.getId(), user);
-    }
-
-    /**
-     * The team participation of a user in an exercise, for a caller that holds only the exercise's id.
-     *
-     * @param exerciseId the exercise to look in
-     * @param user       the user whose team participation is wanted
-     * @return the participation, or empty if the user has none
-     */
-    public Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseAndUser(long exerciseId, User user) {
-        return studentParticipationRepository.findTeamParticipationByExerciseIdAndStudentId(exerciseId, user.getId());
-    }
-
-    /**
      * Try to find a programming exercise participation for the given id.
      * It contains the last submission which might be illegal!
      *

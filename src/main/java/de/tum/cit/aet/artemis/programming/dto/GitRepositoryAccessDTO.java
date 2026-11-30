@@ -86,13 +86,6 @@ public record GitRepositoryAccessDTO(long exerciseId, long courseId, @Nullable Z
     }
 
     /**
-     * @return whether participations belong to teams rather than to individual students
-     */
-    public boolean isTeamMode() {
-        return mode == ExerciseMode.TEAM;
-    }
-
-    /**
      * @return whether the exercise belongs to an exam rather than directly to a course
      */
     public boolean isExamExercise() {

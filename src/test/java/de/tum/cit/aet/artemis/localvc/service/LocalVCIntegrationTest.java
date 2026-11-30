@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.RateLimitingProperties;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -353,14 +354,24 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testFetchPush_offlineIDENotAllowed() {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+    void testFetchPush_offlineIDENotAllowed() throws LocalVCForbiddenException {
+        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
 
         programmingExercise.setAllowOfflineIde(false);
         programmingExerciseRepository.save(programmingExercise);
 
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
         localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
+
+        var uri = participation.getVcsRepositoryUri();
+        var sshStudent = userUtilService.getUserByLogin(student1Login);
+        var sshInstructor = userUtilService.getUserByLogin(instructor1Login);
+        for (var action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
+            assertThatExceptionOfType(LocalVCForbiddenException.class)
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, sshStudent, programmingExercise, action, uri, true))
+                    .withCauseInstanceOf(AccessForbiddenException.class);
+            assertThat(localVCServletService.authorizeUser(student1Login, sshInstructor, programmingExercise, action, uri, true)).contains(participation);
+        }
 
         // Teaching assistants and higher should still be able to fetch and push.
         localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), tutor1Login, projectKey1, assignmentRepositorySlug);

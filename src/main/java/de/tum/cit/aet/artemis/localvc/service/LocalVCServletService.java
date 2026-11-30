@@ -38,7 +38,6 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
-import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
@@ -47,7 +46,6 @@ import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
-import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCAuthException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCForbiddenException;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -227,7 +225,7 @@ public class LocalVCServletService {
 
         AuthenticatedUser authenticated;
         try {
-            authenticated = authenticateUser(request, authorizationHeader, exercise, localVCRepositoryUri, participationForRepository);
+            authenticated = authenticateUser(request, authorizationHeader, localVCRepositoryUri, participationForRepository);
         }
         catch (LocalVCAuthException | AuthenticationException e) {
             // A request without a password is the first request of an operation, because git waits to be asked, and is no attempt. Every other rejection of the credentials is.
@@ -238,16 +236,6 @@ public class LocalVCServletService {
         }
         User user = authenticated.user();
         request.setAttribute(AUTHENTICATION_MECHANISM_REQUEST_ATTRIBUTE, authenticated.mechanism());
-
-        // Check that offline IDE usage is allowed.
-        try {
-            repositoryAccessService.checkHasAccessToOfflineIDEElseThrow(exercise, user);
-        }
-        catch (AccessForbiddenException e) {
-            log.warn("User {} may not use an offline IDE for the repository {}", user.getLogin(), localVCRepositoryUri);
-            saveFailedAccessVcsAccessLog(new AuthenticationContext.Request(request), repositoryTypeOrUserName, exercise.exerciseId(), localVCRepositoryUri, user, repositoryAction);
-            throw new LocalVCForbiddenException(e);
-        }
 
         try {
             if (authenticated.agentToken() != null) {
@@ -308,13 +296,12 @@ public class LocalVCServletService {
      * Authentication is tried with: 1) user VCS access token, 2) user participation VCS access token 3) password
      *
      * @param authorizationHeader  the authorization header containing authentication credentials
-     * @param exercise             the projected exercise the user is attempting to access
      * @param localVCRepositoryUri the URI of the local version control repository the user is attempting to access
      * @return the authenticated {@link User} if authentication is successful
      * @throws LocalVCAuthException    if an error occurs during authentication with the local version control system
      * @throws AuthenticationException if the authentication credentials are invalid or authentication fails
      */
-    private AuthenticatedUser authenticateUser(HttpServletRequest request, String authorizationHeader, GitRepositoryAccessDTO exercise, LocalVCRepositoryUri localVCRepositoryUri,
+    private AuthenticatedUser authenticateUser(HttpServletRequest request, String authorizationHeader, LocalVCRepositoryUri localVCRepositoryUri,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException, AuthenticationException {
 
         UsernameAndPassword usernameAndPassword = extractUsernameAndPassword(authorizationHeader);
@@ -373,7 +360,7 @@ public class LocalVCServletService {
         }
 
         // check user participation VCS access token
-        if (tryAuthenticationWithParticipationVCSAccessToken(user, passwordOrToken, exercise, participationForRepository)) {
+        if (tryAuthenticationWithParticipationVCSAccessToken(user, passwordOrToken, participationForRepository)) {
             return new AuthenticatedUser(user, AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN);
         }
 
@@ -439,48 +426,28 @@ public class LocalVCServletService {
     }
 
     /**
-     * Attempts to authenticate a user with the provided participation VCS access token
+     * Check the user's token for the student participation that owns the requested repository. Each team member has a separate token for the team's participation.
      *
-     * @param user                 the user attempting authentication
-     * @param providedToken        the participation VCS access token provided by the user
-     * @param exercise             the projected exercise containing the repository the user tries to access
-     * @param localVCRepositoryUri the URI of the local version control repository the user tries to access
-     * @return {@code true} if the authentication is successful, {@code false} otherwise
+     * @param user                       the user attempting authentication
+     * @param providedToken              the credential to check
+     * @param participationForRepository the participation resolved from the requested repository
+     * @return whether the stored token for that user and participation matches
      */
-    private boolean tryAuthenticationWithParticipationVCSAccessToken(User user, String providedToken, GitRepositoryAccessDTO exercise,
-            Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException {
-
-        // Note: we first check if the user has used a vcs access token instead of a password
-        if (providedToken.startsWith(TOKEN_PREFIX) && providedToken.length() == VCS_ACCESS_TOKEN_LENGTH) {
-            try {
-                // check participation vcs access token. For an individual exercise this is the participation behind the
-                // requested repository, which authorization resolves anyway, so it is shared rather than looked up again.
-                // The same holds for a practice repository of a team exercise: it belongs to the student alone, not to the team.
-                Optional<ProgrammingExerciseParticipation> requestedParticipation = resolveQuietly(participationForRepository);
-                boolean practiceRepository = requestedParticipation
-                        .filter(participation -> participation instanceof StudentParticipation studentParticipation && studentParticipation.isPracticeMode()).isPresent();
-                Optional<Long> participationId;
-                if (exercise.isTeamMode() && !practiceRepository) {
-                    participationId = programmingExerciseParticipationService.findTeamParticipationByExerciseAndUser(exercise.exerciseId(), user).map(DomainObject::getId);
-                }
-                else {
-                    participationId = requestedParticipation.map(ProgrammingExerciseParticipation::getId);
-                }
-                if (participationId.isPresent()) {
-                    // Only the token itself is compared, so only the token is read.
-                    var storedToken = participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId.get());
-                    if (storedToken.isPresent() && secretMatches(storedToken.get(), providedToken)) {
-                        // The matched token is deliberately not copied onto the user. Copying it would make this participation
-                        // token indistinguishable from the user's own one, and the access log would record the wrong mechanism.
-                        return true;
-                    }
-                }
-            }
-            catch (EntityNotFoundException e) {
-                throw new LocalVCAuthException();
-            }
+    boolean tryAuthenticationWithParticipationVCSAccessToken(User user, String providedToken, Supplier<ProgrammingExerciseParticipation> participationForRepository) {
+        if (!providedToken.startsWith(TOKEN_PREFIX) || providedToken.length() != VCS_ACCESS_TOKEN_LENGTH) {
+            return false;
         }
-        return false;
+        try {
+            if (participationForRepository.get() instanceof ProgrammingExerciseStudentParticipation student) {
+                return participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), student.getId())
+                        .filter(storedToken -> secretMatches(storedToken, providedToken)).isPresent();
+            }
+            return false;
+        }
+        catch (EntityNotFoundException e) {
+            // Staff repositories can have no participation and use a repository-scoped credential instead.
+            return false;
+        }
     }
 
     /**
@@ -728,6 +695,13 @@ public class LocalVCServletService {
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCForbiddenException {
 
+        try {
+            repositoryAccessService.checkHasAccessToOfflineIDEElseThrow(exercise, user);
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
+
         if (checkAccessToStaffRepository(exercise, repositoryTypeOrUserName, repositoryActionType, user, localVCRepositoryUri)) {
             if (repositoryActionType != RepositoryActionType.READ && ProgrammingRepositoryDeadline.hasPassed(exercise.courseEndDate(), java.time.ZonedDateTime.now())) {
                 throw new LocalVCForbiddenException("The course has ended. This repository is read-only.");
@@ -948,22 +922,6 @@ public class LocalVCServletService {
                 return participation;
             }
         };
-    }
-
-    /**
-     * Resolves the participation for the credential check, where not finding one simply means this credential does not
-     * apply and the next one should be tried.
-     *
-     * @param participationForRepository the shared resolver
-     * @return the participation, or empty if there is none
-     */
-    private static Optional<ProgrammingExerciseParticipation> resolveQuietly(Supplier<ProgrammingExerciseParticipation> participationForRepository) {
-        try {
-            return Optional.ofNullable(participationForRepository.get());
-        }
-        catch (EntityNotFoundException e) {
-            return Optional.empty();
-        }
     }
 
     /**
