@@ -45,6 +45,12 @@ public final class TestRepositoryFiles {
     /** Name of the policy file at the root of the exercise-tests repository, as referenced by the template test classes. */
     public static final String POLICY_FILE_NAME = "SecurityPolicy.yaml";
 
+    /**
+     * The largest Java source or build file Artemis reads, in bytes. No test class or build file of an exercise comes close to it, and the limit keeps a
+     * request from loading an arbitrary amount of data. A larger Java source is not read, and a larger build file counts as missing.
+     */
+    static final long MAX_SOURCE_SIZE = 1024L * 1024L;
+
     static final String GRADLE_BUILD_FILE = "build.gradle";
 
     static final String MAVEN_BUILD_FILE = "pom.xml";

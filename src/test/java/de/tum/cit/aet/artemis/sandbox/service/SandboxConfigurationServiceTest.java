@@ -431,4 +431,43 @@ class SandboxConfigurationServiceTest {
         assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(config.aresApiUses()).containsExactly(new SandboxConfigurationDTO.SandboxAresApiUseDTO("test/de/example/SortingTest.java", "StrictTimeout"));
     }
+
+    @Test
+    void aBuildFileThatIsNoRegularFileOrTooLargeCountsAsMissing() throws Exception {
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        String padding = "// padding\n".repeat(110_000);
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("build.gradle").toFile(), "ext {\n    aresVersion = '2.2.1'\n}\n" + padding,
+                StandardCharsets.UTF_8));
+
+        // A build file above the size limit is not loaded, so no Ares version is pinned.
+        SandboxConfigurationDTO tooLarge = configurationService.getConfiguration(exercise);
+        assertThat(tooLarge.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(tooLarge.frameworkVersion()).isNull();
+
+        pushCheckoutChange(checkout -> {
+            FileUtils.delete(checkout.resolve("build.gradle").toFile());
+            FileUtils.writeStringToFile(checkout.resolve("build.gradle/aresVersion.txt").toFile(), "aresVersion = '2.2.1'\n", StandardCharsets.UTF_8);
+        });
+
+        // A directory at the path of the build file is never read as the build file.
+        SandboxConfigurationDTO directory = configurationService.getConfiguration(exercise);
+        assertThat(directory.status()).isEqualTo(SandboxStatus.UNSUPPORTED);
+        assertThat(directory.frameworkVersion()).isNull();
+    }
+
+    @Test
+    void aJavaSourceAboveTheSizeLimitIsNotRead() throws Exception {
+        String padding = "// padding\n".repeat(110_000);
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS + padding,
+                StandardCharsets.UTF_8));
+
+        // Read, the class would be a test class missing from the policy; above the limit it is not loaded at all.
+        SandboxConfigurationDTO config = configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA));
+        assertThat(config.status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(config.policyFiles()).allSatisfy(policyFile -> assertThat(policyFile.missingTestClasses()).isEmpty());
+
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/NewTest.java").toFile(), NEW_TEST_CLASS, StandardCharsets.UTF_8));
+        assertThat(configurationService.getConfiguration(exercise(ProgrammingLanguage.JAVA)).policyFiles())
+                .anySatisfy(policyFile -> assertThat(policyFile.missingTestClasses()).containsExactly(PACKAGE_NAME + ".NewTest"));
+    }
 }
