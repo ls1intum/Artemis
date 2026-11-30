@@ -153,6 +153,27 @@ class AresCompatibilityManifestTest {
         assertThat(check.unsupportedFormatVersion()).isEqualTo(BigInteger.valueOf(formatVersion));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "", "thisPolicyFileCompliesToThePolicyVersion: \"999\"\n", "thisPolicyFileCompliesToThePolicyVersion: 1.5\n" })
+    void aPolicyWithoutAWholeNumberAsFormatVersionIsNotVerified(String formatVersion) {
+        // The schema check reports the missing or invalid version; the verdict must not claim that the release accepts the file.
+        String policy = FULL_POLICY.replace("thisPolicyFileCompliesToThePolicyVersion: 1\n", formatVersion);
+
+        assertThat(manifest.check(SecurityPolicySchema.VERIFIED_ARES_VERSION, policy)).isEqualTo(CompatibilityCheck.UNVERIFIED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "regardingTheSupervisedCode.theSupervisedCodeUsesTheFollowingPackage",
+            "regardingTheSupervisedCode.theFollowingResourceAccessesArePermitted.regardingTimeouts[].timeout" })
+    void aLiteralKeyInPathNotationIsNoAcceptedNestedField(String literalKey) {
+        String policy = FULL_POLICY + "\"" + literalKey + "\": \"de.other\"\n";
+
+        CompatibilityCheck check = manifest.check(SecurityPolicySchema.VERIFIED_ARES_VERSION, policy);
+
+        assertThat(check.verdict()).isEqualTo(CompatibilityVerdict.INCOMPATIBLE);
+        assertThat(check.unsupportedFields()).containsExactly(literalKey);
+    }
+
     @Test
     void aReleaseTheManifestDoesNotListIsNotVerified() {
         assertThat(manifest.check("9.9.9", FULL_POLICY)).isEqualTo(CompatibilityCheck.UNVERIFIED);

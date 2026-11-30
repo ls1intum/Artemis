@@ -61,7 +61,8 @@ public final class TestRepositoryCommitFiles {
     }
 
     /**
-     * Reads the Java sources of a commit: only regular files, never symbolic links, selected with {@link TestRepositoryFiles#isJavaSourcePath}.
+     * Reads the Java sources of a commit: only regular files, never symbolic links, selected with {@link TestRepositoryFiles#isJavaSourcePath}, and only if
+     * they are not larger than {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, which is checked before their content is loaded.
      *
      * @param repository the exercise-tests repository
      * @param tree       the tree of the commit
@@ -83,7 +84,7 @@ public final class TestRepositoryCommitFiles {
         Map<String, String> javaSources = new TreeMap<>();
         for (Map.Entry<String, ObjectId> file : files.entrySet()) {
             if (TestRepositoryFiles.isJavaSourcePath(file.getKey(), files::containsKey)) {
-                javaSources.put(file.getKey(), new String(repository.open(file.getValue()).getBytes(), StandardCharsets.UTF_8));
+                readWithinLimit(repository, file.getValue()).ifPresent(content -> javaSources.put(file.getKey(), content));
             }
         }
         return javaSources;
@@ -135,13 +136,26 @@ public final class TestRepositoryCommitFiles {
         return false;
     }
 
+    /**
+     * Reads a build file of a commit like {@link #javaSources}: a directory, a symbolic link or a submodule at its path, or a file larger than
+     * {@link TestRepositoryFiles#MAX_SOURCE_SIZE}, counts as missing.
+     */
     private static Optional<String> readFile(Repository repository, RevTree tree, String path) throws IOException {
         try (TreeWalk treeWalk = TreeWalk.forPath(repository, path, tree)) {
-            if (treeWalk == null) {
+            if (treeWalk == null || (treeWalk.getRawMode(0) & FileMode.TYPE_MASK) != FileMode.TYPE_FILE) {
                 return Optional.empty();
             }
-            return Optional.of(new String(repository.open(treeWalk.getObjectId(0)).getBytes(), StandardCharsets.UTF_8));
+            return readWithinLimit(repository, treeWalk.getObjectId(0));
         }
+    }
+
+    /** Loads the content of a file only if its size, which is known before loading, is within {@link TestRepositoryFiles#MAX_SOURCE_SIZE}. */
+    private static Optional<String> readWithinLimit(Repository repository, ObjectId objectId) throws IOException {
+        ObjectLoader loader = repository.open(objectId);
+        if (loader.getSize() > TestRepositoryFiles.MAX_SOURCE_SIZE) {
+            return Optional.empty();
+        }
+        return Optional.of(new String(loader.getBytes(), StandardCharsets.UTF_8));
     }
 
 }

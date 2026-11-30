@@ -125,8 +125,8 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
      *
      * @param aresVersion the release to pin
      * @param policy      the content of the policy file
-     * @return the result; {@link CompatibilityVerdict#UNVERIFIED} if the manifest does not list the release or the file cannot be read as a policy, because then another
-     *         check reports the problem
+     * @return the result; {@link CompatibilityVerdict#UNVERIFIED} if the manifest does not list the release, the file cannot be read as a policy, or it declares no
+     *         whole number as its format version, because then another check reports the problem
      */
     public CompatibilityCheck check(String aresVersion, String policy) {
         Optional<AresRelease> release = release(aresVersion);
@@ -134,14 +134,14 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
             return CompatibilityCheck.UNVERIFIED;
         }
         Optional<Object> tree = SecurityPolicySchema.readTree(policy);
-        if (tree.isEmpty() || !(tree.get() instanceof Map<?, ?> root)) {
+        if (tree.isEmpty() || !(tree.get() instanceof Map<?, ?> root) || !(root.get(FORMAT_VERSION_KEY) instanceof BigInteger formatVersion)) {
             return CompatibilityCheck.UNVERIFIED;
         }
         Set<String> unsupportedFields = new LinkedHashSet<>();
         collectUnsupportedFields(root, "", release.get().fields(), unsupportedFields);
         BigInteger unsupportedFormatVersion = null;
-        if (root.get(FORMAT_VERSION_KEY) instanceof BigInteger formatVersion && (formatVersion.compareTo(BigInteger.valueOf(release.get().minimumFormatVersion())) < 0
-                || formatVersion.compareTo(BigInteger.valueOf(release.get().maximumFormatVersion())) > 0)) {
+        if (formatVersion.compareTo(BigInteger.valueOf(release.get().minimumFormatVersion())) < 0
+                || formatVersion.compareTo(BigInteger.valueOf(release.get().maximumFormatVersion())) > 0) {
             unsupportedFormatVersion = formatVersion;
         }
         if (unsupportedFields.isEmpty() && unsupportedFormatVersion == null) {
@@ -152,12 +152,14 @@ public record AresCompatibilityManifest(Map<String, AresRelease> releases) {
 
     /**
      * Walks the policy and records every field the release does not accept. The fields below an unknown field are not recorded, because the outermost one
-     * already tells the instructor what to remove.
+     * already tells the instructor what to remove. A key that itself contains the path notation is never accepted, so that a literal key like
+     * {@code a.b} at the root cannot pass as the nested field {@code b} of {@code a}.
      */
     private static void collectUnsupportedFields(Map<?, ?> mapping, String prefix, Set<String> acceptedFields, Set<String> unsupportedFields) {
         for (Map.Entry<?, ?> entry : mapping.entrySet()) {
-            String path = prefix + entry.getKey();
-            if (!acceptedFields.contains(path)) {
+            String key = String.valueOf(entry.getKey());
+            String path = prefix + key;
+            if (key.contains(".") || key.contains(LIST_ENTRY) || !acceptedFields.contains(path)) {
                 unsupportedFields.add(path);
                 continue;
             }
