@@ -5,6 +5,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SETUP_COMMIT_MESSAGE;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -557,7 +558,11 @@ public class ProgrammingSubmissionService extends SubmissionService {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
         Optional<Result> optionalExistingResult;
         if (correctionRound == 0 && submission.getLatestResult() != null && AssessmentType.AUTOMATIC == submission.getLatestResult().getAssessmentType()) {
-            optionalExistingResult = Optional.of(submission.getLatestResult());
+            // The result of a running multi-container build holds only the feedback of the containers that have finished, so the
+            // assessment starts from the last finished build instead.
+            optionalExistingResult = submission.getResults().stream()
+                    .filter(result -> result != null && AssessmentType.AUTOMATIC == result.getAssessmentType() && !result.isBuildInProgress())
+                    .max(Comparator.comparing(Result::getId));
         }
         else if (correctionRound == 0 && submission.getLatestResult() == null) {
             // Older programming Exercises have only one result in each submission. One submission for the automatic result, another one for the manual one.

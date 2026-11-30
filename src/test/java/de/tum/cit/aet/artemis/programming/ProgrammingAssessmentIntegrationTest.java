@@ -1244,6 +1244,36 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
                 .noneMatch(feedback -> "detail".equals(feedback.getDetailText()));
     }
 
+    /**
+     * A rebuild of the submission adds an automatic result that is the latest one while its build is running and holds only the
+     * feedback of the containers that have finished. The assessment a tutor opens meanwhile copies the last finished build.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void lockingWhileARebuildOfTheSubmissionIsRunningCopiesTheFeedbackOfTheLastFinishedBuild() throws Exception {
+        var firstContainerTestCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "firstContainerTestCase");
+        var secondContainerTestCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(programmingExercise, "secondContainerTestCase");
+        var participation = setParticipationForProgrammingExercise(AssessmentType.SEMI_AUTOMATIC);
+        var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true, gitService.getLastCommitHash(participation.getVcsRepositoryUri()));
+        var finishedBuild = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
+        participationUtilService.addTestCaseFeedbackToResult(finishedBuild, firstContainerTestCase, true, null);
+        participationUtilService.addTestCaseFeedbackToResult(finishedBuild, secondContainerTestCase, false, "failed");
+        // the rebuild's result: automatic and without a completion date until every container of the build has finished
+        var runningRebuild = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, null, submission, false, false, 0D);
+        participationUtilService.addTestCaseFeedbackToResult(runningRebuild, firstContainerTestCase, true, null);
+        assertThat(runningRebuild.getId()).as("the running rebuild is the latest result").isGreaterThan(finishedBuild.getId());
+
+        var lockedSubmission = request.get("/api/programming/programming-submissions/" + submission.getId() + "/lock", HttpStatus.OK, ProgrammingSubmission.class);
+
+        Result lockedResult = lockedSubmission.getLatestResult();
+        assertThat(lockedResult).isNotNull();
+        assertThat(lockedResult.getFeedbacks()).extracting(feedback -> feedback.getTestCase().getId()).containsExactlyInAnyOrder(firstContainerTestCase.getId(),
+                secondContainerTestCase.getId());
+        assertThat(testCaseFeedbackRepository.findWithTestCaseByResultIds(List.of(lockedResult.getId()))).hasSize(2);
+        assertThat(resultRepository.findById(runningRebuild.getId())).as("the running rebuild is left as it is").isPresent()
+                .hasValueSatisfying(result -> assertThat(result.getCompletionDate()).isNull());
+    }
+
     private ProgrammingSubmission createSubmissionWithAutomaticPolicyFeedback() {
         var participation = setParticipationForProgrammingExercise(AssessmentType.SEMI_AUTOMATIC);
         var submission = programmingExerciseUtilService.createProgrammingSubmission(participation, true, gitService.getLastCommitHash(participation.getVcsRepositoryUri()));
