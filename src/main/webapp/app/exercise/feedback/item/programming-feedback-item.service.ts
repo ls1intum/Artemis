@@ -54,14 +54,15 @@ export class ProgrammingFeedbackItemService implements FeedbackItemService {
             item.color = feedback.severity === 'high' ? 'danger' : feedback.severity === 'medium' ? 'warning' : feedback.severity === 'low' ? 'info' : undefined;
             return item;
         }
+        if (Feedback.isTestCaseFeedback(feedback)) {
+            return this.createAutomaticFeedbackItem(feedback, showTestDetails);
+        }
         if (Feedback.isSubmissionPolicyFeedback(feedback)) {
             return this.createSubmissionPolicyFeedbackItem(feedback);
         } else if (Feedback.isStaticCodeAnalysisFeedback(feedback)) {
             return this.createScaFeedbackItem(feedback, showTestDetails);
         } else if (Feedback.isFeedbackSuggestion(feedback)) {
             return this.createFeedbackSuggestionItem(feedback, showTestDetails);
-        } else if (feedback.type === FeedbackType.AUTOMATIC && !Feedback.isNonGradedFeedbackSuggestion(feedback)) {
-            return this.createAutomaticFeedbackItem(feedback, showTestDetails);
         } else if ((feedback.type === FeedbackType.MANUAL || feedback.type === FeedbackType.MANUAL_UNREFERENCED) && feedback.gradingInstruction) {
             return gradingInstructionFeedbackItem(feedback, this.translateService.instant(showTestDetails ? 'artemisApp.course.reviewer' : 'artemisApp.result.detail.feedback'));
         } else {

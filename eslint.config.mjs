@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import angularPlugin from '@angular-eslint/eslint-plugin';
 import prettierPlugin from 'eslint-plugin-prettier';
@@ -54,10 +56,32 @@ const noDirectCloneDeepImports = [
         message: "Import deepClone / cloneWith / hydrate from 'app/foundation/util/deep-clone.util' instead of lodash cloneDeep.",
     },
 ];
+// `@tumaet/apollon` (the root entry) is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in
+// the production bundle. A lazy route that imports a single value from the root loads all of it, even if it never shows a diagram. The model
+// helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB). Types are erased at build time and stay free
+// to import from the root. Like `noNgZoneImport`, this must be repeated in every `no-restricted-imports` block of the application, because
+// the foundation/ and shared-ui/ blocks override the rule rather than extending it.
+const noApollonModelValueImports = {
+    name: '@tumaet/apollon',
+    importNames: ['importDiagram', 'readModelFromYDoc', 'writeModelToYDoc', 'hasModelInYDoc', 'clearModelFromYDoc', 'MODEL_DOC_ORIGIN'],
+    allowTypeImports: true,
+    message:
+        "Import the model helpers from '@tumaet/apollon/model': the root entry '@tumaet/apollon' is the whole modeling editor and loads about 1.3 MB of JavaScript with the importing chunk.",
+};
+// The entry points of TUM AET UI: one per component, listed in the `exports` of the package. A bundler that splits code per file loads everything that a
+// lazy route takes from the package root, so the client imports from the entry point of each component. Both rules follow the `exports`.
+const tumAetUiEntryPoints = Object.keys(JSON.parse(readFileSync(resolve(import.meta.dirname, 'packages/tum-aet-ui/package.json'), 'utf8')).exports)
+    .filter((subpath) => subpath !== '.')
+    .map((subpath) => `@tumaet/ui-angular/${subpath.slice(2)}`);
 const tumAetUiConsumerImportPatterns = [
     {
-        group: ['@tumaet/ui-angular/**'],
-        message: 'Import TUM AET UI symbols from the @tumaet/ui-angular public entry point, not a package-internal path.',
+        regex: '^@tumaet/ui-angular$',
+        message:
+            'Import from the entry point of the component, for example @tumaet/ui-angular/button, not from the package root: the root pulls the code of every component into the bundle.',
+    },
+    {
+        group: ['@tumaet/ui-angular/**', ...tumAetUiEntryPoints.map((entryPoint) => `!${entryPoint}`)],
+        message: 'Import from an entry point of TUM AET UI (@tumaet/ui-angular/<component>), not from a package-internal path.',
     },
 ];
 // The client modules, all of which use TUM AET UI and Tailwind. Bootstrap, ng-bootstrap and PrimeNG are removed from the
@@ -310,6 +334,7 @@ export default tseslint.config(
                             message: "Please import from 'lodash-es' instead.",
                         },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: tumAetUiConsumerImportPatterns,
@@ -456,6 +481,13 @@ export default tseslint.config(
             'localRules/prefer-signal-template-state': 'error',
         },
     },
+    {
+        files: ['src/main/webapp/**/*.ts', 'packages/tum-aet-ui/src/**/*.ts'],
+        ignores: ['**/*.spec.ts'],
+        rules: {
+            'localRules/sharing-module-boundary': 'error',
+        },
+    },
     // Copy objects with deepClone, never with object spread, Object.assign or structuredClone. All three
     // alternatives are wrong in ways the type checker cannot see: structuredClone drops prototypes, so a cloned
     // dayjs date loses its methods while isDayjs() still returns true (the bug behind PR #11910); spread and
@@ -516,6 +548,7 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: [
@@ -549,6 +582,7 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: [
@@ -640,6 +674,10 @@ export default tseslint.config(
                         {
                             group: ['app', 'app/**', 'test', 'test/**', '!storybook/test', 'primeng', 'primeng/**', '@ng-bootstrap/**', 'bootstrap', 'bootstrap/**'],
                             message: 'TUM AET UI must not depend on Artemis or its application UI frameworks. Move host-specific code to app/shared-ui/tum-aet-ui-integration.',
+                        },
+                        {
+                            group: ['@tumaet/ui-angular/**'],
+                            message: 'Inside TUM AET UI, import from a relative path, not the entry point of a component.',
                         },
                     ],
                 },
@@ -851,6 +889,7 @@ export default tseslint.config(
                         { name: 'dayjs', message: "Please import from 'dayjs/esm' instead." },
                         { name: 'lodash', message: "Please import from 'lodash-es' instead." },
                         noNgZoneImport,
+                        noApollonModelValueImports,
                         ...noDirectCloneDeepImports,
                     ],
                     patterns: [...tumAetUiConsumerImportPatterns, legacyUiLibraryImportPattern],

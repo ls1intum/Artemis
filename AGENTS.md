@@ -36,7 +36,7 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   `@OneToOne` field. Read it through its own repository. [database](documentation/docs/developer/guidelines/database.mdx)
 - Do not add `@Lob` or Hibernate second-level `@Cache`. Use Spring caching only with explicit
   eviction. [database](documentation/docs/developer/guidelines/database.mdx) · [caching](documentation/docs/developer/guidelines/caching.mdx)
-- Cross-node state goes through `DistributedDataProvider`, never direct Hazelcast or Redis access.
+- Cross-node state goes through `DistributedDataProvider`, never direct Redis client access.
   Use `getExpiringMap(name, ttl)` for entries with a lifetime. [distributed data](documentation/docs/developer/guidelines/distributed-data.mdx)
 - Specify a locale for Java case conversion, including in tests. Use `Locale.ROOT` for machine
   values; keep `Locale.ENGLISH` only where the same login convention already applies.
@@ -85,6 +85,10 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
 - Remove unreachable code, even when its only user is its own test. Required checks run on every
   PR: `python3 supporting_scripts/check_dead_code.py` and `pnpm run dead-code:client`.
   [dead code](documentation/docs/developer/guidelines/dead-code.mdx)
+- Write new scripts for builds, CI and repository tooling in TypeScript or JavaScript (`.mjs`, run by Node) with a test
+  beside them, not in Python; a workflow step calls a few commands directly and otherwise calls a script. Port an existing
+  Python script when you change it substantially.
+  [builds and dependencies](documentation/docs/developer/builds-and-dependencies.mdx#scripts)
 - Use **client** and **server**, not "frontend" or "backend". <!-- terminology-check: allow -->
   Use **provider** for a swappable distributed-data implementation and **adapter** for its glue.
   This also applies to commit messages and PR text. [terminology](documentation/docs/developer/guidelines/terminology.mdx)

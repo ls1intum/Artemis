@@ -1,4 +1,5 @@
-import { TumAetUiMessageComponent, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { Component, computed, input } from '@angular/core';
@@ -12,7 +13,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { FeedbackCollapseComponent } from '../collapse/feedback-collapse.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { TumAetUiTagComponent } from '@tumaet/ui-angular';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import hljs from 'app/foundation/util/highlight-languages.util';
 
 @Component({

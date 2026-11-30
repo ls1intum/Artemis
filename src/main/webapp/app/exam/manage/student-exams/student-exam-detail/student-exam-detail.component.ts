@@ -9,7 +9,10 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
 import { WorkingTimeControlComponent } from 'app/exam/shared/working-time-control/working-time-control.component';
 import dayjs from 'dayjs/esm';
-import { TumAetUiButtonDirective, TumAetUiDialogComponent, TumAetUiTableDirective, TumAetUiTooltipDirective } from '@tumaet/ui-angular';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { getLatestSubmissionResult, setLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { GradeType } from 'app/assessment/shared/entities/grading-scale.model';
 import { faSave } from '@fortawesome/free-solid-svg-icons';
@@ -56,6 +59,12 @@ export class StudentExamDetailComponent implements OnInit, OnDestroy {
     examId = signal<number | undefined>(undefined);
     courseId = signal<number | undefined>(undefined);
     studentExam = signal<StudentExam | undefined>(undefined);
+    protected readonly missingExercises = computed(() => {
+        const studentExam = this.studentExam();
+        const expected = studentExam?.exam?.numberOfExercisesInExam;
+        const actual = studentExam?.exercises?.length ?? 0;
+        return !studentExam?.testRun && expected !== undefined && actual < expected ? { actual, expected } : undefined;
+    });
     achievedPointsPerExercise = signal<{ [exerciseId: number]: number } | undefined>(undefined);
     course = signal<Course | undefined>(undefined);
     student = signal<User | undefined>(undefined);

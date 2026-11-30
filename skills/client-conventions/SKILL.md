@@ -216,7 +216,11 @@ Details: the _Exercise update forms_ subsection of
 
 ## Styling
 
-Use TUM AET UI components (`@tumaet/ui-angular`) and Tailwind v4 utilities. Bootstrap, ng-bootstrap
+Use TUM AET UI components and Tailwind v4 utilities. Import each component from its own entry point,
+`@tumaet/ui-angular/<component>` (named after the directory in `packages/tum-aet-ui/src/lib`), never from the
+package root `@tumaet/ui-angular`: the build splits code per file, so the root puts every component that any
+route uses into the first download. ESLint rejects the root. After a merge that brought in a root import, run
+`node supporting_scripts/client/migrate-tum-aet-ui-imports.mjs` to rewrite it. Bootstrap, ng-bootstrap
 and PrimeNG are removed from the client; do not add them again.
 
 Choose button severity by the established action family and its context, following
@@ -294,8 +298,10 @@ to a global stylesheet, the tokens or many component stylesheets, compare the cl
 
 If TUM AET UI lacks a reusable capability, add or evolve a package component around native HTML,
 Angular Aria (`@angular/aria`, for composite widgets such as menus and tabs), or stable Angular CDK
-primitives, and keep Artemis-specific composition in the application. See
-`documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx`.
+primitives, and keep Artemis-specific composition in the application. A new component directory needs an
+`index.ts` with explicit `export { ... }` statements, an `exports` entry `./<directory>` in
+`packages/tum-aet-ui/package.json` and a line in `packages/tum-aet-ui/src/public-api.ts`; the package contract test checks all three.
+See `documentation/docs/developer/guidelines/tum-aet-ui-kit.mdx`.
 
 ## Data tables
 
@@ -304,6 +310,30 @@ A table that is the main content of a page or a large dialog sits in `tumaet-ui-
 most 40px with `tumaet-ui-paginator`. Slot nodes (`tumAetUiTableToolbar`, `tumAetUiTableFooter`) must not sit directly
 in an `@if` (NG8011): use `[hidden]`. Use `tumAetUiInputSize="small"`, not `size`, on toolbar inputs. See
 [Data tables](../../documentation/docs/developer/guidelines/client-development.mdx#data-tables).
+
+## Duplicate dependencies
+
+The production client resolves each package to one version. `pnpm run check:duplicate-dependencies` (Client Code Style
+job) fails on a second version. Align with `pnpm why <package>`, a bump or a scoped override in `pnpm-workspace.yaml`;
+use `supporting_scripts/client/duplicate-dependencies-allowlist.json` only with a reason, and remove the entry as soon
+as the duplicate is gone. Do not add a direct dependency that overlaps one we already ship. Details:
+[Duplicate dependencies](../../documentation/docs/developer/guidelines/client-development.mdx#duplicate-dependencies).
+
+## Tools fetched on demand
+
+publint, AreTheTypesWrong, knip and Lighthouse are not dependencies: the script that runs them fetches an exact version
+with `pnpm dlx` and declares it as a constant under a `// renovate:` comment. Follow that pattern for a tool that only a
+script uses instead of adding a dependency. Details:
+[Tools fetched on demand](../../documentation/docs/developer/guidelines/client-development.mdx#tools-fetched-on-demand).
+
+## Importing Apollon
+
+The root `@tumaet/apollon` is the whole modeling editor (about 1.3 MB raw). Import `importDiagram`, the Y.Doc helpers and the `UMLModel`
+type from `@tumaet/apollon/model`; `no-restricted-imports` fails the lint run on the values from the root. Only code that creates or
+renders an editor imports from the root. A component that uses `ModelingEditorComponent` in its template outside a `@defer` block loads
+the editor with every route that imports it. Inside `@defer` the import is lazy only if the editor component is standalone and the file
+references it nowhere else, such as in a query (`viewChild`) or in the class body. Details:
+[Importing Apollon](../../documentation/docs/developer/guidelines/client-development.mdx#importing-apollon).
 
 ## Other rules worth knowing
 

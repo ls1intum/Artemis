@@ -1,4 +1,4 @@
-import { TumAetUiDialogService } from '@tumaet/ui-angular';
+import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UnreferencedFeedbackComponent } from 'app/exercise/unreferenced-feedback/unreferenced-feedback.component';
@@ -38,6 +38,22 @@ describe('UnreferencedFeedbackComponent', () => {
         fixture = TestBed.createComponent(UnreferencedFeedbackComponent);
         comp = fixture.componentInstance;
         sgiService = TestBed.inject(StructuredGradingCriterionService);
+    });
+
+    it('shows the overall score with only diagram feedback and after its removal', () => {
+        const translate = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        fixture.componentRef.setInput('maxPoints', 10);
+        fixture.componentRef.setInput('allFeedbacks', [{ type: FeedbackType.MANUAL, reference: 'Class:1', credits: 3 }]);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 3, maxPoints: 10 });
+
+        fixture.componentRef.setInput('allFeedbacks', []);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('dl')).toBeTruthy();
+        expect(translate).toHaveBeenCalledWith('artemisApp.assessment.detail.pointsOfShort', { points: 0, maxPoints: 10 });
     });
 
     it('should validate feedback', () => {
