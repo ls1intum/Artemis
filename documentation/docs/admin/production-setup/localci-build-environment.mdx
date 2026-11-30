@@ -174,6 +174,8 @@ Exercises that already exist keep the image that they stored.
 The standard plain Java Gradle plan has separate compile and test phases. Compilation errors appear in the compile log, and failed tests produce JUnit feedback. Instructors can keep compilation enabled while deferring tests until the due date.
 The generated grading template has no coverage agent. The plan uses startup-oriented JVM settings for short jobs. Set `JAVA_TOOL_OPTIONS` in the exercise build plan to supply your own settings for long-running or timing-sensitive tests.
 
+If your exercises use a Maven mirror such as Reposilite, build the shared Java image with `--build-arg GRADLE_MIRROR_URL=<mirror-url>` using the URL configured for the exercises. Use an image release that supports this argument. Gradle can then reuse repository metadata for common plugins, libraries and static-analysis tools. Each exercise can still resolve additional dependencies from its configured repositories when network access is enabled. Both the regular Java tag and the Gradle variant inherit this dependency cache.
+
 The [Java image repository](https://github.com/ls1intum/artemis-maven-docker) builds a Gradle variant with a read-only configuration cache for both phases from a pinned Artemis template.
 Once a matching image release is published, select its `<release>-gradle` tag in the build plan editor. The same image can serve standard plain Gradle exercises with different titles.
 A matching phase logs `Reusing configuration cache`. Each submission still compiles its own sources, weaves the classes and runs its tests in a fresh container.
