@@ -11672,6 +11672,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         defaultProgrammingLanguage: {$ref: '#/components/schemas/ProgrammingLanguage'}
+        accuracyOfScores: {type: integer, format: int32}
     ProblemStatementRewriteResponse:
       type: object
       description: Response containing rewritten problem statement

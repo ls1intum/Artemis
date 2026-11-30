@@ -12,6 +12,7 @@ function toExam(dto: ExamForExerciseGroup): Exam {
     const course: Course | undefined = dto.course && {
         id: dto.course.id,
         defaultProgrammingLanguage: Object.values(ProgrammingLanguage).find((language) => language === dto.course?.defaultProgrammingLanguage),
+        accuracyOfScores: dto.course.accuracyOfScores,
     };
     const exam: Exam = { id: dto.id, examMode: ExamMode[dto.examMode], course };
     // The old client left the date string in place; hydrate copies it without the type of the Exam field getting in the way.

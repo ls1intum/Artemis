@@ -13,4 +13,5 @@ import type { ProgrammingLanguage } from './programming-language';
 export interface CourseForExerciseGroup {
     id?: number;
     defaultProgrammingLanguage?: ProgrammingLanguage;
+    accuracyOfScores?: number;
 }
