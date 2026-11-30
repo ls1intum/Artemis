@@ -62,6 +62,7 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
         // springdoc merges handlers on the same path and HTTP method into one operation, hence a set.
         Map<String, Set<String>> operationsById = new TreeMap<>();
         Map<String, Set<String>> controllersByApiClass = new TreeMap<>();
+        Set<String> handlersWithOwnTag = new TreeSet<>();
         productionClasses.stream().filter(javaClass -> isScanned(javaClass.getPackageName(), scannedPackages)).filter(javaClass -> javaClass.isAnnotatedWith(RestController.class))
                 .filter(javaClass -> !javaClass.isAnnotatedWith(Hidden.class)).map(JavaClass::reflect).forEach(controller -> {
                     // springdoc tags an operation with the controller's @Tag, or else with the controller's name; the tag is the API class.
@@ -75,6 +76,9 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
                         Operation operation = AnnotatedElementUtils.findMergedAnnotation(method, Operation.class);
                         if (mapping == null || method.isAnnotationPresent(Hidden.class) || (operation != null && operation.hidden())) {
                             continue;
+                        }
+                        if (method.getAnnotationsByType(Tag.class).length > 0 || (operation != null && operation.tags().length > 0)) {
+                            handlersWithOwnTag.add(controller.getSimpleName() + "." + method.getName());
                         }
                         String handlerName = operation != null && !operation.operationId().isEmpty() ? operation.operationId() : method.getName();
                         String[] paths = mapping.path().length == 0 ? new String[] { "" } : mapping.path();
@@ -103,6 +107,8 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
         sharedApiClasses.values().removeIf(controllers -> controllers.size() == 1);
         assertThat(sharedApiClasses).as("API classes of the generated client that several controllers share, with those controllers. Give each controller"
                 + " its own class name, and its own @Tag name if it has one.").isEmpty();
+
+        assertThat(handlersWithOwnTag).as("Handlers that set their own tag. The tag decides the API class, so tag the controller instead.").isEmpty();
 
         Map<String, Set<String>> clashes = new TreeMap<>(operationsById);
         clashes.values().removeIf(operations -> operations.size() == 1);

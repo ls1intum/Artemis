@@ -63,6 +63,7 @@ generator drops the prefix (`removeOperationIdPrefix`), so the method is `create
 different controllers can share a name, because the prefix keeps their operation ids apart.
 
 Each controller needs an API class of its own: two controllers with the same class name or `@Tag` name would share one client class.
+A handler must not set a tag of its own, because the tag decides its API class.
 A handler name must also stand for one operation in its class. Overloads on different paths or HTTP methods, or a handler mapped to
 two paths, two HTTP methods or no HTTP method (springdoc documents such a handler for seven), would make springdoc number an id (`TutorialGroupFreePeriod_create_1`). Keep a legacy URL alias out
 with `springdoc.paths-to-exclude` in `gradle/openapi.gradle`. `OpenApiOperationIdArchitectureTest` fails on a shared API class
