@@ -232,10 +232,6 @@ UNVERIFIABLE_CHANGESETS: dict[tuple[str, str, str], tuple[str, tuple[tuple[str, 
         "The generated programming_exercise_auxiliary_repositories.archive_repo_name column is explicitly VARCHAR(255) on every database.",
         (),
     ),
-    ("config/liquibase/changelog/20261128191008_changelog.xml", "20261128191008-02-localvc-index-project-uris", "krusche"): (
-        "The generated participation.archive_uri_parent column is explicitly VARCHAR(255) on every database.",
-        (),
-    ),
 }
 
 RESOURCES = REPO / "src/main/resources"

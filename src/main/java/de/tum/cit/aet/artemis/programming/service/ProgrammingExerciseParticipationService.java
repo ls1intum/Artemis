@@ -208,9 +208,8 @@ public class ProgrammingExerciseParticipationService {
      */
     public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri, Consumer<Runnable> authorizePublication) throws GitAPIException, IOException {
         gitService.replaceWorkingCopyContent(targetUri, targetRepo -> {
-            org.eclipse.jgit.lib.ObjectId tree;
             try (var source = bareGitRepositoryService.getBareRepository(sourceUri, false)) {
-                tree = PublishedRepositoryTree.stage(source, targetRepo);
+                PublishedRepositoryTree.stage(source, targetRepo);
             }
             String login = SecurityUtils.getCurrentUserLogin().orElse(null);
             User coAuthor = login != null ? userRepository.findOneByLogin(login).orElse(null) : null;
@@ -222,7 +221,7 @@ public class ProgrammingExerciseParticipationService {
             }
 
             String message = commitMessage;
-            WorkingCopyCommit.pushWithPublicationGuard(gitService, targetRepo, authorizePublication, () -> gitService.commitResetTreeAndPush(targetRepo, message, tree));
+            WorkingCopyCommit.pushWithPublicationGuard(gitService, targetRepo, authorizePublication, () -> gitService.commitAndPush(targetRepo, message, true, null));
         });
 
         log.info("Reset repo by {}", SecurityUtils.getCurrentUserLogin().orElse("unknown"));

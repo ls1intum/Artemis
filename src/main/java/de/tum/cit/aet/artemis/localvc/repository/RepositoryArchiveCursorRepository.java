@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.localvc.repository;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -70,7 +69,7 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
             """, nativeQuery = true)
     List<String> findPhysicalRepositoryUris(@Param("names") Collection<String> names, Pageable page);
 
-    // Collect all owners before resolving the deadline. The same URL can occur on several records (e.g. imported exercises).
+    // A URL can occur on several owners. A duplicate project key makes implicit base repository ownership ambiguous.
     @Query("""
             WITH owners AS (
                 SELECT p.repositoryUri AS uri, p.id AS participationId, p.testRun AS practice, p.individualDueDate AS individualDue,
@@ -88,7 +87,8 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
                 SELECT a.repositoryUri, NULL, TRUE, NULL, a.exercise.id FROM AuxiliaryRepository a WHERE a.repositoryUri IN :uris
             )
             SELECT new de.tum.cit.aet.artemis.localvc.dto.ArchiveOwnerDTO(
-                o.uri, o.participationId, o.practice, o.individualDue, e.projectKey,
+                o.uri, o.participationId, o.practice, o.individualDue,
+                CASE WHEN EXISTS (SELECT 1 FROM ProgrammingExercise other WHERE other.projectKey = e.projectKey AND other.id <> e.id) THEN NULL ELSE e.projectKey END,
                 CASE WHEN g.id IS NULL THEN c.id ELSE ec.id END, CASE WHEN g.id IS NULL THEN c.endDate ELSE ec.endDate END,
                 e.dueDate, e.buildAndTestStudentSubmissionsAfterDueDate, exam.id, exam.examMode, exam.startDate, exam.endDate, exam.workingTime, exam.gracePeriod,
                 EXISTS (SELECT 1 FROM BuildJob b WHERE b.exerciseId = e.id AND b.buildStatus IN ('QUEUED', 'BUILDING')))
@@ -100,33 +100,6 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
                 LEFT JOIN exam.course ec
             """)
     List<ArchiveOwnerDTO> findOwners(@Param("uris") Collection<String> uris, Pageable page);
-
-    // Restrict by indexed project key and exercise ownership before testing URI spelling. An installation can have
-    // several historical hostnames, escaped paths or extra .git suffixes which all resolve to the same physical path.
-    @Query(value = """
-            WITH projects AS (
-                SELECT e.id, e.template_participation_id, e.solution_participation_id, e.test_repository_url
-                FROM programming_exercise_details d JOIN exercise e ON e.id = d.id
-                WHERE d.project_key = :projectKey
-            ), project_scope AS (
-                SELECT COUNT(*) AS project_count, MIN(id) AS exercise_id FROM projects
-            ), urls AS (
-                SELECT p.repository_url AS uri FROM projects e JOIN participation p ON p.id = e.template_participation_id
-                UNION ALL SELECT p.repository_url FROM projects e JOIN participation p ON p.id = e.solution_participation_id
-                UNION ALL SELECT test_repository_url FROM projects
-                UNION ALL SELECT a.repository_url FROM projects e JOIN programming_exercise_auxiliary_repositories a ON a.exercise_id = e.id
-            )
-            SELECT :prefix FROM project_scope scope WHERE scope.project_count <> 1
-                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = scope.exercise_id
-                    AND p.archive_uri_parent < :prefix)
-                OR EXISTS (SELECT 1 FROM participation p WHERE p.exercise_id = scope.exercise_id
-                    AND p.archive_uri_parent > :prefix)
-            UNION ALL
-            SELECT uri FROM urls WHERE uri IS NOT NULL
-                AND (NOT REGEXP_LIKE(uri, :canonicalPattern, 'c') OR REGEXP_LIKE(uri, '/[^/]*[.]git[^/]*[.]git$', 'c'))
-            LIMIT 1
-            """, nativeQuery = true)
-    Optional<String> findAmbiguousProjectUri(@Param("projectKey") String projectKey, @Param("prefix") String prefix, @Param("canonicalPattern") String canonicalPattern);
 
     // Use the indexed extrema for shared exam deadlines. A final check on each student's repository must not count
     // every other attempt in a real exam. Test exams additionally need a known start for each assigned working period.

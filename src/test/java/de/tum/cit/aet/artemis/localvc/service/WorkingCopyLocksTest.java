@@ -29,51 +29,6 @@ class WorkingCopyLocksTest {
     }
 
     @Test
-    void cancelledTwoCheckoutAcquisitionReleasesTheFirstStripe() throws Exception {
-        var locks = new WorkingCopyLocks();
-        var left = Path.of("editor-a");
-        var right = Path.of("editor-b");
-        int leftStripe = Math.floorMod(left.toAbsolutePath().hashCode(), 128);
-        int rightStripe = Math.floorMod(right.toAbsolutePath().hashCode(), 128);
-        assertThat(leftStripe).isNotEqualTo(rightStripe);
-        boolean leftFirst = leftStripe < rightStripe;
-        var first = leftFirst ? left : right;
-        var second = leftFirst ? right : left;
-        var failure = new AtomicReference<Throwable>();
-        try (var held = locks.acquire(second)) {
-            var waiter = Thread.startVirtualThread(() -> {
-                try (var both = locks.acquire(first, second)) {
-                    failure.set(new AssertionError("The second checkout is still held"));
-                }
-                catch (CanceledException e) {
-                    failure.set(e);
-                }
-            });
-            try {
-                org.awaitility.Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> waiter.getState() == Thread.State.WAITING);
-            }
-            finally {
-                waiter.interrupt();
-                waiter.join(5000);
-            }
-            assertThat(failure.get()).isInstanceOf(CanceledException.class);
-            try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-                var probe = pool.submit(() -> {
-                    try (var next = locks.acquire(first, first)) {
-                        return next != null;
-                    }
-                });
-                try {
-                    assertThat(probe.get(5, TimeUnit.SECONDS)).isTrue();
-                }
-                finally {
-                    probe.cancel(true);
-                }
-            }
-        }
-    }
-
-    @Test
     void interruptedWaiterCancelsBeforeTheWorkingCopyBecomesAvailable() throws Exception {
         WorkingCopyLocks locks = new WorkingCopyLocks();
         Path path = Path.of("working-copy");

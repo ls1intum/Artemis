@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import org.eclipse.jgit.api.Git;
@@ -53,25 +52,21 @@ class LocalVCRepositoryResolverServiceTest {
     }
 
     @Test
-    void refusedTransferLeavesInterruptedArchivePublicationForAuthorizedRecovery(@TempDir Path root) throws Exception {
+    void refusedTransferAuditsOnlyLiveRepositories(@TempDir Path root) throws Exception {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", root);
         var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-exercise.git");
         Path live = uri.getLocalRepositoryPath(root);
         try (var ignored = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
             assertThat(RepositoryArchive.archive(live)).isTrue();
         }
-        var journal = Files.createDirectory(live.resolveSibling("abc-exercise.git.archive-transition"));
-        var marker = Files.createFile(journal.resolve("archive"));
         var storage = new LocalVCRepositoryStorageService(root);
         storage.start();
         try {
             assertThat(repositoryResolver.getLiveCommitHash(uri)).isEmpty();
-            assertThat(marker).isRegularFile();
             assertThat(live).doesNotExist();
             try (var authorized = repositoryResolver.resolveRepository(uri.getRelativeRepositoryPath().toString())) {
                 assertThat(RepositoryArchive.isArchived(authorized)).isTrue();
             }
-            assertThat(journal).doesNotExist();
         }
         finally {
             storage.stop();

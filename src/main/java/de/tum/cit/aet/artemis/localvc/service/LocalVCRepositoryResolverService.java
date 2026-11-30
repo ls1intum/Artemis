@@ -190,7 +190,7 @@ public class LocalVCRepositoryResolverService {
         try {
             Path live = checkedRepositoryPath(uri.getRelativeRepositoryPath().toString());
             try (var pin = LocalVCRepositoryStorageService.tryAdmitForAudit(live)) {
-                if (pin != null && !pin.needsRecovery(live) && pin.isLiveDirectory(live)) {
+                if (pin != null && pin.isLiveDirectory(live)) {
                     try (var repository = FileRepositoryBuilder.create(live.toFile())) {
                         var head = repository.resolve(Constants.HEAD);
                         return head == null ? "" : head.name();

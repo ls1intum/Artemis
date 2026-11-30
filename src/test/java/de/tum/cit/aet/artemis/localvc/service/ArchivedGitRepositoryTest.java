@@ -75,23 +75,6 @@ class ArchivedGitRepositoryTest {
     }
 
     @Test
-    void rejectsSameLengthChangesToReflogBytesOnThePinnedGeneration() throws Exception {
-        var live = temp.resolve("reflog.git");
-        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
-        var log = Files.createDirectories(live.resolve("logs")).resolve("HEAD");
-        var line = ObjectId.zeroId().name() + " " + ObjectId.zeroId().name() + " Tutor <t@example.org> 1710000000 +0000\tgraded\n";
-        FileUtils.writeStringToFile(log.toFile(), line, UTF_8);
-        assertThat(RepositoryArchive.archive(live)).isTrue();
-        var zip = RepositoryArchive.zipPath(live);
-        try (var archive = RepositoryArchive.open(live); var contents = ArchiveContents.open(zip); var disk = FileChannel.open(zip, StandardOpenOption.WRITE)) {
-            assertThat(archive.getReflogReader(Constants.HEAD).getLastEntry().getComment()).isEqualTo("graded");
-            var entry = contents.entries().get(ArchiveContents.TREE + "logs/HEAD");
-            disk.write(ByteBuffer.wrap(new byte[] { 's' }), entry.getDataOffset() + entry.getSize() - 2);
-            assertThatThrownBy(() -> archive.getReflogReader(Constants.HEAD)).isInstanceOf(IOException.class).hasMessageContaining("checksum");
-        }
-    }
-
-    @Test
     void resolvesSymbolicAdditionalRefsAndKeepsThemOutOfTheAdvertisedNamespace() throws Exception {
         var live = temp.resolve("history.git");
         ObjectId tip;
@@ -116,7 +99,7 @@ class ArchivedGitRepositoryTest {
     }
 
     @Test
-    void readsNamedReflogsAndDeclinesDirectWritesWithoutRestoring() throws Exception {
+    void declinesDirectWritesWithoutRestoring() throws Exception {
         var live = temp.resolve("submission.git");
         ObjectId tip;
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var inserter = git.getRepository().newObjectInserter()) {
@@ -125,17 +108,12 @@ class ArchivedGitRepositoryTest {
             var ref = git.getRepository().updateRef("refs/tags/submitted");
             ref.setNewObjectId(tip);
             assertThat(ref.update()).isEqualTo(RefUpdate.Result.NEW);
-            var log = live.resolve("logs/refs/tags/submitted");
-            Files.createDirectories(log.getParent());
-            FileUtils.writeStringToFile(log.toFile(), ObjectId.zeroId().name() + " " + tip.name() + " Ada <ada@example.org> 1710000000 +0100\tsubmitted\n", StandardCharsets.UTF_8);
         }
         assertThat(RepositoryArchive.archive(live)).isTrue();
         var zip = RepositoryArchive.zipPath(live);
         var closes = new AtomicInteger();
         try (var archive = ArchivedGitRepository.open(zip, closes::incrementAndGet); var insert = archive.newObjectInserter()) {
             var ref = archive.exactRef("refs/tags/submitted");
-            assertThat(archive.getRefDatabase().getReflogReader(ref).getLastEntry().getNewId()).isEqualTo(tip);
-            assertThat(archive.getReflogReader("refs/heads/unknown")).isNull();
             assertThat(archive.getObjectDatabase().getApproximateObjectCount()).isNegative();
             assertThatThrownBy(() -> insert.insert(Constants.OBJ_BLOB, "new work".getBytes(UTF_8))).isInstanceOf(IOException.class);
             var copy = archive.updateRef("refs/tags/copy");
@@ -159,7 +137,7 @@ class ArchivedGitRepositoryTest {
         var archive = temp.resolve("snapshot.zip");
         try (var git = Git.init().setDirectory(source.toFile()).setBare(true).call(); var ignored = Git.init().setDirectory(snapshot.toFile()).setBare(true).call()) {
             FileUtils.writeStringToFile(snapshot.resolve("config").toFile(), "[unclosed\n", StandardCharsets.UTF_8);
-            ArchiveContents.write(git.getRepository(), snapshot, archive, new RepositoryArchive.StagingGuard(() -> true, () -> false));
+            ArchiveContents.write(git.getRepository(), snapshot, archive, new RepositoryArchive.StagingGuard(() -> true));
         }
         assertThatThrownBy(() -> ArchivedGitRepository.open(archive, () -> {
         })).isInstanceOf(IOException.class).hasMessageContaining("Git config");
@@ -171,7 +149,7 @@ class ArchivedGitRepositoryTest {
         var archive = temp.resolve("incomplete.zip");
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
             Files.createFile(live.resolve("objects/pack/pack-" + ObjectId.zeroId().name() + ".pack"));
-            ArchiveContents.write(git.getRepository(), live, archive, new RepositoryArchive.StagingGuard(() -> true, () -> false));
+            ArchiveContents.write(git.getRepository(), live, archive, new RepositoryArchive.StagingGuard(() -> true));
         }
         assertThatThrownBy(() -> ArchivedGitRepository.open(archive, () -> {
         })).isInstanceOf(IOException.class).hasMessageContaining("pack index");
@@ -211,15 +189,16 @@ class ArchivedGitRepositoryTest {
     @Test
     void reportsAnIncompleteReadWhenTheArchiveIsTruncatedAfterOpening() throws Exception {
         var live = temp.resolve("truncated.git");
-        try (var ignored = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
-            Files.createDirectories(live.resolve("logs"));
-            FileUtils.writeStringToFile(live.resolve("logs/HEAD").toFile(),
-                    ObjectId.zeroId().name() + " " + ObjectId.zeroId().name() + " Ada <ada@example.org> 1710000000 +0100\tcreated\n", StandardCharsets.UTF_8);
-        }
+        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
         assertThat(RepositoryArchive.archive(live)).isTrue();
-        try (var archive = RepositoryArchive.open(live); var file = FileChannel.open(RepositoryArchive.zipPath(live), StandardOpenOption.WRITE)) {
+        var zip = RepositoryArchive.zipPath(live);
+        try (var archive = ArchivedGitRepository.open(zip, () -> {
+        });
+                var contents = ArchiveContents.open(zip);
+                var entry = archive.openEntry(contents.entries().get(ArchiveContents.TREE + "config"));
+                var file = FileChannel.open(zip, StandardOpenOption.WRITE)) {
             file.truncate(0);
-            assertThatThrownBy(() -> archive.getReflogReader(Constants.HEAD)).isInstanceOf(IOException.class).hasMessageContaining("Truncated");
+            assertThatThrownBy(() -> entry.read(ByteBuffer.allocate(1))).isInstanceOf(IOException.class).hasMessageContaining("Truncated");
         }
     }
 }

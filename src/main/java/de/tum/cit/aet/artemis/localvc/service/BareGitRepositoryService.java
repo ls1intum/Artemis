@@ -178,15 +178,16 @@ public class BareGitRepositoryService extends AbstractGitService {
      */
     public boolean isBareRepositoryHealthy(LocalVCRepositoryUri repositoryUri) {
         var localPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
-        try (var pin = LocalVCRepositoryStorageService.admit(localPath)) {
-            return isBareRepositoryHealthy(localPath, LocalVCRepositoryStorageService.archived(localPath, pin));
+        // A concurrent repair may replace this directory. The repair path rechecks it under exclusive admission before moving anything.
+        try {
+            return isBareRepositoryHealthy(localPath, LocalVCRepositoryStorageService.archived(localPath));
         }
         catch (IOException | RuntimeException e) {
             throw new GitException("Could not check the health of the bare repository at " + localPath, e);
         }
     }
 
-    /** Caller holds the physical generation stable through the health check and any subsequent repair. */
+    /** Checks the published branches without changing the repository. */
     static boolean isBareRepositoryHealthy(Path path, boolean archived) throws IOException {
         try (var repository = archived ? RepositoryArchive.open(path) : new FileRepositoryBuilder().setBare().setGitDir(path.toFile()).setMustExist(true).build()) {
             return !repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS).isEmpty();

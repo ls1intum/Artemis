@@ -106,28 +106,10 @@ public class LocalVCRepositoryStorageService {
 
     static RepositoryStorageLocks.Lease admit(Path live) throws IOException {
         var locks = locks(live);
-        if (locks == null) {
-            return RepositoryStorageLocks.UNGUARDED;
-        }
-        while (true) {
-            var pin = locks.admit(live);
-            try {
-                if (!pin.needsRecovery(live)) {
-                    return pin;
-                }
-            }
-            catch (IOException | RuntimeException e) {
-                pin.close();
-                throw e;
-            }
-            pin.close();
-            try (var ignored = locks.transition(live)) {
-                RepositoryArchive.recover(live);
-            }
-        }
+        return locks == null ? RepositoryStorageLocks.UNGUARDED : locks.admit(live);
     }
 
-    /** A refusal audit may read an idle, stable live HEAD without waiting for foreground work or driving journal recovery. */
+    /** A refusal audit may read an idle, stable live HEAD without waiting for foreground work. */
     static RepositoryStorageLocks.@Nullable Lease tryAdmitForAudit(Path live) throws IOException {
         var locks = locks(live);
         return locks == null ? RepositoryStorageLocks.UNGUARDED : locks.tryAdmit(live);
@@ -160,7 +142,7 @@ public class LocalVCRepositoryStorageService {
     }
 
     /**
-     * Archives an eligible repository while holding its exclusive storage lease. Foreground access can cancel staging.
+     * Archives an eligible repository if local requests allow publication.
      *
      * @param uri           the candidate repository on this volume
      * @param stillEligible checks current eligibility and the maintenance window before publication
@@ -173,7 +155,7 @@ public class LocalVCRepositoryStorageService {
             return false;
         }
         // The historical scan revisits old IDs. Skip stable cold repositories before loading their owners again.
-        if (!directoryPresent(live) && !RepositoryArchive.needsRecovery(live)) {
+        if (!directoryPresent(live)) {
             return false;
         }
         if (!directoryPresent(live.getParent())) {
@@ -184,9 +166,8 @@ public class LocalVCRepositoryStorageService {
             if (lease == null) {
                 return false;
             }
-            RepositoryArchive.recover(live);
-            return directoryPresent(live) && RepositoryArchive.archive(live, stillEligible, () -> volume.hasWaitingAccess(live));
         }
+        return RepositoryArchive.archive(live, stillEligible, () -> volume.tryTransition(live));
     }
 
     private static boolean directoryPresent(Path path) throws IOException {
@@ -223,7 +204,6 @@ public class LocalVCRepositoryStorageService {
             }
             pin.close();
             try (var ignored = transition(live)) {
-                RepositoryArchive.recover(live);
                 if (archived(live)) {
                     RepositoryArchive.restore(live);
                 }

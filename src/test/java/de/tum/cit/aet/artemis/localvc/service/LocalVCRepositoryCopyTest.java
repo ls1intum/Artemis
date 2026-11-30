@@ -166,16 +166,16 @@ class LocalVCRepositoryCopyTest {
     }
 
     @Test
-    void retrySeedsAnArchivedEmptyTarget() throws Exception {
+    void retryLeavesAnArchivedEmptyTargetIntact() throws Exception {
         seedRepository("abc-exercise", "template");
         Path target = pathFor("abc-student1");
         Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
         archive(target);
 
-        retryCopy();
-
-        assertThat(readFileFromBranchHead("abc-student1")).isEqualTo("template");
-        assertThat(RepositoryArchive.zipPath(target)).doesNotExist();
+        byte[] original = Files.readAllBytes(RepositoryArchive.zipPath(target));
+        assertThatThrownBy(this::retryCopy).isInstanceOf(VersionControlException.class);
+        assertThat(target).doesNotExist();
+        assertThat(Files.readAllBytes(RepositoryArchive.zipPath(target))).isEqualTo(original);
     }
 
     @Test
@@ -187,7 +187,6 @@ class LocalVCRepositoryCopyTest {
 
         retryCopy();
 
-        assertThat(localVCService.quarantineBrokenRepository(uriFor("abc-student1"))).isFalse();
         assertThat(target).doesNotExist();
         assertThat(Files.readAllBytes(RepositoryArchive.zipPath(target))).isEqualTo(original);
     }
@@ -240,25 +239,6 @@ class LocalVCRepositoryCopyTest {
         try (var git = Git.open(target.toFile())) {
             assertThat(git.getRepository().open(blob).getBytes()).containsExactly(4, 5);
         }
-    }
-
-    @Test
-    void retryPreservesAnArchivedEmptyTargetWithACorruptHeadFile() throws Exception {
-        Path target = pathFor("abc-student1");
-        Git.init().setDirectory(target.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call().close();
-        archive(target);
-        Path zip = RepositoryArchive.zipPath(target);
-        try (var entries = org.apache.commons.compress.archivers.zip.ZipFile.builder().setPath(zip).get(); var file = new java.io.RandomAccessFile(zip.toFile(), "rw")) {
-            file.seek(entries.getEntry("tree/HEAD").getDataOffset());
-            file.write('X');
-        }
-        byte[] corrupt = Files.readAllBytes(zip);
-        seedRepository("abc-exercise", "template");
-
-        assertThatThrownBy(this::retryCopy).isInstanceOf(VersionControlException.class);
-
-        assertThat(target).doesNotExist();
-        assertThat(Files.readAllBytes(zip)).isEqualTo(corrupt);
     }
 
     @Test

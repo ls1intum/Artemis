@@ -36,7 +36,6 @@ import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
@@ -258,7 +257,7 @@ public class GitService extends AbstractGitService {
 
     private Repository checkoutRepositoryLocked(LocalVCRepositoryUri sourceRepoUri, LocalVCRepositoryUri targetRepoUri, Path localPath, boolean pullOnGet, String defaultBranch,
             boolean writeAccess, boolean selectCloneBranch) throws GitAPIException {
-        EditorRepositoryAccess.prepareWorkingCopy(localPath, () -> targetRepoUri.getLocalRepositoryPath(localVCBasePath));
+        deleteIncompleteWorkingCopy(localPath);
         Repository repository = getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
         if (repository == null) {
             try {
@@ -268,7 +267,9 @@ public class GitService extends AbstractGitService {
                 LocalVCStorageTransport.cloneCheckout(cloneCommand(), gitUriAsString, localPath, defaultBranch, selectCloneBranch);
             }
             catch (IOException | UncheckedIOException | URISyntaxException | GitAPIException | InvalidPathException e) {
-                deleteFailedWorkingCopy(localPath, "clone");
+                if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
+                    log.error("Could not delete directory after failed clone: {}", localPath.toAbsolutePath());
+                }
                 throw new GitException(e);
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
@@ -379,10 +380,20 @@ public class GitService extends AbstractGitService {
         return targetUrl.resolveFolderBelow(targetPath);
     }
 
-    private static void deleteFailedWorkingCopy(Path localPath, String operation) {
-        // A failed clone may already have removed its working directory.
-        if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
-            log.error("Could not delete directory after failed {}: {}", operation, localPath.toAbsolutePath());
+    /**
+     * Deletes a working copy whose git directory has no HEAD or no config, so that it is cloned again. A clone always writes both, but a deletion that failed half-way
+     * (e.g. on a network file system, where files that are still open cannot be removed) can leave such a directory behind. It still opens as a repository, yet every
+     * git operation on it fails, e.g. with "Cannot check out from unborn branch".
+     *
+     * @param localPath the path of the working copy
+     */
+    private void deleteIncompleteWorkingCopy(Path localPath) {
+        Path gitDirectory = localPath.resolve(".git");
+        if (Files.isDirectory(gitDirectory) && (Files.notExists(gitDirectory.resolve(Constants.HEAD)) || Files.notExists(gitDirectory.resolve(Constants.CONFIG)))) {
+            log.warn("Deleting the incomplete working copy {} so that it is cloned again", localPath);
+            if (!FileUtils.deleteQuietly(localPath.toFile()) && Files.exists(localPath)) {
+                log.error("Could not delete the incomplete working copy {}", localPath.toAbsolutePath());
+            }
         }
     }
 
@@ -479,36 +490,11 @@ public class GitService extends AbstractGitService {
         return workingCopyLocks.withLock(workingCopyPath(repo), () -> {
             try (Git git = new Git(repo)) {
                 RevCommit commit = GitService.commit(git).setMessage(message).setAllowEmpty(emptyCommit).setCommitter(identity.getName(), identity.getEmailAddress()).call();
-                return pushWorkingCopyCommit(git, repo, commit);
+                setRemoteUrl(repo);
+                assertPushAccepted(LocalVCStorageTransport.pushCommand(git).call(), commit);
+                return commit.name();
             }
         });
-    }
-
-    /**
-     * Publish a reset whose source tree can contain explicit empty subtrees absent from a working-copy index.
-     *
-     * @param repo    the reset checkout
-     * @param message the commit message, including any co-author
-     * @param tree    the exact tree copied from the source
-     * @return the accepted commit ID
-     * @throws GitAPIException if publication fails
-     */
-    public String commitResetTreeAndPush(Repository repo, String message, ObjectId tree) throws GitAPIException {
-        return workingCopyLocks.withLock(workingCopyPath(repo), () -> {
-            try (var git = new Git(repo)) {
-                return pushWorkingCopyCommit(git, repo, PublishedRepositoryTree.commit(repo, tree, message, getPlaceholderIdentity()));
-            }
-            catch (IOException e) {
-                throw new JGitInternalException("Could not commit the reset tree", e);
-            }
-        });
-    }
-
-    private String pushWorkingCopyCommit(Git git, Repository repo, ObjectId commit) throws GitAPIException {
-        EditorRepositoryAccess.recordResetCommit(repo, commit);
-        setRemoteUrl(repo);
-        assertPushAccepted(LocalVCStorageTransport.pushCommand(git).call(), commit);
-        return commit.name();
     }
 
     /**
@@ -751,7 +737,7 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * Applies the replacement to a fresh checkout under the editor lock. A rejected publication leaves the existing editor checkout untouched.
+     * Replaces the editor working copy under its lock. Fetch and reset first so that conflicting local edits cannot block a reset.
      *
      * @param repoUri     the remote repository
      * @param replacement the change of the working copy, which is run with the repository equal to the head of the remote repository
@@ -760,11 +746,12 @@ public class GitService extends AbstractGitService {
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        try {
-            EditorRepositoryAccess.replaceWorkingCopy(this, repoUri, localPath, repoUri.getLocalRepositoryPath(localVCBasePath), replacement);
-        }
-        catch (UncheckedIOException e) {
-            throw e.getCause();
+        try (var ignored = workingCopyLocks.acquire(localPath); var repository = checkoutRepositoryLocked(repoUri, repoUri, localPath, false, defaultBranch, true, false)) {
+            resetToOriginHeadOrThrow(repository);
+            try (var git = new Git(repository)) {
+                git.clean().setCleanDirectories(true).setIgnore(false).call();
+            }
+            replacement.replace(repository);
         }
     }
 

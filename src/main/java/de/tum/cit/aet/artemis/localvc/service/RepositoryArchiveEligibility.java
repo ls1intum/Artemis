@@ -1,8 +1,9 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
-import java.util.function.Function;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 
@@ -28,14 +29,14 @@ final class RepositoryArchiveEligibility {
     }
 
     boolean eligible(List<ArchiveOwnerDTO> owners, String projectKey, ZonedDateTime now) {
-        return eligible(owners, projectKey, now, this::sharedExamTimes);
+        return eligible(owners, projectKey, now, new HashMap<>());
     }
 
-    boolean eligible(List<ArchiveOwnerDTO> owners, String projectKey, ZonedDateTime now, Function<ArchiveOwnerDTO, ArchiveExamTimesDTO> examTimes) {
+    boolean eligible(List<ArchiveOwnerDTO> owners, String projectKey, ZonedDateTime now, Map<Long, ArchiveExamTimesDTO> examTimes) {
         return !owners.isEmpty() && owners.stream().allMatch(owner -> eligible(owner, projectKey, now, examTimes));
     }
 
-    private boolean eligible(ArchiveOwnerDTO owner, String projectKey, ZonedDateTime now, Function<ArchiveOwnerDTO, ArchiveExamTimesDTO> examTimes) {
+    private boolean eligible(ArchiveOwnerDTO owner, String projectKey, ZonedDateTime now, Map<Long, ArchiveExamTimesDTO> examTimes) {
         if (!projectKey.equals(owner.projectKey()) || owner.courseId() == null || !settings.courseIds().isEmpty() && !settings.courseIds().contains(owner.courseId())
                 || owner.activeBuild() || owner.scheduledBuild() != null && !owner.scheduledBuild().isBefore(now)) {
             return false;
@@ -46,17 +47,14 @@ final class RepositoryArchiveEligibility {
         return ProgrammingRepositoryDeadline.hasPassed(deadline, now) && !deadline.toInstant().plus(settings.delay()).isAfter(now.toInstant());
     }
 
-    ArchiveExamTimesDTO sharedExamTimes(ArchiveOwnerDTO owner) {
-        return inventory.findExamTimes(owner.examId(), owner.examMode() != ExamMode.REAL);
-    }
-
-    private @Nullable ZonedDateTime examDeadline(ArchiveOwnerDTO owner, Function<ArchiveOwnerDTO, ArchiveExamTimesDTO> examTimes) {
+    private @Nullable ZonedDateTime examDeadline(ArchiveOwnerDTO owner, Map<Long, ArchiveExamTimesDTO> examTimes) {
         if (owner.examMode() == null || owner.examStart() == null || owner.examEnd() == null || owner.examWorkingTime() == null) {
             return null;
         }
         boolean staff = owner.participationId() == null || Boolean.TRUE.equals(owner.practiceOrTestRun());
         boolean specificAttempt = !staff && owner.examMode() != ExamMode.REAL;
-        var times = specificAttempt ? inventory.findAttemptTimes(owner.examId(), owner.participationId()) : examTimes.apply(owner);
+        var times = specificAttempt ? inventory.findAttemptTimes(owner.examId(), owner.participationId())
+                : examTimes.computeIfAbsent(owner.examId(), id -> inventory.findExamTimes(id, owner.examMode() != ExamMode.REAL));
         if (!times.complete()) {
             return null;
         }

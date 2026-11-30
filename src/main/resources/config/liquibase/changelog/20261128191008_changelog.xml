@@ -2,13 +2,6 @@
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <property name="archiveUriParentCollation" value='COLLATE "C"' dbms="postgresql"/>
-    <property name="archiveUriParentCollation" value="CHARACTER SET utf8mb4 COLLATE utf8mb4_bin" dbms="mysql"/>
-    <property name="archiveUriParentCollation" value="" dbms="h2"/>
-    <property name="archiveUriParentExpression" value="LEFT(repository_url, CHAR_LENGTH(repository_url) - POSITION('/' IN REVERSE(repository_url)) + 1)" dbms="postgresql,mysql"/>
-    <property name="archiveUriParentExpression" value="REGEXP_REPLACE(repository_url, '/[^/]+$', '/')" dbms="h2"/>
-    <property name="archiveUriParentStorage" value="STORED" dbms="postgresql,mysql"/>
-    <property name="archiveUriParentStorage" value="" dbms="h2"/>
     <changeSet id="20261128191008-01-localvc-archive-cursors" author="krusche">
         <createTable tableName="repository_archive_cursor">
             <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
@@ -21,32 +14,12 @@
         <createIndex tableName="exercise" indexName="idx_exercise_test_repo_url"><column name="test_repository_url"/></createIndex>
         <createIndex tableName="programming_exercise_auxiliary_repositories" indexName="idx_auxiliary_repo_url"><column name="repository_url"/></createIndex>
     </changeSet>
-    <changeSet id="20261128191008-02-localvc-index-project-uris" author="krusche">
-        <comment>Index the canonical parent of each participation URI. Checking the extremes of one exercise's index range
-            detects a historical hostname or malformed slug without re-reading all its student repositories for every conversion.</comment>
-        <sql>
-            ALTER TABLE participation ADD COLUMN archive_uri_parent VARCHAR(255) ${archiveUriParentCollation}
-            GENERATED ALWAYS AS (CASE
-                WHEN repository_url IS NULL THEN NULL
-                WHEN REGEXP_LIKE(repository_url, '/[A-Za-z0-9._~-]+[.]git$', 'c')
-                    AND NOT REGEXP_LIKE(repository_url, '/[^/]*[.]git[^/]*[.]git$', 'c')
-                THEN ${archiveUriParentExpression}
-                ELSE '' END) ${archiveUriParentStorage}
-        </sql>
-        <createIndex tableName="participation" indexName="idx_participation_archive_uri_parent">
-            <column name="exercise_id"/>
-            <column name="archive_uri_parent"/>
-        </createIndex>
+    <changeSet id="20261128191008-02-localvc-exam-working-time" author="krusche">
         <createIndex tableName="student_exam" indexName="idx_student_exam_archive_working_time">
             <column name="exam_id"/>
             <column name="working_time"/>
             <column name="test_run"/>
         </createIndex>
-        <rollback>
-            <dropIndex tableName="student_exam" indexName="idx_student_exam_archive_working_time"/>
-            <dropIndex tableName="participation" indexName="idx_participation_archive_uri_parent"/>
-            <dropColumn tableName="participation" columnName="archive_uri_parent"/>
-        </rollback>
     </changeSet>
     <changeSet id="20261128191008-03-localvc-inventory-paging" author="krusche">
         <comment>Keyset-page the three programming participation types independently, including sparse template and solution records.</comment>

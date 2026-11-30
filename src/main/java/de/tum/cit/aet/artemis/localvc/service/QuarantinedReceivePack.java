@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
  * A receive pack that stores the objects of a push in a {@link PushQuarantine} and not in the repository. It checks the commands of the push before it reads the objects,
  * and it removes the objects of a push that was rejected or that broke off.
  */
-public final class QuarantinedReceivePack extends StorageReceivePack {
+public final class QuarantinedReceivePack extends ReceivePack {
 
     private static final Logger log = LoggerFactory.getLogger(QuarantinedReceivePack.class);
 
@@ -65,7 +65,11 @@ public final class QuarantinedReceivePack extends StorageReceivePack {
      */
     public static ReceivePack forPush(Repository initial, Path live, LocalVCPrePushHook preHook, LocalVCPostPushHook postHook) throws IOException {
         if (RepositoryArchive.isArchived(initial)) {
-            return new ArchivedReceivePack(initial, live, repo -> forPush(repo, live, preHook, postHook));
+            return new ArchivedReceivePack(initial, live, repo -> forPush(repo, live, preHook, postHook), () -> {
+                preHook.audit().onPushReceived(LocalVCFetchPreUploadHook.headCommitOf(initial));
+                preHook.localVCServletService().publishRefsAt(preHook.user(), live, () -> {
+                });
+            });
         }
         ReceivePack pack = LocalVCReceivePackLimits.apply(QuarantinedReceivePack.create(initial, preHook::examineBeforeObjects));
         pack.setPreReceiveHook(preHook);
@@ -89,7 +93,7 @@ public final class QuarantinedReceivePack extends StorageReceivePack {
     }
 
     @Override
-    protected void publishCommands() {
+    protected void executeCommands() {
         var commands = getAllCommands();
         if (commands.isEmpty() || commands.stream().anyMatch(command -> command.getResult() != ReceiveCommand.Result.NOT_ATTEMPTED)) {
             return;
@@ -105,7 +109,7 @@ public final class QuarantinedReceivePack extends StorageReceivePack {
                 catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
-                super.publishCommands();
+                super.executeCommands();
             });
         }
         catch (RuntimeException e) {

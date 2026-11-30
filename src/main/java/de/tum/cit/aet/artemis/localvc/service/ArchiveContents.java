@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.CREATE_NEW;
 import static java.nio.file.StandardOpenOption.WRITE;
@@ -28,7 +27,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -308,58 +306,6 @@ final class ArchiveContents implements AutoCloseable {
                 attrs.lastModifiedTime().toInstant());
     }
 
-    byte[] treeFingerprint() throws IOException {
-        return treeFingerprint(items);
-    }
-
-    private static byte[] treeFingerprint(List<Item> entries) throws IOException {
-        var digest = sha256();
-        try (var out = new DataOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), digest))) {
-            for (var item : entries.stream().filter(entry -> entry.name.startsWith(TREE)).sorted(Comparator.comparing(entry -> entry.name)).toList()) {
-                item.write(out);
-            }
-        }
-        return digest.digest();
-    }
-
-    /** Verify the retired tree against the independently journalled fingerprint, including unreachable objects, reflogs and permissions. */
-    static void verifyRetired(Path dir, Path fingerprint, RepositoryArchive.StagingGuard guard) throws IOException {
-        if (!Files.isRegularFile(fingerprint, NOFOLLOW_LINKS) || Files.size(fingerprint) != 32) {
-            throw new IOException("Missing or invalid retired repository fingerprint at " + fingerprint);
-        }
-        ArchiveFilePermissions.verify(dir, guard);
-        var tree = new ArrayList<Item>();
-        long bytes = 0;
-        try (var paths = Files.walk(dir)) {
-            for (var iterator = paths.iterator(); iterator.hasNext();) {
-                guard.checkpoint();
-                var path = iterator.next();
-                var attrs = Files.readAttributes(path, PosixFileAttributes.class, NOFOLLOW_LINKS);
-                var relative = dir.relativize(path).toString().replace(path.getFileSystem().getSeparator(), "/");
-                var name = TREE + relative + (attrs.isDirectory() && !relative.isEmpty() ? "/" : "");
-                validateSource(path, relative, name, attrs);
-                var digest = sha256();
-                long length = 0;
-                if (attrs.isRegularFile()) {
-                    if (attrs.size() > MAX_BYTES - bytes) {
-                        throw new IOException("Retired repository exceeds the archive size limit");
-                    }
-                    try (var input = new DigestInputStream(Files.newInputStream(path, NOFOLLOW_LINKS), digest)) {
-                        length = input.transferTo(guarded(OutputStream.nullOutputStream(), guard));
-                    }
-                    bytes += length;
-                }
-                tree.add(treeItem(name, length, digest, attrs));
-                if (tree.size() > MAX_ENTRIES) {
-                    throw new IOException("Retired repository exceeds the archive entry limit");
-                }
-            }
-        }
-        if (!MessageDigest.isEqual(treeFingerprint(tree), Files.readAllBytes(fingerprint))) {
-            throw new IOException("Retired repository differs from the verified generation at " + dir);
-        }
-    }
-
     private static void validateSource(Path path, String relative, String name, PosixFileAttributes attrs) throws IOException {
         if (!safeName(name) || !(attrs.isRegularFile() || attrs.isDirectory()) || relative.endsWith(".lock") || relative.equals("objects/info/alternates")
                 || relative.equals("objects/info/http-alternates") || relative.equals("commondir") || relative.equals("worktrees") || relative.equals("shallow")
@@ -448,19 +394,12 @@ final class ArchiveContents implements AutoCloseable {
         }
     }
 
-    /** A changed ref makes the writable directory authoritative after a push, including recovery after a crash. */
-    static boolean sameRefs(Repository expected, Repository actual) throws IOException {
-        return sameRefs(expected, actual, null);
-    }
-
     private static boolean sameRefs(Repository expected, Repository actual, RepositoryArchive.StagingGuard guard) throws IOException {
         var refs = refs(expected);
         var observed = refs(actual);
         boolean match = refs.keySet().equals(observed.keySet());
         for (var ref : observed.values()) {
-            if (guard != null) {
-                guard.checkpoint();
-            }
+            guard.checkpoint();
             if (ref.getObjectId() != null) {
                 actual.open(ref.getObjectId());
             }
@@ -485,33 +424,8 @@ final class ArchiveContents implements AutoCloseable {
         throw new IOException("Archive metadata missing from manifest: " + name);
     }
 
-    Map<String, byte[]> reflogDigests() {
-        var result = new HashMap<String, byte[]>();
-        for (var item : items) {
-            if (item.name.startsWith(TREE + "logs/") && !item.name.endsWith("/")) {
-                result.put(item.name, item.digest);
-            }
-        }
-        return result;
-    }
-
     Map<String, ZipArchiveEntry> entries() {
         return Collections.unmodifiableMap(entries);
-    }
-
-    /** Only the original HEAD and config files and the derived ref listing belong to an empty JGit repository. */
-    void verifyEmptyForRepair() throws IOException {
-        for (var item : items) {
-            if (!item.name.endsWith("/") && !item.name.equals(TREE + Constants.HEAD) && !item.name.equals(TREE + "config") && !item.name.equals(REFS)) {
-                throw new IOException("Branchless archive contains repository data at " + item.name);
-            }
-        }
-        var head = new String(metadata(TREE + Constants.HEAD), UTF_8).stripTrailing();
-        if (!entries.containsKey(TREE + "objects/") || !entries.containsKey(TREE + "refs/") || !head.startsWith("ref: " + Constants.R_HEADS)
-                || !Repository.isValidRefName(head.substring("ref: ".length()))) {
-            throw new IOException("Invalid archived unborn repository");
-        }
-        verify();
     }
 
     void verify() throws IOException {

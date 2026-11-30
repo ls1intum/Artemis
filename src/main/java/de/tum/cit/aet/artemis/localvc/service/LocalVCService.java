@@ -102,7 +102,6 @@ public class LocalVCService extends AbstractVersionControlService {
 
         Path localRepositoryPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath);
         try (var ignored = LocalVCRepositoryStorageService.transition(localRepositoryPath)) {
-            RepositoryArchive.recover(localRepositoryPath);
             Files.deleteIfExists(RepositoryArchive.zipPath(localRepositoryPath));
             FileUtils.deleteDirectory(localRepositoryPath.toFile());
         }
@@ -146,39 +145,32 @@ public class LocalVCService extends AbstractVersionControlService {
     @Override
     protected boolean repositoryExists(LocalVCRepositoryUri repositoryUri) {
         Path repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
-        if (Files.notExists(repositoryPath.getParent())) {
-            return false;
-        }
-        try (var lease = LocalVCRepositoryStorageService.admit(repositoryPath)) {
-            return Files.exists(repositoryPath) || LocalVCRepositoryStorageService.archived(repositoryPath, lease);
-        }
-        catch (IOException e) {
-            throw new LocalVCInternalException("Could not check whether the repository exists at " + repositoryPath, e);
-        }
+        return Files.exists(repositoryPath) || Files.isRegularFile(RepositoryArchive.zipPath(repositoryPath), LinkOption.NOFOLLOW_LINKS);
     }
 
     @Override
-    protected boolean quarantineBrokenRepository(LocalVCRepositoryUri repositoryUri) {
+    protected synchronized boolean quarantineBrokenRepository(LocalVCRepositoryUri repositoryUri) {
         Path repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
         // A sibling, so the rename stays within one file system, and without the ".git" suffix a repository URL resolves to, so the leftover cannot be served while it is
         // waiting to be deleted.
         Path quarantinePath = repositoryPath.resolveSibling(repositoryPath.getFileName() + QUARANTINE_DIRECTORY_SUFFIX + UUID.randomUUID());
-        try (var ignored = LocalVCRepositoryStorageService.transition(repositoryPath)) {
-            RepositoryArchive.recover(repositoryPath);
-            boolean archived = LocalVCRepositoryStorageService.archived(repositoryPath);
-            if (BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, archived)) {
+        try {
+            if (Files.isRegularFile(RepositoryArchive.zipPath(repositoryPath), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Cannot repair an archived repository");
+            }
+            // A previous repair may have removed the empty directory or already published the replacement.
+            if (Files.notExists(repositoryPath, LinkOption.NOFOLLOW_LINKS) || BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, false)) {
                 return false;
             }
-            Path generation = archived ? RepositoryArchive.zipPath(repositoryPath) : repositoryPath;
-            if (archived) {
-                try (var contents = ArchiveContents.open(generation)) {
-                    contents.verifyEmptyForRepair();
+            try (var ignored = LocalVCRepositoryStorageService.transition(repositoryPath)) {
+                if (BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, false)) {
+                    return false;
                 }
+                if (Files.readAttributes(repositoryPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
+                    verifyEmptyLiveRepository(repositoryPath);
+                }
+                FileUtil.publishAtomically(repositoryPath, quarantinePath);
             }
-            else if (Files.readAttributes(generation, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
-                verifyEmptyLiveRepository(generation);
-            }
-            FileUtil.publishAtomically(generation, quarantinePath);
         }
         catch (NoSuchFileException alreadyTakenByAnotherRequest) {
             return false;
@@ -278,7 +270,6 @@ public class LocalVCService extends AbstractVersionControlService {
 
         Path remoteDirPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath);
         try (var ignored = LocalVCRepositoryStorageService.admitCreation(remoteDirPath)) {
-            RepositoryArchive.recover(remoteDirPath);
             if (LocalVCRepositoryStorageService.archived(remoteDirPath)) {
                 return;
             }

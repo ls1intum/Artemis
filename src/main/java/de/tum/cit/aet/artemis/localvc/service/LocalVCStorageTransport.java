@@ -327,7 +327,7 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
             if (push) {
                 ArchivedReceivePack.Factory factory = destination -> {
                     if (guard == null) {
-                        return new StorageReceivePack(destination);
+                        return new ReceivePack(destination);
                     }
                     ReceivePack receive = QuarantinedReceivePack.create(destination, (pack, commands) -> {
                     });
@@ -337,7 +337,8 @@ final class LocalVCStorageTransport extends Transport implements PackTransport {
                     quarantined.guardPublication(guard);
                     return quarantined;
                 };
-                var receiver = archived ? new ArchivedReceivePack(repository, live, factory) : factory.create(repository);
+                var receiver = archived ? new ArchivedReceivePack(repository, live, factory, guard == null ? null : () -> guard.accept(() -> {
+                })) : factory.create(repository);
                 try {
                     receiver.receive(input, output, null);
                 }

@@ -2,14 +2,12 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
-import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -60,31 +58,6 @@ class IncomingObjectsCleanupServiceTest {
 
         assertThat(first).doesNotExist();
         assertThat(second).doesNotExist();
-    }
-
-    @Test
-    void anUnreadableTransitionPreservesItsQuarantineWhileOtherRepositoriesAreCleaned() throws Exception {
-        Path blocked = place(PushQuarantine.DIRECTORY_PREFIX + "blocked", 3);
-        var repository = blocked.getParent();
-        var journal = repository.resolveSibling(repository.getFileName() + ".archive-transition");
-        FileUtils.writeStringToFile(journal.toFile(), "incomplete transition", StandardCharsets.UTF_8);
-        Path other = Files.createDirectories(repository.resolveSibling("other.git").resolve(PushQuarantine.DIRECTORY_PREFIX + "old"));
-        Files.setLastModifiedTime(other, FileTime.from(Instant.now().minus(3, ChronoUnit.DAYS)));
-        var storage = new LocalVCRepositoryStorageService(base);
-        storage.start();
-        try {
-            var cleanup = new IncomingObjectsCleanupService(base);
-            cleanup.cleanup();
-            assertThat(blocked.resolve("file")).isRegularFile();
-            assertThat(other).doesNotExist();
-
-            Files.delete(journal);
-            cleanup.cleanup();
-            assertThat(blocked).doesNotExist();
-        }
-        finally {
-            storage.stop();
-        }
     }
 
     @Test

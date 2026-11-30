@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
-import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,7 +14,6 @@ import java.nio.file.Path;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
-import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
 import org.eclipse.jgit.lib.ConfigConstants;
 import org.eclipse.jgit.lib.Constants;
@@ -276,43 +274,6 @@ class GitServiceRepositoryStateTest {
         verify(handle).close();
         assertThat(work.resolve("draft")).hasContent("student changes");
         assertThat(work.resolve(".git/MERGE_HEAD")).isRegularFile();
-    }
-
-    @Test
-    void lockedCheckoutRefLeavesBothPublishedAndLocalHeadsUnchangedAfterAReset() throws Exception {
-        var slug = "abc-reset-lock";
-        gitService.artemisGitName = "Artemis";
-        gitService.artemisGitEmail = "artemis@example.com";
-        try (var checkout = checkoutOf(slug); var remote = Git.open(pathFor(slug).toFile())) {
-            var parent = checkout.resolve(Constants.HEAD);
-            var tree = checkout.parseCommit(parent).getTree();
-            Files.createFile(checkout.getDirectory().toPath().resolve("refs/heads/main.lock"));
-
-            assertThatExceptionOfType(JGitInternalException.class).isThrownBy(() -> gitService.commitResetTreeAndPush(checkout, "Reset to template", tree))
-                    .withRootCauseInstanceOf(IOException.class);
-            assertThat(checkout.resolve(Constants.HEAD)).isEqualTo(parent);
-            assertThat(remote.getRepository().resolve(Constants.HEAD)).isEqualTo(parent);
-        }
-    }
-
-    @Test
-    void resettingToAnEmptyOriginPreservesAnUnpublishedCommitAndEditorChanges() throws Exception {
-        var slug = "abc-empty-origin";
-        var bare = pathFor(slug);
-        var work = baseDir.resolve("checkout");
-        try (var remote = Git.init().setDirectory(bare.toFile()).setBare(true).setInitialBranch(DEFAULT_BRANCH).call();
-                var git = Git.cloneRepository().setURI(bare.toUri().toString()).setDirectory(work.toFile()).call();
-                var checkout = new Repository(git.getRepository().getDirectory().toString(), uriFor(slug))) {
-            var unpublished = GitService.commit(git).setAllowEmpty(true).setMessage("Unpublished student commit").call();
-            var draft = work.resolve("draft.txt");
-            FileUtils.writeStringToFile(draft.toFile(), "unfinished", StandardCharsets.UTF_8);
-
-            gitService.resetToOriginHead(checkout);
-
-            assertThat(remote.getRepository().resolve(Constants.HEAD)).isNull();
-            assertThat(checkout.resolve(Constants.HEAD)).isEqualTo(unpublished.toObjectId());
-            assertThat(draft).hasContent("unfinished");
-        }
     }
 
     @Test

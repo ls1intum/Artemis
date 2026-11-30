@@ -23,14 +23,11 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.domain.Pageable;
 
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
@@ -143,31 +140,14 @@ class RepositoryArchiveScheduleServiceTest {
     }
 
     @Test
-    void historicalAliasAddedAfterDiscoveryCancelsPublication() throws Exception {
-        clock(NOW);
-        when(inventory.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
-        when(inventory.findStudents(0, Pageable.ofSize(2))).thenReturn(List.of(new ArchiveCandidateDTO(1, URI_ONE)));
-        when(inventory.findOwners(List.of(URI_ONE), Pageable.ofSize(257))).thenReturn(List.of(course(false, null, NOW.minusDays(30), NOW)));
-        when(inventory.findAmbiguousProjectUri(eq("ABC"), any(), any())).thenReturn(Optional.empty(), Optional.of("https://old.example/git/ABC/abc-one.git"));
-        when(storage.archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any())).thenAnswer(call -> {
-            assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
-            return false;
-        });
-        archive.run();
-        verify(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any());
-    }
-
-    @Test
-    void checksPhysicalOwnersAgainUnderTheStorageLock() throws Exception {
+    void rechecksPhysicalOwnersBeforePublication() throws Exception {
         clock(NOW);
         String otherAddress = "https://former.example/git/ABC/abc-one.git";
         var closed = course(false, null, NOW.minusDays(30), NOW);
-        var open = new ArchiveOwnerDTO(otherAddress, null, true, null, "OTHER", 1L, NOW.plusDays(30), null, null, null, null, null, null, null, null, false);
         when(inventory.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(inventory.findStudents(0, Pageable.ofSize(2))).thenReturn(List.of(new ArchiveCandidateDTO(1, URI_ONE)));
-        when(inventory.findPhysicalRepositoryUris(Set.of("abc-one.git", "?", "?abc"), Pageable.ofSize(257))).thenReturn(List.of(URI_ONE), List.of(URI_ONE, otherAddress));
+        when(inventory.findPhysicalRepositoryUris(Set.of("abc-one.git", "?", "?abc"), Pageable.ofSize(257))).thenReturn(List.of(URI_ONE, otherAddress));
         when(inventory.findOwners(List.of(URI_ONE), Pageable.ofSize(257))).thenReturn(List.of(closed));
-        when(inventory.findOwners(List.of(URI_ONE, otherAddress), Pageable.ofSize(257))).thenReturn(List.of(closed, open));
         when(storage.archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any())).thenAnswer(call -> {
             assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
             return false;
@@ -182,6 +162,7 @@ class RepositoryArchiveScheduleServiceTest {
         var closed = course(false, null, NOW.minusDays(30), NOW);
         when(inventory.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(inventory.findStudents(0, Pageable.ofSize(2))).thenReturn(List.of(new ArchiveCandidateDTO(1, "invalid uri"), new ArchiveCandidateDTO(2, URI_ONE)));
+        when(inventory.findOwners(List.of("invalid uri", URI_ONE), Pageable.ofSize(257))).thenReturn(List.of(closed));
         when(inventory.findOwners(List.of(URI_ONE), Pageable.ofSize(257))).thenReturn(List.of(closed));
         when(storage.archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any())).thenAnswer(call -> {
             assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isTrue();
@@ -192,38 +173,31 @@ class RepositoryArchiveScheduleServiceTest {
     }
 
     @Test
-    void defersWhenAnExceptionalAddressPageCannotProveThatAllOwnersAreClosed() {
+    void defersWhenTheFinalAddressCheckIsIncomplete() throws Exception {
         clock(NOW);
         when(inventory.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(inventory.findStudents(0, Pageable.ofSize(2))).thenReturn(List.of(new ArchiveCandidateDTO(1, URI_ONE)));
-        when(inventory.findPhysicalRepositoryUris(Set.of("abc-one.git", "?", "?abc"), Pageable.ofSize(257)))
-                .thenReturn(Collections.nCopies(257, "https://old.example/git/ABC/abc-%6Fne.git"));
+        when(inventory.findOwners(List.of(URI_ONE), Pageable.ofSize(257))).thenReturn(List.of(course(false, null, NOW.minusDays(30), NOW)));
+        when(inventory.findPhysicalRepositoryUris(any(), any())).thenReturn(Collections.nCopies(257, URI_ONE));
+        when(storage.archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any())).thenAnswer(call -> {
+            assertThat(((BooleanSupplier) call.getArgument(1)).getAsBoolean()).isFalse();
+            return false;
+        });
         archive.run();
-        verify(inventory, never()).findOwners(any(), any());
-        verifyNoInteractions(storage);
+        verify(storage).archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { true, false })
-    void heavilySharedNamesAndOwnersDeferOnlyTheirOwnRepository(boolean tooManyAddresses) throws Exception {
+    @Test
+    void heavilySharedOwnersDeferOnlyTheirOwnRepository() throws Exception {
         clock(NOW);
         var page = Pageable.ofSize(257);
         var closed = course(false, null, NOW.minusDays(30), NOW);
-        var names = Set.of("abc-one.git", "abc-two.git", "?abc", "?");
-        var secondName = Set.of("abc-two.git", "?abc", "?");
+        var sharedOwner = new ArchiveOwnerDTO(URI_TWO, null, true, null, "ABC", 1L, NOW.minusDays(30), null, null, null, null, null, null, null, null, false);
+        var owners = Collections.nCopies(257, sharedOwner);
         when(inventory.saveAndFlush(any())).thenAnswer(call -> call.getArgument(0));
         when(inventory.findStudents(0, Pageable.ofSize(2))).thenReturn(List.of(new ArchiveCandidateDTO(1, URI_ONE), new ArchiveCandidateDTO(2, URI_TWO)));
-        if (tooManyAddresses) {
-            var addresses = Collections.nCopies(257, URI_TWO);
-            when(inventory.findPhysicalRepositoryUris(names, page)).thenReturn(addresses);
-            when(inventory.findPhysicalRepositoryUris(secondName, page)).thenReturn(addresses);
-        }
-        else {
-            var sharedOwner = new ArchiveOwnerDTO(URI_TWO, null, true, null, "ABC", 1L, NOW.minusDays(30), null, null, null, null, null, null, null, null, false);
-            var owners = Collections.nCopies(257, sharedOwner);
-            when(inventory.findOwners(List.of(URI_ONE, URI_TWO), page)).thenReturn(owners);
-            when(inventory.findOwners(List.of(URI_TWO), page)).thenReturn(owners);
-        }
+        when(inventory.findOwners(List.of(URI_ONE, URI_TWO), page)).thenReturn(owners);
+        when(inventory.findOwners(List.of(URI_TWO), page)).thenReturn(owners);
         when(inventory.findOwners(List.of(URI_ONE), page)).thenReturn(List.of(closed));
         when(storage.archiveIfIdle(eq(new LocalVCRepositoryUri(URI_ONE)), any())).thenAnswer(call -> ((BooleanSupplier) call.getArgument(1)).getAsBoolean());
 

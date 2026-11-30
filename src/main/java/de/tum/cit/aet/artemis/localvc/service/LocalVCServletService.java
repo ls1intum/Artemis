@@ -7,6 +7,7 @@ import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.secretMa
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.VCS_ACCESS_TOKEN_LENGTH;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -504,19 +505,23 @@ public class LocalVCServletService {
     }
 
     /**
-     * Reauthorize immediately before Git publishes the received refs. The publication guard serializes concurrent changes to the relevant academic dates.
+     * Recheck write access at the time Git publishes the received refs.
      *
      * @param user       the authenticated pusher
      * @param repository the destination named by the Git request
      * @param publish    the accepted object and ref updates
      */
     public void publishRefs(User user, Repository repository, Runnable publish) {
-        var uri = repositoryResolver.parseRepositoryUri(repository.getDirectory().toPath());
-        programmingExerciseRepository.publishRepositoryRefs(uri.getProjectKey(), uri.toString(), (exercise, lockedParticipations) -> {
+        publishRefsAt(user, repository.getDirectory().toPath(), publish);
+    }
+
+    void publishRefsAt(User user, Path live, Runnable publish) {
+        var uri = repositoryResolver.parseRepositoryUri(live);
+        programmingExerciseRepository.publishRepositoryRefs(uri.getProjectKey(), uri.toString(), (exercise, participationIds) -> {
             var name = uri.getRepositoryTypeOrUserName();
             try {
                 var participant = authorizeUser(name, user, exercise, RepositoryActionType.WRITE, uri, false, participationResolver(name, uri, exercise.exerciseId()));
-                if (participant.orElse(null) instanceof ProgrammingExerciseStudentParticipation student && !lockedParticipations.contains(student.getId())) {
+                if (participant.orElse(null) instanceof ProgrammingExerciseStudentParticipation student && !participationIds.contains(student.getId())) {
                     throw new AccessForbiddenException("The participation changed during the push.");
                 }
             }

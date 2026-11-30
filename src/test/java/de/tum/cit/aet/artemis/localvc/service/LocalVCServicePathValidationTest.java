@@ -13,8 +13,6 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -209,53 +207,16 @@ class LocalVCServicePathValidationTest {
         assertThat(repositoryPath.resolve(".git")).as("the repository is bare, so it has no nested .git directory").doesNotExist();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void inventoryChecksRecoverInterruptedArchivePublication(boolean checkValidity) throws Exception {
-        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
-        var live = uri.getLocalRepositoryPath(baseDir);
-        ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
-        var storage = new LocalVCRepositoryStorageService(baseDir);
-        storage.start();
-        try {
-            localVCService.createRepository("ABC", "abc-first");
-            // An interrupted conversion can leave the original generation in the transaction directory.
-            var journal = Files.createDirectory(live.resolveSibling("abc-first.git.archive-transition"));
-            Files.createFile(journal.resolve("archive"));
-            FileUtils.moveDirectory(live.toFile(), journal.resolve("retired").toFile());
-            assertThat(checkValidity ? localVCService.isValidGitRepository(uri) : localVCService.repositoryExists(uri)).isTrue();
-            assertThat(live.resolve("HEAD")).isRegularFile();
-            assertThat(journal).doesNotExist();
-        }
-        finally {
-            storage.stop();
-        }
-    }
-
     @Test
-    void inventoryReadFinishesAnArchiveThatAlreadyPublishedItsZip() throws Exception {
+    void inventoryCanReadAnArchivedRepository() throws Exception {
         var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-first.git");
         var live = uri.getLocalRepositoryPath(baseDir);
         ReflectionTestUtils.setField(localVCService, "defaultBranch", "main");
-        var storage = new LocalVCRepositoryStorageService(baseDir);
-        storage.start();
-        try {
-            localVCService.createRepository("ABC", "abc-first");
-            var original = baseDir.resolve("original");
-            FileUtils.copyDirectory(live.toFile(), original.toFile());
-            assertThat(RepositoryArchive.archive(live)).isTrue();
-            var journal = Files.createDirectory(live.resolveSibling("abc-first.git.archive-transition"));
-            Files.createFile(journal.resolve("archive"));
-            FileUtils.moveDirectory(original.toFile(), journal.resolve("retired").toFile());
-            assertThat(localVCService.repositoryExists(uri)).isTrue();
-            assertThat(localVCService.isValidGitRepository(uri)).isTrue();
-            assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
-            assertThat(live).doesNotExist();
-            assertThat(journal).doesNotExist();
-        }
-        finally {
-            storage.stop();
-        }
+        localVCService.createRepository("ABC", "abc-first");
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        assertThat(localVCService.repositoryExists(uri)).isTrue();
+        assertThat(localVCService.isValidGitRepository(uri)).isTrue();
+        assertThat(live).doesNotExist();
     }
 
     @Test
@@ -270,7 +231,7 @@ class LocalVCServicePathValidationTest {
             localVCService.deleteProject("MISSING");
             localVCService.createRepository("ABC", "abc-first");
             assertThat(root.resolve("ABC/abc-first.git/HEAD")).isRegularFile();
-            assertThat(root.resolve(".artemis-repository-locks")).isRegularFile();
+            assertThat(root.resolve(".artemis-repository-locks")).doesNotExist();
         }
         finally {
             storage.stop();

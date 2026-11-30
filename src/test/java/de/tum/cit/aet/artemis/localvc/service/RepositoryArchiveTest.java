@@ -4,17 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
@@ -30,11 +26,8 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import io.github.classgraph.ClassGraph;
 
 class RepositoryArchiveTest {
@@ -48,6 +41,7 @@ class RepositoryArchiveTest {
         var live = temp.resolve("sample.git");
         ObjectId tip;
         ObjectId unreachable;
+        var reflog = live.resolve("logs/refs/heads/main");
         try (var source = Git.init().setDirectory(temp.resolve("work").toFile()).setInitialBranch("main").call();
                 var bare = Git.init().setBare(true).setDirectory(live.toFile()).setInitialBranch("main").call()) {
             FileUtils.writeStringToFile(temp.resolve("work/code").toFile(), "historical code", StandardCharsets.UTF_8);
@@ -55,7 +49,6 @@ class RepositoryArchiveTest {
             tip = GitService.commit(source).setMessage("initial").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call().copy();
             source.tag().setName("release").setAnnotated(false).call();
             source.push().setRemote(live.toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main"), new RefSpec("refs/tags/release:refs/tags/release")).call();
-            var reflog = live.resolve("logs/refs/heads/main");
             Files.createDirectories(reflog.getParent());
             FileUtils.writeStringToFile(reflog.toFile(), ObjectId.zeroId().name() + " " + tip.name() + " Author <a@example.org> 1710000000 +0100\tfirst submission\n",
                     StandardCharsets.UTF_8);
@@ -73,6 +66,7 @@ class RepositoryArchiveTest {
         FileUtils.writeStringToFile(hook.toFile(), "hook contents", StandardCharsets.UTF_8);
         var mode = PosixFilePermissions.fromString("rwxr-x---");
         Files.setPosixFilePermissions(hook, mode);
+        byte[] reflogBytes = Files.readAllBytes(reflog);
         var objectsModified = Files.getLastModifiedTime(live.resolve("objects"));
         assertThat(RepositoryArchive.archive(live)).isTrue();
         try (var cold = RepositoryArchive.open(live); var walk = new org.eclipse.jgit.revwalk.RevWalk(cold)) {
@@ -83,8 +77,6 @@ class RepositoryArchiveTest {
             assertThat(walk.parseCommit(tip).getFullMessage()).isEqualTo("initial");
             assertThat(cold.open(cold.resolve("HEAD:code")).getBytes()).isEqualTo("historical code".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             assertThat(cold.open(unreachable).getBytes()).containsExactly(0, 1, 2);
-            assertThat(cold.getReflogReader("refs/heads/main").getLastEntry().getComment()).isEqualTo("first submission");
-            assertThat(cold.resolve("main@{0}")).isEqualTo(tip);
             var request = new java.io.ByteArrayOutputStream();
             var packets = new org.eclipse.jgit.transport.PacketLineOut(request);
             packets.writeString("want " + tip.name() + "\n");
@@ -109,6 +101,7 @@ class RepositoryArchiveTest {
         assertThat(Files.getLastModifiedTime(live.resolve("objects"))).isEqualTo(objectsModified);
         assertThat(hook).hasContent("hook contents");
         assertThat(Files.getPosixFilePermissions(hook)).isEqualTo(mode);
+        assertThat(Files.readAllBytes(reflog)).containsExactly(reflogBytes);
         try (var git = Git.open(live.toFile())) {
             assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
             assertThat(git.getRepository().open(unreachable).getBytes()).containsExactly(0, 1, 2);
@@ -203,7 +196,7 @@ class RepositoryArchiveTest {
     void nativePermissionScanPreservesTrailingNewlinesInRepositoryPaths() throws Exception {
         var plain = Files.createDirectory(temp.resolve("a course + 50%"));
         var withNewline = Files.createDirectory(temp.resolve("a course + 50%\n"));
-        var guard = new RepositoryArchive.StagingGuard(() -> true, () -> false);
+        var guard = new RepositoryArchive.StagingGuard(() -> true);
         addAcl(withNewline, false);
 
         ArchiveFilePermissions.verify(plain, guard);
@@ -252,15 +245,9 @@ class RepositoryArchiveTest {
     void readerArrivingDuringTheEligibilityCheckPreventsPublication() throws Exception {
         var live = temp.resolve("reader.git");
         Git.init().setDirectory(live.toFile()).setBare(true).call().close();
-        var waiting = new AtomicBoolean();
-        assertThat(RepositoryArchive.archive(live, () -> {
-            assertThat(temp.resolve("reader.git.archive-transition")).doesNotExist();
-            waiting.set(Files.exists(temp.resolve("reader.git.archive-staging")));
-            return true;
-        }, waiting::get)).isFalse();
+        assertThat(RepositoryArchive.archive(live, () -> true, () -> null)).isFalse();
         assertThat(live.resolve("HEAD")).isRegularFile();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test
@@ -269,7 +256,7 @@ class RepositoryArchiveTest {
         Git.init().setDirectory(live.toFile()).setBare(true).call().close();
         var scratch = Files.createDirectory(temp.resolve("foreign.git.archive-staging"));
         var existing = Files.createFile(scratch.resolve("keep"));
-        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(java.nio.file.DirectoryNotEmptyException.class);
+        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
         assertThat(existing).isRegularFile();
         assertThat(live.resolve("HEAD")).isRegularFile();
     }
@@ -293,7 +280,6 @@ class RepositoryArchiveTest {
         }
         assertThat(live.resolve("HEAD")).isRegularFile();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test
@@ -302,7 +288,7 @@ class RepositoryArchiveTest {
         try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call(); var insert = git.getRepository().newObjectInserter()) {
             insert.insert(Constants.OBJ_BLOB, new byte[] { 1, 2, 3 });
             insert.flush();
-            var guard = new RepositoryArchive.StagingGuard(() -> true, () -> false);
+            var guard = new RepositoryArchive.StagingGuard(() -> true);
             var reference = temp.resolve("reference.zip");
             ArchiveContents.write(git.getRepository(), live, reference, guard);
             try (var archive = ZipFile.builder().setPath(reference).get()) {
@@ -334,7 +320,6 @@ class RepositoryArchiveTest {
         }
         assertThat(live.resolve("HEAD")).isRegularFile();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test
@@ -377,7 +362,6 @@ class RepositoryArchiveTest {
         assertThatThrownBy(() -> RepositoryArchive.restore(live)).isInstanceOf(IOException.class).hasMessageContaining("Conflicting repository generations");
         assertThat(Files.readAllBytes(zip)).isEqualTo(generation);
         assertThat(live.resolve("HEAD")).hasContent("ref: refs/heads/main");
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test
@@ -391,7 +375,6 @@ class RepositoryArchiveTest {
         assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(MissingObjectException.class);
         assertThat(branch).hasContent(missing);
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
     }
 
     @Test
@@ -412,184 +395,6 @@ class RepositoryArchiveTest {
             assertThat(Files.isSameFile(hook, shared)).isTrue();
         }
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
-    }
-
-    private enum RestoredTree {
-        VERIFIED, EXTRA_FILE, CHANGED_MODE, CHANGED_CONTENT
-    }
-
-    @ParameterizedTest
-    @EnumSource(RestoredTree.class)
-    void interruptedRestoreOnlyRetiresTheArchiveAfterVerifyingThePublishedTree(RestoredTree state) throws Exception {
-        var live = temp.resolve("restoring.git");
-        Git.init().setBare(true).setDirectory(live.toFile()).call().close();
-        var hook = live.resolve("hooks/course-hook");
-        FileUtils.writeStringToFile(hook.toFile(), "original", StandardCharsets.UTF_8);
-        Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rwxr-x---"));
-        assertThat(RepositoryArchive.archive(live)).isTrue();
-        var zip = RepositoryArchive.zipPath(live);
-        byte[] baseline = Files.readAllBytes(zip);
-        RepositoryArchive.restore(live);
-        // Model the crash after the verified trial directory was renamed into place and before the ZIP was unlinked.
-        FileUtils.writeByteArrayToFile(zip.toFile(), baseline);
-        var tx = Files.createDirectory(temp.resolve("restoring.git.archive-transition"));
-        Files.createFile(tx.resolve("restore"));
-        switch (state) {
-            case VERIFIED -> {
-                RepositoryArchive.recover(live);
-                assertThat(zip).doesNotExist();
-                assertThat(tx).doesNotExist();
-                assertThat(hook).hasContent("original");
-                return;
-            }
-            case EXTRA_FILE -> Files.createFile(live.resolve("extra"));
-            case CHANGED_MODE -> Files.setPosixFilePermissions(hook, PosixFilePermissions.fromString("rw-------"));
-            case CHANGED_CONTENT -> {
-                var modified = Files.getLastModifiedTime(hook);
-                FileUtils.writeStringToFile(hook.toFile(), "modified", StandardCharsets.UTF_8);
-                Files.setLastModifiedTime(hook, modified);
-            }
-        }
-
-        assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
-        assertThat(Files.readAllBytes(zip)).isEqualTo(baseline);
-        assertThat(tx.resolve("restore")).isRegularFile();
-        assertThat(live).isDirectory();
-    }
-
-    @ParameterizedTest
-    @CsvSource({ "false, false", "true, false", "false, true", "true, true" })
-    void recoveryOfACorruptPublishedZipRequiresTheExactRetiredTree(boolean incomplete, boolean legacyJournal) throws Exception {
-        var live = temp.resolve("retirement.git");
-        Git.init().setDirectory(live.toFile()).setBare(true).call().close();
-        var retained = "unreachable-metadata";
-        FileUtils.writeStringToFile(live.resolve(retained).toFile(), "historical data", StandardCharsets.UTF_8);
-        var tx = temp.resolve("retirement.git.archive-transition");
-        var retired = tx.resolve("retired");
-        var interrupted = new AssertionError("Simulated process exit after the live directory rename");
-        try (var disk = org.mockito.Mockito.mockStatic(FileUtil.class, call -> {
-            var result = call.callRealMethod();
-            if (call.getMethod().getName().equals("publishAtomically") && retired.equals(call.getArgument(1))) {
-                throw interrupted;
-            }
-            return result;
-        })) {
-            assertThatThrownBy(() -> RepositoryArchive.archive(live)).isSameAs(interrupted);
-        }
-        var zip = RepositoryArchive.zipPath(live);
-        if (legacyJournal) {
-            // An older archive has no separate fingerprint. Its manifest can remain intact even if a payload fails its checksum.
-            Files.delete(tx.resolve("retired.sha256"));
-            try (var contents = ZipFile.builder().setPath(zip).get(); var channel = FileChannel.open(zip, StandardOpenOption.WRITE)) {
-                channel.write(ByteBuffer.wrap(new byte[] { 0 }), contents.getEntry("tree/" + retained).getDataOffset());
-            }
-        }
-        else {
-            FileUtils.writeByteArrayToFile(zip.toFile(), new byte[] { 1, 2, 3 });
-        }
-        if (incomplete) {
-            Files.delete(retired.resolve(retained));
-            assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
-            assertThat(retired.resolve("HEAD")).isRegularFile();
-            assertThat(zip).isRegularFile();
-            assertThat(live).doesNotExist();
-        }
-        else {
-            RepositoryArchive.recover(live);
-            assertThat(live.resolve(retained)).hasContent("historical data");
-            assertThat(tx).doesNotExist();
-            assertThat(zip).doesNotExist();
-            try (var repo = Git.open(live.toFile())) {
-                assertThat(repo.getRepository().isBare()).isTrue();
-            }
-        }
-    }
-
-    @Test
-    void recoversCommittedArchiveWithPartiallyRetiredDirectory() throws Exception {
-        var live = temp.resolve("interrupted.git");
-        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
-            assertThat(RepositoryArchive.archive(live)).isTrue();
-        }
-        var tx = Files.createDirectory(live.resolveSibling("interrupted.git.archive-transition"));
-        Files.createFile(tx.resolve("archive"));
-        Files.createDirectory(tx.resolve("retired"));
-        FileUtils.writeStringToFile(tx.resolve("retired/HEAD").toFile(), "partial", StandardCharsets.UTF_8);
-        RepositoryArchive.recover(live);
-        assertThat(tx).doesNotExist();
-        assertThat(live).doesNotExist();
-        RepositoryArchive.restore(live);
-        assertThat(live.resolve("HEAD")).isRegularFile();
-    }
-
-    @Test
-    void legacyReceiveJournalRecoversChangedRefsWithoutAnAcceptanceRecord() throws Exception {
-        var live = temp.resolve("first.git");
-        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
-            assertThat(RepositoryArchive.archive(live)).isTrue();
-        }
-        try (var cold = RepositoryArchive.open(live)) {
-            RepositoryArchive.prepareReceive(live, cold);
-            RepositoryArchive.recover(live);
-            assertThat(live).doesNotExist();
-            RepositoryArchive.prepareReceive(live, cold);
-            // Older releases used the single receive marker and inferred a complete push from changed refs.
-            var journal = live.resolveSibling("first.git.archive-transition");
-            FileUtil.publishAtomically(journal.resolve("receive-v2-pending"), journal.resolve("receive"));
-            try (var git = Git.open(live.toFile()); var insert = git.getRepository().newObjectInserter()) {
-                var id = insert.insert(Constants.OBJ_BLOB, new byte[] { 7 });
-                insert.flush();
-                var update = git.getRepository().updateRef("refs/tags/accepted");
-                update.setNewObjectId(id);
-                assertThat(update.update()).isEqualTo(org.eclipse.jgit.lib.RefUpdate.Result.NEW);
-            }
-            RepositoryArchive.recover(live);
-            assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
-            try (var git = Git.open(live.toFile())) {
-                assertThat(git.getRepository().open(git.getRepository().resolve("accepted")).getBytes()).containsExactly(7);
-            }
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void recoversColdBaselineIfAnInterruptedPushLeftAMissingChildObject(boolean legacyJournal) throws Exception {
-        var live = Files.createDirectory(temp.resolve("project")).resolve("incomplete.git");
-        try (var git = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
-            assertThat(RepositoryArchive.archive(live)).isTrue();
-        }
-        try (var before = RepositoryArchive.open(live)) {
-            RepositoryArchive.prepareReceive(live, before);
-        }
-        try (var git = Git.open(live.toFile()); var insert = git.getRepository().newObjectInserter()) {
-            var tree = new org.eclipse.jgit.lib.TreeFormatter();
-            tree.append("missing", org.eclipse.jgit.lib.FileMode.REGULAR_FILE, ObjectId.fromString("1111111111111111111111111111111111111111"));
-            var treeId = insert.insert(tree);
-            insert.flush();
-            Files.createDirectories(live.resolve("refs/tags"));
-            FileUtils.writeStringToFile(live.resolve("refs/tags/incomplete").toFile(), treeId.name() + "\n", StandardCharsets.UTF_8);
-        }
-        if (legacyJournal) {
-            var journal = live.resolveSibling("incomplete.git.archive-transition");
-            FileUtil.publishAtomically(journal.resolve("receive-v2-pending"), journal.resolve("receive"));
-        }
-        else {
-            assertThatThrownBy(() -> RepositoryArchive.finishAcceptedReceive(live)).isInstanceOf(MissingObjectException.class);
-        }
-        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
-        var storage = new LocalVCRepositoryStorageService(temp);
-        storage.start();
-        try (var firstRead = LocalVCRepositoryStorageService.openRead(live)) {
-            assertThat(RepositoryArchive.isArchived(firstRead)).isTrue();
-            assertThat(firstRead.exactRef("refs/tags/incomplete")).isNull();
-        }
-        finally {
-            storage.stop();
-        }
-        assertThat(live).doesNotExist();
-        assertThat(RepositoryArchive.needsRecovery(live)).isFalse();
-        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
     }
 
     @Test
@@ -614,17 +419,6 @@ class RepositoryArchiveTest {
         assertThatThrownBy(() -> RepositoryArchive.restore(live)).isInstanceOf(IOException.class);
         assertThat(zip).isRegularFile();
         assertThat(live).doesNotExist();
-    }
-
-    @Test
-    void preservesRestoreStagingWhenBothPublishedGenerationsAreMissing() throws Exception {
-        var live = temp.resolve("lost.git");
-        var tx = Files.createDirectory(temp.resolve("lost.git.archive-transition"));
-        Files.createFile(tx.resolve("restore"));
-        var trial = Files.createDirectory(tx.resolve("trial"));
-        FileUtils.writeStringToFile(trial.resolve("HEAD").toFile(), "last copy", StandardCharsets.UTF_8);
-        assertThatThrownBy(() -> RepositoryArchive.recover(live)).isInstanceOf(IOException.class);
-        assertThat(trial.resolve("HEAD")).hasContent("last copy");
     }
 
     @Test

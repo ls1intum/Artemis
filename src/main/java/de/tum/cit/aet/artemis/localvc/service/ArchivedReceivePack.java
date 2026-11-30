@@ -3,16 +3,12 @@ package de.tum.cit.aet.artemis.localvc.service;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.Closeable;
 import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.SequenceInputStream;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.io.input.TeeInputStream;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
@@ -21,18 +17,17 @@ import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.PacketLineIn;
 import org.eclipse.jgit.transport.PacketLineOut;
+import org.eclipse.jgit.transport.PushCertificateParser;
 import org.eclipse.jgit.transport.ReceivePack;
 import org.eclipse.jgit.transport.RefAdvertiser.PacketLineOutRefAdvertiser;
+import org.eclipse.jgit.transport.SignedPushConfig;
 import org.eclipse.jgit.util.io.InterruptTimer;
 import org.eclipse.jgit.util.io.TimeoutInputStream;
 import org.eclipse.jgit.util.io.TimeoutOutputStream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 
-/** Advertises from the pinned ZIP and keeps that ZIP authoritative until an accepted push changes a ref. */
+/** Advertises from the ZIP and opens the writable repository only when an authorized client sends a ref update. */
 final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
-
-    private static final Logger log = LoggerFactory.getLogger(ArchivedReceivePack.class);
 
     @FunctionalInterface
     interface Factory {
@@ -44,10 +39,13 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
 
     private final Factory factory;
 
-    ArchivedReceivePack(Repository archive, Path live, Factory factory) {
+    private final @Nullable Runnable authorizeRestore;
+
+    ArchivedReceivePack(Repository archive, Path live, Factory factory, @Nullable Runnable authorizeRestore) {
         super(archive);
         this.live = live;
         this.factory = factory;
+        this.authorizeRestore = authorizeRestore;
     }
 
     @Override
@@ -66,48 +64,18 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
             if (prefix.length == 0) {
                 return;
             }
-            try (var exclusive = LocalVCRepositoryStorageService.transition(live)) {
-                RepositoryArchive.prepareReceive(live, getRepository());
-                var exclusiveReleased = new AtomicBoolean();
-                // Closing this resource under the exclusive pin preserves an in-flight receive error if recovery also fails.
-                try (Closeable recovery = () -> {
-                    if (!exclusiveReleased.get() && RepositoryArchive.needsRecovery(live)) {
-                        RepositoryArchive.recover(live);
-                    }
-                }; var writable = new FileRepository(live.toFile())) {
+            try (var lease = LocalVCRepositoryStorageService.transition(live)) {
+                if (!(getRepository() instanceof ArchivedGitRepository archive) || !archive.isGenerationAt(RepositoryArchive.zipPath(live))) {
+                    throw new IOException("Repository changed since advertisement. Retry the push.");
+                }
+                if (authorizeRestore != null) {
+                    authorizeRestore.run();
+                }
+                RepositoryArchive.restore(live);
+                lease.downgrade();
+                try (var writable = new FileRepository(live.toFile())) {
                     var receiving = factory.create(writable);
-                    if (!(receiving instanceof StorageReceivePack durable)) {
-                        throw new IOException("Cold receive requires durable ref publication");
-                    }
-                    durable.finishRestoredPushAt(live);
-                    // Auto-GC could schedule background changes beyond the lifetime of this exclusive storage generation.
-                    receiving.getRepository().getConfig().setBoolean("receive", null, "autogc", false);
-                    var post = receiving.getPostReceiveHook();
-                    receiving.setPostReceiveHook((pack, commands) -> {
-                        if (commands.stream().anyMatch(command -> !command.getOldId().equals(command.getNewId()))) {
-                            try {
-                                if (RepositoryArchive.needsRecovery(live)) {
-                                    // Cleanup of a committed receive is pending. A nested post-hook read must be able to acquire exclusive admission to retry it.
-                                    exclusive.close();
-                                }
-                                else {
-                                    exclusive.downgrade();
-                                }
-                            }
-                            catch (IOException e) {
-                                log.warn("Could not maintain a shared pin on the accepted receive at {}", live, e);
-                                exclusive.close();
-                            }
-                            finally {
-                                // JGit has already reported success. Dispatch the submission even if the filesystem could not retain the shared pin.
-                                exclusiveReleased.set(true);
-                                post.onPostReceive(pack, commands);
-                            }
-                        }
-                        else {
-                            post.onPostReceive(pack, List.of());
-                        }
-                    });
+                    // Negotiation has already advertised the archived refs. Replay the commands to JGit on the restored directory.
                     receiving.setBiDirectionalPipe(false);
                     receiving.setExpectDataAfterPackFooter(isBiDirectionalPipe() || isExpectDataAfterPackFooter());
                     var replay = new BufferedInputStream(new SequenceInputStream(new ByteArrayInputStream(prefix), input));
@@ -120,15 +88,6 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
                     output.flush();
                 }
             }
-        }
-        catch (UncheckedIOException e) {
-            var cause = e.getCause();
-            for (var suppressed : e.getSuppressed()) {
-                if (suppressed != cause) {
-                    cause.addSuppressed(suppressed);
-                }
-            }
-            throw cause;
         }
         finally {
             getRevWalk().close();
@@ -150,6 +109,7 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
             }
             var prefix = new ByteArrayOutputStream();
             var packets = new PacketLineIn(new TeeInputStream(timedIn, prefix), LocalVCReceivePackLimits.MAX_COMMAND_BYTES);
+            boolean first = true;
             while (true) {
                 String line;
                 try {
@@ -167,9 +127,15 @@ final class ArchivedReceivePack extends LocalVCReceivePackAdvertisement {
                 if (line.startsWith("shallow ") && ObjectId.isId(line.substring(8))) {
                     continue;
                 }
-                String command = FirstCommand.fromLine(line).getLine();
-                if (!command.equals("push-cert") && (command.length() < 83 || command.charAt(40) != ' ' || command.charAt(81) != ' ' || !ObjectId.isId(command.substring(0, 40))
-                        || !ObjectId.isId(command.substring(41, 81)) || !Repository.isValidRefName(command.substring(82)))) {
+                String command = first ? FirstCommand.fromLine(line).getLine() : line;
+                if (first && command.equals("push-cert")) {
+                    first = false;
+                    new PushCertificateParser(getRepository(), getRepository().getConfig().get(SignedPushConfig.KEY)).receiveHeader(packets, !isBiDirectionalPipe());
+                    continue;
+                }
+                first = false;
+                if (command.length() < 83 || command.charAt(40) != ' ' || command.charAt(81) != ' ' || !ObjectId.isId(command.substring(0, 40))
+                        || !ObjectId.isId(command.substring(41, 81)) || !Repository.isValidRefName(command.substring(82))) {
                     throw new IOException("Invalid receive-pack ref command");
                 }
                 return prefix.toByteArray();

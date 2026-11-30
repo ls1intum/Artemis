@@ -12,14 +12,12 @@ import java.nio.channels.ClosedChannelException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.internal.storage.dfs.DfsObjDatabase;
@@ -50,8 +48,6 @@ final class ArchivedGitRepository extends DfsRepository {
 
     private final Objects objects;
 
-    private final Map<String, byte[]> reflogDigests;
-
     private final References references;
 
     private final Runnable onClose;
@@ -78,7 +74,6 @@ final class ArchivedGitRepository extends DfsRepository {
             byte[] config = contents.metadata(ArchiveContents.TREE + "config");
             boolean utf8Bom = config.length >= 3 && config[0] == (byte) 0xef && config[1] == (byte) 0xbb && config[2] == (byte) 0xbf;
             getConfig().fromText(utf8Bom ? RawParseUtils.decode(UTF_8, config, 3, config.length) : RawParseUtils.decode(config));
-            this.reflogDigests = contents.reflogDigests();
             this.objects = new Objects(contents.entries());
             this.references = new References(contents.metadata(ArchiveContents.REFS));
         }
@@ -103,27 +98,6 @@ final class ArchivedGitRepository extends DfsRepository {
     @Override
     public RefDatabase getRefDatabase() {
         return references;
-    }
-
-    @Override
-    public ReflogReader getReflogReader(String name) throws IOException {
-        var log = objects.entries.get(ArchiveContents.TREE + "logs/" + name);
-        if (log == null) {
-            return exactRef(name) == null ? null : ArchivedReflog.EMPTY;
-        }
-        if (log.getSize() > ArchiveContents.MAX_METADATA) {
-            throw new IOException("Archived reflog exceeds metadata limit");
-        }
-        var buffer = ByteBuffer.allocate(Math.toIntExact(log.getSize()));
-        try (var slice = openEntry(log)) {
-            while (buffer.hasRemaining()) {
-                slice.read(buffer);
-            }
-        }
-        if (!Arrays.equals(reflogDigests.get(log.getName()), DigestUtils.sha256(buffer.array()))) {
-            throw new IOException("Archive checksum mismatch at " + log.getName());
-        }
-        return new ArchivedReflog(buffer.array());
     }
 
     @Override
@@ -225,9 +199,8 @@ final class ArchivedGitRepository extends DfsRepository {
         }
 
         @Override
-        public ReflogReader getReflogReader(Ref ref) throws IOException {
-            var reader = ArchivedGitRepository.this.getReflogReader(ref.getName());
-            return reader == null ? ArchivedReflog.EMPTY : reader;
+        public ReflogReader getReflogReader(Ref ref) {
+            throw new UnsupportedOperationException("Reflogs are available after restoration");
         }
 
         @Override
