@@ -176,6 +176,19 @@ export class ExamParticipationLiveEventsService {
             // The UI now has the freshly loaded timer. A replay must not reinstall an earlier event over it.
             this.timerUpdateApplies = false;
             if (studentExam?.id === this.studentExamId) {
+                // A practice cover has no timer subscriber. A live change can still be waiting for its first
+                // delivery when the start response arrives. Confirm it before the running timer replays it.
+                const update = this.latestTimerUpdate;
+                if (
+                    studentExam?.started &&
+                    !studentExam.submitted &&
+                    update &&
+                    update.newWorkingTime !== studentExam.workingTime &&
+                    !this.lastAcknowledgedEventStatus?.acknowledgedEvents[update.id]?.system &&
+                    !this.fetchEventsTimeoutHandle
+                ) {
+                    this.fetchPreviousExamEvents();
+                }
                 return;
             }
 
@@ -624,6 +637,10 @@ export class ExamParticipationLiveEventsService {
     }
 
     private reconcileTimerUpdate(latest: WorkingTimeUpdateEvent, deadline: dayjs.Dayjs | null | undefined): void {
+        // A legacy response cannot settle a disagreement between a retained event and the loaded timer.
+        if (deadline === undefined && this.latestTimerUpdate && !this.timerUpdateApplies && latest.newWorkingTime !== this.studentExam?.workingTime) {
+            return;
+        }
         if (!this.latestTimerUpdate || latest.id >= this.latestTimerUpdate.id) {
             this.latestTimerUpdate = latest;
             // Pre-start attempts and older servers have no deadline header, but their schedule still drives the cover.

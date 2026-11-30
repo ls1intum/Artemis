@@ -552,6 +552,40 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(prompts.mock.calls.map(([event]) => event.id)).toEqual(duration === 5400 ? [52] : []);
     });
 
+    it.each(['confirmed', 'revoked', 'no deadline', 'legacy server'])('checks an unconsumed practice extension when the delayed start response arrives (%s)', async (result) => {
+        vi.useFakeTimers();
+        try {
+            const start = dayjs();
+            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.TEST, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+            const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+            const attemptHeaders = { 'X-Artemis-Student-Exam-Id': '42' };
+            currentlyLoadedStudentExamSubject.next(attempt);
+            await vi.advanceTimersByTimeAsync(2000);
+            httpMock.expectOne(url).flush([], { headers: attemptHeaders });
+
+            // The cover has no timer subscriber. The instructor extends the attempt while the 30-minute start response is in flight.
+            const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
+            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
+            currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
+
+            const timer = vi.fn();
+            service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(timer).not.toHaveBeenCalled();
+            const deadline = result === 'confirmed' ? 5400 : 1800;
+            const headers = result === 'no deadline' ? attemptHeaders : { ...attemptHeaders, 'X-Artemis-Individual-End': start.add(deadline, 'seconds').toISOString() };
+            httpMock.expectOne(url).flush([extension], { headers: result === 'legacy server' ? {} : headers });
+            if (result === 'confirmed') {
+                expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
+            } else {
+                expect(timer).not.toHaveBeenCalled();
+            }
+        } finally {
+            service.reset();
+            vi.useRealTimers();
+        }
+    });
+
     it('prefers a newer server snapshot of the same attempt to an earlier live extension', () => {
         const now = dayjs();
         const clock = vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
