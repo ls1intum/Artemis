@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
@@ -102,7 +103,7 @@ describe('SandboxConfigurationCardComponent', () => {
     /** Deactivates and confirms the dialog. */
     function deactivateConfirmed(): void {
         const request = captureConfirmation();
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
         request().accept();
     }
 
@@ -156,7 +157,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit({ status: 'INACTIVE', frameworkVersion: '2.0.0' });
         api.activate.mockReturnValue(of(configuredConfig('2.0.0')));
 
-        comp.onToggleChanged(true);
+        comp.onActivate();
 
         expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '2.0.0' });
     });
@@ -170,7 +171,7 @@ describe('SandboxConfigurationCardComponent', () => {
     it('activates an exercise that pins a no longer selectable version with the template version', () => {
         initEdit({ status: 'INACTIVE', frameworkVersion: '2.0.0' });
         api.activate.mockReturnValue(of(configuredConfig('3.2.2')));
-        comp.onToggleChanged(true);
+        comp.onActivate();
         expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.2.2' });
     });
 
@@ -181,7 +182,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit({ status: 'INACTIVE', frameworkVersion: '1.9.0' });
         api.activate.mockReturnValue(of(configuredConfig('3.4.1')));
 
-        comp.onToggleChanged(true);
+        comp.onActivate();
 
         expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.4.1' });
     });
@@ -259,7 +260,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit(inactiveConfig());
         const activate$ = new Subject<SandboxConfiguration>();
         api.activate.mockReturnValue(activate$.asObservable());
-        comp.onToggleChanged(true);
+        comp.onActivate();
         expect(comp.status()).toBe(SandboxCardStatus.GENERATING);
         expect(comp.isBusy()).toBe(true);
         expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.4.1' });
@@ -274,7 +275,7 @@ describe('SandboxConfigurationCardComponent', () => {
         api.deactivate.mockReturnValue(deactivate$.asObservable());
         const request = captureConfirmation();
 
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
         expect(api.deactivate).not.toHaveBeenCalled();
         expect(comp.isToggleOn()).toBe(false);
 
@@ -299,7 +300,7 @@ describe('SandboxConfigurationCardComponent', () => {
         const request = captureConfirmation();
         const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
 
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
 
         expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message artemisApp.sandbox.deactivateConfirmation.aresLibraryStays');
         expect(instant).toHaveBeenCalledWith('artemisApp.sandbox.deactivateConfirmation.aresLibraryStays', {
@@ -311,7 +312,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit(configuredConfig());
         const request = captureConfirmation();
 
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
 
         expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message');
     });
@@ -320,7 +321,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit(configuredConfig());
         const request = captureConfirmation();
 
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
         expect(comp.isToggleOn()).toBe(false);
         request().reject!();
 
@@ -332,7 +333,7 @@ describe('SandboxConfigurationCardComponent', () => {
     it('drops to ERROR on activation failure, then retry re-runs it to CONFIGURED', () => {
         initEdit(inactiveConfig());
         api.activate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
-        comp.onToggleChanged(true);
+        comp.onActivate();
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
         api.activate.mockReturnValueOnce(of(configuredConfig()));
         comp.onRetry();
@@ -382,7 +383,7 @@ describe('SandboxConfigurationCardComponent', () => {
         initEdit(configuredConfig());
         const request = captureConfirmation();
         const close = vi.spyOn(confirmationService(), 'close');
-        comp.onToggleChanged(false);
+        comp.onDeactivate();
 
         api.getConfiguration.mockReturnValue(of(configuredConfig()));
         fixture.componentRef.setInput('programmingExercise', javaExercise(43));
@@ -474,7 +475,7 @@ describe('SandboxConfigurationCardComponent', () => {
     it('on ERROR keeps the toggle off after a failed activation', () => {
         initEdit(inactiveConfig());
         api.activate.mockReturnValueOnce(throwError(() => new Error('SYNC_FAILED')));
-        comp.onToggleChanged(true);
+        comp.onActivate();
         expect(comp.status()).toBe(SandboxCardStatus.ERROR);
         expect(comp.isToggleOn()).toBe(false);
     });
@@ -521,7 +522,7 @@ describe('SandboxConfigurationCardComponent', () => {
 
         const activate$ = new Subject<SandboxConfiguration>();
         api.activate.mockReturnValue(activate$.asObservable());
-        comp.onToggleChanged(true);
+        comp.onActivate();
 
         load$.next(inactiveConfig());
         load$.complete();
@@ -725,7 +726,7 @@ describe('SandboxConfigurationCardComponent', () => {
             api.activate.mockReturnValue(of(configuredConfig('3.2.2')));
             fixture.componentRef.setInput('programmingExercise', exercise);
             fixture.detectChanges();
-            comp.onToggleChanged(true);
+            comp.onActivate();
             expect(api.activate).toHaveBeenLastCalledWith(42, { frameworkVersion: '3.2.2' });
 
             api.getFrameworkVersions.mockReturnValue(of({ selectableVersions: ['3.4.1'] }));
@@ -733,7 +734,7 @@ describe('SandboxConfigurationCardComponent', () => {
             createComponent();
             fixture.componentRef.setInput('programmingExercise', exercise);
             fixture.detectChanges();
-            comp.onToggleChanged(true);
+            comp.onActivate();
             expect(api.activate).toHaveBeenLastCalledWith(42, { frameworkVersion: '3.4.1' });
         });
 
@@ -743,7 +744,7 @@ describe('SandboxConfigurationCardComponent', () => {
             createComponent();
             initEdit({ status: 'INACTIVE' });
 
-            comp.onToggleChanged(true);
+            comp.onActivate();
 
             expect(api.activate).not.toHaveBeenCalled();
             expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
@@ -759,7 +760,7 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(inactiveConfig());
             api.activate.mockReturnValue(new Subject<SandboxConfiguration>());
 
-            comp.onToggleChanged(true);
+            comp.onActivate();
 
             expect(comp.status()).toBe(SandboxCardStatus.GENERATING);
             expect(comp.isToggleOn()).toBe(true);
@@ -768,7 +769,7 @@ describe('SandboxConfigurationCardComponent', () => {
         it('ignores a version picked in ERROR, so Retry runs exactly what failed', () => {
             initEdit(inactiveConfig());
             api.activate.mockReturnValue(throwError(() => new Error('ACTIVATION_FAILED')));
-            comp.onToggleChanged(true);
+            comp.onActivate();
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
 
             comp.onFrameworkVersionChanged('3.3.0');
@@ -817,7 +818,7 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(inactiveConfig());
             api.activate.mockReturnValue(throwError(() => error));
 
-            comp.onToggleChanged(true);
+            comp.onActivate();
 
             expect(comp.status()).toBe(SandboxCardStatus.ERROR);
             expect(comp.state().errorDetail).toBe(expected);
@@ -828,7 +829,7 @@ describe('SandboxConfigurationCardComponent', () => {
             const error = new HttpErrorResponse({ status: 500, url: 'api/x' });
             api.activate.mockReturnValue(throwError(() => error));
 
-            comp.onToggleChanged(true);
+            comp.onActivate();
 
             expect(comp.state().errorDetail).toBe(error.message);
         });
@@ -837,7 +838,7 @@ describe('SandboxConfigurationCardComponent', () => {
             initEdit(inactiveConfig());
             const activation$ = new Subject<SandboxConfiguration>();
             api.activate.mockReturnValue(activation$.asObservable());
-            comp.onToggleChanged(true);
+            comp.onActivate();
 
             api.getConfiguration.mockReturnValue(of(configuredConfig()));
             fixture.componentRef.setInput('programmingExercise', javaExercise(43));
@@ -1039,5 +1040,27 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(query(element, 'sandbox-activate-toggle')).toBeNull();
         expect(query(element, 'sandbox-framework-version-select')).toBeNull();
         expect(query(element, 'sandbox-repair')).toBeNull();
+    });
+
+    it('shows the translated title as the content of the heading, so screen readers can read it', () => {
+        const element = renderEdit(configuredConfig());
+        const heading = element.querySelector('h3');
+        expect(heading?.id).toBe('artemisApp.sandbox.title');
+        expect(heading?.textContent).toContain('artemisApp.sandbox.title');
+    });
+
+    it('activates when the switch is turned on and asks for confirmation before deactivating when it is turned off', () => {
+        renderEdit(inactiveConfig());
+        api.activate.mockReturnValue(of(configuredConfig()));
+        const toggle = () => fixture.debugElement.query(By.css('[data-testid="sandbox-activate-toggle"]'));
+
+        toggle().triggerEventHandler('changed', true);
+        expect(api.activate).toHaveBeenCalledWith(42, { frameworkVersion: '3.4.1' });
+
+        fixture.detectChanges();
+        const confirm = vi.spyOn(fixture.debugElement.injector.get(TumAetUiConfirmationService), 'confirm').mockImplementation(() => undefined);
+        toggle().triggerEventHandler('changed', false);
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(api.deactivate).not.toHaveBeenCalled();
     });
 });

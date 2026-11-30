@@ -1,6 +1,6 @@
 @if (isAvailable()) {
     <section>
-        <h3 jhiTranslate="artemisApp.sandbox.title" id="artemisApp.sandbox.title"></h3>
+        <h3 id="artemisApp.sandbox.title">{{ 'artemisApp.sandbox.title' | artemisTranslate }}</h3>
         <p jhiTranslate="artemisApp.sandbox.description"></p>
 
         @if (loadFailed()) {
@@ -21,7 +21,7 @@
                                 [ngModel]="isToggleOn()"
                                 [ngModelOptions]="{ standalone: true }"
                                 [disabled]="isBusy()"
-                                (changed)="onToggleChanged($event)"
+                                (changed)="$event ? onActivate() : onDeactivate()"
                                 [ariaLabel]="'artemisApp.sandbox.activateLabel' | artemisTranslate"
                                 data-testid="sandbox-activate-toggle"
                             />

@@ -288,13 +288,9 @@ export class SandboxConfigurationCardComponent {
         }
     }
 
-    /** Activating runs right away; deactivating asks for confirmation first. Both settle to the state the server committed. */
-    onToggleChanged(checked: boolean): void {
-        if (checked) {
-            this.activate();
-        } else {
-            this.confirmDeactivation();
-        }
+    /** Switching the sandbox on activates it right away and settles to the state the server committed. */
+    onActivate(): void {
+        this.activate();
     }
 
     /** CONFIGURED: adds the test classes that point to a policy file but are missing from it, so Ares does not treat them like student code. */
@@ -310,7 +306,7 @@ export class SandboxConfigurationCardComponent {
         this.activate();
     }
 
-    /** MISCONFIGURED: deactivating switches the policies off, after confirmation. */
+    /** Switching the sandbox off, or Deactivate in MISCONFIGURED: switches the policies off after confirmation. */
     onDeactivate(): void {
         this.confirmDeactivation();
     }
