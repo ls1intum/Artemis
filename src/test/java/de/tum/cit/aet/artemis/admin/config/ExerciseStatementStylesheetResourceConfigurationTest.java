@@ -26,7 +26,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.admin.dto.UpdateExerciseStatementStylesheetDTO;
 import de.tum.cit.aet.artemis.admin.service.ExerciseStatementStylesheetService;
-import de.tum.cit.aet.artemis.admin.web.AdminExerciseStatementStylesheetResource;
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 
 class ExerciseStatementStylesheetResourceConfigurationTest {
@@ -41,7 +40,8 @@ class ExerciseStatementStylesheetResourceConfigurationTest {
             context.setServletContext(new MockServletContext());
             context.getEnvironment().setActiveProfiles(PROFILE_CORE);
             context.addBeanFactoryPostProcessor(factory -> factory.registerSingleton("stylesheetService", service));
-            context.register(DelegatingWebMvcConfiguration.class, ExerciseStatementStylesheetResourceConfiguration.class, AdminExerciseStatementStylesheetResource.class);
+            context.register(DelegatingWebMvcConfiguration.class, ExerciseStatementStylesheetResourceConfiguration.class);
+            context.scan("de.tum.cit.aet.artemis.admin.web");
             context.refresh();
             var mvc = MockMvcBuilders.webAppContextSetup(context).build();
 
