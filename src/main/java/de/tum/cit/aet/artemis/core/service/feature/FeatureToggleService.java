@@ -113,62 +113,32 @@ public class FeatureToggleService {
      * @return the map after its default entries have been initialized
      */
     private DistributedMap<Feature, Boolean> initFeatures() {
-        // The map is shared across all nodes by the distributed data provider.
-        DistributedMap<Feature, Boolean> features = distributedDataProvider.getMap("features");
-        features.putIfAbsent(Feature.SmartQuizzes, false);
-
-        // Features without a specific default start enabled.
+        DistributedMap<Feature, Boolean> featureMap = distributedDataProvider.getMap("features");
+        RETIRED_FEATURES.forEach(featureMap::remove);
         for (Feature feature : Feature.values()) {
-            if (!features.containsKey(feature) && !RETIRED_FEATURES.contains(feature) && feature != Feature.Science && feature != Feature.TutorSuggestions
-                    && feature != Feature.AtlasAgent && feature != Feature.RateLimit && feature != Feature.GlobalSearch && feature != Feature.AutonomousTutor
-                    && feature != Feature.Deimos && feature != Feature.GlobalSearchReconcile && feature != Feature.GlobalSearchReconcileOrphan) {
-                features.put(feature, true);
+            if (RETIRED_FEATURES.contains(feature) || feature == Feature.RateLimit) {
+                continue;
             }
-        }
-        // init science feature from config
-        if (!features.containsKey(Feature.Science)) {
-            features.put(Feature.Science, scienceEnabledOnStart);
-        }
-
-        if (!features.containsKey(Feature.AtlasAgent)) {
-            features.put(Feature.AtlasAgent, false);
-        }
-
-        if (!features.containsKey(Feature.TutorSuggestions)) {
-            features.put(Feature.TutorSuggestions, false);
+            boolean enabledByDefault = switch (feature) {
+                case SmartQuizzes, AtlasAgent, TutorSuggestions, AutonomousTutor, Deimos -> false;
+                case Science -> scienceEnabledOnStart;
+                case GlobalSearch -> globalSearchEnabledOnStart;
+                case GlobalSearchReconcile -> globalSearchReconcileEnabledOnStart;
+                case GlobalSearchReconcileOrphan -> globalSearchReconcileOrphanEnabledOnStart;
+                default -> true;
+            };
+            featureMap.putIfAbsent(feature, enabledByDefault);
         }
 
-        RETIRED_FEATURES.forEach(features::remove);
-
-        if (!features.containsKey(Feature.GlobalSearch)) {
-            features.put(Feature.GlobalSearch, globalSearchEnabledOnStart);
-        }
-
-        if (!features.containsKey(Feature.GlobalSearchReconcile)) {
-            features.put(Feature.GlobalSearchReconcile, globalSearchReconcileEnabledOnStart);
-        }
-
-        if (!features.containsKey(Feature.GlobalSearchReconcileOrphan)) {
-            features.put(Feature.GlobalSearchReconcileOrphan, globalSearchReconcileOrphanEnabledOnStart);
-        }
-
-        if (!features.containsKey(Feature.AutonomousTutor)) {
-            features.put(Feature.AutonomousTutor, false);
-        }
-
-        if (!features.containsKey(Feature.Deimos)) {
-            features.put(Feature.Deimos, false);
+        if (rateLimitConfigurationService.isRateLimitingEnabled()) {
+            featureMap.putIfAbsent(Feature.RateLimit, true);
         }
 
         // Disable LectureContentProcessing in dev profile to avoid issues with local file system access
         if (profileService.isDevActive() && !lectureContentProcessingEnabledOnStart) {
-            features.put(Feature.LectureContentProcessing, false);
+            featureMap.put(Feature.LectureContentProcessing, false);
         }
-
-        if (rateLimitConfigurationService.isRateLimitingEnabled() && !features.containsKey(Feature.RateLimit)) {
-            features.put(Feature.RateLimit, true);
-        }
-        return features;
+        return featureMap;
     }
 
     /**
