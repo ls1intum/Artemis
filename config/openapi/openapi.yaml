@@ -367,6 +367,322 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizSubmissionBeforeEvaluation'}
+  /api/modeling/modeling-submissions/{submissionId}/results/{resultId}/assessment:
+    put:
+      tags: [modeling-assessment]
+      operationId: saveModelingAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submit
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModelingAssessment'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/modeling-submissions/{submissionId}/example-assessment:
+    put:
+      tags: [modeling-assessment]
+      operationId: saveModelingExampleAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '#/components/schemas/Feedback'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/modeling-submissions/{submissionId}/cancel-assessment:
+    put:
+      tags: [modeling-assessment]
+      operationId: cancelAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/modeling/modeling-submissions/{submissionId}/assessment-after-complaint:
+    put:
+      tags: [modeling-assessment]
+      operationId: updateModelingAssessmentAfterComplaint
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModelingAssessmentUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/modeling-exercises:
+    get:
+      tags: [modeling-exercise]
+      operationId: getAllExercisesOnPage
+      parameters:
+      - name: searchTerm
+        in: query
+        required: true
+        schema: {type: string}
+      - name: page
+        in: query
+        required: false
+        schema: {type: integer, format: int32}
+      - name: pageSize
+        in: query
+        required: false
+        schema: {type: integer, format: int32}
+      - name: sortingOrder
+        in: query
+        required: false
+        schema: {$ref: '#/components/schemas/SortingOrder'}
+      - name: isCourseFilter
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
+      - name: isExamFilter
+        in: query
+        required: false
+        schema: {type: boolean, default: true}
+      - name: sortedColumn
+        in: query
+        schema: {type: string}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResultPageDTOModelingExerciseListItem'}
+    put:
+      tags: [modeling-exercise]
+      summary: Update a modeling exercise
+      description: Replaces the editable fields of an existing modeling exercise,
+        so send the whole exercise. A request with a personal access token can change
+        only an exercise that students cannot see yet (its releaseDate is in the future),
+        and the change must keep releaseDate in the future. Published exercises can
+        be changed only in the Artemis web interface.
+      operationId: updateModelingExercise
+      parameters:
+      - name: notificationText
+        in: query
+        required: false
+        schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateModelingExercise'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+    post:
+      tags: [modeling-exercise]
+      summary: Create a modeling exercise
+      description: Creates a modeling exercise in a course (set courseId; exercise
+        groups of exams are not available to tokens). A request with a personal access
+        token must set releaseDate to a time in the future. The exercise becomes visible
+        automatically at releaseDate, so the instructor must review it before that
+        date and can move the date in the Artemis web interface. title, diagramType,
+        maxPoints, includedInOverallScore and courseId are required, and the diagram
+        type cannot be changed later.
+      operationId: createModelingExercise
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateModelingExercise'}
+        required: true
+      responses:
+        '201':
+          description: The exercise was created as a draft.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+  /api/modeling/modeling-exercises/{exerciseId}/re-evaluate:
+    put:
+      tags: [modeling-exercise]
+      operationId: reEvaluateAndUpdateModelingExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: deleteFeedback
+        in: query
+        required: false
+        schema: {type: boolean}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateModelingExercise'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+  /api/modeling/exercises/{exerciseId}/modeling-submissions:
+    get:
+      tags: [modeling-submission]
+      operationId: getAllModelingSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submittedOnly
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: assessedByMe
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+    put:
+      tags: [modeling-submission]
+      operationId: updateModelingSubmission
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModelingSubmissionRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+    post:
+      tags: [modeling-submission]
+      operationId: createModelingSubmission
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ModelingSubmissionRequest'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/courses/{courseId}/apollon-diagrams:
+    get:
+      tags: [apollon-diagram]
+      operationId: getDiagramsByCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ApollonDiagram'}
+    put:
+      tags: [apollon-diagram]
+      operationId: updateApollonDiagram
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApollonDiagramUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApollonDiagram'}
+    post:
+      tags: [apollon-diagram]
+      operationId: createApollonDiagram
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApollonDiagramUpdate'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApollonDiagram'}
   /api/lecture/lectures:
     get:
       tags: [lecture]
@@ -1530,6 +1846,66 @@ paths:
         required: true
       responses:
         '200': {description: OK}
+  /api/modeling/modeling-exercises/{exerciseId}/export-submissions:
+    post:
+      tags: [modeling-exercise]
+      operationId: exportSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SubmissionExportOptions'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+  /api/modeling/modeling-exercises/import:
+    post:
+      tags: [modeling-exercise]
+      operationId: importExercise
+      parameters:
+      - name: sourceExerciseId
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ImportModelingExercise'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+  /api/modeling/apollon/convert-to-pdf:
+    post:
+      tags: [apollon-conversion]
+      operationId: convertApollonModel
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApollonModel'}
+        required: true
+      responses:
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema: {type: object}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}/retry-processing:
     post:
       tags: [lecture-unit]
@@ -2985,7 +3361,7 @@ paths:
   /api/quiz/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getAllExercisesOnPage
+      operationId: getAllExercisesOnPage_1
       parameters:
       - name: page
         in: query
@@ -3195,6 +3571,324 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LeaderboardWithCurrentUserEntry'}
+  /api/modeling/participations/{participationId}/submissions-with-results:
+    get:
+      tags: [modeling-submission]
+      operationId: getSubmissionsWithResultsForParticipation
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/participations/{participationId}/submissions-with-results/for-staff:
+    get:
+      tags: [modeling-submission]
+      operationId: getSubmissionsWithResultsForParticipationForStaff
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/participations/{participationId}/latest-modeling-submission:
+    get:
+      tags: [modeling-submission]
+      operationId: getLatestModelingSubmission
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/participations/{participationId}/latest-modeling-submission/for-staff:
+    get:
+      tags: [modeling-submission]
+      operationId: getLatestModelingSubmissionForStaff
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/modeling-submissions/{submissionId}:
+    get:
+      tags: [modeling-submission]
+      operationId: getModelingSubmission
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/modeling-submissions/{submissionId}/result:
+    get:
+      tags: [modeling-assessment]
+      operationId: getAssessmentBySubmissionId
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/modeling-submissions/{submissionId}/result/for-instructor:
+    get:
+      tags: [modeling-assessment]
+      operationId: getAssessmentBySubmissionIdForInstructor
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/modeling-submissions/{submissionId}/for-assessment:
+    get:
+      tags: [modeling-submission]
+      operationId: getModelingSubmissionForAssessment
+      parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      - name: resultId
+        in: query
+        required: false
+        schema: {type: integer, format: int64}
+      - name: withoutResults
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/modeling-exercises/{exerciseId}:
+    get:
+      tags: [modeling-exercise]
+      summary: Get a modeling exercise
+      description: Returns all fields of a modeling exercise. Exercises of exams cannot
+        be read with a personal access token.
+      operationId: getModelingExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingExerciseResponse'}
+    delete:
+      tags: [modeling-exercise]
+      operationId: deleteModelingExercise
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/modeling/modeling-exercises/{exerciseId}/export:
+    get:
+      tags: [modeling-exercise]
+      operationId: exportExercise_1
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+  /api/modeling/exercises/{exerciseId}/modeling-submissions/{submissionId}/example-assessment:
+    get:
+      tags: [modeling-assessment]
+      operationId: getModelingExampleAssessment
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Result'}
+  /api/modeling/exercises/{exerciseId}/modeling-submissions/assessed-by-me:
+    get:
+      tags: [modeling-submission]
+      operationId: getMyAssessedModelingSubmissions
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/exercises/{exerciseId}/modeling-submission-without-assessment:
+    get:
+      tags: [modeling-submission]
+      operationId: getModelingSubmissionWithoutAssessment
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: lock
+        in: query
+        required: false
+        schema: {type: boolean, default: false}
+      - name: correction-round
+        in: query
+        required: false
+        schema: {type: integer, format: int32, default: 0}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ModelingSubmissionResponse'}
+  /api/modeling/courses/{courseId}/modeling-exercises:
+    get:
+      tags: [modeling-exercise]
+      summary: List the modeling exercises of a course
+      description: Returns a summary of every modeling exercise of the course, with
+        its id, title, dates and points. Get one exercise for all its fields.
+      operationId: getModelingExercisesForCourse
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/ModelingExerciseListItem'}
+  /api/modeling/courses/{courseId}/apollon-diagrams/{apollonDiagramId}:
+    get:
+      tags: [apollon-diagram]
+      operationId: getApollonDiagram
+      parameters:
+      - name: apollonDiagramId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApollonDiagram'}
+    delete:
+      tags: [apollon-diagram]
+      operationId: deleteApollonDiagram
+      parameters:
+      - name: apollonDiagramId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
+  /api/modeling/apollon-diagrams/{diagramId}/title:
+    get:
+      tags: [apollon-diagram]
+      operationId: getDiagramTitle
+      parameters:
+      - name: diagramId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema: {type: string}
   /api/lecture/lectures/{lectureId}:
     get:
       tags: [lecture]
@@ -4836,6 +5530,25 @@ paths:
         schema: {type: integer, format: int64}
       responses:
         '200': {description: OK}
+  /api/modeling/participations/{participationId}/modeling-submissions/{submissionId}/results/{resultId}:
+    delete:
+      tags: [modeling-assessment]
+      operationId: deleteAssessment_1
+      parameters:
+      - name: participationId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: submissionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: resultId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200': {description: OK}
   /api/lecture/lectures/{lectureId}/lecture-units/{lectureUnitId}:
     delete:
       tags: [lecture-unit]
@@ -5104,6 +5817,14 @@ components:
       type: object
       properties:
         showInLeaderboard: {type: boolean}
+    ApollonDiagram:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        jsonRepresentation: {type: string}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        courseId: {type: integer, format: int64}
     Tokens:
       type: object
       description: Response containing consistency check tokens
@@ -5568,10 +6289,6 @@ components:
         location: {type: string, maxLength: 2000, minLength: 1}
         attendance: {type: integer, format: int32}
       required: [date, endTime, location, startTime]
-    QuizQuestionPoolItemState:
-      type: string
-      enum: [PENDING, GENERATING, GENERATED, FILTERING, FILTERED, FAILED_GENERATION,
-        FAILED_FILTER]
     TestCase:
       type: object
       properties:
@@ -5583,6 +6300,10 @@ components:
         bonusMultiplier: {type: number, format: double}
         bonusPoints: {type: number, format: double}
         type: {$ref: '#/components/schemas/ProgrammingExerciseTestCaseType'}
+    QuizQuestionPoolItemState:
+      type: string
+      enum: [PENDING, GENERATING, GENERATED, FILTERING, FILTERED, FAILED_GENERATION,
+        FAILED_FILTER]
     MultipleChoiceQuestionCreate:
       required: [answerOptions, points, scoringType, singleChoice, title, type]
       type: object
@@ -5774,6 +6495,13 @@ components:
           items: {$ref: '#/components/schemas/GeneratedAssessmentCriterion'}
           minItems: 1
       required: [criteria]
+    CourseRef:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        color: {type: string}
     Attachment:
       type: object
       properties:
@@ -5922,6 +6650,12 @@ components:
           maxItems: 3
           minItems: 3
       required: [bonus, structuredGradingInstructions, title]
+    ComplaintResponseRequest:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        responseText: {type: string}
+        complaint: {$ref: '#/components/schemas/ModelingComplaintResponseItem'}
     QuizExerciseReEvaluate:
       type: object
       properties:
@@ -5998,6 +6732,46 @@ components:
         assessmentDueDate: {type: string, format: date-time}
         maxPoints: {type: number, format: double}
         course: {$ref: '#/components/schemas/Course'}
+    UpdateModelingExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        channelName: {type: string}
+        shortName: {type: string}
+        problemStatement: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingInstructions: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        exampleSolutionModel: {type: string}
+        exampleSolutionExplanation: {type: string}
+        courseId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfig'}
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfig'}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
     QuizQuestionFilterVerdict:
       type: object
       description: The filter's judgement of one generated quiz question on one failure
@@ -6354,6 +7128,13 @@ components:
     QuizQuestionGenerationLanguage:
       type: string
       enum: [en, de]
+    ModelingAssessment:
+      type: object
+      properties:
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/Feedback'}
+        assessmentNote: {type: string}
     Timing:
       type: object
       description: Response containing consistency check timing
@@ -6443,6 +7224,13 @@ components:
     Direction:
       type: string
       enum: [ASC, DESC]
+    SearchResultPageDTOModelingExerciseListItem:
+      type: object
+      properties:
+        resultsOnPage:
+          type: array
+          items: {$ref: '#/components/schemas/ModelingExerciseListItem'}
+        numberOfPages: {type: integer, format: int32}
     TutorialGroupSummarySession:
       type: object
       properties:
@@ -6611,6 +7399,35 @@ components:
         isCorrect: {type: boolean}
         invalid: {type: boolean}
       required: [id, invalid, isCorrect, text]
+    ModelingExerciseListItem:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type: {type: string}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        releaseDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        presentationScoreEnabled: {type: boolean}
+        teamMode: {type: boolean}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        courseId: {type: integer, format: int64}
+        course: {$ref: '#/components/schemas/CourseRef'}
+        examId: {type: integer, format: int64}
+        examTitle: {type: string}
+        exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroup'}
     LectureTranscription:
       type: object
       properties:
@@ -6706,6 +7523,12 @@ components:
       properties:
         id: {type: integer, format: int64}
         description: {type: string, maxLength: 1000, minLength: 0}
+    ModelingExampleSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        usedForTutorial: {type: boolean}
+        submission: {$ref: '#/components/schemas/ExampleModelingSubmission'}
     QuizExerciseForStudentResponse:
       discriminator:
         propertyName: quizQuestionsType
@@ -7065,6 +7888,15 @@ components:
       properties:
         type: {type: string}
       required: [type]
+    ApollonDiagramUpdate:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        jsonRepresentation: {type: string}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        courseId: {type: integer, format: int64}
+      required: [courseId]
     Costs:
       type: object
       description: Response containing consistency check costs
@@ -7080,6 +7912,13 @@ components:
     ExamMode:
       type: string
       enum: [REAL, TEST, TEST_WITH_SUPERVISED_SESSION]
+    ModelingSubmissionRequest:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        model: {type: string, maxLength: 100000, minLength: 0}
+        explanationText: {type: string, maxLength: 30000, minLength: 0}
+        submitted: {type: boolean}
     MultipleChoiceSubmittedAnswerFromLiveClient:
       required: [type]
       type: object
@@ -7169,6 +8008,16 @@ components:
         freePeriodId: {type: integer, format: int64}
         count: {type: integer, format: int64}
       required: [count, freePeriodId]
+    ModelingExerciseExamReference:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        publishResultsDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
     SlideExercise:
       type: object
       properties:
@@ -7666,6 +8515,13 @@ components:
     IncludedInOverallScore:
       type: string
       enum: [INCLUDED_COMPLETELY, INCLUDED_AS_BONUS, NOT_INCLUDED]
+    ModelingExerciseExamGroup:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        isMandatory: {type: boolean}
+        exam: {$ref: '#/components/schemas/ModelingExerciseExamReference'}
     VariantJobDetail:
       type: object
       properties:
@@ -7699,6 +8555,13 @@ components:
         refinementPrompt: {type: string, description: User instructions describing
             how all questions should be changed, maxLength: 2000, minLength: 1}
       required: [questions, refinementPrompt]
+    SubmissionExportOptions:
+      type: object
+      properties:
+        exportAllParticipants: {type: boolean}
+        filterLateSubmissions: {type: boolean}
+        filterLateSubmissionsDate: {type: string, format: date-time}
+        participantIdentifierList: {type: string}
     LeaderboardEntry:
       type: object
       properties:
@@ -7765,6 +8628,18 @@ components:
           items: {$ref: '#/components/schemas/SubmissionOverview'}
           uniqueItems: true
         hasSubmitted: {type: boolean}
+    ModelingParticipation:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        type: {type: string}
+        testRun: {type: boolean}
+        initializationState: {$ref: '#/components/schemas/InitializationState'}
+        initializationDate: {type: string, format: date-time}
+        individualDueDate: {type: string, format: date-time}
+        student: {$ref: '#/components/schemas/UserName'}
+        team: {$ref: '#/components/schemas/Team'}
+        exercise: {$ref: '#/components/schemas/ModelingExerciseResponse'}
     QuizQuestionPoolCompetency:
       type: object
       description: A competency with questions in the quiz question pool
@@ -7789,6 +8664,14 @@ components:
         ownerNodeId: {type: string}
         startedAt: {type: string, format: date-time}
         ownerLeftCluster: {type: boolean}
+    ModelingAssessmentUpdate:
+      type: object
+      properties:
+        feedbacks:
+          type: array
+          items: {$ref: '#/components/schemas/Feedback'}
+        complaintResponse: {$ref: '#/components/schemas/ComplaintResponseRequest'}
+        assessmentNote: {type: string}
     DragAndDropQuestionFromEditor:
       required: [correctMappings, dragItems, dropLocations, points, scoringType, title,
         type]
@@ -7899,6 +8782,17 @@ components:
         date: {type: string, format: date}
         count: {type: integer, format: int64}
       required: [count, date]
+    ExampleModelingSubmission:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        model: {type: string}
+        explanationText: {type: string}
+        submitted: {type: boolean}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/Result'}
+        submissionExerciseType: {type: string}
     DifficultyLevel:
       type: string
       enum: [EASY, MEDIUM, HARD]
@@ -7910,6 +8804,46 @@ components:
         lastName: {type: string}
         login: {type: string}
         repositoryURI: {type: string}
+    ImportModelingExercise:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        channelName: {type: string}
+        shortName: {type: string}
+        problemStatement: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        secondCorrectionEnabled: {type: boolean}
+        gradingInstructions: {type: string}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        exampleSolutionModel: {type: string}
+        exampleSolutionExplanation: {type: string}
+        courseId: {type: integer, format: int64}
+        exerciseGroupId: {type: integer, format: int64}
+        teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfig'}
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfig'}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
     FeedbackType:
       type: string
       enum: [MANUAL, MANUAL_UNREFERENCED, AUTOMATIC_ADAPTED, AUTOMATIC]
@@ -7955,6 +8889,12 @@ components:
     PresentationRubricScale:
       type: string
       enum: [THREE_POINT, FIVE_POINT]
+    TeamAssignmentConfig:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        minTeamSize: {type: integer, format: int32}
+        maxTeamSize: {type: integer, format: int32}
     LectureSeriesCreateLecture:
       type: object
       properties:
@@ -8113,6 +9053,11 @@ components:
           type: string
           default: drag-and-drop
           enum: [drag-and-drop]
+    ApollonModel:
+      type: object
+      properties:
+        model: {type: string, maxLength: 1000000, minLength: 0}
+      required: [model]
     MultipleChoiceSubmittedAnswerFromStudent:
       required: [questionId, selectedOptions, type]
       type: object
@@ -8255,6 +9200,21 @@ components:
         location: {type: string}
         facilitator: {type: string}
       required: [startDate, title, type]
+    ModelingSubmissionResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        submissionExerciseType: {type: string}
+        model: {type: string}
+        explanationText: {type: string}
+        submitted: {type: boolean}
+        submissionDate: {type: string, format: date-time}
+        type: {$ref: '#/components/schemas/SubmissionType'}
+        exampleSubmission: {type: boolean}
+        participation: {$ref: '#/components/schemas/ModelingParticipation'}
+        results:
+          type: array
+          items: {$ref: '#/components/schemas/Result'}
     QuizQuestionFailureMode:
       type: string
       enum: [FACTUAL_ERROR, AMBIGUOUS_CORRECT_ANSWER, OFF_TOPIC, NEAR_DUPLICATE, ILL_FORMED_DISTRACTORS]
@@ -8274,13 +9234,13 @@ components:
     TutorParticipationStatus:
       type: string
       enum: [NOT_PARTICIPATED, REVIEWED_INSTRUCTIONS, TRAINED, COMPLETED]
+    ProgrammingExerciseTestCaseType:
+      type: string
+      enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
     AttachmentVideoUnitLectureReference:
       type: object
       properties:
         id: {type: integer, format: int64}
-    ProgrammingExerciseTestCaseType:
-      type: string
-      enum: [STRUCTURAL, BEHAVIORAL, DEFAULT]
     TutorialGroupSummary:
       type: object
       properties:
@@ -8720,6 +9680,17 @@ components:
         endDate: {type: string, format: date-time}
         reason: {type: string}
       required: [endDate, startDate]
+    PlagiarismDetectionConfig:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        continuousPlagiarismControlEnabled: {type: boolean}
+        continuousPlagiarismControlPostDueDateChecksEnabled: {type: boolean}
+        continuousPlagiarismControlPlagiarismCaseStudentResponsePeriod: {type: integer,
+          format: int32}
+        similarityThreshold: {type: integer, format: int32}
+        minimumScore: {type: integer, format: int32}
+        minimumSize: {type: integer, format: int32}
     ExerciseReference:
       type: object
       properties:
@@ -8768,6 +9739,61 @@ components:
         weight: {type: number, format: double}
         generatedByAi: {type: boolean}
         competency: {$ref: '#/components/schemas/CourseCompetency'}
+    ModelingExerciseResponse:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        shortName: {type: string}
+        type: {type: string}
+        exerciseType: {$ref: '#/components/schemas/ExerciseType'}
+        difficulty: {$ref: '#/components/schemas/DifficultyLevel'}
+        mode: {$ref: '#/components/schemas/ExerciseMode'}
+        maxPoints: {type: number, format: double}
+        bonusPoints: {type: number, format: double}
+        includedInOverallScore: {$ref: '#/components/schemas/IncludedInOverallScore'}
+        releaseDate: {type: string, format: date-time}
+        startDate: {type: string, format: date-time}
+        dueDate: {type: string, format: date-time}
+        assessmentDueDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        assessmentType: {$ref: '#/components/schemas/AssessmentType'}
+        secondCorrectionEnabled: {type: boolean}
+        presentationScoreEnabled: {type: boolean}
+        problemStatement: {type: string}
+        diagramType: {$ref: '#/components/schemas/DiagramType'}
+        exampleSolutionModel: {type: string}
+        exampleSolutionExplanation: {type: string}
+        gradingInstructions: {type: string}
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
+        channelName: {type: string}
+        allowComplaintsForAutomaticAssessments: {type: boolean}
+        courseId: {type: integer, format: int64}
+        courseAccuracyOfScores: {type: number, format: double}
+        course: {$ref: '#/components/schemas/CourseForQuizExercise'}
+        exerciseGroupId: {type: integer, format: int64}
+        examId: {type: integer, format: int64}
+        examPublishResultsDate: {type: string, format: date-time}
+        teamAssignmentConfig: {$ref: '#/components/schemas/TeamAssignmentConfig'}
+        gradingCriteria:
+          type: array
+          items: {$ref: '#/components/schemas/GradingCriterion'}
+        competencyLinks:
+          type: array
+          items: {$ref: '#/components/schemas/CompetencyLink'}
+          uniqueItems: true
+        plagiarismDetectionConfig: {$ref: '#/components/schemas/PlagiarismDetectionConfig'}
+        gradingInstructionFeedbackUsed: {type: boolean}
+        exampleSubmissions:
+          type: array
+          items: {$ref: '#/components/schemas/ModelingExampleSubmission'}
+          uniqueItems: true
+        teamMode: {type: boolean}
+        exerciseGroup: {$ref: '#/components/schemas/ModelingExerciseExamGroup'}
+        exerciseVariantGroup: {$ref: '#/components/schemas/ExerciseVariantGroupReference'}
     DifficultyAssessment:
       type: object
       properties:
@@ -8999,6 +10025,11 @@ components:
             items: {$ref: '#/components/schemas/QuestionStatistics'}
           participantsRated: {type: integer, format: int32}
           participantsUnrated: {type: integer, format: int32}
+    ModelingComplaintResponseItem:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        accepted: {type: boolean}
     PlagiarismVerdict:
       type: string
       enum: [PLAGIARISM, POINT_DEDUCTION, WARNING, NO_PLAGIARISM]

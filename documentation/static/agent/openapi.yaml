@@ -1976,7 +1976,17 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
         isMandatory: {type: boolean}
-        exam: {$ref: '#/components/schemas/ExamReferenceDTO'}
+        exam: {$ref: '#/components/schemas/ModelingExerciseExamReferenceDTO'}
+    ModelingExerciseExamReferenceDTO:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        title: {type: string}
+        examMode: {$ref: '#/components/schemas/ExamMode'}
+        publishResultsDate: {type: string, format: date-time}
+        exampleSolutionPublicationDate: {type: string, format: date-time}
+        numberOfCorrectionRoundsInExam: {type: integer, format: int32}
+        course: {$ref: '#/components/schemas/CourseForQuizExerciseDTO'}
     ModelingExerciseResponseDTO:
       type: object
       properties:
