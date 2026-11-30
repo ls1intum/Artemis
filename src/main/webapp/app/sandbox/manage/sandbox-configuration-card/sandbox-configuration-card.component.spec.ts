@@ -580,6 +580,24 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.isVersionSelectDisabled()).toBe(false);
         });
 
+        it('keeps the version of a newer load when the version read after the failure arrives later', () => {
+            initEdit(misconfiguredConfig());
+            const pinnedVersionRead$ = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValueOnce(pinnedVersionRead$.asObservable());
+            api.deactivate.mockReturnValueOnce(throwError(() => new Error('DEACTIVATE_FAILED')));
+            deactivateConfirmed();
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.5.0')));
+            hideAndShow();
+            expect(comp.state().frameworkVersion).toBe('3.5.0');
+
+            pinnedVersionRead$.next(configuredConfig('3.4.1'));
+            pinnedVersionRead$.complete();
+
+            expect(comp.state().frameworkVersion).toBe('3.5.0');
+            expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+        });
+
         it('still discards a load that started before a change failed', () => {
             initEdit(configuredConfig());
             const deactivate$ = new Subject<SandboxConfiguration>();

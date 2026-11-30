@@ -541,12 +541,15 @@ export class SandboxConfigurationCardComponent {
         }
     }
 
-    /** Shows the version the repository pins after a failed change, keeping the failure and Retry, unless another change started meanwhile. */
+    /**
+     * Shows the version the repository pins after a failed change, keeping the failure and Retry, unless another change started meanwhile or a newer load
+     * already replaced the failure with the repository as it is.
+     */
     private showPinnedVersionAfterFailure(exerciseId: number, operation: number): void {
         const visit = this.visit;
         this.sandboxApi.getConfiguration(exerciseId).subscribe({
             next: (configuration) => {
-                if (visit === this.visit && operation === this.operationCount && !TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
+                if (visit === this.visit && operation === this.operationCount && this.hasFailedOperation() && !TRANSIENT_SANDBOX_STATUSES.has(this.status())) {
                     this.patchState({ frameworkVersion: configuration.frameworkVersion });
                 }
             },
