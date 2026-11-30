@@ -774,6 +774,21 @@ class TestRepositoryCheckoutTest {
     }
 
     @Test
+    void skipsJavaSourcesAndBuildFilesAboveTheSizeLimitLikeTheReaderOfACommit() throws IOException {
+        String padding = "// padding\n".repeat(110_000);
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/HugeTest.java", TEST_CLASS.formatted("de.example", "HugeTest") + padding);
+
+        assertThat(TestRepositoryCheckout.javaSources(root)).containsOnlyKeys("test/de/example/SortingTest.java");
+
+        writeSource("build.gradle", "ext {\n    aresVersion = '2.2.1'\n}\n" + padding);
+
+        assertThat(TestRepositoryCheckout.detectBuildTool(root)).isEmpty();
+        assertThat(TestRepositoryCheckout.readAresVersion(root)).isEmpty();
+    }
+
+    @Test
     void findsNoSourcesInARepositoryThatDoesNotExist() {
         assertThat(TestRepositoryCheckout.javaSources(root.resolve("missing"))).isEmpty();
         assertThat(TestRepositoryFiles.isJavaSourcePath("test//de/example/SortingTest.java", _ -> false)).isTrue();
