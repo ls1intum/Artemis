@@ -45,8 +45,12 @@ continues to refer to the originally mounted file.
 To allow edits in a container, use a writable mount and give the Artemis process write permission.
 To start with an empty stylesheet, mount a writable `public/` directory. Artemis creates the CSS file
 on the first save.
-For multi-core deployments, mount the same shared file on every core if admins edit it through the UI.
-With separately provisioned copies, deploy the same file to each core through your configuration management system.
+
+For a multi-core deployment, choose how to distribute edits across the cores:
+
+* **Edit in Artemis:** Mount the same writable shared file or directory on every core. A save updates that file, and every core serves the change on the next page reload.
+* **Edit in Ansible or Docker:** Distribute identical copies to every core and mount them read-only. Admins can inspect the deployed CSS and its preview on the administration page.
+
 The editor detects changes made since you opened the file and keeps your draft if saving would overwrite
 a newer revision. Coordinate edits with deployments that write the file concurrently. For an
 Ansible-managed file, a read-only mount also prevents local edits from diverging from your playbook.

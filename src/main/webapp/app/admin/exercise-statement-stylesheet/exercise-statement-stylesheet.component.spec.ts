@@ -53,6 +53,17 @@ describe('ExerciseStatementStylesheetComponent', () => {
         expect(snippet.querySelector('div')).toBeNull();
     });
 
+    it('protects an unsaved draft when the administrator reloads the browser tab', () => {
+        load();
+        const unload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+        expect(unload()).toBe(true);
+        edit('p {}');
+        expect(unload()).toBe(false);
+        button('save').click();
+        http.expectOne({ method: 'PUT', url }).flush({ css: 'p {}', revision: 'r2', writable: true });
+        expect(unload()).toBe(true);
+    });
+
     it('saves even an empty stylesheet with the loaded revision only after an explicit click', () => {
         load();
         expect(button('save').disabled).toBe(true);

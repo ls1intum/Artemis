@@ -97,31 +97,15 @@ public class ExerciseStatementStylesheetService {
             if (!isWritable()) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The deployment stylesheet is read-only");
             }
-            boolean create = Files.notExists(stylesheet);
-            if (create) {
-                requireRevision(packagedStylesheet(), update.revision());
-                Files.createDirectories(stylesheet.getParent());
-            }
-
             byte[] replacement = update.css().getBytes(UTF_8);
-            // CREATE_NEW also protects a file provisioned by a deployment tool between the initial check and first save.
-            try (var channel = FileChannel.open(stylesheet, create ? Set.of(CREATE_NEW, READ, WRITE) : Set.of(READ, WRITE))) {
-                byte[] original = Channels.newInputStream(channel).readAllBytes();
-                if (!create) {
-                    requireRevision(original, update.revision());
+            try {
+                if (Files.notExists(stylesheet)) {
+                    requireRevision(packagedStylesheet(), update.revision());
+                    Files.createDirectories(stylesheet.getParent());
+                    createStylesheet(replacement);
                 }
-                // Replacing the inode would disconnect single-file bind mounts and discard deployment-owned ACLs.
-                try {
-                    replaceContents(channel, replacement);
-                }
-                catch (IOException ex) {
-                    try {
-                        replaceContents(channel, original);
-                    }
-                    catch (IOException restoreFailure) {
-                        ex.addSuppressed(restoreFailure);
-                    }
-                    throw ex;
+                else {
+                    updateExistingStylesheet(replacement, update.revision());
                 }
             }
             catch (FileAlreadyExistsException | NoSuchFileException ex) {
@@ -129,6 +113,43 @@ public class ExerciseStatementStylesheetService {
             }
             return snapshot(replacement, true);
         });
+    }
+
+    private void createStylesheet(byte[] content) throws IOException {
+        // Open before the cleanup block: a concurrent deployment may already own the path.
+        var created = FileChannel.open(stylesheet, CREATE_NEW, WRITE);
+        try (created) {
+            replaceContents(created, content);
+        }
+        catch (IOException ex) {
+            try {
+                Files.deleteIfExists(stylesheet);
+            }
+            catch (IOException cleanupFailure) {
+                ex.addSuppressed(cleanupFailure);
+            }
+            throw ex;
+        }
+    }
+
+    private void updateExistingStylesheet(byte[] replacement, String revision) throws IOException {
+        // Replacing the inode would disconnect single-file bind mounts and discard deployment-owned ACLs.
+        try (var channel = FileChannel.open(stylesheet, READ, WRITE)) {
+            byte[] original = Channels.newInputStream(channel).readAllBytes();
+            requireRevision(original, revision);
+            try {
+                replaceContents(channel, replacement);
+            }
+            catch (IOException ex) {
+                try {
+                    replaceContents(channel, original);
+                }
+                catch (IOException restoreFailure) {
+                    ex.addSuppressed(restoreFailure);
+                }
+                throw ex;
+            }
+        }
     }
 
     private static void replaceContents(FileChannel channel, byte[] content) throws IOException {

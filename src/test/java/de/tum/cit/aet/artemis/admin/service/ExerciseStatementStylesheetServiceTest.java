@@ -3,8 +3,15 @@ package de.tum.cit.aet.artemis.admin.service;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -18,6 +25,8 @@ import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -56,6 +65,64 @@ class ExerciseStatementStylesheetServiceTest {
 
         service.updateStylesheet(new UpdateExerciseStatementStylesheetDTO("", saved.revision()));
         assertThat(Files.size(stylesheet)).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void failedWriteRestoresThePreviousDeployment(boolean existing) throws IOException {
+        if (existing) {
+            FileUtils.writeStringToFile(stylesheet.toFile(), "/* deployed */", UTF_8);
+        }
+        var initial = service.getStylesheet();
+        try (var channels = mockStatic(Channels.class)) {
+            channels.when(() -> Channels.newInputStream(any(ReadableByteChannel.class))).thenCallRealMethod();
+            channels.when(() -> Channels.newOutputStream(any(WritableByteChannel.class))).thenAnswer(invocation -> {
+                OutputStream output = (OutputStream) invocation.callRealMethod();
+                output.write('!');
+                throw new IOException("Simulated partial write");
+            }).thenCallRealMethod();
+            assertThatExceptionOfType(ResponseStatusException.class)
+                    .isThrownBy(() -> service.updateStylesheet(new UpdateExerciseStatementStylesheetDTO("replacement", initial.revision())))
+                    .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        }
+        if (existing) {
+            assertThat(Files.readString(stylesheet)).isEqualTo(initial.css());
+        }
+        else {
+            assertThat(stylesheet).doesNotExist();
+        }
+        assertThat(service.getStylesheet()).isEqualTo(initial);
+    }
+
+    @Test
+    void keepsExternallyProvisionedFileDuringFirstSave() throws IOException {
+        var initial = service.getStylesheet();
+        Path directory = Files.createDirectory(stylesheet.getParent());
+        // A deployment tool provisions the override after the service checks the revision, before it opens the path.
+        try (var files = mockStatic(Files.class, CALLS_REAL_METHODS)) {
+            files.when(() -> Files.createDirectories(directory)).thenAnswer(invocation -> {
+                FileUtils.writeStringToFile(stylesheet.toFile(), "/* provisioned */", UTF_8);
+                return directory;
+            });
+            assertThatExceptionOfType(ResponseStatusException.class)
+                    .isThrownBy(() -> service.updateStylesheet(new UpdateExerciseStatementStylesheetDTO("replacement", initial.revision())))
+                    .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.CONFLICT);
+        }
+        assertThat(Files.readString(stylesheet)).isEqualTo("/* provisioned */");
+    }
+
+    @Test
+    void refusesToOverwriteADanglingDeploymentLink() throws IOException {
+        var initial = service.getStylesheet();
+        Files.createDirectory(stylesheet.getParent());
+        var missing = runDirectory.resolve("missing.css");
+        Files.createSymbolicLink(stylesheet, missing);
+        assertThat(service.getStylesheet().writable()).isFalse();
+        assertThatExceptionOfType(ResponseStatusException.class)
+                .isThrownBy(() -> service.updateStylesheet(new UpdateExerciseStatementStylesheetDTO("replacement", initial.revision())))
+                .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(Files.readSymbolicLink(stylesheet)).isEqualTo(missing);
+        assertThat(missing).doesNotExist();
     }
 
     @Test
