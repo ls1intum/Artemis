@@ -13,12 +13,11 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 
 /**
- * A ParticipationVcsAccessToken.
+ * A token for students that can be used to authenticate when using git via HTTPS to access the repository of a programming exercise participation.
  */
 @Entity
-@Table(name = "participation_vcs_access_token", uniqueConstraints = { @UniqueConstraint(columnNames = { "user_id", "participation_id" }) })
-
-public class ParticipationVCSAccessToken extends DomainObject {
+@Table(name = "student_git_token", uniqueConstraints = { @UniqueConstraint(columnNames = { "user_id", "participation_id" }) })
+public class StudentGitToken extends DomainObject {
 
     @ManyToOne
     @JoinColumn(nullable = false)
@@ -30,8 +29,8 @@ public class ParticipationVCSAccessToken extends DomainObject {
     @Parent
     private Participation participation;
 
-    @Column(name = "vcs_access_token", length = 50)
-    private String vcsAccessToken;
+    @Column(name = "token", length = 50)
+    private String token;
 
     public void setUser(User user) {
         this.user = user;
@@ -49,11 +48,11 @@ public class ParticipationVCSAccessToken extends DomainObject {
         return participation;
     }
 
-    public String getVcsAccessToken() {
-        return vcsAccessToken;
+    public String getToken() {
+        return token;
     }
 
-    public void setVcsAccessToken(String vcsAccessToken) {
-        this.vcsAccessToken = vcsAccessToken;
+    public void setToken(String token) {
+        this.token = token;
     }
 }

@@ -2,10 +2,10 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.core.util.HttpRequestUtils.getPeerIpAddress;
+import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_LENGTH;
+import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.secretMatches;
-import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.TOKEN_PREFIX;
-import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.VCS_ACCESS_TOKEN_LENGTH;
 
 import java.util.List;
 import java.util.Optional;
@@ -57,10 +57,10 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
@@ -104,9 +104,9 @@ public class LocalVCServletService {
     // TODO As soon as only LocalVC is supported, this Optional can be removed
     private final Optional<VcsAccessLogService> vcsAccessLogService;
 
-    private final ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private final StudentGitTokenRepository studentGitTokenRepository;
 
-    private final RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private final StaffGitTokenRepository staffGitTokenRepository;
 
     private final AuthorizationCheckService authorizationCheckService;
 
@@ -133,9 +133,9 @@ public class LocalVCServletService {
     public LocalVCServletService(AuthenticationManager authenticationManager, UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, RepositoryAccessService repositoryAccessService,
             ProgrammingExerciseParticipationService programmingExerciseParticipationService, AuxiliaryRepositoryService auxiliaryRepositoryService,
-            Optional<VcsAccessLogService> vcsAccessLogService, ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository,
-            RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository, AuthorizationCheckService authorizationCheckService, RateLimitService rateLimitService,
-            UserVcsAccessTokenService userVcsAccessTokenService, LocalVCRepositoryResolverService repositoryResolver, LocalVCAccessLogRecorderService accessLogRecorder,
+            Optional<VcsAccessLogService> vcsAccessLogService, StudentGitTokenRepository studentGitTokenRepository, StaffGitTokenRepository staffGitTokenRepository,
+            AuthorizationCheckService authorizationCheckService, RateLimitService rateLimitService, UserVcsAccessTokenService userVcsAccessTokenService,
+            LocalVCRepositoryResolverService repositoryResolver, LocalVCAccessLogRecorderService accessLogRecorder,
             LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService, PasswordAuthenticationNoticeService passwordAuthenticationNoticeService,
             BuildAgentNetworkPolicy buildAgentNetworkPolicy, LocalVCAgentTokenService agentTokenService,
             @Value("${artemis.version-control.max-repository-size-mb:20}") long maxRepositorySizeMb,
@@ -148,8 +148,8 @@ public class LocalVCServletService {
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
         this.auxiliaryRepositoryService = auxiliaryRepositoryService;
         this.vcsAccessLogService = vcsAccessLogService;
-        this.participationVCSAccessTokenRepository = participationVCSAccessTokenRepository;
-        this.repositoryVCSAccessTokenRepository = repositoryVCSAccessTokenRepository;
+        this.studentGitTokenRepository = studentGitTokenRepository;
+        this.staffGitTokenRepository = staffGitTokenRepository;
         this.authorizationCheckService = authorizationCheckService;
         this.rateLimitService = rateLimitService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
@@ -370,13 +370,13 @@ public class LocalVCServletService {
         }
 
         // check user participation VCS access token
-        if (tryAuthenticationWithParticipationVCSAccessToken(user, passwordOrToken, exercise, participationForRepository)) {
-            return new AuthenticatedUser(user, AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN);
+        if (tryAuthenticationWithStudentGitToken(user, passwordOrToken, exercise, participationForRepository)) {
+            return new AuthenticatedUser(user, AuthenticationMechanism.STUDENT_GIT_TOKEN);
         }
 
         // check repository-scoped VCS access token (course staff token bound to a single base repository)
-        if (tryAuthenticationWithRepositoryVcsAccessToken(user, passwordOrToken, localVCRepositoryUri)) {
-            return new AuthenticatedUser(user, AuthenticationMechanism.REPOSITORY_VCS_ACCESS_TOKEN);
+        if (tryAuthenticationWithStaffGitToken(user, passwordOrToken, localVCRepositoryUri)) {
+            return new AuthenticatedUser(user, AuthenticationMechanism.STAFF_GIT_TOKEN);
         }
 
         // if the user does not have an access token or used a password, we try to authenticate the user with it
@@ -444,11 +444,11 @@ public class LocalVCServletService {
      * @param localVCRepositoryUri the URI of the local version control repository the user tries to access
      * @return {@code true} if the authentication is successful, {@code false} otherwise
      */
-    private boolean tryAuthenticationWithParticipationVCSAccessToken(User user, String providedToken, GitRepositoryAccessDTO exercise,
+    private boolean tryAuthenticationWithStudentGitToken(User user, String providedToken, GitRepositoryAccessDTO exercise,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCAuthException {
 
         // Note: we first check if the user has used a vcs access token instead of a password
-        if (providedToken.startsWith(TOKEN_PREFIX) && providedToken.length() == VCS_ACCESS_TOKEN_LENGTH) {
+        if (providedToken.startsWith(GIT_TOKEN_PREFIX) && providedToken.length() == GIT_TOKEN_LENGTH) {
             try {
                 // check participation vcs access token. For an individual exercise this is the participation behind the
                 // requested repository, which authorization resolves anyway, so it is shared rather than looked up again.
@@ -465,7 +465,7 @@ public class LocalVCServletService {
                 }
                 if (participationId.isPresent()) {
                     // Only the token itself is compared, so only the token is read.
-                    var storedToken = participationVCSAccessTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId.get());
+                    var storedToken = studentGitTokenRepository.findTokenByUserIdAndParticipationId(user.getId(), participationId.get());
                     if (storedToken.isPresent() && secretMatches(storedToken.get(), providedToken)) {
                         // The matched token is deliberately not copied onto the user. Copying it would make this participation
                         // token indistinguishable from the user's own one, and the access log would record the wrong mechanism.
@@ -491,10 +491,10 @@ public class LocalVCServletService {
      * @param localVCRepositoryUri the URI of the repository the user tries to access
      * @return {@code true} if the token matches a repository token the user owns for this repository, {@code false} otherwise
      */
-    private boolean tryAuthenticationWithRepositoryVcsAccessToken(User user, String providedToken, LocalVCRepositoryUri localVCRepositoryUri) {
-        if (providedToken.startsWith(TOKEN_PREFIX) && providedToken.length() == VCS_ACCESS_TOKEN_LENGTH) {
-            var storedToken = repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
-            if (storedToken.isPresent() && secretMatches(storedToken.get().getVcsAccessToken(), providedToken)) {
+    private boolean tryAuthenticationWithStaffGitToken(User user, String providedToken, LocalVCRepositoryUri localVCRepositoryUri) {
+        if (providedToken.startsWith(GIT_TOKEN_PREFIX) && providedToken.length() == GIT_TOKEN_LENGTH) {
+            var storedToken = staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
+            if (storedToken.isPresent() && secretMatches(storedToken.get().getToken(), providedToken)) {
                 return true;
             }
         }

@@ -100,8 +100,8 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.COURSE_NOTIFICATION_STATUS, bind(notification::countCourseStatuses, notification::deleteCourseStatuses));
 
         bindings.put(UserDeletionReferencePolicy.PERSONAL_VCS_TOKEN, bind(programming::countPersonalAccessTokens, programming::deletePersonalAccessTokens));
-        bindings.put(UserDeletionReferencePolicy.PARTICIPATION_TOKEN, bind(programming::countParticipationAccessTokens, programming::deleteParticipationAccessTokens));
-        bindings.put(UserDeletionReferencePolicy.REPOSITORY_TOKEN, bind(programming::countRepositoryAccessTokens, programming::deleteRepositoryAccessTokens));
+        bindings.put(UserDeletionReferencePolicy.STUDENT_GIT_TOKEN, bind(programming::countStudentGitTokens, programming::deleteStudentGitTokens));
+        bindings.put(UserDeletionReferencePolicy.STAFF_GIT_TOKEN, bind(programming::countStaffGitTokens, programming::deleteStaffGitTokens));
         bindings.put(UserDeletionReferencePolicy.SSH_PUBLIC_KEY, bind(programming::countSshPublicKeys, programming::deleteSshPublicKeys));
         bindings.put(UserDeletionReferencePolicy.IDE_MAPPING, bind(programming::countIdeMappings, programming::deleteIdeMappings));
         bindings.put(UserDeletionReferencePolicy.VCS_ACCESS_LOG, bind(programming::countVcsAccessLogs, programming::detachVcsAccessLogs));

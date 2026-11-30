@@ -13,57 +13,57 @@ import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.repository.TeamRepository;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
-public class ParticipationVcsAccessTokenService {
+public class StudentGitTokenService {
 
-    private static final String ENTITY_NAME = "participationVcsAccessToken";
+    private static final String ENTITY_NAME = "studentGitToken";
 
-    private final ParticipationVCSAccessTokenRepository participationVcsAccessTokenRepository;
+    private final StudentGitTokenRepository studentGitTokenRepository;
 
     private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
     private final TeamRepository teamRepository;
 
-    public ParticipationVcsAccessTokenService(ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository,
+    public StudentGitTokenService(StudentGitTokenRepository studentGitTokenRepository,
             ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, TeamRepository teamRepository) {
-        this.participationVcsAccessTokenRepository = participationVCSAccessTokenRepository;
+        this.studentGitTokenRepository = studentGitTokenRepository;
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
         this.teamRepository = teamRepository;
     }
 
     /**
-     * Creates a vcs access token for a User,Participation pair and stores it in the database
+     * Creates a student git token for a user-participation pair and stores it in the database.
      *
      * @param user          the user which is owner of the token
      * @param participation the participation which belongs to the token
-     * @return the newly created ParticipationVCSAccessToken
+     * @return the newly created StudentGitToken
      */
-    public ParticipationVCSAccessToken createParticipationVCSAccessToken(User user, StudentParticipation participation) {
-        ParticipationVCSAccessToken participationVCSAccessToken = new ParticipationVCSAccessToken();
-        participationVCSAccessToken.setUser(user);
-        participationVCSAccessToken.setParticipation(participation);
-        participationVCSAccessToken.setVcsAccessToken(LocalVCPersonalAccessTokenManagementService.generateSecureVCSAccessToken());
-        return participationVcsAccessTokenRepository.save(participationVCSAccessToken);
+    public StudentGitToken createStudentGitToken(User user, StudentParticipation participation) {
+        StudentGitToken studentGitToken = new StudentGitToken();
+        studentGitToken.setUser(user);
+        studentGitToken.setParticipation(participation);
+        studentGitToken.setToken(GitTokenGenerationService.generateSecureGitToken());
+        return studentGitTokenRepository.save(studentGitToken);
     }
 
     /**
-     * Retrieves the participationVCSAccessToken for a User,Participation pair if it exists and if the user owns the participation
+     * Retrieves the student git token for a user-participation pair if it exists and if the user owns the participation.
      *
      * @param user            the user which is owner of the token
      * @param participationId the participation's id which the token belongs to
-     * @return an Optional participationVCSAccessToken,
+     * @return the student git token
      */
-    public ParticipationVCSAccessToken findByUserAndParticipationIdOrElseThrow(User user, long participationId) {
+    public StudentGitToken findByUserAndParticipationIdOrElseThrow(User user, long participationId) {
         var participation = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
         loadTeamStudentsForTeamExercise(participation);
         if (participation.isOwnedBy(user)) {
-            return participationVcsAccessTokenRepository.findByUserIdAndParticipationIdOrElseThrow(user.getId(), participationId);
+            return studentGitTokenRepository.findByUserIdAndParticipationIdOrElseThrow(user.getId(), participationId);
         }
         else {
             throw new AccessForbiddenException("Participation not owned by user");
@@ -71,29 +71,29 @@ public class ParticipationVcsAccessTokenService {
     }
 
     /**
-     * Creates a new participationVCSAccessToken for a User,Participation pair, if the user owns the participation and does not own a token for it yet. Creating a second token is
+     * Creates a new student git token for a user-participation pair, if the user owns the participation and does not own a token for it yet. Creating a second token is
      * rejected rather than returning the existing one, because the caller is expected to fetch an existing token instead of creating one.
      *
      * @param user            the user which is owner of the token
      * @param participationId the participation's id which the token belongs to
-     * @return the newly created participationVCSAccessToken
+     * @return the newly created student git token
      */
-    public ParticipationVCSAccessToken createVcsAccessTokenForUserAndParticipationIdOrElseThrow(User user, long participationId) {
+    public StudentGitToken createStudentGitTokenForUserAndParticipationIdOrElseThrow(User user, long participationId) {
         var participation = programmingExerciseStudentParticipationRepository.findByIdElseThrow(participationId);
         loadTeamStudentsForTeamExercise(participation);
         if (!participation.isOwnedBy(user)) {
             throw new AccessForbiddenException("Participation not owned by user");
         }
-        if (participationVcsAccessTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
+        if (studentGitTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
             throw alreadyExists();
         }
         try {
-            return createParticipationVCSAccessToken(user, participation);
+            return createStudentGitToken(user, participation);
         }
         catch (DataIntegrityViolationException e) {
             // A concurrent request for the same (user, participation) inserted the token first and tripped the unique constraint. Report the same conflict as the check above
             // instead of failing with an internal server error, but only if the token really is the reason, so unrelated constraint violations still surface.
-            if (participationVcsAccessTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
+            if (studentGitTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
                 throw alreadyExists();
             }
             throw e;
@@ -101,7 +101,7 @@ public class ParticipationVcsAccessTokenService {
     }
 
     private ConflictException alreadyExists() {
-        return new ConflictException("A VCS access token for this participation already exists", ENTITY_NAME, "participationVcsAccessTokenAlreadyExists");
+        return new ConflictException("A student git token for this participation already exists", ENTITY_NAME, "studentGitTokenAlreadyExists");
     }
 
     /**
@@ -123,15 +123,15 @@ public class ParticipationVcsAccessTokenService {
      * @param participationId the participation id for which the token should get deleted
      */
     public void deleteByParticipationId(long participationId) {
-        participationVcsAccessTokenRepository.deleteByParticipationId(participationId);
+        studentGitTokenRepository.deleteByParticipationId(participationId);
     }
 
     /**
-     * Deletes all participationVcsAccessTokens of a user
+     * Deletes all student git tokens of a user.
      *
      * @param userId The user's id
      */
     public void deleteAllByUserId(long userId) {
-        participationVcsAccessTokenRepository.deleteAllByUserId(userId);
+        studentGitTokenRepository.deleteAllByUserId(userId);
     }
 }

@@ -12,8 +12,8 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.PasskeyCredentialCleanupRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 
@@ -51,20 +51,20 @@ public class AccountCredentialRevocationService {
 
     private final UserSshPublicKeyService userSshPublicKeyService;
 
-    private final ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
     public AccountCredentialRevocationService(UserRepository userRepository, PasskeyCredentialCleanupRepository passkeyCredentialCleanupRepository,
-            UserSshPublicKeyService userSshPublicKeyService, ParticipationVcsAccessTokenService participationVcsAccessTokenService,
-            RepositoryVcsAccessTokenService repositoryVcsAccessTokenService, UserVcsAccessTokenService userVcsAccessTokenService) {
+            UserSshPublicKeyService userSshPublicKeyService, StudentGitTokenService studentGitTokenService, StaffGitTokenService staffGitTokenService,
+            UserVcsAccessTokenService userVcsAccessTokenService) {
         this.userRepository = userRepository;
         this.passkeyCredentialCleanupRepository = passkeyCredentialCleanupRepository;
         this.userSshPublicKeyService = userSshPublicKeyService;
-        this.participationVcsAccessTokenService = participationVcsAccessTokenService;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
+        this.staffGitTokenService = staffGitTokenService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
     }
 
@@ -106,8 +106,8 @@ public class AccountCredentialRevocationService {
         }
         if (choice.vcsAccessTokens()) {
             clearPersonalVcsAccessToken(user);
-            participationVcsAccessTokenService.deleteAllByUserId(user.getId());
-            repositoryVcsAccessTokenService.deleteAllByUserId(user.getId());
+            studentGitTokenService.deleteAllByUserId(user.getId());
+            staffGitTokenService.deleteAllByUserId(user.getId());
         }
 
         log.info("Revoked credentials of user {} ({}): passkeys={} ({} deleted), sshKeys={}, vcsAccessTokens={}", user.getLogin(), reason, choice.passkeys(), passkeysDeleted,

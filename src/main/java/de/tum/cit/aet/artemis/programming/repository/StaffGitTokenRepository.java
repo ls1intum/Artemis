@@ -16,13 +16,13 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
-import de.tum.cit.aet.artemis.programming.dto.VcsAccessTokenOverviewDTO;
+import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
+import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository<RepositoryVCSAccessToken, Long> {
+public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitToken, Long> {
 
     /**
      * Finds the repository-scoped VCS access token a user owns for a specific base repository (identified by its canonical URI).
@@ -31,7 +31,7 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
      * @param repositoryUri the canonical repository URI the token is bound to
      * @return an {@link Optional} containing the token if it exists
      */
-    Optional<RepositoryVCSAccessToken> findByUserIdAndRepositoryUri(long userId, String repositoryUri);
+    Optional<StaffGitToken> findByUserIdAndRepositoryUri(long userId, String repositoryUri);
 
     /**
      * Returns the repository URIs a user already has a token for, restricted to the given exercises. Used to batch-create only the missing tokens.
@@ -42,7 +42,7 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
      */
     @Query("""
             SELECT t.repositoryUri
-            FROM RepositoryVCSAccessToken t
+            FROM StaffGitToken t
             WHERE t.user.id = :userId
                 AND t.exercise.id IN :exerciseIds
             """)
@@ -56,7 +56,7 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
      */
     @Query("""
             SELECT t.user.id
-            FROM RepositoryVCSAccessToken t
+            FROM StaffGitToken t
             WHERE t.repositoryUri = :repositoryUri
             """)
     Set<Long> findUserIdsByRepositoryUri(@Param("repositoryUri") String repositoryUri);
@@ -93,7 +93,7 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
      * @return the user's repository-scoped tokens as overview DTOs
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.dto.VcsAccessTokenOverviewDTO(
+            SELECT new de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO(
                 t.id,
                 t.repositoryType,
                 COALESCE(course.id, examCourse.id),
@@ -104,7 +104,7 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
                 exercise.title,
                 student.login,
                 t.repositoryUri)
-            FROM RepositoryVCSAccessToken t
+            FROM StaffGitToken t
                 JOIN t.exercise exercise
                 LEFT JOIN exercise.course course
                 LEFT JOIN exercise.exerciseGroup exerciseGroup
@@ -114,5 +114,5 @@ public interface RepositoryVCSAccessTokenRepository extends ArtemisJpaRepository
                 LEFT JOIN sp.student student
             WHERE t.user.id = :userId
             """)
-    List<VcsAccessTokenOverviewDTO> findOverviewsByUserId(@Param("userId") long userId);
+    List<GitTokenOverviewDTO> findOverviewsByUserId(@Param("userId") long userId);
 }

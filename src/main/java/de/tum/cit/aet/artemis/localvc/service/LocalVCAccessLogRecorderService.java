@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
+import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.secretMatches;
-import static de.tum.cit.aet.artemis.localvc.service.LocalVCPersonalAccessTokenManagementService.TOKEN_PREFIX;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -32,14 +32,14 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.UsernameAndPass
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
  * Writes the VCS access log entries of git operations that are served, over HTTPS and over SSH, and works out how a request authenticated.
  * <p>
- * An operation is written once, as one entry, when it is over and everything about it is known. Git over HTTPS is several requests that nothing links, so no step looks for
+ * An operation is written once, as one entry, when it is over and everything about it is known. git over HTTPS is several requests that nothing links, so no step looks for
  * the entry of another one, and no entry is ever changed. The hooks of the request or command fill a {@link GitOperationAudit} while it runs, and the filter of the request or
  * the SSH command hands it over afterwards:
  * <ul>
@@ -72,7 +72,7 @@ public class LocalVCAccessLogRecorderService {
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
-    private final RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private final StaffGitTokenRepository staffGitTokenRepository;
 
     private final ProgrammingExerciseParticipationService programmingExerciseParticipationService;
 
@@ -82,15 +82,15 @@ public class LocalVCAccessLogRecorderService {
      * @param vcsAccessLogService                     writes the entries, absent on an installation without LocalVC
      * @param userRepository                          finds the user of a rejected request
      * @param userVcsAccessTokenService               tells whether a credential is the personal access token of a user
-     * @param repositoryVCSAccessTokenRepository      tells whether a credential is the token of a user for one repository
+     * @param staffGitTokenRepository                 tells whether a credential is the token of a user for one repository
      * @param programmingExerciseParticipationService finds the participation a rejected attempt is written for
      */
     public LocalVCAccessLogRecorderService(Optional<VcsAccessLogService> vcsAccessLogService, UserRepository userRepository, UserVcsAccessTokenService userVcsAccessTokenService,
-            RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository, ProgrammingExerciseParticipationService programmingExerciseParticipationService) {
+            StaffGitTokenRepository staffGitTokenRepository, ProgrammingExerciseParticipationService programmingExerciseParticipationService) {
         this.vcsAccessLogService = vcsAccessLogService;
         this.userRepository = userRepository;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
-        this.repositoryVCSAccessTokenRepository = repositoryVCSAccessTokenRepository;
+        this.staffGitTokenRepository = staffGitTokenRepository;
         this.programmingExerciseParticipationService = programmingExerciseParticipationService;
     }
 
@@ -355,19 +355,19 @@ public class LocalVCAccessLogRecorderService {
         if (password.startsWith(PERSONAL_ACCESS_TOKEN_PREFIX)) {
             return AuthenticationMechanism.AGENT_ACCESS_TOKEN;
         }
-        if (!password.startsWith(TOKEN_PREFIX)) {
+        if (!password.startsWith(GIT_TOKEN_PREFIX)) {
             return AuthenticationMechanism.PASSWORD;
         }
         if (secretMatches(userVcsAccessTokenService.findToken(user.getId()), password)) {
             return AuthenticationMechanism.USER_VCS_ACCESS_TOKEN;
         }
         if (localVCRepositoryUri != null) {
-            var repositoryToken = repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
-            if (repositoryToken.isPresent() && secretMatches(repositoryToken.get().getVcsAccessToken(), password)) {
-                return AuthenticationMechanism.REPOSITORY_VCS_ACCESS_TOKEN;
+            var repositoryToken = staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), localVCRepositoryUri.toString());
+            if (repositoryToken.isPresent() && secretMatches(repositoryToken.get().getToken(), password)) {
+                return AuthenticationMechanism.STAFF_GIT_TOKEN;
             }
         }
-        return AuthenticationMechanism.PARTICIPATION_VCS_ACCESS_TOKEN;
+        return AuthenticationMechanism.STUDENT_GIT_TOKEN;
     }
 
     /**

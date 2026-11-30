@@ -33,23 +33,23 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.util.SessionTestUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.service.CourseAccessService;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationIndependentTest;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.domain.GitTokenType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
-import de.tum.cit.aet.artemis.programming.domain.VcsAccessTokenType;
+import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
-import de.tum.cit.aet.artemis.programming.dto.VcsAccessTokenOverviewDTO;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDeletionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
-class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegrationIndependentTest {
+class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndependentTest {
 
     @Autowired
     private RepositoryAccessService repositoryAccessService;
@@ -57,10 +57,10 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     private static final String TEST_PREFIX = "repovcsat";
 
     @Autowired
-    private RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private StaffGitTokenService staffGitTokenService;
 
     @Autowired
-    private RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private StaffGitTokenRepository staffGitTokenRepository;
 
     @Autowired
     private ProgrammingExerciseDeletionService programmingExerciseDeletionService;
@@ -72,7 +72,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     private CourseAccessService courseAccessService;
 
     @Autowired
-    private ParticipationVcsAccessTokenService participationVcsAccessTokenService;
+    private StudentGitTokenService studentGitTokenService;
 
     @Autowired
     private UserActivityService userActivityService;
@@ -115,7 +115,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void tearDown() {
         // The base repository URIs are reused across test methods, but tokens are unique per (user, repository URI). Remove this test's tokens (scoped to its exercise) so they do
         // not leak into the next method and make an otherwise-empty lookup return a stale token.
-        repositoryVcsAccessTokenService.deleteByExerciseId(exercise.getId());
+        staffGitTokenService.deleteByExerciseId(exercise.getId());
         // The tutor is reused across methods. Restore its activity, including absence of a row,
         // so stale-session checks cannot backdate credentials for later tests.
         if (restoreTutorActivity) {
@@ -129,21 +129,21 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void getOrCreateToken_isScopedIdempotentAndDeletable() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
 
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
-        assertThat(token.getVcsAccessToken()).startsWith("vcpat-").hasSize(50);
+        StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        assertThat(token.getToken()).startsWith("vcpat-").hasSize(50);
         assertThat(token.getRepositoryUri()).isEqualTo(templateUri);
 
         // Calling again returns the same token (idempotent).
-        RepositoryVCSAccessToken again = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        StaffGitToken again = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         assertThat(again.getId()).isEqualTo(token.getId());
 
         // The solution repository gets a different, separate token (scope is one repository).
-        RepositoryVCSAccessToken solutionToken = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
+        StaffGitToken solutionToken = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
         assertThat(solutionToken.getId()).isNotEqualTo(token.getId());
-        assertThat(solutionToken.getVcsAccessToken()).isNotEqualTo(token.getVcsAccessToken());
+        assertThat(solutionToken.getToken()).isNotEqualTo(token.getToken());
 
-        repositoryVcsAccessTokenService.deleteByExerciseId(exercise.getId());
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        staffGitTokenService.deleteByExerciseId(exercise.getId());
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
     }
 
     @Test
@@ -152,20 +152,20 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
 
         // The exercise create/update path provisions the staff tokens ASYNCHRONOUSLY by exercise id (re-fetching the exercise off the request thread), so the request returns
         // without waiting for token generation for all staff members.
-        repositoryVcsAccessTokenService.ensureTokensForExerciseAsync(exercise.getId());
+        staffGitTokenService.ensureTokensForExerciseAsync(exercise.getId());
 
         // Poll until the asynchronously created tokens for the course's staff exist for all base repositories.
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), templateUri)).isPresent();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), exercise.getSolutionRepositoryUri())).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), templateUri)).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), exercise.getSolutionRepositoryUri())).isPresent();
         });
         // A student of the course must still not receive a staff repository token.
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(student.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(student.getId(), templateUri)).isEmpty();
     }
 
     @Test
@@ -174,24 +174,23 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
 
         // Joining the course as staff pre-provisions the tokens for the course's base repositories — asynchronously, exactly as the staff-join request path does.
-        repositoryVcsAccessTokenService.ensureTokensForStaffUserInCourseAsync(tutor, course);
-        await().atMost(15, TimeUnit.SECONDS)
-                .untilAsserted(() -> assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent());
+        staffGitTokenService.ensureTokensForStaffUserInCourseAsync(tutor, course);
+        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent());
 
         // While the user is still at least a tutor in the course, their tokens must be kept. The keep/delete decision lives in the synchronous core method that the async wrapper
         // merely delegates to; assert it directly so "keep" is deterministic instead of racing an asynchronous no-op (a "stays present" condition cannot be awaited reliably).
-        repositoryVcsAccessTokenService.deleteForUserInCourseIfNoLongerStaff(tutor, course);
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
+        staffGitTokenService.deleteForUserInCourseIfNoLongerStaff(tutor, course);
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
 
         // Once the user is no longer staff in the course, their tokens for that course's exercises are removed — asynchronously, as the staff-leave request path does.
         userService.removeUserFromCourse(tutor, course, CourseRole.TEACHING_ASSISTANT);
-        repositoryVcsAccessTokenService.deleteForUserInCourseIfNoLongerStaffAsync(tutor, course);
-        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty());
+        staffGitTokenService.deleteForUserInCourseIfNoLongerStaffAsync(tutor, course);
+        await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty());
 
         // Deleting the user's account removes any remaining repository tokens (softDeleteUser does this synchronously).
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
-        repositoryVcsAccessTokenService.deleteAllByUserId(tutor.getId());
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
+        staffGitTokenService.deleteAllByUserId(tutor.getId());
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
     }
 
     @Test
@@ -199,7 +198,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void addStaffToCourse_asynchronouslyProvisionsTokens_andRemovalDeletesThem() {
         // A dedicated user that is not yet staff in the course (so soft state of the shared per-prefix users is untouched).
         User joiningStaff = userUtilService.createAndSaveUser(TEST_PREFIX + "joiningstaff");
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
 
         // Adding the user as a staff role triggers ASYNCHRONOUS provisioning of repository tokens for every base repository of the course's exercises (the request itself returns
         // without waiting for token creation).
@@ -207,17 +206,17 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
         // The provisioning runs off the request thread, so poll until the tokens for all base repositories of the exercise exist.
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isPresent();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isPresent();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getTestRepositoryUri())).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getTestRepositoryUri())).isPresent();
         });
 
         // Removing the user's staff role (they are no longer staff in the course) deletes their repository tokens for the course — also asynchronously, so poll again.
         courseAccessService.removeUserFromCourse(joiningStaff, course, CourseRole.INSTRUCTOR);
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getTestRepositoryUri())).isEmpty();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getTestRepositoryUri())).isEmpty();
         });
     }
 
@@ -226,21 +225,21 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void registerUsersForCourse_asynchronouslyProvisionsTokensForStaff() {
         // A dedicated user, added the same way the course-member registration modal and CSV import add staff (the bulk endpoint), not the single-user add endpoint.
         User joiningStaff = userUtilService.createAndSaveUser(TEST_PREFIX + "bulkjoiningstaff");
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isEmpty();
 
         List<StudentDTO> notFound = courseAccessService.registerUsersForCourse(course.getId(), List.of(new StudentDTO(joiningStaff.getLogin(), null, null, null, null)),
                 CourseRole.INSTRUCTOR);
         assertThat(notFound).isEmpty();
 
         await().atMost(15, TimeUnit.SECONDS).untilAsserted(() -> {
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isPresent();
-            assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), templateUri)).isPresent();
+            assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(joiningStaff.getId(), exercise.getSolutionRepositoryUri())).isPresent();
         });
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getAndCreateRepositoryVcsAccessToken_asTutor() throws Exception {
+    void getAndCreateStaffGitToken_asTutor() throws Exception {
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
         // No token exists yet.
         request.get(url, HttpStatus.NOT_FOUND, String.class);
@@ -258,7 +257,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void createRepositoryVcsAccessToken_isRefusedForASessionThatPredatesTheCredentialsChange() throws Exception {
+    void createStaffGitToken_isRefusedForASessionThatPredatesTheCredentialsChange() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         Instant credentialsChangedAt = Instant.parse("2026-01-01T12:00:00Z");
         restoreTutorActivity = true;
@@ -268,7 +267,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
         request.put(url, null, HttpStatus.UNAUTHORIZED);
 
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
     }
 
     /**
@@ -277,9 +276,9 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getRepositoryVcsAccessToken_isRefusedForASessionThatPredatesTheCredentialsChange() throws Exception {
+    void getStaffGitToken_isRefusedForASessionThatPredatesTheCredentialsChange() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         Instant credentialsChangedAt = Instant.parse("2026-01-01T12:00:00Z");
         restoreTutorActivity = true;
         userActivityService.recordCredentialsChanged(tutor.getId(), credentialsChangedAt);
@@ -291,7 +290,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void repositoryVcsAccessTokenEndpoints_auxiliaryWithoutIdIsBadRequest() throws Exception {
+    void staffGitTokenEndpoints_auxiliaryWithoutIdIsBadRequest() throws Exception {
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY";
         request.get(url, HttpStatus.BAD_REQUEST, String.class);
         request.put(url, null, HttpStatus.BAD_REQUEST);
@@ -299,7 +298,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void repositoryVcsAccessTokenEndpoints_userRepositoryWithoutParticipationIdIsBadRequest() throws Exception {
+    void staffGitTokenEndpoints_userRepositoryWithoutParticipationIdIsBadRequest() throws Exception {
         // A USER (student) repository token is scoped by its participation. Requesting it without a participationId must be rejected with 400 (participationIdMissing) instead of
         // letting it reach the service and surface as a 500.
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER";
@@ -309,7 +308,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void repositoryVcsAccessTokenEndpoints_forbiddenForStudent() throws Exception {
+    void staffGitTokenEndpoints_forbiddenForStudent() throws Exception {
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
         request.get(url, HttpStatus.FORBIDDEN, String.class);
         request.put(url, null, HttpStatus.FORBIDDEN);
@@ -317,7 +316,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void repositoryVcsAccessTokenEndpoints_auxiliaryIdNotBelongingToExerciseIsNotFound() throws Exception {
+    void staffGitTokenEndpoints_auxiliaryIdNotBelongingToExerciseIsNotFound() throws Exception {
         // An auxiliaryRepositoryId that is not one of THIS exercise's auxiliary repositories (a non-existent id, or one belonging to a different exercise) must not resolve to a
         // token. The service only ever looks at the requested exercise's own auxiliary repositories, so a foreign id cannot be used to mint a token for a repository the caller
         // should not reach.
@@ -332,17 +331,17 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux.git");
 
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
-        assertThat(token.getVcsAccessToken()).startsWith("vcpat-").hasSize(50);
+        StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
+        assertThat(token.getToken()).startsWith("vcpat-").hasSize(50);
         assertThat(token.getRepositoryType()).isEqualTo(RepositoryType.AUXILIARY);
         assertThat(token.getRepositoryUri()).isEqualTo(auxiliaryRepository.getRepositoryUri());
         assertThat(token.getAuxiliaryRepository()).isNotNull();
         assertThat(token.getAuxiliaryRepository().getId()).isEqualTo(auxiliaryRepository.getId());
 
         // The auxiliary token is separate from the template token (scope is exactly one repository), and idempotent on a second call.
-        RepositoryVCSAccessToken templateToken = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        StaffGitToken templateToken = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         assertThat(templateToken.getId()).isNotEqualTo(token.getId());
-        RepositoryVCSAccessToken again = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
+        StaffGitToken again = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
         assertThat(again.getId()).isEqualTo(token.getId());
     }
 
@@ -351,12 +350,12 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void getOrCreateToken_forUnknownAuxiliaryRepository_throws() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         // No auxiliary repository with this id is attached to the exercise.
-        assertThatThrownBy(() -> repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, 999999L)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, 999999L)).isInstanceOf(EntityNotFoundException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getAndCreateRepositoryVcsAccessToken_forAuxiliaryRepository_asTutor() throws Exception {
+    void getAndCreateStaffGitToken_forAuxiliaryRepository_asTutor() throws Exception {
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux2.git");
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY&auxiliaryRepositoryId="
                 + auxiliaryRepository.getId();
@@ -376,20 +375,20 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         long exerciseId = exercise.getId();
         // Provision several tokens (multiple staff users, multiple base repositories) that all reference the exercise via the RESTRICT exercise_id foreign key.
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TEMPLATE, null);
-        assertThat(repositoryVCSAccessTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(tutor.getId(), Set.of(exerciseId))).isNotEmpty();
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
+        staffGitTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TEMPLATE, null);
+        assertThat(staffGitTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(tutor.getId(), Set.of(exerciseId))).isNotEmpty();
 
         // Deleting the exercise must NOT throw despite the RESTRICT exercise_id foreign key: the service removes the tokens before deleting the exercise.
         assertThatCode(() -> programmingExerciseDeletionService.delete(exerciseId, false)).doesNotThrowAnyException();
 
         // The exercise and every token referencing it are gone.
         assertThat(programmingExerciseRepository.findById(exerciseId)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), templateUri)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(tutor.getId(), Set.of(exerciseId))).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(tutor.getId(), Set.of(exerciseId))).isEmpty();
     }
 
     @Test
@@ -397,17 +396,17 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void deleteUser_withRepositoryTokens_doesNotThrowAndRemovesTokens() {
         // A dedicated user so soft-deleting it does not affect the shared per-prefix users used by the other test methods.
         User user = userUtilService.createAndSaveUser(TEST_PREFIX + "todelete");
-        repositoryVcsAccessTokenService.getOrCreateToken(user, exercise, RepositoryType.TEMPLATE, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(user, exercise, RepositoryType.SOLUTION, null);
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), templateUri)).isPresent();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), exercise.getSolutionRepositoryUri())).isPresent();
+        staffGitTokenService.getOrCreateToken(user, exercise, RepositoryType.TEMPLATE, null);
+        staffGitTokenService.getOrCreateToken(user, exercise, RepositoryType.SOLUTION, null);
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), templateUri)).isPresent();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), exercise.getSolutionRepositoryUri())).isPresent();
 
         // Deleting the user must NOT throw despite the RESTRICT user_id foreign key: softDeleteUser removes the user's tokens before deleting the account.
         assertThatCode(() -> userService.softDeleteUser(user.getLogin())).doesNotThrowAnyException();
 
         // All tokens owned by the user are gone.
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), templateUri)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
     }
 
     @Test
@@ -415,15 +414,15 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void deleteAuxiliaryRepository_withRepositoryToken_cascadesAndDoesNotThrow() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux-delete.git");
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isPresent();
+        StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
+        assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
         // Deleting the auxiliary repository must NOT throw and must cascade-delete the token (the auxiliary_repository_id foreign key uses ON DELETE CASCADE).
         assertThatCode(() -> auxiliaryRepositoryRepository.delete(auxiliaryRepository)).doesNotThrowAnyException();
 
         // The token that referenced the removed auxiliary repository is gone via the database cascade.
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), auxiliaryRepository.getRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findById(token.getId())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), auxiliaryRepository.getRepositoryUri())).isEmpty();
     }
 
     /**
@@ -439,21 +438,21 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux-exercise-delete.git");
 
         // Tokens of every base-repository type (including an auxiliary-scoped one) reference the exercise via the RESTRICT foreign key.
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TESTS, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
+        staffGitTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TESTS, null);
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
 
         long exerciseId = exercise.getId();
         assertThatCode(() -> programmingExerciseDeletionService.delete(exerciseId, false)).doesNotThrowAnyException();
 
         // The exercise and all of its referencing tokens are gone, and no foreign-key exception was thrown.
         assertThat(programmingExerciseRepository.findById(exerciseId)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), exercise.getTestRepositoryUri())).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), auxiliaryRepository.getRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), exercise.getSolutionRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(instructor.getId(), exercise.getTestRepositoryUri())).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), auxiliaryRepository.getRepositoryUri())).isEmpty();
     }
 
     /**
@@ -465,15 +464,15 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void deletingUserWithReferencingTokensSucceeds() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         String solutionUri = exercise.getSolutionRepositoryUri();
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
-        repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.SOLUTION, null);
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isPresent();
 
         assertThatCode(() -> userService.softDeleteUser(tutor.getLogin())).doesNotThrowAnyException();
 
         // The user's tokens were removed during the deletion, and no foreign-key exception was thrown.
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), solutionUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), templateUri)).isEmpty();
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(tutor.getId(), solutionUri)).isEmpty();
     }
 
     /**
@@ -486,8 +485,8 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux-cascade.git");
 
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isPresent();
+        StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.AUXILIARY, auxiliaryRepository.getId());
+        assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
         // This mirrors the production path (AuxiliaryRepositoryService#handleAuxiliaryRepositoriesWhenUpdatingExercises deletes removed auxiliary repositories directly).
         assertThatCode(() -> {
@@ -496,7 +495,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         }).doesNotThrowAnyException();
 
         // The ON DELETE CASCADE removed the token along with the auxiliary repository, while the exercise and unrelated tokens remain untouched.
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isEmpty();
+        assertThat(staffGitTokenRepository.findById(token.getId())).isEmpty();
         assertThat(programmingExerciseRepository.findById(exercise.getId())).isPresent();
     }
 
@@ -507,26 +506,26 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
 
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
-        assertThat(token.getVcsAccessToken()).startsWith("vcpat-").hasSize(50);
+        StaffGitToken token = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        assertThat(token.getToken()).startsWith("vcpat-").hasSize(50);
         assertThat(token.getRepositoryType()).isEqualTo(RepositoryType.USER);
         assertThat(token.getRepositoryUri()).isEqualTo(studentParticipation.getRepositoryUri());
         assertThat(token.getParticipation()).isNotNull();
         assertThat(token.getParticipation().getId()).isEqualTo(studentParticipation.getId());
 
         // Idempotent: a second call for the same (staff user, student repository) returns the same token.
-        RepositoryVCSAccessToken again = repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken again = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
         assertThat(again.getId()).isEqualTo(token.getId());
 
         // A different staff member gets a separate token for the same student repository (scope is one (user, repository) pair).
-        RepositoryVCSAccessToken instructorToken = repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(instructor, exercise, studentParticipation);
+        StaffGitToken instructorToken = staffGitTokenService.getOrCreateStudentRepositoryToken(instructor, exercise, studentParticipation);
         assertThat(instructorToken.getId()).isNotEqualTo(token.getId());
-        assertThat(instructorToken.getVcsAccessToken()).isNotEqualTo(token.getVcsAccessToken());
+        assertThat(instructorToken.getToken()).isNotEqualTo(token.getToken());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getAndCreateStudentRepositoryVcsAccessToken_asTutor() throws Exception {
+    void getAndCreateStudentStaffGitToken_asTutor() throws Exception {
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
         // No token exists yet.
@@ -575,7 +574,7 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void studentRepositoryVcsAccessTokenEndpoint_forbiddenForStudent() throws Exception {
+    void staffGitTokenEndpoint_forbiddenForStudent() throws Exception {
         // A student must not be able to mint a staff repository token for a student repository (even their own): the endpoint requires at least tutor in the course.
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
         String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
@@ -603,32 +602,32 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void deletingStudentParticipationCascadesStaffRepositoryToken() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isPresent();
+        StaffGitToken token = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
         // Remove the student's own participation token first (its participation_id foreign key is RESTRICT), then delete the participation row itself. The staff repository token's
         // participation_id foreign key is ON DELETE CASCADE, so deleting the participation must remove the staff token automatically, without a foreign-key exception.
-        participationVcsAccessTokenService.deleteByParticipationId(studentParticipation.getId());
+        studentGitTokenService.deleteByParticipationId(studentParticipation.getId());
         assertThatCode(() -> {
             programmingExerciseStudentParticipationRepository.delete(studentParticipation);
             programmingExerciseStudentParticipationRepository.flush();
         }).doesNotThrowAnyException();
 
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isEmpty();
+        assertThat(staffGitTokenRepository.findById(token.getId())).isEmpty();
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getVcsAccessTokenOverview_returnsOwnRepositoryTokensWithMetadataOnly() throws Exception {
+    void getGitTokenOverview_returnsOwnRepositoryTokensWithMetadataOnly() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
-        RepositoryVCSAccessToken templateToken = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        StaffGitToken templateToken = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        RepositoryVCSAccessToken studentToken = repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken studentToken = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
 
-        List<VcsAccessTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, VcsAccessTokenOverviewDTO.class);
+        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
 
-        // The tutor's own repository tokens (a base and a student one) are listed as repository tokens; the student's participation token belongs to the student, not the tutor.
-        assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(VcsAccessTokenType.REPOSITORY));
+        // The tutor's own staff git tokens (a base and a student one) are listed; the student git token belongs to the student, not the tutor.
+        assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(GitTokenType.STAFF));
         assertThat(overview).anySatisfy(dto -> {
             assertThat(dto.repositoryType()).isEqualTo(RepositoryType.TEMPLATE);
             assertThat(dto.courseId()).isEqualTo(course.getId());
@@ -652,13 +651,13 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getVcsAccessTokenOverview_returnsOwnParticipationToken() throws Exception {
+    void getGitTokenOverview_returnsOwnParticipationToken() throws Exception {
         // Creating the participation also creates the student's own participation token.
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
 
-        List<VcsAccessTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, VcsAccessTokenOverviewDTO.class);
+        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
 
-        assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(VcsAccessTokenType.PARTICIPATION));
+        assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(GitTokenType.STUDENT));
         assertThat(overview).anySatisfy(dto -> {
             assertThat(dto.courseId()).isEqualTo(course.getId());
             assertThat(dto.courseTitle()).isEqualTo(course.getTitle());
@@ -672,14 +671,14 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void revokeVcsAccessToken_removesOwnRepositoryTokenAndAllowsReminting() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
-        RepositoryVCSAccessToken token = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isPresent();
+        StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
         request.delete("/api/programming/vcs-access-tokens/" + token.getId() + "?tokenType=REPOSITORY", HttpStatus.NO_CONTENT);
-        assertThat(repositoryVCSAccessTokenRepository.findById(token.getId())).isEmpty();
+        assertThat(staffGitTokenRepository.findById(token.getId())).isEmpty();
 
         // The next clone-dialog visit transparently re-mints a fresh token (a new id and secret).
-        RepositoryVCSAccessToken reminted = repositoryVcsAccessTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
+        StaffGitToken reminted = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         assertThat(reminted.getId()).isNotEqualTo(token.getId());
     }
 
@@ -688,11 +687,11 @@ class RepositoryVcsAccessTokenIntegrationTest extends AbstractProgrammingIntegra
     void revokeVcsAccessToken_forAnotherUsersToken_isNotFoundAndKeepsTheToken() throws Exception {
         // A repository token owned by the instructor, not by the tutor making the request.
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
-        RepositoryVCSAccessToken instructorToken = repositoryVcsAccessTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TEMPLATE, null);
+        StaffGitToken instructorToken = staffGitTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TEMPLATE, null);
 
         // The tutor must not be able to revoke another user's token; the delete is scoped to the caller's own tokens.
         request.delete("/api/programming/vcs-access-tokens/" + instructorToken.getId() + "?tokenType=REPOSITORY", HttpStatus.NOT_FOUND);
-        assertThat(repositoryVCSAccessTokenRepository.findById(instructorToken.getId())).isPresent();
+        assertThat(staffGitTokenRepository.findById(instructorToken.getId())).isPresent();
     }
 
     /**

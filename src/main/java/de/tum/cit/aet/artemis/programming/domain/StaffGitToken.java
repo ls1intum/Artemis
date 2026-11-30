@@ -16,18 +16,18 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 
 /**
- * A repository-scoped VCS access token for course staff (tutors, editors, instructors).
+ * A token for course staff (tutors, editors, instructors) that can be used to authenticate when using git via HTTPS.
  * <p>
  * The token is bound to exactly one repository of a programming exercise: either a base repository (template, tests, solution or one auxiliary repository), or a student
  * assignment repository ({@link RepositoryType#USER}), in which case {@link #participation} points to the owning student participation. It only authenticates the owning staff
  * user; the actual authorization (at least tutor to read, at least editor to write) is still enforced on every git operation. The repository the token is valid for is identified
  * by its canonical {@code repositoryUri}.
  * <p>
- * In contrast, a {@link ParticipationVCSAccessToken} is the token a <em>student</em> owns for their <em>own</em> participation.
+ * In contrast, a {@link StudentGitToken} is the token a <em>student</em> owns for their <em>own</em> participation.
  */
 @Entity
-@Table(name = "repository_vcs_access_token", uniqueConstraints = { @UniqueConstraint(columnNames = { "user_id", "repository_uri" }) })
-public class RepositoryVCSAccessToken extends DomainObject {
+@Table(name = "staff_git_token", uniqueConstraints = { @UniqueConstraint(columnNames = { "user_id", "repository_uri" }) })
+public class StaffGitToken extends DomainObject {
 
     // All associations are lazy: the hot authentication path (lookup by user + repository URI on every git operation) only needs the token value, never the related entities.
     @ManyToOne(fetch = FetchType.LAZY)
@@ -60,8 +60,8 @@ public class RepositoryVCSAccessToken extends DomainObject {
     @Column(name = "repository_uri", length = 500)
     private String repositoryUri;
 
-    @Column(name = "vcs_access_token", length = 50)
-    private String vcsAccessToken;
+    @Column(name = "token", length = 50)
+    private String token;
 
     public User getUser() {
         return user;
@@ -111,11 +111,11 @@ public class RepositoryVCSAccessToken extends DomainObject {
         this.repositoryUri = repositoryUri;
     }
 
-    public String getVcsAccessToken() {
-        return vcsAccessToken;
+    public String getToken() {
+        return token;
     }
 
-    public void setVcsAccessToken(String vcsAccessToken) {
-        this.vcsAccessToken = vcsAccessToken;
+    public void setToken(String token) {
+        this.token = token;
     }
 }

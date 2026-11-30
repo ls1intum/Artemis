@@ -217,9 +217,9 @@ class UserDeletionEveryReferenceTest extends AbstractSpringIntegrationIndependen
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_SPECIFICATION, userId,
                 values("course_id", courseId, "course_notification_type", 1, "email", false, "push", false, "webapp", false, "summary", false));
         seed(UserDeletionReferencePolicy.COURSE_NOTIFICATION_STATUS, userId, values("course_notification_id", courseNotificationId, "status", 0));
-        seed(UserDeletionReferencePolicy.PARTICIPATION_TOKEN, userId, values("participation_id", participationId, "vcs_access_token", TEST_PREFIX + "pat"));
-        seed(UserDeletionReferencePolicy.REPOSITORY_TOKEN, userId,
-                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "vcs_access_token", TEST_PREFIX + "rt"));
+        seed(UserDeletionReferencePolicy.STUDENT_GIT_TOKEN, userId, values("participation_id", participationId, "token", TEST_PREFIX + "pat"));
+        seed(UserDeletionReferencePolicy.STAFF_GIT_TOKEN, userId,
+                values("exercise_id", exerciseId, "repository_type", "USER", "repository_uri", "http://localhost/repo.git", "token", TEST_PREFIX + "rt"));
 
         // COURSE MEMBERSHIP, COMMUNICATION and the course request
         seed(UserDeletionReferencePolicy.COURSE_ROLE, userId, values("course_id", courseId, "course_role", "STUDENT"));

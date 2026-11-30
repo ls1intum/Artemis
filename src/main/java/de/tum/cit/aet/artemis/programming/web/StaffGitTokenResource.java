@@ -22,7 +22,7 @@ import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.En
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StaffGitTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
@@ -42,11 +42,11 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 @FeatureUsage(UserFeature.GIT_CREDENTIALS)
 @RestController
 @RequestMapping("api/programming/")
-public class RepositoryVcsAccessTokenResource {
+public class StaffGitTokenResource {
 
-    private static final Logger log = LoggerFactory.getLogger(RepositoryVcsAccessTokenResource.class);
+    private static final Logger log = LoggerFactory.getLogger(StaffGitTokenResource.class);
 
-    private static final String ENTITY_NAME = "repositoryVcsAccessToken";
+    private static final String ENTITY_NAME = "staffGitToken";
 
     private final UserRepository userRepository;
 
@@ -54,19 +54,19 @@ public class RepositoryVcsAccessTokenResource {
 
     private final ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository;
 
-    private final RepositoryVcsAccessTokenService repositoryVcsAccessTokenService;
+    private final StaffGitTokenService staffGitTokenService;
 
     private final RepositoryAccessService repositoryAccessService;
 
     private final SessionFreshnessService sessionFreshnessService;
 
-    public RepositoryVcsAccessTokenResource(UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, RepositoryVcsAccessTokenService repositoryVcsAccessTokenService,
+    public StaffGitTokenResource(UserRepository userRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, StaffGitTokenService staffGitTokenService,
             RepositoryAccessService repositoryAccessService, SessionFreshnessService sessionFreshnessService) {
         this.userRepository = userRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.programmingExerciseStudentParticipationRepository = programmingExerciseStudentParticipationRepository;
-        this.repositoryVcsAccessTokenService = repositoryVcsAccessTokenService;
+        this.staffGitTokenService = staffGitTokenService;
         this.repositoryAccessService = repositoryAccessService;
         this.sessionFreshnessService = sessionFreshnessService;
     }
@@ -89,7 +89,7 @@ public class RepositoryVcsAccessTokenResource {
      */
     @GetMapping("repository-vcs-access-token")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<String> getRepositoryVcsAccessToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
+    public ResponseEntity<String> getStaffGitToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
             @RequestParam(value = "auxiliaryRepositoryId", required = false) Long auxiliaryRepositoryId,
             @RequestParam(value = "participationId", required = false) Long participationId) {
         // The tokens of course staff are provisioned whenever an exercise is created or updated, so reading one back is how a session gets a credential that outlives it.
@@ -99,10 +99,10 @@ public class RepositoryVcsAccessTokenResource {
         log.debug("REST request to get repository VCS access token of user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
-            return ResponseEntity.ok(repositoryVcsAccessTokenService.findStudentRepositoryTokenOrElseThrow(user, authorized.participation()).getVcsAccessToken());
+            return ResponseEntity.ok(staffGitTokenService.findStudentRepositoryTokenOrElseThrow(user, authorized.participation()).getToken());
         }
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
-        return ResponseEntity.ok(repositoryVcsAccessTokenService.findTokenOrElseThrow(user, exercise, repositoryType, auxiliaryRepositoryId).getVcsAccessToken());
+        return ResponseEntity.ok(staffGitTokenService.findTokenOrElseThrow(user, exercise, repositoryType, auxiliaryRepositoryId).getToken());
     }
 
     /**
@@ -116,7 +116,7 @@ public class RepositoryVcsAccessTokenResource {
      */
     @PutMapping("repository-vcs-access-token")
     @EnforceAtLeastTutorInExercise
-    public ResponseEntity<String> createRepositoryVcsAccessToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
+    public ResponseEntity<String> createStaffGitToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
             @RequestParam(value = "auxiliaryRepositoryId", required = false) Long auxiliaryRepositoryId,
             @RequestParam(value = "participationId", required = false) Long participationId) {
         sessionFreshnessService.requireCurrentSession();
@@ -125,11 +125,10 @@ public class RepositoryVcsAccessTokenResource {
         log.debug("REST request to create a repository VCS access token for user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
-            return ResponseEntity
-                    .ok(repositoryVcsAccessTokenService.getOrCreateStudentRepositoryToken(user, authorized.exercise(), authorized.participation()).getVcsAccessToken());
+            return ResponseEntity.ok(staffGitTokenService.getOrCreateStudentRepositoryToken(user, authorized.exercise(), authorized.participation()).getToken());
         }
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
-        return ResponseEntity.ok(repositoryVcsAccessTokenService.getOrCreateToken(user, exercise, repositoryType, auxiliaryRepositoryId).getVcsAccessToken());
+        return ResponseEntity.ok(staffGitTokenService.getOrCreateToken(user, exercise, repositoryType, auxiliaryRepositoryId).getToken());
     }
 
     /**

@@ -73,11 +73,11 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.localvc.service.ParticipationVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.UserCourseNotificationStatusService;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
+import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 
 /**
  * Service class for managing users.
@@ -120,7 +120,7 @@ public class UserService {
 
     private final Optional<ScienceEventApi> scienceEventApi;
 
-    private final ParticipationVcsAccessTokenService participationVCSAccessTokenService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final Optional<LearnerProfileApi> learnerProfileApi;
 
@@ -141,7 +141,7 @@ public class UserService {
     public UserService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
             AuthorityRepository authorityRepository, Optional<LdapUserService> ldapUserService, PasswordService passwordService,
             InstanceMessageSendService instanceMessageSendService, FileService fileService, Optional<ScienceEventApi> scienceEventApi,
-            ParticipationVcsAccessTokenService participationVCSAccessTokenService, Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository,
+            StudentGitTokenService studentGitTokenService, Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
             CourseNotificationSettingService courseNotificationSettingService, UserCourseNotificationStatusService userCourseNotificationStatusService,
             GlobalNotificationSettingService globalNotificationSettingService, UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
@@ -156,7 +156,7 @@ public class UserService {
         this.instanceMessageSendService = instanceMessageSendService;
         this.fileService = fileService;
         this.scienceEventApi = scienceEventApi;
-        this.participationVCSAccessTokenService = participationVCSAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.learnerProfileApi = learnerProfileApi;
         this.savedPostRepository = savedPostRepository;
         this.accountCredentialRevocationService = accountCredentialRevocationService;
@@ -885,24 +885,24 @@ public class UserService {
     }
 
     /**
-     * Get the vcs access token associated with a user and a participation
+     * Gets the student git token associated with a user and a participation.
      *
-     * @param user            the user associated with the vcs access token
-     * @param participationId the participation's participationId associated with the vcs access token
-     * @return the users participation vcs access token, or throws an exception if it does not exist
+     * @param user            the user associated with the student git token
+     * @param participationId the participation associated with the student git token
+     * @return the user's student git token
      */
-    public ParticipationVCSAccessToken getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return participationVCSAccessTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId);
+    public StudentGitToken getStudentGitTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
+        return studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId);
     }
 
     /**
-     * Create a vcs access token associated with a user and a participation, and return it
+     * Creates a student git token associated with a user and a participation.
      *
-     * @param user            the user associated with the vcs access token
-     * @param participationId the participation's participationId associated with the vcs access token
-     * @return the users newly created participation vcs access token, or throws an exception if it already existed
+     * @param user            the user associated with the student git token
+     * @param participationId the participation associated with the student git token
+     * @return the user's newly created student git token
      */
-    public ParticipationVCSAccessToken createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return participationVCSAccessTokenService.createVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId);
+    public StudentGitToken createStudentGitTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
+        return studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId);
     }
 }

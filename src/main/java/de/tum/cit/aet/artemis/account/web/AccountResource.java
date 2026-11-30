@@ -237,13 +237,13 @@ public class AccountResource {
     @GetMapping("participation-vcs-access-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> getVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
         // The token is minted when a participation is started, so reading it back is how a session gets a credential that outlives it.
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to get VCS access token of user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.getParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to get student Git token of user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(userService.getStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
@@ -258,12 +258,12 @@ public class AccountResource {
     @PutMapping("participation-vcs-access-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
-    public ResponseEntity<String> createVcsAccessToken(@RequestParam("participationId") Long participationId) {
+    public ResponseEntity<String> createStudentGitToken(@RequestParam("participationId") Long participationId) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to create a new VCS access token for user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.createParticipationVcsAccessTokenForUserAndParticipationIdOrElseThrow(user, participationId).getVcsAccessToken());
+        log.debug("REST request to create a new student Git token for user {} for participation {}", user.getLogin(), participationId);
+        return ResponseEntity.ok(userService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**

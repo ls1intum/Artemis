@@ -67,35 +67,35 @@ public interface ProgrammingDataCleanupRepository extends ArtemisJpaRepository<U
 
     @Query("""
             SELECT token.user.id AS userId, COUNT(token) AS count
-            FROM ParticipationVCSAccessToken token
+            FROM StudentGitToken token
             WHERE token.user.id IN :userIds
             GROUP BY token.user.id
             """)
-    List<UserReferenceCount> countParticipationAccessTokens(@Param("userIds") Collection<Long> userIds);
+    List<UserReferenceCount> countStudentGitTokens(@Param("userIds") Collection<Long> userIds);
 
     @Modifying
     @Transactional // ok because of delete
     @Query("""
-            DELETE FROM ParticipationVCSAccessToken token
+            DELETE FROM StudentGitToken token
             WHERE token.user.id = :userId
             """)
-    int deleteParticipationAccessTokens(@Param("userId") long userId);
+    int deleteStudentGitTokens(@Param("userId") long userId);
 
     @Query("""
             SELECT token.user.id AS userId, COUNT(token) AS count
-            FROM RepositoryVCSAccessToken token
+            FROM StaffGitToken token
             WHERE token.user.id IN :userIds
             GROUP BY token.user.id
             """)
-    List<UserReferenceCount> countRepositoryAccessTokens(@Param("userIds") Collection<Long> userIds);
+    List<UserReferenceCount> countStaffGitTokens(@Param("userIds") Collection<Long> userIds);
 
     @Modifying
     @Transactional // ok because of delete
     @Query("""
-            DELETE FROM RepositoryVCSAccessToken token
+            DELETE FROM StaffGitToken token
             WHERE token.user.id = :userId
             """)
-    int deleteRepositoryAccessTokens(@Param("userId") long userId);
+    int deleteStaffGitTokens(@Param("userId") long userId);
 
     @Query("""
             SELECT key.userId AS userId, COUNT(key) AS count

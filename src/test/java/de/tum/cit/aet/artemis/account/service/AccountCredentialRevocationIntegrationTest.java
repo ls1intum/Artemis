@@ -38,13 +38,13 @@ import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.vm.ManagedUserVM;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
+import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
+import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseStudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
@@ -115,10 +115,10 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
     private ProgrammingExerciseStudentParticipationTestRepository programmingExerciseStudentParticipationRepository;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
-    private RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private StaffGitTokenRepository staffGitTokenRepository;
 
     private User user;
 
@@ -275,8 +275,8 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         // credential in place would otherwise make a later test see two of them.
         passkeyCredentialCleanupRepository.deleteAllByUserId(user.getId());
         userSshPublicKeyRepository.deleteAll(userSshPublicKeyRepository.findAllByUserId(user.getId()));
-        participationVCSAccessTokenRepository.deleteAllByUserId(user.getId());
-        repositoryVCSAccessTokenRepository.deleteAllByUserId(user.getId());
+        studentGitTokenRepository.deleteAllByUserId(user.getId());
+        staffGitTokenRepository.deleteAllByUserId(user.getId());
 
         passkeyCredentialId = passkeyCredentialUtilService.createAndSavePasskeyCredential(user).getCredentialId();
 
@@ -300,20 +300,20 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         participation = programmingExerciseStudentParticipationRepository.save(participation);
         participationId = participation.getId();
 
-        ParticipationVCSAccessToken participationToken = new ParticipationVCSAccessToken();
-        participationToken.setUser(user);
-        participationToken.setParticipation(participation);
-        participationToken.setVcsAccessToken("participation-token-" + user.getId());
-        participationVCSAccessTokenRepository.save(participationToken);
+        StudentGitToken studentGitToken = new StudentGitToken();
+        studentGitToken.setUser(user);
+        studentGitToken.setParticipation(participation);
+        studentGitToken.setToken("participation-token-" + user.getId());
+        studentGitTokenRepository.save(studentGitToken);
 
         repositoryUri = "http://localhost/git/CRREV/crrev-template.git";
-        RepositoryVCSAccessToken repositoryToken = new RepositoryVCSAccessToken();
-        repositoryToken.setUser(user);
-        repositoryToken.setExercise(exercise);
-        repositoryToken.setRepositoryType(RepositoryType.TEMPLATE);
-        repositoryToken.setRepositoryUri(repositoryUri);
-        repositoryToken.setVcsAccessToken("repository-token-" + user.getId());
-        repositoryVCSAccessTokenRepository.save(repositoryToken);
+        StaffGitToken staffGitToken = new StaffGitToken();
+        staffGitToken.setUser(user);
+        staffGitToken.setExercise(exercise);
+        staffGitToken.setRepositoryType(RepositoryType.TEMPLATE);
+        staffGitToken.setRepositoryUri(repositoryUri);
+        staffGitToken.setToken("repository-token-" + user.getId());
+        staffGitTokenRepository.save(staffGitToken);
     }
 
     private User reloadUser() {
@@ -336,26 +336,26 @@ class AccountCredentialRevocationIntegrationTest extends AbstractSpringIntegrati
         // Revocation deletes the row, so "no token" is the absence of a row rather than nulled columns.
         assertThat(userVcsAccessTokenService.findToken(reloaded.getId())).isNull();
         assertThat(userVcsAccessTokenService.findExpiryDate(reloaded.getId())).isNull();
-        assertThat(participationVCSAccessTokenRepository.findOverviewsByUserId(user.getId())).isEmpty();
-        assertThat(repositoryVCSAccessTokenRepository.findOverviewsByUserId(user.getId())).isEmpty();
+        assertThat(studentGitTokenRepository.findOverviewsByUserId(user.getId())).isEmpty();
+        assertThat(staffGitTokenRepository.findOverviewsByUserId(user.getId())).isEmpty();
     }
 
     private void assertVcsAccessTokensKept() {
         User reloaded = reloadUser();
         assertThat(userVcsAccessTokenService.findToken(reloaded.getId())).isEqualTo("vcs-token-" + user.getId());
         assertThat(userVcsAccessTokenService.findExpiryDate(reloaded.getId())).isNotNull();
-        assertThat(participationVCSAccessTokenRepository.findByUserIdAndParticipationId(user.getId(), participationId)).hasValueSatisfying(token -> {
-            assertThat(token.getVcsAccessToken()).isEqualTo("participation-token-" + user.getId());
+        assertThat(studentGitTokenRepository.findByUserIdAndParticipationId(user.getId(), participationId)).hasValueSatisfying(token -> {
+            assertThat(token.getToken()).isEqualTo("participation-token-" + user.getId());
             assertThat(token.getUser().getId()).isEqualTo(user.getId());
             assertThat(token.getParticipation().getId()).isEqualTo(participationId);
         });
-        assertThat(participationVCSAccessTokenRepository.findOverviewsByUserId(user.getId())).hasSize(1);
-        assertThat(repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri)).hasValueSatisfying(token -> {
-            assertThat(token.getVcsAccessToken()).isEqualTo("repository-token-" + user.getId());
+        assertThat(studentGitTokenRepository.findOverviewsByUserId(user.getId())).hasSize(1);
+        assertThat(staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri)).hasValueSatisfying(token -> {
+            assertThat(token.getToken()).isEqualTo("repository-token-" + user.getId());
             assertThat(token.getRepositoryType()).isEqualTo(RepositoryType.TEMPLATE);
             assertThat(token.getRepositoryUri()).isEqualTo(repositoryUri);
         });
-        assertThat(repositoryVCSAccessTokenRepository.findOverviewsByUserId(user.getId())).hasSize(1);
+        assertThat(staffGitTokenRepository.findOverviewsByUserId(user.getId())).hasSize(1);
     }
 
     private void assertSshKeyKept() {

@@ -32,12 +32,12 @@ import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
+import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
-import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
 
 /**
- * Manages repository-scoped VCS access tokens for course staff (tutors, editors, instructors).
+ * Manages repository-scoped git tokens for course staff (tutors, editors, instructors).
  * <p>
  * Each token is bound to exactly one base repository (template, tests, solution or one auxiliary repository) of a programming exercise. Tokens are pre-provisioned eagerly when
  * staff join a course or when an exercise is created, lazily created on demand (clone dialog), and removed when staff leave, when an exercise is deleted, or when the owning user
@@ -46,11 +46,11 @@ import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRep
 @Profile(PROFILE_CORE)
 @Lazy
 @Service
-public class RepositoryVcsAccessTokenService {
+public class StaffGitTokenService {
 
-    private static final Logger log = LoggerFactory.getLogger(RepositoryVcsAccessTokenService.class);
+    private static final Logger log = LoggerFactory.getLogger(StaffGitTokenService.class);
 
-    private final RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository;
+    private final StaffGitTokenRepository staffGitTokenRepository;
 
     private final ProgrammingExerciseRepository programmingExerciseRepository;
 
@@ -58,9 +58,9 @@ public class RepositoryVcsAccessTokenService {
 
     private final AuthorizationCheckService authorizationCheckService;
 
-    public RepositoryVcsAccessTokenService(RepositoryVCSAccessTokenRepository repositoryVCSAccessTokenRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+    public StaffGitTokenService(StaffGitTokenRepository staffGitTokenRepository, ProgrammingExerciseRepository programmingExerciseRepository,
             UserCourseRoleRepository userCourseRoleRepository, AuthorizationCheckService authorizationCheckService) {
-        this.repositoryVCSAccessTokenRepository = repositoryVCSAccessTokenRepository;
+        this.staffGitTokenRepository = staffGitTokenRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.userCourseRoleRepository = userCourseRoleRepository;
         this.authorizationCheckService = authorizationCheckService;
@@ -79,8 +79,8 @@ public class RepositoryVcsAccessTokenService {
      * @param repositoryUri the canonical repository URI
      * @return the token if present
      */
-    public Optional<RepositoryVCSAccessToken> findByUserIdAndRepositoryUri(long userId, String repositoryUri) {
-        return repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(userId, repositoryUri);
+    public Optional<StaffGitToken> findByUserIdAndRepositoryUri(long userId, String repositoryUri) {
+        return staffGitTokenRepository.findByUserIdAndRepositoryUri(userId, repositoryUri);
     }
 
     /**
@@ -95,7 +95,7 @@ public class RepositoryVcsAccessTokenService {
      * @param auxiliaryRepositoryId the id of the auxiliary repository (only used for {@link RepositoryType#AUXILIARY}, otherwise {@code null})
      * @return the existing or newly created token
      */
-    public RepositoryVCSAccessToken getOrCreateToken(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
+    public StaffGitToken getOrCreateToken(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
         BaseRepository baseRepository = resolveBaseRepository(exercise, repositoryType, auxiliaryRepositoryId);
         return getOrCreate(user, baseRepository.repositoryUri(), () -> buildToken(user, exercise, baseRepository));
     }
@@ -110,7 +110,7 @@ public class RepositoryVcsAccessTokenService {
      * @param participation the student participation whose assignment repository the token grants access to
      * @return the existing or newly created token
      */
-    public RepositoryVCSAccessToken getOrCreateStudentRepositoryToken(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation) {
+    public StaffGitToken getOrCreateStudentRepositoryToken(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation) {
         String repositoryUri = studentRepositoryUriOrElseThrow(participation);
         return getOrCreate(user, repositoryUri, () -> buildStudentToken(user, exercise, participation, repositoryUri));
     }
@@ -122,27 +122,27 @@ public class RepositoryVcsAccessTokenService {
      * @param participation the student participation whose assignment repository the token grants access to
      * @return the existing token
      */
-    public RepositoryVCSAccessToken findStudentRepositoryTokenOrElseThrow(User user, ProgrammingExerciseStudentParticipation participation) {
+    public StaffGitToken findStudentRepositoryTokenOrElseThrow(User user, ProgrammingExerciseStudentParticipation participation) {
         String repositoryUri = studentRepositoryUriOrElseThrow(participation);
-        return repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri)
-                .orElseThrow(() -> new EntityNotFoundException("RepositoryVCSAccessToken for repository " + repositoryUri));
+        return staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri)
+                .orElseThrow(() -> new EntityNotFoundException("StaffGitToken for repository " + repositoryUri));
     }
 
     /**
      * Returns the existing token for the user and repository URI, or creates one via the given builder if none exists, retrying once on a unique-constraint race.
      */
-    private RepositoryVCSAccessToken getOrCreate(User user, String repositoryUri, Supplier<RepositoryVCSAccessToken> tokenBuilder) {
-        Optional<RepositoryVCSAccessToken> existingToken = repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri);
+    private StaffGitToken getOrCreate(User user, String repositoryUri, Supplier<StaffGitToken> tokenBuilder) {
+        Optional<StaffGitToken> existingToken = staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri);
         if (existingToken.isPresent()) {
             return existingToken.get();
         }
         try {
-            return repositoryVCSAccessTokenRepository.save(tokenBuilder.get());
+            return staffGitTokenRepository.save(tokenBuilder.get());
         }
         catch (DataIntegrityViolationException e) {
             // A concurrent request (e.g. a double-clicked clone dialog or a racing eager-provisioning path) inserted the token for the same (user, repository URI) first and
             // tripped the unique constraint. Re-read and return the now-existing token instead of failing the user-facing request.
-            return repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri).orElseThrow(() -> e);
+            return staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri).orElseThrow(() -> e);
         }
     }
 
@@ -155,10 +155,10 @@ public class RepositoryVcsAccessTokenService {
      * @param auxiliaryRepositoryId the id of the auxiliary repository (only for {@link RepositoryType#AUXILIARY})
      * @return the existing token
      */
-    public RepositoryVCSAccessToken findTokenOrElseThrow(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
+    public StaffGitToken findTokenOrElseThrow(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
         BaseRepository baseRepository = resolveBaseRepository(exercise, repositoryType, auxiliaryRepositoryId);
-        return repositoryVCSAccessTokenRepository.findByUserIdAndRepositoryUri(user.getId(), baseRepository.repositoryUri())
-                .orElseThrow(() -> new EntityNotFoundException("RepositoryVCSAccessToken for repository " + baseRepository.repositoryUri()));
+        return staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), baseRepository.repositoryUri())
+                .orElseThrow(() -> new EntityNotFoundException("StaffGitToken for repository " + baseRepository.repositoryUri()));
     }
 
     /**
@@ -222,8 +222,8 @@ public class RepositoryVcsAccessTokenService {
         }
         Set<Long> exerciseIds = exercises.stream().map(DomainObject::getId).collect(Collectors.toSet());
         for (User user : users) {
-            Set<String> existingUris = repositoryVCSAccessTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(user.getId(), exerciseIds);
-            List<RepositoryVCSAccessToken> toCreate = new ArrayList<>();
+            Set<String> existingUris = staffGitTokenRepository.findRepositoryUrisByUserIdAndExerciseIdIn(user.getId(), exerciseIds);
+            List<StaffGitToken> toCreate = new ArrayList<>();
             for (ProgrammingExercise exercise : exercises) {
                 for (BaseRepository baseRepository : baseRepositoriesOf(exercise)) {
                     if (!existingUris.contains(baseRepository.repositoryUri())) {
@@ -232,8 +232,8 @@ public class RepositoryVcsAccessTokenService {
                 }
             }
             if (!toCreate.isEmpty()) {
-                repositoryVCSAccessTokenRepository.saveAll(toCreate);
-                log.debug("Created {} repository VCS access tokens for staff user {} in course {}", toCreate.size(), user.getLogin(), course.getId());
+                staffGitTokenRepository.saveAll(toCreate);
+                log.debug("Created {} repository git tokens for staff user {} in course {}", toCreate.size(), user.getLogin(), course.getId());
             }
         }
     }
@@ -264,9 +264,9 @@ public class RepositoryVcsAccessTokenService {
         if (staff.isEmpty()) {
             return;
         }
-        List<RepositoryVCSAccessToken> toCreate = new ArrayList<>();
+        List<StaffGitToken> toCreate = new ArrayList<>();
         for (BaseRepository baseRepository : baseRepositoriesOf(exercise)) {
-            Set<Long> userIdsWithToken = repositoryVCSAccessTokenRepository.findUserIdsByRepositoryUri(baseRepository.repositoryUri());
+            Set<Long> userIdsWithToken = staffGitTokenRepository.findUserIdsByRepositoryUri(baseRepository.repositoryUri());
             for (User user : staff) {
                 if (!userIdsWithToken.contains(user.getId())) {
                     toCreate.add(buildToken(user, exercise, baseRepository));
@@ -274,8 +274,8 @@ public class RepositoryVcsAccessTokenService {
             }
         }
         if (!toCreate.isEmpty()) {
-            repositoryVCSAccessTokenRepository.saveAll(toCreate);
-            log.debug("Created {} repository VCS access tokens for exercise {}", toCreate.size(), exercise.getId());
+            staffGitTokenRepository.saveAll(toCreate);
+            log.debug("Created {} staff git tokens for exercise {}", toCreate.size(), exercise.getId());
         }
     }
 
@@ -311,7 +311,7 @@ public class RepositoryVcsAccessTokenService {
         }
         List<Long> exerciseIds = programmingExerciseRepository.findAllWithCategoriesByCourseId(course.getId()).stream().map(DomainObject::getId).toList();
         if (!exerciseIds.isEmpty()) {
-            repositoryVCSAccessTokenRepository.deleteAllByUserIdAndExerciseIdIn(user.getId(), exerciseIds);
+            staffGitTokenRepository.deleteAllByUserIdAndExerciseIdIn(user.getId(), exerciseIds);
         }
     }
 
@@ -322,7 +322,7 @@ public class RepositoryVcsAccessTokenService {
      * @param exerciseId the id of the programming exercise
      */
     public void deleteByExerciseId(long exerciseId) {
-        repositoryVCSAccessTokenRepository.deleteAllByExerciseId(exerciseId);
+        staffGitTokenRepository.deleteAllByExerciseId(exerciseId);
     }
 
     /**
@@ -331,28 +331,28 @@ public class RepositoryVcsAccessTokenService {
      * @param userId the id of the user
      */
     public void deleteAllByUserId(long userId) {
-        repositoryVCSAccessTokenRepository.deleteAllByUserId(userId);
+        staffGitTokenRepository.deleteAllByUserId(userId);
     }
 
-    private RepositoryVCSAccessToken buildToken(User user, ProgrammingExercise exercise, BaseRepository baseRepository) {
-        RepositoryVCSAccessToken token = new RepositoryVCSAccessToken();
+    private StaffGitToken buildToken(User user, ProgrammingExercise exercise, BaseRepository baseRepository) {
+        StaffGitToken token = new StaffGitToken();
         token.setUser(user);
         token.setExercise(exercise);
         token.setRepositoryType(baseRepository.repositoryType());
         token.setAuxiliaryRepository(baseRepository.auxiliaryRepository());
         token.setRepositoryUri(baseRepository.repositoryUri());
-        token.setVcsAccessToken(LocalVCPersonalAccessTokenManagementService.generateSecureVCSAccessToken());
+        token.setToken(GitTokenGenerationService.generateSecureGitToken());
         return token;
     }
 
-    private RepositoryVCSAccessToken buildStudentToken(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation, String repositoryUri) {
-        RepositoryVCSAccessToken token = new RepositoryVCSAccessToken();
+    private StaffGitToken buildStudentToken(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation, String repositoryUri) {
+        StaffGitToken token = new StaffGitToken();
         token.setUser(user);
         token.setExercise(exercise);
         token.setRepositoryType(RepositoryType.USER);
         token.setParticipation(participation);
         token.setRepositoryUri(repositoryUri);
-        token.setVcsAccessToken(LocalVCPersonalAccessTokenManagementService.generateSecureVCSAccessToken());
+        token.setToken(GitTokenGenerationService.generateSecureGitToken());
         return token;
     }
 

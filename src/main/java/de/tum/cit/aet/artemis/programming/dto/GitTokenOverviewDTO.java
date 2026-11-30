@@ -2,15 +2,15 @@ package de.tum.cit.aet.artemis.programming.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.programming.domain.GitTokenType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.VcsAccessTokenType;
 
 /**
- * A single VCS access token a user owns, shown in the user-settings token overview. Carries only metadata for display and revocation, never the token secret itself.
+ * A single git token a user owns, shown in the user-settings token overview. Carries only metadata for display and revocation, never the token secret itself.
  *
  * @param id              the id of the token row (used together with {@link #tokenType} to revoke it)
- * @param tokenType       whether this is a participation token (the user's own participation) or a repository-scoped token (staff)
- * @param repositoryType  the repository type for repository-scoped tokens (TEMPLATE, SOLUTION, TESTS, AUXILIARY or USER); {@code null} for participation tokens
+ * @param tokenType       whether this is a student or staff git token
+ * @param repositoryType  the repository type for staff git tokens (TEMPLATE, SOLUTION, TESTS, AUXILIARY or USER); {@code null} for student git tokens
  * @param courseId        the id of the course the token's exercise belongs to (so the client can link to the course); {@code null} if it cannot be resolved
  * @param courseTitle     the title of the course the token's exercise belongs to (disambiguates exercises with the same title across courses)
  * @param examId          the id of the exam the token's exercise belongs to, or {@code null} for a regular course exercise (so the client can build the correct exercise link)
@@ -21,7 +21,7 @@ import de.tum.cit.aet.artemis.programming.domain.VcsAccessTokenType;
  * @param repositoryUri   the canonical URI of the repository the token grants access to, so it is unambiguous which repository is meant
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record VcsAccessTokenOverviewDTO(long id, VcsAccessTokenType tokenType, RepositoryType repositoryType, Long courseId, String courseTitle, Long examId, Long exerciseGroupId,
+public record GitTokenOverviewDTO(long id, GitTokenType tokenType, RepositoryType repositoryType, Long courseId, String courseTitle, Long examId, Long exerciseGroupId,
         Long exerciseId, String exerciseTitle, String studentLogin, String repositoryUri) {
 
     /**
@@ -36,8 +36,8 @@ public record VcsAccessTokenOverviewDTO(long id, VcsAccessTokenType tokenType, R
      * @param exerciseTitle   the title of the token's programming exercise
      * @param repositoryUri   the canonical URI of the participation's repository
      */
-    public VcsAccessTokenOverviewDTO(long id, Long courseId, String courseTitle, Long examId, Long exerciseGroupId, Long exerciseId, String exerciseTitle, String repositoryUri) {
-        this(id, VcsAccessTokenType.PARTICIPATION, null, courseId, courseTitle, examId, exerciseGroupId, exerciseId, exerciseTitle, null, repositoryUri);
+    public GitTokenOverviewDTO(long id, Long courseId, String courseTitle, Long examId, Long exerciseGroupId, Long exerciseId, String exerciseTitle, String repositoryUri) {
+        this(id, GitTokenType.STUDENT, null, courseId, courseTitle, examId, exerciseGroupId, exerciseId, exerciseTitle, null, repositoryUri);
     }
 
     /**
@@ -54,8 +54,8 @@ public record VcsAccessTokenOverviewDTO(long id, VcsAccessTokenType tokenType, R
      * @param studentLogin    the student's login for a USER token, or {@code null} for a base-repository token
      * @param repositoryUri   the canonical URI of the repository the token is scoped to
      */
-    public VcsAccessTokenOverviewDTO(long id, RepositoryType repositoryType, Long courseId, String courseTitle, Long examId, Long exerciseGroupId, Long exerciseId,
-            String exerciseTitle, String studentLogin, String repositoryUri) {
-        this(id, VcsAccessTokenType.REPOSITORY, repositoryType, courseId, courseTitle, examId, exerciseGroupId, exerciseId, exerciseTitle, studentLogin, repositoryUri);
+    public GitTokenOverviewDTO(long id, RepositoryType repositoryType, Long courseId, String courseTitle, Long examId, Long exerciseGroupId, Long exerciseId, String exerciseTitle,
+            String studentLogin, String repositoryUri) {
+        this(id, GitTokenType.STAFF, repositoryType, courseId, courseTitle, examId, exerciseGroupId, exerciseId, exerciseTitle, studentLogin, repositoryUri);
     }
 }

@@ -38,7 +38,7 @@ import de.tum.cit.aet.artemis.core.util.SessionTestUtil;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -60,7 +60,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
     private UserVcsAccessTokenService userVcsAccessTokenService;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private CourseUtilService courseUtilService;
@@ -139,7 +139,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         var submission = (ProgrammingSubmission) new ProgrammingSubmission().commitHash("abc").type(SubmissionType.MANUAL).submitted(true);
         long participationId = programmingExerciseUtilService.addProgrammingSubmission(exercise, submission, PARTICIPANT).getParticipation().getId();
         // Starting a participation mints its token; the tests create it themselves, so that a refused request is told from an accepted one.
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
         return participationId;
     }
 
@@ -156,7 +156,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
 
         request.putWithResponseBody(participationTokenPath(participationId), null, String.class, HttpStatus.UNAUTHORIZED);
 
-        assertThat(participationVCSAccessTokenRepository.count()).as("no token was created for the refused session").isZero();
+        assertThat(studentGitTokenRepository.count()).as("no token was created for the refused session").isZero();
     }
 
     @Test
@@ -169,7 +169,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         String token = request.putWithResponseBody(participationTokenPath(participationId), null, String.class, HttpStatus.OK);
 
         assertThat(token).isNotBlank();
-        assertThat(participationVCSAccessTokenRepository.count()).isOne();
+        assertThat(studentGitTokenRepository.count()).isOne();
     }
 
     @Test

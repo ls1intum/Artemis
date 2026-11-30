@@ -14,13 +14,13 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
-import de.tum.cit.aet.artemis.programming.domain.ParticipationVCSAccessToken;
-import de.tum.cit.aet.artemis.programming.dto.VcsAccessTokenOverviewDTO;
+import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
+import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaRepository<ParticipationVCSAccessToken, Long> {
+public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentGitToken, Long> {
 
     /**
      * Delete all participation vcs access token that belong to the given participation
@@ -42,18 +42,18 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
 
     @Query("""
             SELECT DISTINCT p
-            FROM ParticipationVCSAccessToken p
+            FROM StudentGitToken p
                  LEFT JOIN FETCH p.participation
                  LEFT JOIN FETCH p.user
             WHERE p.user.id = :userId AND p.participation.id = :participationId
             """)
-    Optional<ParticipationVCSAccessToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
+    Optional<StudentGitToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
 
     /**
      * Reads only the token of a participation-scoped access token.
      * <p>
      * The entity variant above fetches the participation and the user alongside, each of which drags its own eager
-     * associations, in order to compare a single string. Git authentication does exactly that comparison and needs
+     * associations, in order to compare a single string. git authentication does exactly that comparison and needs
      * nothing else, on every request.
      *
      * @param userId          the id of the user the token belongs to
@@ -61,14 +61,14 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
      * @return the token, if one exists
      */
     @Query("""
-            SELECT token.vcsAccessToken
-            FROM ParticipationVCSAccessToken token
+            SELECT token.token
+            FROM StudentGitToken token
             WHERE token.user.id = :userId
                 AND token.participation.id = :participationId
             """)
     Optional<String> findTokenByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
 
-    default ParticipationVCSAccessToken findByUserIdAndParticipationIdOrElseThrow(long userId, long participationId) {
+    default StudentGitToken findByUserIdAndParticipationIdOrElseThrow(long userId, long participationId) {
         return getValueElseThrow(findByUserIdAndParticipationId(userId, participationId));
     }
 
@@ -100,7 +100,7 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
      * @return the user's participation tokens as overview DTOs
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.dto.VcsAccessTokenOverviewDTO(
+            SELECT new de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO(
                 t.id,
                 COALESCE(course.id, examCourse.id),
                 COALESCE(course.title, examCourse.title),
@@ -109,7 +109,7 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
                 exercise.id,
                 exercise.title,
                 sp.repositoryUri)
-            FROM ParticipationVCSAccessToken t
+            FROM StudentGitToken t
                 JOIN t.participation p
                 JOIN p.exercise exercise
                 LEFT JOIN TREAT(p AS ProgrammingExerciseStudentParticipation) sp
@@ -119,5 +119,5 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
                 LEFT JOIN exam.course examCourse
             WHERE t.user.id = :userId
             """)
-    List<VcsAccessTokenOverviewDTO> findOverviewsByUserId(@Param("userId") long userId);
+    List<GitTokenOverviewDTO> findOverviewsByUserId(@Param("userId") long userId);
 }

@@ -66,7 +66,7 @@ import de.tum.cit.aet.artemis.lti.domain.UserLti;
 import de.tum.cit.aet.artemis.lti.repository.UserLtiRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.repository.ParticipationVCSAccessTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseUtilService;
 
 /**
@@ -122,7 +122,7 @@ public class UserTestService {
     private MockMvc mockMvc;
 
     @Autowired
-    private ParticipationVCSAccessTokenRepository participationVCSAccessTokenRepository;
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private ParticipationTestRepository participationRepository;
@@ -820,7 +820,7 @@ public class UserTestService {
     }
 
     // Test
-    public void getAndCreateParticipationVcsAccessToken() throws Exception {
+    public void getAndCreateStudentGitToken() throws Exception {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
         // Normal participation IDs can already exist in the shared test database.
@@ -837,7 +837,7 @@ public class UserTestService {
         assertThat(token).isNotNull();
 
         // delete all tokens
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
 
         // check that token was deleted
         request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
@@ -853,12 +853,12 @@ public class UserTestService {
         assertThat(tokenAfterConflict).isEqualTo(newToken);
 
         submissionRepository.delete(submission);
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
         participationRepository.deleteById(submission.getParticipation().getId());
     }
 
     // Test
-    public void getAndCreateParticipationVcsAccessTokenForTeamExercise() throws Exception {
+    public void getAndCreateStudentGitTokenForTeamExercise() throws Exception {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
@@ -882,7 +882,7 @@ public class UserTestService {
         assertThat(token2).isEqualTo(token);
 
         submissionRepository.delete(submission);
-        participationVCSAccessTokenRepository.deleteAll();
+        studentGitTokenRepository.deleteAll();
         participationRepository.deleteById(submission.getParticipation().getId());
         teamUtilService.deleteTeam(team);
     }
