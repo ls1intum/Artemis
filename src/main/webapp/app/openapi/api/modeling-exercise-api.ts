@@ -18,9 +18,9 @@ import { Observable } from 'rxjs';
 import { ModelingExerciseResponse } from '../model/modeling-exercise-response';
 import { UpdateModelingExercise } from '../model/update-modeling-exercise';
 import { SubmissionExportOptions } from '../model/submission-export-options';
+import { ModelingExerciseListItem } from '../model/modeling-exercise-list-item';
 import { SortingOrder } from '../model/sorting-order';
 import { SearchResultPageDTOModelingExerciseListItem } from '../model/search-result-page-dto-modeling-exercise-list-item';
-import { ModelingExerciseListItem } from '../model/modeling-exercise-list-item';
 import { ImportModelingExercise } from '../model/import-modeling-exercise';
 import { appendQueryParam } from './query-params';
 
@@ -57,7 +57,7 @@ export class ModelingExerciseApi {
      * @param exerciseId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    exportExercise(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Blob>> {
+    exportModelingExercise(exerciseId: number, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Blob>> {
         const url = `${this.basePath}/api/modeling/modeling-exercises/${exerciseId}/export`;
         return this.http.get(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
     }
@@ -72,32 +72,6 @@ export class ModelingExerciseApi {
     exportSubmissions(exerciseId: number, submissionExportOptions: SubmissionExportOptions, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Blob>> {
         const url = `${this.basePath}/api/modeling/modeling-exercises/${exerciseId}/export-submissions`;
         return this.http.post(url, submissionExportOptions, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), responseType: 'blob', observe: 'response' });
-    }
-
-    /**
-     *
-     *
-     * @param searchTerm
-     * @param page
-     * @param pageSize
-     * @param sortingOrder
-     * @param isCourseFilter
-     * @param isExamFilter
-     * @param sortedColumn
-     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
-     */
-    getAllExercisesOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, isCourseFilter?: boolean, isExamFilter?: boolean, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOModelingExerciseListItem> {
-        const queryParams = new URLSearchParams();
-        appendQueryParam(queryParams, 'searchTerm', searchTerm);
-        appendQueryParam(queryParams, 'page', page);
-        appendQueryParam(queryParams, 'pageSize', pageSize);
-        appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
-        appendQueryParam(queryParams, 'isCourseFilter', isCourseFilter);
-        appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
-        appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
-        const queryString = queryParams.toString();
-        const url = `${this.basePath}/api/modeling/modeling-exercises${queryString ? `?${queryString}` : ''}`;
-        return this.http.get<SearchResultPageDTOModelingExerciseListItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**
@@ -120,6 +94,32 @@ export class ModelingExerciseApi {
     getModelingExercisesForCourse(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<ModelingExerciseListItem>> {
         const url = `${this.basePath}/api/modeling/courses/${courseId}/modeling-exercises`;
         return this.http.get<Array<ModelingExerciseListItem>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    }
+
+    /**
+     *
+     *
+     * @param searchTerm
+     * @param page
+     * @param pageSize
+     * @param sortingOrder
+     * @param isCourseFilter
+     * @param isExamFilter
+     * @param sortedColumn
+     * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
+     */
+    getModelingExercisesOnPage(searchTerm: string, page?: number, pageSize?: number, sortingOrder?: SortingOrder, isCourseFilter?: boolean, isExamFilter?: boolean, sortedColumn?: string, options?: import('./request-options').RequestOptions): Observable<SearchResultPageDTOModelingExerciseListItem> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'searchTerm', searchTerm);
+        appendQueryParam(queryParams, 'page', page);
+        appendQueryParam(queryParams, 'pageSize', pageSize);
+        appendQueryParam(queryParams, 'sortingOrder', sortingOrder);
+        appendQueryParam(queryParams, 'isCourseFilter', isCourseFilter);
+        appendQueryParam(queryParams, 'isExamFilter', isExamFilter);
+        appendQueryParam(queryParams, 'sortedColumn', sortedColumn);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/modeling/modeling-exercises${queryString ? `?${queryString}` : ''}`;
+        return this.http.get<SearchResultPageDTOModelingExerciseListItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 
     /**

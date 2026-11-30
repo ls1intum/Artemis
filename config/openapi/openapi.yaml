@@ -455,7 +455,7 @@ paths:
   /api/modeling/modeling-exercises:
     get:
       tags: [modeling-exercise]
-      operationId: getAllExercisesOnPage
+      operationId: getModelingExercisesOnPage
       parameters:
       - name: searchTerm
         in: query
@@ -3361,7 +3361,7 @@ paths:
   /api/quiz/quiz-exercises:
     get:
       tags: [quiz-exercise-retrieval]
-      operationId: getAllExercisesOnPage_1
+      operationId: getAllExercisesOnPage
       parameters:
       - name: page
         in: query
@@ -3746,7 +3746,7 @@ paths:
   /api/modeling/modeling-exercises/{exerciseId}/export:
     get:
       tags: [modeling-exercise]
-      operationId: exportExercise_1
+      operationId: exportModelingExercise
       parameters:
       - name: exerciseId
         in: path
@@ -5533,7 +5533,7 @@ paths:
   /api/modeling/participations/{participationId}/modeling-submissions/{submissionId}/results/{resultId}:
     delete:
       tags: [modeling-assessment]
-      operationId: deleteAssessment_1
+      operationId: deleteModelingAssessment
       parameters:
       - name: participationId
         in: path

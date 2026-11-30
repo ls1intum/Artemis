@@ -293,7 +293,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getAllExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
+    public ResponseEntity<SearchResultPageDTO<ModelingExerciseListItemDTO>> getModelingExercisesOnPage(@ParameterObject SearchTermPageableSearchDTO<String> search,
             @RequestParam(defaultValue = "true") boolean isCourseFilter, @RequestParam(defaultValue = "true") boolean isExamFilter) {
         final var user = userRepository.getUserWithAuthorities();
         final SearchResultPageDTO<ModelingExercise> page = modelingExerciseService.getAllOnPageWithSize(search, isCourseFilter, isExamFilter, user);
@@ -553,7 +553,7 @@ public class ModelingExerciseResource {
     @GetMapping("modeling-exercises/{exerciseId}/export")
     @EnforceAtLeastInstructorInExercise
     @FeatureToggle(Feature.Exports)
-    public ResponseEntity<Resource> exportExercise(@PathVariable long exerciseId) {
+    public ResponseEntity<Resource> exportModelingExercise(@PathVariable long exerciseId) {
         ModelingExercise modelingExercise = modelingExerciseRepository.findWithCategoriesAndGradingCriteriaByIdElseThrow(exerciseId);
         try {
             return ResponseUtil.ok(modelingExerciseWithSubmissionsExportService.exportExerciseForDownload(modelingExercise));
