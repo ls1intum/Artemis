@@ -56,6 +56,7 @@ import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow;
 import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -505,19 +506,17 @@ public class StudentExamResource {
             throw new BadRequestAlertException("Test runs do not have live events", ENTITY_NAME, "testRunNoLiveEvents");
         }
 
-        List<ExamLiveEventBaseDTO> examLiveEvents = examLiveEventRepository.findAllByStudentExamIdOrGlobalByExamId(examId, studentExam.getId()).stream().map(ExamLiveEvent::asDTO)
-                .toList();
-
-        log.debug("getExamLiveEvents done in {}ms for user {}", System.currentTimeMillis() - start, currentUser.getLogin());
-        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
-        // Include the persisted personal deadline alongside history. A client holding an older, ended attempt can
-        // then distinguish a genuine reopening from replay of an extension that was subsequently revoked.
-        if (Boolean.TRUE.equals(studentExam.isStarted()) && !Boolean.TRUE.equals(studentExam.isSubmitted()) && studentExam.getWorkingTime() != null) {
-            var endDate = studentExam.getIndividualEndDate();
-            if (endDate != null) {
-                response.header("X-Artemis-Individual-End", endDate.toInstant().toString());
-            }
+        var history = examLiveEventRepository.findHistoryWithTiming(studentExam.getId());
+        if (history.isEmpty()) {
+            throw new EntityNotFoundException("StudentExam", studentExam.getId());
         }
+        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
+        var deadline = history.getFirst().individualEndDate();
+        if (deadline != null) {
+            response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
+        }
+        log.debug("getExamLiveEvents done in {}ms for user {}", System.currentTimeMillis() - start, currentUser.getLogin());
         return response.body(examLiveEvents);
     }
 
