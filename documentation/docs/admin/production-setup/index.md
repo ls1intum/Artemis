@@ -87,11 +87,12 @@ Keep the deployed Compose revision, its environment files and the immutable imag
 rollback. The Ansible-installed test-server helper checks out a branch's tip. When rolling back
 through Helios across the role split, select a branch whose tip has the previous topology.
 For an exact-checkout rollback on the host, start in the previous checkout, set `COMPOSE_PROJECT_NAME` to the existing project
-name, `COMPOSE_FILE` to the previous topology, and use the saved environment with its
+name, `COMPOSE_FILE` to the previous topology (including any overlays in deployment order), and use the saved environment with its
 previous `ARTEMIS_DOCKER_TAG`. Pull the required images before replacing containers:
 
 ```bash
-stack=(docker compose --env-file .env --env-file "$SAVED_DOCKER_ENV" -f "$COMPOSE_FILE")
+export COMPOSE_PROJECT_NAME COMPOSE_FILE
+stack=(docker compose --env-file .env --env-file "$SAVED_DOCKER_ENV")
 "${stack[@]}" config --quiet
 "${stack[@]}" pull
 "${stack[@]}" up -d --no-build --remove-orphans
