@@ -823,7 +823,7 @@ describe('AccountService', () => {
                 expect(response.body).toEqual(token);
             });
 
-            const req = httpMock.expectOne({ method: 'GET', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'GET', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
 
@@ -833,7 +833,7 @@ describe('AccountService', () => {
 
             accountService.createStudentGitToken(participationId).subscribe(() => {});
 
-            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/participation-vcs-access-token?participationId=${participationId}` });
+            const req = httpMock.expectOne({ method: 'PUT', url: `api/account/student-git-token?participationId=${participationId}` });
             req.flush(token);
         });
     });

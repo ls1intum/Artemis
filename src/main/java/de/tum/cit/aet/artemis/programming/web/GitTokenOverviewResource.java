@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -39,8 +38,6 @@ public class GitTokenOverviewResource {
 
     private static final Logger log = LoggerFactory.getLogger(GitTokenOverviewResource.class);
 
-    private static final String ENTITY_NAME = "gitToken";
-
     private final UserRepository userRepository;
 
     private final GitTokenOverviewService gitTokenOverviewService;
@@ -51,12 +48,12 @@ public class GitTokenOverviewResource {
     }
 
     /**
-     * GET vcs-access-tokens : Returns all student and staff git tokens the current user owns as display-only overview entries. The token secret is never included. The client
+     * GET git-tokens : Returns all student and staff git tokens the current user owns as display-only overview entries. The token secret is never included. The client
      * (user settings) paginates the list.
      *
      * @return the current user's tokens as overview DTOs
      */
-    @GetMapping("vcs-access-tokens")
+    @GetMapping("git-tokens")
     @EnforceAtLeastStudent
     public ResponseEntity<List<GitTokenOverviewDTO>> getGitTokens() {
         User user = userRepository.getUser();
@@ -65,19 +62,17 @@ public class GitTokenOverviewResource {
     }
 
     /**
-     * DELETE vcs-access-tokens/{vcsAccessTokenId} : Revokes a single git token the current user owns. Scoped to the current user, so a user can never revoke another user's
+     * DELETE git-tokens/{gitTokenId} : Revokes a single git token the current user owns. Scoped to the current user, so a user can never revoke another user's
      * token. The next clone-dialog visit transparently re-mints a fresh token.
      *
-     * @param gitTokenId   the id of the token to revoke
-     * @param apiTokenType whether the token is a student or staff git token (disambiguates the id, which is only unique within its own token table)
+     * @param gitTokenId the id of the token to revoke
+     * @param tokenType  whether the token is a student or staff git token (disambiguates the id, which is only unique within its own token table)
      * @return 204 No Content
      */
-    @DeleteMapping("vcs-access-tokens/{vcsAccessTokenId}")
+    @DeleteMapping("git-tokens/{gitTokenId}")
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> revokeGitToken(@PathVariable("vcsAccessTokenId") long gitTokenId, @RequestParam("tokenType") String apiTokenType) {
+    public ResponseEntity<Void> revokeGitToken(@PathVariable long gitTokenId, @RequestParam GitTokenType tokenType) {
         User user = userRepository.getUser();
-        GitTokenType tokenType = GitTokenType.fromApiValue(apiTokenType)
-                .orElseThrow(() -> new BadRequestAlertException("Unsupported Git token type", ENTITY_NAME, "unsupportedGitTokenType"));
         log.debug("REST request to revoke {} git token {} of user {}", tokenType, gitTokenId, user.getLogin());
         gitTokenOverviewService.revokeToken(user.getId(), tokenType, gitTokenId);
         return ResponseEntity.noContent().build();

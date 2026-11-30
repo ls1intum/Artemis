@@ -573,7 +573,7 @@ export class ProgrammingExerciseService {
      * @param participationId the id of the student participation (only relevant for USER)
      */
     getStaffGitToken(exerciseId: number, repositoryType: RepositoryType, auxiliaryRepositoryId?: number, participationId?: number): Observable<HttpResponse<string>> {
-        return this.http.get<string>('api/programming/repository-vcs-access-token', {
+        return this.http.get<string>('api/programming/staff-git-token', {
             observe: 'response',
             params: this.staffGitTokenParams(exerciseId, repositoryType, auxiliaryRepositoryId, participationId),
             responseType: 'text' as 'json',
@@ -589,7 +589,7 @@ export class ProgrammingExerciseService {
      * @param participationId the id of the student participation (only relevant for USER)
      */
     createStaffGitToken(exerciseId: number, repositoryType: RepositoryType, auxiliaryRepositoryId?: number, participationId?: number): Observable<HttpResponse<string>> {
-        return this.http.put<string>('api/programming/repository-vcs-access-token', null, {
+        return this.http.put<string>('api/programming/staff-git-token', null, {
             observe: 'response',
             params: this.staffGitTokenParams(exerciseId, repositoryType, auxiliaryRepositoryId, participationId),
             responseType: 'text' as 'json',
@@ -597,7 +597,7 @@ export class ProgrammingExerciseService {
     }
 
     /**
-     * Builds the query parameters shared by the GET and PUT repository-vcs-access-token endpoints, adding the auxiliary repository id (for AUXILIARY) and the participation id (for a
+     * Builds the query parameters shared by the GET and PUT staff-git-token endpoints, adding the auxiliary repository id (for AUXILIARY) and the participation id (for a
      * USER/student repository) only when they are provided.
      */
     private staffGitTokenParams(exerciseId: number, repositoryType: RepositoryType, auxiliaryRepositoryId?: number, participationId?: number): HttpParams {

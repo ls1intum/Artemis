@@ -45,6 +45,7 @@ import de.tum.cit.aet.artemis.programming.domain.StaffGitToken;
 import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 import de.tum.cit.aet.artemis.programming.repository.StaffGitTokenRepository;
+import de.tum.cit.aet.artemis.programming.repository.StudentGitTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseDeletionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
@@ -61,6 +62,9 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Autowired
     private StaffGitTokenRepository staffGitTokenRepository;
+
+    @Autowired
+    private StudentGitTokenRepository studentGitTokenRepository;
 
     @Autowired
     private ProgrammingExerciseDeletionService programmingExerciseDeletionService;
@@ -240,7 +244,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getAndCreateStaffGitToken_asTutor() throws Exception {
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
         // No token exists yet.
         request.get(url, HttpStatus.NOT_FOUND, String.class);
         // Create it via PUT.
@@ -263,7 +267,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         restoreTutorActivity = true;
         userActivityService.recordCredentialsChanged(tutor.getId(), credentialsChangedAt);
         SessionTestUtil.actAsSessionStartedAt(tutor.getLogin(), credentialsChangedAt.minus(Duration.ofHours(1)));
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
 
         request.put(url, null, HttpStatus.UNAUTHORIZED);
 
@@ -283,7 +287,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         restoreTutorActivity = true;
         userActivityService.recordCredentialsChanged(tutor.getId(), credentialsChangedAt);
         SessionTestUtil.actAsSessionStartedAt(tutor.getLogin(), credentialsChangedAt.minus(Duration.ofHours(1)));
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
 
         request.get(url, HttpStatus.UNAUTHORIZED, String.class);
     }
@@ -291,7 +295,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void staffGitTokenEndpoints_auxiliaryWithoutIdIsBadRequest() throws Exception {
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY";
         request.get(url, HttpStatus.BAD_REQUEST, String.class);
         request.put(url, null, HttpStatus.BAD_REQUEST);
     }
@@ -301,7 +305,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     void staffGitTokenEndpoints_userRepositoryWithoutParticipationIdIsBadRequest() throws Exception {
         // A USER (student) repository token is scoped by its participation. Requesting it without a participationId must be rejected with 400 (participationIdMissing) instead of
         // letting it reach the service and surface as a 500.
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=USER";
         request.get(url, HttpStatus.BAD_REQUEST, String.class);
         request.put(url, null, HttpStatus.BAD_REQUEST);
     }
@@ -309,7 +313,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void staffGitTokenEndpoints_forbiddenForStudent() throws Exception {
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
         request.get(url, HttpStatus.FORBIDDEN, String.class);
         request.put(url, null, HttpStatus.FORBIDDEN);
     }
@@ -320,7 +324,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         // An auxiliaryRepositoryId that is not one of THIS exercise's auxiliary repositories (a non-existent id, or one belonging to a different exercise) must not resolve to a
         // token. The service only ever looks at the requested exercise's own auxiliary repositories, so a foreign id cannot be used to mint a token for a repository the caller
         // should not reach.
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY&auxiliaryRepositoryId=999999";
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY&auxiliaryRepositoryId=999999";
         request.get(url, HttpStatus.NOT_FOUND, String.class);
         request.put(url, null, HttpStatus.NOT_FOUND);
     }
@@ -357,8 +361,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getAndCreateStaffGitToken_forAuxiliaryRepository_asTutor() throws Exception {
         AuxiliaryRepository auxiliaryRepository = persistAuxiliaryRepository("http://localhost/git/TESTREPOVCSAT/testrepovcsat-aux2.git");
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY&auxiliaryRepositoryId="
-                + auxiliaryRepository.getId();
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=AUXILIARY&auxiliaryRepositoryId=" + auxiliaryRepository.getId();
         // No token exists yet.
         request.get(url, HttpStatus.NOT_FOUND, String.class);
         // Create it via PUT.
@@ -527,7 +530,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void getAndCreateStudentStaffGitToken_asTutor() throws Exception {
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
         // No token exists yet.
         request.get(url, HttpStatus.NOT_FOUND, String.class);
         // Create it via PUT (a tutor may read a student repository, so a token is handed out).
@@ -545,7 +548,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         exercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
         exercise.setDueDate(ZonedDateTime.now().plusDays(1));
         programmingExerciseRepository.save(exercise);
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + participation.getId();
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + participation.getId();
         String token = request.putWithResponseBody(url, null, String.class, HttpStatus.OK);
         var openProjection = programmingExerciseRepository.findAccessProjectionByProjectKey(exercise.getProjectKey()).getFirst();
         assertThat(openProjection.assessmentType()).isEqualTo(AssessmentType.SEMI_AUTOMATIC);
@@ -577,7 +580,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     void staffGitTokenEndpoint_forbiddenForStudent() throws Exception {
         // A student must not be able to mint a staff repository token for a student repository (even their own): the endpoint requires at least tutor in the course.
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + studentParticipation.getId();
         request.get(url, HttpStatus.FORBIDDEN, String.class);
         request.put(url, null, HttpStatus.FORBIDDEN);
     }
@@ -593,7 +596,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         ProgrammingExerciseStudentParticipation otherParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise,
                 TEST_PREFIX + "student1");
 
-        String url = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + otherParticipation.getId();
+        String url = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=USER&participationId=" + otherParticipation.getId();
         request.put(url, null, HttpStatus.BAD_REQUEST);
     }
 
@@ -618,13 +621,13 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void getGitTokenOverview_returnsOwnRepositoryTokensWithMetadataOnly() throws Exception {
+    void getGitTokenOverview_returnsOwnStaffGitTokensWithMetadataOnly() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         StaffGitToken templateToken = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
         StaffGitToken studentToken = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
 
-        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
+        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/git-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
 
         // The tutor's own staff git tokens (a base and a student one) are listed; the student git token belongs to the student, not the tutor.
         assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(GitTokenType.STAFF));
@@ -651,11 +654,11 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getGitTokenOverview_returnsOwnParticipationToken() throws Exception {
-        // Creating the participation also creates the student's own participation token.
+    void getGitTokenOverview_returnsOwnStudentGitToken() throws Exception {
+        // Creating the participation also creates the student's own student git token.
         ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
 
-        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/vcs-access-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
+        List<GitTokenOverviewDTO> overview = request.getList("/api/programming/git-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
 
         assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(GitTokenType.STUDENT));
         assertThat(overview).anySatisfy(dto -> {
@@ -669,12 +672,12 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void revokeVcsAccessToken_removesOwnRepositoryTokenAndAllowsReminting() throws Exception {
+    void revokeGitToken_removesOwnStaffGitTokenAndAllowsReminting() throws Exception {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         StaffGitToken token = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
-        request.delete("/api/programming/vcs-access-tokens/" + token.getId() + "?tokenType=REPOSITORY", HttpStatus.NO_CONTENT);
+        request.delete("/api/programming/git-tokens/" + token.getId() + "?tokenType=STAFF", HttpStatus.NO_CONTENT);
         assertThat(staffGitTokenRepository.findById(token.getId())).isEmpty();
 
         // The next clone-dialog visit transparently re-mints a fresh token (a new id and secret).
@@ -684,14 +687,26 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void revokeVcsAccessToken_forAnotherUsersToken_isNotFoundAndKeepsTheToken() throws Exception {
-        // A repository token owned by the instructor, not by the tutor making the request.
+    void revokeGitToken_forAnotherUsersToken_isNotFoundAndKeepsTheToken() throws Exception {
+        // A staff git token owned by the instructor, not by the tutor making the request.
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         StaffGitToken instructorToken = staffGitTokenService.getOrCreateToken(instructor, exercise, RepositoryType.TEMPLATE, null);
 
         // The tutor must not be able to revoke another user's token; the delete is scoped to the caller's own tokens.
-        request.delete("/api/programming/vcs-access-tokens/" + instructorToken.getId() + "?tokenType=REPOSITORY", HttpStatus.NOT_FOUND);
+        request.delete("/api/programming/git-tokens/" + instructorToken.getId() + "?tokenType=STAFF", HttpStatus.NOT_FOUND);
         assertThat(staffGitTokenRepository.findById(instructorToken.getId())).isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void revokeGitToken_removesOwnStudentGitToken() throws Exception {
+        User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
+        ProgrammingExerciseStudentParticipation participation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, student.getLogin());
+        var token = studentGitTokenService.findByUserAndParticipationIdOrElseThrow(student, participation.getId());
+
+        request.delete("/api/programming/git-tokens/" + token.getId() + "?tokenType=STUDENT", HttpStatus.NO_CONTENT);
+
+        assertThat(studentGitTokenRepository.findById(token.getId())).isEmpty();
     }
 
     /**

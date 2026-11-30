@@ -824,7 +824,7 @@ public class UserTestService {
         User user = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
 
         // Normal participation IDs can already exist in the shared test database.
-        request.get("/api/account/participation-vcs-access-token?participationId=" + Long.MAX_VALUE, HttpStatus.NOT_FOUND, String.class);
+        request.get("/api/account/student-git-token?participationId=" + Long.MAX_VALUE, HttpStatus.NOT_FOUND, String.class);
 
         var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exercise = programmingExerciseUtilService.addProgrammingExerciseToCourse(course);
@@ -833,23 +833,22 @@ public class UserTestService {
         var submission = (ProgrammingSubmission) new ProgrammingSubmission().commitHash("abc").type(SubmissionType.MANUAL).submitted(true);
         submission = programmingExerciseUtilService.addProgrammingSubmission(exercise, submission, user.getLogin());
         // request existing token
-        var token = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var token = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(token).isNotNull();
 
         // delete all tokens
         studentGitTokenRepository.deleteAll();
 
         // check that token was deleted
-        request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
-        var newToken = request.putWithResponseBody("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, String.class,
-                HttpStatus.OK);
+        request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
+        var newToken = request.putWithResponseBody("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, String.class, HttpStatus.OK);
         assertThat(newToken).isNotEqualTo(token);
 
         // creating a second token for the same participation is rejected with a conflict, not an internal server error
-        request.put("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, HttpStatus.CONFLICT);
+        request.put("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, HttpStatus.CONFLICT);
 
         // the rejected request left the existing token untouched
-        var tokenAfterConflict = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var tokenAfterConflict = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(tokenAfterConflict).isEqualTo(newToken);
 
         submissionRepository.delete(submission);
@@ -872,13 +871,12 @@ public class UserTestService {
         submission = programmingExerciseUtilService.addProgrammingSubmissionToTeamExercise(exercise, submission, team);
 
         // request existing token
-        request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
+        request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.NOT_FOUND, String.class);
 
-        var token = request.putWithResponseBody("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), null, String.class,
-                HttpStatus.OK);
+        var token = request.putWithResponseBody("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), null, String.class, HttpStatus.OK);
         assertThat(token).isNotNull();
 
-        var token2 = request.get("/api/account/participation-vcs-access-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
+        var token2 = request.get("/api/account/student-git-token?participationId=" + submission.getParticipation().getId(), HttpStatus.OK, String.class);
         assertThat(token2).isEqualTo(token);
 
         submissionRepository.delete(submission);

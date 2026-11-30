@@ -439,7 +439,7 @@ export class AccountService implements IAccountService {
      */
     getStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
-        return this.http.get<string>('api/account/participation-vcs-access-token', {
+        return this.http.get<string>('api/account/student-git-token', {
             observe: 'response',
             params,
             responseType: 'text' as 'json',
@@ -454,7 +454,7 @@ export class AccountService implements IAccountService {
      */
     createStudentGitToken(participationId: number): Observable<HttpResponse<string>> {
         const params = new HttpParams().set('participationId', participationId);
-        return this.http.put<string>('api/account/participation-vcs-access-token', null, {
+        return this.http.put<string>('api/account/student-git-token', null, {
             observe: 'response',
             params,
             responseType: 'text' as 'json',

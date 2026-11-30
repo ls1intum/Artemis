@@ -4,8 +4,8 @@ import { RepositoryType } from 'app/programming/shared/code-editor/model/code-ed
  * The kind of git token shown in the user-settings token overview. Used together with the token id to revoke a token.
  */
 export enum GitTokenType {
-    STUDENT = 'PARTICIPATION',
-    STAFF = 'REPOSITORY',
+    STUDENT = 'STUDENT',
+    STAFF = 'STAFF',
 }
 
 /**

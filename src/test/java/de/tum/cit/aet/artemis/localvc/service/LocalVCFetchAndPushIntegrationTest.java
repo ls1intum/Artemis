@@ -1800,7 +1800,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String solutionRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-solution";
 
             // The instructor obtains a repository-scoped token for the template repository via the REST endpoint (the clone-dialog flow).
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
             String token = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(token).startsWith("vcpat-").hasSize(50);
             // Requesting the token again must return the very same token (idempotent), so a re-opened clone dialog keeps working.
@@ -1842,7 +1842,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             // A tutor obtains a repository-scoped token for the tests repository via the REST endpoint (allowed for at least a tutor).
             userUtilService.changeUser(TEST_PREFIX + "tutor1");
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TESTS";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TESTS";
             String tutorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(tutorToken).startsWith("vcpat-").hasSize(50);
 
@@ -1893,7 +1893,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             String templateRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-exercise";
 
             // The instructor obtains their own repository-scoped token for the template repository.
-            String tokenUrl = "/api/programming/repository-vcs-access-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
+            String tokenUrl = "/api/programming/staff-git-token?exerciseId=" + exercise.getId() + "&repositoryType=TEMPLATE";
             String instructorToken = request.putWithResponseBody(tokenUrl, null, String.class, HttpStatus.OK);
             assertThat(instructorToken).startsWith("vcpat-").hasSize(50);
 

@@ -93,7 +93,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         userTestRepository.deleteAll(userTestRepository.searchAllByLoginOrName(Pageable.unpaged(), LOGIN));
     }
 
-    private static final String CREATE_PARTICIPATION_ACCESS_TOKEN_PATH = "/api/account/participation-vcs-access-token?participationId=1";
+    private static final String CREATE_STUDENT_GIT_TOKEN_PATH = "/api/account/student-git-token?participationId=1";
 
     /**
      * The scenario of the issue from end to end: the owner resets the password to end an intrusion and revokes every credential. The
@@ -111,7 +111,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         assertThat(userVcsAccessTokenService.findToken(user.getId())).isNull();
 
         SessionTestUtil.actAsSessionStartedAt(LOGIN, sessionStartedBeforeTheReset);
-        request.putWithResponseBody(CREATE_PARTICIPATION_ACCESS_TOKEN_PATH, null, String.class, HttpStatus.UNAUTHORIZED);
+        request.putWithResponseBody(CREATE_STUDENT_GIT_TOKEN_PATH, null, String.class, HttpStatus.UNAUTHORIZED);
 
         assertThat(userVcsAccessTokenService.findToken(user.getId())).isNull();
     }
@@ -122,7 +122,7 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         userCreationService.deactivateUser(user);
         SessionTestUtil.actAsSessionStartedAt(LOGIN, Instant.now().plus(Duration.ofMinutes(5)));
 
-        request.putWithResponseBody(CREATE_PARTICIPATION_ACCESS_TOKEN_PATH, null, String.class, HttpStatus.UNAUTHORIZED);
+        request.putWithResponseBody(CREATE_STUDENT_GIT_TOKEN_PATH, null, String.class, HttpStatus.UNAUTHORIZED);
     }
 
     private static final String PARTICIPANT_PREFIX = "sfparticipant";
@@ -143,30 +143,30 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
         return participationId;
     }
 
-    private String participationTokenPath(long participationId) {
-        return "/api/account/participation-vcs-access-token?participationId=" + participationId;
+    private String studentGitTokenPath(long participationId) {
+        return "/api/account/student-git-token?participationId=" + participationId;
     }
 
     @Test
     @WithMockUser(username = PARTICIPANT)
-    void aSessionThatStartedBeforeTheCredentialsChangedCannotCreateAParticipationAccessToken() throws Exception {
+    void aSessionThatStartedBeforeTheCredentialsChangedCannotCreateAStudentGitToken() throws Exception {
         long participationId = startParticipation();
         userActivityService.recordCredentialsChanged(userUtilService.getUserByLogin(PARTICIPANT).getId(), Instant.now());
         SessionTestUtil.actAsSessionStartedAt(PARTICIPANT, Instant.now().minus(Duration.ofHours(1)));
 
-        request.putWithResponseBody(participationTokenPath(participationId), null, String.class, HttpStatus.UNAUTHORIZED);
+        request.putWithResponseBody(studentGitTokenPath(participationId), null, String.class, HttpStatus.UNAUTHORIZED);
 
         assertThat(studentGitTokenRepository.count()).as("no token was created for the refused session").isZero();
     }
 
     @Test
     @WithMockUser(username = PARTICIPANT)
-    void aSessionThatStartedAfterTheCredentialsChangedCanCreateAParticipationAccessToken() throws Exception {
+    void aSessionThatStartedAfterTheCredentialsChangedCanCreateAStudentGitToken() throws Exception {
         long participationId = startParticipation();
         userActivityService.recordCredentialsChanged(userUtilService.getUserByLogin(PARTICIPANT).getId(), Instant.now().minus(Duration.ofHours(1)));
         SessionTestUtil.actAsSessionStartedAt(PARTICIPANT, Instant.now().minus(Duration.ofMinutes(5)));
 
-        String token = request.putWithResponseBody(participationTokenPath(participationId), null, String.class, HttpStatus.OK);
+        String token = request.putWithResponseBody(studentGitTokenPath(participationId), null, String.class, HttpStatus.OK);
 
         assertThat(token).isNotBlank();
         assertThat(studentGitTokenRepository.count()).isOne();
@@ -174,12 +174,12 @@ class SessionFreshnessIntegrationTest extends AbstractSpringIntegrationIndepende
 
     @Test
     @WithMockUser(username = LOGIN)
-    void aSessionThatStartedBeforeTheCredentialsChangedCannotReadAParticipationAccessToken() throws Exception {
+    void aSessionThatStartedBeforeTheCredentialsChangedCannotReadAStudentGitToken() throws Exception {
         Instant credentialsChangedAt = Instant.parse("2026-01-01T12:00:00Z");
         userActivityService.recordCredentialsChanged(user.getId(), credentialsChangedAt);
         SessionTestUtil.actAsSessionStartedAt(LOGIN, credentialsChangedAt.minus(Duration.ofHours(1)));
 
-        request.get("/api/account/participation-vcs-access-token?participationId=1", HttpStatus.UNAUTHORIZED, String.class);
+        request.get("/api/account/student-git-token?participationId=1", HttpStatus.UNAUTHORIZED, String.class);
     }
 
     /**

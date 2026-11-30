@@ -210,7 +210,7 @@ public class AccountResource {
 
     /**
      * DELETE user-vcs-access-token : deletes the personal vcsAccessToken of a user, for a token that leaked or is not needed any more. The personal token is deprecated and
-     * cannot be created any more; the access tokens of a single participation or repository replace it.
+     * cannot be created any more; student and staff git tokens replace it.
      *
      * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found), or with status 400 (Bad Request)
      */
@@ -226,15 +226,15 @@ public class AccountResource {
     }
 
     /**
-     * GET participation-vcs-access-token : get the vcsToken for of a user for a participation
+     * GET student-git-token : Gets the student git token of the current user for a participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be fetched
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @GetMapping("participation-vcs-access-token")
+    @GetMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<String> getStudentGitToken(@RequestParam("participationId") Long participationId) {
@@ -242,27 +242,27 @@ public class AccountResource {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to get student Git token of user {} for participation {}", user.getLogin(), participationId);
+        log.debug("REST request to get student git token of user {} for participation {}", user.getLogin(), participationId);
         return ResponseEntity.ok(userService.getStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
-     * PUT participation-vcs-access-token : add a vcsToken for of a user for a participation
+     * PUT student-git-token : Creates a student git token for the current user and participation.
      *
-     * @param participationId the participation for which the access token should be fetched
+     * @param participationId the participation for which the student git token should be created
      *
-     * @return the versionControlAccessToken belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the
-     *         credentials of the account last changed
+     * @return the student git token belonging to the provided participation and user, or status 401 (Unauthorized) if the session was established before the credentials of the
+     *         account last changed
      */
     @FeatureUsage(UserFeature.GIT_CREDENTIALS)
-    @PutMapping("participation-vcs-access-token")
+    @PutMapping("student-git-token")
     @EnforceAtLeastStudent
     @AllowedTools(ToolTokenType.SCORPIO)
     public ResponseEntity<String> createStudentGitToken(@RequestParam("participationId") Long participationId) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
 
-        log.debug("REST request to create a new student Git token for user {} for participation {}", user.getLogin(), participationId);
+        log.debug("REST request to create a new student git token for user {} for participation {}", user.getLogin(), participationId);
         return ResponseEntity.ok(userService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 

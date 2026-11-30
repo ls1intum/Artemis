@@ -6,7 +6,7 @@ import { GitTokenOverview, GitTokenType } from 'app/account/user/settings/creden
 @Service()
 export class GitTokenOverviewService {
     private readonly http = inject(HttpClient);
-    private readonly resourceUrl = 'api/programming/vcs-access-tokens';
+    private readonly resourceUrl = 'api/programming/git-tokens';
 
     /**
      * Loads all student and staff git tokens the current user owns for the token overview. The token secret is never returned.
@@ -19,9 +19,9 @@ export class GitTokenOverviewService {
      * Revokes (deletes) a single token the current user owns. The next clone-dialog visit transparently re-mints a fresh token.
      *
      * @param tokenType whether the token is a student or staff git token
-     * @param id        the id of the token to revoke
+     * @param gitTokenId the id of the token to revoke
      */
-    revokeToken(tokenType: GitTokenType, id: number): Observable<void> {
-        return this.http.delete<void>(`${this.resourceUrl}/${id}`, { params: { tokenType } });
+    revokeToken(tokenType: GitTokenType, gitTokenId: number): Observable<void> {
+        return this.http.delete<void>(`${this.resourceUrl}/${gitTokenId}`, { params: { tokenType } });
     }
 }

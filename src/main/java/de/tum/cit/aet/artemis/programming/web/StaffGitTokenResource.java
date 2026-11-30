@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.programming.service.RepositoryAccessService;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 
 /**
- * REST controller that hands out repository-scoped VCS access tokens for course staff (tutors, editors, instructors). A token can be bound to a base repository (template, tests,
+ * REST controller that hands out staff git tokens for course staff (tutors, editors, instructors). A token can be bound to a base repository (template, tests,
  * solution, auxiliary) or to a student assignment repository ({@link RepositoryType#USER}) of a programming exercise. Access is restricted to at least tutor in the exercise's
  * course; for a student repository the caller must additionally be allowed to read that exact repository. The actual git authorization (read vs. write) is still enforced on every
  * git operation, so handing out a token never widens a user's permissions.
@@ -78,7 +78,7 @@ public class StaffGitTokenResource {
     }
 
     /**
-     * GET repository-vcs-access-token : Returns the repository-scoped VCS access token of the current user for a repository of a programming exercise. Returns 404 if no token
+     * GET staff-git-token : Returns the staff git token of the current user for a repository of a programming exercise. Returns 404 if no token
      * exists yet (the client then creates one via the PUT endpoint).
      *
      * @param exerciseId            the id of the programming exercise
@@ -87,7 +87,7 @@ public class StaffGitTokenResource {
      * @param participationId       the id of the student participation (required for {@link RepositoryType#USER}, otherwise ignored)
      * @return the token string
      */
-    @GetMapping("repository-vcs-access-token")
+    @GetMapping("staff-git-token")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<String> getStaffGitToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
             @RequestParam(value = "auxiliaryRepositoryId", required = false) Long auxiliaryRepositoryId,
@@ -96,7 +96,7 @@ public class StaffGitTokenResource {
         sessionFreshnessService.requireCurrentSession();
         validateRepositoryTypeInput(repositoryType, auxiliaryRepositoryId, participationId);
         User user = userRepository.getUser();
-        log.debug("REST request to get repository VCS access token of user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
+        log.debug("REST request to get staff git token of user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
             return ResponseEntity.ok(staffGitTokenService.findStudentRepositoryTokenOrElseThrow(user, authorized.participation()).getToken());
@@ -106,7 +106,7 @@ public class StaffGitTokenResource {
     }
 
     /**
-     * PUT repository-vcs-access-token : Returns the existing repository-scoped VCS access token of the current user for a repository, creating it if none exists.
+     * PUT staff-git-token : Returns the existing staff git token of the current user for a repository, creating it if none exists.
      *
      * @param exerciseId            the id of the programming exercise
      * @param repositoryType        the repository type (TEMPLATE, SOLUTION, TESTS, AUXILIARY or USER)
@@ -114,7 +114,7 @@ public class StaffGitTokenResource {
      * @param participationId       the id of the student participation (required for {@link RepositoryType#USER}, otherwise ignored)
      * @return the token string, or status 401 (Unauthorized) if the session was established before the credentials of the account last changed
      */
-    @PutMapping("repository-vcs-access-token")
+    @PutMapping("staff-git-token")
     @EnforceAtLeastTutorInExercise
     public ResponseEntity<String> createStaffGitToken(@RequestParam("exerciseId") long exerciseId, @RequestParam("repositoryType") RepositoryType repositoryType,
             @RequestParam(value = "auxiliaryRepositoryId", required = false) Long auxiliaryRepositoryId,
@@ -122,7 +122,7 @@ public class StaffGitTokenResource {
         sessionFreshnessService.requireCurrentSession();
         validateRepositoryTypeInput(repositoryType, auxiliaryRepositoryId, participationId);
         User user = userRepository.getUser();
-        log.debug("REST request to create a repository VCS access token for user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
+        log.debug("REST request to create a staff git token for user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
             return ResponseEntity.ok(staffGitTokenService.getOrCreateStudentRepositoryToken(user, authorized.exercise(), authorized.participation()).getToken());
@@ -168,7 +168,7 @@ public class StaffGitTokenResource {
         }
         if (repositoryType != RepositoryType.TEMPLATE && repositoryType != RepositoryType.SOLUTION && repositoryType != RepositoryType.TESTS
                 && repositoryType != RepositoryType.AUXILIARY) {
-            throw new BadRequestAlertException("Only base repositories (TEMPLATE, SOLUTION, TESTS, AUXILIARY) or a student repository (USER) can have staff VCS access tokens",
+            throw new BadRequestAlertException("Only base repositories (TEMPLATE, SOLUTION, TESTS, AUXILIARY) or a student repository (USER) can have staff git tokens",
                     ENTITY_NAME, "unsupportedRepositoryType");
         }
         if (repositoryType == RepositoryType.AUXILIARY && auxiliaryRepositoryId == null) {
