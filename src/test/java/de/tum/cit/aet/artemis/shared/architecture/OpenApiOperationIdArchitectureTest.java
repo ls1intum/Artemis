@@ -7,8 +7,8 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -17,13 +17,16 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
+import org.springdoc.core.service.OpenAPIService;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 
+import de.tum.cit.aet.artemis.OpenAPIConfiguration;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -43,6 +46,12 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
 
     private static final Path OPENAPI_GRADLE_SCRIPT = Path.of("gradle", "openapi.gradle");
 
+    /**
+     * springdoc documents a mapping without an HTTP method once for each of these, all with the same operation id.
+     */
+    private static final Set<RequestMethod> SPRINGDOC_DEFAULT_HTTP_METHODS = EnumSet.of(RequestMethod.GET, RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH,
+            RequestMethod.DELETE, RequestMethod.OPTIONS, RequestMethod.HEAD);
+
     @Test
     void everyOperationHasItsOwnHandlerNameInItsApiClass() throws IOException {
         String script = Files.readString(OPENAPI_GRADLE_SCRIPT);
@@ -57,7 +66,7 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
                 .filter(javaClass -> !javaClass.isAnnotatedWith(Hidden.class)).map(JavaClass::reflect).forEach(controller -> {
                     // springdoc tags an operation with the controller's @Tag, or else with the controller's name; the tag is the API class.
                     Tag tag = AnnotatedElementUtils.findMergedAnnotation(controller, Tag.class);
-                    String apiClass = apiClassName(tag != null ? tag.name() : controller.getSimpleName());
+                    String apiClass = OpenAPIConfiguration.apiClassName(tag != null ? tag.name() : OpenAPIService.splitCamelCase(controller.getSimpleName()));
                     controllersByApiClass.computeIfAbsent(apiClass, name -> new TreeSet<>()).add(controller.getName());
                     RequestMapping controllerMapping = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
                     String[] prefixes = controllerMapping == null || controllerMapping.path().length == 0 ? new String[] { "" } : controllerMapping.path();
@@ -69,14 +78,18 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
                         }
                         String handlerName = operation != null && !operation.operationId().isEmpty() ? operation.operationId() : method.getName();
                         String[] paths = mapping.path().length == 0 ? new String[] { "" } : mapping.path();
-                        // Without an HTTP method, the handler answers, and springdoc documents, several of them.
-                        String[] httpMethods = mapping.method().length == 0 ? new String[] { "every HTTP method of" }
-                                : Arrays.stream(mapping.method()).map(Enum::name).toArray(String[]::new);
+                        // Spring joins the HTTP methods of the controller and the handler; with none, the handler answers them all.
+                        Set<RequestMethod> httpMethods = EnumSet.noneOf(RequestMethod.class);
+                        httpMethods.addAll(Arrays.asList(controllerMapping == null ? new RequestMethod[0] : controllerMapping.method()));
+                        httpMethods.addAll(Arrays.asList(mapping.method()));
+                        if (httpMethods.isEmpty()) {
+                            httpMethods.addAll(SPRINGDOC_DEFAULT_HTTP_METHODS);
+                        }
                         for (String prefix : prefixes) {
                             for (String path : paths) {
                                 String fullPath = ("/" + prefix + "/" + path).replaceAll("/+", "/").replaceAll("(.)/$", "$1");
                                 if (excludedPaths.stream().noneMatch(excluded -> pathMatcher.match(excluded, fullPath))) {
-                                    for (String httpMethod : httpMethods) {
+                                    for (RequestMethod httpMethod : httpMethods) {
                                         operationsById.computeIfAbsent(apiClass + "." + handlerName, id -> new TreeSet<>())
                                                 .add(httpMethod + " " + fullPath + " in " + controller.getSimpleName());
                                     }
@@ -96,13 +109,6 @@ class OpenApiOperationIdArchitectureTest extends AbstractArchitectureTest {
         assertThat(clashes).as("Handler names that would stand for several operations in one API class of the generated client, with those"
                 + " operations. Give the handler its own name in its controller, and keep a legacy URL alias out with springdoc.paths-to-exclude in " + OPENAPI_GRADLE_SCRIPT + ".")
                 .isEmpty();
-    }
-
-    /**
-     * The generator names a client class after the words of its tag, whatever separates them, so compare tags by their letters and digits, ignoring case.
-     */
-    private static String apiClassName(String tag) {
-        return tag.replaceAll("[^A-Za-z0-9]", "").toLowerCase(Locale.ROOT);
     }
 
     private static String property(String script, String regex) {

@@ -142,8 +142,8 @@ public class OpenAPIConfiguration {
     @Bean
     public OperationCustomizer apiClassOperationIdCustomizer() {
         return (operation, handlerMethod) -> {
-            if (operation.getTags() != null && !operation.getTags().isEmpty() && operation.getTags().getFirst().length() > RESOURCE_NUMBER_OF_CHARACTERS) {
-                String prefix = apiClassName(withoutResourceSuffix(operation.getTags().getFirst())) + "_";
+            if (operation.getTags() != null && !operation.getTags().isEmpty()) {
+                String prefix = apiClassName(operation.getTags().getFirst()) + "_";
                 if (!operation.getOperationId().startsWith(prefix)) {
                     operation.setOperationId(prefix + operation.getOperationId());
                 }
@@ -153,10 +153,15 @@ public class OpenAPIConfiguration {
     }
 
     /**
-     * The name the client generator gives the class of a tag, without its Api suffix: tutorial-group-free-period becomes TutorialGroupFreePeriod.
+     * The name the client generator gives the class of a tag, without its Api suffix, and so the prefix of the tag's operation ids:
+     * tutorial-group-free-period-resource becomes TutorialGroupFreePeriod. OpenApiOperationIdArchitectureTest compares controllers by it.
+     *
+     * @param tag the tag springdoc gives an operation, still with its resource suffix
+     * @return the API class name
      */
-    private static String apiClassName(String tag) {
-        return Arrays.stream(tag.split("[^A-Za-z0-9]+")).filter(word -> !word.isEmpty()).map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
+    public static String apiClassName(String tag) {
+        String name = tag.length() > RESOURCE_NUMBER_OF_CHARACTERS ? withoutResourceSuffix(tag) : tag;
+        return Arrays.stream(name.split("[^A-Za-z0-9]+")).filter(word -> !word.isEmpty()).map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
                 .collect(Collectors.joining());
     }
 
