@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -11,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -30,9 +28,6 @@ import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
  * strings or Maven profiles, so that an agent in a comment is not mistaken for one the build attaches.
  */
 public final class AresAgentDetection {
-
-    /** The attributes of an element, e.g. {@code combine.self="override"}, which do not change what it is. */
-    private static final String MAVEN_ATTRIBUTES = "(?:\\s[^<>/]*+)?";
 
     /** The name of a configuration that {@code add} of the dependency handler takes, e.g. {@code add('aresAgent', ...)}, as group 2. */
     private static final String ADDED_TO_CONFIGURATION = "(?<![\\w$])add\\s*+\\(\\s*+['\"]([A-Za-z_$][\\w$]*+)['\"]\\s*+,";
@@ -80,8 +75,11 @@ public final class AresAgentDetection {
     /** Ares at the start of a word of a file name, e.g. in {@code ares-agent.jar}, but not in {@code shares.jar}. */
     private static final Pattern ARES_IN_FILE_NAME = Pattern.compile("(?<![a-z])ares");
 
+    /** A conversion of a Gradle string to a plain string, which keeps its value, like the templates use for the arguments of their provider. */
+    private static final String TO_STRING = ".toString()";
+
     /** The option that loads an agent; its value names the agent JAR. */
-    private static final String JAVA_AGENT_OPTION = "-javaagent:";
+    static final String JAVA_AGENT_OPTION = "-javaagent:";
 
     /**
      * The {@code -javaagent} option after a quote; group 1 is the agent. Gradle passes each string as one argument, so only an option at the start of one
@@ -89,67 +87,6 @@ public final class AresAgentDetection {
      * {@code '-Dexample=some -javaagent:ares-agent.jar'} or {@code '-Dexample="-javaagent:ares-agent.jar"'}, which are single system properties.
      */
     private static final Pattern GRADLE_JAVA_AGENT = Pattern.compile("(?<=['\"])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
-
-    /** The Ares agent as a Maven artifact: the {@code agent} classifier of the {@code ares} artifact. */
-    private static final Pattern MAVEN_ARES_AGENT = Pattern
-            .compile("<artifactId>\\s*ares\\s*</artifactId>\\s*(<version>[^<]*</version>\\s*)?(<type>[^<]*</type>\\s*)?<classifier>\\s*agent\\s*</classifier>");
-
-    /** The {@code forkCount} of a Surefire configuration or its property; group 1 is its value, e.g. {@code 0}, {@code 1C} or {@code ${test.forks}}. */
-    private static final Pattern MAVEN_FORK_COUNT = Pattern.compile("<forkCount" + MAVEN_ATTRIBUTES + ">([^<]*+)</forkCount\\s*+>");
-
-    /** A {@code forkCount} of 0, also as {@code 0C}, a multiple of the number of cores: Surefire then runs the tests in the Maven JVM and ignores its {@code argLine}. */
-    private static final Pattern IN_PROCESS_FORK_COUNT = Pattern.compile("\\s*+0++(?:\\.0*+)?C?\\s*+");
-
-    /** A single profile of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
-    private static final Pattern MAVEN_PROFILE = Pattern.compile("<profile\\s*+>.*?</profile\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_PROFILE_END = Pattern.compile("</profile\\s*+>");
-
-    /** The activation of a profile, e.g. through {@code activeByDefault} or a property, which can make the profile apply without being named in the build. */
-    private static final Pattern MAVEN_ACTIVATION = Pattern.compile("<activation\\s*+>");
-
-    /** A plugin of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
-    private static final Pattern MAVEN_PLUGIN = Pattern.compile("<plugin\\s*+>.*?</plugin\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_PLUGIN_END = Pattern.compile("</plugin\\s*+>");
-
-    private static final Pattern MAVEN_SUREFIRE = Pattern.compile("<artifactId>\\s*+maven-surefire-plugin\\s*+</artifactId>");
-
-    /** The executions of a plugin, from their start tag to their end tag; see {@link #elements} for searching them. */
-    private static final Pattern MAVEN_EXECUTIONS = Pattern.compile("<executions\\s*+>.*?</executions\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_EXECUTIONS_END = Pattern.compile("</executions\\s*+>");
-
-    /** A single execution of a plugin, from its start tag to its end tag; see {@link #elements} for searching it. */
-    private static final Pattern MAVEN_EXECUTION = Pattern.compile("<execution\\s*+>.*?</execution\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_EXECUTION_END = Pattern.compile("</execution\\s*+>");
-
-    /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
-    private static final Pattern MAVEN_DEFAULT_TEST_EXECUTION = Pattern.compile("<id>\\s*+default-test\\s*+</id>");
-
-    /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
-    private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
-
-    /** An execution that runs no tests: bound to no phase or told to skip them. */
-    private static final Pattern MAVEN_SKIPPED_EXECUTION = Pattern.compile("<phase>\\s*+none\\s*+</phase>|<(skip|skipTests|skipExec)\\s*+>\\s*+true\\s*+</\\1\\s*+>");
-
-    /** The properties of a POM; group 1 is their content; see {@link #elements} for searching them. */
-    private static final Pattern MAVEN_PROPERTIES = Pattern.compile("<properties\\s*+>(.*?)</properties\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_PROPERTIES_END = Pattern.compile("</properties\\s*+>");
-
-    /** A property with a plain value, e.g. {@code <aresAgentArgument>-javaagent:ares-agent.jar</aresAgentArgument>}; group 1 is its name, group 2 its value. */
-    private static final Pattern MAVEN_PROPERTY = Pattern.compile("<([A-Za-z_][\\w.\\-]*+)" + MAVEN_ATTRIBUTES + ">([^<]*+)</\\1\\s*+>");
-
-    /** An empty element, e.g. the property {@code <aresAgentArgument/>}, which Maven reads as an empty value; group 1 is its name. */
-    private static final Pattern MAVEN_EMPTY_ELEMENT = Pattern.compile("<([A-Za-z_][\\w.\\-]*+)" + MAVEN_ATTRIBUTES + "/>");
-
-    /** A reference to a property, e.g. {@code ${aresAgentArgument}} or the late one of Surefire, {@code @{argLine}}; group 1 is the name. */
-    private static final Pattern MAVEN_PROPERTY_REFERENCE = Pattern.compile("[$@]\\{([A-Za-z_][\\w.\\-]*+)}");
-
-    /** The arguments Surefire passes to the test JVM, in its configuration or as its property; group 1 is their text. */
-    private static final Pattern MAVEN_ARG_LINE = Pattern.compile("<argLine" + MAVEN_ATTRIBUTES + ">([^<]*+)</argLine\\s*+>");
 
     /**
      * The most calls of {@code jvmArgs} or uses of {@code jvmArgumentProviders} that the detection follows. A build file with more is not one of the
@@ -165,15 +102,6 @@ public final class AresAgentDetection {
 
     /** The longest statement the detection reads; a longer one is cut there, which can only make it miss an agent. */
     private static final int MAX_STATEMENT_LENGTH = 4000;
-
-    /** How often a property reference is replaced by its value at most, so that properties that refer to each other end. */
-    private static final int MAVEN_PROPERTY_DEPTH = 8;
-
-    /**
-     * The longest text that replacing property references may produce. Properties that repeat each other, e.g. {@code p} as a hundred times {@code ${p}},
-     * grow with every replacement, so a longer text counts as one Artemis cannot tell, before it is built.
-     */
-    private static final int MAVEN_EXPANDED_LENGTH = 64 * 1024;
 
     /** A call that passes arguments to a JVM that Gradle starts, e.g. {@code jvmArgs "-javaagent:..."} or {@code jvmArgs += [...]}. */
     private static final Pattern GRADLE_JVM_ARGS = Pattern.compile("(?<![\\w$])(?:jvmArgs|setJvmArgs|allJvmArgs|setAllJvmArgs)(?![\\w$])");
@@ -258,7 +186,7 @@ public final class AresAgentDetection {
      * {@code configurations.aresAgent}. Another agent, such as JaCoCo, and text in comments do not count. Only the build file of the build tool that pins
      * the Ares version counts, see {@link TestRepositoryFiles#detectBuildTool(String, String)}, since another build file the repository keeps,
      * e.g. a {@code pom.xml} next to the {@code build.gradle}, does not run; without a pin, the Gradle build counts if there is one. Only an option that
-     * reaches the test JVM counts, see {@link #surefireAttachesAres(String)} and {@link #passedJavaAgents(String)}.
+     * reaches the test JVM counts, see {@link MavenAgentDetection#attachesAresAgent(String)} and {@link #passedJavaAgents(String)}.
      *
      * @param buildFiles the build files at the root of a repository
      * @return whether the build file of the repository's build tool attaches the Ares agent
@@ -268,208 +196,9 @@ public final class AresAgentDetection {
         boolean maven = buildTool.map(BuildTool.MAVEN::equals).orElse(buildFiles.gradleBuild() == null);
         if (maven) {
             return Stream.ofNullable(buildFiles.mavenPom()).map(content -> BuildFileSyntax.withoutMarked(content, BuildFileSyntax.mavenComments(content)))
-                    .anyMatch(code -> MAVEN_ARES_AGENT.matcher(code).find() && surefireAttachesAres(code));
+                    .anyMatch(MavenAgentDetection::attachesAresAgent);
         }
         return gradleAttachesAresAgent(BuildFileSyntax.withoutMarked(buildFiles.gradleBuild(), BuildFileSyntax.gradleComments(buildFiles.gradleBuild())));
-    }
-
-    /**
-     * Whether Surefire passes the Ares agent to every test JVM it starts. Each execution that runs tests needs a {@code -javaagent} option that names Ares in
-     * its {@code argLine}, and must fork the test JVM, since Surefire ignores the {@code argLine} with a {@code forkCount} of 0, also as {@code 0C}. An
-     * execution takes each setting from its own configuration, or else from the one of the plugin, unless its configuration replaces the one of the plugin
-     * with {@code combine.self="override"}, or else from Surefire's property, e.g. {@code argLine} or {@code forkCount}. The properties a value refers to
-     * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. The
-     * configuration of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. A profile that can apply on its own and sets an
-     * {@code argLine}, a {@code forkCount} of 0 or a property one of these refers to may replace them, so then the agent does not count; a profile without an
-     * activation only applies if the build names it, which the build of the Artemis templates, {@code mvn clean test}, does not do.
-     *
-     * @param code the POM without comments
-     */
-    private static boolean surefireAttachesAres(String code) {
-        boolean[] profiles = BuildFileSyntax.mavenProfiles(code, new boolean[code.length()]);
-        boolean[] activated = activatedProfiles(code);
-        Stream<MatchResult> profileArgLines = Stream.concat(MAVEN_ARG_LINE.matcher(code).results(),
-                MAVEN_EMPTY_ELEMENT.matcher(code).results().filter(element -> "argLine".equals(element.group(1))));
-        if (profileArgLines.anyMatch(argLine -> profiles[argLine.start()] && inActivatedProfile(activated, argLine))) {
-            return false;
-        }
-        MavenProperties properties = mavenProperties(code, profiles, activated);
-        List<String> plugins = surefirePlugins(code, profiles, activated, false);
-        if (surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration))
-                .flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))) {
-            return false;
-        }
-        SurefireSettings property = new SurefireSettings(
-                MAVEN_ARG_LINE.matcher(code).results().filter(argLine -> properties.declared().get(argLine.start())).map(argLine -> argLine.group(1)).toList(),
-                properties.values().containsKey("forkCount") || properties.replaceable().contains("forkCount") ? List.of("${forkCount}") : List.of());
-        SurefireSettings plugin = property.under(new SurefireSettings(plugins.stream().flatMap(declaration -> settings(withoutExecutions(declaration), MAVEN_ARG_LINE)).toList(),
-                plugins.stream().flatMap(declaration -> settings(withoutExecutions(declaration), MAVEN_FORK_COUNT)).toList()));
-        List<SurefireSettings> runs = new ArrayList<>();
-        boolean declaresDefaultExecution = false;
-        for (String execution : plugins.stream().flatMap(declaration -> elements(MAVEN_EXECUTION, MAVEN_EXECUTION_END, declaration).map(MatchResult::group)).toList()) {
-            declaresDefaultExecution |= MAVEN_DEFAULT_TEST_EXECUTION.matcher(execution).find();
-            if (!MAVEN_SKIPPED_EXECUTION.matcher(execution).find()) {
-                SurefireSettings inherited = MAVEN_OVERRIDING_CONFIGURATION.matcher(execution).find() ? property : plugin;
-                runs.add(inherited.under(new SurefireSettings(settings(execution, MAVEN_ARG_LINE).toList(), settings(execution, MAVEN_FORK_COUNT).toList())));
-            }
-        }
-        if (!declaresDefaultExecution) {
-            runs.add(plugin);
-        }
-        return runs.stream().allMatch(run -> run.forkCounts().stream().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
-                && run.argLines().stream().allMatch(argLine -> passesAresAgent(argLine, properties)));
-    }
-
-    /**
-     * The settings a Surefire execution runs with.
-     *
-     * @param argLines   the {@code argLine} values; more than one if several declarations of Surefire set one, which all have to attach the agent then
-     * @param forkCounts the {@code forkCount} values, none for the default of 1
-     */
-    private record SurefireSettings(List<String> argLines, List<String> forkCounts) {
-
-        /** @return these settings, with each one the given settings set taking its place */
-        SurefireSettings under(SurefireSettings own) {
-            return new SurefireSettings(own.argLines().isEmpty() ? argLines : own.argLines(), own.forkCounts().isEmpty() ? forkCounts : own.forkCounts());
-        }
-    }
-
-    private static Stream<String> settings(String configuration, Pattern setting) {
-        return setting.matcher(configuration).results().map(match -> match.group(1));
-    }
-
-    private static String withoutExecutions(String plugin) {
-        StringBuilder without = new StringBuilder();
-        int copied = 0;
-        for (MatchResult executions : elements(MAVEN_EXECUTIONS, MAVEN_EXECUTIONS_END, plugin).toList()) {
-            without.append(plugin, copied, executions.start());
-            copied = executions.end();
-        }
-        return without.append(plugin, copied, plugin.length()).toString();
-    }
-
-    /**
-     * The elements a pattern matches from their start tag to their end tag, searched only up to the last end tag. A start tag after it has no end tag, and a
-     * lazy search would scan the rest of the text again for each of them; before it, each search stops at the next end tag, so the search takes linear
-     * time.
-     */
-    private static Stream<MatchResult> elements(Pattern element, Pattern endTag, String text) {
-        Matcher end = endTag.matcher(text);
-        int last = 0;
-        while (end.find()) {
-            last = end.end();
-        }
-        return element.matcher(text).region(0, last).results();
-    }
-
-    /** For each character of the POM whether it lies in a profile that can apply on its own through an activation, e.g. {@code activeByDefault}. */
-    private static boolean[] activatedProfiles(String code) {
-        boolean[] activated = new boolean[code.length()];
-        elements(MAVEN_PROFILE, MAVEN_PROFILE_END, code).filter(profile -> MAVEN_ACTIVATION.matcher(profile.group()).find())
-                .forEach(profile -> Arrays.fill(activated, profile.start(), profile.end(), true));
-        return activated;
-    }
-
-    /** Whether the match lies in a profile that can apply on its own, see {@link #activatedProfiles}. */
-    private static boolean inActivatedProfile(boolean[] activated, MatchResult match) {
-        return match.end() > match.start() && activated[match.start()] && activated[match.end() - 1];
-    }
-
-    /** Whether a {@code forkCount} may be 0: its value, with the properties it refers to replaced, is 0, or Artemis cannot tell it. */
-    private static boolean inProcess(String forkCount, MavenProperties properties) {
-        if (referencedProperties(forkCount, properties.values()).stream().anyMatch(properties.replaceable()::contains)) {
-            return true;
-        }
-        // A value Artemis cannot tell may be 0.
-        return withPropertyValues(forkCount, properties.values()).map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || IN_PROCESS_FORK_COUNT.matcher(value).matches())
-                .orElse(true);
-    }
-
-    private static boolean passesAresAgent(String argLine, MavenProperties properties) {
-        boolean replaceable = referencedProperties(argLine, properties.values()).stream().anyMatch(properties.replaceable()::contains);
-        return !replaceable && withPropertyValues(argLine, properties.values()).stream().flatMap(AresAgentDetection::argLineAgents).anyMatch(AresAgentDetection::namesAres);
-    }
-
-    /**
-     * @param withActiveProfiles whether to include the declarations in profiles that can apply on their own, see {@link #activatedProfiles}
-     * @return the declarations of Surefire, each from its start tag to its end tag
-     */
-    private static List<String> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
-        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> MAVEN_SUREFIRE.matcher(plugin.group()).find())
-                .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin))).map(MatchResult::group).toList();
-    }
-
-    /**
-     * The properties of a POM.
-     *
-     * @param values      the values of the properties of the POM itself
-     * @param replaceable the names of the properties that a profile that can apply on its own sets, which may then replace their values
-     * @param declared    the offsets of the characters of the POM that lie in the properties of the POM itself
-     */
-    private record MavenProperties(Map<String, String> values, Set<String> replaceable, BitSet declared) {
-    }
-
-    private static MavenProperties mavenProperties(String code, boolean[] profiles, boolean[] activated) {
-        BitSet declared = new BitSet(code.length());
-        Map<String, String> values = new HashMap<>();
-        Set<String> replaceable = new HashSet<>();
-        elements(MAVEN_PROPERTIES, MAVEN_PROPERTIES_END, code).forEach(section -> {
-            if (!profiles[section.start()]) {
-                declared.set(section.start(), section.end());
-                MAVEN_PROPERTY.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), property.group(2)));
-                MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), ""));
-            }
-            else if (inActivatedProfile(activated, section)) {
-                Stream.concat(MAVEN_PROPERTY.matcher(section.group(1)).results(), MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results())
-                        .forEach(property -> replaceable.add(property.group(1)));
-            }
-        });
-        return new MavenProperties(values, replaceable, declared);
-    }
-
-    /** The names of the properties the text refers to, also through the values of the properties it refers to. */
-    private static Set<String> referencedProperties(String text, Map<String, String> values) {
-        Set<String> names = new HashSet<>();
-        List<String> texts = List.of(text);
-        for (int round = 0; round < MAVEN_PROPERTY_DEPTH && !texts.isEmpty(); round++) {
-            texts = texts.stream().flatMap(part -> MAVEN_PROPERTY_REFERENCE.matcher(part).results()).map(reference -> reference.group(1)).filter(names::add).map(values::get)
-                    .filter(Objects::nonNull).toList();
-        }
-        return names;
-    }
-
-    /**
-     * @return the text with the references to the properties of the POM replaced by their values, also those in the values; empty if Artemis cannot tell
-     *         it: properties that still refer to each other after {@link #MAVEN_PROPERTY_DEPTH} replacements, or a text longer than
-     *         {@link #MAVEN_EXPANDED_LENGTH}, which is refused before it is built
-     */
-    private static Optional<String> withPropertyValues(String text, Map<String, String> values) {
-        String replaced = text;
-        for (int round = 0; round < MAVEN_PROPERTY_DEPTH; round++) {
-            Matcher reference = MAVEN_PROPERTY_REFERENCE.matcher(replaced);
-            StringBuilder next = new StringBuilder();
-            int copied = 0;
-            while (reference.find()) {
-                String value = values.get(reference.group(1));
-                if (value == null) {
-                    continue;
-                }
-                if ((long) next.length() + reference.start() - copied + value.length() > MAVEN_EXPANDED_LENGTH) {
-                    return Optional.empty();
-                }
-                next.append(replaced, copied, reference.start()).append(value);
-                copied = reference.end();
-            }
-            if (copied == 0) {
-                return Optional.of(replaced);
-            }
-            if ((long) next.length() + replaced.length() - copied > MAVEN_EXPANDED_LENGTH) {
-                return Optional.empty();
-            }
-            replaced = next.append(replaced, copied, replaced.length()).toString();
-        }
-        String expanded = replaced;
-        return MAVEN_PROPERTY_REFERENCE.matcher(expanded).results().anyMatch(reference -> values.containsKey(reference.group(1))) ? Optional.empty() : Optional.of(expanded);
     }
 
     /**
@@ -519,7 +248,7 @@ public final class AresAgentDetection {
                 }
             }
             if (certain) {
-                arguments.addAll(javaAgentsIn(code, strings, call.start(), argumentsEnd));
+                arguments.addAll(javaAgentsIn(code, strings, call.end(), argumentsEnd));
             }
         }
         return Stream.concat(arguments.stream(), provided.stream());
@@ -657,22 +386,50 @@ public final class AresAgentDetection {
         return List.of();
     }
 
-    /** The agents of the options that start a string between the offsets, see {@link #GRADLE_JAVA_AGENT}. */
+    /**
+     * The agents of the options that start a string between the offsets which is a whole argument, see {@link #GRADLE_JAVA_AGENT} and
+     * {@link #isWholeArgument}.
+     *
+     * @param from the offset where the arguments start, e.g. right after {@code jvmArgs}
+     */
     private static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to) {
-        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()] && opensStringLiteral(code, strings, agent.start() - 1))
+        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, from, to))
                 .map(agent -> agent.group(1)).toList();
     }
 
     /**
-     * Whether the quote at the offset opens a string literal, also as the last of the three quotes of a triple-quoted one, rather than standing within one,
-     * e.g. not the inner quote of {@code '-Dexample="-javaagent:ares-agent.jar"'}: code, not a string, comes before the opening delimiter.
+     * Whether the string literal whose opening quote is at the offset is a whole argument, so that it starts the argument Gradle passes: it opens a literal,
+     * also as the last of the three quotes of a triple-quoted one, rather than standing within one, e.g. not the inner quote of
+     * {@code '-Dexample="-javaagent:ares-agent.jar"'}; the code before it separates arguments (the name of the call, {@code (}, {@code [} or {@code ,}); and
+     * the code after it ends one ({@code ,}, {@code )}, {@code ]}, {@code ;}, a brace or the end), also after {@code .toString()}. A literal that is
+     * concatenated with another one, e.g. {@code '-Dexample=' + '-javaagent:ares-agent.jar'}, or transformed is no argument Artemis can tell.
      */
-    private static boolean opensStringLiteral(String code, boolean[] strings, int quote) {
+    private static boolean isWholeArgument(String code, boolean[] strings, int quote, int from, int to) {
         int opening = quote;
         while (opening > 0 && quote - opening < 2 && code.charAt(opening - 1) == code.charAt(quote)) {
             opening--;
         }
-        return opening == 0 || !strings[opening - 1];
+        if (opening > 0 && strings[opening - 1]) {
+            return false;
+        }
+        int before = opening - 1;
+        while (before >= from && Character.isWhitespace(code.charAt(before))) {
+            before--;
+        }
+        if (before >= from && "([,".indexOf(code.charAt(before)) < 0) {
+            return false;
+        }
+        int after = quote + 1;
+        while (after < code.length() && strings[after]) {
+            after++;
+        }
+        if (code.startsWith(TO_STRING, after)) {
+            after += TO_STRING.length();
+        }
+        while (after < to && Character.isWhitespace(code.charAt(after))) {
+            after++;
+        }
+        return after >= to || ",)];{}".indexOf(code.charAt(after)) >= 0;
     }
 
     /**
@@ -715,22 +472,37 @@ public final class AresAgentDetection {
         while (first > 0 && lines[first].strip().startsWith(".")) {
             first--;
         }
-        // A header whose parentheses span several lines, e.g. "if (" ... ") {", starts on the line that opens them.
-        while (first > 0 && parenthesesClosedBefore(String.join("\n", Arrays.copyOfRange(lines, first, lines.length))) > 0) {
+        // A header whose parentheses span several lines, e.g. "if (" ... ") {", starts on the line that opens them; parentheses in strings do not count.
+        while (first > 0 && parenthesesClosedBefore(code, strings, start + lineOffset(lines, first), brace) > 0) {
             first--;
         }
         return String.join("\n", Arrays.copyOfRange(lines, first, lines.length)).strip();
     }
 
-    /** How many parentheses the text closes that it does not open, e.g. 1 for ") {" of a header whose condition starts on an earlier line. */
-    private static int parenthesesClosedBefore(String text) {
+    /** The offset of a line within the text the lines were split from at line breaks. */
+    private static int lineOffset(String[] lines, int line) {
+        int offset = 0;
+        for (int index = 0; index < line; index++) {
+            offset += lines[index].length() + 1;
+        }
+        return offset;
+    }
+
+    /**
+     * How many parentheses the code between the offsets closes that it does not open, outside strings, e.g. 1 for ") {" of a header whose condition starts
+     * on an earlier line.
+     */
+    private static int parenthesesClosedBefore(String code, boolean[] strings, int from, int to) {
         int open = 0;
         int unopened = 0;
-        for (int index = 0; index < text.length(); index++) {
-            if (text.charAt(index) == '(') {
+        for (int index = from; index < to; index++) {
+            if (strings[index]) {
+                continue;
+            }
+            if (code.charAt(index) == '(') {
                 open++;
             }
-            else if (text.charAt(index) == ')') {
+            else if (code.charAt(index) == ')') {
                 if (open > 0) {
                     open--;
                 }
@@ -948,22 +720,12 @@ public final class AresAgentDetection {
     }
 
     /**
-     * The agents of the {@code -javaagent} options among the arguments of an {@code argLine}, split like Surefire does, see
-     * {@link BuildFileSyntax#argLineArguments}: {@code "-javaagent:ares-agent.jar"} is an option, but {@code "-Dexample=some -javaagent:ares-agent.jar"} is a
-     * single system property.
-     */
-    private static Stream<String> argLineAgents(String argLine) {
-        return BuildFileSyntax.argLineArguments(argLine).stream().filter(option -> option.startsWith(JAVA_AGENT_OPTION))
-                .map(option -> option.substring(JAVA_AGENT_OPTION.length()));
-    }
-
-    /**
      * Whether the file name of the agent JAR names Ares, e.g. {@code ares-agent.jar} or {@code ares-2.2.1-agent.jar}. Only the literal part of the file name
      * counts: neither its directories, e.g. {@code /shares/jacocoagent.jar}, nor the options after {@code =}, e.g. {@code jacocoagent.jar=destfile=ares.exec},
      * nor an interpolation, because a variable is named freely, e.g. {@code ${aresAgentJar}} may hold JaCoCo; an interpolated agent counts only through
      * {@link #takesFileFrom(String, String, String)}.
      */
-    private static boolean namesAres(String agent) {
+    static boolean namesAres(String agent) {
         String path = INTERPOLATION.matcher(agent).replaceAll("");
         int options = path.indexOf('=');
         String jar = options < 0 ? path : path.substring(0, options);

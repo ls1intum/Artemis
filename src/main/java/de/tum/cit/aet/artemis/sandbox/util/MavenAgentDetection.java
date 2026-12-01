@@ -1,0 +1,338 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Detects whether a Maven build attaches the Ares agent to the JVM of its tests: whether Surefire passes a {@code -javaagent} option that names the Ares agent
+ * to every test JVM it starts, see {@link AresAgentDetection}. The searches of the POM take linear time, since loading the policies runs them on the server.
+ */
+final class MavenAgentDetection {
+
+    /** The attributes of an element, e.g. {@code combine.self="override"}, which do not change what it is. */
+    private static final String MAVEN_ATTRIBUTES = "(?:\\s[^<>/]*+)?";
+
+    /** The Ares agent as a Maven artifact: the {@code agent} classifier of the {@code ares} artifact. */
+    private static final Pattern MAVEN_ARES_AGENT = Pattern
+            .compile("<artifactId>\\s*ares\\s*</artifactId>\\s*(<version>[^<]*</version>\\s*)?(<type>[^<]*</type>\\s*)?<classifier>\\s*agent\\s*</classifier>");
+
+    /** The {@code forkCount} of a Surefire configuration or its property; group 1 is its value, e.g. {@code 0}, {@code 1C} or {@code ${test.forks}}. */
+    private static final Pattern MAVEN_FORK_COUNT = Pattern.compile("<forkCount" + MAVEN_ATTRIBUTES + ">([^<]*+)</forkCount\\s*+>");
+
+    /** A {@code forkCount} of 0, also as {@code 0C}, a multiple of the number of cores: Surefire then runs the tests in the Maven JVM and ignores its {@code argLine}. */
+    private static final Pattern IN_PROCESS_FORK_COUNT = Pattern.compile("\\s*+0++(?:\\.0*+)?C?\\s*+");
+
+    /** A single profile of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
+    private static final Pattern MAVEN_PROFILE = Pattern.compile("<profile\\s*+>.*?</profile\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_PROFILE_END = Pattern.compile("</profile\\s*+>");
+
+    /** The activation of a profile, e.g. through {@code activeByDefault} or a property, which can make the profile apply without being named in the build. */
+    private static final Pattern MAVEN_ACTIVATION = Pattern.compile("<activation\\s*+>");
+
+    /** A plugin of a POM, from its start tag to its end tag; see {@link #elements} for searching it. */
+    private static final Pattern MAVEN_PLUGIN = Pattern.compile("<plugin\\s*+>.*?</plugin\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_PLUGIN_END = Pattern.compile("</plugin\\s*+>");
+
+    private static final Pattern MAVEN_SUREFIRE = Pattern.compile("<artifactId>\\s*+maven-surefire-plugin\\s*+</artifactId>");
+
+    /** The executions of a plugin, from their start tag to their end tag; see {@link #elements} for searching them. */
+    private static final Pattern MAVEN_EXECUTIONS = Pattern.compile("<executions\\s*+>.*?</executions\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_EXECUTIONS_END = Pattern.compile("</executions\\s*+>");
+
+    /** A single execution of a plugin, from its start tag to its end tag; see {@link #elements} for searching it. */
+    private static final Pattern MAVEN_EXECUTION = Pattern.compile("<execution\\s*+>.*?</execution\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_EXECUTION_END = Pattern.compile("</execution\\s*+>");
+
+    /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
+    private static final Pattern MAVEN_DEFAULT_TEST_EXECUTION = Pattern.compile("<id>\\s*+default-test\\s*+</id>");
+
+    /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
+    private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^<>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
+
+    /** An execution that runs no tests: bound to no phase or told to skip them. */
+    private static final Pattern MAVEN_SKIPPED_EXECUTION = Pattern.compile("<phase>\\s*+none\\s*+</phase>|<(skip|skipTests|skipExec)\\s*+>\\s*+true\\s*+</\\1\\s*+>");
+
+    /** The properties of a POM; group 1 is their content; see {@link #elements} for searching them. */
+    private static final Pattern MAVEN_PROPERTIES = Pattern.compile("<properties\\s*+>(.*?)</properties\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_PROPERTIES_END = Pattern.compile("</properties\\s*+>");
+
+    /** A property with a plain value, e.g. {@code <aresAgentArgument>-javaagent:ares-agent.jar</aresAgentArgument>}; group 1 is its name, group 2 its value. */
+    private static final Pattern MAVEN_PROPERTY = Pattern.compile("<([A-Za-z_][\\w.\\-]*+)" + MAVEN_ATTRIBUTES + ">([^<]*+)</\\1\\s*+>");
+
+    /** An empty element, e.g. the property {@code <aresAgentArgument/>}, which Maven reads as an empty value; group 1 is its name. */
+    private static final Pattern MAVEN_EMPTY_ELEMENT = Pattern.compile("<([A-Za-z_][\\w.\\-]*+)" + MAVEN_ATTRIBUTES + "/>");
+
+    /** A reference to a property, e.g. {@code ${aresAgentArgument}} or the late one of Surefire, {@code @{argLine}}; group 1 is the name. */
+    private static final Pattern MAVEN_PROPERTY_REFERENCE = Pattern.compile("[$@]\\{([A-Za-z_][\\w.\\-]*+)}");
+
+    /** The arguments Surefire passes to the test JVM, in its configuration or as its property; group 1 is their text. */
+    private static final Pattern MAVEN_ARG_LINE = Pattern.compile("<argLine" + MAVEN_ATTRIBUTES + ">([^<]*+)</argLine\\s*+>");
+
+    /** How often a property reference is replaced by its value at most, so that properties that refer to each other end. */
+    private static final int MAVEN_PROPERTY_DEPTH = 8;
+
+    /**
+     * The longest text that replacing property references may produce. Properties that repeat each other, e.g. {@code p} as a hundred times {@code ${p}},
+     * grow with every replacement, so a longer text counts as one Artemis cannot tell, before it is built.
+     */
+    private static final int MAVEN_EXPANDED_LENGTH = 64 * 1024;
+
+    private MavenAgentDetection() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * @param code the POM without comments
+     * @return whether it declares the Ares agent as a dependency and Surefire passes it to every test JVM, see {@link #surefireAttachesAres(String)}
+     */
+    static boolean attachesAresAgent(String code) {
+        return MAVEN_ARES_AGENT.matcher(code).find() && surefireAttachesAres(code);
+    }
+
+    /**
+     * Whether Surefire passes the Ares agent to every test JVM it starts. Each execution that runs tests needs a {@code -javaagent} option that names Ares in
+     * its {@code argLine}, and must fork the test JVM, since Surefire ignores the {@code argLine} with a {@code forkCount} of 0, also as {@code 0C}. An
+     * execution takes each setting from its own configuration, or else from the one of the plugin, unless its configuration replaces the one of the plugin
+     * with {@code combine.self="override"}, or else from Surefire's property, e.g. {@code argLine} or {@code forkCount}. The properties a value refers to
+     * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. The
+     * configuration of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. A profile that can apply on its own and sets an
+     * {@code argLine}, a {@code forkCount} of 0 or a property one of these refers to may replace them, so then the agent does not count; a profile without an
+     * activation only applies if the build names it, which the build of the Artemis templates, {@code mvn clean test}, does not do.
+     *
+     * @param code the POM without comments
+     */
+    private static boolean surefireAttachesAres(String code) {
+        boolean[] profiles = BuildFileSyntax.mavenProfiles(code, new boolean[code.length()]);
+        boolean[] activated = activatedProfiles(code);
+        Stream<MatchResult> profileArgLines = Stream.concat(MAVEN_ARG_LINE.matcher(code).results(),
+                MAVEN_EMPTY_ELEMENT.matcher(code).results().filter(element -> "argLine".equals(element.group(1))));
+        if (profileArgLines.anyMatch(argLine -> profiles[argLine.start()] && inActivatedProfile(activated, argLine))) {
+            return false;
+        }
+        MavenProperties properties = mavenProperties(code, profiles, activated);
+        List<String> plugins = surefirePlugins(code, profiles, activated, false);
+        if (surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration))
+                .flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))) {
+            return false;
+        }
+        SurefireSettings property = new SurefireSettings(
+                argLines(code).filter(argLine -> properties.declared().get(argLine.start())).map(MavenAgentDetection::argLineValue).toList(),
+                properties.values().containsKey("forkCount") || properties.replaceable().contains("forkCount") ? List.of("${forkCount}") : List.of());
+        SurefireSettings plugin = property.under(new SurefireSettings(plugins.stream().flatMap(declaration -> argLineValues(withoutExecutions(declaration))).toList(),
+                plugins.stream().flatMap(declaration -> settings(withoutExecutions(declaration), MAVEN_FORK_COUNT)).toList()));
+        List<SurefireSettings> runs = new ArrayList<>();
+        boolean declaresDefaultExecution = false;
+        for (String execution : plugins.stream().flatMap(declaration -> elements(MAVEN_EXECUTION, MAVEN_EXECUTION_END, declaration).map(MatchResult::group)).toList()) {
+            declaresDefaultExecution |= MAVEN_DEFAULT_TEST_EXECUTION.matcher(execution).find();
+            if (!MAVEN_SKIPPED_EXECUTION.matcher(execution).find()) {
+                SurefireSettings inherited = MAVEN_OVERRIDING_CONFIGURATION.matcher(execution).find() ? property : plugin;
+                runs.add(inherited.under(new SurefireSettings(argLineValues(execution).toList(), settings(execution, MAVEN_FORK_COUNT).toList())));
+            }
+        }
+        if (!declaresDefaultExecution) {
+            runs.add(plugin);
+        }
+        return runs.stream().allMatch(run -> run.forkCounts().stream().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
+                && run.argLines().stream().allMatch(argLine -> passesAresAgent(argLine, properties)));
+    }
+
+    /**
+     * The settings a Surefire execution runs with.
+     *
+     * @param argLines   the {@code argLine} values; more than one if several declarations of Surefire set one, which all have to attach the agent then
+     * @param forkCounts the {@code forkCount} values, none for the default of 1
+     */
+    private record SurefireSettings(List<String> argLines, List<String> forkCounts) {
+
+        /** @return these settings, with each one the given settings set taking its place */
+        SurefireSettings under(SurefireSettings own) {
+            return new SurefireSettings(own.argLines().isEmpty() ? argLines : own.argLines(), own.forkCounts().isEmpty() ? forkCounts : own.forkCounts());
+        }
+    }
+
+    /**
+     * The {@code argLine} elements of a configuration, also empty ones written as a self-closing element, e.g. {@code <argLine combine.self="override"/>},
+     * which clear an inherited value instead of keeping it; group 1 is the value of an element with content.
+     */
+    private static Stream<MatchResult> argLines(String configuration) {
+        return Stream
+                .concat(MAVEN_ARG_LINE.matcher(configuration).results(), MAVEN_EMPTY_ELEMENT.matcher(configuration).results().filter(element -> "argLine".equals(element.group(1))))
+                .sorted(Comparator.comparingInt(MatchResult::start));
+    }
+
+    /** The values of the {@code argLine} elements of a configuration, see {@link #argLines}. */
+    private static Stream<String> argLineValues(String configuration) {
+        return argLines(configuration).map(MavenAgentDetection::argLineValue);
+    }
+
+    /** @return the value of an {@code argLine} element, empty for a self-closing one */
+    private static String argLineValue(MatchResult argLine) {
+        return argLine.group().endsWith("/>") ? "" : argLine.group(1);
+    }
+
+    private static Stream<String> settings(String configuration, Pattern setting) {
+        return setting.matcher(configuration).results().map(match -> match.group(1));
+    }
+
+    private static String withoutExecutions(String plugin) {
+        StringBuilder without = new StringBuilder();
+        int copied = 0;
+        for (MatchResult executions : elements(MAVEN_EXECUTIONS, MAVEN_EXECUTIONS_END, plugin).toList()) {
+            without.append(plugin, copied, executions.start());
+            copied = executions.end();
+        }
+        return without.append(plugin, copied, plugin.length()).toString();
+    }
+
+    /**
+     * The elements a pattern matches from their start tag to their end tag, searched only up to the last end tag. A start tag after it has no end tag, and a
+     * lazy search would scan the rest of the text again for each of them; before it, each search stops at the next end tag, so the search takes linear
+     * time.
+     */
+    private static Stream<MatchResult> elements(Pattern element, Pattern endTag, String text) {
+        Matcher end = endTag.matcher(text);
+        int last = 0;
+        while (end.find()) {
+            last = end.end();
+        }
+        return element.matcher(text).region(0, last).results();
+    }
+
+    /** For each character of the POM whether it lies in a profile that can apply on its own through an activation, e.g. {@code activeByDefault}. */
+    private static boolean[] activatedProfiles(String code) {
+        boolean[] activated = new boolean[code.length()];
+        elements(MAVEN_PROFILE, MAVEN_PROFILE_END, code).filter(profile -> MAVEN_ACTIVATION.matcher(profile.group()).find())
+                .forEach(profile -> Arrays.fill(activated, profile.start(), profile.end(), true));
+        return activated;
+    }
+
+    /** Whether the match lies in a profile that can apply on its own, see {@link #activatedProfiles}. */
+    private static boolean inActivatedProfile(boolean[] activated, MatchResult match) {
+        return match.end() > match.start() && activated[match.start()] && activated[match.end() - 1];
+    }
+
+    /** Whether a {@code forkCount} may be 0: its value, with the properties it refers to replaced, is 0, or Artemis cannot tell it. */
+    private static boolean inProcess(String forkCount, MavenProperties properties) {
+        if (referencedProperties(forkCount, properties.values()).stream().anyMatch(properties.replaceable()::contains)) {
+            return true;
+        }
+        // A value Artemis cannot tell may be 0.
+        return withPropertyValues(forkCount, properties.values()).map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || IN_PROCESS_FORK_COUNT.matcher(value).matches())
+                .orElse(true);
+    }
+
+    private static boolean passesAresAgent(String argLine, MavenProperties properties) {
+        boolean replaceable = referencedProperties(argLine, properties.values()).stream().anyMatch(properties.replaceable()::contains);
+        return !replaceable && withPropertyValues(argLine, properties.values()).stream().flatMap(MavenAgentDetection::argLineAgents).anyMatch(AresAgentDetection::namesAres);
+    }
+
+    /**
+     * @param withActiveProfiles whether to include the declarations in profiles that can apply on their own, see {@link #activatedProfiles}
+     * @return the declarations of Surefire, each from its start tag to its end tag
+     */
+    private static List<String> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
+        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> MAVEN_SUREFIRE.matcher(plugin.group()).find())
+                .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin))).map(MatchResult::group).toList();
+    }
+
+    /**
+     * The properties of a POM.
+     *
+     * @param values      the values of the properties of the POM itself
+     * @param replaceable the names of the properties that a profile that can apply on its own sets, which may then replace their values
+     * @param declared    the offsets of the characters of the POM that lie in the properties of the POM itself
+     */
+    private record MavenProperties(Map<String, String> values, Set<String> replaceable, BitSet declared) {
+    }
+
+    private static MavenProperties mavenProperties(String code, boolean[] profiles, boolean[] activated) {
+        BitSet declared = new BitSet(code.length());
+        Map<String, String> values = new HashMap<>();
+        Set<String> replaceable = new HashSet<>();
+        elements(MAVEN_PROPERTIES, MAVEN_PROPERTIES_END, code).forEach(section -> {
+            if (!profiles[section.start()]) {
+                declared.set(section.start(), section.end());
+                MAVEN_PROPERTY.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), property.group(2)));
+                MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), ""));
+            }
+            else if (inActivatedProfile(activated, section)) {
+                Stream.concat(MAVEN_PROPERTY.matcher(section.group(1)).results(), MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results())
+                        .forEach(property -> replaceable.add(property.group(1)));
+            }
+        });
+        return new MavenProperties(values, replaceable, declared);
+    }
+
+    /** The names of the properties the text refers to, also through the values of the properties it refers to. */
+    private static Set<String> referencedProperties(String text, Map<String, String> values) {
+        Set<String> names = new HashSet<>();
+        List<String> texts = List.of(text);
+        for (int round = 0; round < MAVEN_PROPERTY_DEPTH && !texts.isEmpty(); round++) {
+            texts = texts.stream().flatMap(part -> MAVEN_PROPERTY_REFERENCE.matcher(part).results()).map(reference -> reference.group(1)).filter(names::add).map(values::get)
+                    .filter(Objects::nonNull).toList();
+        }
+        return names;
+    }
+
+    /**
+     * @return the text with the references to the properties of the POM replaced by their values, also those in the values; empty if Artemis cannot tell
+     *         it: properties that still refer to each other after {@link #MAVEN_PROPERTY_DEPTH} replacements, or a text longer than
+     *         {@link #MAVEN_EXPANDED_LENGTH}, which is refused before it is built
+     */
+    private static Optional<String> withPropertyValues(String text, Map<String, String> values) {
+        String replaced = text;
+        for (int round = 0; round < MAVEN_PROPERTY_DEPTH; round++) {
+            Matcher reference = MAVEN_PROPERTY_REFERENCE.matcher(replaced);
+            StringBuilder next = new StringBuilder();
+            int copied = 0;
+            while (reference.find()) {
+                String value = values.get(reference.group(1));
+                if (value == null) {
+                    continue;
+                }
+                if ((long) next.length() + reference.start() - copied + value.length() > MAVEN_EXPANDED_LENGTH) {
+                    return Optional.empty();
+                }
+                next.append(replaced, copied, reference.start()).append(value);
+                copied = reference.end();
+            }
+            if (copied == 0) {
+                return Optional.of(replaced);
+            }
+            if ((long) next.length() + replaced.length() - copied > MAVEN_EXPANDED_LENGTH) {
+                return Optional.empty();
+            }
+            replaced = next.append(replaced, copied, replaced.length()).toString();
+        }
+        String expanded = replaced;
+        return MAVEN_PROPERTY_REFERENCE.matcher(expanded).results().anyMatch(reference -> values.containsKey(reference.group(1))) ? Optional.empty() : Optional.of(expanded);
+    }
+
+    /**
+     * The agents of the {@code -javaagent} options among the arguments of an {@code argLine}, split like Surefire does, see
+     * {@link BuildFileSyntax#argLineArguments}: {@code "-javaagent:ares-agent.jar"} is an option, but {@code "-Dexample=some -javaagent:ares-agent.jar"} is a
+     * single system property.
+     */
+    private static Stream<String> argLineAgents(String argLine) {
+        return BuildFileSyntax.argLineArguments(argLine).stream().filter(option -> option.startsWith(AresAgentDetection.JAVA_AGENT_OPTION))
+                .map(option -> option.substring(AresAgentDetection.JAVA_AGENT_OPTION.length()));
+    }
+}

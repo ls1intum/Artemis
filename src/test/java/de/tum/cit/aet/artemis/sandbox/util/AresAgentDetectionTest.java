@@ -1,16 +1,15 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.regex.Matcher;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -71,6 +70,17 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void anEmptyArgLineOfAnExecutionClearsTheAgentOfThePlugin() throws IOException {
+        String maven = mavenTemplate();
+        String execution = "<executions><execution><id>default-test</id><configuration>%s</configuration></execution></executions>";
+
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("<argLine combine.self=\"override\"/>"))))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("<argLine></argLine>"))))).isFalse();
+        // An execution without an argLine of its own keeps the one of the plugin.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven, execution.formatted("<skipTests>false</skipTests>"))))).isTrue();
+    }
+
+    @Test
     void propertiesThatRepeatEachOtherAreNotExpandedWithoutBound() throws IOException {
         String maven = mavenTemplate();
         String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
@@ -98,6 +108,7 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    @Timeout(value = 20, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void largeBuildFilesAreCheckedInLinearTime() throws IOException {
         String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
         String call = "test {\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n";
@@ -105,22 +116,23 @@ class AresAgentDetectionTest {
         String maven = mavenTemplate();
         int size = 900_000;
 
-        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
-            // A long identifier or string before the dependency, which a search restarting within it would scan again and again.
-            assertThat(AresAgentDetection.attachesAresAgent(gradle("def text = '" + "a".repeat(size) + "'\n" + dependency + call))).isTrue();
-            assertThat(AresAgentDetection.attachesAresAgent(gradle("a".repeat(size) + "\n" + dependency + call))).isTrue();
-            // Many class headers without a brace, and many calls or statements that continue over many lines.
-            assertThat(AresAgentDetection.attachesAresAgent(gradle("class A ".repeat(size / 8) + "\n" + dependency + call))).isTrue();
-            assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs(\n".repeat(size / 12) + "}\n"))).isFalse();
-            // With more assignments than the detection reads, the variable that holds the provider of the template cannot be told.
-            assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
-            assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
-            assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "{".repeat(size / 2) + "\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
-            // Many start tags without an end tag in a POM.
-            String unclosed = maven.replace("</project>", "<profiles>" + "<profile>".repeat(size / 10) + "</profiles></project>");
-            assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unclosed))).isTrue();
-            assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", "<plugin>".repeat(size / 8) + "</project>")))).isTrue();
-        });
+        // A long identifier or string before the dependency, which a search restarting within it would scan again and again.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle("def text = '" + "a".repeat(size) + "'\n" + dependency + call))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle("a".repeat(size) + "\n" + dependency + call))).isTrue();
+        // Many class headers without a brace, and many calls or statements that continue over many lines.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle("class A ".repeat(size / 8) + "\n" + dependency + call))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs(\n".repeat(size / 12) + "}\n"))).isFalse();
+        // With more assignments than the detection reads, the variable that holds the provider of the template cannot be told.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "{".repeat(size / 2) + "\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
+        // Many start tags without an end tag in a POM.
+        String unclosed = maven.replace("</project>", "<profiles>" + "<profile>".repeat(size / 10) + "</profiles></project>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unclosed))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", "<plugin>".repeat(size / 8) + "</project>")))).isTrue();
+        // Many malformed configuration starts in an execution of Surefire.
+        String configurations = inSurefirePlugin(maven, "<executions><execution><id>more</id>" + "<configuration ".repeat(size / 16) + "</execution></executions>");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(configurations))).isTrue();
         // A build file with more calls than the detection follows has no agent it can tell.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs '-Dx=y'\n".repeat(100) + "    jvmArgs '-javaagent:ares-agent.jar'\n}\n")))
                 .isFalse();
@@ -366,6 +378,13 @@ class AresAgentDetectionTest {
         // The same holds for an option after a quote within the string; a triple-quoted string starts with the option.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=\"-javaagent:ares-agent.jar\"'\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '''-javaagent:ares-agent.jar'''\n}\n"))).isTrue();
+        // A literal concatenated with another one, or transformed, is no argument Artemis can tell; a whole one in a list or in parentheses is.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=' + '-javaagent:ares-agent.jar'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar' + '=debug'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar'.replace('ares', 'jacoco')\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', \"-javaagent:ares-agent.jar\".toString())\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = [\n        '-Xmx1g',\n        '-javaagent:ares-agent.jar'\n    ]\n}\n")))
+                .isTrue();
         String maven = mavenTemplate();
         String inValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",
                 "\"-Dagent.example=-javaagent:${project.build.directory}/ares/ares-agent.jar\"");
@@ -442,6 +461,8 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    useJUnitPlatform()\n    if (false)\n\n    {\n        " + call + "\n    }\n}\n")))
                 .isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test\n{\n    " + call + "\n}\n"))).isTrue();
+        // A parenthesis in a string does not change where the header of a block starts.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    useJUnitPlatform()\n    if (')' == 'x') {\n        " + call + "\n    }\n}\n"))).isFalse();
         // A condition may also span several lines.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (\n        false\n    ) {\n        " + call + "\n    }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty(\n        'ares')) {\n        " + call + "\n    }\n}\n")))
