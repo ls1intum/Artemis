@@ -48,6 +48,14 @@ final class MavenAgentDetection {
 
     private static final Pattern MAVEN_PLUGIN_END = Pattern.compile("</plugin\\s*+>");
 
+    /**
+     * The build section of a POM or of a profile, from its start tag to its end tag; see {@link #elements} for searching it. Only the plugins in it take part
+     * in the build, not e.g. those of {@code reporting}, which {@code mvn test} ignores.
+     */
+    private static final Pattern MAVEN_BUILD = Pattern.compile("<build\\s*+>.*?</build\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_BUILD_END = Pattern.compile("</build\\s*+>");
+
     /** The artifact of Surefire, which a plugin declares as its own {@code artifactId}, not e.g. as a dependency of another plugin. */
     private static final String MAVEN_SUREFIRE_ARTIFACT = "maven-surefire-plugin";
 
@@ -126,7 +134,8 @@ final class MavenAgentDetection {
      * with {@code combine.self="override"}, or else from Surefire's property, e.g. {@code argLine} or {@code forkCount}. The properties a value refers to
      * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. Only
      * a setting directly in the configuration counts, not e.g. a system property of the same name in {@code systemPropertyVariables}, and the configuration
-     * of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. An execution skips the tests only if it is bound to no phase or its own
+     * of another plugin, e.g. Failsafe, of Surefire outside the build section, e.g. in {@code reporting}, or elsewhere in the POM does not count. An execution skips the tests only
+     * if it is bound to no phase or its own
      * configuration sets {@code skip}, {@code skipTests} or {@code skipExec}; if every execution skips them, the build runs no tests with the agent. A
      * {@code jvm} setting, which starts another program in place of the JVM, makes the agent one Artemis cannot tell. A profile that can apply on its own
      * and sets an {@code argLine}, a {@code forkCount} of 0, a property one of these refers to or a configuration of Surefire with {@code combine.self} may
@@ -364,10 +373,12 @@ final class MavenAgentDetection {
 
     /**
      * @param withActiveProfiles whether to include the declarations in profiles that can apply on their own, see {@link #activatedProfiles}
-     * @return the declarations of Surefire, each from its start tag to its end tag
+     * @return the declarations of Surefire in the build section of the POM or a profile, each from its start tag to its end tag
      */
     private static List<String> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
-        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code)
+        BitSet builds = new BitSet(code.length());
+        elements(MAVEN_BUILD, MAVEN_BUILD_END, code).forEach(build -> builds.set(build.start(), build.end()));
+        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start()))
                 .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact.content().strip())))
                 .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin))).map(MatchResult::group).toList();
     }

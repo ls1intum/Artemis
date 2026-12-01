@@ -239,6 +239,14 @@ class AresAgentDetectionTest {
 
         // An argLine that is neither the configuration of Surefire nor its property reaches no test JVM.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(withoutAgent.replace("</project>", "<reporting>" + argLine + "</reporting></project>")))).isFalse();
+        // The same holds for Surefire as a reporting plugin: the build runs its default execution without the configuration of the report.
+        int surefire = maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>");
+        String withoutSurefire = maven.substring(0, maven.lastIndexOf("<plugin>", surefire)) + maven.substring(maven.indexOf("</plugin>", surefire) + "</plugin>".length());
+        String reported = "<reporting><plugins><plugin><artifactId>maven-surefire-plugin</artifactId><configuration>" + argLine
+                + "</configuration></plugin></plugins></reporting></project>";
+        assertThat(surefire).isNotNegative();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(withoutSurefire.replace("</project>", reported)))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", reported)))).isTrue();
         // A profile the build does not name changes nothing, but one that can apply on its own may replace the argLine of the POM.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", optIn)))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", byDefault)))).isFalse();
