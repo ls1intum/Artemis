@@ -56,6 +56,11 @@ final class MavenAgentDetection {
 
     private static final Pattern MAVEN_BUILD_END = Pattern.compile("</build\\s*+>");
 
+    /** The plugin management of a build section, whose configurations apply to the plugins the build uses; see {@link #elements} for searching it. */
+    private static final Pattern MAVEN_PLUGIN_MANAGEMENT = Pattern.compile("<pluginManagement\\s*+>.*?</pluginManagement\\s*+>", Pattern.DOTALL);
+
+    private static final Pattern MAVEN_PLUGIN_MANAGEMENT_END = Pattern.compile("</pluginManagement\\s*+>");
+
     /** The artifact of Surefire, which a plugin declares as its own {@code artifactId}, not e.g. as a dependency of another plugin. */
     private static final String MAVEN_SUREFIRE_ARTIFACT = "maven-surefire-plugin";
 
@@ -148,7 +153,7 @@ final class MavenAgentDetection {
         boolean[] profiles = BuildFileSyntax.mavenProfiles(code, new boolean[code.length()]);
         boolean[] activated = activatedProfiles(code);
         MavenProperties properties = mavenProperties(code, profiles, activated);
-        List<String> plugins = surefirePlugins(code, profiles, activated, false);
+        List<Declaration> plugins = surefirePlugins(code, profiles, activated, false);
         if (profileMayReplaceAgent(code, profiles, activated, plugins, properties) || startsAnotherProgram(properties, plugins)) {
             return false;
         }
@@ -163,20 +168,21 @@ final class MavenAgentDetection {
      *
      * @param plugins the declarations of Surefire outside profiles
      */
-    private static boolean profileMayReplaceAgent(String code, boolean[] profiles, boolean[] activated, List<String> plugins, MavenProperties properties) {
+    private static boolean profileMayReplaceAgent(String code, boolean[] profiles, boolean[] activated, List<Declaration> plugins, MavenProperties properties) {
         Stream<MatchResult> argLines = Stream.concat(MAVEN_ARG_LINE.matcher(code).results(),
                 MAVEN_EMPTY_ELEMENT.matcher(code).results().filter(element -> ARG_LINE.equals(element.group(1))));
         if (argLines.anyMatch(argLine -> profiles[argLine.start()] && inActivatedProfile(activated, argLine))) {
             return true;
         }
-        List<String> profilePlugins = surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration)).toList();
+        List<String> profilePlugins = surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration)).map(Declaration::text)
+                .toList();
         return profilePlugins.stream().flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))
                 || profilePlugins.stream().anyMatch(declaration -> MAVEN_REPLACING_COMBINATION.matcher(declaration).find() || MAVEN_JVM.matcher(declaration).find());
     }
 
     /** Whether another program in place of the JVM, e.g. a script, may start the tests without the arguments of Surefire. */
-    private static boolean startsAnotherProgram(MavenProperties properties, List<String> plugins) {
-        return properties.values().containsKey(JVM) || properties.replaceable().contains(JVM) || plugins.stream().anyMatch(MavenAgentDetection::setsJvm);
+    private static boolean startsAnotherProgram(MavenProperties properties, List<Declaration> plugins) {
+        return properties.values().containsKey(JVM) || properties.replaceable().contains(JVM) || plugins.stream().map(Declaration::text).anyMatch(MavenAgentDetection::setsJvm);
     }
 
     /**
@@ -184,16 +190,19 @@ final class MavenAgentDetection {
      *
      * @param plugins the declarations of Surefire outside profiles
      */
-    private static List<SurefireSettings> surefireRuns(String code, MavenProperties properties, List<String> plugins) {
+    private static List<SurefireSettings> surefireRuns(String code, MavenProperties properties, List<Declaration> plugins) {
         boolean forkCountProperty = properties.values().containsKey(FORK_COUNT) || properties.replaceable().contains(FORK_COUNT);
         SurefireSettings property = new SurefireSettings(
                 argLines(code).filter(argLine -> properties.declared().get(argLine.start())).map(MavenAgentDetection::argLineValue).toList(),
                 forkCountProperty ? List.of("${forkCount}") : List.of());
-        SurefireSettings plugin = property
-                .under(plugins.stream().map(declaration -> configuredSettings(children(declaration))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
+        // A declaration that the build uses replaces the configuration of the managed ones if it overrides it, e.g. with combine.self="override".
+        boolean managedReplaced = plugins.stream().anyMatch(declaration -> !declaration.managed()
+                && named(children(declaration.text()), CONFIGURATION).anyMatch(configuration -> MAVEN_REPLACING_COMBINATION.matcher(configuration.startTag()).find()));
+        SurefireSettings plugin = property.under(plugins.stream().filter(declaration -> !(managedReplaced && declaration.managed()))
+                .map(declaration -> configuredSettings(children(declaration.text()))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
         List<SurefireSettings> runs = new ArrayList<>();
         boolean declaresDefaultExecution = false;
-        for (List<Element> parts : executions(plugins)) {
+        for (List<Element> parts : executions(plugins.stream().map(Declaration::text).toList())) {
             declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()));
             if (!skipsTests(parts)) {
                 boolean overrides = named(parts, CONFIGURATION).anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
@@ -216,6 +225,15 @@ final class MavenAgentDetection {
     private static boolean passesAgent(SurefireSettings run, MavenProperties properties) {
         return run.forkCounts().stream().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
                 && run.argLines().stream().allMatch(argLine -> passesAresAgent(argLine, properties));
+    }
+
+    /**
+     * A declaration of Surefire in a build section.
+     *
+     * @param text    the declaration from its start tag to its end tag
+     * @param managed whether it is in the plugin management, whose configuration a declaration the build uses may override
+     */
+    private record Declaration(String text, boolean managed) {
     }
 
     /**
@@ -373,14 +391,17 @@ final class MavenAgentDetection {
 
     /**
      * @param withActiveProfiles whether to include the declarations in profiles that can apply on their own, see {@link #activatedProfiles}
-     * @return the declarations of Surefire in the build section of the POM or a profile, each from its start tag to its end tag
+     * @return the declarations of Surefire in the build section of the POM or a profile
      */
-    private static List<String> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
+    private static List<Declaration> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
         BitSet builds = new BitSet(code.length());
         elements(MAVEN_BUILD, MAVEN_BUILD_END, code).forEach(build -> builds.set(build.start(), build.end()));
+        BitSet managed = new BitSet(code.length());
+        elements(MAVEN_PLUGIN_MANAGEMENT, MAVEN_PLUGIN_MANAGEMENT_END, code).forEach(management -> managed.set(management.start(), management.end()));
         return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> builds.get(plugin.start()))
                 .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact.content().strip())))
-                .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin))).map(MatchResult::group).toList();
+                .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin)))
+                .map(plugin -> new Declaration(plugin.group(), managed.get(plugin.start()))).toList();
     }
 
     /**

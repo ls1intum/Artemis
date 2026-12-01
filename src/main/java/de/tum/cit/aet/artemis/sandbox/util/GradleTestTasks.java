@@ -341,7 +341,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     }
 
     /** The offset of the parenthesis that opens the one that closes at the offset, outside strings, or -1 if it opens before the limit. */
-    private static int openingParenthesis(String code, boolean[] strings, int closing, int limit) {
+    static int openingParenthesis(String code, boolean[] strings, int closing, int limit) {
         int open = 0;
         for (int index = closing; index >= limit; index--) {
             if (strings[index]) {

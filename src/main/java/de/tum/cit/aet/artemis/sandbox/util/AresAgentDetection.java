@@ -486,20 +486,7 @@ public final class AresAgentDetection {
         if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(blockOpener(code, strings, brace)))) {
             return true;
         }
-        int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
-        int start = lineStart;
-        // A condition on the line before, such as an if or an else without braces, applies to the first statement on the next line.
-        int previousEnd = lineStart - 1;
-        while (previousEnd > 0 && Character.isWhitespace(code.charAt(previousEnd - 1))) {
-            previousEnd--;
-        }
-        if (previousEnd > 0) {
-            int previousStart = code.lastIndexOf('\n', previousEnd - 1) + 1;
-            String previous = code.substring(previousStart, previousEnd).strip();
-            if (previous.endsWith(")") || previous.endsWith("else")) {
-                start = previousStart;
-            }
-        }
+        int start = conditionStart(code, strings, code.lastIndexOf('\n', offset - 1) + 1);
         StringBuilder statement = new StringBuilder();
         for (int index = start; index < offset; index++) {
             char character = code.charAt(index);
@@ -514,6 +501,30 @@ public final class AresAgentDetection {
             }
         }
         return GRADLE_CONDITION.matcher(statement).find();
+    }
+
+    /**
+     * Where the statement on the line that starts at the offset begins, together with a condition without braces on the lines before it, which applies to
+     * the first statement after it: an else, or a header whose parentheses close at the end of the line before, also one that opens them on an earlier line.
+     */
+    private static int conditionStart(String code, boolean[] strings, int lineStart) {
+        int previousEnd = lineStart - 1;
+        while (previousEnd > 0 && Character.isWhitespace(code.charAt(previousEnd - 1))) {
+            previousEnd--;
+        }
+        if (previousEnd <= 0) {
+            return lineStart;
+        }
+        int previousStart = code.lastIndexOf('\n', previousEnd - 1) + 1;
+        String previous = code.substring(previousStart, previousEnd).strip();
+        if (previous.endsWith("else")) {
+            return previousStart;
+        }
+        if (!previous.endsWith(")")) {
+            return lineStart;
+        }
+        int opening = GradleTestTasks.openingParenthesis(code, strings, previousEnd - 1, Math.max(0, lineStart - MAX_STATEMENT_LENGTH));
+        return opening < 0 ? previousStart : code.lastIndexOf('\n', opening) + 1;
     }
 
     /**

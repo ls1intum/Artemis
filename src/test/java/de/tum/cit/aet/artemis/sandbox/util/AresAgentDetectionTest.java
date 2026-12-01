@@ -504,6 +504,9 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (\n        false\n    ) {\n        " + call + "\n    }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty(\n        'ares')) {\n        " + call + "\n    }\n}\n")))
                 .isFalse();
+        // A condition whose parentheses span several lines applies to the statement after it as well, unlike a call over several lines.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (\n        false\n    )\n        " + call + "\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    systemProperty(\n        'a', 'b'\n    )\n    " + call + "\n}\n"))).isTrue();
         // Without braces, the condition may stand before the call or on the line before it, or the call may be an operand of a condition.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares')) " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares'))\n        " + call + "\n}\n"))).isFalse();
@@ -516,6 +519,7 @@ class AresAgentDetectionTest {
         String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
         String registration = "jvmArgumentProviders.add(aresJvmArguments)";
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "if (project.hasProperty('ares')) {\n        " + registration + "\n    }")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "if (\n        false\n    )\n        " + registration)))).isFalse();
         String arguments = "Iterable<String> asArguments() {\n        [";
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(arguments, "Iterable<String> asArguments() {\n        System.getenv('ARES') == null ? [] : ["))))
                 .isFalse();
@@ -694,6 +698,27 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
                 "<executions><execution><id>default-test</id>" + withoutAgent.replace("<argLine>", "<skipTests>true</skipTests><argLine>") + "</execution></executions>"))))
                 .isFalse();
+    }
+
+    @Test
+    void aConfigurationThatOverridesTheManagedOneDropsItsAgent() throws IOException {
+        String maven = mavenTemplate();
+        int surefire = maven.indexOf("<artifactId>maven-surefire-plugin</artifactId>");
+        int start = maven.lastIndexOf("<plugin>", surefire);
+        int end = maven.indexOf("</plugin>", surefire) + "</plugin>".length();
+        String managed = maven.substring(0, start) + maven.substring(end);
+        managed = managed.replaceFirst("<build>", Matcher.quoteReplacement("<build><pluginManagement><plugins>" + maven.substring(start, end) + "</plugins></pluginManagement>"));
+        assertThat(surefire).isNotNegative();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(managed))).isTrue();
+
+        String applied = "<plugin><artifactId>maven-surefire-plugin</artifactId><configuration%s><includes><include>**/*Test.java</include></includes></configuration></plugin>";
+        int plugins = managed.indexOf("<plugins>", managed.indexOf("</pluginManagement>"));
+        String merged = managed.substring(0, plugins + "<plugins>".length()) + applied.formatted("") + managed.substring(plugins + "<plugins>".length());
+        String overriding = managed.substring(0, plugins + "<plugins>".length()) + applied.formatted(" combine.self=\"override\"")
+                + managed.substring(plugins + "<plugins>".length());
+        // A declaration the build uses is merged into the managed one, unless its configuration overrides it.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(merged))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(overriding))).isFalse();
     }
 
     @Test
