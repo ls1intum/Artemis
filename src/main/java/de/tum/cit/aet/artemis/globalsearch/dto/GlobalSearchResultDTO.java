@@ -169,7 +169,7 @@ public record GlobalSearchResultDTO(@Schema(description = "Unique identifier of 
 
         boolean isTestExam = Boolean.TRUE.equals(testExam);
         return new GlobalSearchResultDTO(idOrNull(properties), SearchableEntitySchema.TypeValues.EXAM, getString(properties, SearchableEntitySchema.Properties.TITLE),
-                getString(properties, SearchableEntitySchema.Properties.DESCRIPTION), isTestExam ? "Test Exam" : "Exam", isTestExam ? "test-exam" : "exam", metadata);
+                getString(properties, SearchableEntitySchema.Properties.DESCRIPTION), isTestExam ? "Practice Exam" : "Exam", isTestExam ? "test-exam" : "exam", metadata);
     }
 
     private static GlobalSearchResultDTO fromFaqRow(Map<String, Object> properties, Map<Long, String> courseNameById) {

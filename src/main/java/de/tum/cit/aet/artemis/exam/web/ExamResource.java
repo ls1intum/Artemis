@@ -779,7 +779,7 @@ public class ExamResource {
      */
     private void checkExamAttendanceCheckSettings(Exam exam) {
         if (!exam.getExamMode().isReal() && exam.isExamWithAttendanceCheck()) {
-            throw new BadRequestAlertException("A test exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
+            throw new BadRequestAlertException("A practice exam cannot have attendance check turned on", ENTITY_NAME, "attendanceCheckViolation");
         }
     }
 

@@ -92,9 +92,8 @@ public class QuizExerciseEvaluationResource {
         var quizExercise = quizExerciseRepository.findByIdElseThrow(quizExerciseId);
         if (quizExercise.isTestExamExercise()) {
             // a test exam has no common end: each attempt is evaluated when it is handed in, so evaluating all of them would also score attempts that are still open or abandoned
-            return ResponseEntity.badRequest().headers(
-                    HeaderUtil.createFailureAlert(applicationName, true, "quizExercise", "quizOfTestExam", "Quizzes of test exams are evaluated when the attempt is handed in."))
-                    .build();
+            return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, "quizExercise", "quizOfTestExam",
+                    "Quizzes of practice exams are evaluated when the attempt is handed in.")).build();
         }
         if (!hasQuizEnded(quizExercise)) {
             return ResponseEntity.badRequest().headers(HeaderUtil.createFailureAlert(applicationName, true, "quizExercise", "quizNotEndedYet", "Quiz hasn't ended yet.")).build();
