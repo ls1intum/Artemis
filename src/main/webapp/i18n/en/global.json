@@ -442,6 +442,7 @@
             "nextMonth": "Next month: {{ month }}",
             "clear": "Clear",
             "done": "Done",
+            "now": "Now",
             "time": "Time",
             "hour": "Hour",
             "minute": "Minute",

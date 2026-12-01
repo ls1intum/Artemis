@@ -23,6 +23,7 @@
         @if (!dateOnly()) {
             <ng-container [ngTemplateOutlet]="timeControls" />
         }
+        <ng-container [ngTemplateOutlet]="nowAction" />
         @if (!hideValidationMessage() && showErrorBorder()) {
             <span [id]="inputId() + '-error'" role="alert" class="tumaet:mt-1 tumaet:block tumaet:text-sm tumaet:text-state-danger">
                 {{ invalidMessageKey() | tumAetUiTranslate }}
@@ -133,12 +134,21 @@
         @if (!dateOnly()) {
             <ng-container [ngTemplateOutlet]="timeControls" />
         }
-        <div class="tumaet:mt-3 tumaet:flex tumaet:justify-end">
+        <div class="tumaet:mt-3 tumaet:flex tumaet:justify-end tumaet:gap-2">
+            <ng-container [ngTemplateOutlet]="nowAction" />
             <tumaet-ui-button severity="secondary" variant="text" size="small" (clicked)="close()">
                 <span>{{ 'tumAetUi.datePicker.done' | tumAetUiTranslate }}</span>
             </tumaet-ui-button>
         </div>
     </div>
+</ng-template>
+
+<ng-template #nowAction>
+    @if (showNow()) {
+        <tumaet-ui-button variant="outlined" size="small" [disabled]="disabled() || !nowAllowed()" (clicked)="selectNow()">
+            <span>{{ 'tumAetUi.datePicker.now' | tumAetUiTranslate }}</span>
+        </tumaet-ui-button>
+    }
 </ng-template>
 
 <ng-template #timeControls>
