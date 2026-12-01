@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -170,9 +171,7 @@ public class CourseRequestService {
         User requester = courseRequest.getRequester();
 
         Course createdCourse = createCourseFromRequest(courseRequest);
-        if (courseRequest.isAdditionalTestCourse()) {
-            createAdditionalTestCourse(courseRequest);
-        }
+        Course additionalTestCourse = courseRequest.isAdditionalTestCourse() ? createAdditionalTestCourse(courseRequest) : null;
         courseRequest.setCreatedCourseId(createdCourse.getId());
         courseRequest.setStatus(CourseRequestStatus.ACCEPTED);
         courseRequest.setDecisionReason(null);
@@ -180,7 +179,7 @@ public class CourseRequestService {
         courseRequest.setProcessedDate(ZonedDateTime.now());
         courseRequest = courseRequestRepository.save(courseRequest);
 
-        sendAcceptedEmail(requester, courseRequest, createdCourse);
+        sendAcceptedEmail(requester, courseRequest, createdCourse, additionalTestCourse);
         // Re-fetch with eager loading to avoid LazyInitializationException when converting to DTO
         courseRequest = getRequestWithRequesterElseThrow(courseRequest.getId());
         return toDto(courseRequest);
@@ -398,8 +397,8 @@ public class CourseRequestService {
      * Creates the test course that comes with the requested course: the same course with the title and short name of a test course, in red, and the requester as
      * instructor.
      */
-    private void createAdditionalTestCourse(CourseRequest request) {
-        createCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+    private Course createAdditionalTestCourse(CourseRequest request) {
+        return createCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
     }
 
     private Course createCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
@@ -471,7 +470,7 @@ public class CourseRequestService {
         String requesterLangKey = requester != null && requester.getLangKey() != null ? requester.getLangKey() : "en";
 
         var emailData = new ContactEmailData(request.getTitle(), request.getShortName(), request.getSemester(), request.getStartDate(), request.getEndDate(),
-                request.isTestCourse(), request.isGradeRelevant(), request.getReason(), requesterName, requesterEmail);
+                request.isTestCourse(), request.isGradeRelevant(), request.isAdditionalTestCourse(), request.getReason(), requesterName, requesterEmail);
 
         MailRecipientDTO recipient = MailRecipientDTO.forUnnamed(contactEmail, requesterLangKey, "course-request-contact");
         mailSendingService.buildAndSendAsync(recipient, "email.courseRequest.contact.title", List.of(request.getTitle()), "mail/courseRequestContactEmail",
@@ -483,7 +482,7 @@ public class CourseRequestService {
      * Contains only scalar values needed by the email template.
      */
     private record ContactEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse, boolean gradeRelevant,
-            String reason, String requesterName, String requesterEmail) {
+            boolean additionalTestCourse, String reason, String requesterName, String requesterEmail) {
     }
 
     /**
@@ -492,20 +491,22 @@ public class CourseRequestService {
      * extract all scalar values needed by the templates before passing to the async email method.
      */
     private record CourseRequestEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse,
-            boolean gradeRelevant, String reason, String decisionReason) {
+            boolean gradeRelevant, boolean additionalTestCourse, String reason, String decisionReason) {
     }
 
     private static CourseRequestEmailData toEmailData(CourseRequest request) {
         return new CourseRequestEmailData(request.getTitle(), request.getShortName(), request.getSemester(), request.getStartDate(), request.getEndDate(), request.isTestCourse(),
-                request.isGradeRelevant(), request.getReason(), request.getDecisionReason());
+                request.isGradeRelevant(), request.isAdditionalTestCourse(), request.getReason(), request.getDecisionReason());
     }
 
-    private void sendAcceptedEmail(User requester, CourseRequest request, Course course) {
+    private void sendAcceptedEmail(User requester, CourseRequest request, Course course, @Nullable Course additionalTestCourse) {
         if (requester == null) {
             return;
         }
-        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(requester), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail",
-                Map.of("course", course, "courseRequest", toEmailData(request)));
+        // The template shows the test course only when it is part of the model
+        Map<String, Object> model = additionalTestCourse == null ? Map.of("course", course, "courseRequest", toEmailData(request))
+                : Map.of("course", course, "testCourse", additionalTestCourse, "courseRequest", toEmailData(request));
+        mailSendingService.buildAndSendAsync(MailRecipientDTO.from(requester), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail", model);
     }
 
     private void sendRejectedEmail(User requester, CourseRequest request) {

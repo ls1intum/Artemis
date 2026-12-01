@@ -109,7 +109,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void receivedEmailTemplate_shouldRenderRecordFieldsAndDeliver() throws Exception {
-        var courseRequestData = new CourseRequestEmailData("Introduction to Testing", "INTTEST", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, true,
+        var courseRequestData = new CourseRequestEmailData("Introduction to Testing", "INTTEST", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, true, false,
                 "Need this course for our testing department.", null);
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.received.title", "mail/courseRequestReceivedEmail",
@@ -125,7 +125,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void acceptedEmailTemplate_shouldRenderRecordFieldsAndDeliver() throws Exception {
-        var courseRequestData = new CourseRequestEmailData("Accepted Course", "ACPTCRS", null, null, null, false, true, null, null);
+        var courseRequestData = new CourseRequestEmailData("Accepted Course", "ACPTCRS", null, null, null, false, true, false, null, null);
 
         var course = new Course();
         course.setId(42L);
@@ -140,7 +140,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void rejectedEmailTemplate_shouldRenderRecordFieldsIncludingDecisionReason() throws Exception {
-        var courseRequestData = new CourseRequestEmailData("Rejected Course", "REJCRS", null, null, null, false, true, null, "Not enough justification provided.");
+        var courseRequestData = new CourseRequestEmailData("Rejected Course", "REJCRS", null, null, null, false, true, false, null, "Not enough justification provided.");
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.rejected.title", "mail/courseRequestRejectedEmail",
                 Map.of("courseRequest", courseRequestData));
@@ -153,7 +153,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     void receivedEmailTemplate_shouldRenderCorrectlyInGerman() throws Exception {
         recipient.setLangKey("de");
-        var courseRequestData = new CourseRequestEmailData("Einführung in Tests", "EINFTEST", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, false,
+        var courseRequestData = new CourseRequestEmailData("Einführung in Tests", "EINFTEST", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, false, false,
                 "Kurs wird für die Abteilung benötigt.", null);
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.received.title", "mail/courseRequestReceivedEmail",
@@ -167,8 +167,8 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void contactEmailTemplate_shouldRenderRecordFieldsAndDeliver() throws Exception {
-        var contactData = new ContactEmailData("New Course Request", "NEWCRS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, true, "We need this course urgently.",
-                "Jane Doe", "jane@example.com");
+        var contactData = new ContactEmailData("New Course Request", "NEWCRS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, true, false,
+                "We need this course urgently.", "Jane Doe", "jane@example.com");
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.contact.title", "mail/courseRequestContactEmail",
                 Map.of("courseRequest", contactData));
@@ -186,7 +186,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     void contactEmailTemplate_shouldRenderCorrectlyInGerman() throws Exception {
         recipient.setLangKey("de");
-        var contactData = new ContactEmailData("Neuer Kurs", "NEUKRS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, false, "Dringend benötigt.", "Max Mustermann",
+        var contactData = new ContactEmailData("Neuer Kurs", "NEUKRS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, false, false, "Dringend benötigt.", "Max Mustermann",
                 "max@example.com");
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.contact.title", "mail/courseRequestContactEmail",
@@ -202,7 +202,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
     @Test
     void acceptedEmailTemplate_shouldRenderCorrectlyInGerman() throws Exception {
         recipient.setLangKey("de");
-        var courseRequestData = new CourseRequestEmailData("Akzeptierter Kurs", "AKZKRS", null, null, null, false, true, null, null);
+        var courseRequestData = new CourseRequestEmailData("Akzeptierter Kurs", "AKZKRS", null, null, null, false, true, false, null, null);
 
         var course = new Course();
         course.setId(99L);
@@ -216,9 +216,62 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void receivedEmailTemplate_shouldMentionAdditionalTestCourseOnlyWhenRequested() throws Exception {
+        var courseRequestData = new CourseRequestEmailData("Introduction to Testing", "INTTEST", null, null, null, false, true, true, "Need a test course.", null);
+
+        testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.received.title", "mail/courseRequestReceivedEmail",
+                Map.of("courseRequest", courseRequestData));
+
+        assertThat(getDeliveredEmailBody()).containsPattern("Additional test course</span>:\\s*<span[^>]*>Yes</span>");
+    }
+
+    @Test
+    void contactEmailTemplate_shouldMentionAdditionalTestCourseInGerman() throws Exception {
+        recipient.setLangKey("de");
+        var contactData = new ContactEmailData("Neuer Kurs", "NEUKRS", null, null, null, false, true, true, "Dringend benötigt.", "Max Mustermann", "max@example.com");
+
+        testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.contact.title", "mail/courseRequestContactEmail",
+                Map.of("courseRequest", contactData));
+
+        assertThat(getDeliveredEmailBody()).containsPattern("Zusätzlicher Testkurs</span>:\\s*<span[^>]*>Ja</span>");
+    }
+
+    @Test
+    void acceptedEmailTemplate_shouldLinkTestCourseWhenCreated() throws Exception {
+        var courseRequestData = new CourseRequestEmailData("Accepted Course", "ACPTCRS", null, null, null, false, true, true, null, null);
+
+        var course = new Course();
+        course.setId(42L);
+        var testCourse = new Course();
+        testCourse.setId(43L);
+        testCourse.setTitle("Test: Accepted Course");
+
+        testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail",
+                Map.of("courseRequest", courseRequestData, "course", course, "testCourse", testCourse));
+
+        String body = getDeliveredEmailBody();
+        assertThat(body).contains("course-management/42/onboarding");
+        assertThat(body).contains("Test: Accepted Course");
+        assertThat(body).contains("course-management/43/onboarding");
+    }
+
+    @Test
+    void acceptedEmailTemplate_shouldNotMentionTestCourseWithoutOne() throws Exception {
+        var courseRequestData = new CourseRequestEmailData("Accepted Course", "ACPTCRS", null, null, null, false, true, false, null, null);
+
+        var course = new Course();
+        course.setId(42L);
+
+        testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.accepted.title", "mail/courseRequestAcceptedEmail",
+                Map.of("courseRequest", courseRequestData, "course", course));
+
+        assertThat(getDeliveredEmailBody()).doesNotContain("test course").doesNotContain("Open test course");
+    }
+
+    @Test
     void rejectedEmailTemplate_shouldRenderCorrectlyInGerman() throws Exception {
         recipient.setLangKey("de");
-        var courseRequestData = new CourseRequestEmailData("Abgelehnter Kurs", "ABLKRS", null, null, null, false, true, null, "Keine ausreichende Begründung.");
+        var courseRequestData = new CourseRequestEmailData("Abgelehnter Kurs", "ABLKRS", null, null, null, false, true, false, null, "Keine ausreichende Begründung.");
 
         testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.rejected.title", "mail/courseRequestRejectedEmail",
                 Map.of("courseRequest", courseRequestData));
@@ -245,7 +298,7 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
      * for template expressions like {@code ${courseRequest.title}}.
      */
     record CourseRequestEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse, boolean gradeRelevant,
-            String reason, String decisionReason) {
+            boolean additionalTestCourse, String reason, String decisionReason) {
     }
 
     /**
@@ -253,6 +306,6 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
      * Includes requester information needed by the contact email template.
      */
     record ContactEmailData(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse, boolean gradeRelevant,
-            String reason, String requesterName, String requesterEmail) {
+            boolean additionalTestCourse, String reason, String requesterName, String requesterEmail) {
     }
 }
