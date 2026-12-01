@@ -50,6 +50,7 @@
                         [summary]="summaries().get(policy.id) ?? noChanges"
                         [policyPath]="paths().get(policy.id) ?? ''"
                         [structure]="structure()"
+                        [structureFailed]="structureFailed()"
                         [otherTests]="otherTestsByPolicy().get(policy.id) ?? noOtherTests"
                         [disabled]="editingDisabled()"
                         (policyChange)="onPolicyChange($event)"
@@ -204,7 +205,7 @@
                                 severity="secondary"
                                 variant="outlined"
                                 size="small"
-                                [disabled]="editingDisabled()"
+                                [disabled]="retryDisabled()"
                                 (click)="retrySave()"
                                 data-testid="sandbox-banner-retry"
                             >
@@ -226,7 +227,7 @@
                                 severity="secondary"
                                 variant="outlined"
                                 size="small"
-                                [disabled]="isSaving() || locked()"
+                                [disabled]="retryDisabled()"
                                 (click)="retrySave()"
                                 data-testid="sandbox-banner-retry"
                             >

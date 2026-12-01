@@ -177,7 +177,7 @@ export class SandboxPolicyEditorComponent {
     /** Committed policies deleted since they were loaded; saving removes their files. */
     readonly deletedPolicies = signal<EditorPolicy[]>([]);
     readonly structure = signal<SandboxTestStructure | undefined>(undefined);
-    /** Whether the last request of the test structure failed; the review offers to retry it. */
+    /** Whether the last request of the test structure failed; the test cases and the review offer to retry it. */
     readonly structureFailed = signal(false);
     readonly banner = signal<Banner | undefined>(undefined);
     readonly discardOpen = signal(false);
@@ -222,12 +222,17 @@ export class SandboxPolicyEditorComponent {
     readonly canSave = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
     readonly isSaving = computed(() => this.saving());
     /**
-     * Editing is paused while a save or a change of the card runs, while the policies are not loaded, while a pushed save is read or waits for Retry, and for
-     * users who may not save.
+     * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, while a pushed
+     * save is read or waits for Retry, and for users who may not save.
      */
     readonly editingDisabled = computed(
-        () => this.isSaving() || this.locked() || !this.canSave() || this.loadFailed() || !this.loaded() || this.recovering() || this.unprocessed() !== undefined,
+        () => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded() || this.recovering() || this.unprocessed() !== undefined,
     );
+    /**
+     * Whether Retry of a failed save is unavailable. A save whose processing failed is repeated as it was, so its Retry stays available while editing waits
+     * for it, also after Retry itself failed.
+     */
+    readonly retryDisabled = computed(() => (this.unprocessed() ? this.isSaving() || this.locked() || this.loading() || !this.canSave() : this.editingDisabled()));
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed. */
@@ -353,7 +358,36 @@ export class SandboxPolicyEditorComponent {
         if ([...paths.entries()].some(([path, count]) => path && count > 1)) {
             problems.push(this.translateService.instant(`${PREFIX}.problem.sameFile`));
         }
+        for (const { test, first, second } of this.testsAssignedTwice()) {
+            problems.push(this.translateService.instant(`${PREFIX}.problem.assignedTwice`, { test, first, second }));
+        }
         return problems;
+    });
+
+    /**
+     * The test cases two policies assign, which the server refuses: the same entry, or a test case of a class another policy assigns as a whole. The editor
+     * never assigns a test case of another policy, but after Reload a policy kept as new may assign test cases that the newer commit assigns to a renamed one,
+     * so the instructor decides which policy keeps them.
+     */
+    private readonly testsAssignedTwice = computed(() => {
+        const policies = this.policies();
+        const label = (policy: EditorPolicy) => policy.name || fileNameOf(this.paths().get(policy.id) ?? '');
+        const wholeClasses = new Map<string, EditorPolicy>();
+        policies.forEach((policy) =>
+            policy.tests.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR)).forEach((entry) => wholeClasses.set(entry, wholeClasses.get(entry) ?? policy)),
+        );
+        const owners = new Map<string, EditorPolicy>();
+        const twice = new Map<string, { test: string; first: string; second: string }>();
+        for (const policy of policies) {
+            for (const entry of policy.tests) {
+                const other = owners.get(entry) ?? (entry.includes(TEST_CASE_SEPARATOR) ? wholeClasses.get(testClassOf(entry)) : undefined);
+                if (other && other.id !== policy.id && !twice.has(entry)) {
+                    twice.set(entry, { test: entry.substring(testClassOf(entry).lastIndexOf('.') + 1), first: label(other), second: label(policy) });
+                }
+                owners.set(entry, owners.get(entry) ?? policy);
+            }
+        }
+        return [...twice.values()];
     });
 
     /** The commit message of a save, e.g. "Update Stress Tests (3 changes)". */
@@ -513,6 +547,19 @@ export class SandboxPolicyEditorComponent {
         this.setLoaded(loaded);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
+        this.renderOpenYaml();
+    }
+
+    /** An open YAML dialog shows the policy as it is after the policies were replaced, so its unsaved YAML is rendered again, or it closes if it is gone. */
+    private renderOpenYaml(): void {
+        if (!this.yamlOpen()) {
+            return;
+        }
+        if (this.yamlPolicy()) {
+            this.renderYamlUnsaved();
+        } else {
+            this.yamlOpen.set(false);
+        }
     }
 
     /** Takes the policies of a commit as the committed state; the unsaved YAML of the dialog belongs to the previous one, so it is rendered again. */
@@ -611,6 +658,7 @@ export class SandboxPolicyEditorComponent {
         this.policies.set([...reloaded, ...added, ...orphaned]);
         // A deletion stays staged for the file it names, which is read again, so its committed state is current.
         this.deletedPolicies.set(files.filter((file) => deleted.some((policy) => policy.file?.policyPath === file.policyPath)).map(editorPolicyOf));
+        this.renderOpenYaml();
         if (vanished.length) {
             this.banner.set({ kind: 'orphaned', files: vanished.map((policy) => fileNameOf(policy.file?.policyPath ?? '')).join(', ') });
         } else if (announce) {
@@ -665,7 +713,7 @@ export class SandboxPolicyEditorComponent {
             },
             error: () => {
                 if (request === this.structureRequests) {
-                    // The next dialog requests the structure again; until then it shows no test cases instead of waiting, and the review offers Retry.
+                    // The test cases and the review offer to request the structure again; until then the dialog shows no test cases instead of waiting.
                     this.structureCommit = undefined;
                     this.structureFailed.set(true);
                     this.structure.set({ testClasses: [] });

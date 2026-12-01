@@ -239,17 +239,18 @@
                 </output>
             </div>
             <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
-            @if (showPolicyEditor()) {
-                <div class="mt-4">
-                    <jhi-sandbox-policy-editor
-                        [programmingExercise]="programmingExercise()"
-                        [configuration]="configuration()"
-                        [locked]="isBusy() && !policySaving()"
-                        (configurationChange)="onPoliciesSaved($event)"
-                        (savingChange)="policySaving.set($event)"
-                    />
-                </div>
-            }
+        }
+        <!-- The editor stays when loading the configuration fails, so its unsaved changes do; it is locked until the configuration is loaded again. -->
+        @if (showPolicyEditor()) {
+            <div class="mt-4">
+                <jhi-sandbox-policy-editor
+                    [programmingExercise]="programmingExercise()"
+                    [configuration]="configuration()"
+                    [locked]="(isBusy() || loadFailed()) && !policySaving()"
+                    (configurationChange)="onPoliciesSaved($event)"
+                    (savingChange)="policySaving.set($event)"
+                />
+            </div>
         }
     </section>
     <hr class="mb-12" />

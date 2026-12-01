@@ -20,6 +20,27 @@
                 <span [jhiTranslate]="prefix + 'addTestCases'"></span>
             </button>
         </div>
+        @if (testCasesWaitForStructure()) {
+            @if (structureFailed()) {
+                <tumaet-ui-message class="sp-message-fill" severity="warn" data-testid="sandbox-test-cases-structure-failed">
+                    <span class="sp-message-row">
+                        <span class="sp-grow text-sm" [jhiTranslate]="prefix + 'structureFailed'"></span>
+                        <button
+                            type="button"
+                            tumAetUiButton
+                            severity="secondary"
+                            variant="outlined"
+                            size="small"
+                            (click)="structureRequested.emit()"
+                            data-testid="sandbox-test-cases-structure-retry"
+                            jhiTranslate="artemisApp.sandbox.editor.retry"
+                        ></button>
+                    </span>
+                </tumaet-ui-message>
+            } @else {
+                <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'structureLoading'" data-testid="sandbox-test-cases-structure-loading"></p>
+            }
+        }
         @if (!assignedPackages().length) {
             <p class="sp-empty" [jhiTranslate]="prefix + 'noTests'" data-testid="sandbox-test-cases-empty"></p>
         } @else {
@@ -202,7 +223,7 @@
             severity="primary"
             variant="text"
             size="small"
-            [disabled]="disabled() || undoOwners().has(entry)"
+            [disabled]="disabled() || undoOwners().has(entry) || waitsForStructure(entry)"
             [attr.aria-label]="(prefix + 'undoLabel' | artemisTranslate) + ' ' + label"
             [attr.aria-describedby]="undoOwners().has(entry) ? 'sandbox-undo-owner-' + entry : null"
             (click)="undoTest(entry)"
@@ -224,7 +245,7 @@
         <button
             type="button"
             class="sp-help"
-            [disabled]="disabled()"
+            [disabled]="disabled() || waitsForStructure(entry)"
             [attr.aria-label]="(prefix + 'removeLabel' | artemisTranslate) + ' ' + label"
             [tumAetUiTooltip]="prefix + 'removeLabel' | artemisTranslate"
             (click)="askRemove('test', entry)"

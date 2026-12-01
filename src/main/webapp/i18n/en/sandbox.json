@@ -391,6 +391,8 @@
                     "undoLabel": "Undo the removal of",
                     "undoBlocked": "Now assigned to {{ policy }}. Remove it there to undo this.",
                     "removeLabel": "Remove",
+                    "structureLoading": "Single test cases can be removed and restored once the test cases of their classes are loaded.",
+                    "structureFailed": "The test cases of the classes could not be loaded, so single test cases cannot be removed or restored.",
                     "remove": {
                         "caseTitle": "Remove Test Case",
                         "wholeClassTitle": "Remove Test Class",
@@ -448,7 +450,8 @@
                     "nameRequired": "A security policy has no name.",
                     "noTests": "{{ policy }} has no assigned test case. Artemis finds a policy through the test cases that use it, so assign at least one.",
                     "sameFile": "Two policies would be saved to the same file, or a policy to the file of a deleted one. Rename one of them.",
-                    "assignmentConflict": "{{ policy }}: a newer save assigns all test cases of {{ testClass }}, but your unsaved changes remove some of them. Choose which applies under Assign Test Cases."
+                    "assignmentConflict": "{{ policy }}: a newer save assigns all test cases of {{ testClass }}, but your unsaved changes remove some of them. Choose which applies under Assign Test Cases.",
+                    "assignedTwice": "{{ test }} is assigned to both {{ first }} and {{ second }}. Remove it from one of them under Assign Test Cases."
                 },
                 "banner": {
                     "saving": "Saving…",
