@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.jspecify.annotations.Nullable;
 
@@ -180,10 +181,6 @@ public final class PolicyChangeRules {
         if (PolicyAssignments.isSwitchedOffEntry(testClass, entry)) {
             throw refused("The test " + entry + " runs without the sandbox, so it cannot use a policy.", "sandboxPolicyTestCaseSwitchedOff", Map.of("test", entry));
         }
-        if (PolicyAssignments.isOverloadedEntry(testClass, entry)) {
-            throw refused("More than one test method is called " + entry + ", so they can only use a policy with their whole class.", "sandboxPolicyTestCaseOverloaded",
-                    Map.of("test", entry));
-        }
         if (!declared.contains(testClass.qualifiedName())) {
             throw refused(THE_POLICY + path + " does not declare the test class " + testClass.qualifiedName() + " of its test " + entry + ".", "sandboxPolicyTestClassNotDeclared",
                     Map.of("path", path, TEST_CLASS, testClass.qualifiedName()));
@@ -224,9 +221,11 @@ public final class PolicyChangeRules {
                     entries.put(entry, path);
                 }
             });
-            PolicyAssignments.TestClass assigned = testClass.with(entries);
             boolean pointsToVacated = testClass.classPolicyPath() != null && vacated.contains(testClass.classPolicyPath());
-            if (testClass.active() && (pointsToVacated || !assigned.entries().equals(testClass.entries()))) {
+            if (testClass.active() && (pointsToVacated || !entries.equals(testClass.entries()))) {
+                requireClassBoundTestsTogether(testClass, entries);
+                PolicyAssignments.TestClass assigned = testClass.with(entries);
+                requireNoTestCaseFallsBackToTheClassPolicy(testClass, entries, assigned);
                 requireKeptOverloadPolicy(testClass, assigned);
                 requireKeptInheritedPolicy(testClass, assigned);
                 requireKeptPolicyOfSubclasses(testClass, assigned);
@@ -234,6 +233,56 @@ public final class PolicyChangeRules {
             }
         }
         return reassigned;
+    }
+
+    /**
+     * The inherited test methods of a class and its test methods that share a name cannot have an annotation of their own, so they all use the policy of the
+     * class annotation: unless the whole class is assigned, they are assigned to one policy together, or none of them is.
+     *
+     * @param entries the requested entries of the class
+     */
+    private static void requireClassBoundTestsTogether(PolicyAssignments.TestClass testClass, Map<String, String> entries) {
+        if (entries.containsKey(testClass.qualifiedName())) {
+            return;
+        }
+        Set<String> classBound = new TreeSet<>(testClass.overloaded());
+        classBound.addAll(testClass.inheritedTests());
+        Set<String> paths = new HashSet<>();
+        int requested = 0;
+        for (String testCase : classBound) {
+            String path = entries.get(testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase);
+            if (path != null) {
+                paths.add(path);
+                requested++;
+            }
+        }
+        if (requested > 0 && (requested < classBound.size() || paths.size() > 1)) {
+            throw refused(THE_TEST_CLASS + testClass.qualifiedName() + " runs inherited test methods or test methods that share a name, which all use the policy of"
+                    + " its class annotation. Assign them to one policy together.", "sandboxPolicyClassBoundTestsSplit", Map.of(TEST_CLASS, testClass.qualifiedName()));
+        }
+    }
+
+    /**
+     * A class annotation that keeps a policy for the class-bound test cases, see {@link PolicyAssignments.TestClass#isClassBound(String)}, gives it to every
+     * test case without an annotation of its own as well, so each of them has to be assigned: a test case the change releases would silently keep that
+     * policy instead of the strict default one.
+     *
+     * @param entries the requested entries of the class
+     */
+    private static void requireNoTestCaseFallsBackToTheClassPolicy(PolicyAssignments.TestClass testClass, Map<String, String> entries, PolicyAssignments.TestClass assigned) {
+        String classPolicyPath = assigned.classPolicyPath();
+        if (classPolicyPath == null || entries.containsKey(testClass.qualifiedName())) {
+            return;
+        }
+        for (String testCase : testClass.testCases()) {
+            String entry = testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + testCase;
+            if (!testClass.isClassBound(testCase) && !testClass.switchedOff().contains(testCase) && !assigned.defaultMethods().contains(testCase) && !entries.containsKey(entry)) {
+                throw refused(
+                        "The test " + entry + " would keep the policy " + classPolicyPath + " of its class annotation, which its inherited test methods or test"
+                                + " methods that share a name use. Assign it to a policy, or change the annotations in the repository.",
+                        "sandboxPolicyTestKeepsClassPolicy", Map.of("test", entry, "path", classPolicyPath, TEST_CLASS, testClass.qualifiedName()));
+            }
+        }
     }
 
     /**
@@ -249,7 +298,7 @@ public final class PolicyChangeRules {
         }
         throw refused(
                 THE_TEST_CLASS + testClass.qualifiedName() + " inherits test methods that use the policy " + classPolicyPath
-                        + " through its class annotation. Assign the whole class to a policy, or release it completely.",
+                        + " through its class annotation, which would lose it. Keep them assigned to a policy, assign the whole class, or release it completely.",
                 "sandboxPolicyInheritedTestsLosePolicy", Map.of(TEST_CLASS, testClass.qualifiedName(), "path", classPolicyPath));
     }
 
@@ -286,7 +335,8 @@ public final class PolicyChangeRules {
         String overload = testClass.overloaded().stream().sorted().findFirst().orElseThrow();
         throw refused(
                 THE_TEST_CLASS + testClass.qualifiedName() + " has several test methods called " + overload + ", which can use the policy " + classPolicyPath
-                        + " of the class only through the class annotation. Assign the whole class to a policy, or change these annotations in the repository.",
+                        + " of the class only through the class annotation, which would lose it. Keep them assigned to a policy, assign the whole class, or change these"
+                        + " annotations in the repository.",
                 "sandboxPolicyOverloadsLosePolicy", Map.of(TEST_CLASS, testClass.qualifiedName(), "test", overload, "path", classPolicyPath));
     }
 

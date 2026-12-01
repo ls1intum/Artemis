@@ -107,26 +107,53 @@ public final class PolicyAssignments {
         }
 
         /**
+         * @param testCase the name of a test case of the class or of a test method it inherits
+         * @return whether the test case cannot have an annotation of its own and uses the policy of the class annotation: an inherited test method or one that
+         *         shares its name with another
+         */
+        boolean isClassBound(String testCase) {
+            return overloaded.contains(testCase) || inheritedTests.contains(testCase);
+        }
+
+        /**
          * The annotations that give the class the requested entries: an entry of the whole class points the class annotation to its policy and removes the
-         * overrides without a policy file of its test cases; otherwise the class annotation points to no policy and each assigned test case gets an annotation
-         * of its own. The explicit overrides of test cases that are not assigned stay, so that no test case gets more permissions than before, and so do
-         * switched-off ones.
+         * overrides without a policy file of its test cases. Otherwise the class annotation points to the policy of the requested class-bound test cases, see
+         * {@link #isClassBound(String)}, or to no policy if none is requested, and each other assigned test case with another policy gets an annotation of its
+         * own. The explicit overrides of test cases that are not assigned stay, so that no test case gets more permissions than before, and so do switched-off
+         * ones.
          *
-         * @param requested the policy file of each requested entry of this class
+         * @param requested the policy file of each requested entry of this class; the class-bound test cases share one, see
+         *                      {@link PolicyChangeRules#reassignedTestClasses}
          * @return the class with the requested annotations
          */
         TestClass with(Map<String, String> requested) {
             Map<String, String> methods = new LinkedHashMap<>();
-            requested.forEach((entry, path) -> {
-                if (entry.indexOf(METHOD_SEPARATOR) >= 0) {
-                    methods.put(entry.substring(entry.indexOf(METHOD_SEPARATOR) + 1), path);
+            String classBoundPath = null;
+            for (Map.Entry<String, String> entry : requested.entrySet()) {
+                int separator = entry.getKey().indexOf(METHOD_SEPARATOR);
+                if (separator < 0) {
+                    continue;
                 }
-            });
-            String requestedClassPolicyPath = requested.get(qualifiedName);
+                String testCase = entry.getKey().substring(separator + 1);
+                if (isClassBound(testCase)) {
+                    classBoundPath = entry.getValue();
+                }
+                else {
+                    methods.put(testCase, entry.getValue());
+                }
+            }
+            String requestedClassPolicyPath = requested.containsKey(qualifiedName) ? requested.get(qualifiedName) : classBoundPath;
+            if (classBoundPath != null) {
+                // The class annotation gives its policy to the test cases assigned to it, which need no annotation of their own.
+                String classPath = classBoundPath;
+                methods.values().removeIf(classPath::equals);
+            }
             // An assigned test case loses its override without a policy file; assigning the whole class assigns every test case, while a switched-off one stays.
-            Set<String> defaults = requestedClassPolicyPath != null ? new LinkedHashSet<>() : new LinkedHashSet<>(defaultMethods);
+            Set<String> defaults = requested.containsKey(qualifiedName) ? new LinkedHashSet<>() : new LinkedHashSet<>(defaultMethods);
             defaults.removeAll(methods.keySet());
-            return new TestClass(qualifiedName, sourcePath, active, requestedClassPolicyPath, methods, defaults, switchedOff, overloaded, testCases, inheritsTests,
+            requested.keySet().stream().filter(entry -> entry.indexOf(METHOD_SEPARATOR) >= 0).map(entry -> entry.substring(entry.indexOf(METHOD_SEPARATOR) + 1))
+                    .forEach(defaults::remove);
+            return new TestClass(qualifiedName, sourcePath, active, requestedClassPolicyPath, methods, defaults, switchedOff, overloaded, testCases, inheritedTests,
                     runBySubclasses);
         }
     }
@@ -253,15 +280,6 @@ public final class PolicyAssignments {
         return isMethodEntryIn(testClass.switchedOff(), entry);
     }
 
-    /**
-     * @param testClass a test class
-     * @param entry     an entry of the class
-     * @return whether the entry names a test case that more than one test method of the class has
-     */
-    static boolean isOverloadedEntry(TestClass testClass, String entry) {
-        return isMethodEntryIn(testClass.overloaded(), entry);
-    }
-
     private static boolean isMethodEntryIn(Set<String> testCases, String entry) {
         int separator = entry.indexOf(METHOD_SEPARATOR);
         return separator >= 0 && testCases.contains(entry.substring(separator + 1));
@@ -270,11 +288,15 @@ public final class PolicyAssignments {
     /**
      * @param testClass a test class
      * @param entry     an entry of the class
-     * @return whether the entry names the class or one of its test cases
+     * @return whether the entry names the class, one of its test cases or a test method it inherits
      */
     static boolean isValidEntry(TestClass testClass, String entry) {
         int separator = entry.indexOf(METHOD_SEPARATOR);
-        return separator < 0 ? Objects.equals(entry, testClass.qualifiedName()) : testClass.testCases().contains(entry.substring(separator + 1));
+        if (separator < 0) {
+            return Objects.equals(entry, testClass.qualifiedName());
+        }
+        String testCase = entry.substring(separator + 1);
+        return testClass.testCases().contains(testCase) || testClass.inheritedTests().contains(testCase);
     }
 
     /**

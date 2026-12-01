@@ -1260,9 +1260,10 @@ class SandboxPolicyServiceTest {
         SandboxTestStructureDTO.TestClassDTO structure = policyService.getTestStructure(exercise(), null).testClasses().getFirst();
         assertThat(structure.overloadedCases()).containsExactly("testMergeSort");
         assertThat(structure.fixedCases()).isEmpty();
+        // Both testMergeSort methods use the class annotation, which would keep giving its policy to testBubbleSort as well.
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(
                 () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
-                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestCaseOverloaded"));
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestKeepsClassPolicy"));
     }
 
     @Test
@@ -1380,8 +1381,11 @@ class SandboxPolicyServiceTest {
                     }
                 }
                 """);
-        List<String> withChild = List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest");
+        // The inherited test methods use the policy of the class annotation, so they are listed with it.
+        List<String> withChild = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testMergeSort", "de.example.ChildTest#testOwnC", "de.example.SortingTest",
+                "de.example.StressTest");
         SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        assertThat(initial.policies().getFirst().assignedTests()).containsExactlyElementsOf(withChild);
         policyService.save(exercise(),
                 change(initial,
                         edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest")),
@@ -1536,5 +1540,119 @@ class SandboxPolicyServiceTest {
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyDuplicate"));
         assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    private static final String CHILD_TEST = """
+            package de.example;
+
+            import org.junit.jupiter.api.Test;
+
+            @de.tum.cit.ase.ares.api.jupiter.Public
+            @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+            class ChildTest extends SortingTest {
+
+                @Test
+                void testOwnB() {
+                }
+
+                @Test
+                void testOwnC() {
+                }
+            }
+            """;
+
+    private static final String CHILD_TEST_PATH = "test/de/example/ChildTest.java";
+
+    private static final List<String> CHILD_INHERITED = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testMergeSort");
+
+    /**
+     * @return the policies after declaring ChildTest in the default policy, which assigns it as a whole
+     */
+    private SandboxPoliciesDTO withChildTest() {
+        pushToTests(CHILD_TEST_PATH, CHILD_TEST);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        return policyService.getPolicies(exercise());
+    }
+
+    @Test
+    void assignsTheOwnTestCasesOfAClassThatInheritsTestsOneByOneIfTheInheritedOnesKeepTheClassPolicy() throws Exception {
+        SandboxPoliciesDTO loaded = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(loaded), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), kept), added(own, List.of("de.example.ChildTest#testOwnB"))),
+                user);
+
+        // The class annotation keeps the policy for the inherited test methods and testOwnC, and only testOwnB gets an annotation of its own.
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")\n    @Test\n    void testOwnB()").contains("    }\n\n    @Test\n    void testOwnC()"));
+        assertThat(result.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::assignedTests).containsExactly(List.of("de.example.ChildTest#testOwnB"), kept);
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(policyService.getTestStructure(exercise(), null).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.ChildTest")).singleElement()
+                .satisfies(testClass -> assertThat(testClass.inheritedCases()).containsExactly("testBubbleSort", "testMergeSort"));
+    }
+
+    @Test
+    void renamesThePolicyOfTheInheritedTestsOfAClassAssignedCaseByCase() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("OwnTests.yaml", "SecurityPolicy.yaml");
+        SandboxPolicyDocumentDTO policy = loaded.policies().getLast().document();
+        SandboxPolicyDocumentDTO renamed = withTestClasses(policy, "Renamed.yaml", policy.testClasses());
+
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, kept)), user);
+
+        // The inherited test methods move to the renamed file through the class annotation.
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Renamed.yaml\")\nclass")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")"));
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("OwnTests.yaml", "Renamed.yaml");
+    }
+
+    @Test
+    void refusesToAssignTheInheritedTestsOfAClassToTwoPolicies() {
+        SandboxPoliciesDTO loaded = withChildTest();
+        SandboxPolicyDocumentDTO other = withTestClasses(loadedPolicy(loaded), "Other.yaml", List.of("de.example.ChildTest"));
+        List<String> rest = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testOwnB", "de.example.ChildTest#testOwnC", "de.example.SortingTest",
+                "de.example.StressTest");
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(
+                        () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), rest), added(other, List.of("de.example.ChildTest#testMergeSort"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyClassBoundTestsSplit"));
+    }
+
+    @Test
+    void refusesToReleaseATestCaseThatTheClassPolicyOfItsInheritedTestsWouldKeep() {
+        SandboxPoliciesDTO loaded = withChildTest();
+        List<String> withoutOwnB = new ArrayList<>(CHILD_INHERITED);
+        withoutOwnB.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+
+        // The class annotation keeps its policy for the inherited test methods, so testOwnB would keep it, too.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), withoutOwnB)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestKeepsClassPolicy"));
+    }
+
+    @Test
+    void assignsTheOtherTestCasesOfAClassWithOverloadsOneByOneIfTheOverloadsKeepTheClassPolicy() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO bubble = withTestClasses(loadedPolicy(loaded), "Bubble.yaml", List.of("de.example.SortingTest"));
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest")),
+                added(bubble, List.of("de.example.SortingTest#testBubbleSort"))), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH))
+                .hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                        .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Bubble.yaml\")\n    @Test\n    void testBubbleSort()"));
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::assignedTests)
+                .containsExactly(List.of("de.example.SortingTest#testBubbleSort"), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"));
     }
 }
