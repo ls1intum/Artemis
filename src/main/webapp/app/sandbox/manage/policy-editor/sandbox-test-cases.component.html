@@ -76,10 +76,13 @@
                                                         <span class="text-sm" [id]="'sandboxConflictCases-' + node.qualifiedName">{{
                                                             prefix + 'conflict.casesUnknown' | artemisTranslate: { testClass: node.simpleName }
                                                         }}</span>
-                                                    } @else if (view.splitNames) {
-                                                        <span class="text-sm" [id]="'sandboxConflictCases-' + node.qualifiedName" data-testid="sandbox-test-cases-conflict-split">{{
-                                                            prefix + 'conflict.splitsGroup' | artemisTranslate: { testClass: node.simpleName, testCases: view.splitNames }
-                                                        }}</span>
+                                                    } @else if (view.blocked; as blocked) {
+                                                        <span
+                                                            class="text-sm"
+                                                            [id]="'sandboxConflictCases-' + node.qualifiedName"
+                                                            data-testid="sandbox-test-cases-conflict-blocked"
+                                                            >{{ blocked.key | artemisTranslate: blocked.params }}</span
+                                                        >
                                                     }
                                                     <span class="sp-li-row">
                                                         <button
@@ -100,9 +103,9 @@
                                                             severity="secondary"
                                                             variant="outlined"
                                                             size="small"
-                                                            [disabled]="disabled() || !view.testCases?.length || !!view.splitNames"
+                                                            [disabled]="disabled() || !view.testCases?.length || !!view.blocked"
                                                             [attr.aria-describedby]="
-                                                                view.testCases?.length === 0 || view.splitNames ? 'sandboxConflictCases-' + node.qualifiedName : null
+                                                                view.testCases?.length === 0 || view.blocked ? 'sandboxConflictCases-' + node.qualifiedName : null
                                                             "
                                                             (click)="keepRemoval(view)"
                                                             data-testid="sandbox-test-cases-conflict-keep-removal"
