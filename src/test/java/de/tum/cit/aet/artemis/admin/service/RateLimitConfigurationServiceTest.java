@@ -119,7 +119,7 @@ class RateLimitConfigurationServiceTest {
 
         int rpm = configurationService.getEffectiveRpm(RateLimitType.OIDC_AUTHORIZATION);
 
-        assertThat(rpm).isEqualTo(RateLimitType.OIDC_AUTHORIZATION.getDefaultRpm()); // 3000
+        assertThat(rpm).isEqualTo(RateLimitType.OIDC_AUTHORIZATION.getDefaultRpm()); // 60
     }
 
     @Test
