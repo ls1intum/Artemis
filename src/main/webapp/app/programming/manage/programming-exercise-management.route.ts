@@ -8,6 +8,7 @@ import {
 import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
+import { PendingChangesGuard } from 'app/foundation/guard/pending-changes.guard';
 
 import { IS_AT_LEAST_EDITOR, IS_AT_LEAST_TUTOR } from 'app/foundation/constants/authority.constants';
 
@@ -20,7 +21,8 @@ import {
 
 export const routes: Routes = [
     programmingExerciseUpdateRoute('programming-exercises/new'),
-    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit'),
+    // The security policies of an exercise are saved apart from it, so the page asks before their unsaved changes are lost.
+    programmingExerciseUpdateRoute('programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
     programmingExerciseUpdateRoute('programming-exercises/import/:exerciseId', 'artemisApp.programmingExercise.home.importLabel'),
     programmingExerciseUpdateRoute('programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
     programmingExerciseDetailRoute('programming-exercises/:exerciseId'),
