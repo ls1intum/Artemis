@@ -239,9 +239,9 @@ public final class PolicyAssignments {
             List<String> testCases = AresTestCases.testCases(source);
             Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source));
             Set<String> inheritedTests = new LinkedHashSet<>(inheritance.runInherited().getOrDefault(qualifiedName, Set.of()));
-            // A test method of the class that shares the name of an inherited one, e.g. with other parameters, cannot be told apart from it by name either,
-            // unless an annotation of its own gives it another policy, which the entry of its name then shows.
-            testCases.stream().filter(inheritedTests::contains).filter(testCase -> !type.methodPolicies().containsKey(testCase)).forEach(overloaded::add);
+            // A test method of the class that shares the name of an inherited one, e.g. with other parameters, cannot be told apart from it by name either. An
+            // annotation of its own on it makes the repository unsupported, see TestRepositoryFiles.
+            testCases.stream().filter(inheritedTests::contains).forEach(overloaded::add);
             inheritedTests.removeAll(testCases);
             TestClass testClass = new TestClass(qualifiedName, sourcePath, annotation.isActivated(), classPolicyPath, Map.copyOf(methodPolicyPaths), Set.copyOf(defaultMethods),
                     Set.copyOf(switchedOff), Set.copyOf(overloaded), testCases, Set.copyOf(inheritedTests),
