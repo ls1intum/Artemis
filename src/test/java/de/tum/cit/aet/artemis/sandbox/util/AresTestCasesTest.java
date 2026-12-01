@@ -68,11 +68,10 @@ class AresTestCasesTest {
         SandboxTestStructureDTO structure = PolicyAssignments
                 .testStructure(Map.of("test/de/example/SortingTest.java", TEST_CLASS, "test/de/example/SortingTestUtils.java", helper));
 
-        assertThat(structure.testClasses())
-                .containsExactly(
-                        new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("testBubbleSort", "testMergeSort", "testWithParameter", "testHidden"), true,
-                                false, List.of(), List.of()),
-                        new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTestUtils", List.of(), false, false, List.of(), List.of()));
+        assertThat(structure.testClasses()).containsExactly(
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("testBubbleSort", "testMergeSort", "testWithParameter", "testHidden"), true, false,
+                        List.of(), List.of(), List.of()),
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTestUtils", List.of(), false, false, List.of(), List.of(), List.of()));
     }
 
     @Test
@@ -321,4 +320,47 @@ class AresTestCasesTest {
                 .containsExactlyInAnyOrder("runs(java.lang.Object)", "sorts(java.util.List)");
     }
 
+    @Test
+    void findsTheDeclarationsOfAllMethodsButNoCalls() {
+        String source = """
+                package de.example;
+
+                abstract class SortingTest {
+
+                    private final int size = compute(2);
+
+                    private final Runnable sorter = () -> sortAll(1);
+
+                    @Test
+                    void sorts() {
+                        helper(1);
+                        if (size > 0) {
+                            return;
+                        }
+                    }
+
+                    public void sorts(int size) throws Exception {
+                        Object shape = new Point(1, 2);
+                        if (shape instanceof Point(int x, int y)) {
+                            throw new IllegalStateException(String.valueOf(x + y));
+                        }
+                    }
+
+                    protected abstract java.util.List<String> names(String prefix);
+
+                    int[] values() {
+                        return compute(size);
+                    }
+
+                    private static <T> T first(java.util.List<T> list) {
+                        return list.getFirst();
+                    }
+                }
+                """;
+
+        Map<Integer, AresTestCases.TestSignature> signatures = AresTestCases.methodSignatures(AresPolicyAnnotations.mask(source));
+
+        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("sorts()", "sorts(int)", "names(?String)", "values()",
+                "first(java.util.List)");
+    }
 }

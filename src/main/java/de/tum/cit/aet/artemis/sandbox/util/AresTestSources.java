@@ -129,12 +129,14 @@ final class AresTestSources {
      * @param registersSandbox whether it registers the Ares sandbox through {@code @Public} or {@code @Hidden} on the type or {@code @PublicTest} or
      *                             {@code @HiddenTest} on a method
      * @param containsTests    whether one of its methods is a JUnit or Ares test
-     * @param testSignatures   the signatures of its test methods, in the order of the source, which decide whether a subclass overrides one of them
+     * @param testSignatures   the signatures of its test methods, in the order of the source, which a subclass may inherit
+     * @param methodSignatures the signatures of all its methods, in the order of the source, which decide whether it overrides a test method it would
+     *                             otherwise inherit, also without a test annotation of its own
      * @param memberTypes      the types declared directly in its body that its subclasses may inherit as member types, i.e. that are not private
      */
     record TypeDeclaration(String simpleName, String qualifiedName, List<String> superclass, List<List<String>> supertypes, List<AresPolicyAnnotations.Annotation> policies,
             Map<String, AresPolicyAnnotations.Annotation> methodPolicies, boolean registersSandbox, boolean containsTests, List<AresTestCases.TestSignature> testSignatures,
-            Set<MemberType> memberTypes) {
+            List<AresTestCases.TestSignature> methodSignatures, Set<MemberType> memberTypes) {
 
         /**
          * @return the package of the type; empty for the default package
@@ -352,25 +354,36 @@ final class AresTestSources {
             boolean[] tests) {
         List<TypeDeclaration> types = new ArrayList<>();
         Map<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked));
+        Map<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked));
         // Only the methods the type declares itself can override an inherited test, not those of a nested type, e.g. a jqwik group.
         int[] depth = braceDepths(masked);
         for (int index = 0; index < declarations.size(); index++) {
             Declaration declaration = declarations.get(index);
             String qualifiedName = qualify(packageName, declaration.simpleName());
             List<String> superclass = declaration.superclass() == null ? List.of() : resolveTypeName(masked, packageName, declaration.superclass());
-            List<AresTestCases.TestSignature> testSignatures = new ArrayList<>();
-            signatures.forEach((offset, signature) -> {
-                if (isDeclaredInBody(declaration, offset, depth)) {
-                    testSignatures.add(signature);
-                }
-            });
+            List<AresTestCases.TestSignature> testSignatures = declaredInBody(signatures, declaration, depth);
+            List<AresTestCases.TestSignature> methodSignatures = declaredInBody(allSignatures, declaration, depth);
             Set<MemberType> memberTypes = declaredMemberTypes(masked, declaration, depth);
             List<List<String>> supertypes = declaration.supertypes().stream().map(name -> resolveTypeName(masked, packageName, name)).toList();
             types.add(new TypeDeclaration(declaration.simpleName(), qualifiedName, superclass, supertypes, List.copyOf(policiesByType.get(index)),
-                    Collections.unmodifiableMap(new LinkedHashMap<>(methodPoliciesByType.get(index))), registers[index], tests[index], List.copyOf(testSignatures),
+                    Collections.unmodifiableMap(new LinkedHashMap<>(methodPoliciesByType.get(index))), registers[index], tests[index], testSignatures, methodSignatures,
                     Set.copyOf(memberTypes)));
         }
         return types;
+    }
+
+    /**
+     * @param signatures the signatures of methods of the file, by the offset of their names, in the order of the source
+     * @return the signatures of the methods the declaration declares itself, not those of a nested type, e.g. a jqwik group
+     */
+    private static List<AresTestCases.TestSignature> declaredInBody(Map<Integer, AresTestCases.TestSignature> signatures, Declaration declaration, int[] depth) {
+        List<AresTestCases.TestSignature> declared = new ArrayList<>();
+        signatures.forEach((offset, signature) -> {
+            if (isDeclaredInBody(declaration, offset, depth)) {
+                declared.add(signature);
+            }
+        });
+        return List.copyOf(declared);
     }
 
     /**

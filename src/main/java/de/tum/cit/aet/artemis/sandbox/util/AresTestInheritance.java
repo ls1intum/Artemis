@@ -63,9 +63,10 @@ final class AresTestInheritance {
      *
      * @param runBySubclasses the names of the inherited test methods by the qualified name of the class that declares them; a class without such methods is
      *                            left out
-     * @param runInherited    the qualified names of the test classes that run at least one inherited test method
+     * @param runInherited    the names of the inherited test methods by the qualified name of the test class that runs them; a class without such methods is
+     *                            left out
      */
-    record Inheritance(Map<String, Set<String>> runBySubclasses, Set<String> runInherited) {
+    record Inheritance(Map<String, Set<String>> runBySubclasses, Map<String, Set<String>> runInherited) {
     }
 
     /**
@@ -77,7 +78,7 @@ final class AresTestInheritance {
         Map<String, AresTestSources.TypeDeclaration> testClassesByName = new HashMap<>();
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, Set<String>> runBySubclasses = new HashMap<>();
-        Set<String> runInherited = new HashSet<>();
+        Map<String, Set<String>> runInherited = new HashMap<>();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName);
             for (int index = 1; index < hierarchy.chain().size(); index++) {
@@ -86,7 +87,7 @@ final class AresTestInheritance {
                 type.testSignatures().stream().map(AresTestCases.TestSignature::name).filter(method -> !isOverridden(type, method, subclasses, hierarchy.memberTypes()))
                         .forEach(method -> {
                             runBySubclasses.computeIfAbsent(type.qualifiedName(), _ -> new HashSet<>()).add(method);
-                            runInherited.add(testClass.qualifiedName());
+                            runInherited.computeIfAbsent(testClass.qualifiedName(), _ -> new HashSet<>()).add(method);
                         });
             }
         }
@@ -119,8 +120,9 @@ final class AresTestInheritance {
     }
 
     /**
-     * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead: it declares a test method with the
-     * same signature, and is in the same package unless the method is public or protected. A name that several test methods of the type share is never
+     * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override is
+     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. A name that several test methods of the
+     * type share is never
      * overridden as a whole, so it counts as inherited, and so does a signature with a simple type name that may name different types in the two files,
      * e.g. through wildcard imports of {@code java.util.*} and {@code java.sql.*}, or that a member type of the class hierarchy may shadow, also an unknown one
      * of a supertype outside the repository.
@@ -148,10 +150,11 @@ final class AresTestInheritance {
     }
 
     /**
-     * @return whether the class declares a test method with the signature, whose type names really name the types the signature names
+     * @return whether the class declares a method with the signature, whose type names really name the types the signature names; JUnit runs no test method
+     *         that a subclass overrides, also if the override has no test annotation
      */
     private static boolean declares(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, Map<String, Optional<Set<String>>> memberTypes) {
-        return type.testSignatures().stream().anyMatch(candidate -> candidate.text().equals(signature.text()) && importsAreNotShadowed(candidate, type, memberTypes));
+        return type.methodSignatures().stream().anyMatch(candidate -> candidate.text().equals(signature.text()) && importsAreNotShadowed(candidate, type, memberTypes));
     }
 
     /**

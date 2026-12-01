@@ -81,4 +81,61 @@ class PolicyAssignmentsTest {
         assertThat(testClasses.get("de.example.SortingTest").runBySubclasses()).isEmpty();
         assertThat(testClasses.get("de.example.SortingTest").inheritsTests()).isFalse();
     }
+
+    @Test
+    void aTestThatTheSubclassOverridesWithoutATestAnnotationIsNotRunByIt() {
+        String override = "\n    @Override\n    public void sorts() {\n    }\n\n    @Test\n    public void sortsQuickly() {\n    }\n";
+
+        Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments
+                .read(Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(override)));
+
+        // JUnit runs no test method that a subclass overrides, also if the override is no test itself.
+        assertThat(testClasses.get("de.example.SortingTest").runBySubclasses()).containsExactly("sortsManyElements");
+        assertThat(testClasses.get("de.example.MoreSortingTest").inheritedTests()).containsExactly("sortsManyElements");
+        assertThat(testClasses.get("de.example.MoreSortingTest").testCases()).containsExactly("sortsQuickly");
+    }
+
+    @Test
+    void aClassWhoseTestCasesUseDifferentPoliciesListsTheInheritedTestsWithThePolicyOfItsClass() {
+        String own = "\n    @de.tum.cit.ase.ares.api.Policy(value = \"Quick.yaml\")\n    @Test\n    public void sortsQuickly() {\n    }\n";
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(own));
+
+        Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(sources);
+
+        // The inherited tests have no annotation of their own, so they still use the policy of the class annotation.
+        assertThat(PolicyAssignments.entriesByPolicy(testClasses.values()))
+                .containsExactlyEntriesOf(new TreeMap<>(Map.of("Quick.yaml", List.of("de.example.MoreSortingTest#sortsQuickly"), "SecurityPolicy.yaml",
+                        List.of("de.example.SortingTest"), "Stress.yaml", List.of("de.example.MoreSortingTest#sorts", "de.example.MoreSortingTest#sortsManyElements"))));
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.MoreSortingTest")).singleElement()
+                .satisfies(testClass -> {
+                    assertThat(testClass.testCases()).containsExactly("sortsQuickly");
+                    assertThat(testClass.inheritedCases()).containsExactly("sorts", "sortsManyElements");
+                });
+    }
+
+    @Test
+    void aClassWhoseTestCasesUseDifferentPoliciesListsItsOverloadsWithThePolicyOfItsClass() {
+        String overloads = SORTING_TEST.replace("    @Test\n    public void sortsManyElements()",
+                "    @org.junit.jupiter.params.ParameterizedTest\n    public void sorts(int size) {\n    }\n\n    @de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\")\n"
+                        + "    @Test\n    public void sortsManyElements()");
+
+        Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(Map.of("test/de/example/SortingTest.java", overloads));
+
+        // Both methods called sorts have no annotation of their own, so they use the policy of the class annotation.
+        assertThat(PolicyAssignments.entriesByPolicy(testClasses.values())).containsExactlyEntriesOf(
+                new TreeMap<>(Map.of("SecurityPolicy.yaml", List.of("de.example.SortingTest#sorts"), "Stress.yaml", List.of("de.example.SortingTest#sortsManyElements"))));
+    }
+
+    @Test
+    void aTestOfTheSubclassWithTheNameOfAnInheritedOneSharesItsName() {
+        String overload = "\n    @org.junit.jupiter.params.ParameterizedTest\n    public void sorts(int size) {\n    }\n";
+
+        PolicyAssignments.TestClass moreSortingTest = PolicyAssignments
+                .read(Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(overload))).get("de.example.MoreSortingTest");
+
+        // sorts(int) does not override sorts(), so the subclass runs both, which their name cannot tell apart.
+        assertThat(moreSortingTest.overloaded()).containsExactly("sorts");
+        assertThat(moreSortingTest.inheritedTests()).containsExactly("sortsManyElements");
+        assertThat(moreSortingTest.entries()).containsExactly(Map.entry("de.example.MoreSortingTest", "Stress.yaml"));
+    }
 }

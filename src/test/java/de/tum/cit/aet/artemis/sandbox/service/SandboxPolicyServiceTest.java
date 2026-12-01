@@ -441,9 +441,9 @@ class SandboxPolicyServiceTest {
         SandboxTestStructureDTO structure = policyService.getTestStructure(exercise(ProgrammingLanguage.JAVA), null);
 
         assertThat(structure.testClasses()).containsExactly(
-                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("testBubbleSort", "testMergeSort"), true, false, List.of(), List.of()),
-                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTestUtils", List.of(), false, false, List.of(), List.of()),
-                new SandboxTestStructureDTO.TestClassDTO("de.example.StressTest", List.of("testManyElements"), true, false, List.of(), List.of()));
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("testBubbleSort", "testMergeSort"), true, false, List.of(), List.of(), List.of()),
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTestUtils", List.of(), false, false, List.of(), List.of(), List.of()),
+                new SandboxTestStructureDTO.TestClassDTO("de.example.StressTest", List.of("testManyElements"), true, false, List.of(), List.of(), List.of()));
     }
 
     @Test

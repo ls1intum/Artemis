@@ -961,7 +961,8 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "'', true", "'    @Test\n    void runs() {\n    }\n', false" })
+    // JUnit runs no test method that a subclass overrides, also if the override is no test itself.
+    @CsvSource({ "'', true", "'    @Test\n    void runs() {\n    }\n', false", "'    @Override\n    void runs() {\n    }\n\n    @Test\n    void sorts() {\n    }\n', false" })
     void anActiveSubclassThatInheritsATestMethodWithItsOwnPolicyIsUnsupported(String override, boolean unsupported) throws IOException {
         writeBuildFile();
         String annotated = "    " + SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\n    @Test\n    void runs()";

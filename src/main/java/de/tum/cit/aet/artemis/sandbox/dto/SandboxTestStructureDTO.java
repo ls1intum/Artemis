@@ -29,9 +29,12 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
      * @param switchedOff     whether its {@code @Policy} annotation switches the sandbox off, so its test cases run without it and cannot be assigned
      * @param fixedCases      the test cases whose own {@code @Policy} annotation switches the sandbox off or cannot be evaluated, so they cannot be assigned
      * @param overloadedCases the test cases that more than one test method has; they use a policy only together with their whole class
+     * @param inheritedCases  the test methods it inherits from another test class and runs without overriding them, sorted by name; they are none of its
+     *                            test cases and use a policy only together with their whole class
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
-    public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases) {
+    public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
+            List<String> inheritedCases) {
 
         /**
          * Replaces lists that were omitted, because they are empty, by empty lists.
@@ -40,6 +43,7 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
             testCases = Objects.requireNonNullElse(testCases, List.of());
             fixedCases = Objects.requireNonNullElse(fixedCases, List.of());
             overloadedCases = Objects.requireNonNullElse(overloadedCases, List.of());
+            inheritedCases = Objects.requireNonNullElse(inheritedCases, List.of());
         }
     }
 }
