@@ -42,7 +42,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
 
         private static final Scope NONE = new Scope(Reach.NO_TEST_TASK, null);
 
-        private static final Scope UNKNOWN = new Scope(Reach.UNKNOWN, null);
+        static final Scope UNKNOWN = new Scope(Reach.UNKNOWN, null);
 
         boolean configures(String testTask) {
             return reach == Reach.EVERY_TEST_TASK || (reach == Reach.ONE_TEST_TASK && task.equals(testTask));
@@ -161,7 +161,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     }
 
     private static String type(MatchResult registration) {
-        return registration.group("registeredType") != null ? registration.group("registeredType") : registration.group("declaredType");
+        return registration.group(registration.group("registeredType") != null ? "registeredType" : "declaredType");
     }
 
     /** The name a registration gives its task: a literal, or after {@code task} also a plain word; empty if the build computes it. */
@@ -193,43 +193,42 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     Scope scopeOf(String code, boolean[] strings, AresAgentDetection.Braces braces, int offset) {
         List<Integer> around = braces.around(offset);
         List<String> openers = around.stream().map(brace -> AresAgentDetection.blockOpener(code, strings, brace)).toList();
-        for (String opener : openers) {
-            Matcher method = METHOD_DECLARATION.matcher(opener);
-            if (DEFINITION_BLOCK.matcher(opener).find() || (method.find() && !CONTROL_WORDS.contains(method.group(1))) || TASK_ACTION.matcher(opener).find()) {
-                return Scope.UNKNOWN;
-            }
+        if (openers.stream().anyMatch(GradleTestTasks::runsLater)) {
+            return Scope.UNKNOWN;
         }
         String receiver = receiverBefore(code, strings, offset);
         boolean implicit = IMPLICIT_RECEIVERS.contains(receiver);
         for (int level = 0; level < around.size(); level++) {
-            int brace = around.get(level);
-            String opener = openers.get(level);
-            // A receiver that is the parameter of a closure stands for the object the block of the closure configures, e.g. task of "{ task -> ... }".
-            if (!implicit && IDENTIFIER.matcher(receiver).matches()) {
-                Matcher parameter = CLOSURE_PARAMETER.matcher(code).region(brace + 1, Math.min(code.length(), brace + 1 + MAX_RECEIVER_LENGTH));
-                implicit = parameter.lookingAt() && parameter.group(1).equals(receiver);
-            }
-            if (implicit) {
-                Optional<Scope> scope = blockScope(opener);
-                if (scope.isPresent()) {
-                    return scope.get();
-                }
+            // A receiver that is the parameter of a closure stands for the object the block of the closure configures, e.g. task of a closure with task ->.
+            implicit = implicit || isClosureParameter(code, around.get(level), receiver);
+            Optional<Scope> scope = implicit ? blockScope(openers.get(level)) : Optional.empty();
+            if (scope.isPresent()) {
+                return scope.get();
             }
         }
         return implicit ? Scope.UNKNOWN : receiverScope(receiver);
     }
 
+    /** Whether the block whose opener this is runs only when something calls it later: a method, a class, a closure a variable is assigned or a task action. */
+    private static boolean runsLater(String opener) {
+        Matcher method = METHOD_DECLARATION.matcher(opener);
+        return DEFINITION_BLOCK.matcher(opener).find() || (method.find() && !CONTROL_WORDS.contains(method.group(1))) || TASK_ACTION.matcher(opener).find();
+    }
+
+    /** Whether the receiver of a call is the parameter of the closure whose brace is at the offset, e.g. {@code task} of {@code { task -> ... }}. */
+    private static boolean isClosureParameter(String code, int brace, String receiver) {
+        if (!IDENTIFIER.matcher(receiver).matches()) {
+            return false;
+        }
+        Matcher parameter = CLOSURE_PARAMETER.matcher(code).region(brace + 1, Math.min(code.length(), brace + 1 + MAX_RECEIVER_LENGTH));
+        return parameter.lookingAt() && parameter.group(1).equals(receiver);
+    }
+
     /** The test tasks a block configures, or empty if it does not name tasks, e.g. {@code dependencies { ... }} or {@code if (...) { ... }}. */
     private Optional<Scope> blockScope(String opener) {
-        Matcher registration = REGISTRATION.matcher(opener);
-        while (registration.find()) {
-            String rest = WHITESPACE.matcher(opener.substring(registration.end())).replaceAll("");
-            if (rest.startsWith(")") || rest.startsWith(",")) {
-                if (!types.contains(simpleName(type(registration)))) {
-                    return Optional.of(Scope.NONE);
-                }
-                return Optional.of(name(registration).map(name -> new Scope(Reach.ONE_TEST_TASK, name)).orElse(Scope.UNKNOWN));
-            }
+        Optional<Scope> registered = registrationScope(opener);
+        if (registered.isPresent()) {
+            return registered;
         }
         String compact = WHITESPACE.matcher(opener).replaceAll("");
         if (PROCESS_SPEC.matcher(compact).matches()) {
@@ -237,8 +236,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
         }
         Matcher withType = WITH_TYPE.matcher(compact);
         if (withType.matches()) {
-            String type = simpleName(withType.group(1));
-            return Optional.of(TEST_TYPE.equals(type) ? Scope.EVERY : types.contains(type) ? Scope.UNKNOWN : Scope.NONE);
+            return Optional.of(typeScope(simpleName(withType.group(1))));
         }
         if (TASK_REFERENCE.matcher(compact).matches()) {
             return Optional.of(receiverScope(compact));
@@ -250,20 +248,46 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
         return names.contains(compact) ? Optional.of(new Scope(Reach.ONE_TEST_TASK, compact)) : Optional.empty();
     }
 
+    /** The test task the block of a registration configures, e.g. of {@code tasks.register('structuralTests', Test)}; empty if the opener registers none. */
+    private Optional<Scope> registrationScope(String opener) {
+        Matcher registration = REGISTRATION.matcher(opener);
+        while (registration.find()) {
+            String rest = WHITESPACE.matcher(opener.substring(registration.end())).replaceAll("");
+            if (rest.startsWith(")") || rest.startsWith(",")) {
+                if (!types.contains(simpleName(type(registration)))) {
+                    return Optional.of(Scope.NONE);
+                }
+                return Optional.of(name(registration).map(name -> new Scope(Reach.ONE_TEST_TASK, name)).orElse(Scope.UNKNOWN));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The test tasks the tasks of a type are: every one for {@code Test}, some Artemis cannot tell for a subclass of it, and none for another type. */
+    private Scope typeScope(String type) {
+        if (TEST_TYPE.equals(type)) {
+            return Scope.EVERY;
+        }
+        return types.contains(type) ? Scope.UNKNOWN : Scope.NONE;
+    }
+
     /** The test tasks the receiver of a call names, e.g. {@code test}, {@code tasks.named('structuralTests').get()} or {@code options.forkOptions}. */
     private Scope receiverScope(String receiver) {
         Matcher reference = TASK_REFERENCE.matcher(receiver);
-        boolean task = reference.matches();
-        String name = task ? (reference.group(1) != null ? reference.group(1) : reference.group(3)) : receiver;
+        if (!reference.matches()) {
+            if (names.contains(receiver)) {
+                return new Scope(Reach.ONE_TEST_TASK, receiver);
+            }
+            return FORK_OPTIONS.contains(receiver.substring(receiver.lastIndexOf('.') + 1)) ? Scope.NONE : Scope.UNKNOWN;
+        }
+        boolean member = reference.group(1) != null;
+        String name = reference.group(member ? 1 : 3);
         if (names.contains(name)) {
             return new Scope(Reach.ONE_TEST_TASK, name);
         }
         // Another task by its name, e.g. tasks.named('jar'), runs no tests, unless the build has a test task whose name Artemis cannot tell; but a word after
         // tasks may also be a method of the tasks, e.g. tasks.configureEach.
-        if (task) {
-            return unnamed || reference.group(1) != null ? Scope.UNKNOWN : Scope.NONE;
-        }
-        return FORK_OPTIONS.contains(receiver.substring(receiver.lastIndexOf('.') + 1)) ? Scope.NONE : Scope.UNKNOWN;
+        return unnamed || member ? Scope.UNKNOWN : Scope.NONE;
     }
 
     /**
@@ -276,34 +300,44 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
             return "";
         }
         int limit = Math.max(0, offset - MAX_RECEIVER_LENGTH);
-        int start = dot - 1;
-        // A safe navigation or spread operator, e.g. "?." or "*.", belongs to the dot.
-        if (start > limit && "?*".indexOf(code.charAt(start - 1)) >= 0) {
-            start--;
+        int end = dot - 1;
+        // A safe navigation or spread operator belongs to the dot.
+        if (end > limit && "?*".indexOf(code.charAt(end - 1)) >= 0) {
+            end--;
         }
-        int end = start;
-        int index = skipWhitespaceBackwards(code, start);
-        while (index > limit) {
-            int before = index;
-            if (code.charAt(index - 1) == ')') {
-                index = openingParenthesis(code, strings, index - 1, limit);
-                if (index < 0) {
-                    return UNREADABLE_RECEIVER;
-                }
+        int start = receiverStart(code, strings, skipWhitespaceBackwards(code, end), limit);
+        return start < 0 ? UNREADABLE_RECEIVER : WHITESPACE.matcher(code.substring(Math.max(start, limit), end)).replaceAll("");
+    }
+
+    /** The start of the words and parentheses joined by dots that end at the offset, e.g. of {@code tasks.named('test').get()}; -1 if they start before the limit. */
+    private static int receiverStart(String code, boolean[] strings, int offset, int limit) {
+        int index = offset;
+        boolean joined = true;
+        while (joined && index > limit) {
+            int partStart = partStart(code, strings, index, limit);
+            if (partStart < 0) {
+                return -1;
             }
-            while (index > limit && Character.isJavaIdentifierPart(code.charAt(index - 1))) {
-                index--;
-            }
-            if (index == before) {
-                break;
-            }
-            int previous = skipWhitespaceBackwards(code, index);
-            if (previous <= limit || code.charAt(previous - 1) != '.') {
-                break;
-            }
-            index = skipWhitespaceBackwards(code, previous - 1);
+            int previous = skipWhitespaceBackwards(code, partStart);
+            joined = partStart < index && previous > limit && code.charAt(previous - 1) == '.';
+            index = joined ? skipWhitespaceBackwards(code, previous - 1) : partStart;
         }
-        return WHITESPACE.matcher(code.substring(Math.max(index, limit), end)).replaceAll("");
+        return index;
+    }
+
+    /** The start of the word, with the parentheses of a call after it, that ends at the offset, e.g. of {@code named('test')}; -1 if it starts before the limit. */
+    private static int partStart(String code, boolean[] strings, int offset, int limit) {
+        int index = offset;
+        if (code.charAt(index - 1) == ')') {
+            index = openingParenthesis(code, strings, index - 1, limit);
+            if (index < 0) {
+                return -1;
+            }
+        }
+        while (index > limit && Character.isJavaIdentifierPart(code.charAt(index - 1))) {
+            index--;
+        }
+        return index;
     }
 
     /** The offset of the parenthesis that opens the one that closes at the offset, outside strings, or -1 if it opens before the limit. */
@@ -313,7 +347,12 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
             if (strings[index]) {
                 continue;
             }
-            open += code.charAt(index) == ')' ? 1 : code.charAt(index) == '(' ? -1 : 0;
+            if (code.charAt(index) == ')') {
+                open++;
+            }
+            else if (code.charAt(index) == '(') {
+                open--;
+            }
             if (open == 0) {
                 return index;
             }

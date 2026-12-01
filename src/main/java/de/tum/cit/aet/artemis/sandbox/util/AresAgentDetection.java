@@ -7,7 +7,6 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,18 +75,8 @@ public final class AresAgentDetection {
     /** Ares at the start of a word of a file name, e.g. in {@code ares-agent.jar}, but not in {@code shares.jar}. */
     private static final Pattern ARES_IN_FILE_NAME = Pattern.compile("(?<![a-z])ares");
 
-    /** A conversion of a Gradle string to a plain string, which keeps its value, like the templates use for the arguments of their provider. */
-    private static final String TO_STRING = ".toString()";
-
     /** The option that loads an agent; its value names the agent JAR. */
     static final String JAVA_AGENT_OPTION = "-javaagent:";
-
-    /**
-     * The {@code -javaagent} option after a quote; group 1 is the agent. Gradle passes each string as one argument, so only an option at the start of one
-     * loads an agent, see {@link #opensStringLiteral}: not one after whitespace or a quote within it, e.g. not in
-     * {@code '-Dexample=some -javaagent:ares-agent.jar'} or {@code '-Dexample="-javaagent:ares-agent.jar"'}, which are single system properties.
-     */
-    private static final Pattern GRADLE_JAVA_AGENT = Pattern.compile("(?<=['\"])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
 
     /**
      * The most calls of {@code jvmArgs} or uses of {@code jvmArgumentProviders} that the detection follows. A build file with more is not one of the
@@ -96,13 +85,10 @@ public final class AresAgentDetection {
     private static final int MAX_GRADLE_CALLS = 64;
 
     /** The most configurations that declare the Ares agent, agents passed to the tests and declared argument providers the detection follows; see {@link #MAX_GRADLE_CALLS}. */
-    private static final int MAX_GRADLE_DECLARATIONS = 16;
+    static final int MAX_GRADLE_DECLARATIONS = 16;
 
     /** The most occurrences of a variable or assignments the detection reads the statements of; see {@link #MAX_GRADLE_CALLS}. */
     private static final int MAX_GRADLE_STATEMENTS = 4096;
-
-    /** The most brackets around an argument the detection follows, e.g. three in {@code jvmArgs((['-javaagent:ares-agent.jar']))}. */
-    private static final int MAX_ARGUMENT_NESTING = 4;
 
     /** The longest statement the detection reads; a longer one is cut there, which can only make it miss an agent. */
     private static final int MAX_STATEMENT_LENGTH = 4000;
@@ -117,13 +103,18 @@ public final class AresAgentDetection {
      * An assignment right after {@code jvmArgs} or {@code allJvmArgs} that may remove the arguments set so far: a plain one, which replaces them, or a
      * compound one other than {@code +=}, e.g. {@code -=}, which may remove some of them.
      */
-    private static final Pattern GRADLE_REPLACING_ASSIGNMENT = Pattern.compile("\\s*+(?:-|\\*\\*?|/|%|&|\\||\\^|<<|>>>?|\\?:?)?=(?![=~])");
+    private static final Pattern GRADLE_REPLACING_ASSIGNMENT = Pattern.compile("\\s*+[-*/%&|^<>?:]{0,3}=(?![=~])");
 
     /** A method call on the arguments right after {@code jvmArgs} or {@code getJvmArgs()}, e.g. {@code .clear()}, which may change the arguments set so far. */
     private static final Pattern GRADLE_MEMBER_ACCESS = Pattern.compile("\\s*+(?:\\(\\s*+\\))?\\s*+[?*]?\\.");
 
-    /** The declaration of a variable right before its name, e.g. {@code def} of {@code def jvmArgs = [...]}: the name is no call then. */
-    private static final Pattern GRADLE_DECLARATION = Pattern.compile("(?<![\\w$.])(?:def|var|final|[A-Z][\\w$]*+(?:<[^<>\\n]*+>)?(?:\\[\\s*+])*+)\\s++$");
+    /** The keyword that declares a variable right before its name, e.g. {@code def} of {@code def jvmArgs = [...]}: the name is no call then. */
+    private static final Pattern GRADLE_KEYWORD_DECLARATION = Pattern.compile("(?<![\\w$.])(?:def|var|final)\\s++$");
+
+    /** The type that declares a variable right before its name, e.g. {@code List<String>} of {@code List<String> jvmArgs = [...]}. */
+    private static final Pattern GRADLE_TYPED_DECLARATION = Pattern.compile("(?<![\\w$.])[A-Z][\\w$]*+(?:<[^<>\\n]*+>)?(?:\\[\\s*+])*+\\s++$");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s++");
 
     /**
      * A class whose instances provide JVM arguments, like {@code AresJvmArguments} of the templates; group 1 is its name. It is searched only around the
@@ -154,28 +145,33 @@ public final class AresAgentDetection {
     private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern
             .compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(?:(?<single>add)|(?<several>addAll))\\s*+(?<call>\\()|(?<shifted><<)|\\+=)");
 
-    /**
-     * A new instance of a class, e.g. {@code objects.newInstance(AresJvmArguments)} of the templates or {@code new AresJvmArguments()}; group 1 or 2 is the
-     * class.
-     */
-    private static final Pattern GRADLE_INSTANCE = Pattern.compile(
-            "new\\s++([A-Za-z_$][\\w$.]*+)\\s*+\\([^()]*+\\)" + "|(?:project\\s*+\\.\\s*+)?objects\\s*+\\.\\s*+newInstance\\s*+\\(\\s*+([A-Za-z_$][\\w$.]*+)\\s*+(?:,[^()]*+)?\\)");
+    /** A new instance of a class created with its constructor, e.g. {@code new AresJvmArguments()}; group 1 is the class. */
+    private static final Pattern GRADLE_NEW_INSTANCE = Pattern.compile("new\\s++([A-Za-z_$][\\w$.]*+)\\s*+\\([^()]*+\\)");
+
+    /** A new instance of a class created by Gradle, without whitespace, e.g. {@code objects.newInstance(AresJvmArguments)} of the templates; group 1 is the class. */
+    private static final Pattern GRADLE_OBJECTS_INSTANCE = Pattern.compile("(?:project\\.)?objects\\.newInstance\\(([A-Za-z_$][\\w$.]*+)(?:,[^()]*+)?\\)");
+
+    /** The program a task starts in place of the JVM, e.g. {@code executable = 'wrapper.sh'}, which may not pass the arguments on to a JVM. */
+    private static final Pattern GRADLE_EXECUTABLE = Pattern.compile("(?<![\\w$])(?:executable|setExecutable)(?![\\w$])");
 
     /**
      * Any use of the argument providers of a task, e.g. {@code jvmArgumentProviders.clear()} or {@code getJvmArgumentProviders().removeIf { ... }}. One that
      * is no registration may remove the providers registered so far.
      */
-    /** The program a task starts in place of the JVM, e.g. {@code executable = 'wrapper.sh'}, which may not pass the arguments on to a JVM. */
-    private static final Pattern GRADLE_EXECUTABLE = Pattern.compile("(?<![\\w$])(?:executable|setExecutable)(?![\\w$])");
-
     private static final Pattern GRADLE_PROVIDERS = Pattern.compile("(?<![\\w$])(?:jvmArgumentProviders|[gs]etJvmArgumentProviders)(?![\\w$])");
 
-    /**
-     * The code before the brace of a block that runs only under a condition or for each element of something, e.g. {@code if (...)}, {@code else},
-     * {@code for (...)} or {@code .each}: a call in it may never run.
-     */
-    private static final Pattern GRADLE_CONDITIONAL_BLOCK = Pattern.compile("(?:^(?:if|else|for|while|switch|catch|do)(?![\\w$]))"
-            + "|(?:\\.\\s*+(?:each|eachWithIndex|forEach|times|upto|downto|step|collect|collectMany|findAll|find|any|every|grep|inject|onlyIf)\\s*+(?:\\([^()]*+\\))?$)");
+    /** The first word of the code before the brace of a block, e.g. {@code if} of {@code if (...)}. */
+    private static final Pattern GRADLE_FIRST_WORD = Pattern.compile("^[A-Za-z_$][\\w$]*+");
+
+    /** The words that start a block that runs only under a condition, e.g. {@code if (...)}. */
+    private static final Set<String> CONDITIONAL_WORDS = Set.of("if", "else", "for", "while", "switch", "catch", "do");
+
+    /** The method called last before the brace of a block, e.g. {@code each} of {@code .each}; group 1 is the method. */
+    private static final Pattern GRADLE_LAST_CALL = Pattern.compile("\\.\\s*+([A-Za-z_$][\\w$]*+)\\s*+(?:\\([^()]*+\\))?$");
+
+    /** The methods that run a block for each element of something, or only under a condition, e.g. {@code each} or {@code onlyIf}. */
+    private static final Set<String> ITERATING_METHODS = Set.of("each", "eachWithIndex", "forEach", "times", "upto", "downto", "step", "collect", "collectMany", "findAll", "find",
+            "any", "every", "grep", "inject", "onlyIf");
 
     /** The header of a statement that runs only under a condition, e.g. {@code if (...)} before a call without braces, or a ternary or short-circuit operator. */
     private static final Pattern GRADLE_CONDITION = Pattern.compile("(?<![\\w$])(?:if|else|for|while)(?![\\w$])|\\?|&&|\\|\\|");
@@ -232,70 +228,151 @@ public final class AresAgentDetection {
         if (calls.size() > MAX_GRADLE_CALLS || interfaces.size() > MAX_GRADLE_DECLARATIONS || testTasks.isEmpty()) {
             return List.of();
         }
-        List<MatchResult> providers = argumentProviders(code, strings, interfaces);
-        Braces braces = Braces.of(code, strings);
-        Map<String, Set<String>> holders = null;
+        GradleBuild build = new GradleBuild(code, strings, Braces.of(code, strings), argumentProviders(code, strings, interfaces));
         List<Effect> effects = new ArrayList<>();
         for (MatchResult call : calls) {
-            int lineStart = code.lastIndexOf('\n', call.start() - 1) + 1;
-            if (GRADLE_DECLARATION.matcher(code).region(Math.max(lineStart, call.start() - MAX_STATEMENT_LENGTH), call.start()).find()) {
-                continue;
-            }
-            GradleTestTasks.Scope scope = testTasks.get().scopeOf(code, strings, braces, call.start());
-            if (scope.reach() == GradleTestTasks.Reach.NO_TEST_TASK) {
-                continue;
-            }
-            int argumentsEnd = endOfArguments(code, call.end());
-            // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
-            boolean certain = !runsConditionally(code, strings, braces, call.start()) && !hasCondition(code, strings, call.end(), argumentsEnd);
-            String name = call.group().toLowerCase(Locale.ROOT);
-            // Another program in place of the JVM of a test task may start the tests without the agent, whatever the arguments are.
-            if (name.contains("executable")) {
+            Optional<Effect> effect = effectOf(build, testTasks.get(), call);
+            // An addition to tasks Artemis cannot tell proves nothing, but a removal may remove the agent from any test task.
+            if (effect.isPresent() && effect.get().scope().reach() == GradleTestTasks.Reach.UNKNOWN && effect.get().removes()) {
                 return List.of();
             }
-            Effect effect;
-            if (name.contains("argumentproviders")) {
-                Matcher registration = GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length());
-                if (!registration.lookingAt()) {
-                    effect = new Effect(scope, false, true, List.of(), List.of());
-                }
-                else if (certain && !providers.isEmpty() && scope.reach() != GradleTestTasks.Reach.UNKNOWN) {
-                    if (holders == null) {
-                        holders = providerHolders(code, providers);
-                    }
-                    List<String> provided = registeredProviders(code, strings, registration, providers, holders).stream()
-                            .flatMap(provider -> providedAgents(code, strings, braces, provider).stream()).toList();
-                    effect = new Effect(scope, false, false, List.of(), provided);
-                }
-                else {
-                    continue;
-                }
-            }
-            else {
-                boolean accessed = GRADLE_MEMBER_ACCESS.matcher(code).region(call.end(), code.length()).lookingAt();
-                boolean replaces = name.startsWith("set") || accessed || GRADLE_REPLACING_ASSIGNMENT.matcher(code).region(call.end(), code.length()).lookingAt();
-                List<String> arguments = certain && !accessed ? javaAgentsIn(code, strings, call.end(), argumentsEnd, true) : List.of();
-                effect = new Effect(scope, replaces, replaces && name.contains("all"), arguments, List.of());
-            }
-            if (scope.reach() == GradleTestTasks.Reach.UNKNOWN) {
-                // An addition to tasks Artemis cannot tell proves nothing, but a removal may remove the agent from any test task.
-                if (effect.removes()) {
-                    return List.of();
-                }
-                continue;
-            }
-            effects.add(effect);
+            effect.filter(found -> found.scope().reach() != GradleTestTasks.Reach.UNKNOWN).ifPresent(effects::add);
         }
+        return agentsOfEachTestTask(effects, testTasks.get());
+    }
+
+    /** A Gradle build file, read once for all its calls. */
+    private static final class GradleBuild {
+
+        private final String code;
+
+        /** For each character of the build file whether it belongs to a string. */
+        private final boolean[] strings;
+
+        private final Braces braces;
+
+        /** The argument provider classes of the build file. */
+        private final List<MatchResult> providers;
+
+        /** The variables that hold an instance of each provider class, see {@link AresAgentDetection#providerHolders}; read once a call registers a provider. */
+        private Map<String, Set<String>> holders;
+
+        private GradleBuild(String code, boolean[] strings, Braces braces, List<MatchResult> providers) {
+            this.code = code;
+            this.strings = strings;
+            this.braces = braces;
+            this.providers = providers;
+        }
+
+        String code() {
+            return code;
+        }
+
+        boolean[] strings() {
+            return strings;
+        }
+
+        Braces braces() {
+            return braces;
+        }
+
+        List<MatchResult> providers() {
+            return providers;
+        }
+
+        Map<String, Set<String>> providerHolders() {
+            if (holders == null) {
+                holders = AresAgentDetection.providerHolders(code, providers);
+            }
+            return holders;
+        }
+    }
+
+    /**
+     * What a call does to the arguments of the test tasks it configures; empty if it changes none Artemis follows, e.g. a call on a task that runs no tests or
+     * a registration that may not run. Another program in place of the JVM of a test task, an {@code executable}, may start the tests without the agent,
+     * whatever the arguments are, so it removes the agent from every test task.
+     */
+    private static Optional<Effect> effectOf(GradleBuild build, GradleTestTasks testTasks, MatchResult call) {
+        String code = build.code();
+        if (declaresVariable(code, call.start())) {
+            return Optional.empty();
+        }
+        GradleTestTasks.Scope scope = testTasks.scopeOf(code, build.strings(), build.braces(), call.start());
+        String name = call.group().toLowerCase(Locale.ROOT);
+        if (scope.reach() == GradleTestTasks.Reach.NO_TEST_TASK) {
+            return Optional.empty();
+        }
+        if (name.contains("executable")) {
+            return Optional.of(new Effect(GradleTestTasks.Scope.UNKNOWN, true, true, List.of(), List.of()));
+        }
+        int argumentsEnd = endOfArguments(code, call.end());
+        // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
+        boolean certain = !runsConditionally(code, build.strings(), build.braces(), call.start()) && !hasCondition(code, build.strings(), call.end(), argumentsEnd);
+        if (name.contains("argumentproviders")) {
+            return providerEffect(build, call, scope, certain);
+        }
+        boolean accessed = GRADLE_MEMBER_ACCESS.matcher(code).region(call.end(), code.length()).lookingAt();
+        boolean replaces = name.startsWith("set") || accessed || GRADLE_REPLACING_ASSIGNMENT.matcher(code).region(call.end(), code.length()).lookingAt();
+        List<String> arguments = certain && !accessed ? GradleArgumentList.javaAgentsIn(code, build.strings(), call.end(), argumentsEnd, true) : List.of();
+        return Optional.of(new Effect(scope, replaces, replaces && name.contains("all"), arguments, List.of()));
+    }
+
+    /** Whether the name at the offset declares a variable rather than calling something, e.g. {@code jvmArgs} of {@code def jvmArgs = [...]}. */
+    private static boolean declaresVariable(String code, int offset) {
+        int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
+        int from = Math.max(lineStart, offset - MAX_STATEMENT_LENGTH);
+        return GRADLE_KEYWORD_DECLARATION.matcher(code).region(from, offset).find() || GRADLE_TYPED_DECLARATION.matcher(code).region(from, offset).find();
+    }
+
+    /**
+     * What a use of the argument providers does: a registration that certainly runs adds the agents of the providers it registers, see
+     * {@link #registeredProviders}, and any other use may remove the providers registered so far.
+     */
+    private static Optional<Effect> providerEffect(GradleBuild build, MatchResult call, GradleTestTasks.Scope scope, boolean certain) {
+        String code = build.code();
+        Matcher registration = GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length());
+        if (!registration.lookingAt()) {
+            return Optional.of(new Effect(scope, false, true, List.of(), List.of()));
+        }
+        if (!certain || build.providers().isEmpty() || scope.reach() == GradleTestTasks.Reach.UNKNOWN) {
+            return Optional.empty();
+        }
+        int valueEnd = registration.group("call") != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start("call"), code.length())
+                : endOfArguments(code, registration.start());
+        boolean single = registration.group("single") != null || registration.group("shifted") != null;
+        RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, registration.group("several") != null);
+        List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
+                .flatMap(provider -> providedAgents(code, build.strings(), build.braces(), provider).stream()).toList();
+        return Optional.of(new Effect(scope, false, false, List.of(), provided));
+    }
+
+    /**
+     * The value a registration of argument providers passes.
+     *
+     * @param start   the offset where the value starts
+     * @param end     the offset where the value ends, or -1 if its parentheses are not closed
+     * @param single  whether the registration takes a single provider, like {@code add} or {@code <<}
+     * @param several whether the registration takes a list of providers, like {@code addAll}; {@code +=} takes either
+     */
+    private record RegisteredValue(int start, int end, boolean single, boolean several) {
+    }
+
+    /**
+     * The agents each test task receives, in each order Gradle may configure it in: the calls in the order of the build file, those for every test task
+     * before those for the task, and the other way round.
+     */
+    private static List<List<String>> agentsOfEachTestTask(List<Effect> effects, GradleTestTasks testTasks) {
         List<Effect> everyTask = effects.stream().filter(effect -> effect.scope().reach() == GradleTestTasks.Reach.EVERY_TEST_TASK).toList();
         List<List<String>> passed = new ArrayList<>();
-        for (String task : testTasks.get().names()) {
+        for (String task : testTasks.names()) {
             List<Effect> ownTask = effects.stream().filter(effect -> effect.scope().reach() == GradleTestTasks.Reach.ONE_TEST_TASK && task.equals(effect.scope().task())).toList();
             passed.add(agentsAfter(effects.stream().filter(effect -> effect.scope().configures(task)).toList()));
             passed.add(agentsAfter(Stream.concat(everyTask.stream(), ownTask.stream()).toList()));
             passed.add(agentsAfter(Stream.concat(ownTask.stream(), everyTask.stream()).toList()));
         }
         // A test task whose name Artemis cannot tell receives only what every test task receives.
-        if (testTasks.get().unnamed()) {
+        if (testTasks.unnamed()) {
             passed.add(agentsAfter(everyTask));
         }
         return passed;
@@ -400,18 +477,18 @@ public final class AresAgentDetection {
 
     /**
      * Whether the call at the offset runs only under a condition: in a block that runs only under a condition or for each element of something, e.g.
-     * {@code if (...) { ... }} or {@code .each { ... }}, see {@link #GRADLE_CONDITIONAL_BLOCK}, or in a statement with a condition without braces, e.g.
+     * {@code if (...) { ... }} or {@code .each { ... }}, see {@link #isConditionalBlock}, or in a statement with a condition without braces, e.g.
      * {@code if (ares) jvmArgs '...'}, also with the condition on the line before, or as an operand of a ternary or short-circuit operator.
      *
      * @param strings for each character of the build file whether it belongs to a string
      */
     private static boolean runsConditionally(String code, boolean[] strings, Braces braces, int offset) {
-        if (braces.around(offset).stream().anyMatch(brace -> GRADLE_CONDITIONAL_BLOCK.matcher(blockOpener(code, strings, brace)).find())) {
+        if (braces.around(offset).stream().anyMatch(brace -> isConditionalBlock(blockOpener(code, strings, brace)))) {
             return true;
         }
         int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
         int start = lineStart;
-        // A condition on the line before, e.g. "if (ares)" or "else", applies to the first statement on the next line.
+        // A condition on the line before, such as an if or an else without braces, applies to the first statement on the next line.
         int previousEnd = lineStart - 1;
         while (previousEnd > 0 && Character.isWhitespace(code.charAt(previousEnd - 1))) {
             previousEnd--;
@@ -437,6 +514,16 @@ public final class AresAgentDetection {
             }
         }
         return GRADLE_CONDITION.matcher(statement).find();
+    }
+
+    /**
+     * Whether the code before the brace of a block starts a block that runs only under a condition or for each element of something, e.g. {@code if (...)},
+     * {@code else}, {@code for (...)} or {@code .each}: a call in it may never run.
+     */
+    private static boolean isConditionalBlock(String opener) {
+        Matcher firstWord = GRADLE_FIRST_WORD.matcher(opener);
+        Matcher lastCall = GRADLE_LAST_CALL.matcher(opener);
+        return (firstWord.find() && CONDITIONAL_WORDS.contains(firstWord.group())) || (lastCall.find() && ITERATING_METHODS.contains(lastCall.group(1)));
     }
 
     /** Whether the code between the offsets uses a ternary or short-circuit operator outside strings, so that a value in it may not be passed. */
@@ -472,148 +559,11 @@ public final class AresAgentDetection {
             Matcher returned = GRADLE_RETURN.matcher(code).region(method.end(), bodyEnd);
             int valueStart = returned.lookingAt() ? returned.end() : method.end();
             int valueEnd = Math.min(endOfArguments(code, valueStart), bodyEnd);
-            return code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd) ? javaAgentsIn(code, strings, valueStart, valueEnd, false)
+            return code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd)
+                    ? GradleArgumentList.javaAgentsIn(code, strings, valueStart, valueEnd, false)
                     : List.of();
         }
         return List.of();
-    }
-
-    /**
-     * The agents of the options that start a string between the offsets which is a whole argument, see {@link #GRADLE_JAVA_AGENT} and
-     * {@link #isWholeArgument}.
-     *
-     * @param from      the offset where the arguments start, e.g. right after {@code jvmArgs}
-     * @param afterCall whether the arguments follow the name of a call, so that parentheses right at their start are those of the call
-     */
-    private static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to, boolean afterCall) {
-        // More agents than the detection follows make the build file one whose agent cannot be told, see gradleAttachesAresAgent.
-        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().limit(MAX_GRADLE_DECLARATIONS + 1L)
-                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall))).map(agent -> agent.group(1))
-                .toList();
-    }
-
-    /**
-     * The arguments of a call or the value of a method between two offsets.
-     *
-     * @param afterCall whether the arguments follow the name of a call, so that parentheses right at their start are those of the call
-     */
-    private record ArgumentList(int from, int to, boolean afterCall) {
-    }
-
-    /**
-     * Whether the string literal whose opening quote is at the offset is a whole argument, so that it starts the argument Gradle passes: it opens a literal,
-     * also as the last of the three quotes of a triple-quoted one, rather than standing within one, e.g. not the inner quote of
-     * {@code '-Dexample="-javaagent:ares-agent.jar"'}; the code before it separates arguments (the name of the call, {@code (}, {@code [} or {@code ,}); and
-     * the code after it ends one, see {@link #endsArgument}, also after {@code .toString()}. A literal that is concatenated with another one, e.g.
-     * {@code '-Dexample=' + '-javaagent:ares-agent.jar'}, or transformed is no argument Artemis can tell.
-     */
-    private static boolean isWholeArgument(String code, boolean[] strings, int quote, ArgumentList arguments) {
-        int opening = quote;
-        while (opening > 0 && quote - opening < 2 && code.charAt(opening - 1) == code.charAt(quote)) {
-            opening--;
-        }
-        if (opening > 0 && strings[opening - 1]) {
-            return false;
-        }
-        int before = opening - 1;
-        while (before >= arguments.from() && Character.isWhitespace(code.charAt(before))) {
-            before--;
-        }
-        if (before >= arguments.from() && "([,".indexOf(code.charAt(before)) < 0 || !inArgumentList(code, strings, opening, arguments)) {
-            return false;
-        }
-        int after = quote + 1;
-        while (after < code.length() && strings[after]) {
-            after++;
-        }
-        if (code.startsWith(TO_STRING, after)) {
-            after += TO_STRING.length();
-        }
-        return endsArgument(code, after, arguments.to());
-    }
-
-    /** Whether the code at the offset ends an argument: after whitespace, {@code ,}, {@code )}, {@code ]}, {@code ;}, a brace or the end of the arguments. */
-    private static boolean endsArgument(String code, int offset, int to) {
-        int after = offset;
-        while (after < to && Character.isWhitespace(code.charAt(after))) {
-            after++;
-        }
-        return after >= to || ",)];{}".indexOf(code.charAt(after)) >= 0;
-    }
-
-    /**
-     * Whether the offset lies directly in the argument list: each bracket around it opens right where the arguments, or the bracket around it, start, and is
-     * no brace, e.g. {@code jvmArgs(...)}, {@code jvmArgs([...])} or {@code jvmArgs += [...]}. A bracket after other code groups an expression, e.g.
-     * {@code '-Dexample=' + ('-javaagent:ares-agent.jar')}, whose value Artemis cannot tell, and so does one whose value code after it transforms, e.g.
-     * {@code ['-javaagent:ares-agent.jar'].collect { ... }}; only the parentheses of the call pass their arguments whatever follows them. A list passes its
-     * elements only as the whole value: a list in a list, or next to other arguments, e.g. {@code jvmArgs(['-javaagent:ares-agent.jar'], '-Xmx1g')}, passes
-     * its text, and {@code jvmArgs ['-javaagent:ares-agent.jar']} reads an element of the arguments.
-     */
-    private static boolean inArgumentList(String code, boolean[] strings, int offset, ArgumentList arguments) {
-        Deque<Integer> open = new ArrayDeque<>();
-        for (int index = arguments.from(); index < offset; index++) {
-            char character = code.charAt(index);
-            if (strings[index]) {
-                continue;
-            }
-            if ("([{".indexOf(character) >= 0) {
-                open.push(index);
-            }
-            else if (")]}".indexOf(character) >= 0 && !open.isEmpty()) {
-                open.pop();
-            }
-        }
-        if (open.size() > MAX_ARGUMENT_NESTING) {
-            return false;
-        }
-        int start = arguments.from();
-        boolean inCall = false;
-        boolean inList = false;
-        for (Iterator<Integer> outward = open.descendingIterator(); outward.hasNext();) {
-            int bracket = outward.next();
-            char kind = code.charAt(bracket);
-            String before = code.substring(start, bracket).strip();
-            boolean first = start == arguments.from();
-            boolean assignment = first && ("=".equals(before) || "+=".equals(before));
-            if (kind == '{' || !(before.isEmpty() || assignment) || (kind == '[' && (inList || (first && arguments.afterCall() && !assignment)))) {
-                return false;
-            }
-            boolean callParentheses = first && arguments.afterCall() && !assignment && kind == '(';
-            if (!callParentheses) {
-                int closing = closingBracket(code, strings, bracket, arguments.to());
-                boolean ends = closing >= 0 && (kind == '[' && inCall ? closesCall(code, closing + 1, arguments.to()) : endsArgument(code, closing + 1, arguments.to()));
-                if (!ends) {
-                    return false;
-                }
-            }
-            inCall = callParentheses;
-            inList |= kind == '[';
-            start = bracket + 1;
-        }
-        return true;
-    }
-
-    /** Whether the parenthesis of the call follows the offset, after whitespace, so that the value before it is the only argument. */
-    private static boolean closesCall(String code, int offset, int to) {
-        int after = offset;
-        while (after < to && Character.isWhitespace(code.charAt(after))) {
-            after++;
-        }
-        return after < to && code.charAt(after) == ')';
-    }
-
-    /** The offset of the bracket that closes the one at the offset, outside strings, or -1 if it is not closed before {@code to}. */
-    private static int closingBracket(String code, boolean[] strings, int bracket, int to) {
-        int open = 0;
-        for (int index = bracket; index < to; index++) {
-            if (!strings[index]) {
-                open += bracketChange(code.charAt(index));
-                if (open == 0) {
-                    return index;
-                }
-            }
-        }
-        return -1;
     }
 
     /**
@@ -628,14 +578,14 @@ public final class AresAgentDetection {
         }
         String[] lines = code.substring(start, brace).split("\n", -1);
         int first = lines.length - 1;
-        // A brace on a line of its own opens the block of the statement on the lines before it, e.g. of "if (false)".
+        // A brace on a line of its own opens the block of the statement on the lines before it, such as an if with its condition.
         while (first > 0 && lines[first].isBlank()) {
             first--;
         }
         while (first > 0 && lines[first].strip().startsWith(".")) {
             first--;
         }
-        // A header whose parentheses span several lines, e.g. "if (" ... ") {", starts on the line that opens them; parentheses in strings do not count.
+        // A header whose parentheses span several lines starts on the line that opens them; parentheses in strings do not count.
         while (first > 0 && parenthesesClosedBefore(code, strings, start + lineOffset(lines, first), brace) > 0) {
             first--;
         }
@@ -683,26 +633,25 @@ public final class AresAgentDetection {
      * or the elements of a list of them, e.g. {@code jvmArgumentProviders.addAll([aresJvmArguments])}. A value that code transforms, e.g.
      * {@code [aresJvmArguments].findAll { false }}, passes no provider Artemis can tell.
      *
-     * @param registration a match of {@link #GRADLE_PROVIDER_REGISTRATION}
+     * @param registered the value the registration passes
      */
-    private static List<MatchResult> registeredProviders(String code, boolean[] strings, MatchResult registration, List<MatchResult> providers, Map<String, Set<String>> holders) {
-        int valueStart = registration.end();
-        int valueEnd = registration.group("call") != null ? closingBracket(code, strings, registration.start("call"), code.length()) : endOfArguments(code, registration.start());
-        if (valueEnd < 0) {
+    private static List<MatchResult> registeredProviders(String code, boolean[] strings, RegisteredValue registered, List<MatchResult> providers,
+            Map<String, Set<String>> holders) {
+        if (registered.end() < 0) {
             return List.of();
         }
-        String value = code.substring(valueStart, valueEnd).strip();
+        String value = code.substring(registered.start(), registered.end()).strip();
         List<String> elements;
         if (value.startsWith("[")) {
-            int list = code.indexOf('[', valueStart);
+            int list = code.indexOf('[', registered.start());
             // Add and << take the list as one element, which is no provider.
-            if (registration.group("single") != null || registration.group("shifted") != null || closingBracket(code, strings, list, valueEnd) != list + value.length() - 1) {
+            if (registered.single() || GradleArgumentList.closingBracket(code, strings, list, registered.end()) != list + value.length() - 1) {
                 return List.of();
             }
             elements = listElements(code, strings, list + 1, list + value.length() - 1);
         }
         else {
-            elements = registration.group("several") != null ? List.of() : List.of(value);
+            elements = registered.several() ? List.of() : List.of(value);
         }
         Set<String> provided = elements.stream().map(element -> providerOf(element, providers, holders)).flatMap(Optional::stream).collect(Collectors.toSet());
         return providers.stream().filter(provider -> provided.contains(provider.group(1))).toList();
@@ -729,12 +678,21 @@ public final class AresAgentDetection {
 
     /** The provider class an expression gives an instance of: a new instance of it, or a variable that holds one; empty if Artemis cannot tell. */
     private static Optional<String> providerOf(String expression, List<MatchResult> providers, Map<String, Set<String>> holders) {
-        Matcher instance = GRADLE_INSTANCE.matcher(expression);
-        if (instance.matches()) {
-            String type = GradleTestTasks.simpleName(instance.group(1) != null ? instance.group(1) : instance.group(2));
-            return providers.stream().map(provider -> provider.group(1)).filter(type::equals).findFirst();
+        Optional<String> instantiated = instantiatedClass(expression);
+        if (instantiated.isPresent()) {
+            return providers.stream().map(provider -> provider.group(1)).filter(instantiated.get()::equals).findFirst();
         }
         return holders.entrySet().stream().filter(holder -> holder.getValue().contains(expression)).map(Map.Entry::getKey).findFirst();
+    }
+
+    /** The class an expression creates a new instance of, e.g. {@code AresJvmArguments} of {@code objects.newInstance(AresJvmArguments)}; empty if none. */
+    private static Optional<String> instantiatedClass(String expression) {
+        Matcher created = GRADLE_NEW_INSTANCE.matcher(expression);
+        if (created.matches()) {
+            return Optional.of(GradleTestTasks.simpleName(created.group(1)));
+        }
+        Matcher createdByGradle = GRADLE_OBJECTS_INSTANCE.matcher(WHITESPACE.matcher(expression).replaceAll(""));
+        return createdByGradle.matches() ? Optional.of(GradleTestTasks.simpleName(createdByGradle.group(1))) : Optional.empty();
     }
 
     /**
@@ -789,7 +747,7 @@ public final class AresAgentDetection {
         return code.substring(from, to).chars().map(character -> bracketChange((char) character)).sum();
     }
 
-    private static int bracketChange(char character) {
+    static int bracketChange(char character) {
         return switch (character) {
             case '(', '[', '{' -> 1;
             case ')', ']', '}' -> -1;

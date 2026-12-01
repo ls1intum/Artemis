@@ -312,10 +312,10 @@ export class SandboxPolicyEditorComponent {
             .map((policy) => policy.base)
             .filter((document) => document !== undefined)
             .map((document) => (document.languageConfiguration ?? '').endsWith(INSTRUMENTATION));
-        if (!scans.some((scan) => scan)) {
+        if (!scans.some(Boolean)) {
             return 'none';
         }
-        return scans.every((scan) => scan) ? 'all' : 'some';
+        return scans.every(Boolean) ? 'all' : 'some';
     });
     /** Whether a committed policy scans the libraries; the switch is on then, and switching it off stops every one of them, which needs no agent. */
     readonly scanning = computed(() => this.scanState() !== 'none');
