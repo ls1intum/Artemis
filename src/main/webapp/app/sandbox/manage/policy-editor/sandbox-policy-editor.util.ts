@@ -73,6 +73,19 @@ export interface EditorPolicy {
     extraClasses: string[];
     /** The name with the unsaved changes; it determines the file name. */
     name: string;
+    /**
+     * The test cases the unsaved changes remove while a newer commit assigns their whole class, e.g. pkg.T#a while it assigns pkg.T. The policy cannot hold
+     * both, so the instructor decides which one applies; until then the changes cannot be saved. Absent if there is no such conflict.
+     */
+    assignmentConflicts?: AssignmentConflict[];
+}
+
+/** Test cases the unsaved changes remove while a newer commit assigns their whole class, see {@link EditorPolicy.assignmentConflicts}. */
+export interface AssignmentConflict {
+    /** The test class the newer commit assigns as a whole, e.g. pkg.T. */
+    testClass: string;
+    /** The test cases of the class the unsaved changes remove, e.g. pkg.T#a. */
+    removedTestCases: string[];
 }
 
 /** The unsaved changes of a policy, by kind, as the save bar lists them. */
@@ -273,7 +286,7 @@ export function countRowChanges(kind: ResourceKind, base: PolicyDocument | undef
 }
 
 /** @returns the entries that were added to and removed from a list */
-function listChanges(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
+export function listChanges(before: readonly string[], after: readonly string[]): { added: string[]; removed: string[] } {
     return { added: after.filter((entry) => !before.includes(entry)), removed: before.filter((entry) => !after.includes(entry)) };
 }
 
@@ -314,10 +327,31 @@ export function declaredTestClasses(previous: readonly string[], tests: readonly
     return [...kept, ...added];
 }
 
-/** @returns the policy with other tests and extra classes; its document declares their classes */
+/**
+ * @returns the policy with other tests and extra classes; its document declares their classes. A conflict ends once the tests no longer assign its class as
+ * a whole, e.g. because the instructor chose single test cases of it.
+ */
 export function withAssignment(policy: EditorPolicy, tests: readonly string[], extraClasses: readonly string[]): EditorPolicy {
     const working = policy.working ? cloneWith(policy.working, { testClasses: declaredTestClasses(policy.working.testClasses ?? [], tests, extraClasses) }) : undefined;
-    return cloneWith(policy, { tests: [...tests], extraClasses: [...extraClasses], working });
+    const conflicts = policy.assignmentConflicts?.filter((conflict) => tests.includes(conflict.testClass));
+    return cloneWith(policy, { tests: [...tests], extraClasses: [...extraClasses], working, assignmentConflicts: conflicts?.length ? conflicts : undefined });
+}
+
+/** @returns the policy that keeps the whole class of the conflict assigned, so the test cases the unsaved changes removed stay assigned */
+export function withWholeClassKept(policy: EditorPolicy, testClass: string): EditorPolicy {
+    const conflicts = policy.assignmentConflicts?.filter((conflict) => conflict.testClass !== testClass);
+    return cloneWith(policy, { assignmentConflicts: conflicts?.length ? conflicts : undefined });
+}
+
+/**
+ * Keeps the removal of a conflict: the class is assigned through its other test cases instead of as a whole, so the removed ones no longer use the policy.
+ *
+ * @param testCases the test cases of the class that can use a policy, from the test structure, e.g. pkg.T#a and pkg.T#b
+ * @returns the tests of the policy afterwards
+ */
+export function withRemovalKept(tests: readonly string[], conflict: AssignmentConflict, testCases: readonly string[]): string[] {
+    const kept = testCases.filter((entry) => !conflict.removedTestCases.includes(entry));
+    return [...tests.filter((entry) => entry !== conflict.testClass), ...kept.filter((entry) => !tests.includes(entry))];
 }
 
 /** @returns the name shown for a committed policy */
@@ -340,7 +374,9 @@ export function summarizeChanges(policy: EditorPolicy): PolicyChangeSummary {
     const tests = listChanges(policy.baseTests, policy.tests);
     const testClasses = listChanges(policy.baseExtraClasses, policy.extraClasses);
     const settings = isNew || policy.name === committedName(policy) ? 0 : 1;
-    const testCases = tests.added.length + tests.removed.length;
+    // A removed test case whose whole class a newer commit assigns is an unsaved change until the instructor decides, even though the tests do not show it.
+    const conflicts = (policy.assignmentConflicts ?? []).reduce((sum, conflict) => sum + conflict.removedTestCases.length, 0);
+    const testCases = tests.added.length + tests.removed.length + conflicts;
     const classChanges = testClasses.added.length + testClasses.removed.length;
     return { restrictions, restrictionsByKind, testCases, testClasses: classChanges, settings, isNew, total: restrictions + testCases + classChanges + settings + (isNew ? 1 : 0) };
 }
@@ -366,6 +402,88 @@ export function editorPolicyOf(file: PolicyFile): EditorPolicy {
         extraClasses: [...extraClasses],
         name: nameFromPath(file.policyPath),
     };
+}
+
+/**
+ * Applies the unsaved changes made on top of one commit to the policy of a newer commit, so a reload keeps them: rows added, changed or removed by key, and
+ * the tests and extra classes that were assigned or released. Where the newer commit changed the same thing, the unsaved change wins, and a whole test class
+ * replaces the entries of its test cases. A test case the unsaved changes remove while the newer commit assigns its whole class is kept as an assignment
+ * conflict, see {@link EditorPolicy.assignmentConflicts}. If the newer file cannot be edited here, the result is that read-only policy; the caller keeps the
+ * unsaved changes as a new policy.
+ */
+export function rebasePolicy(policy: EditorPolicy, file: PolicyFile): EditorPolicy {
+    const fresh = editorPolicyOf(file);
+    if (!policy.base || !policy.working || !fresh.base) {
+        return fresh;
+    }
+    const oldBase = policy.base;
+    const working = policy.working;
+    let result = deepClone(fresh.base);
+    for (const kind of RESOURCE_KINDS) {
+        const before = new Map(rowsOf(oldBase, kind).map((row) => [rowKey(kind, row), row]));
+        const after = new Map(rowsOf(working, kind).map((row) => [rowKey(kind, row), row]));
+        const rows = new Map(rowsOf(result, kind).map((row) => [rowKey(kind, row), row]));
+        after.forEach((row, key) => {
+            if (!before.has(key) || !isSameValue(before.get(key), row)) {
+                rows.set(key, row);
+            }
+        });
+        before.forEach((_, key) => {
+            if (!after.has(key)) {
+                rows.delete(key);
+            }
+        });
+        result = withRows(result, kind, [...rows.values()]);
+    }
+    // The test cases of a conflict of an earlier reload are still removed, e.g. once a newer commit assigns them one by one again.
+    const testChanges = listChanges(policy.baseTests, policy.tests);
+    const conflicting = (policy.assignmentConflicts ?? []).flatMap((conflict) => conflict.removedTestCases).filter((entry) => !testChanges.removed.includes(entry));
+    const changes = { added: testChanges.added, removed: [...testChanges.removed, ...conflicting] };
+    const tests = withoutCoveredTestCases(applyTestChanges(fresh.baseTests, changes));
+    const extraClasses = applyListChanges(fresh.baseExtraClasses, listChanges(policy.baseExtraClasses, policy.extraClasses));
+    const assignmentConflicts = conflictsOf(changes, tests);
+    const rebased = cloneWith(fresh, {
+        working: cloneWith(result, { policyPath: working.policyPath }),
+        name: policy.name,
+        assignmentConflicts: assignmentConflicts.length ? assignmentConflicts : undefined,
+    });
+    return withAssignment(rebased, tests, extraClasses);
+}
+
+/**
+ * The test cases the unsaved changes remove while the rebased tests assign their whole class, e.g. pkg.T#a after a newer commit assigned pkg.T instead of
+ * pkg.T#a and pkg.T#b. A class the instructor assigned as a whole is no conflict.
+ */
+function conflictsOf(changes: { added: string[]; removed: string[] }, tests: readonly string[]): AssignmentConflict[] {
+    const byClass = new Map<string, string[]>();
+    for (const entry of changes.removed.filter((removed) => removed.includes(TEST_CASE_SEPARATOR))) {
+        const testClass = testClassOf(entry);
+        if (tests.includes(testClass) && !changes.added.includes(testClass)) {
+            byClass.set(testClass, [...(byClass.get(testClass) ?? []), entry]);
+        }
+    }
+    return [...byClass.entries()].map(([testClass, removedTestCases]) => ({ testClass, removedTestCases }));
+}
+
+/** @returns the entries without the test cases of a class that is assigned as a whole, which the server refuses together with it */
+function withoutCoveredTestCases(tests: readonly string[]): string[] {
+    return tests.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR) || !tests.includes(testClassOf(entry)));
+}
+
+/**
+ * Applies released and assigned tests like {@link applyListChanges}. Releasing a whole class also releases its test cases, also those that the newer commit
+ * assigns one by one instead of the class, e.g. {@code pkg.T#first} and {@code pkg.T#second} instead of {@code pkg.T}, so the release is not lost.
+ */
+function applyTestChanges(tests: readonly string[], changes: { added: string[]; removed: string[] }): string[] {
+    const releasedClasses = new Set(changes.removed.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR)));
+    const withoutReleasedTestCases = tests.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR) || !releasedClasses.has(testClassOf(entry)));
+    return applyListChanges(withoutReleasedTestCases, changes);
+}
+
+function applyListChanges(list: readonly string[], changes: { added: string[]; removed: string[] }): string[] {
+    const result = list.filter((entry) => !changes.removed.includes(entry));
+    changes.added.filter((entry) => !result.includes(entry)).forEach((entry) => result.push(entry));
+    return result;
 }
 
 /** @returns the file name of a new policy: its name in PascalCase with the YAML extension, e.g. {@code StressTests.yaml} for "Stress tests" */
@@ -418,4 +536,208 @@ export function newPolicyDocument(template: PolicyDocument | undefined, policyPa
         mainClass: template?.mainClass,
         testClasses: [],
     };
+}
+
+/** One line of a side of the diff. */
+interface DiffLine {
+    number: number;
+    text: string;
+}
+
+/** One row of the side-by-side diff of the review. */
+export type DiffRow =
+    | { kind: 'same'; left: DiffLine; right: DiffLine }
+    | { kind: 'removed'; left: DiffLine }
+    | { kind: 'added'; right: DiffLine }
+    | { kind: 'changed'; left: DiffLine; right: DiffLine }
+    | { kind: 'collapsed'; count: number };
+
+/** The number of unchanged lines kept around each change; longer unchanged runs collapse. */
+const DIFF_CONTEXT = 1;
+
+/**
+ * The most cells of the table of the longest common subsequence, which bounds the memory. A larger changed part is compared line by line at the same
+ * positions instead, so an edit that keeps the number of lines still shows exactly; one that inserts or removes lines in it shows the lines after it as changed.
+ */
+const MAX_DIFF_CELLS = 1_000_000;
+
+/**
+ * Computes a side-by-side line diff. The unchanged lines at the start and the end are matched first; the part between them is diffed with the longest
+ * common subsequence if its table stays within {@link MAX_DIFF_CELLS}, so even a large policy with a small edit needs little memory. A removed line directly
+ * followed by an added one is shown as changed, in one row. Unchanged runs are collapsed except for {@link DIFF_CONTEXT} lines next to a change.
+ */
+export function diffLines(before: string, after: string): DiffRow[] {
+    const left = splitLines(before);
+    const right = splitLines(after);
+    let start = 0;
+    while (start < left.length && start < right.length && left[start] === right[start]) {
+        start++;
+    }
+    let leftEnd = left.length;
+    let rightEnd = right.length;
+    while (leftEnd > start && rightEnd > start && left[leftEnd - 1] === right[rightEnd - 1]) {
+        leftEnd--;
+        rightEnd--;
+    }
+    const rows: DiffRow[] = [];
+    for (let index = 0; index < start; index++) {
+        rows.push({ kind: 'same', left: { number: index + 1, text: left[index] }, right: { number: index + 1, text: right[index] } });
+    }
+    diffMiddle(left.slice(start, leftEnd), right.slice(start, rightEnd), start, rows);
+    for (let offset = 0; offset < left.length - leftEnd; offset++) {
+        const i = leftEnd + offset;
+        const j = rightEnd + offset;
+        rows.push({ kind: 'same', left: { number: i + 1, text: left[i] }, right: { number: j + 1, text: right[j] } });
+    }
+    return collapseUnchanged(pairChanges(rows));
+}
+
+/** Appends the rows of the changed part between the unchanged start and end; both sides of it begin at the line index {@code start}. */
+function diffMiddle(left: string[], right: string[], start: number, rows: DiffRow[]): void {
+    if ((left.length + 1) * (right.length + 1) > MAX_DIFF_CELLS) {
+        diffByPosition(left, right, start, rows);
+    } else {
+        diffByCommonLines(left, right, start, rows);
+    }
+}
+
+/** Compares the lines position by position, for a change too large for the table of {@link diffByCommonLines}. */
+function diffByPosition(left: string[], right: string[], start: number, rows: DiffRow[]): void {
+    for (let k = 0; k < Math.max(left.length, right.length); k++) {
+        if (k < left.length && k < right.length && left[k] === right[k]) {
+            rows.push({ kind: 'same', left: { number: start + k + 1, text: left[k] }, right: { number: start + k + 1, text: right[k] } });
+            continue;
+        }
+        if (k < left.length) {
+            rows.push({ kind: 'removed', left: { number: start + k + 1, text: left[k] } });
+        }
+        if (k < right.length) {
+            rows.push({ kind: 'added', right: { number: start + k + 1, text: right[k] } });
+        }
+    }
+}
+
+/** Keeps the longest common subsequence of lines and marks the others as removed or added. */
+function diffByCommonLines(left: string[], right: string[], start: number, rows: DiffRow[]): void {
+    const width = right.length + 1;
+    const lengths = new Uint32Array((left.length + 1) * width);
+    for (let i = left.length - 1; i >= 0; i--) {
+        for (let j = right.length - 1; j >= 0; j--) {
+            lengths[i * width + j] = left[i] === right[j] ? lengths[(i + 1) * width + j + 1] + 1 : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1]);
+        }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < left.length || j < right.length) {
+        if (i < left.length && j < right.length && left[i] === right[j]) {
+            rows.push({ kind: 'same', left: { number: start + i + 1, text: left[i] }, right: { number: start + j + 1, text: right[j] } });
+            i++;
+            j++;
+        } else if (j < right.length && (i === left.length || lengths[i * width + j + 1] >= lengths[(i + 1) * width + j])) {
+            rows.push({ kind: 'added', right: { number: start + j + 1, text: right[j] } });
+            j++;
+        } else {
+            rows.push({ kind: 'removed', left: { number: start + i + 1, text: left[i] } });
+            i++;
+        }
+    }
+}
+
+function splitLines(text: string): string[] {
+    if (!text) {
+        return [];
+    }
+    const lines = text.split('\n');
+    return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
+}
+
+/** Pairs the removed and the added lines of each run of changes, line by line, so a changed line shows in one row. */
+function pairChanges(rows: DiffRow[]): DiffRow[] {
+    const result: DiffRow[] = [];
+    let index = 0;
+    while (index < rows.length) {
+        const removed: DiffLine[] = [];
+        const added: DiffLine[] = [];
+        while (index < rows.length && (rows[index].kind === 'removed' || rows[index].kind === 'added')) {
+            const row = rows[index];
+            if (row.kind === 'removed') {
+                removed.push(row.left);
+            } else if (row.kind === 'added') {
+                added.push(row.right);
+            }
+            index++;
+        }
+        const paired = Math.min(removed.length, added.length);
+        for (let k = 0; k < paired; k++) {
+            result.push({ kind: 'changed', left: removed[k], right: added[k] });
+        }
+        removed.slice(paired).forEach((line) => result.push({ kind: 'removed', left: line }));
+        added.slice(paired).forEach((line) => result.push({ kind: 'added', right: line }));
+        if (!removed.length && !added.length) {
+            result.push(rows[index]);
+            index++;
+        }
+    }
+    return result;
+}
+
+function collapseUnchanged(rows: DiffRow[]): DiffRow[] {
+    const isChange = rows.map((row) => row.kind !== 'same');
+    const keep = rows.map((_, index) => {
+        for (let offset = -DIFF_CONTEXT; offset <= DIFF_CONTEXT; offset++) {
+            if (isChange[index + offset]) {
+                return true;
+            }
+        }
+        return false;
+    });
+    const result: DiffRow[] = [];
+    let collapsed = 0;
+    rows.forEach((row, index) => {
+        if (keep[index]) {
+            if (collapsed) {
+                result.push({ kind: 'collapsed', count: collapsed });
+                collapsed = 0;
+            }
+            result.push(row);
+        } else {
+            collapsed++;
+        }
+    });
+    if (collapsed) {
+        result.push({ kind: 'collapsed', count: collapsed });
+    }
+    return result;
+}
+
+/** @returns how many lines a diff adds and removes; a changed line counts once for each */
+export function diffStats(rows: DiffRow[]): { added: number; removed: number } {
+    let added = 0;
+    let removed = 0;
+    for (const row of rows) {
+        if (row.kind === 'added' || row.kind === 'changed') {
+            added++;
+        }
+        if (row.kind === 'removed' || row.kind === 'changed') {
+            removed++;
+        }
+    }
+    return { added, removed };
+}
+
+/** @returns the 1-based numbers of the lines of the new text that a change added or changed */
+export function changedLineNumbers(before: string | undefined, after: string): Set<number> {
+    if (before === undefined) {
+        return new Set(splitLines(after).map((_, index) => index + 1));
+    }
+    if (before === after) {
+        return new Set<number>();
+    }
+    const numbers = new Set<number>();
+    for (const row of diffLines(before, after)) {
+        if (row.kind === 'added' || row.kind === 'changed') {
+            numbers.add(row.right.number);
+        }
+    }
+    return numbers;
 }

@@ -116,7 +116,7 @@
                     "nothing": "Everything is saved.",
                     "instructorsOnly": "Only instructors of the course can change the security policies.",
                     "discard": "Discard",
-                    "save": "Save Policies"
+                    "review": "Review and Save"
                 },
                 "policy": {
                     "defaultName": "Security Policy {{ number }}",
@@ -156,7 +156,8 @@
                         "YAML_ERROR": "{{ path }} has a YAML error on line {{ line }} and cannot be edited here without overwriting it.",
                         "UNSUPPORTED_CONTENT": "{{ path }} uses fields or values the editor cannot show, so it cannot be edited here without changing them.",
                         "DUPLICATE_RESOURCE": "{{ path }} lists a resource more than once, e.g. a path or a package, so it cannot be edited here without merging those entries."
-                    }
+                    },
+                    "viewYaml": "View YAML"
                 },
                 "resources": {
                     "tabsLabel": "Resource category",
@@ -403,6 +404,13 @@
                         "wholeClassWarningUndeclared": "The test cases of this class no longer run under this policy. {{ testClass }} is then no longer declared as a test class.",
                         "classWarning": "Ares2 treats code in {{ testClass }} as student code again. Test cases that use it can fail with a security violation.",
                         "confirm": "Remove"
+                    },
+                    "conflict": {
+                        "label": "Conflict:",
+                        "text": "A newer save assigns all test cases of {{ testClass }} to this policy, but your unsaved changes remove {{ testCases }}. Choose which applies before you save.",
+                        "keepClass": "Keep all test cases",
+                        "keepRemoval": "Keep removal",
+                        "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases."
                     }
                 },
                 "assign": {
@@ -438,7 +446,8 @@
                 "problem": {
                     "nameRequired": "A security policy has no name.",
                     "noTests": "{{ policy }} has no assigned test case. Artemis finds a policy through the test cases that use it, so assign at least one.",
-                    "sameFile": "Two policies would be saved to the same file, or a policy to the file of a deleted one. Rename one of them."
+                    "sameFile": "Two policies would be saved to the same file, or a policy to the file of a deleted one. Rename one of them.",
+                    "assignmentConflict": "{{ policy }}: a newer save assigns all test cases of {{ testClass }}, but your unsaved changes remove some of them. Choose which applies under Assign Test Cases."
                 },
                 "banner": {
                     "saving": "Saving…",
@@ -454,7 +463,22 @@
                     "retry": "Retry",
                     "readOnly": "Shown read-only",
                     "openRepository": "Open Repository",
-                    "discarded": "All unsaved changes were discarded."
+                    "discarded": "All unsaved changes were discarded.",
+                    "conflict": "The policy changed in the repository",
+                    "conflictText": {
+                        "one": "{{ author }} saved a newer version ({{ hash }}) after you opened the editor. Reload to see it — your unsaved change is kept.",
+                        "other": "{{ author }} saved a newer version ({{ hash }}) after you opened the editor. Reload to see it — your {{ count }} unsaved changes are kept."
+                    },
+                    "conflictTextUnknown": {
+                        "one": "Someone saved a newer version to the tests repository after you opened the editor. Reload to see it — your unsaved change is kept.",
+                        "other": "Someone saved a newer version to the tests repository after you opened the editor. Reload to see it — your {{ count }} unsaved changes are kept."
+                    },
+                    "reload": "Reload",
+                    "reloadFailed": "The newer version could not be loaded. Your unsaved changes are kept; reload again.",
+                    "reloaded": "Reloaded the version saved as commit {{ hash }}. Your unsaved changes are kept — save again when ready.",
+                    "reloadedWithConflicts": "Reloaded the version saved as commit {{ hash }}. Your unsaved changes are kept, but some of them conflict with it: choose which applies where a policy shows a conflict, then save again.",
+                    "orphaned": "A policy you changed is gone from the repository",
+                    "orphanedText": "Since you opened the editor, someone deleted, renamed or broke {{ files }}, so it can no longer be edited here. Your unsaved changes to it are kept as a new policy: save it to keep them, or delete it to drop them."
                 },
                 "discard": {
                     "title": "Discard Unsaved Changes",
@@ -476,7 +500,75 @@
                     "one": "Update {{ subject }} (1 change)",
                     "other": "Update {{ subject }} ({{ count }} changes)"
                 },
-                "securitySettings": "security settings"
+                "securitySettings": "security settings",
+                "review": {
+                    "title": "Review and Save Changes",
+                    "changed": {
+                        "restrictions": {
+                            "one": "1 allowed resource access changed",
+                            "other": "{{ count }} allowed resource accesses changed"
+                        },
+                        "testCases": {
+                            "one": "1 test case assignment changed",
+                            "other": "{{ count }} test case assignments changed"
+                        },
+                        "testClasses": {
+                            "one": "1 declared test class changed",
+                            "other": "{{ count }} declared test classes changed"
+                        },
+                        "settings": {
+                            "one": "1 policy setting changed",
+                            "other": "{{ count }} policy settings changed"
+                        }
+                    },
+                    "basedOn": "based on commit {{ commit }}",
+                    "explanation": "Ares2 reads your settings from policy files (YAML) in the tests repository, so you do not edit these files yourself. The comparison below shows exactly what saving changes in them; View YAML explains the field names.",
+                    "rendering": "Rendering the changed files…",
+                    "newFile": "new file",
+                    "renamedFrom": "renamed from {{ file }}",
+                    "deleted": "deleted",
+                    "testAnnotations": "Test class · @Policy annotations",
+                    "loadingTestCases": "Loading the test cases the change releases…",
+                    "testCasesFailed": "The test cases of the split test classes could not be loaded, so the review cannot show which ones lose their policy.",
+                    "retry": "Retry",
+                    "diffOf": "Side-by-side diff of {{ file }}",
+                    "before": "Before · {{ commit }}",
+                    "after": "After · your changes",
+                    "unchanged": {
+                        "one": "1 unchanged line",
+                        "other": "{{ count }} unchanged lines"
+                    },
+                    "assignments": "Test case assignments",
+                    "assignmentsWhere": "stored in the @Policy annotations of the test classes, not in the YAML files",
+                    "assigned": "Assigned:",
+                    "released": "Released:",
+                    "to": "to {{ file }}",
+                    "from": "from {{ file }}",
+                    "fixFirst": "Fix these before saving",
+                    "incompatible": "Version {{ version }} does not accept these parts of the policies, so every test would fail. Remove them or choose a newer version in the sandbox settings above:",
+                    "commitMessage": "Description of the change",
+                    "createsCommit": "Saving creates one commit with this description in the tests repository and starts a new build of the template and solution.",
+                    "compatible": "Checked against the pinned version {{ version }}: every field in these files is supported.",
+                    "incompatibleShort": "The pinned version {{ version }} does not support every field in these files.",
+                    "unverified": "Version {{ version }} is not listed in the compatibility manifest, so Artemis cannot check whether it accepts every field.",
+                    "versionUnchecked": "Artemis checks whether version {{ version }} accepts the policies once the problems above are fixed.",
+                    "back": "Back to Editing",
+                    "save": "Save Changes"
+                },
+                "yaml": {
+                    "readOnly": "read-only",
+                    "keysExplained": "This is the file Ares2 reads. Its sections hold the same settings as these boxes of the editor:",
+                    "keyResources": "Allow Resource Access",
+                    "keyClasses": "Assign Test Cases (declared test classes)",
+                    "viewLabel": "Version",
+                    "committed": "Saved",
+                    "unsaved": "With unsaved changes",
+                    "unsavedLines": "Unsaved ({{ count }} lines)",
+                    "notCommitted": "This policy has not been saved yet.",
+                    "renderFailed": "The policy with your unsaved changes cannot be rendered yet. Fix the problems listed below the policies, then open the YAML again.",
+                    "rendering": "Rendering the policy…",
+                    "source": "YAML source"
+                }
             }
         }
     }

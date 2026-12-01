@@ -1,8 +1,9 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faPlus, faTriangleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
@@ -12,7 +13,16 @@ import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
 import { SandboxAddTestCasesDialogComponent } from 'app/sandbox/manage/policy-editor/sandbox-add-test-cases-dialog.component';
 import { SandboxConfirmDialogComponent, SandboxTranslatable } from 'app/sandbox/manage/policy-editor/sandbox-confirm-dialog.component';
 import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-help.component';
-import { EditorPolicy, TEST_CASE_SEPARATOR, classesOfTests, countKey, testClassOf, withRestoredEntry } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import {
+    AssignmentConflict,
+    EditorPolicy,
+    TEST_CASE_SEPARATOR,
+    classesOfTests,
+    countKey,
+    testClassOf,
+    withRemovalKept,
+    withRestoredEntry,
+} from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 /** Whether an entry is assigned, newly assigned or released since the commit. */
 type EntryState = 'committed' | 'new' | 'removed';
@@ -30,6 +40,15 @@ interface ClassEntries {
 interface PackageEntries {
     packageName: string;
     classes: ClassEntries[];
+}
+
+/** A conflict of the Assigned column, see {@link EditorPolicy.assignmentConflicts}. */
+interface ConflictView {
+    conflict: AssignmentConflict;
+    /** The names of the removed test cases, e.g. "first, second". */
+    removedNames: string;
+    /** The test cases of the class that can use a policy; undefined while the test structure loads, empty if it does not know them. */
+    testCases?: string[];
 }
 
 /** A class of the Declared column. */
@@ -56,6 +75,7 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
     imports: [
         NgTemplateOutlet,
         TumAetUiButtonDirective,
+        TumAetUiMessageComponent,
         TumAetUiTagComponent,
         TumAetUiTooltipDirective,
         FaIconComponent,
@@ -69,6 +89,7 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
 export class SandboxTestCasesComponent {
     protected readonly countKey = countKey;
     protected readonly faPlus = faPlus;
+    protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faXmark = faXmark;
 
     readonly policy = input.required<EditorPolicy>();
@@ -81,6 +102,8 @@ export class SandboxTestCasesComponent {
     readonly disabled = input(false);
 
     readonly assignmentChange = output<{ tests: string[]; extraClasses: string[] }>();
+    /** Emits the test class of a conflict whose whole class stays assigned, see {@link EditorPolicy.assignmentConflicts}. */
+    readonly wholeClassKept = output<string>();
     readonly structureRequested = output<void>();
 
     readonly assignOpen = signal(false);
@@ -110,6 +133,17 @@ export class SandboxTestCasesComponent {
             byPackage.set(packageName, [...(byPackage.get(packageName) ?? []), node]);
         }
         return [...byPackage.entries()].sort(([first], [second]) => first.localeCompare(second)).map(([packageName, classes]) => ({ packageName, classes }));
+    });
+
+    /** The conflicts by their test class; keeping a removal needs the test cases of the class, which the test structure lists. */
+    readonly conflicts = computed(() => {
+        const structure = this.structure();
+        const views = new Map<string, ConflictView>();
+        for (const conflict of this.policy().assignmentConflicts ?? []) {
+            const removedNames = conflict.removedTestCases.map((entry) => entry.substring(entry.indexOf(TEST_CASE_SEPARATOR) + 1)).join(', ');
+            views.set(conflict.testClass, { conflict, removedNames, testCases: structure ? testCasesOf(structure, conflict.testClass) : undefined });
+        }
+        return views;
     });
 
     readonly assignedClassCount = computed(() => this.assignedPackages().reduce((count, group) => count + group.classes.length, 0));
@@ -158,6 +192,15 @@ export class SandboxTestCasesComponent {
 
     readonly declaredCount = computed(() => this.declaredClasses().filter((declared) => declared.state !== 'removed').length);
 
+    constructor() {
+        // A conflict is resolved with the test cases of its class, so they are loaded while one is shown.
+        effect(() => {
+            if (this.policy().assignmentConflicts?.length) {
+                untracked(() => this.structureRequested.emit());
+            }
+        });
+    }
+
     protected openAssign(): void {
         this.structureRequested.emit();
         this.assignOpen.set(true);
@@ -190,6 +233,19 @@ export class SandboxTestCasesComponent {
         this.assignmentChange.emit({ tests: withRestoredEntry(this.policy().tests, entry), extraClasses: this.policy().extraClasses });
     }
 
+    /** Keeps the whole class of a conflict assigned, so the test cases the unsaved changes removed keep using the policy. */
+    protected keepWholeClass(testClass: string): void {
+        this.wholeClassKept.emit(testClass);
+    }
+
+    /** Keeps the removal of a conflict: the other test cases of the class stay assigned one by one, which also ends the conflict. */
+    protected keepRemoval(view: ConflictView): void {
+        if (!view.testCases?.length) {
+            return;
+        }
+        this.assignmentChange.emit({ tests: withRemovalKept(this.policy().tests, view.conflict, view.testCases), extraClasses: this.policy().extraClasses });
+    }
+
     protected undoClass(qualifiedName: string): void {
         this.assignmentChange.emit({ tests: this.policy().tests, extraClasses: [...this.policy().extraClasses, qualifiedName] });
     }
@@ -220,6 +276,21 @@ export class SandboxTestCasesComponent {
             params: { testClass: simpleName },
         };
     });
+}
+
+/**
+ * @returns the entries of the test cases of a class that can use a policy, including those it inherits; empty for a switched-off class or one the structure
+ *          does not know
+ */
+function testCasesOf(structure: SandboxTestStructure, qualifiedName: string): string[] {
+    const testClass = structure.testClasses?.find((candidate) => candidate.qualifiedName === qualifiedName);
+    if (!testClass || testClass.switchedOff) {
+        return [];
+    }
+    const fixedCases = testClass.fixedCases ?? [];
+    return [...(testClass.testCases ?? []), ...(testClass.inheritedCases ?? [])]
+        .filter((name) => !fixedCases.includes(name))
+        .map((name) => qualifiedName + TEST_CASE_SEPARATOR + name);
 }
 
 /** @returns how an entry differs from the committed policy: removed if the working policy no longer has it, new if only the working policy has it */

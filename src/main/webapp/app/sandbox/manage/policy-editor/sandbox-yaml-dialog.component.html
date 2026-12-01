@@ -1,0 +1,77 @@
+@let prefix = 'artemisApp.sandbox.editor.yaml.';
+<tumaet-ui-dialog [(visible)]="visible" size="large" data-testid="sandbox-yaml-dialog">
+    <ng-template #header>
+        <div class="flex flex-col">
+            <span class="sp-mono">{{ fileName() }}</span>
+            <span class="sp-mut text-sm font-normal">{{ label() }} · {{ prefix + 'readOnly' | artemisTranslate }}</span>
+        </div>
+    </ng-template>
+    <div class="sp-stack-3">
+        <tumaet-ui-message severity="info" [icon]="faCircleInfo">
+            <span class="text-sm">
+                {{ prefix + 'keysExplained' | artemisTranslate }}
+                <ul class="sp-key-map">
+                    <li><span class="sp-mono">theFollowingResourceAccessesArePermitted</span> = {{ prefix + 'keyResources' | artemisTranslate }}</li>
+                    <li><span class="sp-mono">theFollowingClassesAreTestClasses</span> = {{ prefix + 'keyClasses' | artemisTranslate }}</li>
+                </ul>
+            </span>
+        </tumaet-ui-message>
+        <div class="sp-row-between">
+            <fieldset class="inline-flex" [attr.aria-label]="prefix + 'viewLabel' | artemisTranslate" data-testid="sandbox-yaml-view">
+                @for (option of viewOptions(); track option.value) {
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        size="small"
+                        [severity]="view() === option.value ? 'primary' : 'secondary'"
+                        [variant]="view() === option.value ? 'solid' : 'outlined'"
+                        [disabled]="option.disabled"
+                        [attr.aria-pressed]="view() === option.value"
+                        (click)="setView(option.value)"
+                        [attr.data-testid]="'sandbox-yaml-view-' + option.value"
+                    >
+                        @if (option.value === 'committed' && commitHash()) {
+                            {{ option.labelKey | artemisTranslate }} · {{ commitHash() }}
+                        } @else {
+                            {{ option.labelKey | artemisTranslate }}
+                        }
+                    </button>
+                }
+            </fieldset>
+            @if (view() === 'unsaved' && shownContent() !== undefined) {
+                <span class="sp-mut sp-row text-xs" data-testid="sandbox-yaml-changed-lines">
+                    <span class="sp-legend-swatch" aria-hidden="true"></span>
+                    <span>{{ prefix + 'unsavedLines' | artemisTranslate: { count: changedLines() } }}</span>
+                </span>
+            }
+        </div>
+        @if (shownContent() === undefined) {
+            @if (view() === 'committed') {
+                <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'notCommitted'"></p>
+            } @else if (unsavedFailed()) {
+                <p class="sp-mut m-0 text-sm" [jhiTranslate]="prefix + 'renderFailed'" data-testid="sandbox-yaml-render-failed"></p>
+            } @else {
+                <div class="sp-row" data-testid="sandbox-yaml-rendering">
+                    <tumaet-ui-progress-spinner />
+                    <span [jhiTranslate]="prefix + 'rendering'"></span>
+                </div>
+            }
+        } @else {
+            <section class="sp-code" [tabindex]="scrollableRegionTabIndex" [attr.aria-label]="prefix + 'source' | artemisTranslate" data-testid="sandbox-yaml-code">
+                @for (line of lines(); track line.number) {
+                    <div class="sp-code-line" [class.sp-code-new]="line.highlighted" data-testid="sandbox-yaml-line">
+                        <span>{{ line.number }}</span>
+                        <!-- The line keeps its whitespace, so nothing may stand between these parts. -->
+                        <span
+                            >{{ line.lead }}<span class="sp-key">{{ line.key }}</span
+                            >{{ line.rest }}</span
+                        >
+                    </div>
+                }
+            </section>
+        }
+    </div>
+    <ng-template #footer>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" jhiTranslate="entity.action.close"></button>
+    </ng-template>
+</tumaet-ui-dialog>
