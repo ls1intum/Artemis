@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -444,4 +445,129 @@ public final class PolicyDocuments {
         return quoted.append('"').toString();
     }
 
+    /**
+     * Names the value Ares most likely rejects in a policy that the rules of {@link SecurityPolicySchema} refuse. The rules only tell whether a policy is
+     * valid, so the common cases are named and the rest is described in general.
+     *
+     * @param content the content of the policy file
+     * @return the description of the values
+     */
+    public static String describeInvalidValues(String content) {
+        Optional<SandboxPolicyDocumentDTO> document = Optional.ofNullable(parse("", content, null).document());
+        List<String> testCases = document.map(SandboxPolicyDocumentDTO::testClasses).orElse(List.of()).stream().filter(entry -> entry.contains("#")).toList();
+        if (!testCases.isEmpty()) {
+            return "single test cases (" + String.join(", ", testCases) + ") in theFollowingClassesAreTestClasses";
+        }
+        return "a value that the rules of Ares " + SecurityPolicySchema.VERIFIED_ARES_VERSION + " do not accept";
+    }
+
+    /**
+     * Checks the values of a document that no Ares version accepts, independently of the pinned version.
+     *
+     * @param document the document
+     * @return one message per problem; empty if there is none
+     */
+    static List<String> validate(SandboxPolicyDocumentDTO document) {
+        List<String> problems = new ArrayList<>();
+        if (isBlank(document.languageConfiguration()) || !isPlainToken(document.languageConfiguration())) {
+            problems.add("The programming language configuration is missing.");
+        }
+        validateTestClasses(document.testClasses(), problems);
+        // An omitted list is empty, but a list may still contain an empty entry, e.g. files: [null], which has no fields to check.
+        if (Stream.of(document.files(), document.network(), document.commands(), document.threads(), document.packages())
+                .anyMatch(entries -> entries.stream().anyMatch(Objects::isNull))) {
+            problems.add("A permission entry is empty.");
+            return problems;
+        }
+        validateFiles(document.files(), problems);
+        validateNetwork(document.network(), problems);
+        validateCommands(document.commands(), problems);
+        validateThreads(document.threads(), problems);
+        for (PackagePermissionDTO permission : document.packages()) {
+            if (isBlank(permission.packageName()) || containsWhitespace(permission.packageName())) {
+                problems.add("A package of the package imports is not valid.");
+            }
+        }
+        if (document.timeouts().stream().anyMatch(timeout -> timeout == null || timeout <= 0)) {
+            problems.add("A timeout must be positive.");
+        }
+        if (listsAResourceTwice(document)) {
+            problems.add("A resource is listed more than once; the editor could not tell the entries apart afterwards.");
+        }
+        return problems;
+    }
+
+    private static void validateTestClasses(List<String> testClasses, List<String> problems) {
+        Set<String> seenTestClasses = new HashSet<>();
+        for (String testClass : testClasses) {
+            if (isBlank(testClass) || containsWhitespace(testClass)) {
+                problems.add("The test class entry \"" + testClass + "\" is not a valid name.");
+            }
+            else if (!seenTestClasses.add(testClass)) {
+                problems.add("The test class " + testClass + " is listed twice.");
+            }
+        }
+    }
+
+    private static void validateFiles(List<FilePermissionDTO> files, List<String> problems) {
+        for (FilePermissionDTO file : files) {
+            if (isBlank(file.path()) || containsLineBreak(file.path())) {
+                problems.add("A path of the file system permissions is empty.");
+            }
+            if (!(file.read() || file.overwrite() || file.create() || file.execute() || file.delete())) {
+                problems.add("The path " + file.path() + " grants no permission.");
+            }
+        }
+    }
+
+    private static void validateNetwork(List<NetworkPermissionDTO> network, List<String> problems) {
+        for (NetworkPermissionDTO endpoint : network) {
+            if (isBlank(endpoint.host()) || containsWhitespace(endpoint.host())) {
+                problems.add("A host of the network permissions is not valid.");
+            }
+            if (endpoint.port() < 0 || endpoint.port() > MAX_PORT.intValue()) {
+                problems.add("The port " + endpoint.port() + " is not between 0 and 65535.");
+            }
+            if (!(endpoint.open() || endpoint.send() || endpoint.receive())) {
+                problems.add("The endpoint " + endpoint.host() + ":" + endpoint.port() + " grants no permission.");
+            }
+        }
+    }
+
+    private static void validateCommands(List<CommandPermissionDTO> commands, List<String> problems) {
+        for (CommandPermissionDTO command : commands) {
+            if (isBlank(command.command()) || containsLineBreak(command.command())
+                    || command.arguments().stream().anyMatch(argument -> argument == null || containsLineBreak(argument))) {
+                problems.add("A command of the command permissions is not valid.");
+            }
+        }
+    }
+
+    private static void validateThreads(List<ThreadPermissionDTO> threads, List<String> problems) {
+        for (ThreadPermissionDTO thread : threads) {
+            if (isBlank(thread.threadClass()) || containsWhitespace(thread.threadClass())) {
+                problems.add("A class of the thread permissions is not valid.");
+            }
+            // Like the schema of Ares, which accepts 0, e.g. for a class whose threads the policy names without allowing any.
+            if (thread.maxThreads() < 0) {
+                problems.add("The number of threads of the class " + thread.threadClass() + " must not be negative.");
+            }
+        }
+    }
+
+    private static boolean isBlank(@Nullable String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static boolean isPlainToken(String value) {
+        return value.chars().allMatch(character -> Character.isLetterOrDigit(character) || character == '_');
+    }
+
+    private static boolean containsWhitespace(String value) {
+        return value.chars().anyMatch(Character::isWhitespace);
+    }
+
+    private static boolean containsLineBreak(String value) {
+        return value.chars().anyMatch(character -> character == '\n' || character == '\r' || character == 0);
+    }
 }

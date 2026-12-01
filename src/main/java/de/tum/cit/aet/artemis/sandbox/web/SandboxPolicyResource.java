@@ -8,23 +8,36 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseMutationGuardService;
 import de.tum.cit.aet.artemis.sandbox.config.SandboxEnabled;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 
 /**
  * REST controller for the policy editor of the sandbox: the security policies of a Java programming exercise and the test cases they apply to, as the
- * exercise-tests repository defines them. Reads are open to editors of the exercise's course.
+ * exercise-tests repository defines them. Reads and previews are open to editors of the exercise's course; saving requires an instructor of it and commits
+ * every change in one commit to the exercise-tests repository.
  */
 @Conditional(SandboxEnabled.class)
 @Lazy
@@ -39,9 +52,16 @@ public class SandboxPolicyResource {
 
     private final SandboxPolicyService policyService;
 
-    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService) {
+    private final UserRepository userRepository;
+
+    private final ProgrammingExerciseMutationGuardService mutationGuard;
+
+    public SandboxPolicyResource(ProgrammingExerciseRepository programmingExerciseRepository, SandboxPolicyService policyService, UserRepository userRepository,
+            ProgrammingExerciseMutationGuardService mutationGuard) {
         this.programmingExerciseRepository = programmingExerciseRepository;
         this.policyService = policyService;
+        this.userRepository = userRepository;
+        this.mutationGuard = mutationGuard;
     }
 
     /**
@@ -73,5 +93,41 @@ public class SandboxPolicyResource {
         log.debug("REST request to get the test structure of programming exercise {}", exerciseId);
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         return ResponseEntity.ok(policyService.getTestStructure(exercise, commit));
+    }
+
+    /**
+     * POST programming-exercises/:exerciseId/policies/preview : renders a change of the security policies without saving it, and checks the policies against
+     * the Ares version the exercise-tests repository pins.
+     *
+     * @param exerciseId of the programming exercise
+     * @param change     the change
+     * @return 200 (OK) with the files before and after the change
+     */
+    @PostMapping("programming-exercises/{exerciseId}/policies/preview")
+    @EnforceAtLeastEditorInExercise
+    @UsageInteraction(FeatureInteraction.VIEW)
+    public ResponseEntity<SandboxPolicyPreviewDTO> previewPolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
+        log.debug("REST request to preview a change of the sandbox policies of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        return ResponseEntity.ok(policyService.preview(exercise, change));
+    }
+
+    /**
+     * PUT programming-exercises/:exerciseId/policies : saves a change of the security policies in one commit to the exercise-tests repository and pushes it.
+     *
+     * @param exerciseId of the programming exercise
+     * @param change     the change, with the commit the policies were loaded from
+     * @return 200 (OK) with the policies and the sandbox configuration after the commit, or 409 (Conflict) if the policies changed since they were loaded
+     */
+    @PutMapping("programming-exercises/{exerciseId}/policies")
+    @EnforceAtLeastInstructorInExercise
+    public ResponseEntity<SandboxPolicySaveResultDTO> savePolicies(@PathVariable long exerciseId, @RequestBody SandboxPolicyChangeDTO change) {
+        log.debug("REST request to save a change of the sandbox policies of programming exercise {}", exerciseId);
+        ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
+        User user = userRepository.getUserWithAuthorities();
+        // Coordinates with live saves and generation runs that change the same repositories.
+        try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
+            return ResponseEntity.ok(policyService.save(exercise, change, user));
+        }
     }
 }

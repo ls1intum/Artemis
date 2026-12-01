@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -242,5 +243,69 @@ class PolicyDocumentsTest {
         assertThat(template.testClasses()).isEmpty();
         assertThat(PolicyDocuments.newPolicyTemplate(new BuildFiles(gradleBuild, null), " ").orElseThrow().supervisedPackage()).isNull();
         assertThat(PolicyDocuments.newPolicyTemplate(new BuildFiles(null, null), "de.example")).isEmpty();
+    }
+
+    @Test
+    void acceptsAValidDocument() {
+        assertThat(PolicyDocuments.validate(fullDocument())).isEmpty();
+    }
+
+    @Test
+    void acceptsAThreadCountOfZeroLikeTheSchemaOfAres() {
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), base.files(), base.network(), base.commands(), List.of(new ThreadPermissionDTO("java.lang.Thread", 0)), base.packages(), base.timeouts());
+
+        assertThat(PolicyDocuments.validate(document)).isEmpty();
+    }
+
+    @Test
+    void rejectsValuesNoAresVersionAccepts() {
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", " ", null, null, List.of("de.example.A", "de.example.A"),
+                List.of(new FilePermissionDTO("logs/", false, false, false, false, false)), List.of(new NetworkPermissionDTO("local host", 70000, false, false, false)),
+                List.of(new CommandPermissionDTO("", List.of())), List.of(new ThreadPermissionDTO("java.lang.Thread", -1)),
+                List.of(new PackagePermissionDTO("org mockito"), new PackagePermissionDTO("org mockito")), List.of(0L));
+
+        List<String> problems = PolicyDocuments.validate(document);
+
+        // Every section reports its own problems, so a missing one is not hidden by another one of the same count.
+        assertThat(problems).containsExactly("The programming language configuration is missing.", "The test class de.example.A is listed twice.",
+                "The path logs/ grants no permission.", "A host of the network permissions is not valid.", "The port 70000 is not between 0 and 65535.",
+                "The endpoint local host:70000 grants no permission.", "A command of the command permissions is not valid.",
+                "The number of threads of the class java.lang.Thread must not be negative.", "A package of the package imports is not valid.",
+                "A package of the package imports is not valid.", "A timeout must be positive.",
+                "A resource is listed more than once; the editor could not tell the entries apart afterwards.");
+    }
+
+    @Test
+    void reportsAMissingHostInsteadOfFailing() {
+        SandboxPolicyDocumentDTO document = new SandboxPolicyDocumentDTO("SecurityPolicy.yaml", "JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ", null, null, List.of(), List.of(),
+                List.of(new NetworkPermissionDTO(null, 80, true, false, false), new NetworkPermissionDTO(null, 80, true, false, false)), List.of(), List.of(), List.of(),
+                List.of());
+
+        assertThat(PolicyDocuments.validate(document)).anySatisfy(problem -> assertThat(problem).contains("host"))
+                .anySatisfy(problem -> assertThat(problem).contains("listed more than once"));
+    }
+
+    @Test
+    void reportsEmptyEntriesInsteadOfFailing() {
+        SandboxPolicyDocumentDTO base = fullDocument();
+        SandboxPolicyDocumentDTO emptyFile = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), Arrays.asList(base.files().getFirst(), null), base.network(), base.commands(), base.threads(), base.packages(), base.timeouts());
+        SandboxPolicyDocumentDTO emptyArgument = new SandboxPolicyDocumentDTO(base.policyPath(), base.languageConfiguration(), base.supervisedPackage(), base.mainClass(),
+                base.testClasses(), base.files(), base.network(), List.of(new CommandPermissionDTO("python3", Arrays.asList("check.py", null))), base.threads(), base.packages(),
+                base.timeouts());
+
+        assertThat(PolicyDocuments.validate(emptyFile)).containsExactly("A permission entry is empty.");
+        assertThat(PolicyDocuments.validate(emptyArgument)).containsExactly("A command of the command permissions is not valid.");
+    }
+
+    @Test
+    void namesSingleTestCasesAsTheValuesTheRulesOfAresRefuse() {
+        String withTestCase = TEMPLATE_POLICY.replace("- \"de.example.AttributeTest\"", "- \"de.example.AttributeTest#testFields\"");
+
+        assertThat(PolicyDocuments.describeInvalidValues(withTestCase)).isEqualTo("single test cases (de.example.AttributeTest#testFields) in theFollowingClassesAreTestClasses");
+        // Other values are described in general, since the rules only tell whether a policy is valid.
+        assertThat(PolicyDocuments.describeInvalidValues("a: [\n")).isEqualTo("a value that the rules of Ares " + SecurityPolicySchema.VERIFIED_ARES_VERSION + " do not accept");
     }
 }
