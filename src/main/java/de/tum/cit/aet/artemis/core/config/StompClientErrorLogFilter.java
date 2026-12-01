@@ -25,9 +25,8 @@ import ch.qos.logback.core.spi.FilterReply;
  * <li>A client that subscribes twice to the same destination with the same subscription id, or unsubscribes from an id that does not exist. The web client never
  * does either, it uses one subscription per destination and a unique id for each, so these are other STOMP clients. The message broker answers with an error frame, which Spring
  * logs with the id of the session, and closes the connection. It is a warning.</li>
- * <li>The frames that the relay cannot forward on that connection afterwards, which it reports as {@code Failed to forward SUBSCRIBE}, and the
- * {@code Transport failure} that the closed connection causes on the thread of the relay. They are only warnings for a session that the broker rejected before. Without
- * that, they can mean that the connection to the broker was lost, which is an error of the server.</li>
+ * <li>The SUBSCRIBE frames that the relay cannot forward on that connection afterwards, which it reports as {@code Failed to forward SUBSCRIBE}. They are only warnings for a
+ * session that the broker rejected before. Without that, they can mean that the connection to the broker was lost, which is an error of the server.</li>
  * <li>The DISCONNECT frame of a client that the relay cannot forward, which it reports as {@code Failed to forward DISCONNECT}. The relay logs it only when it has dropped
  * the connection to the broker already, which it reported when it happened. The client wants to end its session anyway, so nothing is lost. It is a debug message.</li>
  * </ul>
@@ -54,24 +53,15 @@ public class StompClientErrorLogFilter extends TurboFilter {
     /** The start of the message that the broker relay logs when it cannot forward the SUBSCRIBE frame of a client. */
     private static final String FAILED_FORWARD_OF_SUBSCRIBE = "Failed to forward SUBSCRIBE ";
 
-    /** The start of the message that the broker relay logs when its connection to the broker failed, after it dropped that connection. */
-    private static final String TRANSPORT_FAILURE = "Transport failure: ";
-
     private static final Pattern SESSION = Pattern.compile("session=([0-9a-fA-F-]{36})");
-
-    /** The prefix of the key of a rejection by the thread that logged it, as the transport failure that follows it does not name its session. */
-    private static final String THREAD_KEY_PREFIX = "thread:";
 
     /** How long a session stays remembered, which is far more than the frames that follow a rejection need. */
     private static final long SESSION_MEMORY_NANOS = Duration.ofMinutes(10).toNanos();
 
-    /** How long the thread of a rejection is remembered. The transport failure follows the rejection within milliseconds on the same thread of the relay. */
-    private static final long THREAD_MEMORY_NANOS = Duration.ofSeconds(5).toNanos();
+    private static final int MAX_REMEMBERED_SESSIONS = 10_000;
 
-    private static final int MAX_REMEMBERED_REJECTIONS = 10_000;
-
-    /** The sessions and the threads whose frame the broker rejected, with the time of the rejection in nanoseconds. */
-    private final Map<String, Long> rejections = new ConcurrentHashMap<>();
+    /** The sessions whose frame the broker rejected, with the time of the rejection in nanoseconds. */
+    private final Map<String, Long> rejectedSessions = new ConcurrentHashMap<>();
 
     @Override
     public FilterReply decide(Marker marker, Logger logger, Level level, String format, Object[] params, Throwable throwable) {
@@ -137,10 +127,7 @@ public class StompClientErrorLogFilter extends TurboFilter {
         if (message.startsWith(FAILED_FORWARD_OF_DISCONNECT)) {
             return Optional.of(Level.DEBUG);
         }
-        if (message.startsWith(FAILED_FORWARD_OF_SUBSCRIBE) && isSessionRejected(message)) {
-            return Optional.of(Level.WARN);
-        }
-        if (message.startsWith(TRANSPORT_FAILURE) && isThreadRejected()) {
+        if (message.startsWith(FAILED_FORWARD_OF_SUBSCRIBE) && isRejectedSession(message)) {
             return Optional.of(Level.WARN);
         }
         return Optional.empty();
@@ -151,25 +138,14 @@ public class StompClientErrorLogFilter extends TurboFilter {
             return false;
         }
         sessionOf(message).ifPresent(this::remember);
-        remember(threadKey());
         return true;
     }
 
-    private boolean isSessionRejected(String message) {
-        return sessionOf(message).map(session -> wasRejectedWithin(session, SESSION_MEMORY_NANOS)).orElse(false);
-    }
-
-    private boolean isThreadRejected() {
-        return wasRejectedWithin(threadKey(), THREAD_MEMORY_NANOS);
-    }
-
-    private boolean wasRejectedWithin(String key, long memoryNanos) {
-        Long rejectedAt = rejections.get(key);
-        return rejectedAt != null && System.nanoTime() - rejectedAt < memoryNanos;
-    }
-
-    private static String threadKey() {
-        return THREAD_KEY_PREFIX + Thread.currentThread().getName();
+    private boolean isRejectedSession(String message) {
+        return sessionOf(message).map(session -> {
+            Long rejectedAt = rejectedSessions.get(session);
+            return rejectedAt != null && System.nanoTime() - rejectedAt < SESSION_MEMORY_NANOS;
+        }).orElse(false);
     }
 
     private static Optional<String> sessionOf(String message) {
@@ -177,15 +153,14 @@ public class StompClientErrorLogFilter extends TurboFilter {
         return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
     }
 
-    private void remember(String key) {
+    private void remember(String session) {
         long now = System.nanoTime();
-        if (rejections.size() >= MAX_REMEMBERED_REJECTIONS) {
-            // An entry that is older than the longer memory is of no use for a session or a thread.
-            rejections.values().removeIf(rejectedAt -> now - rejectedAt >= SESSION_MEMORY_NANOS);
-            if (rejections.size() >= MAX_REMEMBERED_REJECTIONS) {
-                rejections.clear();
+        if (rejectedSessions.size() >= MAX_REMEMBERED_SESSIONS) {
+            rejectedSessions.values().removeIf(rejectedAt -> now - rejectedAt >= SESSION_MEMORY_NANOS);
+            if (rejectedSessions.size() >= MAX_REMEMBERED_SESSIONS) {
+                rejectedSessions.clear();
             }
         }
-        rejections.put(key, now);
+        rejectedSessions.put(session, now);
     }
 }

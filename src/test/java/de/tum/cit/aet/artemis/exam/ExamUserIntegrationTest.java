@@ -210,6 +210,22 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
                 .containsExactly(TEST_PREFIX + "student2");
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testAttendanceCheckListsADuplicateRegistrationOnceWithTheOldestRow() throws Exception {
+        ExamUser oldest = examUserRepository.findAllByExamId(exam1.getId()).getFirst();
+        ExamUser duplicate = new ExamUser();
+        duplicate.setExam(exam1);
+        duplicate.setUser(oldest.getUser());
+        examUserRepository.save(duplicate);
+        assertThat(examUserRepository.findAllByExamId(exam1.getId())).hasSize(2);
+
+        String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId();
+        var attendance = request.getList(base + "/verify-exam-users?includeAll=true", HttpStatus.OK, ExamUserAttendanceCheckDTO.class);
+
+        assertThat(attendance).extracting(ExamUserAttendanceCheckDTO::id).containsExactly(oldest.getId());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")

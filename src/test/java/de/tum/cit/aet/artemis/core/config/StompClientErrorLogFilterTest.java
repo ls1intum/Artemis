@@ -116,30 +116,12 @@ class StompClientErrorLogFilterTest {
     }
 
     @Test
-    void logsTheTransportFailureThatFollowsARejectionOnTheSameThreadAsWarning() {
+    void keepsTheTransportFailureAsErrorEvenAfterARejectionOnTheSameThread() {
+        // an event loop thread of the relay serves several connections, so a failure on it says nothing about the connection that the broker rejected
         logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION);
         logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
 
-        assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.WARN);
-        assertThat(appender.list.getLast().getFormattedMessage()).isEqualTo(TRANSPORT_FAILURE);
-    }
-
-    @Test
-    void keepsTheTransportFailureAsErrorWhenTheRejectionWasOnAnotherThread() throws InterruptedException {
-        var rejecting = new Thread(() -> logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION));
-        rejecting.start();
-        rejecting.join();
-
-        logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
-
         assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.ERROR);
-    }
-
-    @Test
-    void keepsTheTransportFailureAsErrorWithoutARejection() {
-        logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
-
-        assertThat(onlyEvent().getLevel()).isEqualTo(Level.ERROR);
     }
 
     @Test

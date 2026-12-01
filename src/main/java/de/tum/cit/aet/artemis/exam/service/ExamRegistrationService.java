@@ -297,16 +297,19 @@ public class ExamRegistrationService {
      * @param student                           the user object that should be unregistered
      */
     public void unregisterStudentFromExam(Exam exam, boolean deleteParticipationsAndSubmission, User student) {
-        ExamUser registeredExamUser = examUserRepository.findByExamIdAndUserId(exam.getId(), student.getId())
-                .orElseThrow(() -> new EntityNotFoundException("User with login: \"" + student.getLogin() + "\" is not registered to the exam with id: \"" + exam.getId() + "\""));
-        exam.removeExamUser(registeredExamUser);
+        // A registration that was created twice leaves two rows, and none of them may remain, as the student would still be registered.
+        List<ExamUser> registeredExamUsers = examUserRepository.findAllByExamIdAndUserId(exam.getId(), student.getId());
+        if (registeredExamUsers.isEmpty()) {
+            throw new EntityNotFoundException("User with login: \"" + student.getLogin() + "\" is not registered to the exam with id: \"" + exam.getId() + "\"");
+        }
+        registeredExamUsers.forEach(exam::removeExamUser);
 
         // Note: we intentionally do not remove the user from the course, because the student might just have "unregistered" from the exam, but should
         // still have access to the course.
         examRepository.save(exam);
-        examUserRepository.delete(registeredExamUser);
+        examUserRepository.deleteAll(registeredExamUsers);
 
-        examUserService.deleteAvailableExamUserImages(registeredExamUser);
+        registeredExamUsers.forEach(examUserService::deleteAvailableExamUserImages);
 
         // The student exam(s) might already be generated, then we need to delete them.
         // In practice exams with a supervised session, a student can have multiple attempts, so we must handle a list.
