@@ -2228,10 +2228,10 @@
                     "waitFor": "button:has-text(\"Next\")"
                 },
                 {
-                    "click": "text=Architectural Styles at a Glance"
+                    "click": "#navigation-overview"
                 },
                 {
-                    "click": "text=Competency graph"
+                    "click": "#open-competency-graph-button"
                 },
                 {
                     "waitFor": "[role=dialog] jhi-competency-graph"
