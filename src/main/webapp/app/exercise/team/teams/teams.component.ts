@@ -16,6 +16,8 @@ import { TeamDeleteButtonComponent } from '../team-update-dialog/team-delete-but
 import { TeamStudentsListComponent } from '../team-participate/team-students-list.component';
 import { CellTemplateRef, ColumnDef, TableViewComponent, TableViewOptions } from 'app/shared-ui/table-view/table-view';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
 
@@ -41,6 +43,8 @@ type TeamRow = Team & { studentsSearchText: string };
         TeamDeleteButtonComponent,
         TableViewComponent,
         TumAetUiSelectButtonComponent,
+        TumAetUiButtonDirective,
+        TumAetUiMessageComponent,
         ArtemisTranslatePipe,
     ],
 })

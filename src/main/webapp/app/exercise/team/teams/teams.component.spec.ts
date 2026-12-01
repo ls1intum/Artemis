@@ -18,6 +18,7 @@ import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
 /**
  * The component under test uses signal-based state (`teams`, `exercise`, `isLoading`, ...).
@@ -52,7 +53,7 @@ describe('TeamsComponent', () => {
         })
             .overrideComponent(TeamsComponent, {
                 set: {
-                    imports: [],
+                    imports: [ArtemisTranslatePipe],
                     schemas: [NO_ERRORS_SCHEMA],
                 },
             })
@@ -97,6 +98,17 @@ describe('TeamsComponent', () => {
         expect(load).toHaveBeenCalledWith(1, comp.currentUser()?.id);
         expect(navigate).toHaveBeenCalledWith([], { relativeTo: route, queryParams: { filter: FilterProp.OWN }, queryParamsHandling: 'merge', replaceUrl: true });
         expect(comp.isLoading()).toBe(false);
+    });
+
+    it('shows the assessment hint only to tutors', () => {
+        fixture.detectChanges();
+        comp.exercise.set({ id: 1, isAtLeastTutor: false } as any);
+        fixture.detectChanges();
+        expect(debugElement.query(By.css('[data-testid="team-assessment-hint"]'))).toBeNull();
+
+        comp.exercise.set({ id: 1, isAtLeastTutor: true } as any);
+        fixture.detectChanges();
+        expect(debugElement.query(By.css('[data-testid="team-assessment-hint"]'))).not.toBeNull();
     });
 
     it('inserts, replaces and removes changed teams without duplicating rows', () => {
