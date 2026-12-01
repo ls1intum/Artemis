@@ -1022,6 +1022,40 @@ describe('SandboxConfigurationCardComponent', () => {
             expect(comp.configuration()).toEqual(configuredConfig('3.3.0'));
         });
 
+        it('keeps the policy editor, with its unsaved changes, while the card changes the version or loads again', () => {
+            initEdit(configuredConfig('3.3.0'));
+            const versionChange = new Subject<SandboxConfiguration>();
+            api.updateFrameworkVersion.mockReturnValue(versionChange);
+
+            comp.onFrameworkVersionChanged('3.4.1');
+            expect(comp.isBusy()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+            versionChange.next(configuredConfig('3.4.1'));
+            expect(comp.configuration()).toEqual(configuredConfig('3.4.1'));
+
+            const reload = new Subject<SandboxConfiguration>();
+            api.getConfiguration.mockReturnValue(reload);
+            (comp as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+            expect(comp.loading()).toBe(true);
+            expect(comp.showPolicyEditor()).toBe(true);
+        });
+
+        it('drops the policy editor of the previous exercise and hides it once the sandbox is switched off', () => {
+            initEdit(configuredConfig('3.3.0'));
+            api.getConfiguration.mockReturnValue(new Subject<SandboxConfiguration>());
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(44));
+            fixture.detectChanges();
+            expect(comp.showPolicyEditor()).toBe(true);
+            api.deactivate.mockReturnValue(of(inactiveConfig()));
+            deactivateConfirmed();
+            expect(comp.showPolicyEditor()).toBe(false);
+        });
+
         it('locks the card while the policy editor saves and settles on the configuration the save committed', () => {
             initEdit(configuredConfig('3.3.0'));
             expect(comp.isBusy()).toBe(false);

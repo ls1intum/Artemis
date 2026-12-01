@@ -359,7 +359,7 @@
                         "argumentsQuote": "Schließe das doppelte Anführungszeichen der Argumente.",
                         "listQuote": "Schließe das doppelte Anführungszeichen des Eintrags.",
                         "className": "Gib einen vollqualifizierten Klassennamen ein, z. B. java.lang.Thread.",
-                        "threadCount": "Gib eine ganze Zahl von mindestens 1 ein.",
+                        "threadCount": "Gib eine ganze Zahl von mindestens 0 ein.",
                         "packageName": "Gib einen Paketnamen wie org.apache.commons.lang3 ein.",
                         "duplicate": "{{ entry }} ist bereits aufgeführt. Bearbeite stattdessen die vorhandene Zeile."
                     }
@@ -401,6 +401,7 @@
                         "caseWarningUndeclared": "Dieser Testfall läuft nicht mehr unter dieser Richtlinie. {{ testClass }} ist dann nicht mehr als Testklasse deklariert.",
                         "wholeClassWarning": "Die Testfälle dieser Klasse laufen nicht mehr unter dieser Richtlinie.",
                         "wholeClassWarningUndeclared": "Die Testfälle dieser Klasse laufen nicht mehr unter dieser Richtlinie. {{ testClass }} ist dann nicht mehr als Testklasse deklariert.",
+                        "classBoundWarning": "Die Testfälle {{ testCases }} von {{ testClass }} verwenden gemeinsam die Richtlinie ihrer Klassenannotation, daher werden sie zusammen entfernt und laufen nicht mehr unter dieser Richtlinie.",
                         "classWarning": "Ares2 behandelt Code in {{ testClass }} wieder als Code der Studierenden. Testfälle, die ihn verwenden, können mit einer Sicherheitsverletzung fehlschlagen.",
                         "confirm": "Entfernen"
                     }

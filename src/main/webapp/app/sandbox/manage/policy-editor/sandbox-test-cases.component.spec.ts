@@ -152,6 +152,39 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toEqual([{ tests: ['de.a.SortingTest', 'de.c.NewTest'], extraClasses: [] }]);
     });
 
+    it('removes and restores the overloaded and inherited test cases of a class together', () => {
+        let structureRequests = 0;
+        comp.structureRequested.subscribe(() => structureRequests++);
+        const caseByCase = { ...policy(['de.c.Child#own', 'de.c.Child#check', 'de.c.Child#inherited']), baseTests: ['de.c.Child#own', 'de.c.Child#check', 'de.c.Child#inherited'] };
+        fixture.componentRef.setInput('policy', caseByCase);
+        fixture.componentRef.setInput('structure', {
+            testClasses: [{ qualifiedName: 'de.c.Child', testCases: ['own', 'check'], overloadedCases: ['check'], inheritedCases: ['inherited'] }],
+        });
+        fixture.detectChanges();
+        // Which test cases belong together is read from the test structure, which is loaded for a class assigned case by case.
+        expect(structureRequests).toBe(1);
+
+        handlers.askRemove('test', 'de.c.Child#check');
+        expect(comp.removeWarning()).toEqual({ key: PREFIX + 'classBoundWarning', params: { testClass: 'Child', testCases: 'check, inherited' } });
+        handlers.onRemoveConfirmed();
+        expect(changes.at(-1)).toEqual({ tests: ['de.c.Child#own'], extraClasses: [] });
+
+        fixture.componentRef.setInput('policy', { ...caseByCase, tests: ['de.c.Child#own'] });
+        handlers.undoTest('de.c.Child#inherited');
+        expect(changes.at(-1)).toEqual({ tests: ['de.c.Child#own', 'de.c.Child#check', 'de.c.Child#inherited'], extraClasses: [] });
+
+        // Another policy that now uses one of them blocks restoring any of them.
+        fixture.componentRef.setInput('otherTests', new Map([['de.c.Child#check', 'Stress']]));
+        expect(comp.undoOwners().get('de.c.Child#inherited')).toBe('Stress');
+        handlers.undoTest('de.c.Child#inherited');
+        expect(changes).toHaveLength(2);
+
+        // A regular test case of the class is removed on its own.
+        fixture.componentRef.setInput('policy', caseByCase);
+        handlers.askRemove('test', 'de.c.Child#own');
+        expect(comp.removeWarning()?.key).toBe(PREFIX + 'caseWarning');
+    });
+
     it('shows that no test uses a policy without assigned tests', () => {
         fixture.componentRef.setInput('policy', { ...policy([]), baseTests: [] });
         fixture.detectChanges();

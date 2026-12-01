@@ -35,6 +35,7 @@ import {
     newPolicyDocument,
     policyPathFor,
     summarizeChanges,
+    withAssignment,
 } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 import { SandboxPolicyPanelComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-panel.component';
 
@@ -134,8 +135,13 @@ export class SandboxPolicyEditorComponent {
     /** The commit the test structure was requested for, and the number of requests, so only the answer to the latest one applies. */
     private structureCommit: string | undefined;
     private structureRequests = 0;
-    /** The save whose push succeeded although its processing failed; Retry sends it again, and the server resumes the processing. */
-    private unprocessed: SandboxPolicyChange | undefined;
+    /**
+     * The save whose push succeeded although its processing failed; Retry sends it again, and the server resumes the processing. Editing is paused until
+     * then, because the answer to Retry replaces the policies.
+     */
+    private readonly unprocessed = signal<SandboxPolicyChange | undefined>(undefined);
+    /** Whether the editor reads the policies a save pushed; editing is paused until they replace the policies shown. */
+    private readonly recovering = signal(false);
     /** The configuration of the last save, which the card settles on; the editor read the policies of that commit already. */
     private savedConfiguration: SandboxConfiguration | undefined;
 
@@ -143,8 +149,13 @@ export class SandboxPolicyEditorComponent {
     /** Saving needs an instructor of the course; editors see the policies read-only. */
     readonly canSave = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
     readonly isSaving = computed(() => this.saving());
-    /** Editing is paused while a save or a change of the card runs, while the policies are not loaded, and for users who may not save. */
-    readonly editingDisabled = computed(() => this.isSaving() || this.locked() || !this.canSave() || this.loadFailed() || !this.loaded());
+    /**
+     * Editing is paused while a save or a change of the card runs, while the policies are not loaded, while a pushed save is read or waits for Retry, and for
+     * users who may not save.
+     */
+    readonly editingDisabled = computed(
+        () => this.isSaving() || this.locked() || !this.canSave() || this.loadFailed() || !this.loaded() || this.recovering() || this.unprocessed() !== undefined,
+    );
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed. */
@@ -223,8 +234,10 @@ export class SandboxPolicyEditorComponent {
                 problems.push(this.translateService.instant(`${PREFIX}.problem.nameRequired`));
                 continue;
             }
-            // Like the server, only a policy the save writes must be used by a test; an unchanged one may be used by no test of the class.
-            if (!policy.tests.length && (this.summaries().get(policy.id)?.total ?? 0) > 0) {
+            // Like the server, only a policy the save writes must be used by a test, unless no test used it before and it keeps its file: a class annotation
+            // may still name it while every test case of the class overrides it.
+            const unusedBefore = !!policy.file && !policy.baseTests.length && path === policy.file.policyPath;
+            if (!policy.tests.length && !unusedBefore && (this.summaries().get(policy.id)?.total ?? 0) > 0) {
                 problems.push(this.translateService.instant(`${PREFIX}.problem.noTests`, { policy: policy.name }));
             }
         }
@@ -285,12 +298,14 @@ export class SandboxPolicyEditorComponent {
                 if (request === this.loadRequests) {
                     this.apply(toLoadedPolicies(policies));
                     this.loading.set(false);
+                    this.recovering.set(false);
                 }
             },
             error: () => {
                 if (request === this.loadRequests) {
                     this.loading.set(false);
                     this.loadFailed.set(true);
+                    this.recovering.set(false);
                 }
             },
         });
@@ -348,13 +363,14 @@ export class SandboxPolicyEditorComponent {
 
     protected addPolicy(): void {
         // Without a committed policy to copy the supervised code from, the one the server derives from the repository is used.
-        const template = this.policies().find((policy) => policy.base)?.base ?? this.loaded()?.newPolicyTemplate;
+        const templatePolicy = this.policies().find((policy) => policy.base);
+        const template = templatePolicy?.base ?? this.loaded()?.newPolicyTemplate;
         let number = this.policies().length + 1;
         while (this.policies().some((policy) => policy.name === this.policyName(number))) {
             number++;
         }
         this.newPolicyCounter++;
-        const policy: EditorPolicy = {
+        const empty: EditorPolicy = {
             id: `new-${this.newPolicyCounter}`,
             name: this.policyName(number),
             working: newPolicyDocument(template, ''),
@@ -363,6 +379,9 @@ export class SandboxPolicyEditorComponent {
             baseExtraClasses: [],
             extraClasses: [],
         };
+        // Test cases moved to the new policy usually call the same helper classes as those of the existing policy, which Ares has to treat as test code as
+        // well, so the new policy declares them, too; the instructor removes those its test cases do not need.
+        const policy = withAssignment(empty, [], templatePolicy?.extraClasses ?? []);
         this.policies.update((policies) => [...policies, policy]);
         this.sectionCollapsed.set(false);
         this.clearSettledBanner();
@@ -397,7 +416,7 @@ export class SandboxPolicyEditorComponent {
             this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         }
         this.deletedPolicies.set([]);
-        this.banner.set(this.unprocessed ? { kind: 'processingFailed' } : { kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
+        this.banner.set(this.unprocessed() ? { kind: 'processingFailed' } : { kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.discarded`) });
     }
 
     /** The change a save makes: every policy with unsaved changes, and the deleted ones. */
@@ -444,7 +463,8 @@ export class SandboxPolicyEditorComponent {
                 this.loadRequests++;
                 this.loading.set(false);
                 this.loadFailed.set(false);
-                this.unprocessed = undefined;
+                this.recovering.set(false);
+                this.unprocessed.set(undefined);
                 if (result.policies) {
                     this.apply(toLoadedPolicies(result.policies));
                 }
@@ -459,14 +479,16 @@ export class SandboxPolicyEditorComponent {
                 const errorKey = errorKeyOf(error);
                 if (errorKey === 'error.sandboxPolicySavedButNotRead') {
                     // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
-                    this.unprocessed = undefined;
+                    this.unprocessed.set(undefined);
                     this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
+                    this.recovering.set(true);
                     this.retryLoad();
                 } else if (errorKey === 'error.sandboxProcessingFailed') {
                     // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
                     // instead of applying the change twice.
-                    this.unprocessed = change;
+                    this.unprocessed.set(change);
                     this.banner.set({ kind: 'processingFailed' });
+                    this.recovering.set(true);
                     this.retryLoad();
                 } else {
                     this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
@@ -477,8 +499,9 @@ export class SandboxPolicyEditorComponent {
 
     /** Repeats a failed save: the request whose processing failed, or the current unsaved changes. */
     protected retrySave(): void {
-        if (this.unprocessed) {
-            this.runSave(this.unprocessed);
+        const unprocessed = this.unprocessed();
+        if (unprocessed) {
+            this.runSave(unprocessed);
         } else {
             this.save();
         }
@@ -493,7 +516,7 @@ export class SandboxPolicyEditorComponent {
     }
 
     protected dismissBanner(): void {
-        this.banner.set(this.unprocessed ? { kind: 'processingFailed' } : undefined);
+        this.banner.set(this.unprocessed() ? { kind: 'processingFailed' } : undefined);
     }
 
     /** A message about the last save no longer applies once the policies change again. */
