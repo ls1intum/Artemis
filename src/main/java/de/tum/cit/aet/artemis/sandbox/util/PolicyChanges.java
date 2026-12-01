@@ -72,42 +72,52 @@ public final class PolicyChanges {
     }
 
     /**
-     * Renders a changed policy after checking that its file can be written: a new path must not take the place of another file, and a rewritten policy must
-     * be one the editor can rewrite without losing content.
+     * Renders a changed policy after checking that its file can be written: a new path must not take the place of another file, a rewritten policy must be
+     * one the editor can rewrite without losing content, and a policy may only start scanning the libraries students use if the build attaches the Ares
+     * agent, which Ares needs for it.
      *
-     * @param root     the root of the checkout
-     * @param policy   the changed policy
-     * @param existing the policy files that active annotations point to, by their path
-     * @param deleted  the policy files the change deletes, which make room for the policy
+     * @param root              the root of the checkout
+     * @param policy            the changed policy
+     * @param existing          the policy files that active annotations point to, by their path
+     * @param deleted           the policy files the change deletes, which make room for the policy
+     * @param attachesAresAgent whether the build of the checkout attaches the Ares agent, see {@link AresAgentDetection#attachesAresAgent}
      * @return the content of the policy file
      */
-    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted) {
+    public static String render(Path root, SandboxPolicyChangeDTO.PolicyChangeDTO policy, Map<String, PolicyFile> existing, Set<String> deleted, boolean attachesAresAgent) {
         String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
         @Nullable
         String previousPath = policy.previousPolicyPath() == null ? null : PolicyChangeRules.requireValidPolicyPath(policy.previousPolicyPath());
         @Nullable
         String previous = previousPath == null ? null : TestRepositoryCheckout.readPolicyFile(root, previousPath).content();
-        if (previousPath != null) {
-            requireEditable(previousPath, previous, existing);
-        }
+        @Nullable
+        String previousLanguageConfiguration = previousPath == null ? null : requireEditable(previousPath, previous, existing).languageConfiguration();
         if (!path.equals(previousPath) && !deleted.contains(path) && Files.exists(root.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
             throw PolicyChangeRules.fileExists(path);
         }
         if (PolicyChangeRules.liesBelowAFile(root, path, deleted)) {
             throw PolicyChangeRules.invalidPath(path, "lies below a file of the tests repository.");
         }
+        // A policy that already scans the libraries may keep doing so, so that the editor can still change it; only starting to scan needs the agent.
+        if (PolicyChangeRules.usesInstrumentation(policy.document().languageConfiguration()) && !attachesAresAgent
+                && !PolicyChangeRules.usesInstrumentation(previousLanguageConfiguration)) {
+            throw PolicyChangeRules.refused("The build of the tests repository does not attach the Ares agent, which scanning the libraries students use needs.",
+                    "sandboxPolicyAgentMissing", Map.of("path", path));
+        }
         return PolicyDocuments.render(policy.document(), previous);
     }
 
     /**
      * A policy that the editor shows read-only is never rewritten, because the editor cannot keep all of its content.
+     *
+     * @return the document of the policy as committed
      */
-    private static void requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
+    private static SandboxPolicyDocumentDTO requireEditable(String path, @Nullable String content, Map<String, PolicyFile> existing) {
         SandboxPolicyDocumentDTO document = PolicyDocuments.parse(path, content, existing.get(path).problem()).document();
         if (document == null) {
             throw PolicyChangeRules.refused(PolicyChangeRules.THE_POLICY + path + " can only be changed in the repository, because the editor cannot keep all of its content.",
                     "sandboxPolicyReadOnly", Map.of("path", path));
         }
+        return document;
     }
 
     /**

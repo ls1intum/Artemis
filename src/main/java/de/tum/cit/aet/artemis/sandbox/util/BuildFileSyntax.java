@@ -84,7 +84,7 @@ final class BuildFileSyntax {
      * @param comments for each character of the POM whether it belongs to a comment
      * @return for each character of a Maven POM whether it lies in its {@code <profiles>} section, whose properties apply only while their profile is active
      */
-    private static boolean[] mavenProfiles(String content, boolean[] comments) {
+    static boolean[] mavenProfiles(String content, boolean[] comments) {
         // Both tags are searched outside comments, e.g. not in <!-- Example: <profiles> -->; the masked text keeps the offsets of the content.
         String code = withoutMarked(content, comments);
         boolean[] profiles = new boolean[content.length()];

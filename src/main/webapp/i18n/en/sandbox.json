@@ -569,6 +569,40 @@
                     "renderFailed": "The policy with your unsaved changes cannot be rendered yet. Fix the problems listed below the policies, then open the YAML again.",
                     "rendering": "Rendering the policy…",
                     "source": "YAML source"
+                },
+                "scan": {
+                    "label": "Scan the libraries students use",
+                    "help": "Ares2 then also checks the libraries that student code calls, e.g. a JSON or HTTP library, so a forbidden access through a library is caught too. Test cases run considerably slower.",
+                    "unavailable": "The build of this exercise does not attach the Ares2 agent, which checking the libraries needs.",
+                    "readOnly": "A policy is shown read-only, and activating or deactivating scanning affects every policy: fix it in the tests repository first."
+                },
+                "scanOn": {
+                    "title": "Activate Library Scanning",
+                    "description": "Ares2 also checks the libraries that student code uses. Confirming saves only this change, at once, in one commit; your unsaved changes stay unsaved.",
+                    "beforeTitle": "Before the tests run,",
+                    "before": "Ares2 also analyses the libraries of the student code.",
+                    "whileTitle": "While the tests run,",
+                    "while": "Ares2 also checks every call into a library.",
+                    "warningTitle": "Every test case runs severely slower.",
+                    "warning": "Activate it only if the exercise needs it, and check that the strict timeouts of your tests are still long enough.",
+                    "confirm": "Activate Scanning",
+                    "commitMessage": "Scan the libraries that student code uses",
+                    "savedTitle": "Library scanning activated",
+                    "savedText": "Saved as commit {{ hash }}: Ares2 now checks the libraries of the student code as well. The build it started shows whether Ares2 accepts the policies."
+                },
+                "scanOff": {
+                    "title": "Deactivate Library Scanning",
+                    "description": "Ares2 checks only the student code itself. Confirming saves only this change, at once, in one commit; your unsaved changes stay unsaved.",
+                    "beforeTitle": "Before the tests run,",
+                    "before": "Ares2 analyses only the student code itself.",
+                    "whileTitle": "While the tests run,",
+                    "while": "calls into libraries are no longer checked.",
+                    "warningTitle": "Forbidden accesses made through a library are no longer detected.",
+                    "warning": "For example, student code can read a file through a helper library unnoticed.",
+                    "confirm": "Deactivate Scanning",
+                    "commitMessage": "Stop scanning the libraries that student code uses",
+                    "savedTitle": "Library scanning deactivated",
+                    "savedText": "Saved as commit {{ hash }}: Ares2 now checks only the student code itself. The build it started shows whether Ares2 accepts the policies."
                 }
             }
         }

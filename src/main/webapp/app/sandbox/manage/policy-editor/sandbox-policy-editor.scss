@@ -638,6 +638,28 @@
     color: var(--tumaet-ui-state-danger-foreground);
 }
 
+// The switch of library scanning above the policies
+.sp-scan-row {
+    display: flex;
+    align-items: flex-start;
+    gap: calc(var(--tumaet-ui-spacing) * 3);
+    padding-bottom: calc(var(--tumaet-ui-spacing) * 3);
+    border-bottom: 1px solid var(--tumaet-ui-border-color);
+}
+
+// Consequences of switching library scanning
+.sp-consequence {
+    display: flex;
+    align-items: flex-start;
+    gap: calc(var(--tumaet-ui-spacing) * 2);
+    font-size: var(--tumaet-ui-font-size-sm);
+
+    > fa-icon {
+        margin-top: var(--tumaet-ui-spacing);
+        color: var(--tumaet-ui-muted-color);
+    }
+}
+
 .sp-info-line {
     display: flex;
     align-items: flex-start;

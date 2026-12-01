@@ -10158,6 +10158,7 @@ components:
         baseCommitHash: {type: string}
         lastCommit: {$ref: '#/components/schemas/SandboxPolicyCommit'}
         frameworkVersion: {type: string}
+        scanAvailable: {type: boolean}
         policies:
           type: array
           items: {$ref: '#/components/schemas/SandboxPolicy'}
