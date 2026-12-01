@@ -1616,6 +1616,36 @@ class SandboxPolicyServiceTest {
     }
 
     @Test
+    void refusesToRenameThePolicyOfATestThatSharesTheNameOfAnInheritedTest() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPoliciesDTO.PolicyDTO ownPolicy = loaded.policies().getFirst();
+        assertThat(ownPolicy.policyPath()).isEqualTo("OwnTests.yaml");
+        // Meanwhile, the annotated test was changed to share the name of the inherited testBubbleSort(), which ChildTest runs as well under the policy of its
+        // class annotation.
+        String child = readPushed(CHILD_TEST_PATH).orElseThrow();
+        pushToTests(CHILD_TEST_PATH, child.replace("    @Test\n    void testOwnB()", "    @org.junit.jupiter.params.ParameterizedTest\n    void testBubbleSort(int size)"));
+        String head = pushedHead();
+        assertThat(policyService.getPolicies(exercise()).policies()).isEmpty();
+        SandboxPolicyDocumentDTO renamed = withTestClasses(ownPolicy.document(), "Renamed.yaml", ownPolicy.document().testClasses());
+
+        SandboxPolicyChangeDTO rename = new SandboxPolicyChangeDTO(head, null,
+                List.of(new SandboxPolicyChangeDTO.PolicyChangeDTO("OwnTests.yaml", renamed, ownPolicy.assignedTests())), List.of());
+
+        // Renaming the policy of the annotation would rewrite the class annotation that the inherited test still uses, so the repository is not edited, also
+        // for a request based on the new commit.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), rename, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxUnsupportedRepository"));
+        assertThat(pushedHead()).isEqualTo(head);
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")"));
+    }
+
+    @Test
     void refusesToAssignTheInheritedTestsOfAClassToTwoPolicies() {
         SandboxPoliciesDTO loaded = withChildTest();
         SandboxPolicyDocumentDTO other = withTestClasses(loadedPolicy(loaded), "Other.yaml", List.of("de.example.ChildTest"));
