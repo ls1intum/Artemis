@@ -47,7 +47,7 @@ public final class PolicyAssignments {
      * @param methodPolicyPaths the policy files the annotations of its test methods point to, by the name of the method
      * @param defaultMethods    the test methods whose annotation gives them the strict default policy, without a policy file
      * @param switchedOff       the test methods whose annotation switches the sandbox off or cannot be evaluated; they cannot be assigned
-     * @param overloaded        the test cases that more than one test method has, see {@link AresTestCases#overloadedTestCases(String)}, also with an
+     * @param overloaded        the test cases that more than one test method has, see {@link AresTestCases#overloadedTestCases(String, String)}, also with an
      *                              inherited one; they use the policy of the class annotation and cannot be assigned one by one
      * @param testCases         the names of its test methods, in their order in the source
      * @param inheritedTests    the names of the test methods it runs that it inherits from another test class of the repository without overriding them, see
