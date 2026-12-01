@@ -5008,6 +5008,80 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SandboxConfiguration'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies:
+    get:
+      tags: [sandbox-policy]
+      operationId: getPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicies'}
+    put:
+      tags: [sandbox-policy]
+      operationId: savePolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicySaveResult'}
+  /api/sandbox/programming-exercises/{exerciseId}/policies/preview:
+    post:
+      tags: [sandbox-policy]
+      operationId: previewPolicies
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SandboxPolicyChange'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxPolicyPreview'}
+  /api/sandbox/programming-exercises/{exerciseId}/test-structure:
+    get:
+      tags: [sandbox-policy]
+      operationId: getTestStructure
+      parameters:
+      - name: exerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: commit
+        in: query
+        required: false
+        schema:
+          type: [string, 'null']
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SandboxTestStructure'}
 components:
   schemas:
     CourseCompetency:
@@ -10078,3 +10152,162 @@ components:
       properties:
         frameworkVersion: {type: string, minLength: 1}
       required: [frameworkVersion]
+    SandboxPolicies:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        lastCommit: {$ref: '#/components/schemas/SandboxPolicyCommit'}
+        frameworkVersion: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicy'}
+        newPolicyTemplate: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+    SandboxPolicyCommit:
+      type: object
+      properties:
+        hash: {type: string}
+        authorName: {type: string}
+        date: {type: string, format: date-time}
+    SandboxPolicy:
+      type: object
+      properties:
+        policyPath: {type: string}
+        content: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        readOnlyReason:
+          type: string
+          enum: [MISSING, TOO_LARGE, INVALID_PATH, YAML_ERROR, UNSUPPORTED_CONTENT,
+            DUPLICATE_RESOURCE]
+        errorLine: {type: integer, format: int32}
+        assignedTests:
+          type: array
+          items: {type: string}
+    SandboxPolicyDocument:
+      type: object
+      properties:
+        policyPath: {type: string}
+        languageConfiguration: {type: string}
+        supervisedPackage: {type: string}
+        mainClass: {type: string}
+        testClasses:
+          type: array
+          items: {type: string}
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxFilePermission'}
+        network:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxNetworkPermission'}
+        commands:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxCommandPermission'}
+        threads:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxThreadPermission'}
+        packages:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPackagePermission'}
+        timeouts:
+          type: array
+          items: {type: integer, format: int64}
+    SandboxFilePermission:
+      type: object
+      properties:
+        path: {type: string}
+        read: {type: boolean}
+        overwrite: {type: boolean}
+        create: {type: boolean}
+        execute: {type: boolean}
+        delete: {type: boolean}
+    SandboxNetworkPermission:
+      type: object
+      properties:
+        host: {type: string}
+        port: {type: integer, format: int32}
+        open: {type: boolean}
+        send: {type: boolean}
+        receive: {type: boolean}
+    SandboxCommandPermission:
+      type: object
+      properties:
+        command: {type: string}
+        arguments:
+          type: array
+          items: {type: string}
+    SandboxThreadPermission:
+      type: object
+      properties:
+        threadClass: {type: string}
+        maxThreads: {type: integer, format: int32}
+    SandboxPackagePermission:
+      type: object
+      properties:
+        packageName: {type: string}
+    SandboxPolicyChange:
+      type: object
+      properties:
+        baseCommitHash: {type: string}
+        commitMessage: {type: string}
+        policies:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyChangeEntry'}
+        removedPolicyPaths:
+          type: array
+          items: {type: string}
+    SandboxPolicyChangeEntry:
+      type: object
+      properties:
+        previousPolicyPath: {type: string}
+        document: {$ref: '#/components/schemas/SandboxPolicyDocument'}
+        assignedTests:
+          type: array
+          items: {type: string}
+    SandboxPolicySaveResult:
+      type: object
+      properties:
+        policies: {$ref: '#/components/schemas/SandboxPolicies'}
+        configuration: {$ref: '#/components/schemas/SandboxConfiguration'}
+    SandboxPolicyPreview:
+      type: object
+      properties:
+        files:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxPolicyPreviewFile'}
+        frameworkVersion: {type: string}
+        verdict:
+          type: string
+          enum: [COMPATIBLE, INCOMPATIBLE, UNVERIFIED]
+        problems:
+          type: array
+          items: {type: string}
+    SandboxPolicyPreviewFile:
+      type: object
+      properties:
+        path: {type: string}
+        previousPath: {type: string}
+        before: {type: string}
+        after: {type: string}
+    SandboxTestStructure:
+      type: object
+      properties:
+        testClasses:
+          type: array
+          items: {$ref: '#/components/schemas/SandboxTestClass'}
+    SandboxTestClass:
+      type: object
+      properties:
+        qualifiedName: {type: string}
+        testCases:
+          type: array
+          items: {type: string}
+        testClass: {type: boolean}
+        switchedOff: {type: boolean}
+        fixedCases:
+          type: array
+          items: {type: string}
+        overloadedCases:
+          type: array
+          items: {type: string}
+        inheritedCases:
+          type: array
+          items: {type: string}

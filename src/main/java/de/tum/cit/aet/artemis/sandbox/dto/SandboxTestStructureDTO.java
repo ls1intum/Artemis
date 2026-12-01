@@ -5,6 +5,8 @@ import java.util.Objects;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /**
  * The classes of a commit of the tests repository whose test cases the policy editor assigns to policies.
  *
@@ -33,6 +35,7 @@ public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
      *                            test cases and use a policy only together with their whole class
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxTestClassDTO")
     public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases,
             List<String> inheritedCases) {
 

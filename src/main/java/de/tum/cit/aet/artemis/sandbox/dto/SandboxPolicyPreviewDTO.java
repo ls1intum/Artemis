@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * What a change of the security policies would write, without writing it, so that the editor can show it for review.
@@ -37,6 +38,7 @@ public record SandboxPolicyPreviewDTO(List<FileDTO> files, @Nullable String fram
      * @param after        the content the change writes; absent for a deleted policy
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    @Schema(name = "SandboxPolicyPreviewFileDTO")
     public record FileDTO(String path, @Nullable String previousPath, @Nullable String before, @Nullable String after) {
     }
 }

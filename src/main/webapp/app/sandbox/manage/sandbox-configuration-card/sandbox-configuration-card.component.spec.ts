@@ -8,6 +8,7 @@ import { TumAetUiConfirmationRequest, TumAetUiConfirmationService } from '@tumae
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
+import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
@@ -1008,6 +1009,36 @@ describe('SandboxConfigurationCardComponent', () => {
         });
     });
 
+    describe('the policy editor', () => {
+        it('shows the policy editor once a configured sandbox is loaded and follows the configuration the card settles on', () => {
+            initEdit(inactiveConfig());
+            expect(comp.showPolicyEditor()).toBe(false);
+
+            api.getConfiguration.mockReturnValue(of(configuredConfig('3.3.0')));
+            fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+            fixture.detectChanges();
+
+            expect(comp.showPolicyEditor()).toBe(true);
+            expect(comp.configuration()).toEqual(configuredConfig('3.3.0'));
+        });
+
+        it('locks the card while the policy editor saves and settles on the configuration the save committed', () => {
+            initEdit(configuredConfig('3.3.0'));
+            expect(comp.isBusy()).toBe(false);
+
+            comp.policySaving.set(true);
+            expect(comp.isBusy()).toBe(true);
+            comp.policySaving.set(false);
+
+            const saved: SandboxConfiguration = { ...configuredConfig('3.3.0'), policyFiles: [{ policyPath: 'Stress.yaml', referencedBy: ['de.x.StressTest'] }] };
+            (comp as unknown as { onPoliciesSaved(configuration: SandboxConfiguration): void }).onPoliciesSaved(saved);
+
+            expect(comp.configuration()).toBe(saved);
+            expect(comp.isActive()).toBe(true);
+            expect(comp.isBusy()).toBe(false);
+        });
+    });
+
     describe('loading', () => {
         it('never lets a load that began before a change overwrite the state the change committed', () => {
             const load$ = new Subject<SandboxConfiguration>();
@@ -1154,11 +1185,18 @@ describe('SandboxConfigurationCardComponent', () => {
 describe('SandboxConfigurationCardComponent rendering', () => {
     let fixture: ComponentFixture<SandboxConfigurationCardComponent>;
     let api: SandboxApiMock;
+    let policyApi: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
 
     beforeEach(() => {
         api = createApiMock();
+        policyApi = { getPolicies: vi.fn().mockReturnValue(of({ baseCommitHash: 'a'.repeat(40), policies: [] })), getTestStructure: vi.fn(), savePolicies: vi.fn() };
         TestBed.configureTestingModule({
-            providers: [provideHttpClient(), { provide: TranslateService, useClass: MockTranslateService }, { provide: SandboxApi, useValue: api }],
+            providers: [
+                provideHttpClient(),
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: SandboxApi, useValue: api },
+                { provide: SandboxPolicyApi, useValue: policyApi },
+            ],
         });
         fixture = TestBed.createComponent(SandboxConfigurationCardComponent);
     });
@@ -1396,5 +1434,18 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.componentRef.setInput('programmingExercise', javaExercise(43));
         fixture.detectChanges();
         expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('shows the policy editor below a configured sandbox only', () => {
+        const inactive = renderEdit(inactiveConfig());
+        expect(query(inactive, 'sandbox-policy-editor')).toBeNull();
+        expect(policyApi.getPolicies).not.toHaveBeenCalled();
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(43));
+        fixture.detectChanges();
+
+        expect(query(fixture.nativeElement, 'sandbox-policy-editor')).not.toBeNull();
+        expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43);
     });
 });

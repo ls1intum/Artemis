@@ -1,0 +1,209 @@
+@let prefix = 'artemisApp.sandbox.editor.row.';
+@let invalid = problemField();
+<tumaet-ui-dialog [header]="titleKey() | artemisTranslate" [(visible)]="visible" size="large" data-testid="sandbox-permission-dialog">
+    <form class="sp-grid-2" [class.sp-wide]="kind() === 'files' || kind() === 'network'" (ngSubmit)="save()" novalidate>
+        <div class="sp-stack-3">
+            @switch (kind()) {
+                @case ('files') {
+                    <div class="sp-stack">
+                        <label class="sp-label" for="sandboxRowPath">{{ prefix + 'files.target' | artemisTranslate }}</label>
+                        <div class="flex items-center gap-2">
+                            <input
+                                id="sandboxRowPath"
+                                name="path"
+                                tumAetUiInput
+                                class="sp-mono sp-grow"
+                                [ngModel]="path()"
+                                (ngModelChange)="path.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'first'"
+                                [tumAetUiInputDescribedBy]="invalid === 'first' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-path"
+                            />
+                        </div>
+                        <p class="sp-mut m-0 text-xs" [jhiTranslate]="isEditing() ? prefix + 'files.hintEdit' : prefix + 'files.hint'"></p>
+                    </div>
+                }
+                @case ('network') {
+                    <div class="sp-grid-2 sp-tight">
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowHost">{{ prefix + 'network.host' | artemisTranslate }}</label>
+                            <input
+                                id="sandboxRowHost"
+                                name="host"
+                                tumAetUiInput
+                                class="sp-mono"
+                                [ngModel]="host()"
+                                (ngModelChange)="host.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'first'"
+                                [tumAetUiInputDescribedBy]="invalid === 'first' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-host"
+                            />
+                        </div>
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowPort">{{ prefix + 'network.port' | artemisTranslate }}</label>
+                            <input
+                                id="sandboxRowPort"
+                                name="port"
+                                tumAetUiInput
+                                class="sp-mono"
+                                inputmode="numeric"
+                                [ngModel]="portText()"
+                                (ngModelChange)="portText.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'port'"
+                                [tumAetUiInputDescribedBy]="invalid === 'port' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-port"
+                            />
+                        </div>
+                    </div>
+                    <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'network.hint'"></p>
+                }
+                @case ('commands') {
+                    <div class="sp-grid-2 sp-tight">
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowCommand">{{ prefix + 'commands.command' | artemisTranslate }}</label>
+                            <div class="flex items-center gap-2">
+                                <input
+                                    id="sandboxRowCommand"
+                                    name="command"
+                                    tumAetUiInput
+                                    class="sp-mono sp-grow"
+                                    [ngModel]="command()"
+                                    (ngModelChange)="command.set($event)"
+                                    [tumAetUiInputInvalid]="invalid === 'first'"
+                                    [tumAetUiInputDescribedBy]="invalid === 'first' ? 'sandboxPermissionProblem' : undefined"
+                                    data-testid="sandbox-permission-command"
+                                />
+                            </div>
+                        </div>
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowArguments">{{ prefix + 'commands.arguments' | artemisTranslate }}</label>
+                            <input
+                                id="sandboxRowArguments"
+                                name="arguments"
+                                tumAetUiInput
+                                class="sp-mono"
+                                [ngModel]="argumentsText()"
+                                (ngModelChange)="argumentsText.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'arguments'"
+                                [tumAetUiInputDescribedBy]="invalid === 'arguments' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-arguments"
+                            />
+                        </div>
+                    </div>
+                    <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'commands.hint'"></p>
+                }
+                @case ('threads') {
+                    <div class="sp-grid-2 sp-tight">
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowThreadClass">{{ prefix + 'threads.threadClass' | artemisTranslate }}</label>
+                            <input
+                                id="sandboxRowThreadClass"
+                                name="threadClass"
+                                tumAetUiInput
+                                class="sp-mono"
+                                [ngModel]="threadClass()"
+                                (ngModelChange)="threadClass.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'first'"
+                                [tumAetUiInputDescribedBy]="invalid === 'first' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-thread-class"
+                            />
+                        </div>
+                        <div class="sp-stack">
+                            <label class="sp-label" for="sandboxRowMaxThreads">{{ prefix + 'threads.maxThreads' | artemisTranslate }}</label>
+                            <input
+                                id="sandboxRowMaxThreads"
+                                name="maxThreads"
+                                tumAetUiInput
+                                class="sp-mono"
+                                inputmode="numeric"
+                                [ngModel]="maxThreadsText()"
+                                (ngModelChange)="maxThreadsText.set($event)"
+                                [tumAetUiInputInvalid]="invalid === 'maxThreads'"
+                                [tumAetUiInputDescribedBy]="invalid === 'maxThreads' ? 'sandboxPermissionProblem' : undefined"
+                                data-testid="sandbox-permission-max-threads"
+                            />
+                        </div>
+                    </div>
+                    <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'threads.hint'"></p>
+                }
+                @case ('packages') {
+                    <div class="sp-stack">
+                        <label class="sp-label" for="sandboxRowPackage">{{ prefix + 'packages.packageName' | artemisTranslate }}</label>
+                        <input
+                            id="sandboxRowPackage"
+                            name="packageName"
+                            tumAetUiInput
+                            class="sp-mono"
+                            [ngModel]="packageName()"
+                            (ngModelChange)="packageName.set($event)"
+                            [tumAetUiInputInvalid]="invalid === 'first'"
+                            [tumAetUiInputDescribedBy]="invalid === 'first' ? 'sandboxPermissionProblem' : undefined"
+                            data-testid="sandbox-permission-package"
+                        />
+                        <p class="sp-mut m-0 text-xs" [jhiTranslate]="prefix + 'packages.hint'"></p>
+                    </div>
+                }
+                @default {}
+            }
+            @if (submitted() && problem(); as problemKey) {
+                <p id="sandboxPermissionProblem" class="m-0 text-sm text-state-danger" role="alert" data-testid="sandbox-permission-problem">
+                    {{ problemKey | artemisTranslate: { entry: problemEntry() } }}
+                </p>
+            }
+            @if (!grantsNothing()) {
+                <p class="m-0 text-sm" data-testid="sandbox-permission-summary">{{ summaryText() }}</p>
+            }
+        </div>
+        @if (kind() === 'files' || kind() === 'network') {
+            <div class="sp-stack-3">
+                <fieldset class="sp-perm-set">
+                    <legend class="sp-label" [jhiTranslate]="prefix + 'studentCodeMay'"></legend>
+                    @if (kind() === 'files') {
+                        @for (action of FILE_ACTIONS; track action) {
+                            <label class="sp-perm" [attr.for]="'sandboxRowAction-' + action">
+                                <tumaet-ui-checkbox
+                                    [inputId]="'sandboxRowAction-' + action"
+                                    [checked]="fileActions()[action]"
+                                    (changed)="setFileAction(action, $event.checked)"
+                                    [attr.data-testid]="'sandbox-permission-action-' + action"
+                                />
+                                <span class="sp-row">
+                                    <span class="sp-strong text-sm">{{ prefix + 'files.action.' + action | artemisTranslate }}</span>
+                                    <span class="sp-perm-desc">{{ prefix + 'files.actionHint.' + action | artemisTranslate }}</span>
+                                </span>
+                            </label>
+                        }
+                    } @else {
+                        @for (action of NETWORK_ACTIONS; track action) {
+                            <label class="sp-perm" [attr.for]="'sandboxRowAction-' + action">
+                                <tumaet-ui-checkbox
+                                    [inputId]="'sandboxRowAction-' + action"
+                                    [checked]="networkActions()[action]"
+                                    (changed)="setNetworkAction(action, $event.checked)"
+                                    [attr.data-testid]="'sandbox-permission-action-' + action"
+                                />
+                                <span class="sp-row">
+                                    <span class="sp-strong text-sm">{{ prefix + 'network.action.' + action | artemisTranslate }}</span>
+                                    <span class="sp-perm-desc">{{ prefix + 'network.actionHint.' + action | artemisTranslate }}</span>
+                                </span>
+                            </label>
+                        }
+                    }
+                </fieldset>
+                @if (grantsNothing()) {
+                    <p class="sp-mut m-0 text-sm" data-testid="sandbox-permission-grants-nothing">
+                        {{ prefix + 'grantsNothing' | artemisTranslate: { noun: (prefix + kind() + '.nounInSentence' | artemisTranslate) } }}
+                    </p>
+                }
+            </div>
+        }
+        <button type="submit" hidden></button>
+    </form>
+    <ng-template #footer>
+        <span class="sp-mut me-auto self-center text-sm" [jhiTranslate]="isEditing() ? prefix + 'editNote' : prefix + 'addNote'"></span>
+        <button type="button" tumAetUiButton severity="secondary" variant="outlined" (click)="visible.set(false)" jhiTranslate="entity.action.cancel"></button>
+        <button type="button" tumAetUiButton (click)="save()" [disabled]="grantsNothing() || (submitted() && !canSave())" data-testid="sandbox-permission-save">
+            {{ confirmKey() | artemisTranslate }}
+        </button>
+    </ng-template>
+</tumaet-ui-dialog>
