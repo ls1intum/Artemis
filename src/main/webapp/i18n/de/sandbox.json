@@ -391,6 +391,8 @@
                     "undoLabel": "Entfernen rückgängig machen für",
                     "undoBlocked": "Jetzt {{ policy }} zugeordnet. Entferne es dort, um dies rückgängig zu machen.",
                     "removeLabel": "Entfernen",
+                    "structureLoading": "Einzelne Testfälle können entfernt und wiederhergestellt werden, sobald die Testfälle ihrer Klassen geladen sind.",
+                    "structureFailed": "Die Testfälle der Klassen konnten nicht geladen werden, daher können einzelne Testfälle nicht entfernt oder wiederhergestellt werden.",
                     "remove": {
                         "caseTitle": "Testfall entfernen",
                         "wholeClassTitle": "Testklasse entfernen",

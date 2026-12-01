@@ -391,6 +391,8 @@
                     "undoLabel": "Undo the removal of",
                     "undoBlocked": "Now assigned to {{ policy }}. Remove it there to undo this.",
                     "removeLabel": "Remove",
+                    "structureLoading": "Single test cases can be removed and restored once the test cases of their classes are loaded.",
+                    "structureFailed": "The test cases of the classes could not be loaded, so single test cases cannot be removed or restored.",
                     "remove": {
                         "caseTitle": "Remove Test Case",
                         "wholeClassTitle": "Remove Test Class",

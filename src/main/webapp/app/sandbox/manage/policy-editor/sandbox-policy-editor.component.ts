@@ -152,7 +152,7 @@ export class SandboxPolicyEditorComponent {
     /** Committed policies deleted since they were loaded; saving removes their files. */
     readonly deletedPolicies = signal<EditorPolicy[]>([]);
     readonly structure = signal<SandboxTestStructure | undefined>(undefined);
-    /** Whether the last request of the test structure failed; the review offers to retry it. */
+    /** Whether the last request of the test structure failed; the test cases and the review offer to retry it. */
     readonly structureFailed = signal(false);
     readonly banner = signal<Banner | undefined>(undefined);
     readonly discardOpen = signal(false);
@@ -197,12 +197,17 @@ export class SandboxPolicyEditorComponent {
     readonly canSave = computed(() => this.accountService.isAtLeastInstructorForExercise(this.programmingExercise()));
     readonly isSaving = computed(() => this.saving());
     /**
-     * Editing is paused while a save or a change of the card runs, while the policies are not loaded, while a pushed save is read or waits for Retry, and for
-     * users who may not save.
+     * Editing is paused while a save or a change of the card runs, while the policies load or are not loaded, since a load replaces them, while a pushed
+     * save is read or waits for Retry, and for users who may not save.
      */
     readonly editingDisabled = computed(
-        () => this.isSaving() || this.locked() || !this.canSave() || this.loadFailed() || !this.loaded() || this.recovering() || this.unprocessed() !== undefined,
+        () => this.isSaving() || this.locked() || !this.canSave() || this.loading() || this.loadFailed() || !this.loaded() || this.recovering() || this.unprocessed() !== undefined,
     );
+    /**
+     * Whether Retry of a failed save is unavailable. A save whose processing failed is repeated as it was, so its Retry stays available while editing waits
+     * for it, also after Retry itself failed.
+     */
+    readonly retryDisabled = computed(() => (this.unprocessed() ? this.isSaving() || this.locked() || this.loading() || !this.canSave() : this.editingDisabled()));
     readonly shortBaseCommit = computed(() => this.loaded()?.baseCommitHash?.substring(0, 7));
 
     /** The route to the tests repository, where a read-only policy can be fixed. */
@@ -607,7 +612,7 @@ export class SandboxPolicyEditorComponent {
             },
             error: () => {
                 if (request === this.structureRequests) {
-                    // The next dialog requests the structure again; until then it shows no test cases instead of waiting, and the review offers Retry.
+                    // The test cases and the review offer to request the structure again; until then the dialog shows no test cases instead of waiting.
                     this.structureCommit = undefined;
                     this.structureFailed.set(true);
                     this.structure.set({ testClasses: [] });
