@@ -35,8 +35,8 @@ public enum UnsupportedReasonType {
      */
     ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS,
     /**
-     * An interface declares tests or carries Ares annotations. JUnit runs its default test methods in every class that implements it, so neither the
-     * assignments nor the state of that class could show them.
+     * An interface declares tests or carries Ares annotations. JUnit runs its default test methods in the classes that implement it without overriding them,
+     * so neither the assignments nor the state of such a class could show them.
      */
     TEST_INTERFACE,
     /**

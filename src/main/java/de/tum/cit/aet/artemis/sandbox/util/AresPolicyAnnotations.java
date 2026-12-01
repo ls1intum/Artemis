@@ -391,7 +391,7 @@ final class AresPolicyAnnotations {
      */
     private static void addMethodAnnotations(Edits edits, String path, String source, AresTestSources.TypeDeclaration type, Annotation classAnnotation,
             Map<String, String> methodPolicyPaths) {
-        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source);
+        Map<String, Integer> testAnnotations = AresTestCases.testAnnotationOffsets(source, type.simpleName());
         String lineSeparator = lineSeparatorOf(source);
         methodPolicyPaths.forEach((method, target) -> {
             if (type.methodPolicies().containsKey(method)) {
