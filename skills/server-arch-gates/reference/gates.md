@@ -88,7 +88,7 @@ then pin the result with a wire-contract test; `AthenaConfigWireContractTest` is
 
 ## Distributed data
 
-**Rule.** Never use Hazelcast or Redis directly. Everything crossing a node boundary, including the
+**Rule.** Use Redis clients only in provider adapters. Everything crossing a node boundary, including the
 build job queue, feature toggles, scheduling messages, websocket broker status, LTI state, Pyris
 jobs, and `@Cacheable` caches, goes through `DistributedDataProvider` in
 `src/main/java/de/tum/cit/aet/artemis/core/service/distributed/`.
@@ -96,16 +96,14 @@ jobs, and `@Cacheable` caches, goes through `DistributedDataProvider` in
 **Enforced by.**
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/DistributedDataProviderArchitectureTest.java`,
 which fails the build if a production class outside a small named set of provider adapters depends
-on `com.hazelcast..`, `org.redisson..`, or `org.springframework.data.redis..`.
+on `org.redisson..` or `org.springframework.data.redis..`.
 
 **Why it is not merely stylistic.** The provider is selected by `artemis.distributed-data.provider`.
-With the Redis provider, no Hazelcast instance is created at all, so a direct Hazelcast call
-does not throw. It silently writes state nowhere.
+Single-process installations use the Local provider and need no connection to a shared store.
 
-**Adding a capability.** Add it to `DistributedDataProvider`, implement it for Hazelcast, Redis, and
-Local, and add a case to
+**Adding a capability.** Add it to `DistributedDataProvider`, implement it for Local and Redis, and add a case to
 `src/test/java/de/tum/cit/aet/artemis/core/service/distributed/AbstractDistributedDataTest.java`.
-That suite is the only thing keeping the three providers in agreement.
+That suite is the only thing keeping the two providers in agreement.
 
 **Entry lifetimes.** Request them at the call site with `getExpiringMap(name, ttl)`. `getMap(name)`
 rejects a per-entry TTL on purpose: a provider-level map configuration only applies to that one
@@ -149,16 +147,15 @@ yet is added to `LlmClientService`.
 
 **Enforced by.**
 `src/test/java/de/tum/cit/aet/artemis/shared/architecture/LlmClientArchitectureTest.java`. It fails
-when a production class outside `core.service.llm` and `core.config.llm` depends on `com.openai.client..`,
+when a production class outside `core.service.llm` and `core.config.llm` depends on the Artemis provider transport or Responses adapter, or on `com.openai.client..`,
 `com.openai.services..`, `org.springframework.ai.openai.setup..` or a Spring AI OpenAI model class, or reads `LlmProperties.Endpoint`
-or the methods that return endpoints. Request options, response, usage and exception types of the SDKs
-stay allowed. The test cannot see a module that adds its own URL and key properties and calls a model
+or the methods that return endpoints. Modules may use the shared request options, response and usage types. The test cannot see a module that adds its own URL and key properties and calls a model
 with a plain HTTP client; that is forbidden too, and reviews have to catch it.
 
 **Why it matters.** The core applies the preset's options, the timeouts, the custom headers,
 Microsoft Foundry authentication and observations; chat calls also get the preset's retries, and every
-chat response is tagged with its preset for cost tracking. `embed` makes no SDK retries, whatever the
-endpoint configures, so the caller decides whether and when to retry. The startup validation checks
+chat response is tagged with its preset for cost tracking. The caller of `embed` decides whether and
+when to retry a failed request. The startup validation checks
 every assignment. A module with its own client skips all of that, and every deployment has to
 configure the same provider a second time.
 

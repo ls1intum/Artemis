@@ -3,13 +3,13 @@ package de.tum.cit.aet.artemis.core.service.distributed.local;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.commons.lang3.concurrent.BasicThreadFactory;
 import org.slf4j.Logger;
@@ -28,12 +28,11 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     private final ConcurrentHashMap<K, V> map;
 
-    private final ConcurrentHashMap<K, ReentrantLock> locks = new ConcurrentHashMap<>();
+    private final LocalLockRegistry<K> locks = new LocalLockRegistry<>();
 
     /**
-     * Nano-time deadlines for entries stored with a time-to-live. The local provider has no background eviction, so
-     * expiry is enforced by purging on every read; that keeps reads consistent with the Hazelcast and Redis providers,
-     * which also never return an entry whose time-to-live has elapsed.
+     * Keyed operations check their own deadline under the key lock. Bulk reads and the provider's periodic cleanup
+     * also discard entries that nobody has accessed since they expired.
      */
     private final ConcurrentHashMap<K, Long> expiryDeadlines = new ConcurrentHashMap<>();
 
@@ -54,36 +53,51 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
         this.map = new ConcurrentHashMap<>();
     }
 
-    /** Removes expired entries and notifies removal listeners. */
-    private void purgeExpiredEntries() {
+    /** Evicts expired values and returns expired keys currently locked by another caller. */
+    Set<K> purgeExpiredEntries() {
         if (expiryDeadlines.isEmpty()) {
-            return;
+            return Set.of();
         }
+        Set<K> deferred = new HashSet<>();
         long now = System.nanoTime();
-        for (var deadline : expiryDeadlines.entrySet()) {
-            K key = deadline.getKey();
-            // Subtraction rather than comparison, so the check stays correct across nano-time wraparound.
-            if (deadline.getValue() - now > 0) {
-                continue;
-            }
-            // Re-read the deadline under the key lock rather than acting on what the scan saw. Between the two, a
-            // writer can replace the value and drop or renew its deadline; deciding outside the lock let purge delete
-            // that fresh value.
-            ReentrantLock lock = getLock(key);
-            V expiredValue = null;
-            lock.lock();
-            try {
-                Long current = expiryDeadlines.get(key);
-                if (current != null && current - now <= 0) {
-                    expiryDeadlines.remove(key);
-                    expiredValue = map.remove(key);
+        expiryDeadlines.forEach((key, deadline) -> {
+            if (deadline - now <= 0) {
+                // A bulk reader may already hold another key lock. Waiting here would allow two readers to deadlock.
+                if (locks.tryLock(key, Duration.ZERO)) {
+                    try {
+                        expireEntryIfDue(key);
+                    }
+                    finally {
+                        unlock(key);
+                    }
+                }
+                else {
+                    deferred.add(key);
                 }
             }
-            finally {
-                lock.unlock();
-            }
-            if (expiredValue != null) {
-                notifyEntryRemoved(key, expiredValue);
+        });
+        return deferred;
+    }
+
+    private Map<K, V> liveEntries() {
+        Set<K> deferred = purgeExpiredEntries();
+        if (deferred.isEmpty()) {
+            return map;
+        }
+        // The owner or a later sweep handles removal and its notification. Exclude expired values from this read now.
+        Map<K, V> snapshot = new HashMap<>(map);
+        deferred.forEach(snapshot::remove);
+        return snapshot;
+    }
+
+    /** Called with the key locked, so a concurrent renewal cannot lose its value. */
+    private void expireEntryIfDue(K key) {
+        Long deadline = expiryDeadlines.get(key);
+        if (deadline != null && deadline - System.nanoTime() <= 0) {
+            expiryDeadlines.remove(key);
+            V expired = map.remove(key);
+            if (expired != null) {
+                notifyEntryRemoved(key, expired);
             }
         }
     }
@@ -104,30 +118,24 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
         }
     }
 
-    private ReentrantLock getLock(K key) {
-        return locks.computeIfAbsent(key, _ -> new ReentrantLock());
-    }
-
     @Override
     public V get(K key) {
-        purgeExpiredEntries();
-        ReentrantLock lock = getLock(key);
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             return map.get(key);
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
     }
 
     @Override
     public Map<K, V> getAll(Set<K> keys) {
-        purgeExpiredEntries();
         Map<K, V> result = new HashMap<>();
         for (K key : keys) {
             V value = get(key);
-            // Absent keys are left out rather than mapped to null, matching Hazelcast's IMap.getAll and Redisson's
+            // Absent keys are left out rather than mapped to null, matching Redisson's
             // RMap.getAll. Mapping them to null would make result.size() and containsKey() disagree between providers.
             if (value != null) {
                 result.put(key, value);
@@ -153,18 +161,18 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
      * @param deadline the nano-time the entry expires at, or null to store it without a lifetime
      */
     private void putInternal(K key, V value, Long deadline) {
-        ReentrantLock lock = getLock(key);
         V oldValue;
         boolean isUpdate;
 
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             oldValue = map.put(key, value);
             isUpdate = oldValue != null;
             writeDeadline(key, deadline);
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
 
         if (isUpdate) {
@@ -192,11 +200,10 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
      * @return the value that was already there, or null if this call stored the value
      */
     private V putIfAbsentInternal(K key, V value, Long deadline) {
-        purgeExpiredEntries();
-        ReentrantLock lock = getLock(key);
         V existing;
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             existing = map.putIfAbsent(key, value);
             if (existing == null) {
                 // Only the caller that actually stored the value may set or drop the lifetime.
@@ -204,7 +211,7 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
             }
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
         if (existing == null) {
             notifyEntryAdded(key, value);
@@ -214,18 +221,17 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     @Override
     public boolean remove(K key, V value) {
-        purgeExpiredEntries();
-        ReentrantLock lock = getLock(key);
         boolean removed;
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             removed = map.remove(key, value);
             if (removed) {
                 expiryDeadlines.remove(key);
             }
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
         if (removed) {
             notifyEntryRemoved(key, value);
@@ -235,15 +241,14 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     @Override
     public boolean replace(K key, V expectedValue, V replacementValue) {
-        purgeExpiredEntries();
-        ReentrantLock lock = getLock(key);
         boolean replaced;
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             replaced = map.replace(key, expectedValue, replacementValue);
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
         if (replaced) {
             notifyEntryUpdated(key, replacementValue, expectedValue);
@@ -253,10 +258,9 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     @Override
     public boolean refreshTimeToLive(K key, Duration timeToLive) {
-        purgeExpiredEntries();
-        ReentrantLock lock = getLock(key);
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             if (!map.containsKey(key)) {
                 return false;
             }
@@ -264,22 +268,22 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
             return true;
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
     }
 
     @Override
     public V remove(K key) {
-        ReentrantLock lock = getLock(key);
         V oldValue;
 
-        lock.lock();
+        lock(key);
         try {
+            expireEntryIfDue(key);
             oldValue = map.remove(key);
             expiryDeadlines.remove(key);
         }
         finally {
-            lock.unlock();
+            unlock(key);
         }
 
         if (oldValue != null) {
@@ -291,72 +295,44 @@ public class LocalMap<K, V> implements DistributedMap<K, V> {
 
     @Override
     public Collection<V> values() {
-        purgeExpiredEntries();
-        // Return a snapshot
-        return new java.util.ArrayList<>(map.values());
+        return new java.util.ArrayList<>(liveEntries().values());
     }
 
     @Override
     public Set<K> keySet() {
-        purgeExpiredEntries();
-        return map.keySet();
+        return liveEntries().keySet();
     }
 
     @Override
     public Set<Map.Entry<K, V>> entrySet() {
-        purgeExpiredEntries();
-        return map.entrySet();
+        return liveEntries().entrySet();
     }
 
     @Override
     public HashMap<K, V> getMapCopy() {
-        purgeExpiredEntries();
-        return new HashMap<>(map);
+        return new HashMap<>(liveEntries());
     }
 
     @Override
     public int size() {
-        purgeExpiredEntries();
-        return map.size();
+        return liveEntries().size();
     }
 
     @Override
     public void clear() {
-        Set<K> keysCopy = Set.copyOf(map.keySet());
-        Map<K, V> entriesCopy = new HashMap<>(map);
-        try {
-            for (K key : keysCopy) {
-                getLock(key).lock();
-            }
-            // Both wipes happen while the locks are held, for the same reason the per-key writes keep them together:
-            // dropping the deadlines first would briefly leave live values without the lifetime they were stored with.
-            map.clear();
-            expiryDeadlines.clear();
-        }
-        finally {
-            for (K key : keysCopy) {
-                getLock(key).unlock();
-            }
-        }
-
-        for (Map.Entry<K, V> entry : entriesCopy.entrySet()) {
-            final K key = entry.getKey();
-            final V value = entry.getValue();
-            notifyEntryRemoved(key, value);
+        for (K key : Set.copyOf(map.keySet())) {
+            remove(key);
         }
     }
 
     @Override
     public void lock(K key) {
-        getLock(key).lock();
+        locks.lock(key);
     }
 
     @Override
     public void unlock(K key) {
-        ReentrantLock lock = locks.get(key);
-        if (lock != null) {
-            lock.unlock();
-        }
+        locks.unlock(key);
     }
 
     @Override
