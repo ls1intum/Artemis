@@ -7,7 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.MatchResult;
@@ -84,8 +86,11 @@ final class AresTestCases {
 
     private static final Set<String> NOT_METHOD_NAMES = Set.of("if", "for", "while", "switch", "catch", "synchronized", "return", "new");
 
-    /** The words that precede a call rather than the name of a declared method, whose return type would stand there. */
-    private static final Set<String> NOT_A_RETURN_TYPE = Set.of("new", "return", "throw", "else", "case", "assert", "yield", "instanceof");
+    /**
+     * The words that precede a call or the header of a record rather than the name of a declared method, whose return type would stand there. A record
+     * names its components in parentheses after its name, like a method its parameters.
+     */
+    private static final Set<String> NOT_A_RETURN_TYPE = Set.of("new", "return", "throw", "else", "case", "assert", "yield", "instanceof", "record");
 
     private static final String THROWS_KEYWORD = "throws";
 
@@ -117,44 +122,56 @@ final class AresTestCases {
     }
 
     /**
-     * @param source the content of a Java file
-     * @return the names of its test methods in the order of the source, each once
+     * @param source   the content of a Java file
+     * @param typeName the simple name of a top-level type of the file
+     * @return the names of the test methods the type declares, in the order of the source, each once
      */
-    static List<String> testCases(String source) {
-        return new ArrayList<>(testAnnotationOffsets(source).keySet());
+    static List<String> testCases(String source, String typeName) {
+        return new ArrayList<>(testAnnotationOffsets(source, typeName).keySet());
     }
 
     /**
-     * @param source the content of a Java file
-     * @return for each test method, in the order of the source, the offset of its first test annotation; a new annotation of the method goes before it
+     * @param source   the content of a Java file
+     * @param typeName the simple name of a top-level type of the file
+     * @return for each test method the type declares, in the order of the source, the offset of its first test annotation; a new annotation of the method
+     *         goes before it
      */
-    static Map<String, Integer> testAnnotationOffsets(String source) {
-        return testMethods(source).offsets();
+    static Map<String, Integer> testAnnotationOffsets(String source, String typeName) {
+        return testMethods(source, typeName).offsets();
     }
 
     /**
-     * @param source the content of a Java file
-     * @return the names of the test cases that more than one test method has, e.g. {@code @Test void check()} and {@code @ParameterizedTest void check(int)}:
-     *         an entry {@code Class#check} cannot name one of them, so they cannot be assigned one by one
+     * @param source   the content of a Java file
+     * @param typeName the simple name of a top-level type of the file
+     * @return the names of the test cases that more than one test method of the type has, e.g. {@code @Test void check()} and
+     *         {@code @ParameterizedTest void check(int)}: an entry {@code Class#check} cannot name one of them, so they cannot be assigned one by one
      */
-    static Set<String> overloadedTestCases(String source) {
-        return testMethods(source).overloaded();
+    static Set<String> overloadedTestCases(String source, String typeName) {
+        return testMethods(source, typeName).overloaded();
     }
 
     /**
-     * @param source the content of a Java file
-     * @return the offsets of the names of its test method declarations whose name no other test method has, so that an annotation is matched to the
-     *         declaration it is on: not to a name that a method that is no test may share with a test, and not to a name that several test methods share,
-     *         because an entry {@code Class#method} could not tell them apart
+     * @param masked       the masked content of a Java file
+     * @param declarations the declarations of its top-level types, see {@link AresTestSources#topLevelDeclarations(String, int[])}
+     * @param depth        its brace depths, see {@link AresTestSources#braceDepths(String)}
+     * @return the offsets of the names of the test method declarations of the top-level types whose name no other test method of the same type has, so that
+     *         an annotation is matched to the declaration it is on: not to a name that a method that is no test may share with a test, and not to a name
+     *         that several test methods of a type share, because an entry {@code Class#method} could not tell them apart
      */
-    static Set<Integer> uniqueTestDeclarationOffsets(String source) {
-        Set<String> overloaded = testMethods(source).overloaded();
-        Set<Integer> offsets = new HashSet<>();
-        testSignatures(AresPolicyAnnotations.mask(source)).forEach((offset, signature) -> {
-            if (!overloaded.contains(signature.name())) {
-                offsets.add(offset);
+    static Set<Integer> uniqueTestDeclarationOffsets(String masked, List<AresTestSources.Declaration> declarations, int[] depth) {
+        // The bodies of the top-level types do not overlap, so only the last one that starts before an offset can contain it.
+        TreeMap<Integer, AresTestSources.Declaration> typesByBodyStart = new TreeMap<>();
+        declarations.forEach(declaration -> typesByBodyStart.put(declaration.bodyStart(), declaration));
+        // A test method of another top-level type of the file with the same name is another test case, so the names are counted per type.
+        Map<Integer, Map<String, List<Integer>>> offsetsByTypeAndName = new HashMap<>();
+        testSignatures(masked).forEach((offset, signature) -> {
+            Map.Entry<Integer, AresTestSources.Declaration> type = typesByBodyStart.floorEntry(offset);
+            if (type != null && AresTestSources.isDeclaredInBody(type.getValue(), offset, depth)) {
+                offsetsByTypeAndName.computeIfAbsent(type.getKey(), _ -> new HashMap<>()).computeIfAbsent(signature.name(), _ -> new ArrayList<>()).add(offset);
             }
         });
+        Set<Integer> offsets = new HashSet<>();
+        offsetsByTypeAndName.values().forEach(offsetsByName -> offsetsByName.values().stream().filter(sameName -> sameName.size() == 1).forEach(offsets::addAll));
         return offsets;
     }
 
@@ -215,8 +232,10 @@ final class AresTestCases {
 
     /**
      * The signatures of all method declarations, also of those without a test annotation: JUnit runs no test method that a subclass overrides, whether or not
-     * the override is a test itself. A name followed by a parenthesis declares a method if a type precedes it and a body, a {@code throws} clause or, for an
-     * abstract method, a semicolon follows the parameters; a call has none of these, e.g. after {@code new}, {@code return}, a dot or an arrow.
+     * the override is a test itself. A name followed by a parenthesis declares a method if a return type precedes it and a body, a {@code throws} clause or,
+     * for an abstract method, a semicolon follows the parameters; a call has none of these, e.g. after {@code new}, {@code return}, a dot or an arrow. A
+     * constructor has no return type and overrides nothing, so it is no method, also if a test method of a superclass has its name. The dimensions of an
+     * array that the method returns may follow the parameters, e.g. {@code DynamicTest checks()[]}.
      *
      * @param masked the masked content of a Java file
      * @return the signatures of its method declarations, by the offset of their names
@@ -252,8 +271,31 @@ final class AresTestCases {
         if (!typeBefore || close < 0) {
             return false;
         }
-        int after = skipWhitespace(masked, close + 1);
-        return after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
+        int after = skipDimensions(masked, close + 1);
+        boolean declares = after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
+        return declares && hasReturnType(masked, method.start(1));
+    }
+
+    /**
+     * @param declaration the offset of the name of a declaration with parameters
+     * @return whether a return type precedes the name, after the annotations, the modifiers and the type parameters of the declaration: a method has one,
+     *         also if it has the name of its class, a constructor has none
+     */
+    private static boolean hasReturnType(String masked, int declaration) {
+        String header = METHOD_MODIFIERS.matcher(withoutAnnotations(masked.substring(memberStart(masked, declaration), declaration))).replaceFirst("");
+        return !(header.startsWith("<") ? header.substring(typeParameterList(header).length()) : header).isBlank();
+    }
+
+    /**
+     * @return the offset after the array dimensions that may follow the parameters of a method, e.g. in {@code DynamicTest checks()[]}, and the whitespace
+     *         around them
+     */
+    private static int skipDimensions(String masked, int offset) {
+        int position = offset;
+        while (position < masked.length() && (Character.isWhitespace(masked.charAt(position)) || masked.charAt(position) == '[' || masked.charAt(position) == ']')) {
+            position++;
+        }
+        return position;
     }
 
     /**
@@ -279,7 +321,7 @@ final class AresTestCases {
         List<TypeVariableScope> typeVariableScopes = new ArrayList<>();
         Matcher type = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked);
         while (type.find()) {
-            int body = masked.indexOf('{', type.end());
+            int body = AresTestSources.typeBodyStart(masked, type.end());
             String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(type.end(), body));
             Set<String> names = typeVariables(typeParameters);
             if (!names.isEmpty()) {
@@ -652,7 +694,7 @@ final class AresTestCases {
     }
 
     /**
-     * The test methods of a source.
+     * The test methods of a top-level type.
      *
      * @param offsets    for each name, the offset of the first test annotation of the first method with it
      * @param overloaded the names that more than one test method has
@@ -660,16 +702,22 @@ final class AresTestCases {
     private record TestMethods(Map<String, Integer> offsets, Set<String> overloaded) {
     }
 
-    private static TestMethods testMethods(String source) {
+    private static TestMethods testMethods(String source, String typeName) {
         String masked = AresPolicyAnnotations.mask(source);
         int[] depth = AresTestSources.braceDepths(masked);
         Map<String, Integer> offsets = new LinkedHashMap<>();
         Map<String, Integer> declarations = new HashMap<>();
         Set<String> overloaded = new LinkedHashSet<>();
+        List<AresTestSources.Declaration> types = AresTestSources.topLevelDeclarations(masked, depth);
+        Optional<AresTestSources.Declaration> type = types.stream().filter(declaration -> declaration.simpleName().equals(typeName)).findFirst();
+        if (type.isEmpty()) {
+            return new TestMethods(offsets, overloaded);
+        }
         for (MatchResult annotation : testAnnotations(masked)) {
             MatchResult method = methodAfter(masked, annotation.end());
-            // Only a method of the top-level type is a test case of its own, not one of a nested type such as a jqwik group, where no @Policy may go.
-            if (method != null && depth[method.start(1)] == 1) {
+            // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
+            // not one of another top-level type of the file, e.g. a helper with jqwik examples.
+            if (method != null && AresTestSources.isDeclaredInBody(type.get(), method.start(1), depth)) {
                 String name = method.group(1);
                 offsets.putIfAbsent(name, annotation.start());
                 // Two test annotations of one method find the same declaration; another declaration with the name is an overload.

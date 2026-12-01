@@ -293,7 +293,7 @@ public final class PolicyChangeRules {
     private static void requireKeptInheritedPolicy(PolicyAssignments.TestClass testClass, PolicyAssignments.TestClass assigned) {
         String classPolicyPath = testClass.classPolicyPath();
         boolean releasedAsAWhole = testClass.entries().containsKey(testClass.qualifiedName()) && assigned.methodPolicyPaths().isEmpty();
-        if (!testClass.inheritsTests() || classPolicyPath == null || assigned.classPolicyPath() != null || releasedAsAWhole) {
+        if (testClass.inheritedTests().isEmpty() || classPolicyPath == null || assigned.classPolicyPath() != null || releasedAsAWhole) {
             return;
         }
         throw refused(

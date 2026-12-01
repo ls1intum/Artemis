@@ -48,7 +48,7 @@
                 "NO_ARES_VERSION_PINNED": "{{ location }}: The build file does not pin an Ares version.",
                 "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: A Maven profile pins the Ares version, so the version the build uses depends on the active profiles.",
                 "ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS": "{{ location }}: A test method, possibly one inherited from another test class, uses the Ares sandbox through its own @Policy annotation, although the annotation of the test class deactivates the sandbox.",
-                "TEST_INTERFACE": "{{ location }}: An interface declares tests or Ares annotations, which every class that implements it inherits.",
+                "TEST_INTERFACE": "{{ location }}: An interface declares tests or Ares annotations, which Artemis cannot manage.",
                 "INHERITED_METHOD_POLICY": "{{ location }}: The test class inherits a test method with its own @Policy annotation from another test class, so that test keeps that policy whatever the class is assigned to."
             },
             "sync": {
