@@ -90,6 +90,13 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     /** The code before the brace of a block that runs only when something calls it later: a class or a closure that a variable is assigned. */
     private static final Pattern DEFINITION_BLOCK = Pattern.compile("(?<![\\w$])(?:class|interface|enum)\\s[^{]*+$|(?<![=!<>])=\\s*+$");
 
+    /**
+     * The code before the brace of an action that a task runs when it executes, e.g. {@code doLast} or {@code test.doFirst}, or that a test task runs during
+     * the tests, e.g. {@code afterTest}: what it configures may come too late for the JVM of the tests.
+     */
+    private static final Pattern TASK_ACTION = Pattern
+            .compile("(?<![\\w$])(?:doFirst|doLast|beforeTest|afterTest|beforeSuite|afterSuite|onOutput|beforeTestExecution|afterTestExecution)\\s*+(?:\\([^()]*+\\))?$");
+
     /** Words that may stand before parentheses and a brace without declaring a method, e.g. {@code else if (...)}. */
     private static final Set<String> CONTROL_WORDS = Set.of("if", "for", "while", "switch", "catch", "synchronized");
 
@@ -163,15 +170,16 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     }
 
     /** The name of a type without its package and {@code .class}, e.g. {@code Test} of {@code org.gradle.api.tasks.testing.Test.class}. */
-    private static String simpleName(String type) {
+    static String simpleName(String type) {
         String name = type.endsWith(".class") ? type.substring(0, type.length() - ".class".length()) : type;
         return name.substring(name.lastIndexOf('.') + 1);
     }
 
     /**
      * Which test tasks the call at the offset configures: those of the innermost block around it that names tasks, e.g. {@code test { ... }}, or those its
-     * receiver names, e.g. {@code structuralTests.jvmArgs ...}. A call in a block that runs only when something calls it later, such as a method, a class
-     * or a closure that a variable is assigned, configures test tasks Artemis cannot tell, and so does a call that neither names.
+     * receiver names, e.g. {@code structuralTests.jvmArgs ...}. A call in a block that runs only when something calls it later, such as a method, a class,
+     * a closure that a variable is assigned or an action of a task, e.g. {@code doLast { ... }}, configures test tasks Artemis cannot tell, and so does a
+     * call that neither names.
      *
      * @param strings for each character of the build file whether it belongs to a string
      * @param braces  the blocks of the build file
@@ -181,7 +189,7 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
         List<String> openers = around.stream().map(brace -> AresAgentDetection.blockOpener(code, strings, brace)).toList();
         for (String opener : openers) {
             Matcher method = METHOD_DECLARATION.matcher(opener);
-            if (DEFINITION_BLOCK.matcher(opener).find() || (method.find() && !CONTROL_WORDS.contains(method.group(1)))) {
+            if (DEFINITION_BLOCK.matcher(opener).find() || (method.find() && !CONTROL_WORDS.contains(method.group(1))) || TASK_ACTION.matcher(opener).find()) {
                 return Scope.UNKNOWN;
             }
         }

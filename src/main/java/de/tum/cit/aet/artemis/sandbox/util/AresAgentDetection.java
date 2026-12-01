@@ -144,8 +144,19 @@ public final class AresAgentDetection {
     /** The start of the statement that returns the value of a method, with or without {@code return}. */
     private static final Pattern GRADLE_RETURN = Pattern.compile("\\s*+(?:return(?![\\w$])\\s*+)?");
 
-    /** The registration of an argument provider with a task, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)}. */
-    private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern.compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(?:add|addAll)\\s*+\\(|<<|\\+=)");
+    /**
+     * The registration of an argument provider with a task, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)}: group {@code single} is {@code add} or
+     * {@code <<}, which take one provider, group {@code several} is {@code addAll}, which takes a list of them, and {@code +=} takes either.
+     */
+    private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern
+            .compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(?:(?<single>add)|(?<several>addAll))\\s*+(?<call>\\()|(?<shifted><<)|\\+=)");
+
+    /**
+     * A new instance of a class, e.g. {@code objects.newInstance(AresJvmArguments)} of the templates or {@code new AresJvmArguments()}; group 1 or 2 is the
+     * class.
+     */
+    private static final Pattern GRADLE_INSTANCE = Pattern.compile(
+            "new\\s++([A-Za-z_$][\\w$.]*+)\\s*+\\([^()]*+\\)" + "|(?:project\\s*+\\.\\s*+)?objects\\s*+\\.\\s*+newInstance\\s*+\\(\\s*+([A-Za-z_$][\\w$.]*+)\\s*+(?:,[^()]*+)?\\)");
 
     /**
      * Any use of the argument providers of a task, e.g. {@code jvmArgumentProviders.clear()} or {@code getJvmArgumentProviders().removeIf { ... }}. One that
@@ -233,14 +244,15 @@ public final class AresAgentDetection {
             String name = call.group().toLowerCase(Locale.ROOT);
             Effect effect;
             if (name.contains("argumentproviders")) {
-                if (!GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length()).lookingAt()) {
+                Matcher registration = GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length());
+                if (!registration.lookingAt()) {
                     effect = new Effect(scope, false, true, List.of(), List.of());
                 }
                 else if (certain && !providers.isEmpty() && scope.reach() != GradleTestTasks.Reach.UNKNOWN) {
                     if (holders == null) {
                         holders = providerHolders(code, providers);
                     }
-                    List<String> provided = registeredProviders(code, call, providers, holders).stream()
+                    List<String> provided = registeredProviders(code, strings, registration, providers, holders).stream()
                             .flatMap(provider -> providedAgents(code, strings, braces, provider).stream()).toList();
                     effect = new Effect(scope, false, false, List.of(), provided);
                 }
@@ -655,44 +667,86 @@ public final class AresAgentDetection {
     }
 
     /**
-     * @return the provider classes whose instance the registration passes to {@code jvmArgumentProviders}, directly or through a variable that holds one,
-     *         e.g. {@code jvmArgumentProviders.add(aresJvmArguments)} with {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}
+     * The provider classes whose instance the registration passes to {@code jvmArgumentProviders}: a new instance or a variable that holds one, see
+     * {@link #providerHolders}, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)} with {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)},
+     * or the elements of a list of them, e.g. {@code jvmArgumentProviders.addAll([aresJvmArguments])}. A value that code transforms, e.g.
+     * {@code [aresJvmArguments].findAll { false }}, passes no provider Artemis can tell.
+     *
+     * @param registration a match of {@link #GRADLE_PROVIDER_REGISTRATION}
      */
-    private static List<MatchResult> registeredProviders(String code, MatchResult registration, List<MatchResult> providers, Map<String, Set<String>> holders) {
-        String arguments = code.substring(registration.end(), endOfArguments(code, registration.start()));
-        return providers.stream().filter(provider -> mentions(arguments, holders.getOrDefault(provider.group(1), Set.of(provider.group(1))))).toList();
+    private static List<MatchResult> registeredProviders(String code, boolean[] strings, MatchResult registration, List<MatchResult> providers, Map<String, Set<String>> holders) {
+        int valueStart = registration.end();
+        int valueEnd = registration.group("call") != null ? closingBracket(code, strings, registration.start("call"), code.length()) : endOfArguments(code, registration.start());
+        if (valueEnd < 0) {
+            return List.of();
+        }
+        String value = code.substring(valueStart, valueEnd).strip();
+        List<String> elements;
+        if (value.startsWith("[")) {
+            int list = code.indexOf('[', valueStart);
+            // Add and << take the list as one element, which is no provider.
+            if (registration.group("single") != null || registration.group("shifted") != null || closingBracket(code, strings, list, valueEnd) != list + value.length() - 1) {
+                return List.of();
+            }
+            elements = listElements(code, strings, list + 1, list + value.length() - 1);
+        }
+        else {
+            elements = registration.group("several") != null ? List.of() : List.of(value);
+        }
+        Set<String> provided = elements.stream().map(element -> providerOf(element, providers, holders)).flatMap(Optional::stream).collect(Collectors.toSet());
+        return providers.stream().filter(provider -> provided.contains(provider.group(1))).toList();
+    }
+
+    /** The elements of a list between the offsets, split at its commas outside strings and brackets. */
+    private static List<String> listElements(String code, boolean[] strings, int from, int to) {
+        List<String> elements = new ArrayList<>();
+        int depth = 0;
+        int start = from;
+        for (int index = from; index < to; index++) {
+            if (strings[index]) {
+                continue;
+            }
+            depth += bracketChange(code.charAt(index));
+            if (depth == 0 && code.charAt(index) == ',') {
+                elements.add(code.substring(start, index).strip());
+                start = index + 1;
+            }
+        }
+        elements.add(code.substring(start, to).strip());
+        return elements;
+    }
+
+    /** The provider class an expression gives an instance of: a new instance of it, or a variable that holds one; empty if Artemis cannot tell. */
+    private static Optional<String> providerOf(String expression, List<MatchResult> providers, Map<String, Set<String>> holders) {
+        Matcher instance = GRADLE_INSTANCE.matcher(expression);
+        if (instance.matches()) {
+            String type = GradleTestTasks.simpleName(instance.group(1) != null ? instance.group(1) : instance.group(2));
+            return providers.stream().map(provider -> provider.group(1)).filter(type::equals).findFirst();
+        }
+        return holders.entrySet().stream().filter(holder -> holder.getValue().contains(expression)).map(Map.Entry::getKey).findFirst();
     }
 
     /**
-     * @return for each provider class, by its name, the names that hold an instance of it: the class itself and each variable or property that every
-     *         assignment to it gives a value mentioning the class, e.g. {@code aresJvmArguments} of
-     *         {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; a variable that another assignment gives a different value, e.g.
-     *         {@code aresJvmArguments = { -> [] } as CommandLineArgumentProvider}, may hold another provider, so it does not count. Only the class itself
-     *         counts if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}.
+     * @return for each provider class, by its name, the variables or properties that hold an instance of it: those that every assignment gives a new
+     *         instance of the class, e.g. {@code aresJvmArguments} of {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; a variable that
+     *         another assignment gives a different value, e.g. {@code aresJvmArguments = { -> [] } as CommandLineArgumentProvider}, may hold another
+     *         provider, so it does not count. None count if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}.
      */
     private static Map<String, Set<String>> providerHolders(String code, List<MatchResult> providers) {
         Map<String, Set<String>> holders = new HashMap<>();
-        providers.forEach(provider -> holders.computeIfAbsent(provider.group(1), name -> new HashSet<>(Set.of(name))));
+        providers.forEach(provider -> holders.computeIfAbsent(provider.group(1), name -> new HashSet<>()));
         List<MatchResult> assignments = GRADLE_ASSIGNMENT.matcher(code).results().limit(MAX_GRADLE_STATEMENTS + 1L).toList();
         if (assignments.size() > MAX_GRADLE_STATEMENTS) {
             return holders;
         }
-        // The provider classes that every assignment to a name mentions, by the name.
-        Map<String, Set<String>> mentionedByEveryAssignment = new HashMap<>();
+        // The provider class that every assignment to a name gives a new instance of, by the name; empty if the assignments differ.
+        Map<String, Optional<String>> instantiatedByEveryAssignment = new HashMap<>();
         for (MatchResult assignment : assignments) {
-            String statement = statementAfter(code, assignment.end());
-            Set<String> mentioned = holders.keySet().stream().filter(provider -> mentions(statement, Set.of(provider))).collect(Collectors.toSet());
-            mentionedByEveryAssignment.merge(assignment.group(1), mentioned, (previous, current) -> {
-                previous.retainAll(current);
-                return previous;
-            });
+            Optional<String> instantiated = providerOf(statementAfter(code, assignment.end()).strip(), providers, Map.of());
+            instantiatedByEveryAssignment.merge(assignment.group(1), instantiated, (previous, current) -> previous.equals(current) ? previous : Optional.empty());
         }
-        mentionedByEveryAssignment.forEach((name, mentioned) -> mentioned.forEach(provider -> holders.get(provider).add(name)));
+        instantiatedByEveryAssignment.forEach((name, provider) -> provider.ifPresent(type -> holders.get(type).add(name)));
         return holders;
-    }
-
-    private static boolean mentions(String text, Set<String> names) {
-        return IDENTIFIER.matcher(text).results().map(MatchResult::group).anyMatch(names::contains);
     }
 
     /** The end of the statement that starts at the offset, extended to the line on which every bracket that it opens is closed again. */

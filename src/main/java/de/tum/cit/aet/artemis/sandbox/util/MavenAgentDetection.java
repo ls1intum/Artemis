@@ -48,26 +48,20 @@ final class MavenAgentDetection {
 
     private static final Pattern MAVEN_PLUGIN_END = Pattern.compile("</plugin\\s*+>");
 
-    private static final Pattern MAVEN_SUREFIRE = Pattern.compile("<artifactId>\\s*+maven-surefire-plugin\\s*+</artifactId>");
-
-    /** The executions of a plugin, from their start tag to their end tag; see {@link #elements} for searching them. */
-    private static final Pattern MAVEN_EXECUTIONS = Pattern.compile("<executions\\s*+>.*?</executions\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_EXECUTIONS_END = Pattern.compile("</executions\\s*+>");
-
-    /** A single execution of a plugin, from its start tag to its end tag; see {@link #elements} for searching it. */
-    private static final Pattern MAVEN_EXECUTION = Pattern.compile("<execution\\s*+>.*?</execution\\s*+>", Pattern.DOTALL);
-
-    private static final Pattern MAVEN_EXECUTION_END = Pattern.compile("</execution\\s*+>");
-
-    /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
-    private static final Pattern MAVEN_DEFAULT_TEST_EXECUTION = Pattern.compile("<id>\\s*+default-test\\s*+</id>");
+    /** The artifact of Surefire, which a plugin declares as its own {@code artifactId}, not e.g. as a dependency of another plugin. */
+    private static final String MAVEN_SUREFIRE_ARTIFACT = "maven-surefire-plugin";
 
     /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
     private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^<>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
 
-    /** An execution that runs no tests: bound to no phase or told to skip them. */
-    private static final Pattern MAVEN_SKIPPED_EXECUTION = Pattern.compile("<phase>\\s*+none\\s*+</phase>|<(skip|skipTests|skipExec)\\s*+>\\s*+true\\s*+</\\1\\s*+>");
+    /** A start tag, an end tag or an empty element of a POM; group 1 is the slash of an end tag, group 2 the name. */
+    private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)([A-Za-z_][\\w.\\-]*+)[^<>]*+>");
+
+    /** The settings of Surefire that make an execution skip the tests when they are {@code true}. */
+    private static final Set<String> SKIP_SETTINGS = Set.of("skip", "skipTests", "skipExec");
+
+    /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
+    private static final String DEFAULT_TEST_EXECUTION = "default-test";
 
     /** The properties of a POM; group 1 is their content; see {@link #elements} for searching them. */
     private static final Pattern MAVEN_PROPERTIES = Pattern.compile("<properties\\s*+>(.*?)</properties\\s*+>", Pattern.DOTALL);
@@ -112,8 +106,11 @@ final class MavenAgentDetection {
      * its {@code argLine}, and must fork the test JVM, since Surefire ignores the {@code argLine} with a {@code forkCount} of 0, also as {@code 0C}. An
      * execution takes each setting from its own configuration, or else from the one of the plugin, unless its configuration replaces the one of the plugin
      * with {@code combine.self="override"}, or else from Surefire's property, e.g. {@code argLine} or {@code forkCount}. The properties a value refers to
-     * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. The
-     * configuration of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. A profile that can apply on its own and sets an
+     * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. Only
+     * a setting directly in the configuration counts, not e.g. a system property of the same name in {@code systemPropertyVariables}, and the configuration
+     * of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. An execution skips the tests only if it is bound to no phase or its own
+     * configuration sets {@code skip}, {@code skipTests} or {@code skipExec}; if every execution skips them, the build runs no tests with the agent. A profile that can apply on
+     * its own and sets an
      * {@code argLine}, a {@code forkCount} of 0 or a property one of these refers to may replace them, so then the agent does not count; a profile without an
      * activation only applies if the build names it, which the build of the Artemis templates, {@code mvn clean test}, does not do.
      *
@@ -136,21 +133,24 @@ final class MavenAgentDetection {
         SurefireSettings property = new SurefireSettings(
                 argLines(code).filter(argLine -> properties.declared().get(argLine.start())).map(MavenAgentDetection::argLineValue).toList(),
                 properties.values().containsKey("forkCount") || properties.replaceable().contains("forkCount") ? List.of("${forkCount}") : List.of());
-        SurefireSettings plugin = property.under(new SurefireSettings(plugins.stream().flatMap(declaration -> argLineValues(withoutExecutions(declaration))).toList(),
-                plugins.stream().flatMap(declaration -> settings(withoutExecutions(declaration), MAVEN_FORK_COUNT)).toList()));
+        SurefireSettings plugin = property
+                .under(plugins.stream().map(declaration -> configuredSettings(children(declaration))).reduce(new SurefireSettings(List.of(), List.of()), SurefireSettings::with));
         List<SurefireSettings> runs = new ArrayList<>();
         boolean declaresDefaultExecution = false;
-        for (String execution : plugins.stream().flatMap(declaration -> elements(MAVEN_EXECUTION, MAVEN_EXECUTION_END, declaration).map(MatchResult::group)).toList()) {
-            declaresDefaultExecution |= MAVEN_DEFAULT_TEST_EXECUTION.matcher(execution).find();
-            if (!MAVEN_SKIPPED_EXECUTION.matcher(execution).find()) {
-                SurefireSettings inherited = MAVEN_OVERRIDING_CONFIGURATION.matcher(execution).find() ? property : plugin;
-                runs.add(inherited.under(new SurefireSettings(argLineValues(execution).toList(), settings(execution, MAVEN_FORK_COUNT).toList())));
+        for (Element execution : plugins.stream().flatMap(declaration -> named(children(declaration), "executions"))
+                .flatMap(executions -> named(children(executions.text()), "execution")).toList()) {
+            List<Element> parts = children(execution.text());
+            declaresDefaultExecution |= named(parts, "id").anyMatch(id -> DEFAULT_TEST_EXECUTION.equals(id.content().strip()));
+            if (!skipsTests(parts)) {
+                boolean overrides = named(parts, "configuration").anyMatch(configuration -> MAVEN_OVERRIDING_CONFIGURATION.matcher(configuration.startTag()).find());
+                runs.add((overrides ? property : plugin).under(configuredSettings(parts)));
             }
         }
         if (!declaresDefaultExecution) {
             runs.add(plugin);
         }
-        return runs.stream().allMatch(run -> run.forkCounts().stream().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
+        // A build whose executions all skip the tests runs none Artemis could tell the agent of.
+        return !runs.isEmpty() && runs.stream().allMatch(run -> run.forkCounts().stream().noneMatch(forkCount -> inProcess(forkCount, properties)) && !run.argLines().isEmpty()
                 && run.argLines().stream().allMatch(argLine -> passesAresAgent(argLine, properties)));
     }
 
@@ -166,6 +166,76 @@ final class MavenAgentDetection {
         SurefireSettings under(SurefireSettings own) {
             return new SurefireSettings(own.argLines().isEmpty() ? argLines : own.argLines(), own.forkCounts().isEmpty() ? forkCounts : own.forkCounts());
         }
+
+        /** @return these settings together with those of another declaration of Surefire */
+        SurefireSettings with(SurefireSettings other) {
+            return new SurefireSettings(Stream.concat(argLines.stream(), other.argLines().stream()).toList(),
+                    Stream.concat(forkCounts.stream(), other.forkCounts().stream()).toList());
+        }
+    }
+
+    /**
+     * An element of a POM directly within another one.
+     *
+     * @param name     the name of the element, e.g. {@code configuration}
+     * @param startTag its start tag, e.g. {@code <configuration combine.self="override">}, or the whole element if it is empty, e.g. {@code <argLine/>}
+     * @param content  the text between its start and end tag, empty for an empty element
+     * @param text     the whole element
+     */
+    private record Element(String name, String startTag, String content, String text) {
+    }
+
+    /**
+     * The elements directly within the element the text starts with, e.g. the {@code configuration} of a {@code plugin}, but not the elements within them,
+     * e.g. not a {@code skipTests} system property within {@code systemPropertyVariables}. Only these are settings of Surefire.
+     */
+    private static List<Element> children(String element) {
+        List<Element> children = new ArrayList<>();
+        Matcher tag = MAVEN_TAG.matcher(element);
+        int depth = 0;
+        MatchResult childStart = null;
+        while (tag.find()) {
+            if (!tag.group(1).isEmpty()) {
+                depth--;
+                if (depth == 1 && childStart != null) {
+                    children.add(new Element(childStart.group(2), childStart.group(), element.substring(childStart.end(), tag.start()),
+                            element.substring(childStart.start(), tag.end())));
+                    childStart = null;
+                }
+                if (depth <= 0) {
+                    break;
+                }
+            }
+            else if (tag.group().endsWith("/>")) {
+                if (depth == 1) {
+                    children.add(new Element(tag.group(2), tag.group(), "", tag.group()));
+                }
+            }
+            else {
+                if (depth == 1) {
+                    childStart = tag.toMatchResult();
+                }
+                depth++;
+            }
+        }
+        return children;
+    }
+
+    private static Stream<Element> named(List<Element> elements, String name) {
+        return elements.stream().filter(element -> element.name().equals(name));
+    }
+
+    /** The {@code argLine} and {@code forkCount} of the configuration among the elements of a plugin or an execution. */
+    private static SurefireSettings configuredSettings(List<Element> parts) {
+        List<Element> settings = named(parts, "configuration").flatMap(configuration -> children(configuration.text()).stream()).toList();
+        return new SurefireSettings(named(settings, "argLine").map(Element::content).toList(), named(settings, "forkCount").map(Element::content).toList());
+    }
+
+    /** Whether an execution runs no tests: it is bound to no phase or its configuration skips them. */
+    private static boolean skipsTests(List<Element> parts) {
+        return named(parts, "phase").anyMatch(phase -> "none".equals(phase.content().strip()))
+                || named(parts, "configuration").flatMap(configuration -> children(configuration.text()).stream())
+                        .anyMatch(setting -> SKIP_SETTINGS.contains(setting.name()) && "true".equals(setting.content().strip()));
     }
 
     /**
@@ -178,11 +248,6 @@ final class MavenAgentDetection {
                 .sorted(Comparator.comparingInt(MatchResult::start));
     }
 
-    /** The values of the {@code argLine} elements of a configuration, see {@link #argLines}. */
-    private static Stream<String> argLineValues(String configuration) {
-        return argLines(configuration).map(MavenAgentDetection::argLineValue);
-    }
-
     /** @return the value of an {@code argLine} element, empty for a self-closing one */
     private static String argLineValue(MatchResult argLine) {
         return argLine.group().endsWith("/>") ? "" : argLine.group(1);
@@ -190,16 +255,6 @@ final class MavenAgentDetection {
 
     private static Stream<String> settings(String configuration, Pattern setting) {
         return setting.matcher(configuration).results().map(match -> match.group(1));
-    }
-
-    private static String withoutExecutions(String plugin) {
-        StringBuilder without = new StringBuilder();
-        int copied = 0;
-        for (MatchResult executions : elements(MAVEN_EXECUTIONS, MAVEN_EXECUTIONS_END, plugin).toList()) {
-            without.append(plugin, copied, executions.start());
-            copied = executions.end();
-        }
-        return without.append(plugin, copied, plugin.length()).toString();
     }
 
     /**
@@ -249,7 +304,8 @@ final class MavenAgentDetection {
      * @return the declarations of Surefire, each from its start tag to its end tag
      */
     private static List<String> surefirePlugins(String code, boolean[] profiles, boolean[] activated, boolean withActiveProfiles) {
-        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code).filter(plugin -> MAVEN_SUREFIRE.matcher(plugin.group()).find())
+        return elements(MAVEN_PLUGIN, MAVEN_PLUGIN_END, code)
+                .filter(plugin -> named(children(plugin.group()), "artifactId").anyMatch(artifact -> MAVEN_SUREFIRE_ARTIFACT.equals(artifact.content().strip())))
                 .filter(plugin -> !profiles[plugin.start()] || (withActiveProfiles && inActivatedProfile(activated, plugin))).map(MatchResult::group).toList();
     }
 

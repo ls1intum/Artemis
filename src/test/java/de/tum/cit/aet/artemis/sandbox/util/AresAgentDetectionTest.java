@@ -521,8 +521,29 @@ class AresAgentDetectionTest {
         // Even a removal that may not run may remove the agent.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    if (project.hasProperty('plain')) {\n        jvmArgumentProviders.clear()\n    }\n}\n")))
                 .isFalse();
+        // An action of the task runs when the task executes, too late for the JVM of the tests.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "doLast {\n        " + registration + "\n    }")))).isFalse();
         // A registration after the removal attaches the agent again.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.clear()\n    " + registration)))).isTrue();
+    }
+
+    @Test
+    void onlyARegistrationOfAProviderInstancePassesItsArguments() throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String registration = "jvmArgumentProviders.add(aresJvmArguments)";
+        String instance = "def aresJvmArguments = objects.newInstance(AresJvmArguments)";
+        assertThat(gradle).contains(registration, instance);
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.addAll([\n        aresJvmArguments\n    ])")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders << aresJvmArguments")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add(objects.newInstance(AresJvmArguments))")))).isTrue();
+        // A filtered or transformed value may hold no provider, and add takes a list as a single element.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.addAll([aresJvmArguments].findAll { false })")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add([aresJvmArguments].find { false })")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.add([aresJvmArguments])")))).isFalse();
+        // The same holds for the value of the variable.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(instance, "def aresJvmArguments = [objects.newInstance(AresJvmArguments)].findAll { false }[0]"))))
+                .isFalse();
     }
 
     @Test
@@ -626,6 +647,25 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(
                 inSurefirePlugin(maven, "<executions><execution><id>unused</id>" + withoutAgent.replace("<argLine>", "<skip>true</skip><argLine>") + "</execution></executions>"))))
                 .isTrue();
+        // Only a setting of Surefire itself skips the tests or names the execution, not a system property of the same name.
+        String skipProperty = "<systemPropertyVariables><skipTests>true</skipTests><id>default-test</id></systemPropertyVariables>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
+                "<executions><execution><id>default-test</id>" + withoutAgent.replace("</configuration>", skipProperty + "</configuration>") + "</execution></executions>"))))
+                .isFalse();
+        String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        String withoutPluginAgent = maven.replace(agent, "");
+        assertThat(withoutPluginAgent).isNotEqualTo(maven);
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent,
+                "<executions><execution><id>more</id><configuration><argLine>" + agent + "</argLine>" + skipProperty + "</configuration></execution></executions>")))).isFalse();
+        // The same holds for an argLine: one in the system properties passes nothing to the test JVM.
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent, "<executions><execution><id>default-test</id><configuration><systemPropertyVariables><argLine>"
+                        + agent + "</argLine></systemPropertyVariables></configuration></execution></executions>"))))
+                .isFalse();
+        // A build whose executions all skip the tests runs none with the agent.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
+                "<executions><execution><id>default-test</id>" + withoutAgent.replace("<argLine>", "<skipTests>true</skipTests><argLine>") + "</execution></executions>"))))
+                .isFalse();
     }
 
     @Test
