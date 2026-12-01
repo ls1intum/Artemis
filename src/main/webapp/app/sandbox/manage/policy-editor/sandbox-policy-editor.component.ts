@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faArrowUpRightFromSquare, faCircleCheck, faCircleInfo, faCircleXmark, faLock, faPlus, faRotateRight, faSpinner } from '@fortawesome/free-solid-svg-icons';
@@ -89,6 +90,7 @@ export class SandboxPolicyEditorComponent {
     private readonly policyApi = inject(SandboxPolicyApi);
     private readonly accountService = inject(AccountService);
     private readonly translateService = inject(TranslateService);
+    private readonly destroyRef = inject(DestroyRef);
 
     protected readonly countKey = countKey;
     protected readonly faArrowUpRightFromSquare = faArrowUpRightFromSquare;
@@ -300,22 +302,25 @@ export class SandboxPolicyEditorComponent {
         const request = ++this.loadRequests;
         this.loading.set(true);
         this.loadFailed.set(false);
-        this.policyApi.getPolicies(exerciseId).subscribe({
-            next: (policies) => {
-                if (request === this.loadRequests) {
-                    this.apply(toLoadedPolicies(policies));
-                    this.loading.set(false);
-                    this.recovering.set(false);
-                }
-            },
-            error: () => {
-                if (request === this.loadRequests) {
-                    this.loading.set(false);
-                    this.loadFailed.set(true);
-                    this.recovering.set(false);
-                }
-            },
-        });
+        this.policyApi
+            .getPolicies(exerciseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.apply(toLoadedPolicies(policies));
+                        this.loading.set(false);
+                        this.recovering.set(false);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                        this.loadFailed.set(true);
+                        this.recovering.set(false);
+                    }
+                },
+            });
     }
 
     protected retryLoad(): void {
@@ -349,21 +354,24 @@ export class SandboxPolicyEditorComponent {
         this.structureFailed.set(false);
         const request = ++this.structureRequests;
         // The test cases of the commit the policies are based on, which the server validates the assignments against, also if the tests changed since.
-        this.policyApi.getTestStructure(exerciseId, commit).subscribe({
-            next: (structure) => {
-                if (request === this.structureRequests) {
-                    this.structure.set(structure);
-                }
-            },
-            error: () => {
-                if (request === this.structureRequests) {
-                    // The test cases offer to request the structure again; until then the dialog shows no test cases instead of waiting.
-                    this.structureCommit = undefined;
-                    this.structureFailed.set(true);
-                    this.structure.set({ testClasses: [] });
-                }
-            },
-        });
+        this.policyApi
+            .getTestStructure(exerciseId, commit)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (structure) => {
+                    if (request === this.structureRequests) {
+                        this.structure.set(structure);
+                    }
+                },
+                error: () => {
+                    if (request === this.structureRequests) {
+                        // The test cases offer to request the structure again; until then the dialog shows no test cases instead of waiting.
+                        this.structureCommit = undefined;
+                        this.structureFailed.set(true);
+                        this.structure.set({ testClasses: [] });
+                    }
+                },
+            });
     }
 
     protected onPolicyChange(updated: EditorPolicy): void {
@@ -466,45 +474,49 @@ export class SandboxPolicyEditorComponent {
         }
         this.banner.set({ kind: 'saving' });
         this.setSaving(true);
-        this.policyApi.savePolicies(exerciseId, change).subscribe({
-            next: (result) => {
-                this.setSaving(false);
-                // A load that is still pending started before this save, so its answer is older than the policies of the save.
-                this.loadRequests++;
-                this.loading.set(false);
-                this.loadFailed.set(false);
-                this.recovering.set(false);
-                this.unprocessed.set(undefined);
-                if (result.policies) {
-                    this.apply(toLoadedPolicies(result.policies));
-                }
-                if (result.configuration) {
-                    this.savedConfiguration = result.configuration;
-                    this.configurationChange.emit(result.configuration);
-                }
-                this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7) });
-            },
-            error: (error: HttpErrorResponse) => {
-                this.setSaving(false);
-                const errorKey = errorKeyOf(error);
-                if (errorKey === 'error.sandboxPolicySavedButNotRead') {
-                    // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
+        // An answer after the editor is gone, e.g. after leaving the page, has no editor or card left to show it in.
+        this.policyApi
+            .savePolicies(exerciseId, change)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (result) => {
+                    this.setSaving(false);
+                    // A load that is still pending started before this save, so its answer is older than the policies of the save.
+                    this.loadRequests++;
+                    this.loading.set(false);
+                    this.loadFailed.set(false);
+                    this.recovering.set(false);
                     this.unprocessed.set(undefined);
-                    this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
-                    this.recovering.set(true);
-                    this.retryLoad();
-                } else if (errorKey === 'error.sandboxProcessingFailed') {
-                    // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
-                    // instead of applying the change twice.
-                    this.unprocessed.set(change);
-                    this.banner.set({ kind: 'processingFailed' });
-                    this.recovering.set(true);
-                    this.retryLoad();
-                } else {
-                    this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
-                }
-            },
-        });
+                    if (result.policies) {
+                        this.apply(toLoadedPolicies(result.policies));
+                    }
+                    if (result.configuration) {
+                        this.savedConfiguration = result.configuration;
+                        this.configurationChange.emit(result.configuration);
+                    }
+                    this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7) });
+                },
+                error: (error: HttpErrorResponse) => {
+                    this.setSaving(false);
+                    const errorKey = errorKeyOf(error);
+                    if (errorKey === 'error.sandboxPolicySavedButNotRead') {
+                        // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
+                        this.unprocessed.set(undefined);
+                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
+                        this.recovering.set(true);
+                        this.retryLoad();
+                    } else if (errorKey === 'error.sandboxProcessingFailed') {
+                        // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
+                        // instead of applying the change twice.
+                        this.unprocessed.set(change);
+                        this.banner.set({ kind: 'processingFailed' });
+                        this.recovering.set(true);
+                        this.retryLoad();
+                    } else {
+                        this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
+                    }
+                },
+            });
     }
 
     /** Repeats a failed save: the request whose processing failed, or the current unsaved changes. */

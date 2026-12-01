@@ -485,6 +485,23 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.getPolicies).toHaveBeenCalledOnce();
     });
 
+    it('drops the answers that arrive after the editor is destroyed', () => {
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValue(pending);
+        create();
+        editFirstPolicy();
+        const configurations: SandboxConfiguration[] = [];
+        comp.configurationChange.subscribe((configuration) => configurations.push(configuration));
+        handlers.save();
+        expect(pending.observed).toBe(true);
+
+        fixture.destroy();
+
+        expect(pending.observed).toBe(false);
+        pending.next({ policies: loaded('b'.repeat(40)), configuration: configured() });
+        expect(configurations).toEqual([]);
+    });
+
     it('ignores a load that started before a save once the save answers', () => {
         create();
         editFirstPolicy();
