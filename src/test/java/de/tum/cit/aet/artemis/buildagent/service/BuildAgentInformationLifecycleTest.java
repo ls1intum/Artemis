@@ -64,6 +64,7 @@ class BuildAgentInformationLifecycleTest {
         ReflectionTestUtils.setField(service, "buildAgentDisplayName", "Agent");
         when(distributed.isConnectedToCluster()).thenReturn(true);
         when(distributed.getDistributedBuildAgentInformation()).thenReturn(agents);
+        org.mockito.Mockito.doCallRealMethod().when(distributed).removeBuildAgentRegistration("agent", "address", false);
         when(distributed.getLocalMemberAddress()).thenReturn("address");
         when(distributed.getProcessingJobs()).thenReturn(List.of());
         when(configuration.getThreadPoolSize()).thenReturn(3);
@@ -197,6 +198,17 @@ class BuildAgentInformationLifecycleTest {
         assertThat(agents.isEmpty()).isTrue();
         when(distributed.getDistributedBuildAgentInformation()).thenThrow(new IllegalStateException("store closed"));
         assertThatCode(service::removeLocalBuildAgentInformationOnShutdown).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shutdownPreservesRegistrationOfReplacementProcess() {
+        when(distributed.isInstanceRunning()).thenReturn(true);
+        var replacement = new BuildAgentInformation(new BuildAgentDTO("agent", "new-address", "Agent"), 1, 0, List.of(), BuildAgentStatus.IDLE, null, null, 0);
+        agents.put("agent", replacement);
+
+        service.removeLocalBuildAgentInformationOnShutdown();
+
+        assertThat(agents.get("agent")).isEqualTo(replacement);
     }
 
     @ParameterizedTest
