@@ -21,7 +21,9 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
  * of a test method instead of the one of its class, and a class annotation without a policy file makes Ares apply its strict default policy.
  * <p>
  * The policy editor shows the assignment of a policy as entries: the fully qualified name of a test class if the class annotation points to the policy and no
- * method annotation overrides it, so that test cases added to the class later use the policy too, and otherwise {@code Class#method} for each test case.
+ * method annotation overrides it, so that test cases added to the class later use the policy too, and otherwise {@code Class#method} for each test case. Test
+ * methods that share a name and test methods the class inherits from another test class cannot have an annotation of their own, so they always use the policy
+ * of the class annotation; among the entries of a class whose other test cases use other policies, they are listed by name, too.
  * <p>
  * A method annotation without a policy file, which gives the test case the strict default policy, and a switched-off method annotation are explicit
  * overrides too: the test case uses no policy file, and rewriting the assignments of its class keeps the annotation unless the test case is assigned.
@@ -45,17 +47,24 @@ public final class PolicyAssignments {
      * @param methodPolicyPaths the policy files the annotations of its test methods point to, by the name of the method
      * @param defaultMethods    the test methods whose annotation gives them the strict default policy, without a policy file
      * @param switchedOff       the test methods whose annotation switches the sandbox off or cannot be evaluated; they cannot be assigned
-     * @param overloaded        the test cases that more than one test method has, see {@link AresTestCases#overloadedTestCases(String)}; they cannot be
-     *                              assigned one by one
+     * @param overloaded        the test cases that more than one test method has, see {@link AresTestCases#overloadedTestCases(String)}, also with an
+     *                              inherited one; they use the policy of the class annotation and cannot be assigned one by one
      * @param testCases         the names of its test methods, in their order in the source
-     * @param inheritsTests     whether it runs a test method it inherits from another test class of the repository without overriding it, see
-     *                              {@link AresTestInheritance#inheritance(List, Map)}; such a method is not among its test cases
-     *                              and use the policy of its class annotation
+     * @param inheritedTests    the names of the test methods it runs that it inherits from another test class of the repository without overriding them, see
+     *                              {@link AresTestInheritance#inheritance(List, Map)}; they are not among its test cases and use the policy of its class
+     *                              annotation
      * @param runBySubclasses   the test methods that another test class of the repository runs with their annotations, because it extends this class
      *                              without overriding them, see {@link AresTestInheritance#inheritance(List, Map)}
      */
     record TestClass(String qualifiedName, String sourcePath, boolean active, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> defaultMethods,
-            Set<String> switchedOff, Set<String> overloaded, List<String> testCases, boolean inheritsTests, Set<String> runBySubclasses) {
+            Set<String> switchedOff, Set<String> overloaded, List<String> testCases, Set<String> inheritedTests, Set<String> runBySubclasses) {
+
+        /**
+         * @return whether it runs a test method it inherits from another test class of the repository, see {@link #inheritedTests()}
+         */
+        boolean inheritsTests() {
+            return !inheritedTests.isEmpty();
+        }
 
         /**
          * @return the test methods whose annotation stays as it is when the assignments of the class are rewritten, unless the method is assigned
@@ -81,13 +90,14 @@ public final class PolicyAssignments {
                 return entries;
             }
             for (String testCase : testCases) {
-                if (kept.contains(testCase) || overloaded.contains(testCase)) {
-                    continue;
-                }
-                String path = methodPolicyPaths.getOrDefault(testCase, classPolicyPath);
-                if (path != null) {
+                // Test methods that share a name follow the class annotation, see overloaded.
+                String path = overloaded.contains(testCase) ? classPolicyPath : methodPolicyPaths.getOrDefault(testCase, classPolicyPath);
+                if (path != null && (overloaded.contains(testCase) || !kept.contains(testCase))) {
                     entries.put(qualifiedName + METHOD_SEPARATOR + testCase, path);
                 }
+            }
+            if (classPolicyPath != null) {
+                inheritedTests.stream().sorted().forEach(testCase -> entries.put(qualifiedName + METHOD_SEPARATOR + testCase, classPolicyPath));
             }
             return entries;
         }
@@ -118,10 +128,10 @@ public final class PolicyAssignments {
                     classes.put(name,
                             new SandboxTestStructureDTO.TestClassDTO(name, testClass.testCases(), true, !testClass.active(),
                                     testClass.testCases().stream().filter(testClass.switchedOff()::contains).toList(),
-                                    testClass.testCases().stream().filter(testClass.overloaded()::contains).toList()));
+                                    testClass.testCases().stream().filter(testClass.overloaded()::contains).toList(), testClass.inheritedTests().stream().sorted().toList()));
                 }
                 else if (!testClassNames.contains(name)) {
-                    classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of()));
+                    classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of(), List.of()));
                 }
             }
         }
@@ -171,8 +181,15 @@ public final class PolicyAssignments {
             });
             // Like an annotation of a method, an empty path, e.g. @Policy(value = ""), names no policy file: the class uses the strict default policy.
             String classPolicyPath = annotation.policyPath().filter(path -> !path.isBlank()).orElse(null);
+            List<String> testCases = AresTestCases.testCases(source);
+            Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source));
+            Set<String> inheritedTests = new LinkedHashSet<>(inheritance.runInherited().getOrDefault(qualifiedName, Set.of()));
+            // A test method of the class that shares the name of an inherited one, e.g. with other parameters, cannot be told apart from it by name either,
+            // unless an annotation of its own gives it another policy, which the entry of its name then shows.
+            testCases.stream().filter(inheritedTests::contains).filter(testCase -> !type.methodPolicies().containsKey(testCase)).forEach(overloaded::add);
+            inheritedTests.removeAll(testCases);
             TestClass testClass = new TestClass(qualifiedName, sourcePath, annotation.isActivated(), classPolicyPath, Map.copyOf(methodPolicyPaths), Set.copyOf(defaultMethods),
-                    Set.copyOf(switchedOff), AresTestCases.overloadedTestCases(source), AresTestCases.testCases(source), inheritance.runInherited().contains(qualifiedName),
+                    Set.copyOf(switchedOff), Set.copyOf(overloaded), testCases, Set.copyOf(inheritedTests),
                     Set.copyOf(inheritance.runBySubclasses().getOrDefault(qualifiedName, Set.of())));
             testClasses.put(qualifiedName, testClass);
         });

@@ -84,6 +84,11 @@ final class AresTestCases {
 
     private static final Set<String> NOT_METHOD_NAMES = Set.of("if", "for", "while", "switch", "catch", "synchronized", "return", "new");
 
+    /** The words that precede a call rather than the name of a declared method, whose return type would stand there. */
+    private static final Set<String> NOT_A_RETURN_TYPE = Set.of("new", "return", "throw", "else", "case", "assert", "yield", "instanceof");
+
+    private static final String THROWS_KEYWORD = "throws";
+
     /** A modifier that lets a subclass in another package override a method. Masked comments and literals cannot contain it. */
     static final Pattern VISIBLE_IN_OTHER_PACKAGES = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(?:public|protected)(?!\\p{javaJavaIdentifierPart})");
 
@@ -202,10 +207,68 @@ final class AresTestCases {
         for (MatchResult annotation : testAnnotations(masked)) {
             MatchResult method = methodAfter(masked, annotation.end());
             if (method != null && !signatures.containsKey(method.start(1))) {
-                signatures.put(method.start(1), testSignature(masked, annotation, method, imported, typeVariableScopes));
+                signatures.put(method.start(1), signature(masked, memberStart(masked, annotation.start()), method, imported, typeVariableScopes));
             }
         }
         return signatures;
+    }
+
+    /**
+     * The signatures of all method declarations, also of those without a test annotation: JUnit runs no test method that a subclass overrides, whether or not
+     * the override is a test itself. A name followed by a parenthesis declares a method if a type precedes it and a body, a {@code throws} clause or, for an
+     * abstract method, a semicolon follows the parameters; a call has none of these, e.g. after {@code new}, {@code return}, a dot or an arrow.
+     *
+     * @param masked the masked content of a Java file
+     * @return the signatures of its method declarations, by the offset of their names
+     */
+    static Map<Integer, TestSignature> methodSignatures(String masked) {
+        Map<Integer, TestSignature> signatures = new HashMap<>();
+        Map<String, String> imported = importedTypes(masked);
+        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked);
+        Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
+        while (method.find()) {
+            if (isMethodDeclaration(masked, method)) {
+                signatures.put(method.start(1), signature(masked, memberStart(masked, method.start(1)), method.toMatchResult(), imported, typeVariableScopes));
+            }
+        }
+        return signatures;
+    }
+
+    /**
+     * @param method a name followed by a parenthesis, see {@link #IDENTIFIER_BEFORE_PARENTHESIS}
+     * @return whether the name is declared as a method there, see {@link #methodSignatures(String)}
+     */
+    private static boolean isMethodDeclaration(String masked, Matcher method) {
+        if (NOT_METHOD_NAMES.contains(method.group(1)) || NOT_A_RETURN_TYPE.contains(wordBefore(masked, method.start(1)))) {
+            return false;
+        }
+        int before = method.start(1) - 1;
+        while (before >= 0 && Character.isWhitespace(masked.charAt(before))) {
+            before--;
+        }
+        boolean typeBefore = before >= 0 && (Character.isJavaIdentifierPart(masked.charAt(before)) || masked.charAt(before) == ']'
+                || (masked.charAt(before) == '>' && (before == 0 || masked.charAt(before - 1) != '-')));
+        int close = AresPolicyAnnotations.matchingParenthesis(masked, method.end() - 1);
+        if (!typeBefore || close < 0) {
+            return false;
+        }
+        int after = skipWhitespace(masked, close + 1);
+        return after < masked.length() && (masked.charAt(after) == '{' || masked.charAt(after) == ';' || masked.startsWith(THROWS_KEYWORD, after));
+    }
+
+    /**
+     * @return the word that ends right before the offset, after any whitespace; empty if another character precedes it
+     */
+    private static String wordBefore(String masked, int offset) {
+        int end = offset;
+        while (end > 0 && Character.isWhitespace(masked.charAt(end - 1))) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && Character.isJavaIdentifierPart(masked.charAt(start - 1))) {
+            start--;
+        }
+        return masked.substring(start, end);
     }
 
     /**
@@ -228,15 +291,12 @@ final class AresTestCases {
     }
 
     /**
-     * @param annotation the test annotation of the method
-     * @param method     the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
+     * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
+     * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
-    private static TestSignature testSignature(String masked, MatchResult annotation, MatchResult method, Map<String, String> imported,
-            List<TypeVariableScope> typeVariableScopes) {
+    private static TestSignature signature(String masked, int memberStart, MatchResult method, Map<String, String> imported, List<TypeVariableScope> typeVariableScopes) {
         int close = AresPolicyAnnotations.matchingParenthesis(masked, method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
-        // The modifiers precede the name, also before the annotations; the previous member ends with a semicolon or a brace outside them.
-        int memberStart = memberStart(masked, annotation.start());
         boolean visible = VISIBLE_IN_OTHER_PACKAGES.matcher(masked.substring(memberStart, method.start(1))).find();
         int declaration = method.start(1);
         // The type parameters of the method itself precede its return type.

@@ -106,8 +106,8 @@ class SandboxPolicyResourceIntegrationTest extends AbstractSandboxIntegrationTes
         assertThat(policies.policies().getLast().readOnlyReason()).isEqualTo(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
 
         SandboxTestStructureDTO structure = request.get(basePath + "/test-structure?commit=" + policies.baseCommitHash(), HttpStatus.OK, SandboxTestStructureDTO.class);
-        assertThat(structure.testClasses())
-                .containsExactly(new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("sorts", "sortsManyElements"), true, false, List.of(), List.of()));
+        assertThat(structure.testClasses()).containsExactly(
+                new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", List.of("sorts", "sortsManyElements"), true, false, List.of(), List.of(), List.of()));
     }
 
     @Test
