@@ -60,13 +60,6 @@ public final class PolicyAssignments {
             Set<String> switchedOff, Set<String> overloaded, List<String> testCases, Set<String> inheritedTests, Set<String> runBySubclasses) {
 
         /**
-         * @return whether it runs a test method it inherits from another test class of the repository, see {@link #inheritedTests()}
-         */
-        boolean inheritsTests() {
-            return !inheritedTests.isEmpty();
-        }
-
-        /**
          * @return the test methods whose annotation stays as it is when the assignments of the class are rewritten, unless the method is assigned
          */
         Set<String> keptMethods() {

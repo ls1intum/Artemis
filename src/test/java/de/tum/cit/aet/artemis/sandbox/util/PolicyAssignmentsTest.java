@@ -54,10 +54,10 @@ class PolicyAssignmentsTest {
 
         PolicyAssignments.TestClass sortingTest = testClasses.get("de.example.SortingTest");
         PolicyAssignments.TestClass moreSortingTest = testClasses.get("de.example.MoreSortingTest");
-        assertThat(sortingTest.inheritsTests()).isFalse();
+        assertThat(sortingTest.inheritedTests()).isEmpty();
         assertThat(sortingTest.runBySubclasses()).containsExactlyInAnyOrder("sorts", "sortsManyElements");
         // The inherited tests run in the subclass with its annotation, but they are no test cases it declares itself.
-        assertThat(moreSortingTest.inheritsTests()).isTrue();
+        assertThat(moreSortingTest.inheritedTests()).containsExactlyInAnyOrder("sorts", "sortsManyElements");
         assertThat(moreSortingTest.testCases()).isEmpty();
         // The subclass runs them with the policy of its own class annotation.
         assertThat(PolicyAssignments.entriesByPolicy(testClasses.values()))
@@ -72,7 +72,7 @@ class PolicyAssignmentsTest {
                 .read(Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(override)));
 
         assertThat(testClasses.get("de.example.SortingTest").runBySubclasses()).containsExactly("sortsManyElements");
-        assertThat(testClasses.get("de.example.MoreSortingTest").inheritsTests()).isTrue();
+        assertThat(testClasses.get("de.example.MoreSortingTest").inheritedTests()).containsExactly("sortsManyElements");
         assertThat(testClasses.get("de.example.MoreSortingTest").testCases()).containsExactly("sorts");
     }
 
@@ -81,7 +81,7 @@ class PolicyAssignmentsTest {
         Map<String, PolicyAssignments.TestClass> testClasses = PolicyAssignments.read(Map.of("test/de/example/SortingTest.java", SORTING_TEST));
 
         assertThat(testClasses.get("de.example.SortingTest").runBySubclasses()).isEmpty();
-        assertThat(testClasses.get("de.example.SortingTest").inheritsTests()).isFalse();
+        assertThat(testClasses.get("de.example.SortingTest").inheritedTests()).isEmpty();
     }
 
     @Test
