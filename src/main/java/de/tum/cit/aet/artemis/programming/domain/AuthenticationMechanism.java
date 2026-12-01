@@ -40,7 +40,7 @@ public enum AuthenticationMechanism {
     BUILD_JOB_TOKEN,
 
     /**
-     * A coding agent used the personal access token of an instructor or editor, which opens only the template, solution, tests and auxiliary
+     * A coding agent used the agent token of an instructor or editor, which opens only the template, solution, tests and auxiliary
      * repositories of exercises in the courses of its owner, and lets it push only while an exercise is still a draft. Appended at the end,
      * because the access log stores the position of a mechanism.
      */

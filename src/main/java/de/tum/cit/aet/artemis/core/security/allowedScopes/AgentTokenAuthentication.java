@@ -9,13 +9,13 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 
 /**
- * The authentication of a request made with a personal access token.
+ * The authentication of a request made with an agent token.
  * <p>
  * It looks like the authentication of the token's owner, with one difference that matters: it also carries the token's
  * scopes, which {@link AllowedScopesInterceptor} checks against the endpoint. Requests authenticated any other way never
  * have this type, so the interceptor does not apply to them.
  */
-public class PersonalAccessTokenAuthentication extends UsernamePasswordAuthenticationToken {
+public class AgentTokenAuthentication extends UsernamePasswordAuthenticationToken {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -24,7 +24,7 @@ public class PersonalAccessTokenAuthentication extends UsernamePasswordAuthentic
 
     private final Set<AgentScope> scopes;
 
-    public PersonalAccessTokenAuthentication(String login, Collection<? extends GrantedAuthority> authorities, long tokenId, Set<AgentScope> scopes) {
+    public AgentTokenAuthentication(String login, Collection<? extends GrantedAuthority> authorities, long tokenId, Set<AgentScope> scopes) {
         super(new User(login, "", authorities), null, authorities);
         this.tokenId = tokenId;
         this.scopes = Set.copyOf(scopes);

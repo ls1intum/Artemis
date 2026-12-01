@@ -1,5 +1,5 @@
-/** A personal access token as listed in the settings. The secret is never part of it. */
-export interface PersonalAccessTokenDTO {
+/** An agent token as listed in the settings. The secret is never part of it. */
+export interface AgentTokenDTO {
     id: number;
     name: string;
     /** The first characters of the secret, to tell tokens apart. */
@@ -10,14 +10,14 @@ export interface PersonalAccessTokenDTO {
     lastUsedDate?: string;
 }
 
-export interface CreatePersonalAccessTokenDTO {
+export interface CreateAgentTokenDTO {
     name: string;
     scopes: string[];
     expiresInDays?: number;
 }
 
 /** The response to creating a token. The secret is available only in this response. */
-export interface CreatedPersonalAccessTokenDTO {
-    token: PersonalAccessTokenDTO;
+export interface CreatedAgentTokenDTO {
+    token: AgentTokenDTO;
     secret: string;
 }

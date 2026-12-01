@@ -10,7 +10,7 @@ import { CopyToClipboardButtonComponent } from 'app/shared-ui/components/buttons
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { PersonalAccessTokenApiService } from './services/personal-access-token-api.service';
+import { AgentTokenApiService } from './services/agent-token-api.service';
 import { getScopeLabelKey } from './util/agent-access.util';
 
 @Component({
@@ -29,7 +29,7 @@ import { getScopeLabelKey } from './util/agent-access.util';
     ],
 })
 export class CreateAgentTokenDialogComponent {
-    private readonly api = inject(PersonalAccessTokenApiService);
+    private readonly api = inject(AgentTokenApiService);
     private readonly alertService = inject(AlertService);
 
     readonly faCircleExclamation = faCircleExclamation;

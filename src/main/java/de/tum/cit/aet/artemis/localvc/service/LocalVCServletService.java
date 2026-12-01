@@ -43,7 +43,7 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.core.util.TimeLogUtil;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
@@ -350,14 +350,14 @@ public class LocalVCServletService {
             throw new LocalVCAuthException("Account is not active");
         }
 
-        // A personal access token of a coding agent. It is never tried as a password or compared with the other tokens.
+        // An agent token of a coding agent. It is never tried as a password or compared with the other tokens.
         if (LocalVCAgentTokenService.isAgentToken(passwordOrToken)) {
             // As for a password: the handshake request was charged before, a data transfer request is charged here, so that a guessed token costs the same as a guessed
             // password on either request, and the token is given back once the credential is accepted.
             if (!isHandshakeRequest(request)) {
                 spendAuthenticationRateLimit(request);
             }
-            PersonalAccessTokenAuthentication agentToken = agentTokenService.authenticate(user, passwordOrToken);
+            AgentTokenAuthentication agentToken = agentTokenService.authenticate(user, passwordOrToken);
             rateLimitService.refundPerMinute(resolveClientAddress(request), RateLimitType.GIT_AUTHENTICATION);
             return new AuthenticatedUser(user, AuthenticationMechanism.AGENT_ACCESS_TOKEN, agentToken);
         }
@@ -426,9 +426,9 @@ public class LocalVCServletService {
      *
      * @param user       the authenticated account
      * @param mechanism  the credential it authenticated with
-     * @param agentToken the personal access token it authenticated with, if that is the credential
+     * @param agentToken the agent token it authenticated with, if that is the credential
      */
-    private record AuthenticatedUser(User user, AuthenticationMechanism mechanism, @Nullable PersonalAccessTokenAuthentication agentToken) {
+    private record AuthenticatedUser(User user, AuthenticationMechanism mechanism, @Nullable AgentTokenAuthentication agentToken) {
 
         AuthenticatedUser(User user, AuthenticationMechanism mechanism) {
             this(user, mechanism, null);
@@ -519,7 +519,7 @@ public class LocalVCServletService {
     }
 
     /**
-     * Examines a push that a personal access token makes, once its commands are known: the exercise has to be a draft without participations still, which the check before
+     * Examines a push that an agent token makes, once its commands are known: the exercise has to be a draft without participations still, which the check before
      * the push could not guarantee for a push that takes long to arrive. A push that passes is written to the audit log.
      *
      * @param user       the owner of the token

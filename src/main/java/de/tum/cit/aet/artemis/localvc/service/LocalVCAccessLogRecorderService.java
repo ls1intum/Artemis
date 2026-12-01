@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import static de.tum.cit.aet.artemis.localvc.service.GitTokenGenerationService.GIT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.localvc.service.LocalVCCredentials.extractUsernameAndPassword;
@@ -81,7 +81,7 @@ public class LocalVCAccessLogRecorderService {
      *
      * @param vcsAccessLogService                     writes the entries, absent on an installation without LocalVC
      * @param userRepository                          finds the user of a rejected request
-     * @param userVcsAccessTokenService               tells whether a credential is the personal access token of a user
+     * @param userVcsAccessTokenService               tells whether a credential is the deprecated personal VCS access token of a user
      * @param staffGitTokenRepository                 tells whether a credential is the token of a user for one repository
      * @param programmingExerciseParticipationService finds the participation a rejected attempt is written for
      */
@@ -352,7 +352,7 @@ public class LocalVCAccessLogRecorderService {
         UsernameAndPassword usernameAndPassword = extractUsernameAndPassword(authorizationHeader);
 
         String password = usernameAndPassword.password();
-        if (password.startsWith(PERSONAL_ACCESS_TOKEN_PREFIX)) {
+        if (password.startsWith(AGENT_TOKEN_PREFIX)) {
             return AuthenticationMechanism.AGENT_ACCESS_TOKEN;
         }
         if (!password.startsWith(GIT_TOKEN_PREFIX)) {

@@ -20,4 +20,11 @@
             <renameTable oldTableName="staff_git_token" newTableName="repository_vcs_access_token"/>
         </rollback>
     </changeSet>
+
+    <changeSet id="20261129194836-03-rename-agent-token" author="marlonnienaber">
+        <renameTable oldTableName="personal_access_token" newTableName="agent_token"/>
+        <rollback>
+            <renameTable oldTableName="agent_token" newTableName="personal_access_token"/>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

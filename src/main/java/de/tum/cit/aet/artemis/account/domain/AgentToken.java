@@ -15,15 +15,15 @@ import de.tum.cit.aet.artemis.core.domain.DomainObject;
 import de.tum.cit.aet.artemis.core.domain.Parent;
 
 /**
- * A personal access token with which a user lets a program, typically a coding agent, call the REST API on their behalf.
+ * An agent token with which a user lets a program, typically a coding agent, call the REST API on their behalf.
  * <p>
  * Only a SHA-256 hash of the secret is stored, and the secret itself is shown once, when the token is created. The token
  * holds the user's id rather than a {@code User} association, as {@link de.tum.cit.aet.artemis.programming.domain.UserVCSAccessToken}
  * does: nothing on {@code User} points back here, so loading a user never pulls this table in.
  */
 @Entity
-@Table(name = "personal_access_token")
-public class PersonalAccessToken extends DomainObject {
+@Table(name = "agent_token")
+public class AgentToken extends DomainObject {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -61,11 +61,11 @@ public class PersonalAccessToken extends DomainObject {
     @Column(name = "revoked_date")
     private Instant revokedDate;
 
-    public PersonalAccessToken() {
+    public AgentToken() {
         // needed by Hibernate
     }
 
-    public PersonalAccessToken(long userId, String name, String tokenPrefix, String tokenHash, String scopes, Instant createdDate, Instant expiryDate) {
+    public AgentToken(long userId, String name, String tokenPrefix, String tokenHash, String scopes, Instant createdDate, Instant expiryDate) {
         this.userId = userId;
         this.name = name;
         this.tokenPrefix = tokenPrefix;

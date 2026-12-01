@@ -296,7 +296,7 @@ export class AccountService implements IAccountService {
     }
 
     /**
-     * Whether the user may create personal access tokens for agent access, as the server decides: an editor or instructor of at least one course who is not
+     * Whether the user may create agent tokens for agent access, as the server decides: an editor or instructor of at least one course who is not
      * an administrator.
      */
     mayCreateAgentTokens(): boolean {

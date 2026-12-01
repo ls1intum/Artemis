@@ -659,7 +659,7 @@
                     },
                     "GIT_CREDENTIALS": {
                         "name": "SSH keys and access tokens",
-                        "description": "SSH keys and personal access tokens for Git."
+                        "description": "SSH keys, Git tokens and personal VCS access tokens."
                     },
                     "PERSONAL_DATA_EXPORT": {
                         "name": "Personal data export",
@@ -667,7 +667,7 @@
                     },
                     "AGENT_ACCESS": {
                         "name": "Agent access tokens",
-                        "description": "Creating and revoking personal access tokens that let coding agents act on one's behalf."
+                        "description": "Creating and revoking agent tokens that let coding agents act on one's behalf."
                     },
                     "LTI": {
                         "name": "LTI",

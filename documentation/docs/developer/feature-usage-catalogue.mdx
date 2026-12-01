@@ -1272,7 +1272,7 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 
 ### SSH keys and access tokens
 
-`GIT_CREDENTIALS`: SSH keys and personal access tokens for Git.
+`GIT_CREDENTIALS`: SSH keys, Git tokens and personal VCS access tokens.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
@@ -1292,12 +1292,12 @@ Also recorded outside REST by `ContinuousPlagiarismControlService`.
 
 ### Agent access tokens
 
-`AGENT_ACCESS`: Creating and revoking personal access tokens that let coding agents act on one's behalf.
+`AGENT_ACCESS`: Creating and revoking agent tokens that let coding agents act on one's behalf.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| account | `AdminPersonalAccessTokenResource` | 1 | 1 | 0 | 0 |
-| account | `PersonalAccessTokenResource` | 2 | 2 | 0 | 0 |
+| account | `AdminAgentTokenResource` | 1 | 1 | 0 | 0 |
+| account | `AgentTokenResource` | 2 | 2 | 0 | 0 |
 | core | `AgentMcpResource` | 1 | 0 | 0 | 0 |
 
 ## Integrations

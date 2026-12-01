@@ -6,13 +6,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
 import { AgentAccessSettingsComponent } from 'app/account/user/settings/credentials/agent-access-settings/agent-access-settings.component';
-import { PersonalAccessTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/personal-access-token-api.service';
-import { PersonalAccessTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/personal-access-token.dto';
+import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/agent-token-api.service';
+import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
-const existingToken: PersonalAccessTokenDTO = {
+const existingToken: AgentTokenDTO = {
     id: 1,
     name: 'existing',
     tokenPrefix: 'art_pat_Zz9Y',
@@ -25,7 +25,7 @@ describe('AgentAccessSettingsComponent', () => {
     let fixture: ComponentFixture<AgentAccessSettingsComponent>;
     let component: AgentAccessSettingsComponent;
     let creationDialog: CreateAgentTokenDialogComponent;
-    let api: PersonalAccessTokenApiService;
+    let api: AgentTokenApiService;
     let alertService: AlertService;
 
     beforeEach(async () => {
@@ -38,7 +38,7 @@ describe('AgentAccessSettingsComponent', () => {
             ],
         }).compileComponents();
 
-        api = TestBed.inject(PersonalAccessTokenApiService);
+        api = TestBed.inject(AgentTokenApiService);
         alertService = TestBed.inject(AlertService);
         vi.spyOn(alertService, 'success');
         vi.spyOn(alertService, 'error');

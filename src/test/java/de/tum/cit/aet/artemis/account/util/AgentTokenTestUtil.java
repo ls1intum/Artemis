@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.account.util;
 
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,23 +21,23 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import tools.jackson.core.JacksonException;
 
-import de.tum.cit.aet.artemis.account.domain.PersonalAccessToken;
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
+import de.tum.cit.aet.artemis.account.domain.AgentToken;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 
 /**
- * Stores personal access tokens with a known secret, so that tests can call the REST API with them.
+ * Stores agent tokens with a known secret, so that tests can call the REST API with them.
  */
-public final class PersonalAccessTokenTestUtil {
+public final class AgentTokenTestUtil {
 
-    private PersonalAccessTokenTestUtil() {
+    private AgentTokenTestUtil() {
     }
 
     /**
      * A stored token together with its secret, which the database does not keep.
      */
-    public record SavedToken(PersonalAccessToken token, String secret) {
+    public record SavedToken(AgentToken token, String secret) {
 
         /**
          * @return the value of the Authorization header that authenticates with this token
@@ -56,12 +56,11 @@ public final class PersonalAccessTokenTestUtil {
      * @param lifetime   how long the token is valid from now; negative for one that has already expired
      * @return the stored token and its secret
      */
-    public static SavedToken saveToken(PersonalAccessTokenRepository repository, long userId, Set<AgentScope> scopes, Duration lifetime) {
-        String secret = PERSONAL_ACCESS_TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "");
+    public static SavedToken saveToken(AgentTokenRepository repository, long userId, Set<AgentScope> scopes, Duration lifetime) {
+        String secret = AGENT_TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "");
         Instant now = Instant.now();
         String joinedScopes = scopes.stream().map(AgentScope::getValue).collect(Collectors.joining(","));
-        var token = new PersonalAccessToken(userId, "test token", secret.substring(0, PERSONAL_ACCESS_TOKEN_PREFIX.length() + 4), sha256(secret), joinedScopes, now,
-                now.plus(lifetime));
+        var token = new AgentToken(userId, "test token", secret.substring(0, AGENT_TOKEN_PREFIX.length() + 4), sha256(secret), joinedScopes, now, now.plus(lifetime));
         return new SavedToken(repository.save(token), secret);
     }
 

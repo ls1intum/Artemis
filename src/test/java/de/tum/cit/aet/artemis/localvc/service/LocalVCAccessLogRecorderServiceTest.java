@@ -202,7 +202,7 @@ class LocalVCAccessLogRecorderServiceTest {
     }
 
     @Test
-    void aPersonalAccessTokenOfACodingAgentIsLoggedAsSuch() throws Exception {
+    void aAgentTokenOfACodingAgentIsLoggedAsSuch() throws Exception {
         HttpServletRequest request = mock(HttpServletRequest.class);
         String authHeader = "Basic " + java.util.Base64.getEncoder().encodeToString(("user:art_pat_" + "a".repeat(43)).getBytes());
         when(request.getHeader(HttpHeaders.AUTHORIZATION)).thenReturn(authHeader);

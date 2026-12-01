@@ -16,7 +16,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 /**
- * Keeps a programming exercise that is changed with a personal access token a draft.
+ * Keeps a programming exercise that is changed with an agent token a draft.
  * <p>
  * Besides the date rules every kind of exercise follows, a programming exercise must have no student participations: changing
  * its problem statement, tests or timeline would affect work students have already started. Requests that are not made with a
@@ -54,7 +54,7 @@ public class ProgrammingExerciseDraftGuardService {
     }
 
     /**
-     * Tells why a personal access token may not push to the repositories of an exercise: it is already visible to students, or has
+     * Tells why an agent token may not push to the repositories of an exercise: it is already visible to students, or has
      * participations, and a push would change work that exists. The rule is the one that applies to changing the exercise with a request.
      *
      * @param exerciseId  the id of the exercise

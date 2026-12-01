@@ -56,12 +56,12 @@ public class OpenAPIConfiguration {
 
     private static final String AGENT_API_GROUP = "agent";
 
-    private static final String AGENT_SECURITY_SCHEME = "personalAccessToken";
+    private static final String AGENT_SECURITY_SCHEME = "agentToken";
 
     private static final String AGENT_API_VERSION = "1";
 
     private static final String AGENT_API_DESCRIPTION = """
-            The part of the Artemis REST API that a personal access token can call. Create a token in User Settings under Agent Access \
+            The part of the Artemis REST API that an agent token can call. Create a token in User Settings under Agent Access \
             and send it as `Authorization: Bearer art_pat_...`. A token acts as its owner, with at most the owner's role in each course, \
             and only on operations whose scopes it holds. Exercises and lecture units created through this API get a release date in \
             the future, which publishes them on its own, so a person must review them before it. Announcements, lectures and competencies \
@@ -228,7 +228,7 @@ public class OpenAPIConfiguration {
     }
 
     /**
-     * Registers the agent API, a second specification that lists only the endpoints a personal access token can call, that is those
+     * Registers the agent API, a second specification that lists only the endpoints an agent token can call, that is those
      * annotated with {@link AllowedScopes}. It exists only while the specifications are generated, so a running server does not
      * serve it. It is deliberately not limited to the packages of the application specification, which feeds the generated client.
      *
@@ -255,7 +255,7 @@ public class OpenAPIConfiguration {
                 openApi.components(new Components());
             }
             openApi.getComponents().addSecuritySchemes(AGENT_SECURITY_SCHEME,
-                    new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").description("A personal access token, which starts with art_pat_."));
+                    new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").description("An agent token, which starts with art_pat_."));
             openApi.addSecurityItem(new SecurityRequirement().addList(AGENT_SECURITY_SCHEME));
             openApi.getPaths().values().forEach(pathItem -> pathItem.readOperations().forEach(operation -> {
                 ApiResponses responses = operation.getResponses();

@@ -10,8 +10,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
-import { PersonalAccessTokenApiService } from './services/personal-access-token-api.service';
-import { PersonalAccessTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/personal-access-token.dto';
+import { AgentTokenApiService } from './services/agent-token-api.service';
+import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
 
 import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.component';
 import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.component';
@@ -36,7 +36,7 @@ import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.compone
     ],
 })
 export class AgentAccessSettingsComponent {
-    private readonly api = inject(PersonalAccessTokenApiService);
+    private readonly api = inject(AgentTokenApiService);
     private readonly alertService = inject(AlertService);
 
     readonly faCircleExclamation = faCircleExclamation;
@@ -45,7 +45,7 @@ export class AgentAccessSettingsComponent {
     readonly faTrash = faTrash;
 
     readonly tokensResource = resource({ loader: () => this.api.getTokens() });
-    readonly selectedToken = signal<PersonalAccessTokenDTO | undefined>(undefined);
+    readonly selectedToken = signal<AgentTokenDTO | undefined>(undefined);
     readonly creating = signal(false);
 
     async revokeToken(tokenId: number) {

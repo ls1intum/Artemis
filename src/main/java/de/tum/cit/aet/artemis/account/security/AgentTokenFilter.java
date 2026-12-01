@@ -1,8 +1,8 @@
 package de.tum.cit.aet.artemis.account.security;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.BEARER_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.JWT_COOKIE_NAME;
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
 
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -25,18 +25,18 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.GenericFilterBean;
 import org.springframework.web.util.WebUtils;
 
-import de.tum.cit.aet.artemis.account.service.PersonalAccessTokenService;
+import de.tum.cit.aet.artemis.account.service.AgentTokenService;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentAccessErrors;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 
 /**
- * Authenticates requests that carry a personal access token as a bearer token.
+ * Authenticates requests that carry an agent token as a bearer token.
  * <p>
  * Only {@code /api/} requests are considered. A request with an invalid, expired or revoked token is rejected with 401
  * instead of falling through as anonymous, so that a client learns that its token is the problem. Which endpoints such a
  * request may reach is decided afterwards by {@code AllowedScopesInterceptor}.
  */
-public class PersonalAccessTokenFilter extends GenericFilterBean {
+public class AgentTokenFilter extends GenericFilterBean {
 
     /** A separate logger so that operators can route the audit trail of token calls independently. */
     private static final Logger log = LoggerFactory.getLogger("de.tum.cit.aet.artemis.agentaccess.audit");
@@ -44,10 +44,10 @@ public class PersonalAccessTokenFilter extends GenericFilterBean {
     private static final String API_PREFIX = "/api/";
 
     /** Resolved per request rather than injected: the service exists only when agent access is enabled. */
-    private final ObjectProvider<PersonalAccessTokenService> personalAccessTokenService;
+    private final ObjectProvider<AgentTokenService> agentTokenService;
 
-    public PersonalAccessTokenFilter(ObjectProvider<PersonalAccessTokenService> personalAccessTokenService) {
-        this.personalAccessTokenService = personalAccessTokenService;
+    public AgentTokenFilter(ObjectProvider<AgentTokenService> agentTokenService) {
+        this.agentTokenService = agentTokenService;
     }
 
     @Override
@@ -65,12 +65,12 @@ public class PersonalAccessTokenFilter extends GenericFilterBean {
 
         if (WebUtils.getCookie(request, JWT_COOKIE_NAME) != null) {
             // The same single-method rule the JWT filter applies to a cookie together with a bearer token.
-            AgentAccessErrors.reject(response, HttpStatus.BAD_REQUEST, "Send either a personal access token or a session cookie, not both.");
+            AgentAccessErrors.reject(response, HttpStatus.BAD_REQUEST, "Send either an agent token or a session cookie, not both.");
             return;
         }
 
-        PersonalAccessTokenService service = personalAccessTokenService.getIfAvailable();
-        Optional<PersonalAccessTokenAuthentication> authentication = service != null ? service.authenticate(secret) : Optional.empty();
+        AgentTokenService service = agentTokenService.getIfAvailable();
+        Optional<AgentTokenAuthentication> authentication = service != null ? service.authenticate(secret) : Optional.empty();
         if (authentication.isEmpty()) {
             AgentAccessErrors.reject(response, HttpStatus.UNAUTHORIZED, "The token is unknown, expired or revoked, or its owner may not use tokens.");
             return;
@@ -112,6 +112,6 @@ public class PersonalAccessTokenFilter extends GenericFilterBean {
             return null;
         }
         String credentials = authorizationHeader.substring(BEARER_PREFIX.length()).trim();
-        return credentials.startsWith(PERSONAL_ACCESS_TOKEN_PREFIX) ? credentials : null;
+        return credentials.startsWith(AGENT_TOKEN_PREFIX) ? credentials : null;
     }
 }

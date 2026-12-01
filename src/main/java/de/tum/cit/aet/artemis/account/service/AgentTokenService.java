@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.account.service;
 
-import static de.tum.cit.aet.artemis.core.config.Constants.PERSONAL_ACCESS_TOKEN_PREFIX;
+import static de.tum.cit.aet.artemis.core.config.Constants.AGENT_TOKEN_PREFIX;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.nio.charset.StandardCharsets;
@@ -29,13 +29,13 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.config.AgentAccessEnabled;
+import de.tum.cit.aet.artemis.account.domain.AgentToken;
 import de.tum.cit.aet.artemis.account.domain.Authority;
-import de.tum.cit.aet.artemis.account.domain.PersonalAccessToken;
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.account.dto.CreatePersonalAccessTokenDTO;
-import de.tum.cit.aet.artemis.account.dto.CreatedPersonalAccessTokenDTO;
-import de.tum.cit.aet.artemis.account.dto.PersonalAccessTokenDTO;
-import de.tum.cit.aet.artemis.account.repository.PersonalAccessTokenRepository;
+import de.tum.cit.aet.artemis.account.dto.AgentTokenDTO;
+import de.tum.cit.aet.artemis.account.dto.CreateAgentTokenDTO;
+import de.tum.cit.aet.artemis.account.dto.CreatedAgentTokenDTO;
+import de.tum.cit.aet.artemis.account.repository.AgentTokenRepository;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -43,11 +43,11 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.UserCourseRoleRepository;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
-import de.tum.cit.aet.artemis.core.security.allowedScopes.PersonalAccessTokenAuthentication;
+import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentTokenAuthentication;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 
 /**
- * Creates, lists, revokes and authenticates personal access tokens.
+ * Creates, lists, revokes and authenticates agent tokens.
  * <p>
  * Present only when {@code artemis.agent-access.enabled} is true. A token authenticates as its owner, never as an
  * administrator: accounts with an admin authority can neither create a token nor authenticate with one, because the
@@ -58,9 +58,9 @@ import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 @Conditional(AgentAccessEnabled.class)
 @Lazy
 @Service
-public class PersonalAccessTokenService {
+public class AgentTokenService {
 
-    private static final String ENTITY_NAME = "personalAccessToken";
+    private static final String ENTITY_NAME = "agentToken";
 
     private static final int MAX_USABLE_TOKENS_PER_USER = 25;
 
@@ -71,7 +71,7 @@ public class PersonalAccessTokenService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
-    private final PersonalAccessTokenRepository personalAccessTokenRepository;
+    private final AgentTokenRepository agentTokenRepository;
 
     private final UserRepository userRepository;
 
@@ -81,9 +81,9 @@ public class PersonalAccessTokenService {
 
     private final int maxLifetimeInDays;
 
-    public PersonalAccessTokenService(PersonalAccessTokenRepository personalAccessTokenRepository, UserRepository userRepository, UserActivityService userActivityService,
+    public AgentTokenService(AgentTokenRepository agentTokenRepository, UserRepository userRepository, UserActivityService userActivityService,
             UserCourseRoleRepository userCourseRoleRepository, @Value("${artemis.agent-access.max-lifetime-in-days:90}") int maxLifetimeInDays) {
-        this.personalAccessTokenRepository = personalAccessTokenRepository;
+        this.agentTokenRepository = agentTokenRepository;
         this.userRepository = userRepository;
         this.userActivityService = userActivityService;
         this.userCourseRoleRepository = userCourseRoleRepository;
@@ -100,7 +100,7 @@ public class PersonalAccessTokenService {
      * @throws AccessForbiddenException if the user is an administrator or neither an instructor nor an editor, or the session started before the credentials of the user last
      *                                      changed
      */
-    public CreatedPersonalAccessTokenDTO create(User user, CreatePersonalAccessTokenDTO request, @Nullable Instant sessionStartedAt) {
+    public CreatedAgentTokenDTO create(User user, CreateAgentTokenDTO request, @Nullable Instant sessionStartedAt) {
         requireMayCreateTokens(user.getId());
         // A password reset ends the tokens created before it, and it has to end the sessions that could still create one as well: otherwise a stolen session
         // outlives the reset by creating a token that does not.
@@ -115,19 +115,19 @@ public class PersonalAccessTokenService {
             throw new BadRequestAlertException("The lifetime of a token is at most " + maxLifetimeInDays + " days", ENTITY_NAME, "lifetimeTooLong");
         }
         Instant now = Instant.now();
-        if (personalAccessTokenRepository.countUsableByUserId(user.getId(), now) >= MAX_USABLE_TOKENS_PER_USER) {
+        if (agentTokenRepository.countUsableByUserId(user.getId(), now) >= MAX_USABLE_TOKENS_PER_USER) {
             throw new BadRequestAlertException("A user can have at most " + MAX_USABLE_TOKENS_PER_USER + " tokens", ENTITY_NAME, "tooManyTokens");
         }
 
         byte[] randomBytes = new byte[32];
         SECURE_RANDOM.nextBytes(randomBytes);
-        String secret = PERSONAL_ACCESS_TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
-        String prefix = secret.substring(0, PERSONAL_ACCESS_TOKEN_PREFIX.length() + DISPLAYED_SECRET_CHARACTERS);
+        String secret = AGENT_TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        String prefix = secret.substring(0, AGENT_TOKEN_PREFIX.length() + DISPLAYED_SECRET_CHARACTERS);
         String joinedScopes = scopes.stream().map(AgentScope::getValue).collect(Collectors.joining(","));
 
-        var token = new PersonalAccessToken(user.getId(), request.name().strip(), prefix, hash(secret), joinedScopes, now, now.plus(lifetimeInDays, ChronoUnit.DAYS));
-        token = personalAccessTokenRepository.save(token);
-        return new CreatedPersonalAccessTokenDTO(toDTO(token), secret);
+        var token = new AgentToken(user.getId(), request.name().strip(), prefix, hash(secret), joinedScopes, now, now.plus(lifetimeInDays, ChronoUnit.DAYS));
+        token = agentTokenRepository.save(token);
+        return new CreatedAgentTokenDTO(toDTO(token), secret);
     }
 
     /**
@@ -136,8 +136,8 @@ public class PersonalAccessTokenService {
      * @param user the owner
      * @return the tokens, without secrets
      */
-    public List<PersonalAccessTokenDTO> list(User user) {
-        return personalAccessTokenRepository.findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(user.getId()).stream().map(PersonalAccessTokenService::toDTO).toList();
+    public List<AgentTokenDTO> list(User user) {
+        return agentTokenRepository.findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(user.getId()).stream().map(AgentTokenService::toDTO).toList();
     }
 
     /**
@@ -148,8 +148,8 @@ public class PersonalAccessTokenService {
      * @throws EntityNotFoundException if the user has no such token that is still active
      */
     public void revoke(User user, long tokenId) {
-        if (personalAccessTokenRepository.revoke(tokenId, user.getId(), Instant.now()) == 0) {
-            throw new EntityNotFoundException("PersonalAccessToken", tokenId);
+        if (agentTokenRepository.revoke(tokenId, user.getId(), Instant.now()) == 0) {
+            throw new EntityNotFoundException("AgentToken", tokenId);
         }
     }
 
@@ -159,9 +159,9 @@ public class PersonalAccessTokenService {
      * @param secret the secret from the Authorization header
      * @return the authentication, or empty if the secret is unknown, revoked or expired, was created before the owner's credentials last changed, or its owner may not use tokens
      */
-    public Optional<PersonalAccessTokenAuthentication> authenticate(String secret) {
+    public Optional<AgentTokenAuthentication> authenticate(String secret) {
         Instant now = Instant.now();
-        Optional<PersonalAccessToken> token = personalAccessTokenRepository.findByTokenHash(hash(secret)).filter(candidate -> candidate.isUsableAt(now));
+        Optional<AgentToken> token = agentTokenRepository.findByTokenHash(hash(secret)).filter(candidate -> candidate.isUsableAt(now));
         if (token.isEmpty()) {
             return Optional.empty();
         }
@@ -179,19 +179,19 @@ public class PersonalAccessTokenService {
             return Optional.empty();
         }
 
-        personalAccessTokenRepository.touchLastUsed(token.get().getId(), now, now.minus(LAST_USED_UPDATE_INTERVAL));
+        agentTokenRepository.touchLastUsed(token.get().getId(), now, now.minus(LAST_USED_UPDATE_INTERVAL));
         var authorities = authorityNames.stream().map(SimpleGrantedAuthority::new).toList();
-        return Optional.of(new PersonalAccessTokenAuthentication(owner.get().getLogin(), authorities, token.get().getId(), parseScopes(token.get().getScopes())));
+        return Optional.of(new AgentTokenAuthentication(owner.get().getLogin(), authorities, token.get().getId(), parseScopes(token.get().getScopes())));
     }
 
     private void requireMayCreateTokens(long userId) {
         Set<String> authorityNames = userRepository.findOneWithAuthoritiesById(userId).map(User::getAuthorities).orElseThrow(() -> new EntityNotFoundException("User", userId))
                 .stream().map(Authority::getName).collect(Collectors.toSet());
         if (AuthorizationCheckService.isAdminByAuthorityName(authorityNames)) {
-            throw new AccessForbiddenException("Administrators cannot use personal access tokens");
+            throw new AccessForbiddenException("Administrators cannot use agent tokens");
         }
         if (!userCourseRoleRepository.existsByUser_IdAndRoleIn(userId, List.of(CourseRole.EDITOR, CourseRole.INSTRUCTOR))) {
-            throw new AccessForbiddenException("Only instructors and editors can create personal access tokens");
+            throw new AccessForbiddenException("Only instructors and editors can create agent tokens");
         }
     }
 
@@ -202,7 +202,7 @@ public class PersonalAccessTokenService {
      * @return the tokens, without secrets
      * @throws EntityNotFoundException if there is no user with the login
      */
-    public List<PersonalAccessTokenDTO> listForLogin(String login) {
+    public List<AgentTokenDTO> listForLogin(String login) {
         return list(userRepository.findOneByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login)));
     }
 
@@ -215,7 +215,7 @@ public class PersonalAccessTokenService {
      */
     public int revokeAllForLogin(String login) {
         User owner = userRepository.findOneByLogin(login).orElseThrow(() -> new EntityNotFoundException("User", login));
-        return personalAccessTokenRepository.revokeAllOfUser(owner.getId(), Instant.now());
+        return agentTokenRepository.revokeAllOfUser(owner.getId(), Instant.now());
     }
 
     private AgentScope parseScope(String value) {
@@ -230,10 +230,10 @@ public class PersonalAccessTokenService {
     /**
      * Maps a token to its API representation, returning exercise scopes according to their declaration sequence in the enum.
      */
-    private static PersonalAccessTokenDTO toDTO(PersonalAccessToken token) {
+    private static AgentTokenDTO toDTO(AgentToken token) {
         List<String> scopes = Arrays.stream(token.getScopes().split(","))
                 .sorted(Comparator.comparingInt(scope -> AgentScope.fromValue(scope).map(AgentScope::ordinal).orElse(Integer.MAX_VALUE))).toList();
-        return new PersonalAccessTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), scopes, token.getCreatedDate(), token.getExpiryDate(), token.getLastUsedDate());
+        return new AgentTokenDTO(token.getId(), token.getName(), token.getTokenPrefix(), scopes, token.getCreatedDate(), token.getExpiryDate(), token.getLastUsedDate());
     }
 
     private static String hash(String secret) {

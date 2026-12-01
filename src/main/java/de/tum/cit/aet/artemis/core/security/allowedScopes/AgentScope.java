@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * A capability a personal access token can be limited to.
+ * A capability an agent token can be limited to.
  * <p>
  * A scope narrows what a token may do; it never widens it. A request authenticated with a token is authorized as the
  * token's owner (their role in the course) and, on top of that, only reaches endpoints that declare the scope with

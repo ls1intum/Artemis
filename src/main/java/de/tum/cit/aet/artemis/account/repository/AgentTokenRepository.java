@@ -14,21 +14,21 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.domain.PersonalAccessToken;
+import de.tum.cit.aet.artemis.account.domain.AgentToken;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface PersonalAccessTokenRepository extends ArtemisJpaRepository<PersonalAccessToken, Long> {
+public interface AgentTokenRepository extends ArtemisJpaRepository<AgentToken, Long> {
 
-    Optional<PersonalAccessToken> findByTokenHash(String tokenHash);
+    Optional<AgentToken> findByTokenHash(String tokenHash);
 
-    List<PersonalAccessToken> findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(long userId);
+    List<AgentToken> findAllByUserIdAndRevokedDateIsNullOrderByCreatedDateDesc(long userId);
 
     @Query("""
             SELECT COUNT(token)
-            FROM PersonalAccessToken token
+            FROM AgentToken token
             WHERE token.userId = :userId
                 AND token.revokedDate IS NULL
                 AND token.expiryDate > :now
@@ -47,7 +47,7 @@ public interface PersonalAccessTokenRepository extends ArtemisJpaRepository<Pers
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""
-            UPDATE PersonalAccessToken token
+            UPDATE AgentToken token
             SET token.revokedDate = :now
             WHERE token.id = :id
                 AND token.userId = :userId
@@ -65,7 +65,7 @@ public interface PersonalAccessTokenRepository extends ArtemisJpaRepository<Pers
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""
-            UPDATE PersonalAccessToken token
+            UPDATE AgentToken token
             SET token.revokedDate = :now
             WHERE token.userId = :userId
                 AND token.revokedDate IS NULL
@@ -84,7 +84,7 @@ public interface PersonalAccessTokenRepository extends ArtemisJpaRepository<Pers
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""
-            UPDATE PersonalAccessToken token
+            UPDATE AgentToken token
             SET token.lastUsedDate = :now
             WHERE token.id = :id
                 AND (token.lastUsedDate IS NULL OR token.lastUsedDate < :threshold)

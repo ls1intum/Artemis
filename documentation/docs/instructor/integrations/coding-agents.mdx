@@ -23,7 +23,7 @@ administrator has not enabled it on this instance. See
 
 ## How access works
 
-You create a **personal access token** in Artemis and give it to the agent. Every request the agent makes with the
+You create a **agent token** in Artemis and give it to the agent. Every request the agent makes with the
 token is treated as a request from you, with two limits:
 
 - **The token can do no more than you can.** If you are an editor in a course, the agent is an editor in that
@@ -110,7 +110,7 @@ terminal where it runs. The skills explain how they use them.
 
 Instead of skills and the API description, an agent can use Artemis as an MCP server, the Model Context Protocol that many
 agents and chat applications understand. Artemis offers it at `/api/core/agent/mcp` on your instance, over HTTP, and it
-accepts only personal access tokens. In Claude Code you add it like this:
+accepts only agent tokens. In Claude Code you add it like this:
 
 ```bash
 claude mcp add --transport http artemis "$ARTEMIS_URL/api/core/agent/mcp" --header "Authorization: Bearer $ARTEMIS_TOKEN"
