@@ -394,7 +394,8 @@ export const buildFeedbackTextForReview = (feedback: Feedback, addFeedbackText =
         }
     } else if (feedback.detailText) {
         feedbackText = feedback.detailText;
-    } else if (includeText) {
+    } else if (includeText && !Feedback.isTextTitle(feedback)) {
+        // A title with an empty description is already the card's heading; only a legacy comment is shown here.
         feedbackText = feedback.text!;
     }
 
