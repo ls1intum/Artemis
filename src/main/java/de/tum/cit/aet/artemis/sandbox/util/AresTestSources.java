@@ -174,7 +174,19 @@ final class AresTestSources {
     record MemberType(String simpleName, boolean visibleInOtherPackages) {
     }
 
-    private record Declaration(int start, int bodyStart, int bodyEnd, boolean annotationType, boolean interfaceType, String simpleName, @Nullable String superclass,
+    /**
+     * The declaration of a top-level type in the masked source.
+     *
+     * @param start          the offset where the declaration starts
+     * @param bodyStart      the offset of the brace that opens its body
+     * @param bodyEnd        the offset of the brace that closes its body, or the end of the source if it is missing
+     * @param annotationType whether it declares an annotation type
+     * @param interfaceType  whether it declares an interface
+     * @param simpleName     the name as declared
+     * @param superclass     the first type after {@code extends} as written; null if there is none
+     * @param supertypes     every type it extends or implements, as written
+     */
+    record Declaration(int start, int bodyStart, int bodyEnd, boolean annotationType, boolean interfaceType, String simpleName, @Nullable String superclass,
             List<String> supertypes) {
     }
 
@@ -197,7 +209,7 @@ final class AresTestSources {
 
         List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType = new ArrayList<>();
         declarations.forEach(_ -> methodPoliciesByType.add(new LinkedHashMap<>()));
-        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(source);
+        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(masked, declarations, depth);
         List<List<AresPolicyAnnotations.Annotation>> policiesByType = policiesByType(annotations, masked, declarations, depth, testDeclarations, methodPoliciesByType, problems);
         boolean[] registers = new boolean[declarations.size()];
         boolean[] tests = new boolean[declarations.size()];
@@ -389,7 +401,7 @@ final class AresTestSources {
     /**
      * @return whether the offset lies directly in the body of the declaration, not in a member of it
      */
-    private static boolean isDeclaredInBody(Declaration declaration, int offset, int[] depth) {
+    static boolean isDeclaredInBody(Declaration declaration, int offset, int[] depth) {
         return declaration.bodyStart() < offset && offset < declaration.bodyEnd() && depth[offset] == 1;
     }
 
@@ -510,16 +522,44 @@ final class AresTestSources {
         return matcher.find() ? matcher.group(1) : null;
     }
 
-    private static List<Declaration> topLevelDeclarations(String masked, int[] depth) {
+    /**
+     * @param depth the brace depths of the masked source, see {@link #braceDepths(String)}
+     * @return the declarations of the top-level types of the file, in their order
+     */
+    static List<Declaration> topLevelDeclarations(String masked, int[] depth) {
         List<Declaration> declarations = new ArrayList<>();
         Matcher matcher = TYPE_DECLARATION.matcher(masked);
         while (matcher.find()) {
-            int bodyStart = depth[matcher.start()] == 0 ? masked.indexOf('{', matcher.end()) : -1;
+            int bodyStart = depth[matcher.start()] == 0 ? typeBodyStart(masked, matcher.end()) : -1;
             if (bodyStart >= 0) {
                 declarations.add(declaration(masked, matcher, bodyStart));
             }
         }
         return declarations;
+    }
+
+    /**
+     * The header of a type may contain braces that open no body: in the arguments of an annotation, e.g. {@code extends @Marker({ 1 }) ParentTest}, also of
+     * a record component. Both stand in parentheses, which the header has nowhere else.
+     *
+     * @param from the offset after the name of a type declaration
+     * @return the offset of the brace that opens the body of the type; -1 if there is none
+     */
+    static int typeBodyStart(String masked, int from) {
+        int parentheses = 0;
+        for (int index = from; index < masked.length(); index++) {
+            char character = masked.charAt(index);
+            if (character == '(') {
+                parentheses++;
+            }
+            else if (character == ')') {
+                parentheses = Math.max(0, parentheses - 1);
+            }
+            else if (character == '{' && parentheses == 0) {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**

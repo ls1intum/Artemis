@@ -312,8 +312,8 @@ class AresPolicyAnnotationsTest {
         String importedMarker = source.replace("import org.junit.jupiter.api.Test;", "import example.Test;");
 
         // A marker of another package that is called Test does not make a test, also when the file imports it under its simple name.
-        assertThat(AresTestCases.testCases(source)).containsExactly("testBubbleSort", "testMergeSort", "qualified");
-        assertThat(AresTestCases.testCases(importedMarker)).containsExactly("qualified");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("testBubbleSort", "testMergeSort", "qualified");
+        assertThat(AresTestCases.testCases(importedMarker, "SortingTest")).containsExactly("qualified");
     }
 
     @ParameterizedTest

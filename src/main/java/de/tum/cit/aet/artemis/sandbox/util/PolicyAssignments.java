@@ -117,11 +117,13 @@ public final class PolicyAssignments {
      * @return the test classes with their test cases, and the other top-level classes of the sources as candidates for test code, sorted by name
      */
     public static SandboxTestStructureDTO testStructure(Map<String, String> javaSources) {
-        Map<String, TestClass> testClasses = read(javaSources);
-        Set<String> testClassNames = testClassPaths(javaSources).keySet();
+        List<AresTestSources.Summary> summaries = summaries(javaSources);
+        List<AresTestSources.TypeDeclaration> testClassTypes = TestRepositoryFiles.testClasses(summaries);
+        Map<String, TestClass> testClasses = read(javaSources, summaries, testClassTypes);
+        Set<String> testClassNames = testClassTypes.stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
         Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new TreeMap<>();
-        for (Map.Entry<String, String> source : javaSources.entrySet()) {
-            for (AresTestSources.TypeDeclaration type : AresTestSources.analyze(source.getKey(), source.getValue()).topLevelTypes()) {
+        for (AresTestSources.Summary summary : summaries) {
+            for (AresTestSources.TypeDeclaration type : summary.topLevelTypes()) {
                 String name = type.qualifiedName();
                 TestClass testClass = testClasses.get(name);
                 if (testClass != null) {
@@ -146,16 +148,26 @@ public final class PolicyAssignments {
      * @return the test classes, by their fully qualified name, sorted
      */
     static Map<String, TestClass> read(Map<String, String> javaSources) {
-        Map<String, TestClass> testClasses = new TreeMap<>();
         List<AresTestSources.Summary> summaries = summaries(javaSources);
+        return read(javaSources, summaries, TestRepositoryFiles.testClasses(summaries));
+    }
+
+    /**
+     * @param javaSources    the Java sources of the repository by their path relative to its root
+     * @param summaries      the analysis of each of the sources, which is made once for all that is read from them
+     * @param testClassTypes the test classes among the top-level types of the sources, see {@link TestRepositoryFiles#testClasses(List)}
+     * @return the test classes, by their fully qualified name, sorted
+     */
+    private static Map<String, TestClass> read(Map<String, String> javaSources, List<AresTestSources.Summary> summaries, List<AresTestSources.TypeDeclaration> testClassTypes) {
+        Map<String, TestClass> testClasses = new TreeMap<>();
         Map<String, AresTestSources.Summary> summariesByPath = new HashMap<>();
         Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
         summaries.forEach(summary -> {
             summariesByPath.put(summary.path(), summary);
             summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type));
         });
-        Map<String, String> testClassPaths = testClassPaths(summaries);
-        AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(TestRepositoryFiles.testClasses(summaries), typesByName);
+        Map<String, String> testClassPaths = testClassPaths(summaries, testClassTypes);
+        AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(testClassTypes, typesByName);
         Map<String, AresTestSources.TypeDeclaration> types = new TreeMap<>();
         for (Map.Entry<String, String> testClassPath : testClassPaths.entrySet()) {
             Optional<AresTestSources.TypeDeclaration> type = AresTestSources.relevantType(summariesByPath.get(testClassPath.getValue()));
@@ -181,8 +193,9 @@ public final class PolicyAssignments {
             });
             // Like an annotation of a method, an empty path, e.g. @Policy(value = ""), names no policy file: the class uses the strict default policy.
             String classPolicyPath = annotation.policyPath().filter(path -> !path.isBlank()).orElse(null);
-            List<String> testCases = AresTestCases.testCases(source);
-            Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source));
+            // Only the test methods of the class itself: another top-level type of the file, e.g. a helper with jqwik examples, has its own.
+            List<String> testCases = AresTestCases.testCases(source, type.simpleName());
+            Set<String> overloaded = new LinkedHashSet<>(AresTestCases.overloadedTestCases(source, type.simpleName()));
             Set<String> inheritedTests = new LinkedHashSet<>(inheritance.runInherited().getOrDefault(qualifiedName, Set.of()));
             // A test method of the class that shares the name of an inherited one, e.g. with other parameters, cannot be told apart from it by name either. An
             // annotation of its own on it makes the repository unsupported, see TestRepositoryFiles.
@@ -219,18 +232,17 @@ public final class PolicyAssignments {
     /**
      * @param javaSources the Java sources of the repository by their path relative to its root, see
      *                        {@link TestRepositoryFiles#isJavaSourcePath(String, java.util.function.Predicate)}
-     * @return the path of the source file of each test class, by the fully qualified name of the class, sorted by name
+     * @return the analysis of each source
      */
-    static Map<String, String> testClassPaths(Map<String, String> javaSources) {
-        return testClassPaths(summaries(javaSources));
-    }
-
     private static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
         return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
     }
 
-    private static Map<String, String> testClassPaths(List<AresTestSources.Summary> summaries) {
-        Set<String> testClassNames = TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
+    /**
+     * @return the path of the source file of each test class, by the fully qualified name of the class, sorted by name
+     */
+    private static Map<String, String> testClassPaths(List<AresTestSources.Summary> summaries, List<AresTestSources.TypeDeclaration> testClassTypes) {
+        Set<String> testClassNames = testClassTypes.stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
         Map<String, String> paths = new TreeMap<>();
         for (AresTestSources.Summary summary : summaries) {
             summary.topLevelTypes().stream().filter(type -> testClassNames.contains(type.qualifiedName())).forEach(type -> paths.put(type.qualifiedName(), summary.path()));

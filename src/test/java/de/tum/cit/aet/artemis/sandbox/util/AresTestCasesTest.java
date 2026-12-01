@@ -58,7 +58,7 @@ class AresTestCasesTest {
 
     @Test
     void findsTheTestMethodsInTheOrderOfTheSource() {
-        assertThat(AresTestCases.testCases(TEST_CLASS)).containsExactly("testBubbleSort", "testMergeSort", "testWithParameter", "testHidden");
+        assertThat(AresTestCases.testCases(TEST_CLASS, "SortingTest")).containsExactly("testBubbleSort", "testMergeSort", "testWithParameter", "testHidden");
     }
 
     @Test
@@ -76,7 +76,7 @@ class AresTestCasesTest {
 
     @Test
     void findsTheFirstTestAnnotationOfEachTestMethod() {
-        assertThat(AresTestCases.testAnnotationOffsets(TEST_CLASS)).containsEntry("testBubbleSort", TEST_CLASS.indexOf("@Test\n    void testBubbleSort"))
+        assertThat(AresTestCases.testAnnotationOffsets(TEST_CLASS, "SortingTest")).containsEntry("testBubbleSort", TEST_CLASS.indexOf("@Test\n    void testBubbleSort"))
                 .containsEntry("testMergeSort", TEST_CLASS.indexOf("@org.junit.jupiter.api.Test"));
     }
 
@@ -104,8 +104,8 @@ class AresTestCasesTest {
                 }
                 """;
 
-        assertThat(AresTestCases.testCases(source)).containsExactly("prüfe", "sortiereÜ", "check");
-        assertThat(AresTestCases.overloadedTestCases(source)).containsExactly("check");
+        assertThat(AresTestCases.testCases(source, "PrüfungTest")).containsExactly("prüfe", "sortiereÜ", "check");
+        assertThat(AresTestCases.overloadedTestCases(source, "PrüfungTest")).containsExactly("check");
     }
 
     @Test
@@ -208,7 +208,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        assertThat(AresTestCases.testCases(source)).containsExactly("sorts");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
     }
 
     @ParameterizedTest
@@ -239,8 +239,38 @@ class AresTestCasesTest {
                 """;
 
         // A @Policy on the method of the group would not be accepted, so it is no test case to assign.
-        assertThat(AresTestCases.testCases(source)).containsExactly("runs");
-        assertThat(AresTestCases.testAnnotationOffsets(source)).containsOnlyKeys("runs");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("runs");
+        assertThat(AresTestCases.testAnnotationOffsets(source, "SortingTest")).containsOnlyKeys("runs");
+    }
+
+    @Test
+    void offersOnlyTheTestMethodsOfTheNamedTopLevelType() {
+        String source = """
+                class SortingTest {
+
+                    @org.junit.jupiter.api.Test
+                    void sorts() {
+                    }
+                }
+
+                class Samples {
+
+                    @net.jqwik.api.Example
+                    void sample() {
+                    }
+
+                    @net.jqwik.api.Example
+                    void sorts() {
+                    }
+                }
+                """;
+
+        // The examples of the helper are its own test cases, and its sorts() is no second test method of SortingTest with that name.
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
+        assertThat(AresTestCases.overloadedTestCases(source, "SortingTest")).isEmpty();
+        assertThat(AresTestCases.testAnnotationOffsets(source, "SortingTest")).containsExactly(Map.entry("sorts", source.indexOf("@org.junit.jupiter.api.Test")));
+        assertThat(AresTestCases.testCases(source, "Samples")).containsExactly("sample", "sorts");
+        assertThat(AresTestCases.testCases(source, "Missing")).isEmpty();
     }
 
     @Test
@@ -286,7 +316,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        assertThat(AresTestCases.testCases(source)).containsExactly("sorts");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
     }
 
     @ParameterizedTest
@@ -308,7 +338,7 @@ class AresTestCasesTest {
                 """;
 
         // The single-static import binds Test to the member type example.Markers.Test, like a single-type import.
-        assertThat(AresTestCases.testCases(source)).containsExactly("sorts");
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("sorts");
     }
 
     @Test
@@ -362,5 +392,40 @@ class AresTestCasesTest {
 
         assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("sorts()", "sorts(int)", "names(?String)", "values()",
                 "first(java.util.List)");
+    }
+
+    @Test
+    void aConstructorAndTheHeaderOfARecordDeclareNoMethod() {
+        String source = """
+                class Check extends Base {
+
+                    public Check() {
+                    }
+
+                    @Deprecated
+                    protected <T> Check(T value) {
+                    }
+
+                    public void Check(int size) {
+                    }
+
+                    protected record Point(int x, int y) {
+                    }
+
+                    java.util.List<String> names()[] {
+                        return null;
+                    }
+
+                    DynamicTest checks() [] throws Exception {
+                        return null;
+                    }
+                }
+                """;
+
+        Map<Integer, AresTestCases.TestSignature> signatures = AresTestCases.methodSignatures(AresPolicyAnnotations.mask(source));
+
+        // A constructor has no return type and overrides nothing, while a method may have the name of its class. The dimensions of the array a method returns
+        // may follow its parameters.
+        assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("Check(int)", "names()", "checks()");
     }
 }

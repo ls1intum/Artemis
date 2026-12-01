@@ -8,6 +8,8 @@ import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+
 /**
  * Tests that {@link PolicyAssignments} reads which policy each test case uses, as the {@code @Policy} annotations of the test classes decide it.
  */
@@ -152,5 +154,50 @@ class PolicyAssignmentsTest {
         assertThat(moreSortingTest.entries()).doesNotContainValue("Quick.yaml").contains(Map.entry("de.example.MoreSortingTest#sorts", "Stress.yaml"));
         assertThat(PolicyAssignments.testStructure(sources).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.MoreSortingTest")).singleElement()
                 .satisfies(testClass -> assertThat(testClass.overloadedCases()).containsExactly("sorts"));
+    }
+
+    @Test
+    void theTestMethodsOfAnotherTopLevelTypeOfTheFileAreNoTestCasesOfTheClass() {
+        String samples = "\nclass Samples {\n\n    @net.jqwik.api.Example\n    void sample() {\n    }\n\n    @net.jqwik.api.Example\n    void sorts() {\n    }\n}\n";
+        String ownPolicy = "    @de.tum.cit.ase.ares.api.Policy(value = \"Stress.yaml\")\n    @Test\n    public void sorts()";
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", SORTING_TEST.replace("    @Test\n    public void sorts()", ownPolicy) + samples);
+
+        PolicyAssignments.TestClass sortingTest = PolicyAssignments.read(sources).get("de.example.SortingTest");
+
+        // The examples of the helper are its own, and its sorts() is no second test method of SortingTest with that name, so sorts() keeps its annotation.
+        assertThat(sortingTest.testCases()).containsExactly("sorts", "sortsManyElements");
+        assertThat(sortingTest.overloaded()).isEmpty();
+        assertThat(sortingTest.entries()).isEqualTo(Map.of("de.example.SortingTest#sorts", "Stress.yaml", "de.example.SortingTest#sortsManyElements", "SecurityPolicy.yaml"));
+        // The helper has no test cases to assign.
+        var helper = new SandboxTestStructureDTO.TestClassDTO("de.example.Samples", List.of(), false, false, List.of(), List.of(), List.of());
+        var testClass = new SandboxTestStructureDTO.TestClassDTO("de.example.SortingTest", sortingTest.testCases(), true, false, List.of(), List.of(), List.of());
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).containsExactly(helper, testClass);
+    }
+
+    @Test
+    void aNameThatSeveralInheritedTestsShareIsOverriddenOnlyIfEachOfThemIs() {
+        String parameterized = "    @org.junit.jupiter.params.ParameterizedTest\n    public void sorts(int size) {\n    }\n\n    @Test\n    public void sortsManyElements()";
+        String overloads = SORTING_TEST.replace("    @Test\n    public void sortsManyElements()", parameterized);
+        String one = "\n    @Test\n    @Override\n    public void sorts() {\n    }\n";
+        String both = one + "\n    @Override\n    public void sorts(int size) {\n    }\n";
+        Map<String, String> overridingOne = Map.of("test/de/example/SortingTest.java", overloads, "test/de/example/MoreSortingTest.java", subclass(one));
+        Map<String, String> overridingBoth = Map.of("test/de/example/SortingTest.java", overloads, "test/de/example/MoreSortingTest.java", subclass(both));
+
+        PolicyAssignments.TestClass overridesOne = PolicyAssignments.read(overridingOne).get("de.example.MoreSortingTest");
+        PolicyAssignments.TestClass overridesBoth = PolicyAssignments.read(overridingBoth).get("de.example.MoreSortingTest");
+
+        // The inherited sorts(int) still runs next to the override of sorts(), so the name is shared; with both overridden, sorts() is a test case of its own.
+        assertThat(overridesOne.overloaded()).containsExactly("sorts");
+        assertThat(overridesBoth.overloaded()).isEmpty();
+        assertThat(overridesBoth.inheritedTests()).containsExactly("sortsManyElements");
+    }
+
+    @Test
+    void differentSpellingsOfThePathOfOnePolicyFileAreOnePolicy() {
+        String spelledOtherwise = "    @de.tum.cit.ase.ares.api.Policy(value = \"./test/../SecurityPolicy.yaml\")\n    @Test\n    public void sorts()";
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", SORTING_TEST.replace("    @Test\n    public void sorts()", spelledOtherwise));
+
+        // An annotation gives its policy path in normalized form, so the annotation of sorts() names the policy of its class and overrides nothing.
+        assertThat(PolicyAssignments.assignedTestsByPolicy(sources)).containsExactly(Map.entry("SecurityPolicy.yaml", List.of("de.example.SortingTest")));
     }
 }
