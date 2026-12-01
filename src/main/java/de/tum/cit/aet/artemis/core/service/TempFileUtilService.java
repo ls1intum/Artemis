@@ -9,6 +9,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
 
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
@@ -108,15 +109,16 @@ public class TempFileUtilService {
      * Use this method when you need to create temp files within an already-created
      * temp directory, or when using a different base path.
      *
-     * @param parent the parent directory path
-     * @param prefix the prefix string to be used in generating the file's name
-     * @param suffix the suffix string to be used in generating the file's name (e.g., ".txt")
+     * @param parent     the parent directory path
+     * @param prefix     the prefix string to be used in generating the file's name
+     * @param suffix     the suffix string to be used in generating the file's name (e.g., ".txt")
+     * @param attributes attributes to set when creating the file
      * @return the path to the newly created file
      * @throws IOException if an I/O error occurs or the parent directory does not exist
      */
-    public Path createTempFile(Path parent, String prefix, String suffix) throws IOException {
+    public Path createTempFile(Path parent, String prefix, String suffix, FileAttribute<?>... attributes) throws IOException {
         Files.createDirectories(parent);
-        return Files.createTempFile(parent, prefix, suffix);
+        return Files.createTempFile(parent, prefix, suffix, attributes);
     }
 
     /**
