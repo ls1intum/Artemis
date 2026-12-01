@@ -306,7 +306,36 @@ export class SandboxPolicyEditorComponent {
         if ([...paths.entries()].some(([path, count]) => path && count > 1)) {
             problems.push(this.translateService.instant(`${PREFIX}.problem.sameFile`));
         }
+        for (const { test, first, second } of this.testsAssignedTwice()) {
+            problems.push(this.translateService.instant(`${PREFIX}.problem.assignedTwice`, { test, first, second }));
+        }
         return problems;
+    });
+
+    /**
+     * The test cases two policies assign, which the server refuses: the same entry, or a test case of a class another policy assigns as a whole. The editor
+     * never assigns a test case of another policy, but after Reload a policy kept as new may assign test cases that the newer commit assigns to a renamed one,
+     * so the instructor decides which policy keeps them.
+     */
+    private readonly testsAssignedTwice = computed(() => {
+        const policies = this.policies();
+        const label = (policy: EditorPolicy) => policy.name || fileNameOf(this.paths().get(policy.id) ?? '');
+        const wholeClasses = new Map<string, EditorPolicy>();
+        policies.forEach((policy) =>
+            policy.tests.filter((entry) => !entry.includes(TEST_CASE_SEPARATOR)).forEach((entry) => wholeClasses.set(entry, wholeClasses.get(entry) ?? policy)),
+        );
+        const owners = new Map<string, EditorPolicy>();
+        const twice = new Map<string, { test: string; first: string; second: string }>();
+        for (const policy of policies) {
+            for (const entry of policy.tests) {
+                const other = owners.get(entry) ?? (entry.includes(TEST_CASE_SEPARATOR) ? wholeClasses.get(testClassOf(entry)) : undefined);
+                if (other && other.id !== policy.id && !twice.has(entry)) {
+                    twice.set(entry, { test: entry.substring(testClassOf(entry).lastIndexOf('.') + 1), first: label(other), second: label(policy) });
+                }
+                owners.set(entry, owners.get(entry) ?? policy);
+            }
+        }
+        return [...twice.values()];
     });
 
     /** The commit message of a save, e.g. "Update Stress Tests (3 changes)". */
@@ -466,6 +495,19 @@ export class SandboxPolicyEditorComponent {
         this.setLoaded(loaded);
         this.policies.set((loaded.policies ?? []).map(editorPolicyOf));
         this.deletedPolicies.set([]);
+        this.renderOpenYaml();
+    }
+
+    /** An open YAML dialog shows the policy as it is after the policies were replaced, so its unsaved YAML is rendered again, or it closes if it is gone. */
+    private renderOpenYaml(): void {
+        if (!this.yamlOpen()) {
+            return;
+        }
+        if (this.yamlPolicy()) {
+            this.renderYamlUnsaved();
+        } else {
+            this.yamlOpen.set(false);
+        }
     }
 
     /** Takes the policies of a commit as the committed state; the unsaved YAML of the dialog belongs to the previous one, so it is rendered again. */
@@ -558,6 +600,7 @@ export class SandboxPolicyEditorComponent {
         this.policies.set([...reloaded, ...added, ...orphaned]);
         // A deletion stays staged for the file it names, which is read again, so its committed state is current.
         this.deletedPolicies.set(files.filter((file) => deleted.some((policy) => policy.file?.policyPath === file.policyPath)).map(editorPolicyOf));
+        this.renderOpenYaml();
         if (vanished.length) {
             this.banner.set({ kind: 'orphaned', files: vanished.map((policy) => fileNameOf(policy.file?.policyPath ?? '')).join(', ') });
         } else if (announce) {

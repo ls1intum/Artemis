@@ -279,7 +279,8 @@ If someone changes the policies in the tests repository after you opened the edi
 change is overwritten. **Reload** reads the newer version and keeps your unsaved changes on top of it. Where your
 changes remove a test case whose whole class the newer version assigns to the policy, the policy shows a conflict:
 choose **Keep all test cases** or **Keep removal** before you save. If a policy you changed was deleted, renamed or
-broken meanwhile, your changes to it are kept as a new policy.
+broken meanwhile, your changes to it are kept as a new policy. If that policy assigns test cases that another policy
+now assigns, remove them from one of the two before you save.
 
 The editor shows a policy read-only, with the reason, if it cannot keep the whole file, for example because the
 YAML is not valid or the file contains settings the editor does not support. **Open Repository** opens the tests

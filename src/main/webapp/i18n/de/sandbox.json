@@ -450,7 +450,8 @@
                     "nameRequired": "Eine Sicherheitsrichtlinie hat keinen Namen.",
                     "noTests": "{{ policy }} ist kein Testfall zugeordnet. Artemis findet eine Richtlinie über die Testfälle, die sie verwenden, daher ordne mindestens einen zu.",
                     "sameFile": "Zwei Richtlinien würden in derselben Datei gespeichert, oder eine Richtlinie in der Datei einer gelöschten. Benenne eine davon um.",
-                    "assignmentConflict": "{{ policy }}: Eine neuere Speicherung ordnet alle Testfälle von {{ testClass }} zu, deine ungespeicherten Änderungen entfernen aber einige davon. Wähle unter „Testfälle zuordnen“, was gelten soll."
+                    "assignmentConflict": "{{ policy }}: Eine neuere Speicherung ordnet alle Testfälle von {{ testClass }} zu, deine ungespeicherten Änderungen entfernen aber einige davon. Wähle unter „Testfälle zuordnen“, was gelten soll.",
+                    "assignedTwice": "{{ test }} ist sowohl {{ first }} als auch {{ second }} zugeordnet. Entferne es unter „Testfälle zuordnen“ aus einer der beiden."
                 },
                 "banner": {
                     "saving": "Wird gespeichert…",
