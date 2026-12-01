@@ -126,6 +126,12 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "{".repeat(size / 2) + "\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
+        // Many closures or brackets around a call, and many registered test tasks.
+        String everyTask = "tasks.withType(Test) {\n" + "{ task -> ".repeat(size / 10) + "\n    task.jvmArgs '-javaagent:ares-agent.jar'\n}\n";
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + everyTask))).isTrue();
+        assertThat(AresAgentDetection
+                .attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(" + "[".repeat(size / 4) + "'-javaagent:ares-agent.jar'" + "]".repeat(size / 4) + ")\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + call + "tasks.register('a', Test)\n".repeat(size / 26)))).isFalse();
         // Many start tags without an end tag in a POM.
         String unclosed = maven.replace("</project>", "<profiles>" + "<profile>".repeat(size / 10) + "</profiles></project>");
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unclosed))).isTrue();
@@ -387,6 +393,16 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', \"-javaagent:ares-agent.jar\".toString())\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = [\n        '-Xmx1g',\n        '-javaagent:ares-agent.jar'\n    ]\n}\n")))
                 .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs((['-javaagent:ares-agent.jar']))\n}\n"))).isTrue();
+        // A list whose value is transformed, also on the next line, passes other arguments.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-javaagent:ares-agent.jar'].collect { '-Dexample=' + it })\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = ['-javaagent:ares-agent.jar']\n        .collect { '-Dexample=' + it }\n}\n")))
+                .isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-javaagent:ares-agent.jar'] - ['-javaagent:ares-agent.jar'])\n}\n"))).isFalse();
+        // A list in a list or next to other arguments passes its text, and a list right after the name reads an element of the arguments.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs([['-javaagent:ares-agent.jar']])\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-javaagent:ares-agent.jar'], '-Xmx1g')\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs ['-javaagent:ares-agent.jar']\n}\n"))).isFalse();
         String maven = mavenTemplate();
         String inValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",
                 "\"-Dagent.example=-javaagent:${project.build.directory}/ares/ares-agent.jar\"");
@@ -434,6 +450,8 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test)\n    .configureEach {\n    " + call + "\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test." + call + "\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    try {\n        " + call + "\n    } finally {\n    }\n}\n"))).isTrue();
+        // The parameter of a closure stands for the task the closure configures.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test).configureEach { Test task ->\n    task." + call + "\n}\n"))).isTrue();
         // A method or a closure in a variable may never run, and another task does not run the tests.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureUnusedAgent() {\n    " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureAgent() {\n    test {\n        " + call + "\n    }\n}\n"))).isFalse();
@@ -518,6 +536,11 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    setJvmArgs([])\n    " + call + "\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = ['-javaagent:ares-agent.jar']\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    jvmArgs += ['-Dfile.encoding=UTF-8']\n}\n"))).isTrue();
+        // A method called on the arguments may change them.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    jvmArgs.clear()\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    getJvmArgs().clear()\n}\n"))).isFalse();
+        // A variable of the same name is no call.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def jvmArgs = []\ntest {\n    " + call + "\n}\n"))).isTrue();
         // setJvmArgs keeps the argument providers of the template, but setAllJvmArgs replaces them as well.
         String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
         String testBlock = "test {\n    defaultCharacterEncoding = 'UTF-8'";
@@ -525,6 +548,52 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(testBlock, testBlock + "\n    setJvmArgs([])")))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(testBlock, testBlock + "\n    setAllJvmArgs([])")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(testBlock, testBlock + "\n    allJvmArgs = []")))).isFalse();
+    }
+
+    @Test
+    void everyTestTaskNeedsTheAgent() throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String structuralTests = "tasks.register('structuralTests', Test) {";
+        assertThat(gradle).contains(structuralTests);
+        String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String call = "jvmArgs '-javaagent:ares-agent.jar'";
+
+        // Artemis runs the tasks of sequential test runs instead of test; Gradle configures them after every test task, wherever their block stands.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(structuralTests, structuralTests + "\n    jvmArgumentProviders.clear()")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\nbehaviorTests {\n    jvmArgumentProviders.clear()\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.named('behaviorTests') {\n    jvmArgumentProviders.clear()\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.named('behaviorTests').get().jvmArgumentProviders.clear()\n"))).isFalse();
+        String registration = "tasks.withType(Test).configureEach {";
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "task early(type: Test) {\n    jvmArgumentProviders.clear()\n}\n\n" + registration))))
+                .isFalse();
+        // Each test task needs its own agent if not every one receives it.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('structuralTests', Test)\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('structuralTests', Test) {\n    " + call + "\n}\n")))
+                .isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test) {\n    " + call + "\n}\ntask structuralTests(type: Test) {\n}\n"))).isTrue();
+        // A test task whose name Artemis cannot tell, or whose type extends Test, needs the agent as well.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\n['slow'].each { name -> tasks.register(name, Test) }\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test) {\n    " + call + "\n}\n['slow'].each { name -> tasks.register(name, Test) }\n")))
+                .isTrue();
+        assertThat(AresAgentDetection
+                .attachesAresAgent(gradle(gradle + "\nclass SlowTest extends Test {\n}\n\ntasks.register('slow', SlowTest) {\n    jvmArgumentProviders.clear()\n}\n"))).isFalse();
+    }
+
+    @Test
+    void aRemovalFromTasksArtemisCannotTellRemovesTheAgent() throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ndef plain(task) {\n    task.jvmArgumentProviders.clear()\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.configureEach {\n    jvmArgumentProviders.clear()\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.matching { it.name.endsWith('Tests') }.configureEach {\n    jvmArgumentProviders.clear()\n}\n")))
+                .isFalse();
+        assertThat(
+                AresAgentDetection.attachesAresAgent(gradle(gradle + "\ngradle.taskGraph.whenReady { graph ->\n    graph.allTasks.each { it.jvmArgumentProviders.clear() }\n}\n")))
+                .isFalse();
+        // The arguments of a task that runs no tests do not count.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ncompileJava {\n    options.forkOptions.jvmArgs = ['-Xmx1g']\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.register('run', JavaExec) {\n    jvmArgs = []\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntasks.named('run') {\n    setJvmArgs([])\n}\n"))).isTrue();
     }
 
     @Test
