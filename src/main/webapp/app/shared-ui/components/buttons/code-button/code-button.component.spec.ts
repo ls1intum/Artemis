@@ -257,7 +257,7 @@ describe('CodeButtonComponent', () => {
             expectedParticipationId: number | undefined;
         }[] = [
             {
-                description: 'user repository',
+                description: 'student repository',
                 gitTokenSourceInfo: { tokenType: 'staff', repositoryType: RepositoryType.USER, participationId: 17 },
                 expectedRepositoryType: RepositoryType.USER,
                 expectedAuxiliaryRepositoryId: undefined,
@@ -364,7 +364,7 @@ describe('CodeButtonComponent', () => {
             });
         });
 
-        it('should create a staff git token for a user repository when none exists', async () => {
+        it('should create a staff git token for a student repository when none exists', async () => {
             programmingExerciseService.getStaffGitToken.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
             programmingExerciseService.createStaffGitToken.mockReturnValue(of(new HttpResponse({ body: createdToken })));
             createComponent(false, ProgrammingLanguage.JAVA, repositoryUri, {

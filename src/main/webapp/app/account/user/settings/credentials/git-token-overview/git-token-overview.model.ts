@@ -25,7 +25,7 @@ export interface GitTokenOverview {
     // The programming exercise the token's repository belongs to; id for linking, title for display.
     exerciseId?: number;
     exerciseTitle?: string;
-    // Only set for a repository-scoped USER token: the login of the student whose assignment repository the token grants access to.
+    // Only set for a Staff Git Token for a student repository: the login of the student whose assignment repository the token grants access to.
     studentLogin?: string;
     // The canonical URI of the repository the token grants access to, so it is unambiguous which repository is meant.
     repositoryUri?: string;
