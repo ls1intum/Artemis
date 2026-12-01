@@ -3,6 +3,7 @@ import { Component, computed, effect, input, output, signal, untracked } from '@
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 
@@ -56,6 +57,7 @@ const PREFIX = 'artemisApp.sandbox.editor.tests';
     imports: [
         NgTemplateOutlet,
         TumAetUiButtonDirective,
+        TumAetUiMessageComponent,
         TumAetUiTagComponent,
         TumAetUiTooltipDirective,
         FaIconComponent,
@@ -78,6 +80,8 @@ export class SandboxTestCasesComponent {
     readonly otherTests = input<Map<string, string>>(new Map());
     /** The test structure; undefined until loaded. */
     readonly structure = input<SandboxTestStructure | undefined>(undefined);
+    /** Whether loading the test structure failed; the test cases then offer to load it again. */
+    readonly structureFailed = input(false);
     readonly disabled = input(false);
 
     readonly assignmentChange = output<{ tests: string[]; extraClasses: string[] }>();
@@ -150,6 +154,16 @@ export class SandboxTestCasesComponent {
         return groups;
     });
 
+    /**
+     * Whether removing or restoring a single test case waits for the test structure, which tells the class-bound test cases it changes together with. Until
+     * it is loaded, a single test case could split them, which the server refuses.
+     */
+    readonly testCasesWaitForStructure = computed(() => {
+        const policy = this.policy();
+        const loaded = this.structure() !== undefined && !this.structureFailed();
+        return !loaded && [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR));
+    });
+
     /** The label of another policy that now uses each removed entry, its class or, for a whole class, one of its test cases; restoring it would assign it twice. */
     readonly undoOwners = computed(() => {
         const policy = this.policy();
@@ -198,6 +212,11 @@ export class SandboxTestCasesComponent {
         return group?.includes(entry) ? group : [entry];
     }
 
+    /** @returns whether the Remove and Undo buttons of an entry wait for the test structure */
+    protected waitsForStructure(entry: string): boolean {
+        return entry.includes(TEST_CASE_SEPARATOR) && this.testCasesWaitForStructure();
+    }
+
     protected openAssign(): void {
         this.structureRequested.emit();
         this.assignOpen.set(true);
@@ -215,6 +234,11 @@ export class SandboxTestCasesComponent {
     protected onRemoveConfirmed(): void {
         const removing = this.removing();
         const policy = this.policy();
+        if (removing?.kind === 'test' && this.waitsForStructure(removing.value)) {
+            // The structure failed to load again while the confirmation was open.
+            this.removing.set(undefined);
+            return;
+        }
         if (removing?.kind === 'test') {
             const removed = this.groupOf(removing.value);
             this.assignmentChange.emit({ tests: policy.tests.filter((entry) => !removed.includes(entry)), extraClasses: policy.extraClasses });
@@ -225,7 +249,7 @@ export class SandboxTestCasesComponent {
     }
 
     protected undoTest(entry: string): void {
-        if (this.undoOwners().has(entry)) {
+        if (this.undoOwners().has(entry) || this.waitsForStructure(entry)) {
             return;
         }
         const policy = this.policy();

@@ -70,6 +70,8 @@ export class SandboxPolicyPanelComponent {
     /** The path the policy is saved to with the unsaved changes. */
     readonly policyPath = input('');
     readonly structure = input<SandboxTestStructure | undefined>(undefined);
+    /** Whether loading the test structure failed. */
+    readonly structureFailed = input(false);
     /** The label of the policy that captures each test of the other policies. */
     readonly otherTests = input<Map<string, string>>(new Map());
     readonly disabled = input(false);

@@ -200,6 +200,20 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.totalChanges()).toBeGreaterThan(0);
     });
 
+    it('pauses editing while the policies are read again, whose answer replaces them', () => {
+        create();
+        const reading = new Subject<SandboxPolicies>();
+        api.getPolicies.mockReturnValue(reading);
+
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(comp.loading()).toBe(true);
+        expect(comp.editingDisabled()).toBe(true);
+
+        reading.next(loaded('c'.repeat(40)));
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
     it('saves the changed policies and the deleted ones in one commit and shows what the commit saved', () => {
         api.getPolicies.mockReturnValue(
             of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
@@ -425,6 +439,16 @@ describe('SandboxPolicyEditorComponent', () => {
         handlers.dismissBanner();
         expect(comp.banner()).toEqual({ kind: 'processingFailed' });
 
+        // A Retry that fails, e.g. without a connection, keeps the pushed change for the next Retry, which stays available while editing waits for it.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+        expect(sent()).toBe(first);
+        expect(element('sandbox-banner-failed')).not.toBeNull();
+        expect(comp.editingDisabled()).toBe(true);
+        expect(comp.retryDisabled()).toBe(false);
+        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
+
         answerSaves();
         element('sandbox-banner-retry')!.click();
         expect(sent()).toBe(first);
@@ -494,12 +518,14 @@ describe('SandboxPolicyEditorComponent', () => {
         api.getTestStructure.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         handlers.requestStructure();
         expect(api.getTestStructure).toHaveBeenLastCalledWith(42, 'c'.repeat(40));
-        // Instead of waiting forever, the dialog shows no test cases, and the next request tries again.
+        // Instead of waiting forever, the dialog shows no test cases, the test cases offer Retry, and the next request tries again.
         expect(comp.structure()).toEqual({ testClasses: [] });
+        expect(comp.structureFailed()).toBe(true);
         api.getTestStructure.mockReturnValue(of(structure));
         handlers.requestStructure();
         expect(api.getTestStructure).toHaveBeenCalledTimes(3);
         expect(comp.structure()).toEqual(structure);
+        expect(comp.structureFailed()).toBe(false);
     });
 
     it('applies only the answer to the latest request of the test structure', () => {

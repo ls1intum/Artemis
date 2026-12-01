@@ -35,6 +35,8 @@ describe('SandboxTestCasesComponent', () => {
         changes = [];
         comp.assignmentChange.subscribe((change) => changes.push(change));
         fixture.componentRef.setInput('policy', policy(['de.a.SortingTest', 'de.b.StressTest#run']));
+        // The classes of these tests have no class-bound test cases.
+        fixture.componentRef.setInput('structure', { testClasses: [] });
         fixture.detectChanges();
     });
 
@@ -190,5 +192,40 @@ describe('SandboxTestCasesComponent', () => {
         fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('[data-testid="sandbox-test-cases-empty"]')).not.toBeNull();
+    });
+
+    it('removes and restores single test cases only once the test structure is loaded, and offers to load it again', () => {
+        let structureRequests = 0;
+        comp.structureRequested.subscribe(() => structureRequests++);
+        const element = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+        const disabledStates = (testId: string) => [...fixture.nativeElement.querySelectorAll(`[data-testid="${testId}"]`)].map((button: HTMLButtonElement) => button.disabled);
+        fixture.componentRef.setInput('structure', undefined);
+        fixture.detectChanges();
+
+        // Until it is loaded, a single test case could split class-bound test cases; a whole class is removed and restored as always.
+        expect(comp.testCasesWaitForStructure()).toBe(true);
+        expect(element('sandbox-test-cases-structure-loading')).not.toBeNull();
+        expect(disabledStates('sandbox-test-cases-remove')).toEqual([false, true]);
+        expect(disabledStates('sandbox-test-cases-undo')).toEqual([true]);
+        handlers.undoTest('de.a.MathTest#add');
+        handlers.askRemove('test', 'de.b.StressTest#run');
+        handlers.onRemoveConfirmed();
+        expect(changes).toEqual([]);
+
+        fixture.componentRef.setInput('structure', { testClasses: [] });
+        fixture.componentRef.setInput('structureFailed', true);
+        fixture.detectChanges();
+        expect(element('sandbox-test-cases-structure-loading')).toBeNull();
+        expect(disabledStates('sandbox-test-cases-undo')).toEqual([true]);
+        const requestsBefore = structureRequests;
+        (element('sandbox-test-cases-structure-retry') as HTMLButtonElement).click();
+        expect(structureRequests).toBe(requestsBefore + 1);
+
+        fixture.componentRef.setInput('structureFailed', false);
+        fixture.detectChanges();
+        expect(element('sandbox-test-cases-structure-failed')).toBeNull();
+        expect(disabledStates('sandbox-test-cases-remove')).toEqual([false, false]);
+        handlers.undoTest('de.a.MathTest#add');
+        expect(changes).toEqual([{ tests: ['de.a.SortingTest', 'de.b.StressTest#run', 'de.a.MathTest#add'], extraClasses: [] }]);
     });
 });

@@ -14,6 +14,7 @@ import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-ve
 import { SandboxPolicyFileProblemEnum } from 'app/openapi/model/sandbox-policy-file';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
 import { SandboxCardStatus } from 'app/sandbox/shared/entities/sandbox-card-state.model';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
 
 const VERSIONS: SandboxFrameworkVersions = {
@@ -1481,5 +1482,26 @@ describe('SandboxConfigurationCardComponent rendering', () => {
 
         expect(query(fixture.nativeElement, 'sandbox-policy-editor')).not.toBeNull();
         expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43);
+    });
+
+    it('keeps the policy editor, locked, while loading the configuration again failed', () => {
+        renderEdit(configuredConfig());
+        const editor = () => fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent))?.componentInstance as SandboxPolicyEditorComponent | undefined;
+        const shown = editor();
+        expect(shown?.locked()).toBe(false);
+
+        api.getConfiguration.mockReturnValue(throwError(() => new Error('LOAD_FAILED')));
+        (fixture.componentInstance as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+        fixture.detectChanges();
+        expect(query(fixture.nativeElement, 'sandbox-load-error')).not.toBeNull();
+        // The same editor, with its unsaved changes, stays until the configuration is loaded again.
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(true);
+
+        api.getConfiguration.mockReturnValue(of(configuredConfig()));
+        (query(fixture.nativeElement, 'sandbox-load-retry') as HTMLButtonElement).click();
+        fixture.detectChanges();
+        expect(editor()).toBe(shown);
+        expect(shown?.locked()).toBe(false);
     });
 });
