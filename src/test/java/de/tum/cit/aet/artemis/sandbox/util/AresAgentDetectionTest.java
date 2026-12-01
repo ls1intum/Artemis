@@ -380,6 +380,8 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '''-javaagent:ares-agent.jar'''\n}\n"))).isTrue();
         // A literal concatenated with another one, or transformed, is no argument Artemis can tell; a whole one in a list or in parentheses is.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=' + '-javaagent:ares-agent.jar'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Dexample=' + ('-javaagent:ares-agent.jar'))\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs(['-Xmx1g', '-javaagent:ares-agent.jar'])\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar' + '=debug'\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-javaagent:ares-agent.jar'.replace('ares', 'jacoco')\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs('-Xmx1g', \"-javaagent:ares-agent.jar\".toString())\n}\n"))).isTrue();
@@ -493,6 +495,11 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, registration + "\n    jvmArgumentProviders.clear()")))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    jvmArgumentProviders.removeIf { true }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    getJvmArgumentProviders().clear()\n}\n"))).isFalse();
+        // A variable that another assignment gives a different provider may hold that one when it is registered.
+        String registrationBlock = "tasks.withType(Test).configureEach {";
+        assertThat(gradle).contains(registrationBlock);
+        assertThat(AresAgentDetection
+                .attachesAresAgent(gradle(gradle.replace(registrationBlock, "aresJvmArguments = { -> [] } as CommandLineArgumentProvider\n" + registrationBlock)))).isFalse();
         // Even a removal that may not run may remove the agent.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    if (project.hasProperty('plain')) {\n        jvmArgumentProviders.clear()\n    }\n}\n")))
                 .isFalse();

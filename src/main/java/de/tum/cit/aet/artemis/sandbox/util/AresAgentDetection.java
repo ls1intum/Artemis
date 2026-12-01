@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -393,8 +394,9 @@ public final class AresAgentDetection {
      * @param from the offset where the arguments start, e.g. right after {@code jvmArgs}
      */
     private static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to) {
-        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, from, to))
-                .map(agent -> agent.group(1)).toList();
+        // More agents than the detection follows make the build file one whose agent cannot be told, see gradleAttachesAresAgent.
+        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().limit(MAX_GRADLE_DECLARATIONS + 1L)
+                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, from, to)).map(agent -> agent.group(1)).toList();
     }
 
     /**
@@ -416,7 +418,7 @@ public final class AresAgentDetection {
         while (before >= from && Character.isWhitespace(code.charAt(before))) {
             before--;
         }
-        if (before >= from && "([,".indexOf(code.charAt(before)) < 0) {
+        if (before >= from && "([,".indexOf(code.charAt(before)) < 0 || !inArgumentList(code, strings, from, opening)) {
             return false;
         }
         int after = quote + 1;
@@ -430,6 +432,38 @@ public final class AresAgentDetection {
             after++;
         }
         return after >= to || ",)];{}".indexOf(code.charAt(after)) >= 0;
+    }
+
+    /**
+     * Whether the offset lies directly in the argument list of the call whose arguments start at {@code from}: each bracket around it opens right where the
+     * arguments, or the bracket around it, start, e.g. {@code jvmArgs(...)}, {@code jvmArgs([...])} or {@code jvmArgs += [...]}, and is no brace. A bracket
+     * after other code groups an expression, e.g. {@code '-Dexample=' + ('-javaagent:ares-agent.jar')}, whose value Artemis cannot tell.
+     */
+    private static boolean inArgumentList(String code, boolean[] strings, int from, int offset) {
+        Deque<Integer> open = new ArrayDeque<>();
+        for (int index = from; index < offset; index++) {
+            char character = code.charAt(index);
+            if (strings[index]) {
+                continue;
+            }
+            if ("([{".indexOf(character) >= 0) {
+                open.push(index);
+            }
+            else if (")]}".indexOf(character) >= 0 && !open.isEmpty()) {
+                open.pop();
+            }
+        }
+        int start = from;
+        for (Iterator<Integer> outward = open.descendingIterator(); outward.hasNext();) {
+            int bracket = outward.next();
+            String before = code.substring(start, bracket).strip();
+            boolean assignment = start == from && ("=".equals(before) || "+=".equals(before));
+            if (code.charAt(bracket) == '{' || !(before.isEmpty() || assignment)) {
+                return false;
+            }
+            start = bracket + 1;
+        }
+        return true;
     }
 
     /**
@@ -524,9 +558,11 @@ public final class AresAgentDetection {
     }
 
     /**
-     * @return for each provider class, by its name, the names that may hold an instance of it: the class itself and each variable or property that a
-     *         statement mentioning the class is assigned to, e.g. {@code aresJvmArguments} of {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)};
-     *         only the class itself if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}
+     * @return for each provider class, by its name, the names that hold an instance of it: the class itself and each variable or property that every
+     *         assignment to it gives a value mentioning the class, e.g. {@code aresJvmArguments} of
+     *         {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; a variable that another assignment gives a different value, e.g.
+     *         {@code aresJvmArguments = { -> [] } as CommandLineArgumentProvider}, may hold another provider, so it does not count. Only the class itself
+     *         counts if the build file has too many assignments to read, see {@link #MAX_GRADLE_STATEMENTS}.
      */
     private static Map<String, Set<String>> providerHolders(String code, List<MatchResult> providers) {
         Map<String, Set<String>> holders = new HashMap<>();
@@ -535,14 +571,17 @@ public final class AresAgentDetection {
         if (assignments.size() > MAX_GRADLE_STATEMENTS) {
             return holders;
         }
+        // The provider classes that every assignment to a name mentions, by the name.
+        Map<String, Set<String>> mentionedByEveryAssignment = new HashMap<>();
         for (MatchResult assignment : assignments) {
             String statement = statementAfter(code, assignment.end());
-            holders.forEach((provider, names) -> {
-                if (mentions(statement, Set.of(provider))) {
-                    names.add(assignment.group(1));
-                }
+            Set<String> mentioned = holders.keySet().stream().filter(provider -> mentions(statement, Set.of(provider))).collect(Collectors.toSet());
+            mentionedByEveryAssignment.merge(assignment.group(1), mentioned, (previous, current) -> {
+                previous.retainAll(current);
+                return previous;
             });
         }
+        mentionedByEveryAssignment.forEach((name, mentioned) -> mentioned.forEach(provider -> holders.get(provider).add(name)));
         return holders;
     }
 
