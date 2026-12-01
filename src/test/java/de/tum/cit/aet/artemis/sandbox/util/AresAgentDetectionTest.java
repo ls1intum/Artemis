@@ -1,11 +1,13 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.regex.Matcher;
 
 import org.junit.jupiter.api.Test;
@@ -86,6 +88,42 @@ class AresAgentDetectionTest {
         // A property that refers to one the POM does not declare keeps the reference, which Maven leaves for Surefire.
         String unknown = maven.replace(agent, agent + " ${unknown.property}");
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unknown))).isTrue();
+    }
+
+    @Test
+    void splitsAnArgLineLikeSurefire() {
+        assertThat(BuildFileSyntax.argLineArguments("  @{argLine} -Dx=1\n \"-Dy=a b\" 'single quoted' &quot;-Dz=c d&quot; &apos;e f&apos; \"\"")).containsExactly("@{argLine}",
+                "-Dx=1", "-Dy=a b", "single quoted", "-Dz=c d", "e f", "");
+        assertThat(BuildFileSyntax.argLineArguments("   ")).isEmpty();
+    }
+
+    @Test
+    void largeBuildFilesAreCheckedInLinearTime() throws IOException {
+        String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String call = "test {\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n";
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String maven = mavenTemplate();
+        int size = 900_000;
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            // A long identifier or string before the dependency, which a search restarting within it would scan again and again.
+            assertThat(AresAgentDetection.attachesAresAgent(gradle("def text = '" + "a".repeat(size) + "'\n" + dependency + call))).isTrue();
+            assertThat(AresAgentDetection.attachesAresAgent(gradle("a".repeat(size) + "\n" + dependency + call))).isTrue();
+            // Many class headers without a brace, and many calls or statements that continue over many lines.
+            assertThat(AresAgentDetection.attachesAresAgent(gradle("class A ".repeat(size / 8) + "\n" + dependency + call))).isTrue();
+            assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs(\n".repeat(size / 12) + "}\n"))).isFalse();
+            // With more assignments than the detection reads, the variable that holds the provider of the template cannot be told.
+            assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(size / 4)))).isFalse();
+            assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\n" + "x =\n".repeat(1000)))).isTrue();
+            assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "{".repeat(size / 2) + "\n    jvmArgs '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
+            // Many start tags without an end tag in a POM.
+            String unclosed = maven.replace("</project>", "<profiles>" + "<profile>".repeat(size / 10) + "</profiles></project>");
+            assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unclosed))).isTrue();
+            assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", "<plugin>".repeat(size / 8) + "</project>")))).isTrue();
+        });
+        // A build file with more calls than the detection follows has no agent it can tell.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n" + "    jvmArgs '-Dx=y'\n".repeat(100) + "    jvmArgs '-javaagent:ares-agent.jar'\n}\n")))
+                .isFalse();
     }
 
     @Test
@@ -404,6 +442,10 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    useJUnitPlatform()\n    if (false)\n\n    {\n        " + call + "\n    }\n}\n")))
                 .isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test\n{\n    " + call + "\n}\n"))).isTrue();
+        // A condition may also span several lines.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (\n        false\n    ) {\n        " + call + "\n    }\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty(\n        'ares')) {\n        " + call + "\n    }\n}\n")))
+                .isFalse();
         // Without braces, the condition may stand before the call or on the line before it, or the call may be an operand of a condition.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares')) " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares'))\n        " + call + "\n}\n"))).isFalse();

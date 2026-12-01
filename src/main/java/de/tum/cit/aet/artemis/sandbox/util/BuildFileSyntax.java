@@ -64,6 +64,9 @@ final class BuildFileSyntax {
 
     private static final Pattern MAVEN_PROFILES_END = Pattern.compile("</profiles\\s*+>");
 
+    /** A double quote written as an entity in the XML of a POM, which Maven reads as the quote itself. */
+    private static final Pattern XML_QUOTE = Pattern.compile("&quot;|&#34;|&#x22;");
+
     private BuildFileSyntax() {
         throw new UnsupportedOperationException("Utility class");
     }
@@ -78,6 +81,51 @@ final class BuildFileSyntax {
         String mavenPom = buildFiles.mavenPom();
         return (gradleBuild != null && GRADLE_ARES_1_DEPENDENCY.matcher(withoutMarked(gradleBuild, gradleComments(gradleBuild))).find())
                 || (mavenPom != null && MAVEN_ARES_1_DEPENDENCY.matcher(withoutMarked(mavenPom, mavenComments(mavenPom))).find());
+    }
+
+    /**
+     * The arguments Surefire passes to the test JVM for an {@code argLine}: it splits the text at whitespace outside double or single quotes and removes the
+     * quotes, so {@code "-Dexample=some value"} is one argument. Quotes written as entities, e.g. {@code &quot;}, count as quotes.
+     *
+     * @param argLine the text of the {@code argLine}
+     * @return its arguments, in order
+     */
+    static List<String> argLineArguments(String argLine) {
+        String text = XML_QUOTE.matcher(argLine).replaceAll("\"").replace("&apos;", "'");
+        List<String> arguments = new ArrayList<>();
+        StringBuilder argument = new StringBuilder();
+        char quote = 0;
+        boolean started = false;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (quote != 0) {
+                if (character == quote) {
+                    quote = 0;
+                }
+                else {
+                    argument.append(character);
+                }
+            }
+            else if (character == '"' || character == '\'') {
+                quote = character;
+                started = true;
+            }
+            else if (Character.isWhitespace(character)) {
+                if (started) {
+                    arguments.add(argument.toString());
+                    argument.setLength(0);
+                    started = false;
+                }
+            }
+            else {
+                argument.append(character);
+                started = true;
+            }
+        }
+        if (started) {
+            arguments.add(argument.toString());
+        }
+        return arguments;
     }
 
     /**
