@@ -413,7 +413,8 @@
                         "text": "Eine neuere Speicherung ordnet dieser Richtlinie alle Testfälle von {{ testClass }} zu, deine ungespeicherten Änderungen entfernen aber {{ testCases }}. Wähle vor dem Speichern, was gelten soll.",
                         "keepClass": "Alle Testfälle behalten",
                         "keepRemoval": "Entfernen beibehalten",
-                        "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen."
+                        "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen.",
+                        "splitsGroup": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klasse gemeinsam und können nicht einzeln entfernt werden. Behalte alle Testfälle; um sie zu entfernen, entferne danach alle."
                     }
                 },
                 "assign": {
@@ -461,6 +462,8 @@
                     "failed": "Speichern fehlgeschlagen — nichts wurde geändert",
                     "failedKept": "Deine Änderungen bleiben ungespeichert.",
                     "failedGeneric": "Das Test-Repository konnte nicht geändert werden.",
+                    "failedNewer": "{{ author }} hat nach dem Öffnen des Editors Commit {{ hash }} im Test-Repository gespeichert, was der Grund sein kann. Lade ihn neu; deine ungespeicherten Änderungen bleiben erhalten.",
+                    "failedNewerUnknown": "Jemand hat nach dem Öffnen des Editors Commit {{ hash }} im Test-Repository gespeichert, was der Grund sein kann. Lade ihn neu; deine ungespeicherten Änderungen bleiben erhalten.",
                     "processingFailed": "Gespeichert, aber die Builds wurden nicht gestartet",
                     "processingFailedText": "Gespeichert und die Richtlinien zeigen die Änderung, aber Artemis konnte die Builds der Vorlage und der Lösung nicht starten. Versuche es erneut, um sie zu starten.",
                     "savedButNotRead": "Gespeichert, aber die gespeicherten Richtlinien konnten nicht zurückgelesen werden, daher lädt der Editor sie erneut.",

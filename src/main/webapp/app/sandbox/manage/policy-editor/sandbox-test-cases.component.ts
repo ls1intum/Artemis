@@ -49,6 +49,11 @@ interface ConflictView {
     removedNames: string;
     /** The test cases of the class that can use a policy; undefined while the test structure loads, empty if it does not know them. */
     testCases?: string[];
+    /**
+     * The names of the overloaded and inherited test cases of the class if the removal includes only some of them, e.g. "check, inherited": they use the
+     * policy of their class together, so keeping the removal would split them, which the server refuses.
+     */
+    splitNames?: string;
 }
 
 /** A class of the Declared column. */
@@ -143,7 +148,14 @@ export class SandboxTestCasesComponent {
         const views = new Map<string, ConflictView>();
         for (const conflict of this.policy().assignmentConflicts ?? []) {
             const removedNames = conflict.removedTestCases.map((entry) => entry.substring(entry.indexOf(TEST_CASE_SEPARATOR) + 1)).join(', ');
-            views.set(conflict.testClass, { conflict, removedNames, testCases: structure ? testCasesOf(structure, conflict.testClass) : undefined });
+            // The groups of the commit the policies are based on, which may differ from those when the test cases were removed.
+            const group = this.classBoundGroups().get(conflict.testClass) ?? [];
+            const removedOfGroup = group.filter((entry) => conflict.removedTestCases.includes(entry));
+            const splitNames =
+                removedOfGroup.length && removedOfGroup.length < group.length
+                    ? group.map((entry) => entry.substring(entry.indexOf(TEST_CASE_SEPARATOR) + 1)).join(', ')
+                    : undefined;
+            views.set(conflict.testClass, { conflict, removedNames, testCases: structure ? testCasesOf(structure, conflict.testClass) : undefined, splitNames });
         }
         return views;
     });
@@ -299,7 +311,7 @@ export class SandboxTestCasesComponent {
 
     /** Keeps the removal of a conflict: the other test cases of the class stay assigned one by one, which also ends the conflict. */
     protected keepRemoval(view: ConflictView): void {
-        if (!view.testCases?.length) {
+        if (!view.testCases?.length || view.splitNames) {
             return;
         }
         this.assignmentChange.emit({ tests: withRemovalKept(this.policy().tests, view.conflict, view.testCases), extraClasses: this.policy().extraClasses });

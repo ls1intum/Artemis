@@ -192,6 +192,36 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toHaveLength(1);
     });
 
+    it('keeps a conflict whose removal would split the class-bound test cases of the newer version', () => {
+        const conflicting = { ...policy(['de.a.SortingTest']), assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#check'] }] };
+        fixture.componentRef.setInput('policy', conflicting);
+        // In the newer version, check is overloaded and other shares its name with an inherited one, so they use the policy of their class together.
+        fixture.componentRef.setInput('structure', {
+            testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['check', 'sorts'], overloadedCases: ['check'], inheritedCases: ['other'] }],
+        });
+        fixture.detectChanges();
+
+        const conflict: HTMLElement = fixture.nativeElement.querySelector('[data-testid="sandbox-test-cases-conflict"]');
+        const split = conflict.querySelector('[data-testid="sandbox-test-cases-conflict-split"]');
+        expect(split?.textContent).toContain('artemisApp.sandbox.editor.tests.conflict.splitsGroup');
+        expect(comp.conflicts().get('de.a.SortingTest')?.splitNames).toBe('check, other');
+        const keepRemoval: HTMLButtonElement = conflict.querySelector('[data-testid="sandbox-test-cases-conflict-keep-removal"]')!;
+        expect(keepRemoval.disabled).toBe(true);
+        expect(keepRemoval.getAttribute('aria-describedby')).toBe('sandboxConflictCases-de.a.SortingTest');
+        (comp as unknown as { keepRemoval(view: unknown): void }).keepRemoval(comp.conflicts().get('de.a.SortingTest'));
+        expect(changes).toEqual([]);
+
+        // A removal of the whole group splits nothing.
+        fixture.componentRef.setInput('policy', {
+            ...conflicting,
+            assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#check', 'de.a.SortingTest#other'] }],
+        });
+        fixture.detectChanges();
+        expect(comp.conflicts().get('de.a.SortingTest')?.splitNames).toBeUndefined();
+        keepRemoval.click();
+        expect(changes).toEqual([{ tests: ['de.a.SortingTest#sorts'], extraClasses: [] }]);
+    });
+
     it('removes and restores the overloaded and inherited test cases of a class together', () => {
         let structureRequests = 0;
         comp.structureRequested.subscribe(() => structureRequests++);
