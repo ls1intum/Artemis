@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import {
@@ -118,6 +119,7 @@ export class SandboxPolicyEditorComponent {
     private readonly policyApi = inject(SandboxPolicyApi);
     private readonly accountService = inject(AccountService);
     private readonly translateService = inject(TranslateService);
+    private readonly destroyRef = inject(DestroyRef);
 
     protected readonly countKey = countKey;
     protected readonly faArrowUpRightFromSquare = faArrowUpRightFromSquare;
@@ -467,22 +469,25 @@ export class SandboxPolicyEditorComponent {
         const request = ++this.loadRequests;
         this.loading.set(true);
         this.loadFailed.set(false);
-        this.policyApi.getPolicies(exerciseId).subscribe({
-            next: (policies) => {
-                if (request === this.loadRequests) {
-                    this.apply(toLoadedPolicies(policies));
-                    this.loading.set(false);
-                    this.recovering.set(false);
-                }
-            },
-            error: () => {
-                if (request === this.loadRequests) {
-                    this.loading.set(false);
-                    this.loadFailed.set(true);
-                    this.recovering.set(false);
-                }
-            },
-        });
+        this.policyApi
+            .getPolicies(exerciseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.apply(toLoadedPolicies(policies));
+                        this.loading.set(false);
+                        this.recovering.set(false);
+                    }
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                        this.loadFailed.set(true);
+                        this.recovering.set(false);
+                    }
+                },
+            });
     }
 
     protected retryLoad(): void {
@@ -541,25 +546,28 @@ export class SandboxPolicyEditorComponent {
         const request = ++this.loadRequests;
         this.conflictLookups++;
         this.loading.set(true);
-        this.policyApi.getPolicies(exerciseId).subscribe({
-            next: (policies) => {
-                if (request === this.loadRequests) {
-                    this.rebaseOnto(toLoadedPolicies(policies), announce);
-                    this.loading.set(false);
-                    this.loadFailed.set(false);
-                }
-            },
-            error: () => {
-                if (request === this.loadRequests) {
-                    this.loading.set(false);
-                    // The editor is still based on the older commit, so saving would conflict again: the banner says so and keeps offering Reload.
-                    const banner = this.banner();
-                    if (banner?.kind === 'conflict') {
-                        this.banner.set({ kind: 'conflict', authorName: banner.authorName, hash: banner.hash, reloadFailed: true });
+        this.policyApi
+            .getPolicies(exerciseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (policies) => {
+                    if (request === this.loadRequests) {
+                        this.rebaseOnto(toLoadedPolicies(policies), announce);
+                        this.loading.set(false);
+                        this.loadFailed.set(false);
                     }
-                }
-            },
-        });
+                },
+                error: () => {
+                    if (request === this.loadRequests) {
+                        this.loading.set(false);
+                        // The editor is still based on the older commit, so saving would conflict again: the banner says so and keeps offering Reload.
+                        const banner = this.banner();
+                        if (banner?.kind === 'conflict') {
+                            this.banner.set({ kind: 'conflict', authorName: banner.authorName, hash: banner.hash, reloadFailed: true });
+                        }
+                    }
+                },
+            });
     }
 
     /** Shows the loaded policies and rebases the unsaved changes made until now onto them, including those made while they were loading. */
@@ -648,21 +656,24 @@ export class SandboxPolicyEditorComponent {
         this.structureFailed.set(false);
         const request = ++this.structureRequests;
         // The test cases of the commit the policies are based on, which the server validates the assignments against, also if the tests changed since.
-        this.policyApi.getTestStructure(exerciseId, commit).subscribe({
-            next: (structure) => {
-                if (request === this.structureRequests) {
-                    this.structure.set(structure);
-                }
-            },
-            error: () => {
-                if (request === this.structureRequests) {
-                    // The test cases and the review offer to request the structure again; until then the dialog shows no test cases instead of waiting.
-                    this.structureCommit = undefined;
-                    this.structureFailed.set(true);
-                    this.structure.set({ testClasses: [] });
-                }
-            },
-        });
+        this.policyApi
+            .getTestStructure(exerciseId, commit)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (structure) => {
+                    if (request === this.structureRequests) {
+                        this.structure.set(structure);
+                    }
+                },
+                error: () => {
+                    if (request === this.structureRequests) {
+                        // The test cases and the review offer to request the structure again; until then the dialog shows no test cases instead of waiting.
+                        this.structureCommit = undefined;
+                        this.structureFailed.set(true);
+                        this.structure.set({ testClasses: [] });
+                    }
+                },
+            });
     }
 
     protected onPolicyChange(updated: EditorPolicy): void {
@@ -773,22 +784,25 @@ export class SandboxPolicyEditorComponent {
             this.reviewPreview.set({ files: [], frameworkVersion: this.loaded()?.frameworkVersion });
             return;
         }
-        this.policyApi.previewPolicies(exerciseId, this.buildChange()).subscribe({
-            next: (preview) => {
-                if (isCurrent()) {
-                    this.reviewPreview.set(preview);
-                }
-            },
-            error: (error: HttpErrorResponse) => {
-                if (!isCurrent()) {
-                    return;
-                }
-                this.reviewOpen.set(false);
-                // Retry opens the review again, so nothing is saved without its diff.
-                this.failedChange = undefined;
-                this.showFailure(exerciseId, error);
-            },
-        });
+        this.policyApi
+            .previewPolicies(exerciseId, this.buildChange())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (preview) => {
+                    if (isCurrent()) {
+                        this.reviewPreview.set(preview);
+                    }
+                },
+                error: (error: HttpErrorResponse) => {
+                    if (!isCurrent()) {
+                        return;
+                    }
+                    this.reviewOpen.set(false);
+                    // Retry opens the review again, so nothing is saved without its diff.
+                    this.failedChange = undefined;
+                    this.showFailure(exerciseId, error);
+                },
+            });
     }
 
     /** Saves the reviewed changes with the commit message of the review. */
@@ -811,54 +825,58 @@ export class SandboxPolicyEditorComponent {
         this.setSaving(true);
         this.conflictLookups++;
         this.failedChange = undefined;
-        this.policyApi.savePolicies(exerciseId, change).subscribe({
-            next: (result) => {
-                this.setSaving(false);
-                this.reviewOpen.set(false);
-                // A load that is still pending started before this save, so its answer is older than the policies of the save.
-                this.loadRequests++;
-                this.loading.set(false);
-                this.loadFailed.set(false);
-                this.recovering.set(false);
-                this.unprocessed.set(undefined);
-                if (result.policies) {
-                    this.apply(toLoadedPolicies(result.policies));
-                }
-                if (result.configuration) {
-                    this.savedConfiguration = result.configuration;
-                    this.configurationChange.emit(result.configuration);
-                }
-                this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7) });
-            },
-            error: (error: HttpErrorResponse) => {
-                this.setSaving(false);
-                this.reviewOpen.set(false);
-                const errorKey = errorKeyOf(error);
-                if (error.status === 409) {
-                    // A Retry of a pushed change that the server refuses can never succeed, because the policies changed since, so it is no longer offered.
-                    if (change === this.unprocessed()) {
-                        this.unprocessed.set(undefined);
-                    }
-                    this.showConflict(exerciseId);
-                } else if (errorKey === 'error.sandboxPolicySavedButNotRead') {
-                    // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
+        // An answer after the editor is gone, e.g. after leaving the page, has no editor or card left to show it in.
+        this.policyApi
+            .savePolicies(exerciseId, change)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (result) => {
+                    this.setSaving(false);
+                    this.reviewOpen.set(false);
+                    // A load that is still pending started before this save, so its answer is older than the policies of the save.
+                    this.loadRequests++;
+                    this.loading.set(false);
+                    this.loadFailed.set(false);
+                    this.recovering.set(false);
                     this.unprocessed.set(undefined);
-                    this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
-                    this.recovering.set(true);
-                    this.retryLoad();
-                } else if (errorKey === 'error.sandboxProcessingFailed') {
-                    // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
-                    // instead of applying the change twice.
-                    this.unprocessed.set(change);
-                    this.banner.set({ kind: 'processingFailed' });
-                    this.recovering.set(true);
-                    this.retryLoad();
-                } else {
-                    this.failedChange = change;
-                    this.showFailure(exerciseId, error);
-                }
-            },
-        });
+                    if (result.policies) {
+                        this.apply(toLoadedPolicies(result.policies));
+                    }
+                    if (result.configuration) {
+                        this.savedConfiguration = result.configuration;
+                        this.configurationChange.emit(result.configuration);
+                    }
+                    this.banner.set({ kind: 'saved', hash: (result.policies?.lastCommit?.hash ?? result.policies?.baseCommitHash ?? '').substring(0, 7) });
+                },
+                error: (error: HttpErrorResponse) => {
+                    this.setSaving(false);
+                    this.reviewOpen.set(false);
+                    const errorKey = errorKeyOf(error);
+                    if (error.status === 409) {
+                        // A Retry of a pushed change that the server refuses can never succeed, because the policies changed since, so it is no longer offered.
+                        if (change === this.unprocessed()) {
+                            this.unprocessed.set(undefined);
+                        }
+                        this.showConflict(exerciseId);
+                    } else if (errorKey === 'error.sandboxPolicySavedButNotRead') {
+                        // The change is pushed and processed; only reading it back failed, so the editor reads the saved policies instead of offering to save again.
+                        this.unprocessed.set(undefined);
+                        this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedButNotRead`) });
+                        this.recovering.set(true);
+                        this.retryLoad();
+                    } else if (errorKey === 'error.sandboxProcessingFailed') {
+                        // The push succeeded, so the saved policies are the pushed ones. Retry sends the same request again, whose processing the server resumes
+                        // instead of applying the change twice.
+                        this.unprocessed.set(change);
+                        this.banner.set({ kind: 'processingFailed' });
+                        this.recovering.set(true);
+                        this.retryLoad();
+                    } else {
+                        this.failedChange = change;
+                        this.showFailure(exerciseId, error);
+                    }
+                },
+            });
     }
 
     /**
@@ -872,15 +890,18 @@ export class SandboxPolicyEditorComponent {
         // A later reload or save supersedes this lookup.
         const lookup = ++this.conflictLookups;
         const base = this.loaded()?.baseCommitHash;
-        this.policyApi.getPolicies(exerciseId).subscribe({
-            next: (latest) => {
-                const current = this.banner();
-                if (lookup === this.conflictLookups && current?.kind === 'failed' && current.message === message && latest.baseCommitHash && latest.baseCommitHash !== base) {
-                    this.banner.set({ kind: 'failed', message, newer: { authorName: latest.lastCommit?.authorName, hash: latest.baseCommitHash.substring(0, 7) } });
-                }
-            },
-            error: () => undefined,
-        });
+        this.policyApi
+            .getPolicies(exerciseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (latest) => {
+                    const current = this.banner();
+                    if (lookup === this.conflictLookups && current?.kind === 'failed' && current.message === message && latest.baseCommitHash && latest.baseCommitHash !== base) {
+                        this.banner.set({ kind: 'failed', message, newer: { authorName: latest.lastCommit?.authorName, hash: latest.baseCommitHash.substring(0, 7) } });
+                    }
+                },
+                error: () => undefined,
+            });
     }
 
     /** Reports that someone saved newer policies and names who did; the unsaved changes stay until the instructor reloads. */
@@ -888,14 +909,17 @@ export class SandboxPolicyEditorComponent {
         this.banner.set({ kind: 'conflict' });
         // A later reload or save supersedes this lookup.
         const lookup = ++this.conflictLookups;
-        this.policyApi.getPolicies(exerciseId).subscribe({
-            next: (latest) => {
-                if (lookup === this.conflictLookups && this.banner()?.kind === 'conflict') {
-                    this.banner.set({ kind: 'conflict', authorName: latest.lastCommit?.authorName, hash: latest.lastCommit?.hash?.substring(0, 7) });
-                }
-            },
-            error: () => undefined,
-        });
+        this.policyApi
+            .getPolicies(exerciseId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (latest) => {
+                    if (lookup === this.conflictLookups && this.banner()?.kind === 'conflict') {
+                        this.banner.set({ kind: 'conflict', authorName: latest.lastCommit?.authorName, hash: latest.lastCommit?.hash?.substring(0, 7) });
+                    }
+                },
+                error: () => undefined,
+            });
     }
 
     /**
@@ -941,19 +965,22 @@ export class SandboxPolicyEditorComponent {
             return;
         }
         const path = this.paths().get(policy.id) ?? '';
-        this.policyApi.previewPolicies(exerciseId, this.buildChange()).subscribe({
-            next: (preview) => {
-                if (request === this.yamlRequests) {
-                    const file = preview.files?.find((candidate) => candidate.path === path);
-                    this.yamlUnsaved.set(file?.after ?? policy.file?.content);
-                }
-            },
-            error: () => {
-                if (request === this.yamlRequests) {
-                    this.yamlUnsavedFailed.set(true);
-                }
-            },
-        });
+        this.policyApi
+            .previewPolicies(exerciseId, this.buildChange())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (preview) => {
+                    if (request === this.yamlRequests) {
+                        const file = preview.files?.find((candidate) => candidate.path === path);
+                        this.yamlUnsaved.set(file?.after ?? policy.file?.content);
+                    }
+                },
+                error: () => {
+                    if (request === this.yamlRequests) {
+                        this.yamlUnsavedFailed.set(true);
+                    }
+                },
+            });
     }
 
     /** Records whether a save waits for its answer and tells the card when that changes. */
