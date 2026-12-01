@@ -45,6 +45,7 @@ export class CourseRequestComponent {
         endDate: [this.defaultRange?.endDate, [Validators.required]],
         testCourse: [false],
         gradeRelevant: [true],
+        additionalTestCourse: [false],
         reason: ['', [Validators.required]],
     });
 
@@ -95,6 +96,8 @@ export class CourseRequestComponent {
             testCourse,
             // A test course is never grade relevant, whatever the (disabled) control still holds
             gradeRelevant: !testCourse && (this.form.get('gradeRelevant')!.value ?? true),
+            // A test course cannot ask for another one, whatever the (hidden) control still holds
+            additionalTestCourse: !testCourse && (this.form.get('additionalTestCourse')!.value ?? false),
             reason: this.form.get('reason')!.value!,
         };
 
@@ -110,6 +113,7 @@ export class CourseRequestComponent {
                     endDate: this.defaultRange?.endDate,
                     testCourse: false,
                     gradeRelevant: true,
+                    additionalTestCourse: false,
                     reason: '',
                 });
                 this.previousSemester = this.defaultSemester;

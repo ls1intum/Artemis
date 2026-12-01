@@ -46,6 +46,9 @@ public class CourseRequest extends DomainObject {
     @Column(name = "grade_relevant", nullable = false)
     private boolean gradeRelevant = true;
 
+    @Column(name = "additional_test_course", nullable = false)
+    private boolean additionalTestCourse = false;
+
     @Column(name = "reason", nullable = false, columnDefinition = "TEXT")
     private String reason;
 
@@ -129,6 +132,14 @@ public class CourseRequest extends DomainObject {
 
     public void setGradeRelevant(boolean gradeRelevant) {
         this.gradeRelevant = gradeRelevant;
+    }
+
+    public boolean isAdditionalTestCourse() {
+        return additionalTestCourse;
+    }
+
+    public void setAdditionalTestCourse(boolean additionalTestCourse) {
+        this.additionalTestCourse = additionalTestCourse;
     }
 
     public String getReason() {

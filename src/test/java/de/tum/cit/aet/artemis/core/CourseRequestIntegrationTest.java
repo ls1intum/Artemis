@@ -9,6 +9,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseRequestCreateDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestDecisionDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
@@ -85,7 +87,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_asStudent_shouldSucceed() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "TSTCRS", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "I need this course for teaching purposes.");
+                "I need this course for teaching purposes.", false);
 
         CourseRequestDTO result = request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.CREATED);
 
@@ -101,7 +103,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @Test
     void createCourseRequest_asAnonymous_shouldReturnUnauthorized() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "TSTCRS2", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for the request.");
+                "Reason for the request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.UNAUTHORIZED);
     }
@@ -110,7 +112,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_withBlankTitle_shouldReturnBadRequest() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("", "TSTCRS3", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for the request.");
+                "Reason for the request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -118,7 +120,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_withBlankReason_shouldReturnBadRequest() throws Exception {
-        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "TSTCRS4", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null, "");
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "TSTCRS4", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null, "",
+                false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -127,7 +130,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_withBlankSemester_shouldReturnBadRequest() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "TSTCRS5", "", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -254,7 +257,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         courseRepository.save(existingCourse);
 
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("New Course", "EXISTCRS", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
 
@@ -277,7 +280,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
             pending.add(createTestCourseRequest("Pending " + i, "PNDLIM" + i));
         }
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("One More", "PNDLIMX", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
 
@@ -295,9 +298,9 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_tooOften_shouldBeRejected() throws Exception {
         CourseRequestCreateDTO first = new CourseRequestCreateDTO("Rate One", "RATELIM1", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
         CourseRequestCreateDTO second = new CourseRequestCreateDTO("Rate Two", "RATELIM2", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         RateLimitTestUtil.withRateLimits(requestLimitAspect, properties -> properties.setCourseRequestRequestsPerMinute(1), () -> {
             request.postWithResponseBody("/api/course/course-requests", first, CourseRequestDTO.class, HttpStatus.CREATED);
@@ -312,7 +315,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         createTestCourseRequest("Existing Request", "EXISTREQ");
 
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("My New Course", "EXISTREQ", "SS2024", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
 
@@ -343,7 +346,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         courseRepository.save(conflictingCourse);
 
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "CONFLICT", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
 
@@ -367,7 +370,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_withInvalidShortName_shouldReturnBadRequest() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "invalid-name!", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -377,7 +380,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     void createCourseRequest_withTitleTooLong_shouldReturnBadRequest() throws Exception {
         String longTitle = "A".repeat(256);
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO(longTitle, "LNGTITLE", "WS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Reason for request.");
+                "Reason for request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -388,7 +391,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         ZonedDateTime startDate = ZonedDateTime.now().plusMonths(3);
         ZonedDateTime endDate = ZonedDateTime.now(); // End before start
 
-        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "INVDATES", "WS2025", startDate, endDate, false, null, "Reason for request.");
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "INVDATES", "WS2025", startDate, endDate, false, null, "Reason for request.", false);
 
         request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
     }
@@ -464,7 +467,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         ZonedDateTime endDate = ZonedDateTime.now().plusMonths(6);
 
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Complete Course", "CMPLCRS", "SS2025", startDate, endDate, true, null,
-                "A comprehensive reason for requesting this test course.");
+                "A comprehensive reason for requesting this test course.", false);
 
         CourseRequestDTO result = request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.CREATED);
 
@@ -558,7 +561,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         userUtilService.enrollUserInCourse(requester, instructed, CourseRole.INSTRUCTOR);
         CourseRequest pending = createTestCourseRequestFor(requester, "Update Instructor", "UPDINSREQ");
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "UPDINSREQ", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + pending.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
 
@@ -595,7 +598,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         CourseRequest courseRequest = createTestCourseRequest("Original Title", "ORIGTIT");
 
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "UPDTTIT", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), true, null,
-                "Updated reason for the course request.");
+                "Updated reason for the course request.", false);
 
         CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
 
@@ -620,7 +623,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         courseRequestRepository.save(courseRequest);
 
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "UPDTTIT2", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         request.put("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, HttpStatus.BAD_REQUEST);
     }
@@ -637,7 +640,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         courseRepository.save(existingCourse);
 
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "UPDEXST", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         request.put("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, HttpStatus.BAD_REQUEST);
     }
@@ -649,7 +652,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         // Update only title, keeping the same short name
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "KEEPSN", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
 
@@ -664,7 +667,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         CourseRequest courseRequest = createTestCourseRequest("Request For Instructor", "REQINST");
 
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "UPDTINST", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         request.put("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, HttpStatus.FORBIDDEN);
     }
@@ -676,7 +679,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         // Empty title should fail validation
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("", "UPDTINV", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         request.put("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, HttpStatus.BAD_REQUEST);
     }
@@ -685,9 +688,160 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void updateCourseRequest_notFound_shouldReturnNotFound() throws Exception {
         CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Updated Title", "NOTFND", "SS2025", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Updated reason.");
+                "Updated reason.", false);
 
         request.put("/api/admin/course-requests/999999", updateDTO, HttpStatus.NOT_FOUND);
+    }
+
+    // ==================== Additional test course =============
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withoutAdditionalTestCourse_doesNotAskForOne() throws Exception {
+        CourseRequestDTO result = postCreateRequest("ATCOFF", false, null);
+
+        assertThat(result.additionalTestCourse()).isFalse();
+        assertThat(courseRequestRepository.findById(result.id()).orElseThrow().isAdditionalTestCourse()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withAdditionalTestCourse_isPersisted() throws Exception {
+        CourseRequestDTO result = postCreateRequestWithAdditionalTestCourse("ATCON");
+
+        assertThat(result.additionalTestCourse()).isTrue();
+        assertThat(courseRequestRepository.findById(result.id()).orElseThrow().isAdditionalTestCourse()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_testCourseWithAdditionalTestCourse_shouldReturnBadRequest() throws Exception {
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "ATCTST", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, null, "Reason for request.",
+                true);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+
+        assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("ATCTST")).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withAdditionalTestCourseWhoseShortNameExists_shouldReturnBadRequest() throws Exception {
+        saveCourseWithExactShortName("testATCEXS");
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "ATCEXS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null, "Reason for request.",
+                true);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+
+        assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("ATCEXS")).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withShortNameThatIsTooLongForTheAdditionalTestCourse_shouldReturnBadRequest() throws Exception {
+        // 21 characters are fine for the requested course, but the test course adds "test" and exceeds the limit of 24
+        String shortName = "ATCLNG" + "A".repeat(15);
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", shortName, "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", true);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withShortNameThatIsTooLongForTheAdditionalTestCourse_succeedsWithoutIt() throws Exception {
+        String shortName = "ATCLNO" + "A".repeat(15);
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", shortName, "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", false);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.CREATED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withTitleThatIsTooLongForTheAdditionalTestCourse_shouldReturnBadRequest() throws Exception {
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("T".repeat(255), "ATCTTL", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", true);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_withAdditionalTestCourse_createsTheRedTestCourseForTheRequester() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Software Engineering", "ATCACC");
+        courseRequest.setAdditionalTestCourse(true);
+        courseRequestRepository.save(courseRequest);
+
+        CourseRequestDTO result = request.postWithResponseBody("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, CourseRequestDTO.class, HttpStatus.OK);
+
+        Course requestedCourse = courseRepository.findById(result.createdCourseId()).orElseThrow();
+        assertThat(requestedCourse.getTitle()).isEqualTo("Software Engineering");
+        assertThat(requestedCourse.isTestCourse()).isFalse();
+        assertThat(requestedCourse.getColor()).isNull();
+
+        Course testCourse = courseRepository.findAllByShortName("testATCACC").stream().findFirst().orElseThrow();
+        assertThat(testCourse.getId()).isNotEqualTo(requestedCourse.getId());
+        assertThat(testCourse.getTitle()).isEqualTo("Test: Software Engineering");
+        assertThat(testCourse.isTestCourse()).isTrue();
+        assertThat(testCourse.getColor()).isEqualTo("#ff1a35");
+        assertThat(testCourse.getSemester()).isEqualTo(requestedCourse.getSemester());
+        assertThat(testCourse.getStartDate()).isEqualTo(requestedCourse.getStartDate());
+        assertThat(testCourse.getEndDate()).isEqualTo(requestedCourse.getEndDate());
+
+        var instructorCourseIds = courseRepository.findInstructorCoursesForUsers(Set.of(student.getId())).stream().map(CourseRequestInstructorCourseRowDTO::id).toList();
+        assertThat(instructorCourseIds).contains(requestedCourse.getId(), testCourse.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_withoutAdditionalTestCourse_createsOnlyTheRequestedCourse() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Only One", "ATCONE");
+
+        request.postWithResponseBody("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, CourseRequestDTO.class, HttpStatus.OK);
+
+        assertThat(courseRepository.existsByShortNameIgnoreCase("ATCONE")).isTrue();
+        assertThat(courseRepository.existsByShortNameIgnoreCase("testATCONE")).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_withAdditionalTestCourseWhoseShortNameWasTakenMeanwhile_createsNoCourse() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Taken Meanwhile", "ATCTKN");
+        courseRequest.setAdditionalTestCourse(true);
+        courseRequestRepository.save(courseRequest);
+        saveCourseWithExactShortName("testATCTKN");
+
+        request.post("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, HttpStatus.BAD_REQUEST);
+
+        assertThat(courseRepository.existsByShortNameIgnoreCase("ATCTKN")).isFalse();
+        assertThat(courseRequestRepository.findById(courseRequest.getId()).orElseThrow().getStatus()).isEqualTo(CourseRequestStatus.PENDING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void updateCourseRequest_changesTheAdditionalTestCourse() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Update Additional", "ATCUPD");
+        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Update Additional", "ATCUPD", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Updated reason.", true);
+
+        CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
+
+        assertThat(result.additionalTestCourse()).isTrue();
+        assertThat(courseRequestRepository.findById(courseRequest.getId()).orElseThrow().isAdditionalTestCourse()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_responseSerializesNoAdditionalTestCourse() throws Exception {
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "ATCJSN", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null, "Reason for request.",
+                false);
+        MvcResult result = request.performMvcRequest(MockMvcRequestBuilders.post(new URI("/api/course/course-requests")).contentType(MediaType.APPLICATION_JSON)
+                .content(request.getObjectMapper().writeValueAsString(createDTO))).andExpect(status().isCreated()).andReturn();
+
+        // NON_EMPTY must not drop a false value: the client reads the field to decide whether to show the tag
+        assertThat(result.getResponse().getContentAsString()).contains("\"additionalTestCourse\":false");
     }
 
     // ==================== Grade relevance =============
@@ -722,7 +876,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_testCourseThatIsGradeRelevant_shouldReturnBadRequest() throws Exception {
-        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "GRDBAD", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, true, "Reason for request.");
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "GRDBAD", "WS2025", FIXED_START, FIXED_START.plusMonths(3), true, true, "Reason for request.",
+                false);
 
         Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
 
@@ -735,7 +890,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     void updateCourseRequest_changesGradeRelevant() throws Exception {
         CourseRequest courseRequest = createTestCourseRequest("Grade Update", "GRDUPD");
         assertThat(courseRequest.isGradeRelevant()).isTrue();
-        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Grade Update", "GRDUPD", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, false, "Updated reason.");
+        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Grade Update", "GRDUPD", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, false, "Updated reason.",
+                false);
 
         CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
 
@@ -747,8 +903,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void updateCourseRequest_testCourseThatIsGradeRelevant_shouldReturnBadRequestAndKeepRequest() throws Exception {
         CourseRequest courseRequest = createTestCourseRequest("Grade Update Bad", "GRDUBD");
-        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Grade Update Bad", "GRDUBD", "SS2025", FIXED_START, FIXED_START.plusMonths(3), true, true,
-                "Updated reason.");
+        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Grade Update Bad", "GRDUBD", "SS2025", FIXED_START, FIXED_START.plusMonths(3), true, true, "Updated reason.",
+                false);
 
         request.put("/api/admin/course-requests/" + courseRequest.getId(), updateDTO, HttpStatus.BAD_REQUEST);
 
@@ -809,8 +965,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         testCourseRequest.setTestCourse(true);
         testCourseRequest.setGradeRelevant(false);
         courseRequestRepository.save(testCourseRequest);
-        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Flip To Regular", "GRDFLP", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
-                "Updated reason.");
+        CourseRequestCreateDTO updateDTO = new CourseRequestCreateDTO("Flip To Regular", "GRDFLP", "SS2025", FIXED_START, FIXED_START.plusMonths(3), false, null, "Updated reason.",
+                false);
 
         CourseRequestDTO result = request.putWithResponseBody("/api/admin/course-requests/" + testCourseRequest.getId(), updateDTO, CourseRequestDTO.class, HttpStatus.OK);
 
@@ -823,7 +979,7 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void createCourseRequest_responseSerializesNotGradeRelevant() throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "GRDJSN", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, false,
-                "Reason for request.");
+                "Reason for request.", false);
         MvcResult result = request.performMvcRequest(MockMvcRequestBuilders.post(new URI("/api/course/course-requests")).contentType(MediaType.APPLICATION_JSON)
                 .content(request.getObjectMapper().writeValueAsString(createDTO))).andExpect(status().isCreated()).andReturn();
 
@@ -833,7 +989,20 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
 
     private CourseRequestDTO postCreateRequest(String shortName, boolean testCourse, Boolean gradeRelevant) throws Exception {
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", shortName, "WS2025", FIXED_START, FIXED_START.plusMonths(3), testCourse, gradeRelevant,
-                "Reason for request.");
+                "Reason for request.", false);
+        return request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.CREATED);
+    }
+
+    /** The course utility appends a random suffix to the short name, but the conflict needs exactly this one. */
+    private void saveCourseWithExactShortName(String shortName) {
+        Course course = CourseFactory.generateMinimalCourse();
+        course.setShortName(shortName);
+        courseRepository.save(course);
+    }
+
+    private CourseRequestDTO postCreateRequestWithAdditionalTestCourse(String shortName) throws Exception {
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", shortName, "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", true);
         return request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.CREATED);
     }
 

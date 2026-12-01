@@ -140,6 +140,55 @@ describe('CourseRequestComponent', () => {
         expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: false, gradeRelevant: false }));
     });
 
+    it('should not ask for an additional test course by default', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ additionalTestCourse: false }));
+    });
+
+    it('should submit the request for an additional test course', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            additionalTestCourse: true,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: false, additionalTestCourse: true }));
+        expect(component.form.controls.additionalTestCourse.value).toBe(false);
+    });
+
+    it('should never ask for an additional test course for a request that is a test course', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            testCourse: true,
+            additionalTestCourse: true,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: true, additionalTestCourse: false }));
+    });
+
     it('should handle short name conflict error and apply suggested short name', () => {
         const suggestedShortName = 'NC2025';
         const errorResponse = new HttpErrorResponse({

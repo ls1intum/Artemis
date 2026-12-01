@@ -60,6 +60,15 @@ public class CourseRequestService {
 
     private static final int MAX_TITLE_LENGTH = 255;
 
+    /** Prepended to the title of the additional test course that accepting a request can create. */
+    private static final String TEST_COURSE_TITLE_PREFIX = "Test: ";
+
+    /** Prepended to the short name of the additional test course, which must be unique like every short name. */
+    private static final String TEST_COURSE_SHORT_NAME_PREFIX = "test";
+
+    /** The color of the additional test course, a red of the course color palette, so it stands out from the real course. */
+    private static final String TEST_COURSE_COLOR = "#ff1a35";
+
     /**
      * The number of course requests of one user that can wait for a decision at the same time. Raise this value to allow more.
      */
@@ -114,6 +123,7 @@ public class CourseRequestService {
         validationCourse.setStartDate(createDTO.startDate());
         validationCourse.setEndDate(createDTO.endDate());
         CourseValidator.validateStartAndEndDate(validationCourse);
+        validateAdditionalTestCourse(createDTO, null);
 
         CourseRequest courseRequest = new CourseRequest();
         courseRequest.setTitle(createDTO.title());
@@ -123,6 +133,7 @@ public class CourseRequestService {
         courseRequest.setEndDate(createDTO.endDate());
         courseRequest.setTestCourse(createDTO.testCourse());
         courseRequest.setGradeRelevant(gradeRelevant);
+        courseRequest.setAdditionalTestCourse(createDTO.additionalTestCourse());
         courseRequest.setReason(createDTO.reason());
         courseRequest.setRequester(requester);
         courseRequest.setCreatedDate(ZonedDateTime.now());
@@ -150,11 +161,18 @@ public class CourseRequestService {
         }
 
         validateShortNameUniqueness(courseRequest.getShortName(), courseRequest.getTitle(), courseRequest.getSemester(), courseRequest.getId());
+        if (courseRequest.isAdditionalTestCourse()) {
+            // The short name of the test course can have been taken since the request was made, and no course may be created then
+            validateTestCourseShortNameAvailable(testCourseShortName(courseRequest.getShortName()), courseRequest.getId());
+        }
 
         // Save eagerly loaded requester before save() which calls merge() and replaces the association with an uninitialized lazy proxy
         User requester = courseRequest.getRequester();
 
         Course createdCourse = createCourseFromRequest(courseRequest);
+        if (courseRequest.isAdditionalTestCourse()) {
+            createAdditionalTestCourse(courseRequest);
+        }
         courseRequest.setCreatedCourseId(createdCourse.getId());
         courseRequest.setStatus(CourseRequestStatus.ACCEPTED);
         courseRequest.setDecisionReason(null);
@@ -222,6 +240,7 @@ public class CourseRequestService {
         validationCourse.setStartDate(updateDTO.startDate());
         validationCourse.setEndDate(updateDTO.endDate());
         CourseValidator.validateStartAndEndDate(validationCourse);
+        validateAdditionalTestCourse(updateDTO, requestId);
 
         courseRequest.setTitle(updateDTO.title());
         courseRequest.setShortName(updateDTO.shortName());
@@ -230,6 +249,7 @@ public class CourseRequestService {
         courseRequest.setEndDate(updateDTO.endDate());
         courseRequest.setTestCourse(updateDTO.testCourse());
         courseRequest.setGradeRelevant(gradeRelevant);
+        courseRequest.setAdditionalTestCourse(updateDTO.additionalTestCourse());
         courseRequest.setReason(updateDTO.reason());
 
         courseRequest = courseRequestRepository.save(courseRequest);
@@ -237,6 +257,45 @@ public class CourseRequestService {
         courseRequest = getRequestWithRequesterElseThrow(courseRequest.getId());
         // The admin replaces the row of the pending table with this response, so it keeps the instructor courses the row showed.
         return toDto(courseRequest, findInstructorCoursesOf(courseRequest.getRequester()));
+    }
+
+    /**
+     * Checks that the additional test course of a request can be created as well. It must be possible to accept the request later, so the title and the short name
+     * of the test course are checked against the same limits and for conflicts now, when the request is made or changed.
+     *
+     * @param requestData      the request data to check
+     * @param currentRequestId the id of the request being changed, or {@code null} for a new request
+     * @throws BadRequestAlertException if the request is for a test course itself, or the test course cannot be created next to the requested course
+     */
+    private void validateAdditionalTestCourse(CourseRequestCreateDTO requestData, Long currentRequestId) {
+        if (!requestData.additionalTestCourse()) {
+            return;
+        }
+        if (requestData.testCourse()) {
+            throw new BadRequestAlertException("A test course cannot ask for an additional test course", CourseRequest.ENTITY_NAME, "courseRequestAdditionalTestCourseNotAllowed");
+        }
+        if ((TEST_COURSE_TITLE_PREFIX + requestData.title()).length() > MAX_TITLE_LENGTH) {
+            throw new BadRequestAlertException("The title of the additional test course is too long", CourseRequest.ENTITY_NAME, "courseRequestTitleTooLong");
+        }
+        String shortName = testCourseShortName(requestData.shortName());
+        Course validationCourse = new Course();
+        validationCourse.setShortName(shortName);
+        CourseValidator.validateShortName(validationCourse);
+        validateTestCourseShortNameAvailable(shortName, currentRequestId);
+    }
+
+    private void validateTestCourseShortNameAvailable(String shortName, Long currentRequestId) {
+        boolean existsInCourse = courseRepository.existsByShortNameIgnoreCase(shortName);
+        var existingRequest = courseRequestRepository.findOneByShortNameIgnoreCase(shortName);
+        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId));
+        if (existsInCourse || existsInRequest) {
+            throw new BadRequestAlertException("A course or request with the short name of the additional test course already exists", CourseRequest.ENTITY_NAME,
+                    "courseRequestTestCourseShortNameExists");
+        }
+    }
+
+    private static String testCourseShortName(String shortName) {
+        return TEST_COURSE_SHORT_NAME_PREFIX + shortName;
     }
 
     /**
@@ -332,18 +391,31 @@ public class CourseRequestService {
     }
 
     private Course createCourseFromRequest(CourseRequest request) {
+        return createCourse(request, request.getTitle(), request.getShortName(), request.isTestCourse(), null);
+    }
+
+    /**
+     * Creates the test course that comes with the requested course: the same course with the title and short name of a test course, in red, and the requester as
+     * instructor.
+     */
+    private void createAdditionalTestCourse(CourseRequest request) {
+        createCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+    }
+
+    private Course createCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
         Course course = new Course();
 
-        course.setTitle(request.getTitle());
-        course.setShortName(request.getShortName());
+        course.setTitle(title);
+        course.setShortName(shortName);
+        course.setColor(color);
         course.setSemester(request.getSemester());
         course.setStartDate(request.getStartDate());
         course.setEndDate(request.getEndDate());
-        course.setTestCourse(request.isTestCourse());
+        course.setTestCourse(testCourse);
         // A test course is never asked for its grade relevance, so it keeps the safe default of the regular course creation (grade relevant, the longer
         // retention period). Persisting the request's "not grade relevant" would shorten the retention if the course is later turned into a regular one.
         CourseConfiguration configuration = new CourseConfiguration();
-        configuration.setGradeRelevant(request.isTestCourse() || request.isGradeRelevant());
+        configuration.setGradeRelevant(testCourse || request.isGradeRelevant());
         configuration.setCourse(course);
         course.setCourseConfiguration(configuration);
         course.setOnlineCourse(Boolean.FALSE);
@@ -460,8 +532,8 @@ public class CourseRequestService {
         CourseRequestRequesterDTO requesterDto = courseRequest.getRequester() != null ? new CourseRequestRequesterDTO(courseRequest.getRequester()) : null;
         Long createdCourseId = courseRequest.getCreatedCourseId();
         return new CourseRequestDTO(courseRequest.getId(), courseRequest.getTitle(), courseRequest.getShortName(), courseRequest.getSemester(), courseRequest.getStartDate(),
-                courseRequest.getEndDate(), courseRequest.isTestCourse(), courseRequest.isGradeRelevant(), courseRequest.getReason(), courseRequest.getStatus(),
-                courseRequest.getCreatedDate(), courseRequest.getProcessedDate(), courseRequest.getDecisionReason(), requesterDto, createdCourseId,
+                courseRequest.getEndDate(), courseRequest.isTestCourse(), courseRequest.isGradeRelevant(), courseRequest.isAdditionalTestCourse(), courseRequest.getReason(),
+                courseRequest.getStatus(), courseRequest.getCreatedDate(), courseRequest.getProcessedDate(), courseRequest.getDecisionReason(), requesterDto, createdCourseId,
                 instructorCourses != null ? instructorCourses.size() : null, instructorCourses);
     }
 
