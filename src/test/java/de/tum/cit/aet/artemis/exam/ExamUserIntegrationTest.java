@@ -297,6 +297,24 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         assertThat(examUser.getDidCheckLogin()).isTrue();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testUpdateExamUserWithDuplicateRegistrationUpdatesTheOldestOne() throws Exception {
+        // exam_user has no unique constraint, so a registration that was created twice leaves two rows
+        ExamUser oldest = examUserRepository.findAllByExamId(exam1.getId()).getFirst();
+        ExamUser duplicate = new ExamUser();
+        duplicate.setExam(exam1);
+        duplicate.setUser(oldest.getUser());
+        duplicate = examUserRepository.save(duplicate);
+        assertThat(examUserRepository.findAllByExamId(exam1.getId())).hasSize(2);
+
+        ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
+        request.performMvcRequest(buildUpdateExamUser(examUserDTO, false, course1.getId(), exam1.getId())).andExpect(status().isOk());
+
+        assertThat(examUserRepository.findByIdElseThrow(oldest.getId()).getDidCheckName()).isTrue();
+        assertThat(examUserRepository.findByIdElseThrow(duplicate.getId()).getDidCheckName()).isFalse();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")

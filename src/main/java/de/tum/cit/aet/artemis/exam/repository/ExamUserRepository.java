@@ -51,11 +51,24 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             """)
     long countRegistrationsForRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
 
+    /**
+     * Finds the registration of a user for an exam.
+     * <p>
+     * {@code exam_user} has no unique constraint on the exam and the user, so a registration that was created twice, for example by two requests at the same time, leaves two
+     * rows. Failing on them would make the user unreachable for every operation on the registration, so the first one is used, like in
+     * {@link StudentExamRepository#findByExamIdAndUserId}.
+     *
+     * @param examId the exam
+     * @param userId the registered user
+     * @return the oldest registration of the user for the exam
+     */
     @Query("""
             SELECT eu
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
                AND eu.user.id = :userId
+            ORDER BY eu.id ASC
+            LIMIT 1
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
 

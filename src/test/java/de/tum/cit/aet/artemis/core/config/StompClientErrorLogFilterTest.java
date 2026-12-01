@@ -33,6 +33,10 @@ class StompClientErrorLogFilterTest {
     private static final String DUPLICATE_SUBSCRIPTION = "Received ERROR {message=[There already is a subscription for: /topic/communication/courses/1. Either use unique subscription IDs]} session="
             + SESSION + ", user=u";
 
+    private static final String FAILED_SUBSCRIBE = "Failed to forward SUBSCRIBE /topic/user/1/notifications id=/topic/user/1/notifications session=" + SESSION;
+
+    private static final String TRANSPORT_FAILURE = "Transport failure: java.net.SocketException: Connection reset";
+
     private static final String UNKNOWN_UNSUBSCRIBE = "Received ERROR {message=[Cannot unsubscribe as no subscription exists for id: abc]} session=" + SESSION + ", user=u";
 
     private final LoggerContext context = new LoggerContext();
@@ -73,26 +77,69 @@ class StompClientErrorLogFilterTest {
         assertThat(event.getLoggerName()).isEqualTo(BROKER_RELAY);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = { "Failed to forward SUBSCRIBE /topic/user/1/notifications id=/topic/user/1/notifications session=" + SESSION,
-            "Failed to forward DISCONNECT session=" + SESSION })
-    void logsTheFramesThatFollowARejectionOnTheSameSessionAsWarning(String message) {
+    @Test
+    void logsTheSubscriptionThatFollowsARejectionOnTheSameSessionAsWarning() {
         logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION);
-        logger(BROKER_RELAY).error(message);
+        logger(BROKER_RELAY).error(FAILED_SUBSCRIBE);
 
         assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.WARN);
-        assertThat(appender.list.getLast().getFormattedMessage()).isEqualTo(message);
+        assertThat(appender.list.getLast().getFormattedMessage()).isEqualTo(FAILED_SUBSCRIBE);
+    }
+
+    @Test
+    void keepsAFailedSubscribeAsErrorWhenTheBrokerDidNotRejectItsSession() {
+        // another session was rejected, which says nothing about this one, and a lost connection to the broker fails the forwards of every session
+        logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION.replace(SESSION, OTHER_SESSION));
+        logger(BROKER_RELAY).error(FAILED_SUBSCRIBE);
+
+        assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.ERROR);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "Failed to forward SUBSCRIBE /topic/user/1/notifications id=/topic/user/1/notifications session=" + SESSION,
-            "Failed to forward DISCONNECT session=" + SESSION, "Failed to forward DISCONNECT" })
-    void keepsAFailedForwardAsErrorWhenTheBrokerDidNotRejectItsSession(String message) {
-        // another session was rejected, which says nothing about this one, and a lost connection to the broker fails the forwards of every session
-        logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION.replace(SESSION, OTHER_SESSION));
+    @ValueSource(strings = { "Failed to forward DISCONNECT session=" + SESSION, "Failed to forward DISCONNECT" })
+    void logsAFailedDisconnectAsDebugWhetherOrNotTheBrokerRejectedItsSession(String message) {
+        logger(BROKER_RELAY).error(message);
+        logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION);
         logger(BROKER_RELAY).error(message);
 
+        assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.DEBUG, Level.WARN, Level.DEBUG);
+        assertThat(appender.list.getFirst().getFormattedMessage()).isEqualTo(message);
+    }
+
+    @Test
+    void logsNothingForAFailedDisconnectWhenDebugIsNotLogged() {
+        logger(BROKER_RELAY).setLevel(Level.INFO);
+
+        logger(BROKER_RELAY).error("Failed to forward DISCONNECT session=" + SESSION);
+
+        assertThat(appender.list).isEmpty();
+    }
+
+    @Test
+    void logsTheTransportFailureThatFollowsARejectionOnTheSameThreadAsWarning() {
+        logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION);
+        logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
+
+        assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.WARN);
+        assertThat(appender.list.getLast().getFormattedMessage()).isEqualTo(TRANSPORT_FAILURE);
+    }
+
+    @Test
+    void keepsTheTransportFailureAsErrorWhenTheRejectionWasOnAnotherThread() throws InterruptedException {
+        var rejecting = new Thread(() -> logger(BROKER_RELAY).error(DUPLICATE_SUBSCRIPTION));
+        rejecting.start();
+        rejecting.join();
+
+        logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
+
         assertThat(appender.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.ERROR);
+    }
+
+    @Test
+    void keepsTheTransportFailureAsErrorWithoutARejection() {
+        logger(BROKER_RELAY).error(TRANSPORT_FAILURE);
+
+        assertThat(onlyEvent().getLevel()).isEqualTo(Level.ERROR);
     }
 
     @Test
