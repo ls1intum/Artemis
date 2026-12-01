@@ -119,11 +119,11 @@ export class ModelingSubmissionComponent implements OnInit, OnDestroy, Component
     }
 
     /**
-     * The title of a feedback's assessment box, shown above its comment. A feedback with a comment in `detailText` holds the
-     * title in `text`; the list then leaves `text` out of the comment it builds with {@link buildFeedbackTextForReview}.
+     * The title of a feedback's assessment box, shown above its comment. A feedback with a `detailText`, even an empty one,
+     * holds the title in `text`; the list then leaves `text` out of the comment it builds with {@link buildFeedbackTextForReview}.
      */
     protected feedbackTitle(feedback: Feedback): string | undefined {
-        if (!Feedback.hasDetailText(feedback)) {
+        if (!Feedback.isTextTitle(feedback)) {
             return undefined;
         }
         return Feedback.stripSuggestionPrefix(feedback.text ?? '') || undefined;
