@@ -153,7 +153,8 @@ export class SandboxPermissionDialogComponent {
             case 'threads':
                 return this.threadsProblem();
             case 'packages':
-                return isQualifiedName(this.packageName().trim()) ? undefined : 'packageName';
+                // Like the server, * permits importing every package.
+                return this.packageName().trim() === '*' || isQualifiedName(this.packageName().trim()) ? undefined : 'packageName';
             default:
                 return undefined;
         }

@@ -590,6 +590,27 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(sandboxCard().visible()).toBe(true);
         });
 
+        it('asks before the page is left while the security policies have unsaved changes', () => {
+            fixture.detectChanges();
+            comp.sandboxCardAvailable.set(true);
+            comp.isSimpleMode.set(false);
+            fixture.detectChanges();
+            expect(comp.canDeactivate()).toBe(true);
+
+            const unsaved = vi.spyOn(sandboxCard(), 'hasUnsavedPolicyChanges').mockReturnValue(true);
+            expect(comp.canDeactivate()).toBe(false);
+            expect(comp.canDeactivateWarning).toBe('artemisApp.sandbox.editor.leaveWarning');
+            // Reloading or closing the browser tab asks as well.
+            const unload = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(unload);
+            expect(unload.defaultPrevented).toBe(true);
+
+            unsaved.mockReturnValue(false);
+            const leave = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(leave);
+            expect(leave.defaultPrevented).toBe(false);
+        });
+
         it('is not available without the sandbox module, for an editor, or while creating or importing an exercise', () => {
             const moduleFeature = vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
             const instructor = vi.spyOn(accountService, 'isAtLeastInstructorForExercise').mockReturnValue(true);

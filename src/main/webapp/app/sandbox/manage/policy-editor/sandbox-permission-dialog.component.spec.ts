@@ -196,6 +196,11 @@ describe('SandboxPermissionDialogComponent', () => {
         expect(comp.problem()).toBeUndefined();
         comp.packageName.set('de.1example');
         expect(comp.problem()).toBe(PROBLEM + 'packageName');
+        // Like the server, * permits importing every package.
+        comp.packageName.set(' * ');
+        expect(comp.problem()).toBeUndefined();
+        handlers.save();
+        expect(saved.at(-1)).toEqual([{ packageName: '*' }]);
         open('threads');
         comp.threadClass.set('de.example.ArbeiterÄ');
         comp.maxThreadsText.set('2');
