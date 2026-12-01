@@ -138,4 +138,19 @@ class PolicyAssignmentsTest {
         assertThat(moreSortingTest.inheritedTests()).containsExactly("sortsManyElements");
         assertThat(moreSortingTest.entries()).containsExactly(Map.entry("de.example.MoreSortingTest", "Stress.yaml"));
     }
+
+    @Test
+    void anAnnotatedTestOfTheSubclassWithTheNameOfAnInheritedOneKeepsBothWithThePolicyOfItsClass() {
+        String overload = "\n    @de.tum.cit.ase.ares.api.Policy(value = \"Quick.yaml\")\n    @org.junit.jupiter.params.ParameterizedTest\n    public void sorts(int size) {\n    }\n";
+        Map<String, String> sources = Map.of("test/de/example/SortingTest.java", SORTING_TEST, "test/de/example/MoreSortingTest.java", subclass(overload));
+
+        PolicyAssignments.TestClass moreSortingTest = PolicyAssignments.read(sources).get("de.example.MoreSortingTest");
+
+        // The name cannot tell the inherited sorts() from the annotated sorts(int), so the repository is unsupported; until it is fixed, the name stays
+        // with the class annotation instead of losing the inherited test, and cannot be assigned on its own.
+        assertThat(moreSortingTest.overloaded()).containsExactly("sorts");
+        assertThat(moreSortingTest.entries()).doesNotContainValue("Quick.yaml").contains(Map.entry("de.example.MoreSortingTest#sorts", "Stress.yaml"));
+        assertThat(PolicyAssignments.testStructure(sources).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.MoreSortingTest")).singleElement()
+                .satisfies(testClass -> assertThat(testClass.overloadedCases()).containsExactly("sorts"));
+    }
 }

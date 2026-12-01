@@ -981,6 +981,32 @@ class TestRepositoryFilesTest {
         }
     }
 
+    @ParameterizedTest
+    // A test method of the subclass that shares the name of the inherited runs() runs next to it; with an annotation of its own, an entry could not tell
+    // which of the two uses which policy. Without one, both use the policy of the class, and an override is the only runs() that JUnit runs.
+    @CsvSource({ "'@de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")', '@ParameterizedTest\n    @ValueSource(ints = 1)\n    void runs(int size)', true",
+            "'', '@ParameterizedTest\n    @ValueSource(ints = 1)\n    void runs(int size)', false",
+            "'@de.tum.cit.ase.ares.api.Policy(\"Stress.yaml\")', '@Test\n    void runs()', false" })
+    void anAnnotatedTestMethodThatSharesTheNameOfAnInheritedTestIsUnsupported(String annotation, String declaration, boolean unsupported) throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest"));
+        String subclass = TEST_CLASS.formatted("de.example", "MoreSortingTest").replace("class MoreSortingTest", "class MoreSortingTest extends SortingTest")
+                .replace("import org.junit.jupiter.api.Test;",
+                        "import org.junit.jupiter.api.Test;\nimport org.junit.jupiter.params.ParameterizedTest;\n" + "import org.junit.jupiter.params.provider.ValueSource;")
+                .replace("    @Test\n    void runs()", "    " + (annotation.isEmpty() ? "" : annotation + "\n    ") + declaration.replace("\\n", "\n"));
+        writeSource("test/de/example/MoreSortingTest.java", subclass);
+        writeSource("SecurityPolicy.yaml", POLICY);
+        writeSource("Stress.yaml", POLICY);
+
+        UnsupportedReason reason = new UnsupportedReason("de.example.MoreSortingTest", UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        if (unsupported) {
+            assertThat(evaluateFiles().unsupportedReasons()).contains(reason);
+        }
+        else {
+            assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(reason);
+        }
+    }
+
     @Test
     void theSuperclassIsTheFirstExistingCandidateEvenIfItIsNoTestClass() throws IOException {
         writeBuildFile();

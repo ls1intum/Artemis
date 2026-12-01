@@ -121,11 +121,10 @@ final class AresTestInheritance {
 
     /**
      * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override is
-     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. A name that several test methods of the
-     * type share is never
-     * overridden as a whole, so it counts as inherited, and so does a signature with a simple type name that may name different types in the two files,
-     * e.g. through wildcard imports of {@code java.util.*} and {@code java.sql.*}, or that a member type of the class hierarchy may shadow, also an unknown one
-     * of a supertype outside the repository.
+     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. A name that several
+     * test methods of the type share is never overridden as a whole, so it counts as inherited, and so does a signature with a simple type name that may
+     * name different types in the two files, e.g. through wildcard imports of {@code java.util.*} and {@code java.sql.*}, or that a member type of the class
+     * hierarchy may shadow, also an unknown one of a supertype outside the repository.
      *
      * @param subclasses  the classes between the class that runs the tests and the type, including the former
      * @param memberTypes the simple names of the member types in scope in each class of the hierarchy, by its qualified name; empty where unknown
