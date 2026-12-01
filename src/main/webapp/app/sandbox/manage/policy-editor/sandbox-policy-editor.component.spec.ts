@@ -722,6 +722,40 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(api.savePolicies).not.toHaveBeenCalled();
         });
 
+        it('offers Reload when the server refuses a change after the tests repository moved on, and keeps the unsaved changes', () => {
+            create();
+            handlers.addPolicy();
+            handlers.onPolicyChange(withAssignment(comp.policies()[1], ['de.example.MergeTest'], []));
+            const refused = () => throwError(() => new HttpErrorResponse({ status: 400, error: { message: 'error.sandboxPolicyFileExists' } }));
+            // Someone else created a policy with the same file name meanwhile, so the preview of the head refuses it.
+            const newer = loaded('c'.repeat(40));
+            newer.lastCommit = { hash: 'c'.repeat(40), authorName: 'Other Instructor' };
+            api.getPolicies.mockReturnValue(of(newer));
+            api.previewPolicies.mockReturnValue(refused());
+
+            handlers.openReview();
+            fixture.detectChanges();
+
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: 'Other Instructor', hash: 'ccccccc' } });
+            expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewer');
+            element('sandbox-banner-failed-reload')!.click();
+            expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+            expect(comp.totalChanges()).toBeGreaterThan(0);
+
+            // A refusal without a newer commit only names the reason, also for a save; an unknown author is not named.
+            api.savePolicies.mockReturnValue(refused());
+            api.previewPolicies.mockReturnValue(of(PREVIEW));
+            handlers.openReview();
+            handlers.saveReviewed('Add a policy');
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists' });
+            api.getPolicies.mockReturnValue(of({ ...loaded('d'.repeat(40)), lastCommit: { hash: 'd'.repeat(40) } }));
+            handlers.openReview();
+            handlers.saveReviewed('Add a policy');
+            fixture.detectChanges();
+            expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyFileExists', newer: { authorName: undefined, hash: 'ddddddd' } });
+            expect(element('sandbox-banner-failed-newer')?.textContent).toContain('artemisApp.sandbox.editor.banner.failedNewerUnknown');
+        });
+
         it('ignores a preview that answers after a newer one or after the review closed', () => {
             create();
             editFirstPolicy();

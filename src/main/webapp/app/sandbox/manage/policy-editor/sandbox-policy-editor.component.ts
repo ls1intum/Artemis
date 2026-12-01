@@ -66,7 +66,8 @@ const REVIEW_SEPARATOR = ' · ';
 type Banner =
     | { kind: 'saving' }
     | { kind: 'saved'; hash: string }
-    | { kind: 'failed'; message: string }
+    /** A refused preview or save; newer names the commit the tests repository moved on to since the policies were loaded, which may be the reason. */
+    | { kind: 'failed'; message: string; newer?: { authorName?: string; hash: string } }
     /** Someone saved newer policies; Reload rebases the unsaved changes onto them and is offered again if reading them failed. */
     | { kind: 'conflict'; authorName?: string; hash?: string; reloadFailed?: boolean }
     /** Changed policies whose files someone deleted, renamed or broke meanwhile; their changes are kept as new policies. */
@@ -785,7 +786,7 @@ export class SandboxPolicyEditorComponent {
                 this.reviewOpen.set(false);
                 // Retry opens the review again, so nothing is saved without its diff.
                 this.failedChange = undefined;
-                this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
+                this.showFailure(exerciseId, error);
             },
         });
     }
@@ -854,9 +855,31 @@ export class SandboxPolicyEditorComponent {
                     this.retryLoad();
                 } else {
                     this.failedChange = change;
-                    this.banner.set({ kind: 'failed', message: this.errorMessage(error) });
+                    this.showFailure(exerciseId, error);
                 }
             },
+        });
+    }
+
+    /**
+     * Shows why the server refused a preview or a save. The server checks the change against the current head of the tests repository, so a commit since
+     * the policies were loaded, e.g. a policy someone else created with the same file name, can be the reason without a conflict of the saved policies;
+     * the banner then names that commit and offers Reload as well, which keeps the unsaved changes.
+     */
+    private showFailure(exerciseId: number, error: HttpErrorResponse): void {
+        const message = this.errorMessage(error);
+        this.banner.set({ kind: 'failed', message });
+        // A later reload or save supersedes this lookup.
+        const lookup = ++this.conflictLookups;
+        const base = this.loaded()?.baseCommitHash;
+        this.policyApi.getPolicies(exerciseId).subscribe({
+            next: (latest) => {
+                const current = this.banner();
+                if (lookup === this.conflictLookups && current?.kind === 'failed' && current.message === message && latest.baseCommitHash && latest.baseCommitHash !== base) {
+                    this.banner.set({ kind: 'failed', message, newer: { authorName: latest.lastCommit?.authorName, hash: latest.baseCommitHash.substring(0, 7) } });
+                }
+            },
+            error: () => undefined,
         });
     }
 

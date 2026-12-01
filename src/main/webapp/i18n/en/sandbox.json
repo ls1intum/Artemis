@@ -413,7 +413,8 @@
                         "text": "A newer save assigns all test cases of {{ testClass }} to this policy, but your unsaved changes remove {{ testCases }}. Choose which applies before you save.",
                         "keepClass": "Keep all test cases",
                         "keepRemoval": "Keep removal",
-                        "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases."
+                        "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases.",
+                        "splitsGroup": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of their class together and cannot be removed one by one. Keep all test cases; to remove them, remove all of them afterwards."
                     }
                 },
                 "assign": {
@@ -461,6 +462,8 @@
                     "failed": "Saving failed — nothing was changed",
                     "failedKept": "Your changes stay unsaved.",
                     "failedGeneric": "The tests repository could not be changed.",
+                    "failedNewer": "{{ author }} saved commit {{ hash }} to the tests repository after you opened the editor, which may be the reason. Reload to read it; your unsaved changes are kept.",
+                    "failedNewerUnknown": "Someone saved commit {{ hash }} to the tests repository after you opened the editor, which may be the reason. Reload to read it; your unsaved changes are kept.",
                     "processingFailed": "Saved, but the builds did not start",
                     "processingFailedText": "Saved, so the policies show the change, but Artemis could not start the builds of the template and solution. Retry to start them.",
                     "savedButNotRead": "Saved, but the saved policies could not be read back, so the editor loads them again.",

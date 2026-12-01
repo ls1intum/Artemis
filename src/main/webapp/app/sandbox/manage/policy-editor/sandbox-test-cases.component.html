@@ -76,6 +76,10 @@
                                                         <span class="text-sm" [id]="'sandboxConflictCases-' + node.qualifiedName">{{
                                                             prefix + 'conflict.casesUnknown' | artemisTranslate: { testClass: node.simpleName }
                                                         }}</span>
+                                                    } @else if (view.splitNames) {
+                                                        <span class="text-sm" [id]="'sandboxConflictCases-' + node.qualifiedName" data-testid="sandbox-test-cases-conflict-split">{{
+                                                            prefix + 'conflict.splitsGroup' | artemisTranslate: { testClass: node.simpleName, testCases: view.splitNames }
+                                                        }}</span>
                                                     }
                                                     <span class="sp-li-row">
                                                         <button
@@ -96,8 +100,10 @@
                                                             severity="secondary"
                                                             variant="outlined"
                                                             size="small"
-                                                            [disabled]="disabled() || !view.testCases?.length"
-                                                            [attr.aria-describedby]="view.testCases?.length === 0 ? 'sandboxConflictCases-' + node.qualifiedName : null"
+                                                            [disabled]="disabled() || !view.testCases?.length || !!view.splitNames"
+                                                            [attr.aria-describedby]="
+                                                                view.testCases?.length === 0 || view.splitNames ? 'sandboxConflictCases-' + node.qualifiedName : null
+                                                            "
                                                             (click)="keepRemoval(view)"
                                                             data-testid="sandbox-test-cases-conflict-keep-removal"
                                                         >

@@ -171,7 +171,30 @@
                             <span class="sp-grow">
                                 <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.failed'"></span>
                                 <span class="text-sm">{{ current.message }} {{ prefix + 'banner.failedKept' | artemisTranslate }}</span>
+                                @if (current.newer; as newer) {
+                                    <span class="block text-sm" data-testid="sandbox-banner-failed-newer">
+                                        @if (newer.authorName) {
+                                            {{ prefix + 'banner.failedNewer' | artemisTranslate: { author: newer.authorName, hash: newer.hash } }}
+                                        } @else {
+                                            {{ prefix + 'banner.failedNewerUnknown' | artemisTranslate: { hash: newer.hash } }}
+                                        }
+                                    </span>
+                                }
                             </span>
+                            @if (current.newer) {
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="outlined"
+                                    size="small"
+                                    [disabled]="isSaving() || locked()"
+                                    (click)="reload()"
+                                    data-testid="sandbox-banner-failed-reload"
+                                >
+                                    {{ prefix + 'banner.reload' | artemisTranslate }}
+                                </button>
+                            }
                             <button
                                 type="button"
                                 tumAetUiButton
