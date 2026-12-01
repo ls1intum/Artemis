@@ -157,8 +157,8 @@ public final class AresAgentDetection {
      * The code before the brace of a block that runs only under a condition or for each element of something, e.g. {@code if (...)}, {@code else},
      * {@code for (...)} or {@code .each}: a call in it may never run.
      */
-    private static final Pattern GRADLE_CONDITIONAL_BLOCK = Pattern.compile("^(?:if|else|for|while|switch|catch|do)(?![\\w$])"
-            + "|\\.\\s*+(?:each|eachWithIndex|forEach|times|upto|downto|step|collect|collectMany|findAll|find|any|every|grep|inject|onlyIf)\\s*+(?:\\([^()]*+\\))?$");
+    private static final Pattern GRADLE_CONDITIONAL_BLOCK = Pattern.compile("(?:^(?:if|else|for|while|switch|catch|do)(?![\\w$]))"
+            + "|(?:\\.\\s*+(?:each|eachWithIndex|forEach|times|upto|downto|step|collect|collectMany|findAll|find|any|every|grep|inject|onlyIf)\\s*+(?:\\([^()]*+\\))?$)");
 
     /** The header of a statement that runs only under a condition, e.g. {@code if (...)} before a call without braces, or a ternary or short-circuit operator. */
     private static final Pattern GRADLE_CONDITION = Pattern.compile("(?<![\\w$])(?:if|else|for|while)(?![\\w$])|\\?|&&|\\|\\|");
@@ -328,11 +328,19 @@ public final class AresAgentDetection {
 
     /**
      * The blocks of a build file, computed once in linear time, so that the blocks around each call need not be searched from the start of the file again.
-     *
-     * @param innermost for each offset, the brace of the innermost block that is open there, or -1
-     * @param parent    for each brace that opens a block, the brace of the block around it, or -1
      */
-    record Braces(int[] innermost, int[] parent) {
+    static final class Braces {
+
+        /** For each offset, the brace of the innermost block that is open there, or -1. */
+        private final int[] innermost;
+
+        /** For each brace that opens a block, the brace of the block around it, or -1. */
+        private final int[] parent;
+
+        private Braces(int[] innermost, int[] parent) {
+            this.innermost = innermost;
+            this.parent = parent;
+        }
 
         static Braces of(String code, boolean[] strings) {
             int[] innermost = new int[code.length() + 1];
@@ -350,6 +358,11 @@ public final class AresAgentDetection {
             }
             innermost[code.length()] = open.isEmpty() ? -1 : open.peek();
             return new Braces(innermost, parent);
+        }
+
+        /** The offset of the brace of the innermost block that is open at the offset, or -1. */
+        int innermostAt(int offset) {
+            return innermost[offset];
         }
 
         /** The offsets of the braces of the blocks around the offset, innermost first. */
@@ -429,7 +442,7 @@ public final class AresAgentDetection {
         Matcher method = GRADLE_AS_ARGUMENTS.matcher(code).region(provider.end(), endOfBlock(code, provider.end()));
         while (method.find()) {
             // Only the method of the provider itself, not one of a class or closure in it.
-            if (strings[method.start()] || braces.innermost()[method.start()] != provider.end() - 1) {
+            if (strings[method.start()] || braces.innermostAt(method.start()) != provider.end() - 1) {
                 continue;
             }
             int bodyEnd = endOfBlock(code, method.end());
