@@ -174,14 +174,14 @@ describe('SandboxTestCasesComponent', () => {
         (conflict.querySelector('[data-testid="sandbox-test-cases-conflict-keep-class"]') as HTMLButtonElement).click();
         expect(kept).toEqual(['de.a.SortingTest']);
 
-        // A switched-off test case cannot use a policy, so it is not assigned on its own either; an inherited one is.
+        // A switched-off test case cannot use a policy, so it is not assigned on its own either.
         fixture.componentRef.setInput('structure', {
-            testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['sorts', 'merges', 'fixed'], fixedCases: ['fixed'], inheritedCases: ['inherited'] }],
+            testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['sorts', 'merges', 'fixed'], fixedCases: ['fixed'] }],
         });
         fixture.detectChanges();
         expect(keepRemoval.disabled).toBe(false);
         keepRemoval.click();
-        expect(changes).toEqual([{ tests: ['de.a.SortingTest#merges', 'de.a.SortingTest#inherited'], extraClasses: [] }]);
+        expect(changes).toEqual([{ tests: ['de.a.SortingTest#merges'], extraClasses: [] }]);
 
         // Without the test cases of the class, the removal cannot be kept here, and the conflict says where to choose them.
         fixture.componentRef.setInput('structure', { testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['sorts'], switchedOff: true }] });
@@ -192,34 +192,49 @@ describe('SandboxTestCasesComponent', () => {
         expect(changes).toHaveLength(1);
     });
 
-    it('keeps a conflict whose removal would split the class-bound test cases of the newer version', () => {
-        const conflicting = { ...policy(['de.a.SortingTest']), assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#check'] }] };
-        fixture.componentRef.setInput('policy', conflicting);
-        // In the newer version, check is overloaded and other shares its name with an inherited one, so they use the policy of their class together.
+    it('keeps a conflict whose removal the server would refuse because of the class-bound test cases of the newer version', () => {
+        const conflictOf = (...removed: string[]) => ({
+            ...policy(['de.a.SortingTest']),
+            assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: removed.map((name) => 'de.a.SortingTest#' + name) }],
+        });
+        fixture.componentRef.setInput('policy', conflictOf('check'));
+        // In the newer version, check is overloaded and other is inherited, so they use the policy of the class annotation.
         fixture.componentRef.setInput('structure', {
             testClasses: [{ qualifiedName: 'de.a.SortingTest', testCases: ['check', 'sorts'], overloadedCases: ['check'], inheritedCases: ['other'] }],
         });
         fixture.detectChanges();
+        const conflict = () => fixture.nativeElement.querySelector('[data-testid="sandbox-test-cases-conflict"]') as HTMLElement;
+        const keepRemoval = () => conflict().querySelector('[data-testid="sandbox-test-cases-conflict-keep-removal"]') as HTMLButtonElement;
+        const blocked = () => comp.conflicts().get('de.a.SortingTest')?.blocked;
 
-        const conflict: HTMLElement = fixture.nativeElement.querySelector('[data-testid="sandbox-test-cases-conflict"]');
-        const split = conflict.querySelector('[data-testid="sandbox-test-cases-conflict-split"]');
-        expect(split?.textContent).toContain('artemisApp.sandbox.editor.tests.conflict.splitsGroup');
-        expect(comp.conflicts().get('de.a.SortingTest')?.splitNames).toBe('check, other');
-        const keepRemoval: HTMLButtonElement = conflict.querySelector('[data-testid="sandbox-test-cases-conflict-keep-removal"]')!;
-        expect(keepRemoval.disabled).toBe(true);
-        expect(keepRemoval.getAttribute('aria-describedby')).toBe('sandboxConflictCases-de.a.SortingTest');
+        // Removing some of them splits them.
+        const groupRemoved = { key: 'artemisApp.sandbox.editor.tests.conflict.groupRemoved', params: { testClass: 'SortingTest', testCases: 'check, other' } };
+        expect(blocked()).toEqual(groupRemoved);
+        expect(conflict().querySelector('[data-testid="sandbox-test-cases-conflict-blocked"]')?.textContent).toContain(groupRemoved.key);
+        expect(keepRemoval().disabled).toBe(true);
+        expect(keepRemoval().getAttribute('aria-describedby')).toBe('sandboxConflictCases-de.a.SortingTest');
         (comp as unknown as { keepRemoval(view: unknown): void }).keepRemoval(comp.conflicts().get('de.a.SortingTest'));
         expect(changes).toEqual([]);
 
-        // A removal of the whole group splits nothing.
-        fixture.componentRef.setInput('policy', {
-            ...conflicting,
-            assignmentConflicts: [{ testClass: 'de.a.SortingTest', removedTestCases: ['de.a.SortingTest#check', 'de.a.SortingTest#other'] }],
-        });
+        // Removing all of them drops the policy of the inherited test cases.
+        fixture.componentRef.setInput('policy', conflictOf('check', 'other'));
+        expect(blocked()).toEqual(groupRemoved);
+
+        // Keeping all of them keeps the class policy, which a removed test case without another policy would keep as well.
+        fixture.componentRef.setInput('policy', conflictOf('sorts'));
         fixture.detectChanges();
-        expect(comp.conflicts().get('de.a.SortingTest')?.splitNames).toBeUndefined();
-        keepRemoval.click();
-        expect(changes).toEqual([{ tests: ['de.a.SortingTest#sorts'], extraClasses: [] }]);
+        expect(blocked()).toEqual({
+            key: 'artemisApp.sandbox.editor.tests.conflict.keepsClassPolicy',
+            params: { testClass: 'SortingTest', testCases: 'check, other', removed: 'sorts' },
+        });
+        expect(keepRemoval().disabled).toBe(true);
+
+        // A removed test case that another policy assigns does not keep the class policy.
+        fixture.componentRef.setInput('otherTests', new Map([['de.a.SortingTest#sorts', 'Stress']]));
+        fixture.detectChanges();
+        expect(blocked()).toBeUndefined();
+        keepRemoval().click();
+        expect(changes).toEqual([{ tests: ['de.a.SortingTest#check', 'de.a.SortingTest#other'], extraClasses: [] }]);
     });
 
     it('removes and restores the overloaded and inherited test cases of a class together', () => {

@@ -414,7 +414,8 @@
                         "keepClass": "Alle Testfälle behalten",
                         "keepRemoval": "Entfernen beibehalten",
                         "casesUnknown": "Artemis kann die Testfälle von {{ testClass }} nicht laden, die zum Beibehalten des Entfernens nötig sind. Du kannst sie auch unter „Testfälle hinzufügen“ wählen.",
-                        "splitsGroup": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klasse gemeinsam und können nicht einzeln entfernt werden. Behalte alle Testfälle; um sie zu entfernen, entferne danach alle."
+                        "groupRemoved": "{{ testCases }} von {{ testClass }} haben in der neueren Version denselben Namen oder sind geerbt, daher verwenden sie die Richtlinie ihrer Klassenannotation, die das Entfernen eines davon ändern würde. Behalte alle Testfälle.",
+                        "keepsClassPolicy": "In der neueren Version haben {{ testCases }} von {{ testClass }} denselben Namen oder sind geerbt, daher behält ihre Klassenannotation diese Richtlinie, die dann auch {{ removed }} behalten würde. Behalte alle Testfälle, oder ordne {{ removed }} zuerst einer anderen Richtlinie zu."
                     }
                 },
                 "assign": {

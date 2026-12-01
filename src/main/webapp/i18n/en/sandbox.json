@@ -414,7 +414,8 @@
                         "keepClass": "Keep all test cases",
                         "keepRemoval": "Keep removal",
                         "casesUnknown": "Artemis cannot load the test cases of {{ testClass }}, which keeping the removal needs. You can also choose them under Add Test Cases.",
-                        "splitsGroup": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of their class together and cannot be removed one by one. Keep all test cases; to remove them, remove all of them afterwards."
+                        "groupRemoved": "{{ testCases }} of {{ testClass }} share a name or are inherited in the newer version, so they use the policy of its class annotation, which removing any of them would change. Keep all test cases.",
+                        "keepsClassPolicy": "In the newer version, {{ testCases }} of {{ testClass }} share a name or are inherited, so its class annotation keeps this policy, which {{ removed }} would then keep as well. Keep all test cases, or assign {{ removed }} to another policy first."
                     }
                 },
                 "assign": {
