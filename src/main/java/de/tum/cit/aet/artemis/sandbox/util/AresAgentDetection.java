@@ -139,11 +139,11 @@ public final class AresAgentDetection {
     private static final Pattern GRADLE_RETURN = Pattern.compile("\\s*+(?:return(?![\\w$])\\s*+)?");
 
     /**
-     * The registration of an argument provider with a task, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)}: group {@code single} is {@code add} or
-     * {@code <<}, which take one provider, group {@code several} is {@code addAll}, which takes a list of them, and {@code +=} takes either.
+     * The registration of an argument provider with a task, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)}: group 1 is the method, {@code add}, which
+     * takes one provider, or {@code addAll}, which takes a list of them, and group 2 the parenthesis of its call; group 3 is {@code <<}, which takes one
+     * provider, and {@code +=} takes either.
      */
-    private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern
-            .compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(?:(?<single>add)|(?<several>addAll))\\s*+(?<call>\\()|(?<shifted><<)|\\+=)");
+    private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern.compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(add|addAll)\\s*+(\\()|(<<)|\\+=)");
 
     /** A new instance of a class created with its constructor, e.g. {@code new AresJvmArguments()}; group 1 is the class. */
     private static final Pattern GRADLE_NEW_INSTANCE = Pattern.compile("new\\s++([A-Za-z_$][\\w$.]*+)\\s*+\\([^()]*+\\)");
@@ -338,10 +338,10 @@ public final class AresAgentDetection {
         if (!certain || build.providers().isEmpty() || scope.reach() == GradleTestTasks.Reach.UNKNOWN) {
             return Optional.empty();
         }
-        int valueEnd = registration.group("call") != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start("call"), code.length())
-                : endOfArguments(code, registration.start());
-        boolean single = registration.group("single") != null || registration.group("shifted") != null;
-        RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, registration.group("several") != null);
+        String method = registration.group(1);
+        int valueEnd = method != null ? GradleArgumentList.closingBracket(code, build.strings(), registration.start(2), code.length()) : endOfArguments(code, registration.start());
+        boolean single = "add".equals(method) || registration.group(3) != null;
+        RegisteredValue registered = new RegisteredValue(registration.end(), valueEnd, single, "addAll".equals(method));
         List<String> provided = registeredProviders(code, build.strings(), registered, build.providers(), build.providerHolders()).stream()
                 .flatMap(provider -> providedAgents(code, build.strings(), build.braces(), provider).stream()).toList();
         return Optional.of(new Effect(scope, false, false, List.of(), provided));
