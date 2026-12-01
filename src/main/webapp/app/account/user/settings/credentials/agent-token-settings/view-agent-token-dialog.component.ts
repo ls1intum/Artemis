@@ -4,7 +4,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AgentTokenDTO } from './dto/agent-token.dto';
-import { getScopeLabelKey } from './util/agent-access.util';
+import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
 
 @Component({
     selector: 'jhi-view-agent-token-dialog',
@@ -14,5 +14,5 @@ import { getScopeLabelKey } from './util/agent-access.util';
 export class ViewAgentTokenDialogComponent {
     readonly token = input.required<AgentTokenDTO>();
     readonly closed = output<void>();
-    readonly scopeLabelKeys = computed(() => this.token().scopes.map(getScopeLabelKey));
+    readonly scopeLabelKeys = computed(() => this.token().scopes.map(getAgentTokenScopeLabelKey));
 }

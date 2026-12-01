@@ -1,6 +1,6 @@
 import { Service } from '@angular/core';
 import { BaseApiHttpService } from 'app/foundation/service/base-api-http.service';
-import { AgentTokenDTO, CreateAgentTokenDTO, CreatedAgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
+import { AgentTokenDTO, CreateAgentTokenDTO, CreatedAgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 
 @Service()
 export class AgentTokenApiService extends BaseApiHttpService {

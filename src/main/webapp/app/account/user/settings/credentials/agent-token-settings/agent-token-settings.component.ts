@@ -11,14 +11,14 @@ import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/delete-button.directive';
 import { AgentTokenApiService } from './services/agent-token-api.service';
-import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
+import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 
 import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.component';
 import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.component';
 
 @Component({
-    selector: 'jhi-agent-access-settings',
-    templateUrl: './agent-access-settings.component.html',
+    selector: 'jhi-agent-token-settings',
+    templateUrl: './agent-token-settings.component.html',
     imports: [
         TranslateDirective,
         FaIconComponent,
@@ -35,7 +35,7 @@ import { ViewAgentTokenDialogComponent } from './view-agent-token-dialog.compone
         ViewAgentTokenDialogComponent,
     ],
 })
-export class AgentAccessSettingsComponent {
+export class AgentTokenSettingsComponent {
     private readonly api = inject(AgentTokenApiService);
     private readonly alertService = inject(AlertService);
 
@@ -51,10 +51,10 @@ export class AgentAccessSettingsComponent {
     async revokeToken(tokenId: number) {
         try {
             await this.api.revokeToken(tokenId);
-            this.alertService.success('artemisApp.userSettings.agentAccess.revokeSuccess');
+            this.alertService.success('artemisApp.userSettings.agentTokens.revokeSuccess');
             this.tokensResource.reload();
         } catch {
-            this.alertService.error('artemisApp.userSettings.agentAccess.revokeFailure');
+            this.alertService.error('artemisApp.userSettings.agentTokens.revokeFailure');
         }
     }
 }

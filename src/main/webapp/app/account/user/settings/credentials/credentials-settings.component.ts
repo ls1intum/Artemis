@@ -1,7 +1,7 @@
 import { Component, computed, inject, viewChild } from '@angular/core';
 import { CredentialRevocationChoice } from 'app/account/password/password.service';
 import { MODULE_FEATURE_AGENT_ACCESS, MODULE_FEATURE_PASSKEY } from 'app/app.constants';
-import { AgentAccessSettingsComponent } from 'app/account/user/settings/credentials/agent-access-settings/agent-access-settings.component';
+import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
 import { CredentialRevocationSettingsComponent } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation-settings.component';
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
@@ -18,7 +18,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
         SshUserSettingsComponent,
         VcsAccessTokensSettingsComponent,
         GitTokenOverviewComponent,
-        AgentAccessSettingsComponent,
+        AgentTokenSettingsComponent,
         CredentialRevocationSettingsComponent,
     ],
 })
@@ -33,7 +33,7 @@ export class CredentialsSettingsComponent {
     readonly isPasskeyAvailable = this.profileService.isModuleFeatureActive(MODULE_FEATURE_PASSKEY);
     /** The personal VCS access token is deprecated and cannot be created any more, so the section exists for whoever still holds one and may need to revoke it. */
     readonly isVcsTokenAvailable = computed(() => !!this.accountService.userIdentity()?.vcsAccessTokenExpiryDate);
-    readonly isAgentAccessAvailable = () => this.profileService.isModuleFeatureActive(MODULE_FEATURE_AGENT_ACCESS) && this.accountService.mayCreateAgentTokens();
+    readonly areAgentTokensAvailable = () => this.profileService.isModuleFeatureActive(MODULE_FEATURE_AGENT_ACCESS) && this.accountService.mayCreateAgentTokens();
 
     onCredentialsRevoked(choice: CredentialRevocationChoice): void {
         if (choice.passkeys) {

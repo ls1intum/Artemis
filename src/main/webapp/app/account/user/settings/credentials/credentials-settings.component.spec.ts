@@ -2,7 +2,7 @@ import { Component, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODULE_FEATURE_AGENT_ACCESS, MODULE_FEATURE_PASSKEY } from 'app/app.constants';
-import { AgentAccessSettingsComponent } from 'app/account/user/settings/credentials/agent-access-settings/agent-access-settings.component';
+import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
 import { CredentialRevocationSettingsComponent } from 'app/account/user/settings/credentials/credential-revocation-settings/credential-revocation-settings.component';
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
@@ -25,8 +25,8 @@ class MockVcsAccessTokensSettingsComponent {}
 @Component({ selector: 'jhi-git-token-overview', template: '' })
 class MockGitTokenOverviewComponent {}
 
-@Component({ selector: 'jhi-agent-access-settings', template: '' })
-class MockAgentAccessSettingsComponent {}
+@Component({ selector: 'jhi-agent-token-settings', template: '' })
+class MockAgentTokenSettingsComponent {}
 
 @Component({ selector: 'jhi-credential-revocation-settings', template: '' })
 class MockCredentialRevocationSettingsComponent {}
@@ -54,7 +54,7 @@ describe('CredentialsSettingsComponent', () => {
                         SshUserSettingsComponent,
                         VcsAccessTokensSettingsComponent,
                         GitTokenOverviewComponent,
-                        AgentAccessSettingsComponent,
+                        AgentTokenSettingsComponent,
                         CredentialRevocationSettingsComponent,
                     ],
                 },
@@ -64,7 +64,7 @@ describe('CredentialsSettingsComponent', () => {
                         MockSshUserSettingsComponent,
                         MockVcsAccessTokensSettingsComponent,
                         MockGitTokenOverviewComponent,
-                        MockAgentAccessSettingsComponent,
+                        MockAgentTokenSettingsComponent,
                         MockCredentialRevocationSettingsComponent,
                     ],
                 },
@@ -90,7 +90,7 @@ describe('CredentialsSettingsComponent', () => {
 
         expect(fixture.nativeElement.querySelector('jhi-passkey-settings')).toBeFalsy();
         expect(fixture.nativeElement.querySelector('jhi-vcs-access-tokens-settings')).toBeFalsy();
-        expect(fixture.nativeElement.querySelector('jhi-agent-access-settings')).toBeFalsy();
+        expect(fixture.nativeElement.querySelector('jhi-agent-token-settings')).toBeFalsy();
     });
 
     it('renders Passkeys when the passkey module is available', () => {
@@ -123,7 +123,7 @@ describe('CredentialsSettingsComponent', () => {
 
         createComponent();
 
-        expect(fixture.nativeElement.querySelector('jhi-agent-access-settings')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('jhi-agent-token-settings')).toBeTruthy();
     });
 
     it('refreshes only the credential lists affected by bulk revocation', () => {

@@ -40,7 +40,7 @@
                 }
             },
             "passkeys": "Passkeys",
-            "agentAccess": {
+            "agentTokens": {
                 "title": "Agent Tokens",
                 "infoText": "Agent Tokens let a coding agent act on your behalf through the Artemis REST API. A token can do no more than you can, and only what its scopes allow. Treat it like a password: anyone who has it can use it until you revoke it or it expires.",
                 "tokenCreatedTitle": "Agent Token Created",
@@ -59,15 +59,15 @@
                 "noTokens": "No agent tokens have been created.",
                 "add": "Add",
                 "addFirstToken": "Add First",
-                "createTokenTitle": "Create a new access token",
+                "createTokenTitle": "Create a new Agent Token",
                 "lifetimeInDays": "Lifetime in days",
                 "create": "Create",
                 "revoke": "Revoke",
                 "revokeQuestion": "Revoke this token? Any agent using it loses access immediately.",
-                "createSuccess": "The access token was created.",
-                "createFailure": "The access token could not be created. Check the name, the scopes and the lifetime.",
-                "revokeSuccess": "The access token was revoked.",
-                "revokeFailure": "The access token could not be revoked.",
+                "createSuccess": "The Agent Token was created.",
+                "createFailure": "The Agent Token could not be created. Check the name, the scopes and the lifetime.",
+                "revokeSuccess": "The Agent Token was revoked.",
+                "revokeFailure": "The Agent Token could not be revoked.",
                 "loadTokensFailure": "Failed to load agent tokens. Please refresh the page.",
                 "loadScopesFailure": "Failed to load available scopes. Please refresh the page.",
                 "scopes": {

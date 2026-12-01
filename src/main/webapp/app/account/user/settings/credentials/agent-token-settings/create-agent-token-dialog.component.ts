@@ -11,7 +11,7 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AgentTokenApiService } from './services/agent-token-api.service';
-import { getScopeLabelKey } from './util/agent-access.util';
+import { getAgentTokenScopeLabelKey } from './util/agent-token.util';
 
 @Component({
     selector: 'jhi-create-agent-token-dialog',
@@ -37,7 +37,7 @@ export class CreateAgentTokenDialogComponent {
 
     readonly created = output<void>();
     readonly scopesResource = resource({
-        loader: async () => (await this.api.getScopes()).map((scope) => ({ scope, labelKey: getScopeLabelKey(scope) })),
+        loader: async () => (await this.api.getScopes()).map((scope) => ({ scope, labelKey: getAgentTokenScopeLabelKey(scope) })),
     });
     readonly createdSecret = signal<string | undefined>(undefined);
     readonly visible = model(false);
@@ -72,10 +72,10 @@ export class CreateAgentTokenDialogComponent {
         try {
             const created = await this.api.createToken({ name: this.tokenName().trim(), scopes: this.selectedScopes(), expiresInDays: this.lifetimeInDays() });
             this.createdSecret.set(created.secret);
-            this.alertService.success('artemisApp.userSettings.agentAccess.createSuccess');
+            this.alertService.success('artemisApp.userSettings.agentTokens.createSuccess');
             this.created.emit();
         } catch {
-            this.alertService.error('artemisApp.userSettings.agentAccess.createFailure');
+            this.alertService.error('artemisApp.userSettings.agentTokens.createFailure');
         } finally {
             this.isCreatingToken.set(false);
         }

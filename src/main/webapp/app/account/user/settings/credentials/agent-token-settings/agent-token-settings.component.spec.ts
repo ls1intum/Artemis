@@ -5,9 +5,9 @@ import { CreateAgentTokenDialogComponent } from './create-agent-token-dialog.com
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { AgentAccessSettingsComponent } from 'app/account/user/settings/credentials/agent-access-settings/agent-access-settings.component';
-import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/agent-token-api.service';
-import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
+import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
+import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-token-settings/services/agent-token-api.service';
+import { AgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { MockAlertService } from 'test/helpers/mocks/service/mock-alert.service';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -21,9 +21,9 @@ const existingToken: AgentTokenDTO = {
     expiryDate: '2026-11-30T10:00:00Z',
 };
 
-describe('AgentAccessSettingsComponent', () => {
-    let fixture: ComponentFixture<AgentAccessSettingsComponent>;
-    let component: AgentAccessSettingsComponent;
+describe('AgentTokenSettingsComponent', () => {
+    let fixture: ComponentFixture<AgentTokenSettingsComponent>;
+    let component: AgentTokenSettingsComponent;
     let creationDialog: CreateAgentTokenDialogComponent;
     let api: AgentTokenApiService;
     let alertService: AlertService;
@@ -45,7 +45,7 @@ describe('AgentAccessSettingsComponent', () => {
         vi.spyOn(api, 'getTokens').mockResolvedValue([existingToken]);
         vi.spyOn(api, 'getScopes').mockResolvedValue(['courses:read', 'competencies:write']);
 
-        fixture = TestBed.createComponent(AgentAccessSettingsComponent);
+        fixture = TestBed.createComponent(AgentTokenSettingsComponent);
         component = fixture.componentInstance;
         fixture.detectChanges();
         await fixture.whenStable();
@@ -113,7 +113,7 @@ describe('AgentAccessSettingsComponent', () => {
         expect(document.querySelector('[data-testid="agent-token-secret"]')).toBeNull();
         expect(creationDialog.tokenName()).toBe('');
         expect(creationDialog.selectedScopes()).toEqual([]);
-        expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentAccess.createSuccess');
+        expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.createSuccess');
     });
 
     it('reports a failed creation and keeps the form', async () => {
@@ -126,7 +126,7 @@ describe('AgentAccessSettingsComponent', () => {
 
         await creationDialog.createToken();
 
-        expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentAccess.createFailure');
+        expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.createFailure');
         expect(component.creating()).toBe(true);
         expect(creationDialog.createdSecret()).toBeUndefined();
     });
@@ -154,7 +154,7 @@ describe('AgentAccessSettingsComponent', () => {
         expect(revokeSpy).toHaveBeenCalledWith(1);
         fixture.detectChanges();
         expect((fixture.nativeElement as HTMLElement).querySelector('[data-testid="agent-token-row"]')).toBeNull();
-        expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentAccess.revokeSuccess');
+        expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.revokeSuccess');
     });
 
     it('reports a failed revocation', async () => {
@@ -162,7 +162,7 @@ describe('AgentAccessSettingsComponent', () => {
 
         await component.revokeToken(1);
 
-        expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentAccess.revokeFailure');
+        expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.revokeFailure');
     });
 
     it('shows the translated label for a scope', () => {
@@ -170,6 +170,6 @@ describe('AgentAccessSettingsComponent', () => {
         fixture.detectChanges();
 
         const label = document.querySelector('label[for="agent-scope-competencies:write"]');
-        expect(label?.textContent).toContain('artemisApp.userSettings.agentAccess.scopes.competencies_write');
+        expect(label?.textContent).toContain('artemisApp.userSettings.agentTokens.scopes.competencies_write');
     });
 });

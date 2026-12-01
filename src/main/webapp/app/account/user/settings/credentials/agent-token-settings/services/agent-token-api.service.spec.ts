@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-access-settings/services/agent-token-api.service';
-import { AgentTokenDTO, CreatedAgentTokenDTO } from 'app/account/user/settings/credentials/agent-access-settings/dto/agent-token.dto';
+import { AgentTokenApiService } from 'app/account/user/settings/credentials/agent-token-settings/services/agent-token-api.service';
+import { AgentTokenDTO, CreatedAgentTokenDTO } from 'app/account/user/settings/credentials/agent-token-settings/dto/agent-token.dto';
 
 const token: AgentTokenDTO = {
     id: 7,
