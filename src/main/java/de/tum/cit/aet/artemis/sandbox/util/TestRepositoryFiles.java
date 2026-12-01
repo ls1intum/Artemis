@@ -4,6 +4,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -113,6 +114,13 @@ public final class TestRepositoryFiles {
             anyActive = true;
             annotation.policyPath().filter(path -> !path.isBlank())
                     .ifPresent(path -> classesByPolicyPath.computeIfAbsent(path, _ -> new ArrayList<>()).add(testClass.qualifiedName()));
+            // Ares applies the annotation of a test method instead of the one of the class, so the method's policy file is read as well.
+            testClass.methodPolicies().forEach((method, methodAnnotation) -> {
+                if (methodAnnotation.isEvaluable() && methodAnnotation.isActivated()) {
+                    methodAnnotation.policyPath().filter(path -> !path.isBlank()).ifPresent(
+                            path -> classesByPolicyPath.computeIfAbsent(path, _ -> new ArrayList<>()).add(testClass.qualifiedName() + PolicyAssignments.METHOD_SEPARATOR + method));
+                }
+            });
         }
         boolean verifiedAresVersion = parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).filter(SecurityPolicySchema.VERIFIED_ARES_VERSION::equals).isPresent();
         List<PolicyFile> policyFiles = new ArrayList<>();
@@ -152,7 +160,7 @@ public final class TestRepositoryFiles {
         }
         summaries.forEach(summary -> summary.problems().forEach(problem -> reasons.add(new UnsupportedReason(summary.path(), problem))));
         if (!usesAres1) {
-            reasons.addAll(testClassReasons(testClasses));
+            reasons.addAll(testClassReasons(testClasses, summaries));
         }
         return reasons;
     }
@@ -170,7 +178,7 @@ public final class TestRepositoryFiles {
         while (added) {
             added = false;
             for (AresTestSources.TypeDeclaration type : allTypes) {
-                if (superclassOf(type, allTypeNames).filter(testClassNames::contains).isPresent() && testClassNames.add(type.qualifiedName())) {
+                if (AresTestInheritance.superclassOf(type, allTypeNames).filter(testClassNames::contains).isPresent() && testClassNames.add(type.qualifiedName())) {
                     added = true;
                 }
             }
@@ -179,29 +187,36 @@ public final class TestRepositoryFiles {
                 .toList();
     }
 
-    /**
-     * The class a type extends, among the types of the repository: like Java, the first candidate that exists wins, so a class of the type's own package
-     * takes precedence over one of a wildcard import.
-     */
-    private static Optional<String> superclassOf(AresTestSources.TypeDeclaration type, Set<String> allTypeNames) {
-        return type.superclass().stream().filter(allTypeNames::contains).findFirst();
-    }
-
-    private static List<UnsupportedReason> testClassReasons(List<AresTestSources.TypeDeclaration> testClasses) {
+    private static List<UnsupportedReason> testClassReasons(List<AresTestSources.TypeDeclaration> testClasses, List<AresTestSources.Summary> summaries) {
         if (!testClasses.isEmpty() && testClasses.stream().noneMatch(testClass -> testClass.registersSandbox() || !testClass.policies().isEmpty())) {
             return List.of(new UnsupportedReason(testClasses.getFirst().qualifiedName(), UnsupportedReasonType.NO_ARES_2));
         }
         List<UnsupportedReason> reasons = new ArrayList<>();
+        Map<String, AresTestSources.TypeDeclaration> testClassesByName = new HashMap<>();
+        testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
+        Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
+        summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
-            if (testClass.policies().size() != 1) {
-                reasons.add(new UnsupportedReason(testClass.qualifiedName(),
-                        testClass.policies().isEmpty() ? UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY : UnsupportedReasonType.UNEVALUABLE_ARGUMENTS));
-            }
-            if (!testClass.registersSandbox()) {
-                reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES));
-            }
+            addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName));
         }
         return reasons;
+    }
+
+    private static void addReasons(List<UnsupportedReason> reasons, AresTestSources.TypeDeclaration testClass, List<AresTestInheritance.MethodPolicyInEffect> methodPolicies) {
+        if (testClass.policies().size() != 1) {
+            reasons.add(new UnsupportedReason(testClass.qualifiedName(),
+                    testClass.policies().isEmpty() ? UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY : UnsupportedReasonType.UNEVALUABLE_ARGUMENTS));
+        }
+        if (!testClass.registersSandbox()) {
+            reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES));
+        }
+        boolean switchedOff = testClass.policies().size() == 1 && testClass.policies().getFirst().isEvaluable() && !testClass.policies().getFirst().isActivated();
+        if (switchedOff && methodPolicies.stream().anyMatch(policy -> policy.annotation().isEvaluable() && policy.annotation().isActivated())) {
+            reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS));
+        }
+        else if (methodPolicies.stream().anyMatch(AresTestInheritance.MethodPolicyInEffect::inherited)) {
+            reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.INHERITED_METHOD_POLICY));
+        }
     }
 
     private static PolicyFile policyFile(String path, List<String> referencedBy, Function<String, PolicyFileContent> reader, boolean verifiedAresVersion) {
@@ -220,7 +235,7 @@ public final class TestRepositoryFiles {
         if (policy.testClasses().isEmpty()) {
             return new PolicyFile(path, referencedBy, PolicyFileProblem.TEST_CLASS_LIST_NOT_FOUND, List.of());
         }
-        List<String> missing = referencedBy.stream().filter(testClass -> !policy.testClasses().get().contains(testClass)).toList();
+        List<String> missing = referencedBy.stream().map(PolicyAssignments::testClassOf).distinct().filter(testClass -> !policy.testClasses().get().contains(testClass)).toList();
         return new PolicyFile(path, referencedBy, null, missing);
     }
 
@@ -252,14 +267,44 @@ public final class TestRepositoryFiles {
     }
 
     /**
+     * Decides whether an Ares {@code @Policy} annotation enforces its policy.
+     */
+    @FunctionalInterface
+    public interface AnnotationDecision {
+
+        /**
+         * @param testClass the fully qualified name of the test class of the Java file; null if the file has none
+         * @param method    the test method the annotation is on; null for the annotation of the class
+         * @return whether the annotation should enforce its policy
+         */
+        boolean isActive(@Nullable String testClass, @Nullable String method);
+    }
+
+    /**
+     * @param testClass the fully qualified name of a test class
+     * @param method    the test method of an annotation; null for the annotation of the class
+     * @return the key of the annotation in {@link #annotationStates(Map)}
+     */
+    public static String annotationKey(String testClass, @Nullable String method) {
+        return method == null ? testClass : testClass + PolicyAssignments.METHOD_SEPARATOR + method;
+    }
+
+    /**
      * @param javaSources the Java sources of a repository by their path relative to its root
-     * @return for every test class with an evaluable {@code @Policy} annotation whether it is switched on, by the fully qualified name of the class
+     * @return for every evaluable {@code @Policy} annotation of a test class or of one of its test methods whether it is switched on, by
+     *         {@link #annotationKey(String, String)}
      */
     public static Map<String, Boolean> annotationStates(Map<String, String> javaSources) {
         Map<String, Boolean> states = new TreeMap<>();
         javaSources.forEach((path, source) -> AresTestSources.relevantType(AresTestSources.analyze(path, source))
-                .filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable())
-                .ifPresent(type -> states.put(type.qualifiedName(), type.policies().getFirst().isActivated())));
+                .filter(type -> type.policies().size() == 1 && type.policies().getFirst().isEvaluable()).ifPresent(type -> {
+                    states.put(annotationKey(type.qualifiedName(), null), type.policies().getFirst().isActivated());
+                    type.methodPolicies().forEach((method, annotation) -> {
+                        if (annotation.isEvaluable()) {
+                            states.put(annotationKey(type.qualifiedName(), method), annotation.isActivated());
+                        }
+                    });
+                }));
         return states;
     }
 

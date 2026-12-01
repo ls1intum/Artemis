@@ -1,0 +1,223 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+import org.jspecify.annotations.Nullable;
+
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+
+/**
+ * Which security policy each test case uses, as the {@code @Policy} annotations of the tests repository decide it (Objective 2). Ares applies the annotation
+ * of a test method instead of the one of its class, and a class annotation without a policy file makes Ares apply its strict default policy.
+ * <p>
+ * The policy editor shows the assignment of a policy as entries: the fully qualified name of a test class if the class annotation points to the policy and no
+ * method annotation overrides it, so that test cases added to the class later use the policy too, and otherwise {@code Class#method} for each test case.
+ * <p>
+ * A method annotation without a policy file, which gives the test case the strict default policy, and a switched-off method annotation are explicit
+ * overrides too: the test case uses no policy file, and rewriting the assignments of its class keeps the annotation unless the test case is assigned.
+ */
+public final class PolicyAssignments {
+
+    /** Separates the test class from the test case in an entry. */
+    static final char METHOD_SEPARATOR = '#';
+
+    private PolicyAssignments() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * The {@code @Policy} annotations of one test class.
+     *
+     * @param qualifiedName     the fully qualified name of the class
+     * @param sourcePath        the path of its source file relative to the repository root
+     * @param active            whether its annotation enforces a policy; the test cases of a switched-off class use none, so they are not assigned
+     * @param classPolicyPath   the policy file the class annotation points to; null for the strict default policy
+     * @param methodPolicyPaths the policy files the annotations of its test methods point to, by the name of the method
+     * @param defaultMethods    the test methods whose annotation gives them the strict default policy, without a policy file
+     * @param switchedOff       the test methods whose annotation switches the sandbox off or cannot be evaluated; they cannot be assigned
+     * @param overloaded        the test cases that more than one test method has, see {@link AresTestCases#overloadedTestCases(String)}; they cannot be
+     *                              assigned one by one
+     * @param testCases         the names of its test methods, in their order in the source
+     * @param inheritsTests     whether it runs a test method it inherits from another test class of the repository without overriding it, see
+     *                              {@link AresTestInheritance#inheritance(List, Map)}; such a method is not among its test cases
+     *                              and use the policy of its class annotation
+     * @param runBySubclasses   the test methods that another test class of the repository runs with their annotations, because it extends this class
+     *                              without overriding them, see {@link AresTestInheritance#inheritance(List, Map)}
+     */
+    record TestClass(String qualifiedName, String sourcePath, boolean active, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> defaultMethods,
+            Set<String> switchedOff, Set<String> overloaded, List<String> testCases, boolean inheritsTests, Set<String> runBySubclasses) {
+
+        /**
+         * @return the test methods whose annotation stays as it is when the assignments of the class are rewritten, unless the method is assigned
+         */
+        Set<String> keptMethods() {
+            Set<String> kept = new LinkedHashSet<>(defaultMethods);
+            kept.addAll(switchedOff);
+            return kept;
+        }
+
+        /**
+         * @return the policy file of each entry of the class, see {@link PolicyAssignments}
+         */
+        Map<String, String> entries() {
+            Map<String, String> entries = new LinkedHashMap<>();
+            if (!active) {
+                return entries;
+            }
+            Set<String> kept = keptMethods();
+            boolean overridden = !kept.isEmpty() || methodPolicyPaths.values().stream().anyMatch(path -> !path.equals(classPolicyPath));
+            if (classPolicyPath != null && !overridden) {
+                entries.put(qualifiedName, classPolicyPath);
+                return entries;
+            }
+            for (String testCase : testCases) {
+                if (kept.contains(testCase) || overloaded.contains(testCase)) {
+                    continue;
+                }
+                String path = methodPolicyPaths.getOrDefault(testCase, classPolicyPath);
+                if (path != null) {
+                    entries.put(qualifiedName + METHOD_SEPARATOR + testCase, path);
+                }
+            }
+            return entries;
+        }
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the tests that use each policy file, by the path of the file: a test class for all of its test cases, or {@code Class#method} for a single test
+     *         case, sorted
+     */
+    public static Map<String, List<String>> assignedTestsByPolicy(Map<String, String> javaSources) {
+        return entriesByPolicy(read(javaSources).values());
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the test classes with their test cases, and the other top-level classes of the sources as candidates for test code, sorted by name
+     */
+    public static SandboxTestStructureDTO testStructure(Map<String, String> javaSources) {
+        Map<String, TestClass> testClasses = read(javaSources);
+        Set<String> testClassNames = testClassPaths(javaSources).keySet();
+        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new TreeMap<>();
+        for (Map.Entry<String, String> source : javaSources.entrySet()) {
+            for (AresTestSources.TypeDeclaration type : AresTestSources.analyze(source.getKey(), source.getValue()).topLevelTypes()) {
+                String name = type.qualifiedName();
+                TestClass testClass = testClasses.get(name);
+                if (testClass != null) {
+                    classes.put(name,
+                            new SandboxTestStructureDTO.TestClassDTO(name, testClass.testCases(), true, !testClass.active(),
+                                    testClass.testCases().stream().filter(testClass.switchedOff()::contains).toList(),
+                                    testClass.testCases().stream().filter(testClass.overloaded()::contains).toList()));
+                }
+                else if (!testClassNames.contains(name)) {
+                    classes.putIfAbsent(name, new SandboxTestStructureDTO.TestClassDTO(name, List.of(), false, false, List.of(), List.of()));
+                }
+            }
+        }
+        return new SandboxTestStructureDTO(List.copyOf(classes.values()));
+    }
+
+    /**
+     * Reads the annotations of the test classes. A class whose annotations the Security Framework cannot evaluate is left out; the repository is then
+     * unsupported and not edited anyway.
+     *
+     * @param javaSources the Java sources of the repository by their path relative to its root
+     * @return the test classes, by their fully qualified name, sorted
+     */
+    static Map<String, TestClass> read(Map<String, String> javaSources) {
+        Map<String, TestClass> testClasses = new TreeMap<>();
+        List<AresTestSources.Summary> summaries = summaries(javaSources);
+        Map<String, AresTestSources.Summary> summariesByPath = new HashMap<>();
+        Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
+        summaries.forEach(summary -> {
+            summariesByPath.put(summary.path(), summary);
+            summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type));
+        });
+        Map<String, String> testClassPaths = testClassPaths(summaries);
+        AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(TestRepositoryFiles.testClasses(summaries), typesByName);
+        Map<String, AresTestSources.TypeDeclaration> types = new TreeMap<>();
+        for (Map.Entry<String, String> testClassPath : testClassPaths.entrySet()) {
+            Optional<AresTestSources.TypeDeclaration> type = AresTestSources.relevantType(summariesByPath.get(testClassPath.getValue()));
+            type.filter(candidate -> candidate.qualifiedName().equals(testClassPath.getKey())).ifPresent(candidate -> types.put(testClassPath.getKey(), candidate));
+        }
+        types.forEach((qualifiedName, type) -> {
+            if (type.policies().size() != 1 || !type.policies().getFirst().isEvaluable()) {
+                return;
+            }
+            String sourcePath = testClassPaths.get(qualifiedName);
+            String source = javaSources.get(sourcePath);
+            AresPolicyAnnotations.Annotation annotation = type.policies().getFirst();
+            Map<String, String> methodPolicyPaths = new LinkedHashMap<>();
+            Set<String> defaultMethods = new LinkedHashSet<>();
+            Set<String> switchedOff = new LinkedHashSet<>();
+            type.methodPolicies().forEach((method, methodAnnotation) -> {
+                if (!methodAnnotation.isEvaluable() || !methodAnnotation.isActivated()) {
+                    switchedOff.add(method);
+                }
+                else {
+                    methodAnnotation.policyPath().filter(path -> !path.isBlank()).ifPresentOrElse(path -> methodPolicyPaths.put(method, path), () -> defaultMethods.add(method));
+                }
+            });
+            // Like an annotation of a method, an empty path, e.g. @Policy(value = ""), names no policy file: the class uses the strict default policy.
+            String classPolicyPath = annotation.policyPath().filter(path -> !path.isBlank()).orElse(null);
+            TestClass testClass = new TestClass(qualifiedName, sourcePath, annotation.isActivated(), classPolicyPath, Map.copyOf(methodPolicyPaths), Set.copyOf(defaultMethods),
+                    Set.copyOf(switchedOff), AresTestCases.overloadedTestCases(source), AresTestCases.testCases(source), inheritance.runInherited().contains(qualifiedName),
+                    Set.copyOf(inheritance.runBySubclasses().getOrDefault(qualifiedName, Set.of())));
+            testClasses.put(qualifiedName, testClass);
+        });
+        return testClasses;
+    }
+
+    /**
+     * @param testClasses the test classes
+     * @return the entries of each policy file, sorted by the path of the file and the entry
+     */
+    static Map<String, List<String>> entriesByPolicy(Collection<TestClass> testClasses) {
+        Map<String, List<String>> entries = new TreeMap<>();
+        testClasses.forEach(testClass -> testClass.entries().forEach((entry, path) -> entries.computeIfAbsent(path, _ -> new ArrayList<>()).add(entry)));
+        entries.values().forEach(list -> list.sort(String::compareTo));
+        return entries;
+    }
+
+    /**
+     * @param entry an entry, see {@link PolicyAssignments}
+     * @return the fully qualified name of its test class
+     */
+    static String testClassOf(String entry) {
+        int separator = entry.indexOf(METHOD_SEPARATOR);
+        return separator < 0 ? entry : entry.substring(0, separator);
+    }
+
+    /**
+     * @param javaSources the Java sources of the repository by their path relative to its root, see
+     *                        {@link TestRepositoryFiles#isJavaSourcePath(String, java.util.function.Predicate)}
+     * @return the path of the source file of each test class, by the fully qualified name of the class, sorted by name
+     */
+    static Map<String, String> testClassPaths(Map<String, String> javaSources) {
+        return testClassPaths(summaries(javaSources));
+    }
+
+    private static List<AresTestSources.Summary> summaries(Map<String, String> javaSources) {
+        return javaSources.entrySet().stream().map(source -> AresTestSources.analyze(source.getKey(), source.getValue())).toList();
+    }
+
+    private static Map<String, String> testClassPaths(List<AresTestSources.Summary> summaries) {
+        Set<String> testClassNames = TestRepositoryFiles.testClasses(summaries).stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
+        Map<String, String> paths = new TreeMap<>();
+        for (AresTestSources.Summary summary : summaries) {
+            summary.topLevelTypes().stream().filter(type -> testClassNames.contains(type.qualifiedName())).forEach(type -> paths.put(type.qualifiedName(), summary.path()));
+        }
+        return paths;
+    }
+}

@@ -37,7 +37,7 @@
             },
             "unsupportedReason": {
                 "UNEVALUABLE_ARGUMENTS": "{{ location }}: A @Policy annotation uses an expression instead of a literal value.",
-                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: A @Policy annotation is placed on a method, a field or a nested type instead of the test class.",
+                "POLICY_NOT_ON_TOP_LEVEL_TYPE": "{{ location }}: A @Policy annotation is placed on a method that is not a test, on one of several test methods with the same name, on a field or on a nested type.",
                 "POLICY_ON_ANNOTATION_TYPE": "{{ location }}: A @Policy annotation is placed on an annotation type.",
                 "MULTIPLE_TOP_LEVEL_TYPES": "{{ location }}: The file declares more than one top-level type that is a test class or carries a @Policy annotation.",
                 "TESTS_IN_NESTED_TYPE": "{{ location }}: Tests or Ares annotations are inside a nested type.",
@@ -46,7 +46,10 @@
                 "ARES_1": "{{ location }}: The tests use Ares 1, whose own sandbox keeps running.",
                 "NO_ARES_2": "{{ location }}: The tests do not use Ares 2.",
                 "NO_ARES_VERSION_PINNED": "{{ location }}: The build file does not pin an Ares version.",
-                "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: A Maven profile pins the Ares version, so the version the build uses depends on the active profiles."
+                "ARES_VERSION_IN_MAVEN_PROFILE": "{{ location }}: A Maven profile pins the Ares version, so the version the build uses depends on the active profiles.",
+                "ACTIVE_POLICY_IN_SWITCHED_OFF_CLASS": "{{ location }}: A test method, possibly one inherited from another test class, uses the Ares sandbox through its own @Policy annotation, although the annotation of the test class deactivates the sandbox.",
+                "TEST_INTERFACE": "{{ location }}: An interface declares tests or Ares annotations, which every class that implements it inherits.",
+                "INHERITED_METHOD_POLICY": "{{ location }}: The test class inherits a test method with its own @Policy annotation from another test class, so that test keeps that policy whatever the class is assigned to."
             },
             "sync": {
                 "loading": "Loading the state of the tests repository…",

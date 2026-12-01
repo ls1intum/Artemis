@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -300,7 +300,10 @@ public class SandboxActivationService {
             // Nothing to do; a commit here would also become a misleading restore point for the next activation.
             return;
         }
-        TestRepositoryCheckout.deletePolicy(root);
+        // Every policy file an active annotation points to is deleted, not only SecurityPolicy.yaml, because the annotation of a test method can point to
+        // another one. A file that is no policy, e.g. an annotation that points to build.gradle or a YAML configuration, is not deleted.
+        Stream.concat(Stream.of(TestRepositoryFiles.POLICY_FILE_NAME), state.policyFiles().stream().map(PolicyFile::policyPath)).map(TestRepositoryFiles::validatePolicyPath)
+                .flatMap(Optional::stream).distinct().forEach(path -> TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path));
         TestRepositoryCheckout.setPolicyAnnotationsActive(root, false);
     }
 
@@ -323,20 +326,20 @@ public class SandboxActivationService {
      * one active annotation. A test class is matched by its fully qualified name, so a class that replaced another one at the same path is not mistaken for
      * it; a class that did not exist then is switched on.
      *
-     * @return whether the annotations of a test class, by its fully qualified name, should be switched on; all of them if the exercise was never deactivated
-     *         by the service
+     * @return whether each annotation should be switched on, see {@link TestRepositoryFiles#annotationStates(Map)}: the annotation of a test method that did
+     *         not exist then follows its class; all of them if the exercise was never deactivated by the service
      */
-    static Predicate<String> annotationStatesBeforeLastDeactivation(Repository repository) {
+    static TestRepositoryFiles.AnnotationDecision annotationStatesBeforeLastDeactivation(Repository repository) {
         try (Git git = new Git(repository)) {
             for (RevCommit commit : git.log().call()) {
                 if (commit.getParentCount() > 0 && commit.getFullMessage().contains(SandboxTestRepositoryService.ACTION_TRAILER + DEACTIVATE_ACTION)) {
                     Map<String, Boolean> states = annotationStatesBefore(repository, commit);
                     if (states.containsValue(true)) {
-                        return testClass -> states.getOrDefault(testClass, true);
+                        return decision(states);
                     }
                 }
             }
-            return _ -> true;
+            return (_, _) -> true;
         }
         // The history is read while it is iterated, so a commit that cannot be read there fails with a RevWalkException.
         catch (GitAPIException | IOException | RevWalkException e) {
@@ -347,8 +350,18 @@ public class SandboxActivationService {
         }
     }
 
+    private static TestRepositoryFiles.AnnotationDecision decision(Map<String, Boolean> states) {
+        return (testClass, method) -> {
+            if (testClass == null) {
+                return true;
+            }
+            boolean classActive = states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, null), true);
+            return method == null ? classActive : states.getOrDefault(TestRepositoryFiles.annotationKey(testClass, method), classActive);
+        };
+    }
+
     /**
-     * @return how the annotations were set in the parent of the deactivation, by the fully qualified name of their test class
+     * @return how the annotations were set in the parent of the deactivation, by {@link TestRepositoryFiles#annotationKey(String, String)}
      */
     private static Map<String, Boolean> annotationStatesBefore(Repository repository, RevCommit deactivation) throws IOException {
         RevCommit parent;

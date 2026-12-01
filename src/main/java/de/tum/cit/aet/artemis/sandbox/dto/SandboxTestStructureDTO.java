@@ -1,0 +1,45 @@
+package de.tum.cit.aet.artemis.sandbox.dto;
+
+import java.util.List;
+import java.util.Objects;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+/**
+ * The classes of a commit of the tests repository whose test cases the policy editor assigns to policies.
+ *
+ * @param testClasses the top-level classes of the Java sources, sorted by name
+ */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public record SandboxTestStructureDTO(List<TestClassDTO> testClasses) {
+
+    /**
+     * Replaces an omitted list, because it is empty, by an empty list.
+     */
+    public SandboxTestStructureDTO {
+        testClasses = Objects.requireNonNullElse(testClasses, List.of());
+    }
+
+    /**
+     * A top-level class.
+     *
+     * @param qualifiedName   its fully qualified name
+     * @param testCases       the names of its test methods, in their order in the source
+     * @param testClass       whether it is a test class whose test cases can be assigned to a policy; false for a helper class without tests
+     * @param switchedOff     whether its {@code @Policy} annotation switches the sandbox off, so its test cases run without it and cannot be assigned
+     * @param fixedCases      the test cases whose own {@code @Policy} annotation switches the sandbox off or cannot be evaluated, so they cannot be assigned
+     * @param overloadedCases the test cases that more than one test method has; they use a policy only together with their whole class
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record TestClassDTO(String qualifiedName, List<String> testCases, boolean testClass, boolean switchedOff, List<String> fixedCases, List<String> overloadedCases) {
+
+        /**
+         * Replaces lists that were omitted, because they are empty, by empty lists.
+         */
+        public TestClassDTO {
+            testCases = Objects.requireNonNullElse(testCases, List.of());
+            fixedCases = Objects.requireNonNullElse(fixedCases, List.of());
+            overloadedCases = Objects.requireNonNullElse(overloadedCases, List.of());
+        }
+    }
+}

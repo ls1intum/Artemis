@@ -47,9 +47,20 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if the build file cannot be read
      */
     public static Optional<String> aresVersion(Repository repository, RevTree tree) throws IOException {
-        String gradleBuild = readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null);
-        String mavenPom = readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null);
-        return TestRepositoryFiles.parseAresVersion(gradleBuild, mavenPom);
+        BuildFiles buildFiles = buildFiles(repository, tree);
+        return TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom());
+    }
+
+    /**
+     * Reads the build files at the root of a commit.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of the commit
+     * @return the build files of the commit
+     * @throws IOException if a build file cannot be read
+     */
+    public static BuildFiles buildFiles(Repository repository, RevTree tree) throws IOException {
+        return new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
     }
 
     /**
@@ -63,8 +74,7 @@ public final class TestRepositoryCommitFiles {
      * @throws IOException if a file of the commit cannot be read
      */
     public static SandboxState evaluate(Repository repository, RevTree tree) throws IOException {
-        BuildFiles buildFiles = new BuildFiles(readFile(repository, tree, GRADLE_BUILD_FILE).orElse(null), readFile(repository, tree, MAVEN_BUILD_FILE).orElse(null));
-        return TestRepositoryFiles.evaluate(javaSources(repository, tree), path -> readPolicyFile(repository, tree, path), buildFiles);
+        return TestRepositoryFiles.evaluate(javaSources(repository, tree), path -> readPolicyFile(repository, tree, path), buildFiles(repository, tree));
     }
 
     /**

@@ -11,11 +11,11 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.MatchResult;
@@ -190,13 +190,25 @@ public final class TestRepositoryCheckout {
     }
 
     /**
-     * Deletes the policy file, if present.
+     * Deletes a file when the sandbox is deactivated, if it has the shape of a policy, see {@link SecurityPolicyYaml#isPolicyShaped(String)}. A policy goes even
+     * if the pinned Ares version would refuse it; any other file stays, e.g. a build file, a YAML configuration or a file whose YAML is broken that an
+     * annotation points to. A path that leaves the repository or passes a symbolic link is left alone.
      *
      * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @param policyPath     the validated path of the file relative to the root
      */
-    public static void deletePolicy(Path repositoryRoot) {
+    public static void deletePolicyFileIfPolicy(Path repositoryRoot, String policyPath) {
+        Path root = repositoryRoot.toAbsolutePath().normalize();
+        PolicyFileContent content = readPolicyFile(root, policyPath);
+        if (content.problem() != null || content.content() == null || !SecurityPolicyYaml.isPolicyShaped(content.content())) {
+            return;
+        }
+        Path file = root.resolve(policyPath).normalize();
+        if (!file.startsWith(root) || blocksPolicyFile(root, file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
         try {
-            Files.deleteIfExists(repositoryRoot.resolve(TestRepositoryFiles.POLICY_FILE_NAME));
+            Files.delete(file);
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -217,29 +229,26 @@ public final class TestRepositoryCheckout {
     }
 
     /**
-     * Switches the Ares {@code @Policy} annotations of each test class on or off, as decided per class. The Security Framework only changes repositories in
-     * which every file has at most one relevant top-level type, see {@link AresTestSources}, so one decision per class is one decision per file. The
-     * annotations of a file without such a type are switched on.
+     * Switches the Ares {@code @Policy} annotations of each Java file on or off, as decided per annotation: for the annotation of the test class and for the
+     * one of each test method, so that a switched-off test method stays so when its class is switched on again. A test class is identified by its fully
+     * qualified name, so a class that replaced another one in the same file is not mistaken for it. The sandbox only changes repositories in which every file
+     * has at most one relevant top-level type, see {@link AresTestSources}; any other annotation of a file follows the decision for its class.
      *
-     * @param repositoryRoot     root of the checked-out exercise-tests repository
-     * @param activeForTestClass whether the annotations of the test class with a fully qualified name should enforce their policy
+     * @param repositoryRoot root of the checked-out exercise-tests repository
+     * @param decision       whether each annotation should enforce its policy
      * @return the number of files that changed
      */
-    public static int setPolicyAnnotationsActive(Path repositoryRoot, Predicate<String> activeForTestClass) {
-        return setPolicyAnnotationsActive(repositoryRoot,
-                (path, content) -> AresTestSources.relevantType(AresTestSources.analyze(path, content)).map(type -> activeForTestClass.test(type.qualifiedName())).orElse(true));
-    }
-
-    /**
-     * @param activeForFile whether the annotations of the file at a path, relative to the root with forward slashes, and with a content should enforce
-     *                          their policy
-     */
-    private static int setPolicyAnnotationsActive(Path repositoryRoot, BiPredicate<String, String> activeForFile) {
+    public static int setPolicyAnnotationsActive(Path repositoryRoot, TestRepositoryFiles.AnnotationDecision decision) {
         int changedFiles = 0;
         for (Path javaFile : javaFiles(repositoryRoot)) {
             String content = readFile(javaFile);
-            boolean active = activeForFile.test(repositoryRoot.relativize(javaFile).toString().replace('\\', '/'), content);
-            if (writeIfChanged(javaFile, content, AresPolicyAnnotations.setActive(content, active))) {
+            String path = repositoryRoot.relativize(javaFile).toString().replace('\\', '/');
+            Optional<AresTestSources.TypeDeclaration> testClass = AresTestSources.relevantType(AresTestSources.analyze(path, content));
+            Map<Integer, String> methodsByOffset = new HashMap<>();
+            testClass.ifPresent(type -> type.methodPolicies().forEach((method, annotation) -> methodsByOffset.put(annotation.start(), method)));
+            String qualifiedName = testClass.map(AresTestSources.TypeDeclaration::qualifiedName).orElse(null);
+            String updated = AresPolicyAnnotations.setActive(content, annotation -> decision.isActive(qualifiedName, methodsByOffset.get(annotation.start())));
+            if (writeIfChanged(javaFile, content, updated)) {
                 changedFiles++;
             }
         }
