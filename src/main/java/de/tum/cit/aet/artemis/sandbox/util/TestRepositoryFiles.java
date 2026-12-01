@@ -196,8 +196,15 @@ public final class TestRepositoryFiles {
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
         summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
+        Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName).runInherited();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName));
+            // A test method with an annotation of its own that shares the name of an inherited test, e.g. with other parameters, runs next to it under the
+            // same name, so an entry could not tell which of the two uses which policy, like for annotated test methods of one class with the same name.
+            Set<String> inheritedNames = runInherited.getOrDefault(testClass.qualifiedName(), Set.of());
+            if (testClass.methodPolicies().keySet().stream().anyMatch(inheritedNames::contains)) {
+                reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE));
+            }
         }
         return reasons;
     }

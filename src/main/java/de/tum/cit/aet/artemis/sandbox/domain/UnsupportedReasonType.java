@@ -6,7 +6,10 @@ package de.tum.cit.aet.artemis.sandbox.domain;
 public enum UnsupportedReasonType {
     /** A {@code @Policy} argument is an expression instead of a literal. */
     UNEVALUABLE_ARGUMENTS,
-    /** A {@code @Policy} annotation is on a method that is no test, a field or a nested type, or on one of several test methods with the same name. */
+    /**
+     * A {@code @Policy} annotation is on a method that is no test, a field or a nested type, or on one of several test methods with the same name, including an
+     * inherited one.
+     */
     POLICY_NOT_ON_TOP_LEVEL_TYPE,
     /** A {@code @Policy} annotation is on an annotation type, i.e. a meta-annotation. */
     POLICY_ON_ANNOTATION_TYPE,
