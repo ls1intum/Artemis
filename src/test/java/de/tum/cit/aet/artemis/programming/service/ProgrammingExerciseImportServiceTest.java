@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.programming.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
@@ -15,9 +16,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /** Preparation must be separable from remote work so authoring can reserve the destination before exposing it. */
@@ -44,14 +47,17 @@ class ProgrammingExerciseImportServiceTest {
 
     private ProgrammingExerciseImportService service;
 
+    @Mock
+    private ProgrammingExerciseBuildConfigRepository buildConfigs;
+
     private ProgrammingExercise source;
 
     private ProgrammingExercise destination;
 
     @BeforeEach
     void setUp() {
-        service = new ProgrammingExerciseImportService(Optional.empty(), Optional.empty(), validation, plans, scheduling, tasks, basic, null, exercises, Optional.empty(), null,
-                Optional.empty(), null);
+        service = new ProgrammingExerciseImportService(Optional.empty(), Optional.empty(), validation, plans, scheduling, tasks, basic, null, exercises, Optional.empty(),
+                buildConfigs, Optional.empty(), null);
         source = new ProgrammingExercise();
         source.setId(1L);
         destination = new ProgrammingExercise();
@@ -92,6 +98,23 @@ class ProgrammingExerciseImportServiceTest {
         order.verify(tasks).replaceTestIdsWithNames(destination);
         order.verifyNoMoreInteractions();
         verifyNoInteractions(validation);
+    }
+
+    @Test
+    void bulkImportChecksDestinationPrecisionBeforeSavingOrCopyingRepositories() {
+        destination.getCourseViaExerciseGroupOrCourseMemberElseThrow().setAccuracyOfScores(2);
+        destination.setMaxPoints(10.125);
+        destination.setBonusPoints(0.5);
+        when(buildConfigs.getProgrammingExerciseBuildConfigElseThrow(source.getId())).thenReturn(new ProgrammingExerciseBuildConfig());
+
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+                .hasMessageContaining("course score precision");
+
+        destination.setMaxPoints(10.25);
+        destination.setBonusPoints(0.125);
+        assertThatThrownBy(() -> service.importProgrammingExercise(source, destination, false, false)).isInstanceOf(BadRequestAlertException.class)
+                .hasMessageContaining("course score precision");
+        verifyNoInteractions(basic, plans, scheduling);
     }
 
     @Test
