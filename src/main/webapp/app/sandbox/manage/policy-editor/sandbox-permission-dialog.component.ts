@@ -196,7 +196,8 @@ export class SandboxPermissionDialogComponent {
         if (!isQualifiedName(threadClass) && !THREAD_TOKENS.test(threadClass)) {
             return 'className';
         }
-        return isWholeNumberWithin(this.maxThreads(), 1, MAX_JAVA_INT) ? undefined : 'threadCount';
+        // Like the server, a limit of zero is accepted.
+        return isWholeNumberWithin(this.maxThreads(), 0, MAX_JAVA_INT) ? undefined : 'threadCount';
     }
 
     /** @returns a problem if two of the rows are the same, or one of them is a row of the policy other than the one that is edited */

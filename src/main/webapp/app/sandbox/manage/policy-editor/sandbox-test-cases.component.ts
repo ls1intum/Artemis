@@ -166,14 +166,38 @@ export class SandboxTestCasesComponent {
         });
     });
 
+    /**
+     * The overloaded and inherited test cases of each class, by the class, as entries. They use the policy of their class annotation together, so they are
+     * removed and restored together; the server refuses to assign only some of them.
+     */
+    private readonly classBoundGroups = computed(() => {
+        const groups = new Map<string, string[]>();
+        for (const testClass of this.structure()?.testClasses ?? []) {
+            const names = [...(testClass.overloadedCases ?? []), ...(testClass.inheritedCases ?? [])];
+            if (testClass.qualifiedName && names.length) {
+                groups.set(
+                    testClass.qualifiedName,
+                    names.map((name) => testClass.qualifiedName + TEST_CASE_SEPARATOR + name),
+                );
+            }
+        }
+        return groups;
+    });
+
     /** The label of another policy that now uses each removed entry, its class or, for a whole class, one of its test cases; restoring it would assign it twice. */
     readonly undoOwners = computed(() => {
         const policy = this.policy();
         const others = this.otherTests();
+        const ownerOf = (entry: string) => {
+            const testClass = testClassOf(entry);
+            return others.get(entry) ?? others.get(testClass) ?? (entry === testClass ? [...others].find(([other]) => testClassOf(other) === testClass)?.[1] : undefined);
+        };
         const owners = new Map<string, string>();
         for (const entry of policy.baseTests.filter((committed) => !policy.tests.includes(committed))) {
-            const testClass = testClassOf(entry);
-            const owner = others.get(entry) ?? others.get(testClass) ?? (entry === testClass ? [...others].find(([other]) => testClassOf(other) === testClass)?.[1] : undefined);
+            // A class-bound test case is restored with the others of its class, so another policy using one of them blocks all of them.
+            const owner = this.groupOf(entry)
+                .map(ownerOf)
+                .find((label) => label !== undefined);
             if (owner !== undefined) {
                 owners.set(entry, owner);
             }
@@ -193,12 +217,20 @@ export class SandboxTestCasesComponent {
     readonly declaredCount = computed(() => this.declaredClasses().filter((declared) => declared.state !== 'removed').length);
 
     constructor() {
-        // A conflict is resolved with the test cases of its class, so they are loaded while one is shown.
+        // A conflict is resolved with the test cases of its class, and removing or restoring a test case of a class assigned case by case needs to know which
+        // of them are class-bound, so the structure is loaded then.
         effect(() => {
-            if (this.policy().assignmentConflicts?.length) {
+            const policy = this.policy();
+            if (policy.assignmentConflicts?.length || [...policy.tests, ...policy.baseTests].some((entry) => entry.includes(TEST_CASE_SEPARATOR))) {
                 untracked(() => this.structureRequested.emit());
             }
         });
+    }
+
+    /** @returns the entries that are removed and restored together with an entry: the class-bound test cases of its class, or the entry alone */
+    private groupOf(entry: string): string[] {
+        const group = entry.includes(TEST_CASE_SEPARATOR) ? this.classBoundGroups().get(testClassOf(entry)) : undefined;
+        return group?.includes(entry) ? group : [entry];
     }
 
     protected openAssign(): void {
@@ -219,7 +251,8 @@ export class SandboxTestCasesComponent {
         const removing = this.removing();
         const policy = this.policy();
         if (removing?.kind === 'test') {
-            this.assignmentChange.emit({ tests: policy.tests.filter((entry) => entry !== removing.value), extraClasses: policy.extraClasses });
+            const removed = this.groupOf(removing.value);
+            this.assignmentChange.emit({ tests: policy.tests.filter((entry) => !removed.includes(entry)), extraClasses: policy.extraClasses });
         } else if (removing?.kind === 'class') {
             this.assignmentChange.emit({ tests: policy.tests, extraClasses: policy.extraClasses.filter((name) => name !== removing.value) });
         }
@@ -230,7 +263,11 @@ export class SandboxTestCasesComponent {
         if (this.undoOwners().has(entry)) {
             return;
         }
-        this.assignmentChange.emit({ tests: withRestoredEntry(this.policy().tests, entry), extraClasses: this.policy().extraClasses });
+        const policy = this.policy();
+        // The class-bound test cases of the class are restored with it, as far as the policy assigned them before.
+        const restored = this.groupOf(entry).filter((member) => member === entry || policy.baseTests.includes(member));
+        const tests = restored.reduce((current, member) => withRestoredEntry(current, member), policy.tests);
+        this.assignmentChange.emit({ tests, extraClasses: policy.extraClasses });
     }
 
     /** Keeps the whole class of a conflict assigned, so the test cases the unsaved changes removed keep using the policy. */
@@ -260,7 +297,7 @@ export class SandboxTestCasesComponent {
     });
     readonly removeHeader = computed<SandboxTranslatable>(() => ({ key: `${PREFIX}.remove.${this.removedTarget()}Title` }));
     readonly removeQuestion = computed<SandboxTranslatable>(() => ({ key: `${PREFIX}.remove.${this.removedTarget()}Question`, params: { policy: this.policy().name } }));
-    readonly removeWarning = computed<SandboxTranslatable | undefined>(() => {
+    readonly removeWarning = computed<SandboxTranslatable | undefined>((): SandboxTranslatable | undefined => {
         const removing = this.removing();
         if (!removing) {
             return undefined;
@@ -268,6 +305,11 @@ export class SandboxTestCasesComponent {
         const simpleName = testClassOf(removing.value).substring(testClassOf(removing.value).lastIndexOf('.') + 1);
         if (removing.kind === 'class') {
             return { key: `${PREFIX}.remove.classWarning`, params: { testClass: simpleName } };
+        }
+        const group = this.groupOf(removing.value);
+        if (group.length > 1) {
+            const names = group.map((entry) => entry.substring(entry.indexOf(TEST_CASE_SEPARATOR) + 1)).join(', ');
+            return { key: `${PREFIX}.remove.classBoundWarning`, params: { testClass: simpleName, testCases: names } };
         }
         const remaining = this.policy().tests.filter((entry) => entry !== removing.value);
         const undeclared = !this.policy().extraClasses.includes(testClassOf(removing.value)) && !classesOfTests(remaining).includes(testClassOf(removing.value));

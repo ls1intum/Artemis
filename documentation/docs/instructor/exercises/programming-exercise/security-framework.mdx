@@ -260,8 +260,9 @@ Each policy shows its file, its name, the supervised code it applies to and two 
   policy of their class, so you select them together.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
-**Add Security Policy** creates a new policy next to the existing ones, and **Delete policy**, the trash icon of a
-policy, deletes it.
+**Add Security Policy** creates a new policy next to the existing ones. It declares the helper classes of the existing
+policy as test code, so the test cases you move to it can still use them; remove those they do not need.
+**Delete policy**, the trash icon of a policy, deletes it.
 
 Every change stays an unsaved change, marked in the editor, until you save. Ares keeps enforcing the saved policies
 until then. **Review and Save** opens a review that shows the changes of every file side by side: the policy files,

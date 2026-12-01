@@ -208,7 +208,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.loadFailed()).toBe(false);
     });
 
-    it('reads the policies again when the card settles on another configuration, unless there are unsaved changes', () => {
+    it('reads the policies again when the card settles on another configuration and keeps the unsaved changes on top of them', () => {
         create();
         expect(api.getPolicies).toHaveBeenCalledOnce();
 
@@ -217,10 +217,15 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(api.getPolicies).toHaveBeenCalledTimes(2);
 
         editFirstPolicy();
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
         fixture.componentRef.setInput('configuration', configured('3.4.1'));
         fixture.detectChanges();
-        expect(api.getPolicies).toHaveBeenCalledTimes(2);
-        expect(comp.totalChanges()).toBeGreaterThan(0);
+
+        // A change of the card, e.g. of the version, is a new commit, which the unsaved changes are rebased onto without a message.
+        expect(api.getPolicies).toHaveBeenCalledTimes(3);
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+        expect(comp.totalChanges()).toBe(2);
+        expect(comp.banner()).toBeUndefined();
     });
 
     it('saves the changed policies and the deleted ones in one commit and shows what the commit saved', () => {
@@ -917,5 +922,65 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.renderYamlUnsaved();
             expect(comp.yamlUnsaved()).toBeUndefined();
         });
+    });
+
+    it('pauses editing while it reads the policies of a pushed save and while their processing waits for Retry', () => {
+        create();
+        editFirstPolicy();
+        const reading = new Subject<SandboxPolicies>();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(reading);
+
+        save();
+        expect(comp.isSaving()).toBe(false);
+        // An edit made now would be replaced by the policies the save pushed.
+        expect(comp.editingDisabled()).toBe(true);
+        reading.next(loaded('c'.repeat(40)));
+        expect(comp.editingDisabled()).toBe(false);
+
+        editFirstPolicy();
+        const failedRead = new Subject<SandboxPolicies>();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(failedRead);
+        save();
+        expect(comp.editingDisabled()).toBe(true);
+        failedRead.error(new HttpErrorResponse({ status: 500 }));
+        expect(comp.loadFailed()).toBe(true);
+
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        handlers.retryLoad();
+        // Retry of the processing sends the pushed change again and replaces the policies, so editing stays paused until it succeeds.
+        expect(comp.editingDisabled()).toBe(true);
+        answerSaves();
+        handlers.retrySave();
+        expect(comp.editingDisabled()).toBe(false);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
+    it('lets a policy that no test used before keep having none while it keeps its file', () => {
+        api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Unused.yaml', document: { ...DOCUMENT, policyPath: 'test/Unused.yaml' }, assignedTests: [] }])));
+        create();
+        const unused = comp.policies()[1];
+
+        handlers.onPolicyChange({ ...unused, working: withRows(unused.working!, 'packages', [{ packageName: 'org.apache.commons' }]) });
+        expect(comp.problems()).toEqual([]);
+
+        // Renamed, it would be written to another file, which no test uses.
+        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Renamed' });
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.noTests']);
+    });
+
+    it('declares the helper classes of the existing policy in a new one', () => {
+        api.getPolicies.mockReturnValue(
+            of({ ...loaded(), policies: [{ ...loaded().policies![0], document: { ...DOCUMENT, testClasses: ['de.example.SortingTest', 'de.example.Helper'] } }] }),
+        );
+        create();
+
+        handlers.addPolicy();
+
+        const added = comp.policies()[1];
+        expect(added.extraClasses).toEqual(['de.example.Helper']);
+        expect(added.working?.testClasses).toEqual(['de.example.Helper']);
+        expect(added.tests).toEqual([]);
     });
 });

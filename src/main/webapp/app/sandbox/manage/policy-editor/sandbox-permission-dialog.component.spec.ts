@@ -169,8 +169,11 @@ describe('SandboxPermissionDialogComponent', () => {
 
         open('threads');
         comp.threadClass.set('java.lang.Thread');
-        comp.maxThreadsText.set('0');
+        comp.maxThreadsText.set('-1');
         expect(comp.problem()).toBe(PROBLEM + 'threadCount');
+        // Like the server, a limit of zero is accepted, so an existing row with it can be edited without changing it.
+        comp.maxThreadsText.set('0');
+        expect(comp.problem()).toBeUndefined();
         // The server stores the count as a Java int.
         comp.maxThreadsText.set('2147483648');
         expect(comp.problem()).toBe(PROBLEM + 'threadCount');

@@ -360,7 +360,7 @@
                         "argumentsQuote": "Close the double quote of the arguments.",
                         "listQuote": "Close the double quote of the entry.",
                         "className": "Enter a fully qualified class name, e.g. java.lang.Thread.",
-                        "threadCount": "Enter a whole number of at least 1.",
+                        "threadCount": "Enter a whole number of at least 0.",
                         "packageName": "Enter a package name such as org.apache.commons.lang3.",
                         "duplicate": "{{ entry }} is already listed. Edit the existing row instead."
                     }
@@ -402,6 +402,7 @@
                         "caseWarningUndeclared": "This test case no longer runs under this policy. {{ testClass }} is then no longer declared as a test class.",
                         "wholeClassWarning": "The test cases of this class no longer run under this policy.",
                         "wholeClassWarningUndeclared": "The test cases of this class no longer run under this policy. {{ testClass }} is then no longer declared as a test class.",
+                        "classBoundWarning": "The test cases {{ testCases }} of {{ testClass }} use the policy of their class annotation together, so they are removed together and no longer run under this policy.",
                         "classWarning": "Ares2 treats code in {{ testClass }} as student code again. Test cases that use it can fail with a security violation.",
                         "confirm": "Remove"
                     },

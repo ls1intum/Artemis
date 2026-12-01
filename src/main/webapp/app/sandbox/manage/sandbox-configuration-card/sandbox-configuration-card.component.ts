@@ -17,7 +17,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
-import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { SandboxConfiguration, SandboxConfigurationStatusEnum } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxVersionCompatibility } from 'app/openapi/model/sandbox-version-compatibility';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
@@ -175,8 +175,11 @@ export class SandboxConfigurationCardComponent {
      * loaded or settled yet.
      */
     readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()) || this.policySaving());
-    /** The policy editor is shown while the sandbox is configured; its own changes lock the card, see {@link policySaving}. */
-    readonly showPolicyEditor = computed(() => this.isActive() && !this.loading() && this.configuration() !== undefined);
+    /**
+     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
+     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}.
+     */
+    readonly showPolicyEditor = computed(() => this.configuration()?.status === SandboxConfigurationStatusEnum.Configured);
     readonly isUnsupported = computed(() => this.status() === SandboxCardStatus.UNSUPPORTED);
     readonly isMisconfigured = computed(() => this.status() === SandboxCardStatus.MISCONFIGURED);
     /** The on/off switch is replaced by the reasons (UNSUPPORTED) or by Repair and Deactivate (MISCONFIGURED). */
@@ -308,6 +311,8 @@ export class SandboxConfigurationCardComponent {
         this.failedActivation.set(false);
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
+        // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
+        this.configuration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
     }
