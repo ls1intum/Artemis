@@ -301,9 +301,10 @@ while the tests run.
 
 </Callout>
 
-The switch changes `theFollowingProgrammingLanguageConfigurationIsUsed` in every policy file of the exercise, so
-it is on only if every policy scans the libraries. It asks you to confirm and then saves only this change, at once,
-in its own commit. Your unsaved changes stay unsaved and are kept on top of that commit. A new policy you add
+The switch changes `theFollowingProgrammingLanguageConfigurationIsUsed` in the policy files of the exercise. It is
+on as soon as one policy scans the libraries, and switching it off stops all of them. If only some policies scan
+them, **Scan with Every Policy** makes the others scan them as well. Either way, the switch asks you to confirm and
+then saves only this change, at once, in its own commit. Your unsaved changes stay unsaved and are kept on top of that commit. A new policy you add
 afterwards scans the libraries if the saved policies do.
 
 Scanning needs the Ares agent, which the build of the tests repository attaches to the tests. The Java templates

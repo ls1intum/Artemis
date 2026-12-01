@@ -578,7 +578,9 @@
                     "label": "Scan the libraries students use",
                     "help": "Ares2 then also checks the libraries that student code calls, e.g. a JSON or HTTP library, so a forbidden access through a library is caught too. Test cases run considerably slower.",
                     "unavailable": "The build of this exercise does not attach the Ares2 agent, which checking the libraries needs.",
-                    "readOnly": "A policy is shown read-only, and activating or deactivating scanning affects every policy: fix it in the tests repository first."
+                    "readOnly": "A policy is shown read-only, and activating or deactivating scanning affects every policy: fix it in the tests repository first.",
+                    "partial": "Only some policies scan the libraries. Switching it off stops all of them.",
+                    "all": "Scan with Every Policy"
                 },
                 "scanOn": {
                     "title": "Activate Library Scanning",

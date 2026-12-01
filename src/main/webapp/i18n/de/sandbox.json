@@ -578,7 +578,9 @@
                     "label": "Von Studierenden genutzte Bibliotheken prüfen",
                     "help": "Ares2 prüft dann auch die Bibliotheken, die der Code der Studierenden aufruft, z. B. eine JSON- oder HTTP-Bibliothek, sodass auch ein verbotener Zugriff über eine Bibliothek erkannt wird. Testfälle laufen deutlich langsamer.",
                     "unavailable": "Der Build dieser Aufgabe bindet den Ares2-Agenten nicht ein, den die Prüfung der Bibliotheken braucht.",
-                    "readOnly": "Eine Richtlinie wird schreibgeschützt angezeigt, und das Aktivieren oder Deaktivieren der Prüfung betrifft jede Richtlinie: Behebe sie zuerst im Test-Repository."
+                    "readOnly": "Eine Richtlinie wird schreibgeschützt angezeigt, und das Aktivieren oder Deaktivieren der Prüfung betrifft jede Richtlinie: Behebe sie zuerst im Test-Repository.",
+                    "partial": "Nur einige Richtlinien prüfen die Bibliotheken. Ausschalten beendet die Prüfung für alle.",
+                    "all": "Mit jeder Richtlinie prüfen"
                 },
                 "scanOn": {
                     "title": "Prüfung der Bibliotheken aktivieren",

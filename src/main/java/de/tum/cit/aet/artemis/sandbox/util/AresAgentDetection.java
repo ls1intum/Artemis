@@ -85,6 +85,13 @@ public final class AresAgentDetection {
      */
     private static final Pattern JAVA_AGENT = Pattern.compile("(?<![^\\s'\"\\[(,>])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
 
+    /**
+     * The {@code -javaagent} option at the start of a Gradle string; group 1 is the agent. Gradle passes each string as one argument, so only an option at
+     * the start of one loads an agent, not one after whitespace within it, e.g. not in {@code '-Dexample=some -javaagent:ares-agent.jar'}, which is a single
+     * system property.
+     */
+    private static final Pattern GRADLE_JAVA_AGENT = Pattern.compile("(?<=['\"])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
+
     /** The Ares agent as a Maven artifact: the {@code agent} classifier of the {@code ares} artifact. */
     private static final Pattern MAVEN_ARES_AGENT = Pattern
             .compile("<artifactId>\\s*ares\\s*</artifactId>\\s*(<version>[^<]*</version>\\s*)?(<type>[^<]*</type>\\s*)?<classifier>\\s*agent\\s*</classifier>");
@@ -139,6 +146,12 @@ public final class AresAgentDetection {
     /** How often a property reference is replaced by its value at most, so that properties that refer to each other end. */
     private static final int MAVEN_PROPERTY_DEPTH = 8;
 
+    /**
+     * The longest text that replacing property references may produce. Properties that repeat each other, e.g. {@code p} as a hundred times {@code ${p}},
+     * grow with every replacement, so a longer text counts as one Artemis cannot tell, before it is built.
+     */
+    private static final int MAVEN_EXPANDED_LENGTH = 64 * 1024;
+
     /** A call that passes arguments to a JVM that Gradle starts, e.g. {@code jvmArgs "-javaagent:..."} or {@code jvmArgs += [...]}. */
     private static final Pattern GRADLE_JVM_ARGS = Pattern.compile("(?<![\\w$])(?:jvmArgs|setJvmArgs|allJvmArgs|setAllJvmArgs)(?![\\w$])");
 
@@ -182,6 +195,22 @@ public final class AresAgentDetection {
 
     /** The registration of an argument provider with a task, e.g. {@code jvmArgumentProviders.add(aresJvmArguments)}. */
     private static final Pattern GRADLE_PROVIDER_REGISTRATION = Pattern.compile("(?<![\\w$])jvmArgumentProviders\\s*+(?:\\.\\s*+(?:add|addAll)\\s*+\\(|<<|\\+=)");
+
+    /**
+     * Any use of the argument providers of a task, e.g. {@code jvmArgumentProviders.clear()} or {@code getJvmArgumentProviders().removeIf { ... }}. One that
+     * is no registration may remove the providers registered so far.
+     */
+    private static final Pattern GRADLE_PROVIDERS = Pattern.compile("(?<![\\w$])(?:jvmArgumentProviders|[gs]etJvmArgumentProviders)(?![\\w$])");
+
+    /**
+     * The code before the brace of a block that runs only under a condition or for each element of something, e.g. {@code if (...)}, {@code else},
+     * {@code for (...)} or {@code .each}: a call in it may never run.
+     */
+    private static final Pattern GRADLE_CONDITIONAL_BLOCK = Pattern.compile("^(?:if|else|for|while|switch|catch|do)(?![\\w$])"
+            + "|\\.\\s*+(?:each|eachWithIndex|forEach|times|upto|downto|step|collect|collectMany|findAll|find|any|every|grep|inject|onlyIf)\\s*+(?:\\([^()]*+\\))?$");
+
+    /** The header of a statement that runs only under a condition, e.g. {@code if (...)} before a call without braces, or a ternary or short-circuit operator. */
+    private static final Pattern GRADLE_CONDITION = Pattern.compile("(?<![\\w$])(?:if|else|for|while)(?![\\w$])|\\?|&&|\\|\\|");
 
     /** An assignment to a variable or property, e.g. {@code def aresJvmArguments = objects.newInstance(AresJvmArguments)}; group 1 is its name. */
     private static final Pattern GRADLE_ASSIGNMENT = Pattern.compile("(?<![\\w$])([A-Za-z_$][\\w$]*+)\\s*+=(?![=~])");
@@ -285,13 +314,14 @@ public final class AresAgentDetection {
         if (referencedProperties(forkCount, properties.values()).stream().anyMatch(properties.replaceable()::contains)) {
             return true;
         }
-        String value = withPropertyValues(forkCount, properties.values());
-        return MAVEN_PROPERTY_REFERENCE.matcher(value).find() || IN_PROCESS_FORK_COUNT.matcher(value).matches();
+        // A value Artemis cannot tell may be 0.
+        return withPropertyValues(forkCount, properties.values()).map(value -> MAVEN_PROPERTY_REFERENCE.matcher(value).find() || IN_PROCESS_FORK_COUNT.matcher(value).matches())
+                .orElse(true);
     }
 
     private static boolean passesAresAgent(String argLine, MavenProperties properties) {
         boolean replaceable = referencedProperties(argLine, properties.values()).stream().anyMatch(properties.replaceable()::contains);
-        return !replaceable && javaAgents(withPropertyValues(argLine, properties.values())).anyMatch(AresAgentDetection::namesAres);
+        return !replaceable && withPropertyValues(argLine, properties.values()).stream().flatMap(AresAgentDetection::javaAgents).anyMatch(AresAgentDetection::namesAres);
     }
 
     /**
@@ -342,16 +372,38 @@ public final class AresAgentDetection {
         return names;
     }
 
-    private static String withPropertyValues(String text, Map<String, String> values) {
+    /**
+     * @return the text with the references to the properties of the POM replaced by their values, also those in the values; empty if Artemis cannot tell
+     *         it: properties that still refer to each other after {@link #MAVEN_PROPERTY_DEPTH} replacements, or a text longer than
+     *         {@link #MAVEN_EXPANDED_LENGTH}, which is refused before it is built
+     */
+    private static Optional<String> withPropertyValues(String text, Map<String, String> values) {
         String replaced = text;
         for (int round = 0; round < MAVEN_PROPERTY_DEPTH; round++) {
-            String next = MAVEN_PROPERTY_REFERENCE.matcher(replaced).replaceAll(reference -> Matcher.quoteReplacement(values.getOrDefault(reference.group(1), reference.group())));
-            if (next.equals(replaced)) {
-                break;
+            Matcher reference = MAVEN_PROPERTY_REFERENCE.matcher(replaced);
+            StringBuilder next = new StringBuilder();
+            int copied = 0;
+            while (reference.find()) {
+                String value = values.get(reference.group(1));
+                if (value == null) {
+                    continue;
+                }
+                if ((long) next.length() + reference.start() - copied + value.length() > MAVEN_EXPANDED_LENGTH) {
+                    return Optional.empty();
+                }
+                next.append(replaced, copied, reference.start()).append(value);
+                copied = reference.end();
             }
-            replaced = next;
+            if (copied == 0) {
+                return Optional.of(replaced);
+            }
+            if ((long) next.length() + replaced.length() - copied > MAVEN_EXPANDED_LENGTH) {
+                return Optional.empty();
+            }
+            replaced = next.append(replaced, copied, replaced.length()).toString();
         }
-        return replaced;
+        String expanded = replaced;
+        return MAVEN_PROPERTY_REFERENCE.matcher(expanded).results().anyMatch(reference -> values.containsKey(reference.group(1))) ? Optional.empty() : Optional.of(expanded);
     }
 
     /**
@@ -367,13 +419,21 @@ public final class AresAgentDetection {
     private static Stream<String> passedJavaAgents(String code) {
         boolean[] strings = BuildFileSyntax.gradleCommentsAndStrings(code);
         List<MatchResult> providers = GRADLE_ARGUMENT_PROVIDER.matcher(code).results().filter(provider -> !strings[provider.start()]).toList();
-        Stream<MatchResult> calls = Stream.concat(GRADLE_JVM_ARGS.matcher(code).results(), GRADLE_PROVIDER_REGISTRATION.matcher(code).results());
+        Stream<MatchResult> calls = Stream.concat(GRADLE_JVM_ARGS.matcher(code).results(), GRADLE_PROVIDERS.matcher(code).results());
         List<String> arguments = new ArrayList<>();
         List<String> provided = new ArrayList<>();
         for (MatchResult call : calls.filter(call -> !strings[call.start()] && configuresTestTasks(code, strings, call.start())).sorted(Comparator.comparingInt(MatchResult::start))
                 .toList()) {
-            if (call.group().startsWith("jvmArgumentProviders")) {
-                registeredProviders(code, call, providers).forEach(provider -> provided.addAll(providedAgents(code, strings, provider)));
+            int argumentsEnd = endOfArguments(code, call.end());
+            // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
+            boolean certain = !runsConditionally(code, strings, call.start()) && !hasCondition(code, strings, call.end(), argumentsEnd);
+            if (call.group().toLowerCase(Locale.ROOT).contains("argumentproviders")) {
+                if (!GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length()).lookingAt()) {
+                    provided.clear();
+                }
+                else if (certain) {
+                    registeredProviders(code, call, providers).forEach(provider -> provided.addAll(providedAgents(code, strings, provider)));
+                }
                 continue;
             }
             boolean assigned = GRADLE_REPLACING_ASSIGNMENT.matcher(code).region(call.end(), code.length()).lookingAt();
@@ -383,9 +443,67 @@ public final class AresAgentDetection {
                     provided.clear();
                 }
             }
-            arguments.addAll(javaAgentsIn(code, call.start(), endOfArguments(code, call.end())));
+            if (certain) {
+                arguments.addAll(javaAgentsIn(code, strings, call.start(), argumentsEnd));
+            }
         }
         return Stream.concat(arguments.stream(), provided.stream());
+    }
+
+    /**
+     * Whether the call at the offset runs only under a condition: in a block that runs only under a condition or for each element of something, e.g.
+     * {@code if (...) { ... }} or {@code .each { ... }}, see {@link #GRADLE_CONDITIONAL_BLOCK}, or in a statement with a condition without braces, e.g.
+     * {@code if (ares) jvmArgs '...'}, also with the condition on the line before, or as an operand of a ternary or short-circuit operator.
+     *
+     * @param strings for each character of the build file whether it belongs to a string
+     */
+    private static boolean runsConditionally(String code, boolean[] strings, int offset) {
+        if (enclosingBraces(code, strings, offset).stream().anyMatch(brace -> GRADLE_CONDITIONAL_BLOCK.matcher(blockOpener(code, strings, brace)).find())) {
+            return true;
+        }
+        int lineStart = code.lastIndexOf('\n', offset - 1) + 1;
+        int start = lineStart;
+        // A condition on the line before, e.g. "if (ares)" or "else", applies to the first statement on the next line.
+        int previousEnd = lineStart - 1;
+        while (previousEnd > 0 && Character.isWhitespace(code.charAt(previousEnd - 1))) {
+            previousEnd--;
+        }
+        if (previousEnd > 0) {
+            int previousStart = code.lastIndexOf('\n', previousEnd - 1) + 1;
+            String previous = code.substring(previousStart, previousEnd).strip();
+            if (previous.endsWith(")") || previous.endsWith("else")) {
+                start = previousStart;
+            }
+        }
+        StringBuilder statement = new StringBuilder();
+        for (int index = start; index < offset; index++) {
+            char character = code.charAt(index);
+            if (strings[index]) {
+                continue;
+            }
+            if (character == ';' || character == '{' || character == '}') {
+                statement.setLength(0);
+            }
+            else {
+                statement.append(character);
+            }
+        }
+        return GRADLE_CONDITION.matcher(statement).find();
+    }
+
+    /** Whether the code between the offsets uses a ternary or short-circuit operator outside strings, so that a value in it may not be passed. */
+    private static boolean hasCondition(String code, boolean[] strings, int from, int to) {
+        for (int index = from; index < to; index++) {
+            char character = code.charAt(index);
+            if (strings[index]) {
+                continue;
+            }
+            boolean doubled = index + 1 < to && code.charAt(index + 1) == character && !strings[index + 1];
+            if (character == '?' || ((character == '&' || character == '|') && doubled)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -406,19 +524,22 @@ public final class AresAgentDetection {
             Matcher returned = GRADLE_RETURN.matcher(code).region(method.end(), bodyEnd);
             int valueStart = returned.lookingAt() ? returned.end() : method.end();
             int valueEnd = Math.min(endOfArguments(code, valueStart), bodyEnd);
-            return code.substring(valueEnd, bodyEnd).isBlank() ? javaAgentsIn(code, valueStart, valueEnd) : List.of();
+            return code.substring(valueEnd, bodyEnd).isBlank() && !hasCondition(code, strings, valueStart, valueEnd) ? javaAgentsIn(code, strings, valueStart, valueEnd)
+                    : List.of();
         }
         return List.of();
     }
 
-    private static List<String> javaAgentsIn(String code, int from, int to) {
-        return JAVA_AGENT.matcher(code).region(from, to).results().map(agent -> agent.group(1)).toList();
+    /** The agents of the options that start a string between the offsets, see {@link #GRADLE_JAVA_AGENT}. */
+    private static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to) {
+        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()]).map(agent -> agent.group(1)).toList();
     }
 
     /**
      * Whether the call at the offset configures the test tasks: it lies in a block that configures them, e.g. {@code test { ... }} or
      * {@code tasks.withType(Test).configureEach { ... }}, or calls the test task itself, e.g. {@code test.jvmArgs ...}, and no block around it runs only when
-     * something calls it later, such as a method, a class or a closure that a variable is assigned.
+     * something calls it later, such as a method, a class or a closure that a variable is assigned. Whether it may not run because of a condition is
+     * {@link #runsConditionally}.
      *
      * @param strings for each character of the build file whether it belongs to a string
      */

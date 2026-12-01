@@ -65,8 +65,13 @@ const PREFIX = 'artemisApp.sandbox.editor';
 /** Separates the parts of a file's description in the review. */
 const REVIEW_SEPARATOR = ' · ';
 
-/** The end of the language configuration of a policy that scans the libraries students use, which needs the Ares agent. */
+/** The end of the language configuration that switching library scanning on sets: analysing the libraries before and checking their calls while the tests run. */
 const SCANNING = '_WALA_AND_INSTRUMENTATION';
+/**
+ * The end of every language configuration that checks the calls into the libraries students use while the tests run, which needs the Ares agent; like the
+ * server, the editor counts each of them as scanning the libraries.
+ */
+const INSTRUMENTATION = '_INSTRUMENTATION';
 /** The end of the language configuration of a policy that checks only the student code itself. */
 const NOT_SCANNING = '_ARCHUNIT_AND_ASPECTJ';
 /** The part of a language configuration that decides whether the libraries are scanned. */
@@ -298,13 +303,21 @@ export class SandboxPolicyEditorComponent {
 
     /** The committed policies, also those staged for deletion, which a switch of library scanning changes. */
     private readonly committedPolicies = computed(() => [...this.policies(), ...this.deletedPolicies()].filter((policy) => !!policy.file));
-    /** Whether every committed policy scans the libraries students use. */
-    readonly scanning = computed(() => {
-        const documents = this.committedPolicies()
+    /** Whether every, some or none of the committed policies scan the libraries students use. */
+    private readonly scanState = computed<'all' | 'some' | 'none'>(() => {
+        const scans = this.committedPolicies()
             .map((policy) => policy.base)
-            .filter((document) => document !== undefined);
-        return documents.length > 0 && documents.every((document) => (document.languageConfiguration ?? '').endsWith(SCANNING));
+            .filter((document) => document !== undefined)
+            .map((document) => (document.languageConfiguration ?? '').endsWith(INSTRUMENTATION));
+        if (!scans.some((scan) => scan)) {
+            return 'none';
+        }
+        return scans.every((scan) => scan) ? 'all' : 'some';
     });
+    /** Whether a committed policy scans the libraries; the switch is on then, and switching it off stops every one of them, which needs no agent. */
+    readonly scanning = computed(() => this.scanState() !== 'none');
+    /** Whether only some of the committed policies scan the libraries; the editor offers to scan with every policy. */
+    readonly partiallyScanning = computed(() => this.scanState() === 'some');
     /** The state the scanning switch requests while it is confirmed or saved. */
     readonly pendingScan = signal<boolean | undefined>(undefined);
     readonly shownScanning = computed(() => this.pendingScan() ?? this.scanning());
@@ -972,7 +985,8 @@ export class SandboxPolicyEditorComponent {
 
     /** Asks before library scanning is switched; the switch shows the requested state until the instructor decides. */
     protected requestScan(on: boolean): void {
-        if (this.scanDisabled()) {
+        // Scanning with a policy that does not scan yet needs the Ares agent, also while others scan already.
+        if (this.scanDisabled() || (on && !this.loaded()?.scanAvailable)) {
             return;
         }
         this.pendingScan.set(on);
@@ -989,19 +1003,18 @@ export class SandboxPolicyEditorComponent {
         if (on === undefined) {
             return;
         }
-        const policies: SandboxPolicyChangeEntry[] = this.committedPolicies().flatMap((policy) =>
-            policy.base && policy.file
-                ? [
-                      {
-                          previousPolicyPath: policy.file.policyPath,
-                          document: cloneWith(policy.base, {
-                              languageConfiguration: (policy.base.languageConfiguration ?? '').replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING),
-                          }),
-                          assignedTests: [...policy.baseTests],
-                      },
-                  ]
-                : [],
-        );
+        // Only the policies whose language configuration changes are saved, e.g. not those that already scan when scanning starts with every policy.
+        const policies: SandboxPolicyChangeEntry[] = this.committedPolicies().flatMap((policy) => {
+            const current = policy.base?.languageConfiguration ?? '';
+            const switched = current.replace(ANALYSIS_AND_WEAVING, on ? SCANNING : NOT_SCANNING);
+            return policy.base && policy.file && switched !== current
+                ? [{ previousPolicyPath: policy.file.policyPath, document: cloneWith(policy.base, { languageConfiguration: switched }), assignedTests: [...policy.baseTests] }]
+                : [];
+        });
+        if (!policies.length) {
+            this.pendingScan.set(undefined);
+            return;
+        }
         const scan: ScanSwitch = on ? 'scanOn' : 'scanOff';
         const commitMessage = this.translateService.instant(`${PREFIX}.${scan}.commitMessage`);
         this.runSave({ change: { baseCommitHash: this.loaded()?.baseCommitHash, commitMessage, policies, removedPolicyPaths: [] }, scan });

@@ -69,6 +69,26 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void propertiesThatRepeatEachOtherAreNotExpandedWithoutBound() throws IOException {
+        String maven = mavenTemplate();
+        String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        assertThat(maven).contains(agent);
+        String repeated = "${p}".repeat(100);
+
+        // Each replacement would make the argLine a hundred times longer; Artemis gives up before it builds a text longer than its limit.
+        String growing = maven.replaceFirst("<properties>", "<properties><p>" + Matcher.quoteReplacement(repeated) + "</p>").replace(agent, agent + " ${p}");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(growing))).isFalse();
+        // Properties that refer to each other cannot be told either, also as the forkCount.
+        String cycle = maven.replaceFirst("<properties>", Matcher.quoteReplacement("<properties><a>${b}</a><b>${a}</b>")).replace(agent, agent + " ${a}");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(cycle))).isFalse();
+        String forkCycle = maven.replaceFirst("<properties>", Matcher.quoteReplacement("<properties><a>${b}</a><b>${a}</b>"));
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(forkCycle, "<forkCount>${a}</forkCount>")))).isFalse();
+        // A property that refers to one the POM does not declare keeps the reference, which Maven leaves for Surefire.
+        String unknown = maven.replace(agent, agent + " ${unknown.property}");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unknown))).isTrue();
+    }
+
+    @Test
     void theForkCountPropertyAlsoRunsTheTestsInTheMavenJvm() throws IOException {
         String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
         String inProcess = maven.replaceFirst("<properties>", "<properties><forkCount>0</forkCount>");
@@ -299,9 +319,12 @@ class AresAgentDetectionTest {
     void onlyAnArgumentThatStartsWithTheAgentOptionPassesAnAgent() throws IOException {
         String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
 
-        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Xmx1g -javaagent:ares-agent.jar'\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Xmx1g', \"-javaagent:ares-agent.jar\"\n}\n"))).isTrue();
         // An option within the value of another one only sets a system property and loads no agent.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dagent.example=-javaagent:ares-agent.jar'\n}\n"))).isFalse();
+        // Gradle passes each string as one argument, so an option after whitespace within it is part of that argument, here a system property.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=some -javaagent:ares-agent.jar'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Xmx1g -javaagent:ares-agent.jar'\n}\n"))).isFalse();
         String maven = mavenTemplate();
         String inValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",
                 "\"-Dagent.example=-javaagent:${project.build.directory}/ares/ares-agent.jar\"");
@@ -337,8 +360,7 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.named('test') {\n    " + call + "\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test)\n    .configureEach {\n    " + call + "\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test." + call + "\n"))).isTrue();
-        assertThat(AresAgentDetection
-                .attachesAresAgent(gradle(dependency + "test {\n    if (true) {\n        " + call + "\n    } else if (false) {\n        " + call + "\n    }\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    try {\n        " + call + "\n    } finally {\n    }\n}\n"))).isTrue();
         // A method or a closure in a variable may never run, and another task does not run the tests.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureUnusedAgent() {\n    " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureAgent() {\n    test {\n        " + call + "\n    }\n}\n"))).isFalse();
@@ -350,6 +372,49 @@ class AresAgentDetectionTest {
         String registration = "tasks.withType(Test).configureEach {\n    jvmArgumentProviders.add(aresJvmArguments)\n}";
         assertThat(gradle).contains(registration);
         assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "def registerAres() {\n    " + registration + "\n}")))).isFalse();
+    }
+
+    @Test
+    void aCallThatMayNotRunAttachesNoAgent() throws IOException {
+        String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String call = "jvmArgs '-javaagent:ares-agent.jar'";
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (false) {\n        " + call + "\n    }\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares')) {\n    } else {\n        " + call + "\n    }\n}\n")))
+                .isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    [].each {\n        " + call + "\n    }\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    for (flag in []) {\n        " + call + "\n    }\n}\n"))).isFalse();
+        // Without braces, the condition may stand before the call or on the line before it, or the call may be an operand of a condition.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares')) " + call + "\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares'))\n        " + call + "\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    project.hasProperty('ares') && " + call + "\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs project.hasProperty('ares') ? '-javaagent:ares-agent.jar' : '-Dx=y'\n}\n")))
+                .isFalse();
+        // A question mark or an operator within a string is no condition.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dquery=a?b&&c', '-javaagent:ares-agent.jar'\n}\n"))).isTrue();
+        // The same holds for the registration of the argument provider of the template, and for the value its asArguments returns.
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String registration = "jvmArgumentProviders.add(aresJvmArguments)";
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "if (project.hasProperty('ares')) {\n        " + registration + "\n    }")))).isFalse();
+        String arguments = "Iterable<String> asArguments() {\n        [";
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(arguments, "Iterable<String> asArguments() {\n        System.getenv('ARES') == null ? [] : ["))))
+                .isFalse();
+    }
+
+    @Test
+    void removingTheArgumentProvidersRemovesTheAgent() throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String registration = "jvmArgumentProviders.add(aresJvmArguments)";
+        assertThat(gradle).contains(registration);
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, registration + "\n    jvmArgumentProviders.clear()")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    jvmArgumentProviders.removeIf { true }\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    getJvmArgumentProviders().clear()\n}\n"))).isFalse();
+        // Even a removal that may not run may remove the agent.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle + "\ntest {\n    if (project.hasProperty('plain')) {\n        jvmArgumentProviders.clear()\n    }\n}\n")))
+                .isFalse();
+        // A registration after the removal attaches the agent again.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(registration, "jvmArgumentProviders.clear()\n    " + registration)))).isTrue();
     }
 
     @Test

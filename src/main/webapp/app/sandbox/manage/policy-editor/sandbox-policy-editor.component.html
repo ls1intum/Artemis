@@ -40,8 +40,25 @@
                                 <span data-testid="sandbox-scan-read-only">{{ prefix + 'scan.readOnly' | artemisTranslate }}</span>
                             } @else if (scanUnavailable()) {
                                 <span data-testid="sandbox-scan-unavailable">{{ prefix + 'scan.unavailable' | artemisTranslate }}</span>
+                            } @else if (partiallyScanning() && pendingScan() === undefined) {
+                                <span data-testid="sandbox-scan-partial">{{ prefix + 'scan.partial' | artemisTranslate }}</span>
                             }
                         </span>
+                        @if (partiallyScanning() && pendingScan() === undefined) {
+                            <span>
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="outlined"
+                                    size="small"
+                                    [disabled]="scanDisabled() || !loaded()?.scanAvailable"
+                                    (click)="requestScan(true)"
+                                    data-testid="sandbox-scan-all"
+                                    [jhiTranslate]="prefix + 'scan.all'"
+                                ></button>
+                            </span>
+                        }
                     </span>
                 </div>
                 @for (policy of policies(); track policy.id) {
