@@ -427,7 +427,7 @@ export const featureCategories: FeatureCategory[] = [
                 tooltip: 'Instructors let an AI agent do routine course work through the Model Context Protocol, with limited, revocable credentials',
                 notes: {
                     [PlatformId.Artemis]:
-                        'Built-in MCP server and agent skills. Instructors create scoped agent tokens. The agent can do no more than its owner and drafts stay unpublished. Off by default',
+                        'Built-in MCP server and agent skills. Instructors create scoped personal access tokens. The agent can do no more than its owner and drafts stay unpublished. Off by default',
                     [PlatformId.Canvas]: 'Community MCP servers over the REST API; no confirmed official server',
                     [PlatformId.Moodle]: 'Community MCP servers over the web service API',
                 },

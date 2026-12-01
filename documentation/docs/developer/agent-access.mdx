@@ -8,14 +8,14 @@ last_reviewed: 2026-11-25
 import Callout from '../../src/components/Callout/Callout';
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 
-Agent access lets a user give a coding agent an agent token that calls a limited part of the REST API on their behalf.
+Agent access lets a user give a coding agent a personal access token that calls a limited part of the REST API on their behalf.
 This page is for developers who add or change what a token can reach. The setup for administrators is in
 [Agent Access](/admin/agent-access), and what it means for instructors is in
 [Working with Coding Agents](/instructor/integrations/coding-agents).
 
 ## How a request is checked
 
-A request with a bearer token that starts with `art_pat_` is authenticated by `AgentTokenFilter` as the token's owner,
+A request with a bearer token that starts with `art_pat_` is authenticated by `PersonalAccessTokenFilter` as the token's owner,
 unless the owner is an administrator. `AllowedScopesInterceptor` then lets it reach a handler only if the handler carries
 `@AllowedScopes` and the token holds every listed scope. The ordinary role annotation of the handler still applies, so a token can do
 at most what its owner can do in that course, and at most what its scopes allow.
@@ -87,12 +87,12 @@ headers `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name`. The service answers
 carries `resultType: complete`.
 
 The protocol asks for authorization with an OAuth server and protected-resource metadata that names it. Artemis has no such server: a
-agent token is created in the settings and sent as a header, which the protocol allows ("custom authentication"). Do not publish
+personal access token is created in the settings and sent as a header, which the protocol allows ("custom authentication"). Do not publish
 protected-resource metadata, because it would have to list an authorization server that does not exist.
 
 ## Git with a token
 
-`LocalVCAgentTokenService` lets an agent token be the password of git over HTTPS. `LocalVCServletService` recognizes the prefix
+`LocalVCAgentTokenService` lets a personal access token be the password of git over HTTPS. `LocalVCServletService` recognizes the prefix
 `art_pat_` before any other credential and never tries such a secret as a password or as a VCS access token, so a wrong token cannot lead to a
 login attempt. The user name has to be the login of the token's owner. What the token opens is narrower than what its owner may open, and is
 decided in the same place for every request of a clone or a push: the scope `programming:repositories`, only the template, solution, tests

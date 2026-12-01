@@ -1871,14 +1871,14 @@
             "image": "student/assets/integrated-code-lifecycle/ssh-add-key.png",
             "pages": ["student/tools-reference/integrated-code-lifecycle.mdx"],
             "user": "student",
-            "route": "/user-settings/credentials",
+            "route": "/user-settings/credentials/ssh/add",
             "steps": [
                 {
-                    "click": "[data-testid=addNewSshKeyButton]"
+                    "waitFor": "text=Already have a key"
                 }
             ],
-            "selector": "cdk-dialog-container",
-            "source": ["src/main/webapp/app/account/user/settings/credentials/ssh-settings", "src/main/webapp/i18n/en/userSettings.json"]
+            "selector": "text=\"Add new SSH key\" >> xpath=..",
+            "source": ["src/main/webapp/app/account/user/settings/credentials/ssh-settings"]
         },
         {
             "id": "student-course-menu",

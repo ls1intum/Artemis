@@ -199,17 +199,21 @@ public key, which is what you hand to Artemis.
 
 ### Adding the Key to Your Account
 
-Open **User Settings → Credentials** to see your SSH keys and add a key.
+**User Settings → SSH** lists the keys on your account and is where you add one.
 
-<Image src={sshKeys} alt="The SSH keys section, listing two keys with their fingerprints, one of them with an expiry date" size={ImageSize.large} caption="The keys on your account" />
+<Image src={sshKeys} alt="The SSH keys settings page, listing two keys with their hashes, one of them with an expiry date" size={ImageSize.large} caption="The keys on your account" />
 
-Choose **Add** and paste the contents of your `.pub` file into **Public Key**.
+**Add new SSH key** opens the form. Paste the whole contents of your `.pub` file into **Key** — the page shows the
+command that copies it to your clipboard on your operating system.
 
-<Image src={sshAddKey} alt="The Add new SSH Key dialog with Public Key, Custom Name, and Expiry Date fields" size={ImageSize.large} />
+<Image src={sshAddKey} alt="The Add new SSH key form, with the key field, the label and the expiry choice" size={ImageSize.large} caption="Adding a key: the key itself, a label, and how long it should last" />
 
-Use **Custom Name** to identify which computer the key belongs to. If you leave it blank, Artemis uses the key's comment or generates a name such as `Key 1`.
+**Label** names the key in the list. Leave it empty and Artemis uses the comment from the key itself. Name it after
+the computer, so that a key you want to remove later is the one you can recognise.
 
-Set an **Expiry Date** to stop the key from working after that date. Leave the field blank for a key that stays valid until you remove it. When you're done, choose **Save**.
+**Expiry** decides how long the key stays valid. **Do not expire** keeps it until you delete it; **Expire
+automatically** takes a date and stops it working after that. Setting an expiry on a key you use from a shared or
+borrowed machine limits what a forgotten key can do.
 
 If Artemis signs you out when you save the key, your password was changed or reset after you signed in. Sign in again
 and add the key again; see [Signing in again](/student/getting-started/account#signing-in-again-before-you-add-a-key-passkey-or-token).
@@ -230,11 +234,11 @@ laptop costs you one key, not all of them. Remove a key with the **…** menu be
 The first time you connect over SSH, your Git client shows the server's fingerprint and asks whether to trust it.
 That is the one moment in SSH where you are trusting something you have not checked, so check it.
 
-In the SSH keys section of **Credentials**, select **Server Fingerprints** to see Artemis's fingerprints.
+**Show SSH fingerprints**, which the SSH settings page offers once you have added a key, lists Artemis's own.
 Compare the one your client shows against that list; if they match, you are talking to Artemis. If they do not,
 stop, and tell your instructor.
 
-<Image src={sshFingerprints} alt="The SSH Fingerprints dialog showing the server’s ECDSA fingerprint" size={ImageSize.large} caption="Compare the fingerprint for the matching algorithm with the one your Git client shows." />
+<Image src={sshFingerprints} alt="The SSH Fingerprints page, listing the fingerprint of the server's host key" size={ImageSize.large} caption="Artemis's fingerprints, to check against what your client shows you" />
 
 Your client only asks once per server. After you have accepted a fingerprint it is remembered, and a later warning
 that it has changed is worth taking seriously rather than clicking past.

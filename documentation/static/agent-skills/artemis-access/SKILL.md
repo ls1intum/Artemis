@@ -1,6 +1,6 @@
 ---
 name: artemis-access
-description: How to call the Artemis REST API on an instructor's behalf with an agent token. Use before any other Artemis skill, or whenever a task needs to read or change course content in Artemis.
+description: How to call the Artemis REST API on an instructor's behalf with a personal access token. Use before any other Artemis skill, or whenever a task needs to read or change course content in Artemis.
 ---
 
 # Artemis access
@@ -13,7 +13,7 @@ of their token, and some of it is visible to students.
 Two environment variables are needed. Ask the instructor to set them if they are missing, and never print the token.
 
 - `ARTEMIS_URL`: the address of the Artemis instance, for example `https://artemis.example.org`, without a trailing slash.
-- `ARTEMIS_TOKEN`: an agent token that starts with `art_pat_`.
+- `ARTEMIS_TOKEN`: a personal access token that starts with `art_pat_`.
 
 ```bash
 curl -sS -H "Authorization: Bearer $ARTEMIS_TOKEN" -H "Content-Type: application/json" "$ARTEMIS_URL/api/course/courses/for-dropdown"

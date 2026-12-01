@@ -836,7 +836,7 @@ credential would outlive the reset. Every endpoint that creates a credential of 
 ```java
 @PostMapping({ "public-keys", "public-key" })
 @EnforceAtLeastStudent
-public ResponseEntity<Void> addSshPublicKey(@Valid @RequestBody CreateUserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
+public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
     sessionFreshnessService.requireCurrentSession();
     [...]
 }
