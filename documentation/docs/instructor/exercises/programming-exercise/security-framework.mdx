@@ -31,9 +31,11 @@ Two things in the tests repository control the sandbox:
   @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
   ```
 
-  With `activated = false` as an additional argument, the class runs without the sandbox. A test method can carry
-  its own `@Policy` annotation, which Ares applies to that test case instead of the annotation of its class, for
-  example to give a single test its own policy file or to run it without the sandbox.
+  With `activated = false` as an additional argument, the test cases of the class run without the sandbox, unless
+  a test method has an active `@Policy` annotation of its own. A test method can carry its own `@Policy` annotation,
+  which Ares applies to that test case instead of the annotation of its class, for example to give a single test its
+  own policy file or to run it without the sandbox. Artemis does not manage a class whose annotation switches the
+  sandbox off while one of its test methods has an active annotation, see [Not Supported](#not-supported).
 
 Keep the sandbox on for graded exercises. Switch it off for an exercise whose solution legitimately needs resources
 the sandbox blocks, when you do not want to maintain a policy that permits them. Switching it on or off changes the

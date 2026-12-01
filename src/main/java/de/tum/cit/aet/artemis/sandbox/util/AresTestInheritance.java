@@ -120,11 +120,8 @@ final class AresTestInheritance {
     }
 
     /**
-     * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override is
-     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. A name that several
-     * test methods of the type share is never overridden as a whole, so it counts as inherited, and so does a signature with a simple type name that may
-     * name different types in the two files, e.g. through wildcard imports of {@code java.util.*} and {@code java.sql.*}, or that a member type of the class
-     * hierarchy may shadow, also an unknown one of a supertype outside the repository.
+     * Whether the subclasses override every test method of the type with the name, so that none of them runs as an inherited test. A name that several test
+     * methods of the type share counts as inherited as long as one of them is not overridden.
      *
      * @param subclasses  the classes between the class that runs the tests and the type, including the former
      * @param memberTypes the simple names of the member types in scope in each class of the hierarchy, by its qualified name; empty where unknown
@@ -132,10 +129,24 @@ final class AresTestInheritance {
     private static boolean isOverridden(AresTestSources.TypeDeclaration type, String method, List<AresTestSources.TypeDeclaration> subclasses,
             Map<String, Optional<Set<String>>> memberTypes) {
         List<AresTestCases.TestSignature> signatures = type.testSignatures().stream().filter(signature -> signature.name().equals(method)).toList();
-        if (signatures.size() != 1) {
-            return false;
-        }
-        AresTestCases.TestSignature signature = signatures.getFirst();
+        return !signatures.isEmpty() && signatures.stream().allMatch(signature -> isOverridden(type, signature, subclasses, memberTypes));
+    }
+
+    /**
+     * Whether a subclass overrides the test method, so that JUnit runs the override with its own annotations instead, or no test at all if the override is
+     * no test method: it declares a method with the same signature, and is in the same package unless the method is public or protected. A signature with a
+     * simple type name that may name different types in the two files, e.g. through wildcard imports of {@code java.util.*} and {@code java.sql.*}, or that
+     * a member type of the class hierarchy may shadow, also an unknown one of a supertype outside the repository, counts as inherited. So does a test method
+     * whose override takes the type argument of the subclass in place of a type variable, e.g. {@code runs(Timestamp)} in a subclass of
+     * {@code SortingTest<Timestamp>} for {@code runs(T)}: the signatures are compared by their erasure, and type arguments are not substituted. Counting a
+     * test as inherited can only report a class as not supported, while missing an inherited test would hide the policy it runs with.
+     *
+     * @param signature   the signature of a test method of the type
+     * @param subclasses  the classes between the class that runs the tests and the type, including the former
+     * @param memberTypes the simple names of the member types in scope in each class of the hierarchy, by its qualified name; empty where unknown
+     */
+    private static boolean isOverridden(AresTestSources.TypeDeclaration type, AresTestCases.TestSignature signature, List<AresTestSources.TypeDeclaration> subclasses,
+            Map<String, Optional<Set<String>>> memberTypes) {
         if (signature.dependsOnPackage() || !importsAreNotShadowed(signature, type, memberTypes)) {
             return false;
         }
