@@ -252,7 +252,8 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
         String body = getDeliveredEmailBody();
         assertThat(body).contains("course-management/42/onboarding");
         assertThat(body).contains("Test: Accepted Course");
-        assertThat(body).contains("course-management/43/onboarding");
+        assertThat(body).contains("course-management/43\"");
+        assertThat(body).doesNotContain("course-management/43/onboarding");
     }
 
     @Test

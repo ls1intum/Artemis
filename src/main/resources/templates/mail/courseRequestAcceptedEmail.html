@@ -17,7 +17,7 @@
             <a class="button" th:href="@{|${baseUrl}/course-management/${course.id}/onboarding|}" th:text="#{email.courseRequest.accepted.linkText}">Start course setup</a>
         </div>
         <div class="button-wrapper" th:if="${testCourse != null}">
-            <a class="button" th:href="@{|${baseUrl}/course-management/${testCourse.id}/onboarding|}" th:text="#{email.courseRequest.accepted.testCourseLinkText}">Open test course</a>
+            <a class="button" th:href="@{|${baseUrl}/course-management/${testCourse.id}|}" th:text="#{email.courseRequest.accepted.testCourseLinkText}">Open test course</a>
         </div>
         <div class="emergency-link">
             <p th:text="#{email.notification.aux.emergency.link.text}">Emergency Link if button is not working</p>
