@@ -360,7 +360,7 @@
                         "listQuote": "Close the double quote of the entry.",
                         "className": "Enter a fully qualified class name, e.g. java.lang.Thread.",
                         "threadCount": "Enter a whole number of at least 0.",
-                        "packageName": "Enter a package name such as org.apache.commons.lang3.",
+                        "packageName": "Enter a package name such as org.apache.commons.lang3, or * for every package.",
                         "duplicate": "{{ entry }} is already listed. Edit the existing row instead."
                     }
                 },
@@ -479,7 +479,8 @@
                     "one": "Update {{ subject }} (1 change)",
                     "other": "Update {{ subject }} ({{ count }} changes)"
                 },
-                "securitySettings": "security settings"
+                "securitySettings": "security settings",
+                "leaveWarning": "The security policies have unsaved changes, which are lost if you leave this page. Leave anyway?"
             }
         }
     }

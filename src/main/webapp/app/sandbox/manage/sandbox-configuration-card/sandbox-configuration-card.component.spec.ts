@@ -1504,4 +1504,20 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(editor()).toBe(shown);
         expect(shown?.locked()).toBe(false);
     });
+
+    it('tells whether the policy editor has unsaved changes, which the exercise page asks about before it is left', () => {
+        renderEdit(configuredConfig());
+        const card = fixture.componentInstance;
+        expect(card.hasUnsavedPolicyChanges()).toBe(false);
+
+        const editor = fixture.debugElement.query(By.directive(SandboxPolicyEditorComponent)).componentInstance as SandboxPolicyEditorComponent;
+        (editor as unknown as { addPolicy(): void }).addPolicy();
+        expect(card.hasUnsavedPolicyChanges()).toBe(true);
+
+        // Without the editor, e.g. once the sandbox is switched off in the repository, nothing is unsaved.
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        (card as unknown as { reloadWhenVisibleAgain(): void }).reloadWhenVisibleAgain();
+        fixture.detectChanges();
+        expect(card.hasUnsavedPolicyChanges()).toBe(false);
+    });
 });

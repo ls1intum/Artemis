@@ -23,6 +23,7 @@ import { Exercise, ExerciseType, IncludedInOverallScore, ValidationReason, getCo
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { SandboxConfigurationCardComponent } from 'app/sandbox/manage/sandbox-configuration-card/sandbox-configuration-card.component';
+import { ComponentCanDeactivate } from 'app/foundation/guard/can-deactivate.model';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { ProgrammingLanguageFeatureService } from 'app/programming/shared/services/programming-language-feature/programming-language-feature.service';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
@@ -112,6 +113,9 @@ const GRADING_FIELD_REASON_KEYS = new Set([
     templateUrl: './programming-exercise-update.component.html',
     styleUrls: ['../../shared/programming-exercise-form.css'],
     providers: [HyperionGenerationActivityFacade, TumAetUiConfirmationService],
+    host: {
+        '(window:beforeunload)': 'unloadNotification($event)',
+    },
     imports: [
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
@@ -134,7 +138,7 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         FeatureOverlayComponent,
     ],
 })
-export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDestroy, OnInit {
+export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDestroy, OnInit, ComponentCanDeactivate {
     private readonly changeDetector = inject(ChangeDetectorRef);
     private readonly programmingExerciseService = inject(ProgrammingExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
@@ -178,6 +182,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     exerciseGradingComponent = viewChild(ProgrammingExerciseGradingComponent);
     exercisePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     buildTimeWindowComponent = viewChild(ProgrammingExerciseBuildTimeWindowComponent);
+    private readonly sandboxCard = viewChild(SandboxConfigurationCardComponent);
 
     packageNamePattern = '';
     isSimpleMode = signal<boolean>(true);
@@ -909,6 +914,29 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (this.isExamMode() && this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
             // Exam exercises cannot be not included into the total score. NOT_INCLUDED exercises will be converted to INCLUDED ones
             this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+        }
+    }
+
+    /**
+     * The security policies are saved apart from the exercise, in their own editor on this page, so leaving the page, also after saving the exercise, would
+     * lose their unsaved changes without a word. The page asks first; see the route's pending changes guard.
+     */
+    canDeactivate(): boolean {
+        return !this.sandboxCard()?.hasUnsavedPolicyChanges();
+    }
+
+    get canDeactivateWarning(): string {
+        return this.translateService.instant('artemisApp.sandbox.editor.leaveWarning');
+    }
+
+    /**
+     * Asks before the browser reloads or closes the page while the security policies have unsaved changes.
+     * NOTE: while the beforeunload event might be deprecated in the future, it is currently the only way to display a confirmation dialog when the user tries to leave the page
+     * @param event the beforeunload event
+     */
+    protected unloadNotification(event: BeforeUnloadEvent): void {
+        if (!this.canDeactivate()) {
+            event.preventDefault();
         }
     }
 
