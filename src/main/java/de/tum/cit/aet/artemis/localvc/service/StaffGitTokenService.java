@@ -110,7 +110,7 @@ public class StaffGitTokenService {
      * @param participation the student participation whose assignment repository the token grants access to
      * @return the existing or newly created token
      */
-    public StaffGitToken getOrCreateStudentRepositoryToken(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation) {
+    public StaffGitToken getOrCreateForStudentRepository(User user, ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation participation) {
         String repositoryUri = studentRepositoryUriOrElseThrow(participation);
         return getOrCreate(user, repositoryUri, () -> buildStudentToken(user, exercise, participation, repositoryUri));
     }
@@ -122,7 +122,7 @@ public class StaffGitTokenService {
      * @param participation the student participation whose assignment repository the token grants access to
      * @return the existing token
      */
-    public StaffGitToken findStudentRepositoryTokenOrElseThrow(User user, ProgrammingExerciseStudentParticipation participation) {
+    public StaffGitToken findForStudentRepositoryOrElseThrow(User user, ProgrammingExerciseStudentParticipation participation) {
         String repositoryUri = studentRepositoryUriOrElseThrow(participation);
         return staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), repositoryUri)
                 .orElseThrow(() -> new EntityNotFoundException("StaffGitToken for repository " + repositoryUri));
@@ -155,7 +155,7 @@ public class StaffGitTokenService {
      * @param auxiliaryRepositoryId the id of the auxiliary repository (only for {@link RepositoryType#AUXILIARY})
      * @return the existing token
      */
-    public StaffGitToken findTokenOrElseThrow(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
+    public StaffGitToken findOrElseThrow(User user, ProgrammingExercise exercise, RepositoryType repositoryType, Long auxiliaryRepositoryId) {
         BaseRepository baseRepository = resolveBaseRepository(exercise, repositoryType, auxiliaryRepositoryId);
         return staffGitTokenRepository.findByUserIdAndRepositoryUri(user.getId(), baseRepository.repositoryUri())
                 .orElseThrow(() -> new EntityNotFoundException("StaffGitToken for repository " + baseRepository.repositoryUri()));

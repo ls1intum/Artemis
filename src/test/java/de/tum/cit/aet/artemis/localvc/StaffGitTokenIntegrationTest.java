@@ -504,12 +504,12 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void getOrCreateStudentRepositoryToken_isScopedToTheStudentRepositoryAndLinksTheParticipation() {
+    void getOrCreateForStudentRepository_isScopedToTheStudentRepositoryAndLinksTheParticipation() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
 
-        StaffGitToken token = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken token = staffGitTokenService.getOrCreateForStudentRepository(tutor, exercise, studentParticipation);
         assertThat(token.getToken()).startsWith("vcpat-").hasSize(50);
         assertThat(token.getRepositoryType()).isEqualTo(RepositoryType.USER);
         assertThat(token.getRepositoryUri()).isEqualTo(studentParticipation.getRepositoryUri());
@@ -517,11 +517,11 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         assertThat(token.getParticipation().getId()).isEqualTo(studentParticipation.getId());
 
         // Idempotent: a second call for the same (staff user, student repository) returns the same token.
-        StaffGitToken again = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken again = staffGitTokenService.getOrCreateForStudentRepository(tutor, exercise, studentParticipation);
         assertThat(again.getId()).isEqualTo(token.getId());
 
         // A different staff member gets a separate token for the same student repository (scope is one (user, repository) pair).
-        StaffGitToken instructorToken = staffGitTokenService.getOrCreateStudentRepositoryToken(instructor, exercise, studentParticipation);
+        StaffGitToken instructorToken = staffGitTokenService.getOrCreateForStudentRepository(instructor, exercise, studentParticipation);
         assertThat(instructorToken.getId()).isNotEqualTo(token.getId());
         assertThat(instructorToken.getToken()).isNotEqualTo(token.getToken());
     }
@@ -605,7 +605,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
     void deletingStudentParticipationCascadesStaffRepositoryToken() {
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        StaffGitToken token = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken token = staffGitTokenService.getOrCreateForStudentRepository(tutor, exercise, studentParticipation);
         assertThat(staffGitTokenRepository.findById(token.getId())).isPresent();
 
         // Remove the student's own participation token first (its participation_id foreign key is RESTRICT), then delete the participation row itself. The staff repository token's
@@ -625,11 +625,11 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
         User tutor = userUtilService.getUserByLogin(TEST_PREFIX + "tutor1");
         StaffGitToken templateToken = staffGitTokenService.getOrCreateToken(tutor, exercise, RepositoryType.TEMPLATE, null);
         ProgrammingExerciseStudentParticipation studentParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(exercise, TEST_PREFIX + "student1");
-        StaffGitToken studentToken = staffGitTokenService.getOrCreateStudentRepositoryToken(tutor, exercise, studentParticipation);
+        StaffGitToken staffTokenForStudentRepository = staffGitTokenService.getOrCreateForStudentRepository(tutor, exercise, studentParticipation);
 
         List<GitTokenOverviewDTO> overview = request.getList("/api/programming/git-tokens", HttpStatus.OK, GitTokenOverviewDTO.class);
 
-        // The tutor's own staff git tokens (a base and a student one) are listed; the student git token belongs to the student, not the tutor.
+        // The tutor's own staff git tokens (for a base repository and a student repository) are listed; the student git token belongs to the student, not the tutor.
         assertThat(overview).isNotEmpty().allSatisfy(dto -> assertThat(dto.tokenType()).isEqualTo(GitTokenType.STAFF));
         assertThat(overview).anySatisfy(dto -> {
             assertThat(dto.repositoryType()).isEqualTo(RepositoryType.TEMPLATE);
@@ -648,7 +648,7 @@ class StaffGitTokenIntegrationTest extends AbstractProgrammingIntegrationIndepen
             assertThat(dto.courseId()).isEqualTo(course.getId());
             assertThat(dto.exerciseId()).isEqualTo(exercise.getId());
             assertThat(dto.studentLogin()).isEqualTo(TEST_PREFIX + "student1");
-            assertThat(dto.repositoryUri()).isEqualTo(studentToken.getRepositoryUri());
+            assertThat(dto.repositoryUri()).isEqualTo(staffTokenForStudentRepository.getRepositoryUri());
         });
     }
 

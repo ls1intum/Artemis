@@ -25,7 +25,7 @@ import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitToken, Long> {
 
     /**
-     * Finds the repository-scoped VCS access token a user owns for a specific base repository (identified by its canonical URI).
+     * Finds the Staff Git Token a user owns for a specific repository (identified by its canonical URI).
      *
      * @param userId        the id of the owning user
      * @param repositoryUri the canonical repository URI the token is bound to
@@ -74,8 +74,8 @@ public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitTo
     void deleteAllByUserIdAndExerciseIdIn(long userId, Collection<Long> exerciseIds);
 
     /**
-     * Deletes the repository-scoped token with the given id, but only if it belongs to the given user. Used by the user-settings revoke endpoint so a user can never revoke another
-     * user's token.
+     * Deletes the Staff Git Token with the given id, but only if it belongs to the given user. Used by the user-settings revoke endpoint so a user can never revoke
+     * another user's token.
      *
      * @param id     the id of the token to delete
      * @param userId the id of the user the token must belong to
@@ -86,11 +86,11 @@ public interface StaffGitTokenRepository extends ArtemisJpaRepository<StaffGitTo
     int deleteByIdAndUserId(long id, long userId);
 
     /**
-     * Returns the repository-scoped tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret). For a USER (student
-     * repository) token the student's login is included, otherwise it is {@code null}.
+     * Returns the Staff Git Tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret). For a token for a student
+     * repository, the student's login is included; otherwise it is {@code null}.
      *
      * @param userId the id of the owning user
-     * @return the user's repository-scoped tokens as overview DTOs
+     * @return the user's Staff Git Tokens as overview DTOs
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO(

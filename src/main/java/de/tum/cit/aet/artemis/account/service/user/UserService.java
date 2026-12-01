@@ -73,11 +73,9 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.messaging.InstanceMessageSendService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.notification.service.CourseNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.GlobalNotificationSettingService;
 import de.tum.cit.aet.artemis.notification.service.UserCourseNotificationStatusService;
-import de.tum.cit.aet.artemis.programming.domain.StudentGitToken;
 
 /**
  * Service class for managing users.
@@ -120,8 +118,6 @@ public class UserService {
 
     private final Optional<ScienceEventApi> scienceEventApi;
 
-    private final StudentGitTokenService studentGitTokenService;
-
     private final Optional<LearnerProfileApi> learnerProfileApi;
 
     private final SavedPostRepository savedPostRepository;
@@ -141,10 +137,10 @@ public class UserService {
     public UserService(UserCreationService userCreationService, UserRepository userRepository, UserCourseRoleRepository userCourseRoleRepository,
             AuthorityRepository authorityRepository, Optional<LdapUserService> ldapUserService, PasswordService passwordService,
             InstanceMessageSendService instanceMessageSendService, FileService fileService, Optional<ScienceEventApi> scienceEventApi,
-            StudentGitTokenService studentGitTokenService, Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository,
-            AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            CourseNotificationSettingService courseNotificationSettingService, UserCourseNotificationStatusService userCourseNotificationStatusService,
-            GlobalNotificationSettingService globalNotificationSettingService, UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
+            Optional<LearnerProfileApi> learnerProfileApi, SavedPostRepository savedPostRepository, AccountCredentialRevocationService accountCredentialRevocationService,
+            AccountSecurityNotificationService accountSecurityNotificationService, CourseNotificationSettingService courseNotificationSettingService,
+            UserCourseNotificationStatusService userCourseNotificationStatusService, GlobalNotificationSettingService globalNotificationSettingService,
+            UserRecoveryKeyService userRecoveryKeyService, UserActivityService userActivityService) {
         this.userCreationService = userCreationService;
         this.userRecoveryKeyService = userRecoveryKeyService;
         this.userActivityService = userActivityService;
@@ -156,7 +152,6 @@ public class UserService {
         this.instanceMessageSendService = instanceMessageSendService;
         this.fileService = fileService;
         this.scienceEventApi = scienceEventApi;
-        this.studentGitTokenService = studentGitTokenService;
         this.learnerProfileApi = learnerProfileApi;
         this.savedPostRepository = savedPostRepository;
         this.accountCredentialRevocationService = accountCredentialRevocationService;
@@ -884,25 +879,4 @@ public class UserService {
         return notFoundUsers;
     }
 
-    /**
-     * Gets the student git token associated with a user and a participation.
-     *
-     * @param user            the user associated with the student git token
-     * @param participationId the participation associated with the student git token
-     * @return the user's student git token
-     */
-    public StudentGitToken getStudentGitTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId);
-    }
-
-    /**
-     * Creates a student git token associated with a user and a participation.
-     *
-     * @param user            the user associated with the student git token
-     * @param participationId the participation associated with the student git token
-     * @return the user's newly created student git token
-     */
-    public StudentGitToken createStudentGitTokenForUserAndParticipationIdOrElseThrow(User user, Long participationId) {
-        return studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId);
-    }
 }

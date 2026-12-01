@@ -85,7 +85,7 @@ public class StudentGitTokenService {
             throw new AccessForbiddenException("Participation not owned by user");
         }
         if (studentGitTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
-            throw alreadyExists();
+            throw new ConflictException("A student git token for this participation already exists", ENTITY_NAME, "studentGitTokenAlreadyExists");
         }
         try {
             return createStudentGitToken(user, participation);
@@ -94,14 +94,10 @@ public class StudentGitTokenService {
             // A concurrent request for the same (user, participation) inserted the token first and tripped the unique constraint. Report the same conflict as the check above
             // instead of failing with an internal server error, but only if the token really is the reason, so unrelated constraint violations still surface.
             if (studentGitTokenRepository.existsByUserIdAndParticipationId(user.getId(), participationId)) {
-                throw alreadyExists();
+                throw new ConflictException("A student git token for this participation already exists", ENTITY_NAME, "studentGitTokenAlreadyExists");
             }
             throw e;
         }
-    }
-
-    private ConflictException alreadyExists() {
-        return new ConflictException("A student git token for this participation already exists", ENTITY_NAME, "studentGitTokenAlreadyExists");
     }
 
     /**

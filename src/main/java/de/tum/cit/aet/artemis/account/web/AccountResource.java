@@ -30,7 +30,6 @@ import de.tum.cit.aet.artemis.account.service.AccountCredentialRevocationService
 import de.tum.cit.aet.artemis.account.service.AccountSecurityNotificationService;
 import de.tum.cit.aet.artemis.account.service.AccountService;
 import de.tum.cit.aet.artemis.account.service.EmailChangeService;
-import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
@@ -50,6 +49,7 @@ import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.localvc.service.StudentGitTokenService;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 
 /**
@@ -70,7 +70,7 @@ public class AccountResource {
 
     private final UserVcsAccessTokenService userVcsAccessTokenService;
 
-    private final UserAiPreferenceService userAiPreferenceService;
+    private final StudentGitTokenService studentGitTokenService;
 
     private final UserService userService;
 
@@ -90,11 +90,11 @@ public class AccountResource {
 
     public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
-            UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,
+            UserVcsAccessTokenService userVcsAccessTokenService, StudentGitTokenService studentGitTokenService, SessionFreshnessService sessionFreshnessService,
             EmailChangeService emailChangeService) {
         this.userRepository = userRepository;
-        this.userAiPreferenceService = userAiPreferenceService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
+        this.studentGitTokenService = studentGitTokenService;
         this.userService = userService;
         this.accountService = accountService;
         this.fileService = fileService;
@@ -243,7 +243,7 @@ public class AccountResource {
         User user = userRepository.getUser();
 
         log.debug("REST request to get student git token of user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.getStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
+        return ResponseEntity.ok(studentGitTokenService.findByUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**
@@ -263,7 +263,7 @@ public class AccountResource {
         User user = userRepository.getUser();
 
         log.debug("REST request to create a new student git token for user {} for participation {}", user.getLogin(), participationId);
-        return ResponseEntity.ok(userService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
+        return ResponseEntity.ok(studentGitTokenService.createStudentGitTokenForUserAndParticipationIdOrElseThrow(user, participationId).getToken());
     }
 
     /**

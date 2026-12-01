@@ -99,10 +99,10 @@ public class StaffGitTokenResource {
         log.debug("REST request to get staff git token of user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
-            return ResponseEntity.ok(staffGitTokenService.findStudentRepositoryTokenOrElseThrow(user, authorized.participation()).getToken());
+            return ResponseEntity.ok(staffGitTokenService.findForStudentRepositoryOrElseThrow(user, authorized.participation()).getToken());
         }
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
-        return ResponseEntity.ok(staffGitTokenService.findTokenOrElseThrow(user, exercise, repositoryType, auxiliaryRepositoryId).getToken());
+        return ResponseEntity.ok(staffGitTokenService.findOrElseThrow(user, exercise, repositoryType, auxiliaryRepositoryId).getToken());
     }
 
     /**
@@ -125,7 +125,7 @@ public class StaffGitTokenResource {
         log.debug("REST request to create a staff git token for user {} for {} repository of exercise {}", user.getLogin(), repositoryType, exerciseId);
         if (repositoryType == RepositoryType.USER) {
             AuthorizedStudentRepository authorized = resolveAndAuthorizeStudentParticipation(exerciseId, participationId, user);
-            return ResponseEntity.ok(staffGitTokenService.getOrCreateStudentRepositoryToken(user, authorized.exercise(), authorized.participation()).getToken());
+            return ResponseEntity.ok(staffGitTokenService.getOrCreateForStudentRepository(user, authorized.exercise(), authorized.participation()).getToken());
         }
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationAndAuxiliaryRepositoriesElseThrow(exerciseId);
         return ResponseEntity.ok(staffGitTokenService.getOrCreateToken(user, exercise, repositoryType, auxiliaryRepositoryId).getToken());

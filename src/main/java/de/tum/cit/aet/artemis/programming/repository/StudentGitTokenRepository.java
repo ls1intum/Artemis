@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO;
 public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentGitToken, Long> {
 
     /**
-     * Delete all participation vcs access token that belong to the given participation
+     * Deletes all Student Git Tokens that belong to the given participation.
      *
      * @param participationId the id of the participation where the tokens should be deleted
      */
@@ -50,10 +50,10 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
     Optional<StudentGitToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
 
     /**
-     * Reads only the token of a participation-scoped access token.
+     * Reads only the secret of a Student Git Token.
      * <p>
      * The entity variant above fetches the participation and the user alongside, each of which drags its own eager
-     * associations, in order to compare a single string. git authentication does exactly that comparison and needs
+     * associations, in order to compare a single string. Git authentication does exactly that comparison and needs
      * nothing else, on every request.
      *
      * @param userId          the id of the user the token belongs to
@@ -82,8 +82,8 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
     boolean existsByUserIdAndParticipationId(long userId, long participationId);
 
     /**
-     * Deletes the participation token with the given id, but only if it belongs to the given user. Used by the user-settings revoke endpoint so a user can never revoke another
-     * user's token.
+     * Deletes the Student Git Token with the given id, but only if it belongs to the given user. Used by the user-settings revoke endpoint so a user can never revoke
+     * another user's token.
      *
      * @param id     the id of the token to delete
      * @param userId the id of the user the token must belong to
@@ -94,10 +94,10 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
     int deleteByIdAndUserId(long id, long userId);
 
     /**
-     * Returns the participation tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret).
+     * Returns the Student Git Tokens a user owns as overview projections for the user-settings token overview (metadata only, never the token secret).
      *
      * @param userId the id of the owning user
-     * @return the user's participation tokens as overview DTOs
+     * @return the user's Student Git Tokens as overview DTOs
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.programming.dto.GitTokenOverviewDTO(
