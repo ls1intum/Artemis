@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.core;
 
 import static de.tum.cit.aet.artemis.core.util.QueryCountAssert.assertThatDb;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.URI;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -817,6 +819,33 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
 
         assertThat(courseRepository.existsByShortNameIgnoreCase("ATCTKN")).isFalse();
         assertThat(courseRequestRepository.findById(courseRequest.getId()).orElseThrow().getStatus()).isEqualTo(CourseRequestStatus.PENDING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withShortNameOfTheAdditionalTestCourseOfAnotherRequest_shouldReturnBadRequest() throws Exception {
+        postCreateRequestWithAdditionalTestCourse("ATCRSV");
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Other Course", "testATCRSV", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", false);
+
+        request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void saveAllWithDefaultConfigurations_keepsNoEarlierCourseWhenALaterOneFails() {
+        String takenShortName = "atcdup";
+        saveCourseWithExactShortName(takenShortName);
+        Course first = CourseFactory.generateMinimalCourse();
+        first.setShortName("atcfirst");
+        Course second = CourseFactory.generateMinimalCourse();
+        second.setShortName(takenShortName);
+
+        assertThatThrownBy(() -> courseRepository.saveAllWithDefaultConfigurations(List.of(first, second))).isInstanceOf(DataAccessException.class);
+
+        // The next attempt must not be refused because of the short name of the first course
+        assertThat(courseRepository.existsByShortNameIgnoreCase("atcfirst")).isFalse();
     }
 
     @Test

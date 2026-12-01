@@ -226,6 +226,16 @@ class CourseRequestEmailIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void receivedEmailTemplate_shouldNotMentionAdditionalTestCourseWithoutOne() throws Exception {
+        var courseRequestData = new CourseRequestEmailData("Introduction to Testing", "INTTEST", null, null, null, false, true, false, "No test course.", null);
+
+        testMailService.buildAndSendSync(MailRecipientDTO.from(recipient), "email.courseRequest.received.title", "mail/courseRequestReceivedEmail",
+                Map.of("courseRequest", courseRequestData));
+
+        assertThat(getDeliveredEmailBody()).doesNotContain("Additional test course");
+    }
+
+    @Test
     void contactEmailTemplate_shouldMentionAdditionalTestCourseInGerman() throws Exception {
         recipient.setLangKey("de");
         var contactData = new ContactEmailData("Neuer Kurs", "NEUKRS", null, null, null, false, true, true, "Dringend benötigt.", "Max Mustermann", "max@example.com");

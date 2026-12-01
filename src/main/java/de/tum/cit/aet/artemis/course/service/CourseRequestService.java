@@ -170,8 +170,17 @@ public class CourseRequestService {
         // Save eagerly loaded requester before save() which calls merge() and replaces the association with an uninitialized lazy proxy
         User requester = courseRequest.getRequester();
 
-        Course createdCourse = createCourseFromRequest(courseRequest);
-        Course additionalTestCourse = courseRequest.isAdditionalTestCourse() ? createAdditionalTestCourse(courseRequest) : null;
+        Course createdCourse;
+        Course additionalTestCourse = null;
+        if (courseRequest.isAdditionalTestCourse()) {
+            // Both courses are stored together, so a failure of the second one does not leave the first one behind and block the next attempt
+            List<Course> createdCourses = createCourses(courseRequest, buildCourseFromRequest(courseRequest), buildAdditionalTestCourse(courseRequest));
+            createdCourse = createdCourses.get(0);
+            additionalTestCourse = createdCourses.get(1);
+        }
+        else {
+            createdCourse = createCourses(courseRequest, buildCourseFromRequest(courseRequest)).getFirst();
+        }
         courseRequest.setCreatedCourseId(createdCourse.getId());
         courseRequest.setStatus(CourseRequestStatus.ACCEPTED);
         courseRequest.setDecisionReason(null);
@@ -289,7 +298,7 @@ public class CourseRequestService {
         boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId));
         if (existsInCourse || existsInRequest) {
             throw new BadRequestAlertException("A course or request with the short name of the additional test course already exists", CourseRequest.ENTITY_NAME,
-                    "courseRequestTestCourseShortNameExists");
+                    "courseRequestTestCourseShortNameExists", Map.of("shortName", shortName));
         }
     }
 
@@ -319,7 +328,8 @@ public class CourseRequestService {
     private void validateShortNameUniqueness(String shortName, String title, String semester, Long currentRequestId) {
         boolean existsInCourse = courseRepository.existsByShortNameIgnoreCase(shortName);
         var existingRequest = courseRequestRepository.findOneByShortNameIgnoreCase(shortName);
-        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId));
+        boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId))
+                || isReservedForAdditionalTestCourse(shortName, currentRequestId);
 
         if (existsInCourse || existsInRequest) {
             String suggestedShortName = generateUniqueShortName(title, semester);
@@ -378,7 +388,20 @@ public class CourseRequestService {
     }
 
     private boolean isShortNameTaken(String shortName) {
-        return courseRepository.existsByShortNameIgnoreCase(shortName) || courseRequestRepository.findOneByShortNameIgnoreCase(shortName).isPresent();
+        return courseRepository.existsByShortNameIgnoreCase(shortName) || courseRequestRepository.findOneByShortNameIgnoreCase(shortName).isPresent()
+                || isReservedForAdditionalTestCourse(shortName, null);
+    }
+
+    /**
+     * Determines whether the short name is the one of the additional test course of another request, so "test" followed by the short name of that request. A request that asks
+     * for the additional test course keeps this short name, otherwise another request could take it and block the acceptance.
+     */
+    private boolean isReservedForAdditionalTestCourse(String shortName, Long currentRequestId) {
+        if (!shortName.regionMatches(true, 0, TEST_COURSE_SHORT_NAME_PREFIX, 0, TEST_COURSE_SHORT_NAME_PREFIX.length())) {
+            return false;
+        }
+        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(TEST_COURSE_SHORT_NAME_PREFIX.length())).filter(CourseRequest::isAdditionalTestCourse)
+                .filter(other -> !other.getId().equals(currentRequestId)).isPresent();
     }
 
     private String generateRandomLetters(int length) {
@@ -389,19 +412,18 @@ public class CourseRequestService {
         return sb.toString();
     }
 
-    private Course createCourseFromRequest(CourseRequest request) {
-        return createCourse(request, request.getTitle(), request.getShortName(), request.isTestCourse(), null);
+    private Course buildCourseFromRequest(CourseRequest request) {
+        return buildCourse(request, request.getTitle(), request.getShortName(), request.isTestCourse(), null);
     }
 
     /**
-     * Creates the test course that comes with the requested course: the same course with the title and short name of a test course, in red, and the requester as
-     * instructor.
+     * Builds the test course that comes with the requested course: the same course with the title and short name of a test course, in red.
      */
-    private Course createAdditionalTestCourse(CourseRequest request) {
-        return createCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+    private Course buildAdditionalTestCourse(CourseRequest request) {
+        return buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
     }
 
-    private Course createCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
+    private Course buildCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {
         Course course = new Course();
 
         course.setTitle(title);
@@ -447,14 +469,25 @@ public class CourseRequestService {
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(course);
         CourseValidator.validateAccuracyOfScores(course);
 
-        Course createdCourse = courseRepository.saveWithDefaultConfigurations(course);
-        channelService.createDefaultChannels(createdCourse);
+        return course;
+    }
 
-        if (request.getRequester() != null) {
-            User requester = userRepository.findByIdWithAuthoritiesElseThrow(request.getRequester().getId());
-            courseAccessService.addUserToCourse(requester, createdCourse, CourseRole.INSTRUCTOR);
+    /**
+     * Stores the courses of a request, creates their default channels and makes the requester an instructor of each of them. Several courses are stored together or not at
+     * all, a single course is stored as before.
+     */
+    private List<Course> createCourses(CourseRequest request, Course... courses) {
+        List<Course> createdCourses = courses.length > 1 ? courseRepository.saveAllWithDefaultConfigurations(List.of(courses))
+                : List.of(courseRepository.saveWithDefaultConfigurations(courses[0]));
+
+        User requester = request.getRequester() != null ? userRepository.findByIdWithAuthoritiesElseThrow(request.getRequester().getId()) : null;
+        for (Course createdCourse : createdCourses) {
+            channelService.createDefaultChannels(createdCourse);
+            if (requester != null) {
+                courseAccessService.addUserToCourse(requester, createdCourse, CourseRole.INSTRUCTOR);
+            }
         }
-        return createdCourse;
+        return createdCourses;
     }
 
     private void notifyContact(CourseRequest request) {

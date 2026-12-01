@@ -205,6 +205,11 @@ export class CourseRequestsComponent implements OnInit {
             return;
         }
 
+        if (errorKey === 'courseRequestTestCourseShortNameExists') {
+            // The alert service already names the short name of the additional test course, so no generic message is added
+            return;
+        }
+
         onError(this.alertService, error);
     }
 
@@ -342,6 +347,11 @@ export class CourseRequestsComponent implements OnInit {
             if (suggestedShortName) {
                 this.editForm.patchValue({ shortName: suggestedShortName });
             }
+            return;
+        }
+
+        if (errorKey === 'courseRequestTestCourseShortNameExists') {
+            // The alert service already names the short name of the additional test course, so no generic message is added
             return;
         }
 

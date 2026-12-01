@@ -761,5 +761,15 @@ describe('CourseRequestsComponent', () => {
                 shortName: 'TC',
             });
         });
+
+        it('should leave the message about the additional test course short name to the alert service', () => {
+            const errorResponse = new HttpErrorResponse({ error: { errorKey: 'courseRequestTestCourseShortNameExists', params: { shortName: 'testTC' } }, status: 400 });
+            mockCourseRequestService.acceptRequest.mockReturnValue(throwError(() => errorResponse));
+
+            component.accept(mockRequest);
+
+            expect(alertService.warning).not.toHaveBeenCalled();
+            expect(alertService.error).not.toHaveBeenCalled();
+        });
     });
 });

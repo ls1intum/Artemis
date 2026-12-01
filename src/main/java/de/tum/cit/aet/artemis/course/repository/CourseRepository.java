@@ -22,6 +22,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
@@ -76,6 +77,20 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             applyRequestedConfigurations(course, saved.getId());
         }
         return saved;
+    }
+
+    /**
+     * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
+     * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
+     * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
+     * not stay behind, as the next attempt would then be refused because of their short names.
+     *
+     * @param courses the new courses to store, each with its configurations
+     * @return the stored courses in the order of the given courses
+     */
+    @Transactional // ok because the courses must be stored together
+    default List<Course> saveAllWithDefaultConfigurations(List<Course> courses) {
+        return courses.stream().map(this::saveWithDefaultConfigurations).toList();
     }
 
     /**
