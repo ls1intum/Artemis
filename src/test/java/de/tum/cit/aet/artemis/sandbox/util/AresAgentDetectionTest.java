@@ -571,6 +571,8 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('structuralTests', Test) {\n    " + call + "\n}\n")))
                 .isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test) {\n    " + call + "\n}\ntask structuralTests(type: Test) {\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.create(name: 'structuralTests', type: Test)\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntask(name: 'structuralTests', type: Test)\n"))).isFalse();
         // A test task whose name Artemis cannot tell, or whose type extends Test, needs the agent as well.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\n['slow'].each { name -> tasks.register(name, Test) }\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.withType(Test) {\n    " + call + "\n}\n['slow'].each { name -> tasks.register(name, Test) }\n")))

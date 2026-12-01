@@ -58,12 +58,13 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     private static final int MAX_TASKS = 16;
 
     /**
-     * The registration of a task with its type: {@code tasks.register('structuralTests', Test)} or {@code tasks.create(...)}, with the name and type as the
-     * groups {@code registered} and {@code registeredType}, or {@code task structuralTests(type: Test)} or {@code task('structuralTests', type: Test)}, with the
-     * groups {@code declared} and {@code declaredType}.
+     * The registration of a task with its type: {@code tasks.register('structuralTests', Test)} or {@code tasks.create(...)}, also with named arguments, with
+     * the name and type as the groups {@code registered} and {@code registeredType}, or {@code task structuralTests(type: Test)} or
+     * {@code task('structuralTests', type: Test)}, with the groups {@code declared} and {@code declaredType}.
      */
-    private static final Pattern REGISTRATION = Pattern.compile("(?<![\\w$])tasks\\s*+\\.\\s*+(?:register|create)\\s*+\\(\\s*+(?<registered>[^,()]*+),\\s*+"
-            + "(?<registeredType>[A-Za-z_$][\\w$.]*+)|(?<![\\w$.])task\\s*+\\(?\\s*+(?<declared>[^,()\\s]++)\\s*+[,(]\\s*+type\\s*+:\\s*+(?<declaredType>[A-Za-z_$][\\w$.]*+)");
+    private static final Pattern REGISTRATION = Pattern.compile("(?<![\\w$])tasks\\s*+\\.\\s*+(?:register|create)\\s*+\\(\\s*+(?:name\\s*+:\\s*+)?(?<registered>[^,()]*+),\\s*+"
+            + "(?:type\\s*+:\\s*+)?(?<registeredType>[A-Za-z_$][\\w$.]*+)"
+            + "|(?<![\\w$.])task\\s*+\\(?\\s*+(?:name\\s*+:\\s*+)?(?<declared>[^,()\\s]++)\\s*+[,(]\\s*+type\\s*+:\\s*+(?<declaredType>[A-Za-z_$][\\w$.]*+)");
 
     /** A class that extends another one, e.g. {@code class SlowTest extends Test}; groups 1 and 2 are the class and the one it extends. */
     private static final Pattern SUBCLASS = Pattern.compile("(?<![\\w$])class\\s++([A-Za-z_$][\\w$]*+)(?:\\s*+<[^<>{]*+>)?\\s++extends\\s++([A-Za-z_$][\\w$.]*+)");
