@@ -54,6 +54,15 @@ final class MavenAgentDetection {
     /** The configuration of an execution that replaces the configuration of the plugin instead of being merged into it. */
     private static final Pattern MAVEN_OVERRIDING_CONFIGURATION = Pattern.compile("<configuration\\s[^<>]*?combine\\.self\\s*+=\\s*+['\"]override['\"]");
 
+    /**
+     * An element whose content replaces the one it inherits instead of being merged into it, e.g. {@code <configuration combine.self="override">}; only
+     * {@code merge}, the default, keeps the inherited settings.
+     */
+    private static final Pattern MAVEN_REPLACING_COMBINATION = Pattern.compile("combine\\.self\\s*+=\\s*+['\"](?!\\s*+merge\\s*+['\"])");
+
+    /** The JVM setting of Surefire, e.g. {@code <jvm>/opt/wrapper.sh</jvm>}: another program in place of the JVM may start the tests without the agent. */
+    private static final Pattern MAVEN_JVM = Pattern.compile("<jvm[\\s/>]");
+
     /** A start tag, an end tag or an empty element of a POM; group 1 is the slash of an end tag, group 2 the name. */
     private static final Pattern MAVEN_TAG = Pattern.compile("<(/?)([A-Za-z_][\\w.\\-]*+)[^<>]*+>");
 
@@ -109,9 +118,11 @@ final class MavenAgentDetection {
      * are replaced by their values, e.g. {@code @{argLine}} or {@code ${test.forks}}; a {@code forkCount} whose value Artemis cannot tell counts as 0. Only
      * a setting directly in the configuration counts, not e.g. a system property of the same name in {@code systemPropertyVariables}, and the configuration
      * of another plugin, e.g. Failsafe, or elsewhere in the POM does not count. An execution skips the tests only if it is bound to no phase or its own
-     * configuration sets {@code skip}, {@code skipTests} or {@code skipExec}; if every execution skips them, the build runs no tests with the agent. A profile that can apply on
+     * configuration sets {@code skip}, {@code skipTests} or {@code skipExec}; if every execution skips them, the build runs no tests with the agent. A
+     * {@code jvm} setting, which starts another program in place of the JVM, makes the agent one Artemis cannot tell. A profile that can apply on
      * its own and sets an
-     * {@code argLine}, a {@code forkCount} of 0 or a property one of these refers to may replace them, so then the agent does not count; a profile without an
+     * {@code argLine}, a {@code forkCount} of 0, a property one of these refers to or a configuration of Surefire with {@code combine.self} may replace
+     * them, so then the agent does not count; a profile without an
      * activation only applies if the build names it, which the build of the Artemis templates, {@code mvn clean test}, does not do.
      *
      * @param code the POM without comments
@@ -126,8 +137,15 @@ final class MavenAgentDetection {
         }
         MavenProperties properties = mavenProperties(code, profiles, activated);
         List<String> plugins = surefirePlugins(code, profiles, activated, false);
-        if (surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration))
-                .flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))) {
+        // A profile that applies on its own may run the tests in the Maven JVM, or replace the configuration that passes the agent, e.g. with an execution
+        // whose configuration overrides the one of the plugin.
+        List<String> profilePlugins = surefirePlugins(code, profiles, activated, true).stream().filter(declaration -> !plugins.contains(declaration)).toList();
+        if (profilePlugins.stream().flatMap(declaration -> settings(declaration, MAVEN_FORK_COUNT)).anyMatch(forkCount -> inProcess(forkCount, properties))
+                || profilePlugins.stream().anyMatch(declaration -> MAVEN_REPLACING_COMBINATION.matcher(declaration).find() || MAVEN_JVM.matcher(declaration).find())) {
+            return false;
+        }
+        // Another program in place of the JVM, e.g. a script, may start the tests without the arguments of Surefire.
+        if (properties.values().containsKey("jvm") || properties.replaceable().contains("jvm") || plugins.stream().anyMatch(MavenAgentDetection::setsJvm)) {
             return false;
         }
         SurefireSettings property = new SurefireSettings(
@@ -229,6 +247,14 @@ final class MavenAgentDetection {
     private static SurefireSettings configuredSettings(List<Element> parts) {
         List<Element> settings = named(parts, "configuration").flatMap(configuration -> children(configuration.text()).stream()).toList();
         return new SurefireSettings(named(settings, "argLine").map(Element::content).toList(), named(settings, "forkCount").map(Element::content).toList());
+    }
+
+    /** Whether the configuration of a Surefire declaration, or of one of its executions, sets the JVM that runs the tests. */
+    private static boolean setsJvm(String declaration) {
+        List<Element> parts = children(declaration);
+        Stream<List<Element>> executions = named(parts, "executions").flatMap(section -> named(children(section.text()), "execution")).map(execution -> children(execution.text()));
+        return Stream.concat(Stream.of(parts), executions).flatMap(elements -> named(elements, "configuration"))
+                .anyMatch(configuration -> named(children(configuration.text()), "jvm").findAny().isPresent());
     }
 
     /** Whether an execution runs no tests: it is bound to no phase or its configuration skips them. */

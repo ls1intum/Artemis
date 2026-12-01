@@ -106,6 +106,12 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
     /** The receivers that stand for the object a block configures. */
     private static final Set<String> IMPLICIT_RECEIVERS = Set.of("", "it", "delegate");
 
+    /**
+     * The code before the brace of a block that runs a process right away instead of configuring a task, without whitespace, e.g. {@code exec} or
+     * {@code providers.javaexec}: its arguments and program are not those of a test task.
+     */
+    private static final Pattern PROCESS_SPEC = Pattern.compile("(?:project\\.|providers\\.)?(?:exec|javaexec|javaExec)");
+
     /** The objects whose JVM arguments are those of a compiler or another tool, not of a test task, e.g. {@code options.forkOptions.jvmArgs}. */
     private static final Set<String> FORK_OPTIONS = Set.of("options", "forkOptions");
 
@@ -226,6 +232,9 @@ record GradleTestTasks(Set<String> names, boolean unnamed, Set<String> types) {
             }
         }
         String compact = WHITESPACE.matcher(opener).replaceAll("");
+        if (PROCESS_SPEC.matcher(compact).matches()) {
+            return Optional.of(Scope.NONE);
+        }
         Matcher withType = WITH_TYPE.matcher(compact);
         if (withType.matches()) {
             String type = simpleName(withType.group(1));

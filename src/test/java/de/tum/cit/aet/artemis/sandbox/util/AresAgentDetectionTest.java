@@ -163,6 +163,15 @@ class AresAgentDetectionTest {
         // The build of the templates names no profile, so a profile without an activation does not apply to it.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", optIn)))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", byDefault)))).isFalse();
+        // The same holds for a profile whose Surefire configuration replaces the one that passes the agent, without setting an argLine itself.
+        String overriding = "<build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><executions><execution>"
+                + "<id>default-test</id><configuration combine.self=\"override\"><systemPropertyVariables><example>true</example></systemPropertyVariables>"
+                + "</configuration></execution></executions></plugin></plugins></build>";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", optIn.replace("<properties><forkCount>0</forkCount></properties>", overriding)))))
+                .isTrue();
+        assertThat(
+                AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", byDefault.replace("<properties><forkCount>0</forkCount></properties>", overriding)))))
+                .isFalse();
     }
 
     @ParameterizedTest
@@ -557,6 +566,14 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    setJvmArgs([])\n    " + call + "\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = ['-javaagent:ares-agent.jar']\n}\n"))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    jvmArgs += ['-Dfile.encoding=UTF-8']\n}\n"))).isTrue();
+        // Another program in place of the JVM may start the tests without the agent, but a process the build runs itself, or another task, does not count.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    executable = '/opt/wrapper.sh'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\nexec {\n    executable 'git'\n}\n"))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n}\ntasks.register('lint', Exec) {\n    executable 'lint'\n}\n"))).isTrue();
+        // A compound assignment other than += may remove arguments.
+        assertThat(
+                AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs = ['-javaagent:ares-agent.jar']\n    jvmArgs -= ['-javaagent:ares-agent.jar']\n}\n")))
+                .isFalse();
         // A method called on the arguments may change them.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    jvmArgs.clear()\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    " + call + "\n    getJvmArgs().clear()\n}\n"))).isFalse();
@@ -662,6 +679,9 @@ class AresAgentDetectionTest {
                 .attachesAresAgent(mavenBuild(inSurefirePlugin(withoutPluginAgent, "<executions><execution><id>default-test</id><configuration><systemPropertyVariables><argLine>"
                         + agent + "</argLine></systemPropertyVariables></configuration></execution></executions>"))))
                 .isFalse();
+        // Another program in place of the JVM may start the tests without the agent.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefireConfiguration(maven, "<jvm>/opt/wrapper.sh</jvm>")))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("<properties>", "<properties><jvm>/opt/wrapper.sh</jvm>")))).isFalse();
         // A build whose executions all skip the tests runs none with the agent.
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inSurefirePlugin(maven,
                 "<executions><execution><id>default-test</id>" + withoutAgent.replace("<argLine>", "<skipTests>true</skipTests><argLine>") + "</execution></executions>"))))

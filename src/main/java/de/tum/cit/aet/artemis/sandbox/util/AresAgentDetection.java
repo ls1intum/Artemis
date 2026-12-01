@@ -113,8 +113,11 @@ public final class AresAgentDetection {
      */
     private static final Pattern GRADLE_JVM_ARGS = Pattern.compile("(?<![\\w$])(?:jvmArgs|[gs]etJvmArgs|allJvmArgs|[gs]etAllJvmArgs)(?![\\w$])");
 
-    /** An assignment right after {@code jvmArgs} or {@code allJvmArgs}, which replaces the arguments set so far instead of adding to them. */
-    private static final Pattern GRADLE_REPLACING_ASSIGNMENT = Pattern.compile("\\s*+=(?!=)");
+    /**
+     * An assignment right after {@code jvmArgs} or {@code allJvmArgs} that may remove the arguments set so far: a plain one, which replaces them, or a
+     * compound one other than {@code +=}, e.g. {@code -=}, which may remove some of them.
+     */
+    private static final Pattern GRADLE_REPLACING_ASSIGNMENT = Pattern.compile("\\s*+(?:-|\\*\\*?|/|%|&|\\||\\^|<<|>>>?|\\?:?)?=(?![=~])");
 
     /** A method call on the arguments right after {@code jvmArgs} or {@code getJvmArgs()}, e.g. {@code .clear()}, which may change the arguments set so far. */
     private static final Pattern GRADLE_MEMBER_ACCESS = Pattern.compile("\\s*+(?:\\(\\s*+\\))?\\s*+[?*]?\\.");
@@ -162,6 +165,9 @@ public final class AresAgentDetection {
      * Any use of the argument providers of a task, e.g. {@code jvmArgumentProviders.clear()} or {@code getJvmArgumentProviders().removeIf { ... }}. One that
      * is no registration may remove the providers registered so far.
      */
+    /** The program a task starts in place of the JVM, e.g. {@code executable = 'wrapper.sh'}, which may not pass the arguments on to a JVM. */
+    private static final Pattern GRADLE_EXECUTABLE = Pattern.compile("(?<![\\w$])(?:executable|setExecutable)(?![\\w$])");
+
     private static final Pattern GRADLE_PROVIDERS = Pattern.compile("(?<![\\w$])(?:jvmArgumentProviders|[gs]etJvmArgumentProviders)(?![\\w$])");
 
     /**
@@ -210,7 +216,8 @@ public final class AresAgentDetection {
      * so an option in a variable, in a method that may never run or in a provider that no test task receives does not count. The calls count in their order:
      * {@code setJvmArgs} or {@code jvmArgs = [...]} replaces the arguments set so far, and {@code setAllJvmArgs} or {@code allJvmArgs = [...]} replaces the
      * arguments of the providers as well. Gradle may run the configuration of one task before or after that of every test task, e.g. the block of
-     * {@code tasks.register('structuralTests', Test) { ... }} after {@code tasks.withType(Test).configureEach { ... }}, so each of these orders counts.
+     * {@code tasks.register('structuralTests', Test) { ... }} after {@code tasks.withType(Test).configureEach { ... }}, so each of these orders counts. An
+     * {@code executable} that may start another program in place of the JVM of a test task makes the agents ones Artemis cannot tell.
      *
      * @param code the build file without comments
      * @return for each test task and order, the agents passed to its JVM; none if a call may remove the agent from test tasks Artemis cannot tell, or the build
@@ -218,8 +225,8 @@ public final class AresAgentDetection {
      */
     private static List<List<String>> passedJavaAgents(String code) {
         boolean[] strings = BuildFileSyntax.gradleCommentsAndStrings(code);
-        List<MatchResult> calls = Stream.concat(GRADLE_JVM_ARGS.matcher(code).results(), GRADLE_PROVIDERS.matcher(code).results()).filter(call -> !strings[call.start()])
-                .sorted(Comparator.comparingInt(MatchResult::start)).toList();
+        List<MatchResult> calls = Stream.of(GRADLE_JVM_ARGS, GRADLE_PROVIDERS, GRADLE_EXECUTABLE).flatMap(pattern -> pattern.matcher(code).results())
+                .filter(call -> !strings[call.start()]).sorted(Comparator.comparingInt(MatchResult::start)).toList();
         List<MatchResult> interfaces = GRADLE_PROVIDER_INTERFACE.matcher(code).results().filter(mention -> !strings[mention.start()]).limit(MAX_GRADLE_DECLARATIONS + 1L).toList();
         Optional<GradleTestTasks> testTasks = GradleTestTasks.of(code, strings);
         if (calls.size() > MAX_GRADLE_CALLS || interfaces.size() > MAX_GRADLE_DECLARATIONS || testTasks.isEmpty()) {
@@ -242,6 +249,10 @@ public final class AresAgentDetection {
             // A call that may not run proves nothing, but one that may remove the agent counts as removing it.
             boolean certain = !runsConditionally(code, strings, braces, call.start()) && !hasCondition(code, strings, call.end(), argumentsEnd);
             String name = call.group().toLowerCase(Locale.ROOT);
+            // Another program in place of the JVM of a test task may start the tests without the agent, whatever the arguments are.
+            if (name.contains("executable")) {
+                return List.of();
+            }
             Effect effect;
             if (name.contains("argumentproviders")) {
                 Matcher registration = GRADLE_PROVIDER_REGISTRATION.matcher(code).region(call.start(), code.length());
