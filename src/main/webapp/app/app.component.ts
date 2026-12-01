@@ -17,7 +17,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { ClientErrorHandler } from 'app/core/error-reporting/client-error.handler';
 import { LLMSelectionModalComponent } from 'app/logos/llm-selection-popup.component';
 import { GlobalSearchModalComponent } from 'app/core/navbar/global-search/components/modal/global-search-modal.component';
-import { SetupPasskeyModalComponent } from 'app/course/overview/setup-passkey-modal/setup-passkey-modal.component';
+import { UserNudgeHostComponent } from 'app/core/user-nudges/user-nudge-host.component';
 import { EmbedPdfPreloadService } from 'app/core/pdf/embed-pdf-preload.service';
 import { observeShellMetrics, reattachShellMetricsObserver } from 'app/foundation/util/navbar.util';
 import { LazyRouteRecoveryService } from 'app/core/navigation/lazy-route-recovery.service';
@@ -36,7 +36,7 @@ import { LazyRouteRecoveryService } from 'app/core/navigation/lazy-route-recover
         CourseNotificationPopupOverlayComponent,
         LLMSelectionModalComponent,
         GlobalSearchModalComponent,
-        SetupPasskeyModalComponent,
+        UserNudgeHostComponent,
     ],
 })
 export class AppComponent implements OnInit, OnDestroy {

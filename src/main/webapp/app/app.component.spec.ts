@@ -21,7 +21,7 @@ import { FooterComponent } from 'app/core/layouts/footer/footer.component';
 import { CourseNotificationPopupOverlayComponent } from 'app/notification/course-notification/course-notification-popup-overlay/course-notification-popup-overlay.component';
 import { LLMSelectionModalComponent } from 'app/logos/llm-selection-popup.component';
 import { GlobalSearchModalComponent } from 'app/core/navbar/global-search/components/modal/global-search-modal.component';
-import { SetupPasskeyModalComponent } from 'app/course/overview/setup-passkey-modal/setup-passkey-modal.component';
+import { UserNudgeHostComponent } from 'app/core/user-nudges/user-nudge-host.component';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { LtiService } from 'app/foundation/service/lti.service';
@@ -82,7 +82,7 @@ describe('AppComponent', () => {
                         MockComponent(CourseNotificationPopupOverlayComponent),
                         MockComponent(LLMSelectionModalComponent),
                         MockComponent(GlobalSearchModalComponent),
-                        MockComponent(SetupPasskeyModalComponent),
+                        MockComponent(UserNudgeHostComponent),
                     ],
                 },
             })

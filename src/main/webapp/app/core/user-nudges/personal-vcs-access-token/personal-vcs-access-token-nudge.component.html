@@ -1,0 +1,13 @@
+<tumaet-ui-dialog [(visible)]="visible" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" size="medium">
+    <ng-template #header>
+        <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.title"></span>
+    </ng-template>
+
+    <p class="m-0 text-muted-color" jhiTranslate="artemisApp.userSettings.vcsAccessTokensSettingsPage.infoText"></p>
+
+    <ng-template #footer>
+        <tumaet-ui-button severity="secondary" size="small" (clicked)="dismiss()" [ariaLabel]="'global.close' | translate">
+            <span jhiTranslate="global.close"></span>
+        </tumaet-ui-button>
+    </ng-template>
+</tumaet-ui-dialog>
