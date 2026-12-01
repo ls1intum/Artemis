@@ -325,11 +325,25 @@ class AresAgentDetectionTest {
         // Gradle passes each string as one argument, so an option after whitespace within it is part of that argument, here a system property.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=some -javaagent:ares-agent.jar'\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Xmx1g -javaagent:ares-agent.jar'\n}\n"))).isFalse();
+        // The same holds for an option after a quote within the string; a triple-quoted string starts with the option.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '-Dexample=\"-javaagent:ares-agent.jar\"'\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    jvmArgs '''-javaagent:ares-agent.jar'''\n}\n"))).isTrue();
         String maven = mavenTemplate();
         String inValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",
                 "\"-Dagent.example=-javaagent:${project.build.directory}/ares/ares-agent.jar\"");
         assertThat(inValue).isNotEqualTo(maven);
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(inValue))).isFalse();
+        // Surefire splits the argLine at whitespace outside quotes, so a quoted value with an option after whitespace is a single system property.
+        String quotedValue = maven.replace("\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"",
+                "\"-Dexample=some -javaagent:${project.build.directory}/ares/ares-agent.jar\"");
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(quotedValue))).isFalse();
+        assertThat(AresAgentDetection
+                .attachesAresAgent(mavenBuild(quotedValue.replace("\"-Dexample=some", "&quot;-Dexample=some").replace("ares-agent.jar\"", "ares-agent.jar&quot;")))).isFalse();
+        // Quotes around the option itself, also as entities or single quotes, keep it an option.
+        String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, "&quot;-javaagent:${project.build.directory}/ares/ares-agent.jar&quot;")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, "'-javaagent:${project.build.directory}/ares/ares-agent.jar'")))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, "-javaagent:${project.build.directory}/ares/ares-agent.jar")))).isTrue();
     }
 
     @Test
@@ -365,6 +379,7 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureUnusedAgent() {\n    " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureAgent() {\n    test {\n        " + call + "\n    }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureAgent = {\n    " + call + "\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "def configureAgent()\n{\n    test {\n        " + call + "\n    }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "tasks.register('run', JavaExec) {\n    " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + call + "\n"))).isFalse();
         // The same holds for the registration of the argument provider of the template.
@@ -384,6 +399,11 @@ class AresAgentDetectionTest {
                 .isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    [].each {\n        " + call + "\n    }\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    for (flag in []) {\n        " + call + "\n    }\n}\n"))).isFalse();
+        // The brace may stand on a line of its own.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (false)\n    {\n        " + call + "\n    }\n}\n"))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    useJUnitPlatform()\n    if (false)\n\n    {\n        " + call + "\n    }\n}\n")))
+                .isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test\n{\n    " + call + "\n}\n"))).isTrue();
         // Without braces, the condition may stand before the call or on the line before it, or the call may be an operand of a condition.
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares')) " + call + "\n}\n"))).isFalse();
         assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + "test {\n    if (project.hasProperty('ares'))\n        " + call + "\n}\n"))).isFalse();

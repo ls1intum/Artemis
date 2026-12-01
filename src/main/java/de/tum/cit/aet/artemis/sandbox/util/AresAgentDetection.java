@@ -78,19 +78,18 @@ public final class AresAgentDetection {
     /** Ares at the start of a word of a file name, e.g. in {@code ares-agent.jar}, but not in {@code shares.jar}. */
     private static final Pattern ARES_IN_FILE_NAME = Pattern.compile("(?<![a-z])ares");
 
-    /**
-     * The argument of a {@code -javaagent} option; group 1 is the agent, up to the end of the string or argument. The option must start an argument: after
-     * whitespace, a quote, a bracket, a comma or the start of an element, not within the value of another option, e.g. not in
-     * {@code -Dexample=-javaagent:ares-agent.jar}, which only sets a system property.
-     */
-    private static final Pattern JAVA_AGENT = Pattern.compile("(?<![^\\s'\"\\[(,>])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
+    /** The option that loads an agent; its value names the agent JAR. */
+    private static final String JAVA_AGENT_OPTION = "-javaagent:";
 
     /**
-     * The {@code -javaagent} option at the start of a Gradle string; group 1 is the agent. Gradle passes each string as one argument, so only an option at
-     * the start of one loads an agent, not one after whitespace within it, e.g. not in {@code '-Dexample=some -javaagent:ares-agent.jar'}, which is a single
-     * system property.
+     * The {@code -javaagent} option after a quote; group 1 is the agent. Gradle passes each string as one argument, so only an option at the start of one
+     * loads an agent, see {@link #opensStringLiteral}: not one after whitespace or a quote within it, e.g. not in
+     * {@code '-Dexample=some -javaagent:ares-agent.jar'} or {@code '-Dexample="-javaagent:ares-agent.jar"'}, which are single system properties.
      */
     private static final Pattern GRADLE_JAVA_AGENT = Pattern.compile("(?<=['\"])-javaagent:((?:\\$\\{[^}'\"\\n]*+}?|[^'\"\\s,)<$]|\\$(?!\\{))*+)");
+
+    /** A double quote written as an entity in the XML of a POM, which Maven reads as the quote itself. */
+    private static final Pattern XML_QUOTE = Pattern.compile("&quot;|&#34;|&#x22;");
 
     /** The Ares agent as a Maven artifact: the {@code agent} classifier of the {@code ares} artifact. */
     private static final Pattern MAVEN_ARES_AGENT = Pattern
@@ -321,7 +320,7 @@ public final class AresAgentDetection {
 
     private static boolean passesAresAgent(String argLine, MavenProperties properties) {
         boolean replaceable = referencedProperties(argLine, properties.values()).stream().anyMatch(properties.replaceable()::contains);
-        return !replaceable && withPropertyValues(argLine, properties.values()).stream().flatMap(AresAgentDetection::javaAgents).anyMatch(AresAgentDetection::namesAres);
+        return !replaceable && withPropertyValues(argLine, properties.values()).stream().flatMap(AresAgentDetection::argLineAgents).anyMatch(AresAgentDetection::namesAres);
     }
 
     /**
@@ -532,7 +531,20 @@ public final class AresAgentDetection {
 
     /** The agents of the options that start a string between the offsets, see {@link #GRADLE_JAVA_AGENT}. */
     private static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to) {
-        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()]).map(agent -> agent.group(1)).toList();
+        return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().filter(agent -> strings[agent.start()] && opensStringLiteral(code, strings, agent.start() - 1))
+                .map(agent -> agent.group(1)).toList();
+    }
+
+    /**
+     * Whether the quote at the offset opens a string literal, also as the last of the three quotes of a triple-quoted one, rather than standing within one,
+     * e.g. not the inner quote of {@code '-Dexample="-javaagent:ares-agent.jar"'}: code, not a string, comes before the opening delimiter.
+     */
+    private static boolean opensStringLiteral(String code, boolean[] strings, int quote) {
+        int opening = quote;
+        while (opening > 0 && quote - opening < 2 && code.charAt(opening - 1) == code.charAt(quote)) {
+            opening--;
+        }
+        return opening == 0 || !strings[opening - 1];
     }
 
     /**
@@ -572,7 +584,8 @@ public final class AresAgentDetection {
 
     /**
      * @return the code of the statement before the brace that opens a block, e.g. {@code tasks.withType(Test).configureEach} or {@code def configureAgent()}:
-     *         from the end of the previous statement, on the last line that does not continue the line before with a method call such as {@code .configureEach}
+     *         from the end of the previous statement, on the last line that is not blank and does not continue the line before with a method call such as
+     *         {@code .configureEach}
      */
     private static String blockOpener(String code, boolean[] strings, int brace) {
         int start = brace;
@@ -581,6 +594,10 @@ public final class AresAgentDetection {
         }
         String[] lines = code.substring(start, brace).split("\n", -1);
         int first = lines.length - 1;
+        // A brace on a line of its own opens the block of the statement on the lines before it, e.g. of "if (false)".
+        while (first > 0 && lines[first].isBlank()) {
+            first--;
+        }
         while (first > 0 && lines[first].strip().startsWith(".")) {
             first--;
         }
@@ -761,8 +778,46 @@ public final class AresAgentDetection {
         return code.substring(offset);
     }
 
-    private static Stream<String> javaAgents(String code) {
-        return JAVA_AGENT.matcher(code).results().map(match -> match.group(1));
+    /**
+     * The agents of the {@code -javaagent} options among the arguments of an {@code argLine}. Surefire splits it at whitespace outside quotes and removes the
+     * quotes, so {@code "-javaagent:ares-agent.jar"} is an option, but {@code "-Dexample=some -javaagent:ares-agent.jar"} is a single system property.
+     */
+    private static Stream<String> argLineAgents(String argLine) {
+        String text = XML_QUOTE.matcher(argLine).replaceAll("\"").replace("&apos;", "'");
+        List<String> arguments = new ArrayList<>();
+        StringBuilder argument = new StringBuilder();
+        char quote = 0;
+        boolean started = false;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (quote != 0) {
+                if (character == quote) {
+                    quote = 0;
+                }
+                else {
+                    argument.append(character);
+                }
+            }
+            else if (character == '"' || character == '\'') {
+                quote = character;
+                started = true;
+            }
+            else if (Character.isWhitespace(character)) {
+                if (started) {
+                    arguments.add(argument.toString());
+                    argument.setLength(0);
+                    started = false;
+                }
+            }
+            else {
+                argument.append(character);
+                started = true;
+            }
+        }
+        if (started) {
+            arguments.add(argument.toString());
+        }
+        return arguments.stream().filter(option -> option.startsWith(JAVA_AGENT_OPTION)).map(option -> option.substring(JAVA_AGENT_OPTION.length()));
     }
 
     /**
