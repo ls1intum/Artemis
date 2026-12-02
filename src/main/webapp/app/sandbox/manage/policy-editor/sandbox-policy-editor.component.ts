@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -14,6 +14,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 
 import { translationNotFoundMessage } from 'app/core/config/translation.config';
 import { AccountService } from 'app/core/auth/account.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
@@ -314,7 +315,7 @@ export class SandboxPolicyEditorComponent {
         this.loading.set(true);
         this.loadFailed.set(false);
         this.policyApi
-            .getPolicies(exerciseId)
+            .getPolicies(exerciseId, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (policies) => {
@@ -366,7 +367,7 @@ export class SandboxPolicyEditorComponent {
         const request = ++this.structureRequests;
         // The test cases of the commit the policies are based on, which the server validates the assignments against, also if the tests changed since.
         this.policyApi
-            .getTestStructure(exerciseId, commit)
+            .getTestStructure(exerciseId, commit, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (structure) => {
@@ -490,7 +491,7 @@ export class SandboxPolicyEditorComponent {
         this.setSaving(true);
         // An answer after the editor is gone, e.g. after leaving the page, has no editor or card left to show it in.
         this.policyApi
-            .savePolicies(exerciseId, change)
+            .savePolicies(exerciseId, change, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (result) => {
@@ -579,4 +580,9 @@ export class SandboxPolicyEditorComponent {
 
 function errorKeyOf(error: HttpErrorResponse): string | undefined {
     return (error.error as { message?: string } | null | undefined)?.message;
+}
+
+/** The options of a request whose failure the editor shows itself, in its banner or next to what failed, so no error alert pops up for it as well. */
+function ownErrors(): { context: HttpContext } {
+    return { context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) };
 }
