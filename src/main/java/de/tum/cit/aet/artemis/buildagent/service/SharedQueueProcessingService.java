@@ -56,7 +56,7 @@ import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildStatus;
 
 /**
- * Orchestrates consumption of build jobs from the shared (Hazelcast) queue on this node.
+ * Orchestrates consumption of build jobs from the shared queue on this node.
  *
  * <p>
  * <strong>Responsibilities</strong>
@@ -246,13 +246,7 @@ public class SharedQueueProcessingService {
     /**
      * Initialize the service by validating configuration and setting up distributed listeners.
      * <p>
-     * When running as a Hazelcast client with asyncStart=true, the client may not yet be
-     * connected to the cluster when this method is called. In that case, we schedule
-     * periodic retries until the connection is established and initialization completes.
-     * <p>
-     * Additionally, a connection state listener is registered to handle reconnection after
-     * a connection loss. When the client reconnects to the cluster, the listener re-initializes
-     * the distributed listeners (queue, topics) which may have been lost during the disconnection.
+     * If the provider is unavailable during startup, the service retries initialization periodically.
      * <p>
      * EventListener cannot be used here, as the bean is lazy
      * <a href="https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation">Spring Docs</a>
@@ -271,38 +265,7 @@ public class SharedQueueProcessingService {
             buildAgentDisplayName = buildAgentShortName;
         }
 
-        // Register a connection state listener to handle both initial connection and reconnection.
-        // On reconnection (isInitialConnection=false), the distributed listeners need to be re-registered
-        // because they may have been lost when the connection was interrupted.
-        distributedDataAccessService.addConnectionStateListener(isInitialConnection -> {
-            if (!isInitialConnection) {
-                // This is a reconnection - reset the initialized flag so listeners are re-registered
-                log.info("Reconnected to the distributed data provider. Re-initializing SharedQueueProcessingService listeners.");
-                initialized.set(false);
-                // Also cancel existing scheduled future if it's still running, as a new one will be created
-                cancelCheckAvailabilityAndProcessNextBuildScheduledFuture();
-            }
-            boolean initSucceeded = tryInitialize();
-            // If initialization failed after reconnection, schedule retries
-            if (!initSucceeded && !distributedDataAccessService.isConnectedToCluster()) {
-                if (connectionRetryFuture == null || connectionRetryFuture.isDone()) {
-                    connectionRetryFuture = taskScheduler.scheduleAtFixedRate(() -> {
-                        if (tryInitialize()) {
-                            if (connectionRetryFuture != null) {
-                                connectionRetryFuture.cancel(false);
-                            }
-                        }
-                    }, CLUSTER_CONNECTION_RETRY_INTERVAL);
-                }
-            }
-        });
-
-        // If already connected, tryInitialize was called by the listener above.
-        // If not connected yet, schedule periodic retries as a fallback.
-        if (!initialized.get() && !distributedDataAccessService.isConnectedToCluster()) {
-            log.info("Not connected to the distributed data provider yet. Scheduling periodic initialization retries every {} seconds.",
-                    CLUSTER_CONNECTION_RETRY_INTERVAL.toSeconds());
-
+        if (!tryInitialize() && (connectionRetryFuture == null || connectionRetryFuture.isDone())) {
             connectionRetryFuture = taskScheduler.scheduleAtFixedRate(() -> {
                 if (tryInitialize()) {
                     // Initialization succeeded - cancel the retry task
@@ -317,9 +280,7 @@ public class SharedQueueProcessingService {
     /**
      * Attempts to initialize the distributed listeners and scheduled tasks.
      * <p>
-     * This method checks if the Hazelcast client is connected to the cluster before
-     * attempting to access distributed data structures. If not connected, it returns
-     * false so the caller can retry later.
+     * Returns false while the provider is disconnected so the caller can retry.
      *
      * @return true if initialization succeeded, false if not connected to cluster
      */
@@ -403,7 +364,7 @@ public class SharedQueueProcessingService {
         cancelCheckAvailabilityAndProcessNextBuildScheduledFuture();
     }
 
-    /** Removes all listeners (queue, pause, resume) if the Hazelcast instance is running. */
+    /** Removes all listeners (queue, pause, resume) if the provider is running. */
     private void removeListener() {
         if (distributedDataAccessService.isInstanceRunning()) {
             if (this.listenerId != null) {
@@ -444,11 +405,6 @@ public class SharedQueueProcessingService {
         // Skip if not connected to cluster (happens when build agent starts before core nodes)
         if (!distributedDataAccessService.isConnectedToCluster()) {
             log.debug("Not connected to the distributed data provider yet. Skipping build agent information update.");
-            return;
-        }
-
-        if (distributedDataAccessService.noDataMemberInClusterAvailable()) {
-            log.debug("There are only lite member in the cluster. Not updating build agent information.");
             return;
         }
 
@@ -535,7 +491,7 @@ public class SharedQueueProcessingService {
                         log.error("Build job {} has been stale for {} consecutive checks (~{} seconds). Force-cancelling and requeuing.", jobId, consecutiveCount,
                                 consecutiveCount * 5);
 
-                        if (job != null && job.retryCount() < MAX_BUILD_JOB_RETRIES) {
+                        if (job.retryCount() < MAX_BUILD_JOB_RETRIES) {
                             if (cancelAndRequeueInternalAttempt(job, job.retryCount() + 1)) {
                                 log.info("Requeuing stale build job {} with retry count {}", jobId, job.retryCount() + 1);
                             }
@@ -545,10 +501,8 @@ public class SharedQueueProcessingService {
                         }
                         else {
                             buildJobManagementService.cancelBuildJob(jobId);
-                            distributedDataAccessService.getDistributedProcessingJobs().remove(jobId);
-                            if (job != null) {
-                                log.error("Stale build job {} exceeded the maximum retry count ({}). Not requeuing.", jobId, job.retryCount());
-                            }
+                            removeObservedLocalAttempt(job);
+                            log.error("Stale build job {} exceeded the maximum retry count ({}). Not requeuing.", jobId, job.retryCount());
                         }
 
                         // The completion callback remains responsible for decrementing the local counter.
@@ -567,12 +521,12 @@ public class SharedQueueProcessingService {
             }
 
             // Cross-check distributed processing jobs against local state
-            // Get jobs in distributed map that are assigned to this agent (by agent name, not member address)
+            String localMemberAddress = distributedDataAccessService.getLocalMemberAddress();
             List<BuildJobQueueItem> distributedJobs = distributedDataAccessService.getProcessingJobsForAgentByName(buildAgentShortName);
 
             // Find jobs in distributed map but not tracked locally (orphaned in distributed state)
             for (BuildJobQueueItem distributedJob : distributedJobs) {
-                if (localRunningJobIds.contains(distributedJob.id())) {
+                if (!Objects.equals(localMemberAddress, distributedJob.buildAgent().memberAddress()) || localRunningJobIds.contains(distributedJob.id())) {
                     continue;
                 }
                 // The same grace period the container check above applies, and for a stronger reason. Claiming a job
@@ -592,9 +546,9 @@ public class SharedQueueProcessingService {
                 }
                 log.warn("Orphaned job in distributed map: job {} is assigned to agent {} but not running locally. Removing from distributed map.", distributedJob.id(),
                         buildAgentShortName);
-                distributedDataAccessService.getDistributedProcessingJobs().remove(distributedJob.id());
-                // Update agent info to reflect accurate counts
-                buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                if (distributedDataAccessService.removeProcessingAttempt(distributedJob)) {
+                    buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
+                }
             }
         }
         catch (Exception e) {
@@ -614,8 +568,8 @@ public class SharedQueueProcessingService {
             return;
         }
 
-        if (distributedDataAccessService.noDataMemberInClusterAvailable() || distributedDataAccessService.getDistributedBuildJobQueue() == null) {
-            log.warn("There are only lite member in the cluster. Not processing build jobs.");
+        if (distributedDataAccessService.getDistributedBuildJobQueue() == null) {
+            log.warn("The distributed build queue is unavailable. Skipping build job processing.");
             return;
         }
         // Check conditions before acquiring the lock to avoid unnecessary locking
@@ -659,10 +613,11 @@ public class SharedQueueProcessingService {
 
             // Add the build job back to the queue
             if (buildJob != null) {
-                distributedDataAccessService.getDistributedProcessingJobs().remove(buildJob.id());
-
-                // At most try out the build job MAX_BUILD_JOB_RETRIES times when they get rejected
-                if (buildJob.retryCount() >= MAX_BUILD_JOB_RETRIES) {
+                boolean removed = distributedDataAccessService.removeProcessingAttempt(buildJob);
+                if (!removed) {
+                    log.debug("Rejected attempt for job {} was already removed or replaced.", buildJob.id());
+                }
+                else if (buildJob.retryCount() >= MAX_BUILD_JOB_RETRIES) {
                     // TODO: we should log this centrally and not on the local node
                     log.error("Build job was rejected {} times. Not adding build job back to the queue: {}", MAX_BUILD_JOB_RETRIES, buildJob);
                 }
@@ -703,14 +658,21 @@ public class SharedQueueProcessingService {
     private BuildJobQueueItem addToProcessingJobs() {
         BuildJobQueueItem buildJob = distributedDataAccessService.getDistributedBuildJobQueue().poll();
         if (buildJob != null) {
-            String hazelcastMemberAddress = distributedDataAccessService.getLocalMemberAddress();
+            String memberAddress = distributedDataAccessService.getLocalMemberAddress();
 
             long estimatedDuration = Math.max(0, buildJob.jobTimingInfo().estimatedDuration());
             ZonedDateTime estimatedCompletionDate = ZonedDateTime.now().plusSeconds(estimatedDuration);
-            BuildJobQueueItem processingJob = new BuildJobQueueItem(buildJob, new BuildAgentDTO(buildAgentShortName, hazelcastMemberAddress, buildAgentDisplayName),
+            BuildJobQueueItem processingJob = new BuildJobQueueItem(buildJob, new BuildAgentDTO(buildAgentShortName, memberAddress, buildAgentDisplayName),
                     estimatedCompletionDate);
 
-            distributedDataAccessService.getDistributedProcessingJobs().put(processingJob.id(), processingJob);
+            var processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
+            processingJobs.lock(processingJob.id());
+            try {
+                processingJobs.put(processingJob.id(), processingJob);
+            }
+            finally {
+                processingJobs.unlock(processingJob.id());
+            }
             localProcessingJobs.incrementAndGet();
 
             buildAgentInformationService.updateLocalBuildAgentInformation(isPaused.get());
@@ -726,20 +688,13 @@ public class SharedQueueProcessingService {
      * its build agent information and any jobs it was processing remain in the distributed maps.
      * This method detects such stale entries by comparing the stored member address of each agent
      * with current cluster members.
-     * <p>
-     * Note: Build agents running as Hazelcast clients (not cluster members) are not cleaned up by this
-     * method since their addresses are not in the cluster member list. Client-mode agents have addresses
-     * on ephemeral ports (e.g., [127.0.0.1]:54321) which will never exactly match cluster member addresses
-     * (which use the configured Hazelcast port like 5701). A separate mechanism (e.g., heartbeat-based
-     * cleanup) should be used for client-mode agent cleanup if needed.
      */
     private void removeOfflineNodes() {
-        Set<String> liveNodeIdentifiers = distributedDataAccessService.getClusterMemberAddresses();
-        boolean agentsAppearInLiveList = distributedDataAccessService.buildAgentsAppearInClusterMemberList();
+        // Check membership after reading registrations, so a process that has just registered is visible.
         var buildAgentMap = distributedDataAccessService.getBuildAgentInformationMap();
+        Set<String> liveNodeIdentifiers = distributedDataAccessService.getClusterMemberAddresses();
 
-        log.debug("removeOfflineNodes: live node identifiers = {}, agents appear in live list = {}, build agent map keys = {}", liveNodeIdentifiers, agentsAppearInLiveList,
-                buildAgentMap.keySet());
+        log.debug("removeOfflineNodes: live node identifiers = {}, build agent map keys = {}", liveNodeIdentifiers, buildAgentMap.keySet());
 
         // Iterate over entries to access both the key (short name) and the stored member address
         for (var entry : buildAgentMap.entrySet()) {
@@ -751,27 +706,16 @@ public class SharedQueueProcessingService {
             }
             String storedMemberAddress = entry.getValue().buildAgent().memberAddress();
 
-            if (OfflineBuildAgentDetector.isOffline(storedMemberAddress, liveNodeIdentifiers, agentsAppearInLiveList)) {
+            if (OfflineBuildAgentDetector.isOffline(storedMemberAddress, liveNodeIdentifiers)) {
                 log.info("removeOfflineNodes: REMOVING agent '{}' with address '{}' (node is no longer alive)", agentKey, storedMemberAddress);
                 // Removing the agent entry is the whole cleanup: it raises the map removal event that
                 // SharedQueueManagementService.handleOrphanedJobsForRemovedAgent listens for, and that handler takes each of
                 // the node's processing jobs out of the map atomically and re-queues it, so exactly one core node retries it.
                 // Deleting those jobs here as well would race that handler and, when it won, drop the job instead of
                 // retrying it - the build would simply never come back.
-                removeBuildAgentInformationForNode(agentKey, storedMemberAddress);
+                distributedDataAccessService.removeBuildAgentRegistration(agentKey, storedMemberAddress, true);
             }
         }
-    }
-
-    /**
-     * Removes the build agent information entry for a specific node from the distributed map.
-     *
-     * @param agentKey      the map key (build agent short name) identifying the agent
-     * @param memberAddress the Hazelcast member address of the offline node (for logging)
-     */
-    private void removeBuildAgentInformationForNode(String agentKey, String memberAddress) {
-        log.debug("Cleaning up build agent information for offline node: {} (address: {})", agentKey, memberAddress);
-        distributedDataAccessService.getDistributedBuildAgentInformation().remove(agentKey);
     }
 
     /**
@@ -964,7 +908,7 @@ public class SharedQueueProcessingService {
      */
     private boolean cancelAndRequeueInternalAttempt(BuildJobQueueItem distributedAttempt, int newRetryCount) {
         BuildAttemptState attemptState = activeBuildAttempts.get(distributedAttempt.id());
-        if (attemptState == null || !sameAttempt(attemptState.buildJob, distributedAttempt)) {
+        if (attemptState == null || !BuildJobQueueItem.sameAttempt(attemptState.buildJob, distributedAttempt)) {
             return false;
         }
 
@@ -973,7 +917,7 @@ public class SharedQueueProcessingService {
         processingJobs.lock(distributedAttempt.id());
         try {
             BuildJobQueueItem currentAttempt = processingJobs.get(distributedAttempt.id());
-            if (!sameAttempt(currentAttempt, distributedAttempt) || !attemptState.requestInternalRequeue(requeuedJob)) {
+            if (!BuildJobQueueItem.sameAttempt(currentAttempt, distributedAttempt) || !attemptState.requestInternalRequeue(requeuedJob)) {
                 return false;
             }
             processingJobs.remove(distributedAttempt.id());
@@ -1030,22 +974,8 @@ public class SharedQueueProcessingService {
      * @param buildJob the build job to remove
      */
     private void removeProcessingJob(BuildJobQueueItem buildJob) {
-        var processingJobs = distributedDataAccessService.getDistributedProcessingJobs();
-        processingJobs.lock(buildJob.id());
-        try {
-            if (isCurrentAttempt(buildJob)) {
-                processingJobs.remove(buildJob.id());
-            }
-        }
-        finally {
-            processingJobs.unlock(buildJob.id());
-        }
+        distributedDataAccessService.removeProcessingAttempt(buildJob);
         localProcessingJobs.decrementAndGet();
-    }
-
-    private boolean isCurrentAttempt(BuildJobQueueItem buildJob) {
-        BuildJobQueueItem current = distributedDataAccessService.getDistributedProcessingJobs().get(buildJob.id());
-        return sameAttempt(current, buildJob);
     }
 
     /**
@@ -1060,12 +990,7 @@ public class SharedQueueProcessingService {
      * @return whether the result of {@code finishedJob} may be published
      */
     static boolean shouldPublishResult(BuildJobQueueItem currentAttempt, BuildJobQueueItem finishedJob) {
-        return currentAttempt == null || sameAttempt(currentAttempt, finishedJob);
-    }
-
-    private static boolean sameAttempt(BuildJobQueueItem current, BuildJobQueueItem buildJob) {
-        return current != null && current.retryCount() == buildJob.retryCount() && Objects.equals(current.buildAgent().name(), buildJob.buildAgent().name())
-                && Objects.equals(current.jobTimingInfo().buildStartDate(), buildJob.jobTimingInfo().buildStartDate());
+        return currentAttempt == null || BuildJobQueueItem.sameAttempt(currentAttempt, finishedJob);
     }
 
     /**
@@ -1231,6 +1156,14 @@ public class SharedQueueProcessingService {
         }
     }
 
+    private void removeObservedLocalAttempt(BuildJobQueueItem job) {
+        var localAttempt = activeBuildAttempts.get(job.id());
+        if (Objects.equals(job.buildAgent().memberAddress(), distributedDataAccessService.getLocalMemberAddress())
+                && (localAttempt == null || BuildJobQueueItem.sameAttempt(localAttempt.buildJob, job))) {
+            distributedDataAccessService.removeProcessingAttempt(job);
+        }
+    }
+
     private void handleTimeoutAndCancelRunningJobs() {
         log.info("Grace period exceeded. Cancelling running build jobs.");
         cancelAndRequeueRunningBuildJobs(buildJobManagementService.getRunningBuildJobIds());
@@ -1269,7 +1202,7 @@ public class SharedQueueProcessingService {
                 // pauses its agent (for example by failing it into a self-pause) could bounce around the cluster forever.
                 log.error("Build job {} exceeded the maximum retry count ({}). Cancelling it instead of requeueing.", buildJobId, buildJob.retryCount());
                 buildJobManagementService.cancelBuildJob(buildJobId);
-                distributedDataAccessService.getDistributedProcessingJobs().remove(buildJobId);
+                removeObservedLocalAttempt(buildJob);
             }
             else if (cancelAndRequeueInternalAttempt(buildJob, buildJob.retryCount() + 1)) {
                 requeuedBuildJobIds.add(buildJobId);
@@ -1500,11 +1433,11 @@ public class SharedQueueProcessingService {
      * <p>
      * <strong>Design</strong>:
      * <ul>
-     * <li>Does not perform any heavy work on the Hazelcast event thread.</li>
+     * <li>Does not perform any heavy work on the listener thread.</li>
      * <li>Simply triggers {@code checkAvailabilityAndProcessNextBuild()}, which
      * handles locking and capacity checks.</li>
      * <li>Logs compact, high-signal messages to avoid log spam at scale.</li>
-     * <li>Defensive against Hazelcast lifecycle/availability issues.</li>
+     * <li>Defensive against provider connection loss.</li>
      * </ul>
      */
     private class QueuedBuildJobItemListener implements QueueItemListener<BuildJobQueueItem> {
@@ -1516,7 +1449,7 @@ public class SharedQueueProcessingService {
                 checkAvailabilityAndProcessNextBuild();
             }
             catch (Exception e) {
-                // Never let listener exceptions bubble up and destabilize the Hazelcast thread
+                // Never let listener exceptions bubble up and destabilize the listener thread
                 log.error("Error handling itemAdded event", e);
             }
         }
