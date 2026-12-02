@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.dto.BuildPhaseDTO;
 
@@ -27,17 +28,18 @@ public class LocalCIBuildConfigurationService {
     /**
      * Creates a build script for a given programming exercise, using pre-evaluated active phases.
      *
-     * @param buildConfig  the programming exercise build config for which the build script should be created
-     * @param activePhases the pre-evaluated active build phases, or null to fall back to existing paths
+     * @param buildConfig     the programming exercise build config for which the build script should be created
+     * @param activePhases    the pre-evaluated active build phases, or null to fall back to existing paths
+     * @param prewarmEligible whether the core verified the prewarm profile for every active phase
      * @return the build script
      */
-    public String createBuildScriptFromActivePhases(ProgrammingExerciseBuildConfig buildConfig, List<BuildPhaseDTO> activePhases) {
-        String buildScript = computeBuildScript(activePhases);
+    public String createBuildScriptFromActivePhases(ProgrammingExerciseBuildConfig buildConfig, List<BuildPhaseDTO> activePhases, boolean prewarmEligible) {
+        String buildScript = computeBuildScript(activePhases, prewarmEligible);
         return buildScriptProviderService.replacePlaceholders(buildScript, buildConfig.getAssignmentCheckoutPath(), buildConfig.getSolutionCheckoutPath(),
                 buildConfig.getTestCheckoutPath());
     }
 
-    private static String computeBuildScript(List<BuildPhaseDTO> activePhases) {
+    private static String computeBuildScript(List<BuildPhaseDTO> activePhases, boolean prewarmEligible) {
         List<BuildPhaseDTO> nonForceRunPhases = new ArrayList<>();
         List<BuildPhaseDTO> forceRunPhases = new ArrayList<>();
 
@@ -51,7 +53,7 @@ public class LocalCIBuildConfigurationService {
         }
 
         StringBuilder scriptBuilder = new StringBuilder();
-        scriptBuilder.append("#!/usr/bin/env bash\n");
+        scriptBuilder.append(prewarmEligible ? BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER : "#!/usr/bin/env bash\n");
         scriptBuilder.append("set -e\n");
         scriptBuilder.append("cd ").append(LOCAL_CI_DOCKER_CONTAINER_WORKING_DIRECTORY).append("/testing-dir\n");
         scriptBuilder.append("export INITIAL_WORKING_DIRECTORY=${PWD}\n");

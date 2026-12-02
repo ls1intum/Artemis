@@ -108,7 +108,7 @@ class GradlePrewarmedDockerTest {
     }
 
     private static BuildJobQueueItem job(String id, String image) {
-        String script = """
+        String script = BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER + """
                 set -eu
                 cd /var/tmp/testing-dir
                 chmod +x ./gradlew
@@ -116,7 +116,7 @@ class GradlePrewarmedDockerTest {
                 JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:--XX:TieredStopAtLevel=1 -XX:+UseSerialGC}" ./gradlew test
                 """;
         var build = new BuildConfig(script, image, null, null, null, null, ProgrammingLanguage.JAVA, ProjectType.PLAIN_GRADLE, false, false,
-                List.of("/var/tmp/testing-dir/grade.txt"), 60, null, null, null, null, true);
+                List.of("/var/tmp/testing-dir/grade.txt"), 60, null, null, null, null);
         var job = mock(BuildJobQueueItem.class);
         when(job.id()).thenReturn(id);
         when(job.buildConfig()).thenReturn(build);

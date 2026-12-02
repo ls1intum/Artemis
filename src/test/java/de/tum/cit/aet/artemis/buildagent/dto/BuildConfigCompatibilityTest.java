@@ -15,9 +15,8 @@ class BuildConfigCompatibilityTest {
                 { "dockerImage": "image:test", "programmingLanguage": "JAVA", "projectType": "PLAIN_GRADLE" }
                 """, BuildConfig.class);
         assertThat(old.gradlePrewarmEligible()).isFalse();
-        var eligible = mapper.readValue("""
-                { "dockerImage": "image:test", "gradlePrewarmEligible": true }
-                """, BuildConfig.class);
+        var eligible = mapper.readValue(
+                mapper.writeValueAsString(java.util.Map.of("dockerImage", "image:test", "buildScript", BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER + "set -e")), BuildConfig.class);
         assertThat(mapper.readValue(mapper.writeValueAsString(eligible), BuildConfig.class).gradlePrewarmEligible()).isTrue();
     }
 }
