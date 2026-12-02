@@ -111,7 +111,7 @@ public class CourseRequestService {
      */
     public CourseRequestDTO createCourseRequest(CourseRequestCreateDTO createDTO) {
         var requester = userRepository.getUserWithAuthorities();
-        validateShortNameUniqueness(createDTO.shortName(), createDTO.title(), createDTO.semester(), null);
+        validateShortNameUniqueness(createDTO.shortName(), createDTO.title(), createDTO.semester(), createDTO.additionalTestCourse(), null);
         boolean gradeRelevant = resolveGradeRelevant(createDTO);
 
         if (createDTO.title().length() > MAX_TITLE_LENGTH) {
@@ -161,7 +161,8 @@ public class CourseRequestService {
             throw new BadRequestAlertException("The course request has already been processed", CourseRequest.ENTITY_NAME, "courseRequestProcessed");
         }
 
-        validateShortNameUniqueness(courseRequest.getShortName(), courseRequest.getTitle(), courseRequest.getSemester(), courseRequest.getId());
+        validateShortNameUniqueness(courseRequest.getShortName(), courseRequest.getTitle(), courseRequest.getSemester(), courseRequest.isAdditionalTestCourse(),
+                courseRequest.getId());
         if (courseRequest.isAdditionalTestCourse()) {
             // The short name of the test course can have been taken since the request was made, and no course may be created then
             validateTestCourseShortNameAvailable(testCourseShortName(courseRequest.getShortName()), courseRequest.getId());
@@ -235,7 +236,7 @@ public class CourseRequestService {
             throw new BadRequestAlertException("The course request has already been processed", CourseRequest.ENTITY_NAME, "courseRequestProcessed");
         }
 
-        validateShortNameUniqueness(updateDTO.shortName(), updateDTO.title(), updateDTO.semester(), requestId);
+        validateShortNameUniqueness(updateDTO.shortName(), updateDTO.title(), updateDTO.semester(), updateDTO.additionalTestCourse(), requestId);
         boolean gradeRelevant = resolveGradeRelevant(updateDTO);
 
         if (updateDTO.title().length() > MAX_TITLE_LENGTH) {
@@ -283,7 +284,7 @@ public class CourseRequestService {
             throw new BadRequestAlertException("A test course cannot ask for an additional test course", CourseRequest.ENTITY_NAME, "courseRequestAdditionalTestCourseNotAllowed");
         }
         if ((TEST_COURSE_TITLE_PREFIX + requestData.title()).length() > MAX_TITLE_LENGTH) {
-            throw new BadRequestAlertException("The title of the additional test course is too long", CourseRequest.ENTITY_NAME, "courseRequestTitleTooLong");
+            throw new BadRequestAlertException("The title of the additional test course is too long", CourseRequest.ENTITY_NAME, "courseRequestTestCourseTitleTooLong");
         }
         String shortName = testCourseShortName(requestData.shortName());
         Course validationCourse = new Course();
@@ -325,14 +326,14 @@ public class CourseRequestService {
         return courseRequestRepository.findOneWithEagerRelationshipsById(requestId).orElseThrow(() -> new EntityNotFoundException(CourseRequest.ENTITY_NAME, requestId));
     }
 
-    private void validateShortNameUniqueness(String shortName, String title, String semester, Long currentRequestId) {
+    private void validateShortNameUniqueness(String shortName, String title, String semester, boolean additionalTestCourse, Long currentRequestId) {
         boolean existsInCourse = courseRepository.existsByShortNameIgnoreCase(shortName);
         var existingRequest = courseRequestRepository.findOneByShortNameIgnoreCase(shortName);
         boolean existsInRequest = existingRequest.isPresent() && (currentRequestId == null || !existingRequest.get().getId().equals(currentRequestId))
                 || isReservedForAdditionalTestCourse(shortName, currentRequestId);
 
         if (existsInCourse || existsInRequest) {
-            String suggestedShortName = generateUniqueShortName(title, semester);
+            String suggestedShortName = generateUniqueShortName(title, semester, additionalTestCourse);
             String errorKey = existsInCourse ? "courseShortNameExists" : "courseRequestShortNameExists";
             throw new BadRequestAlertException("A course or request with the same short name already exists", CourseRequest.ENTITY_NAME, errorKey,
                     Map.of("suggestedShortName", suggestedShortName));
@@ -343,11 +344,12 @@ public class CourseRequestService {
      * Generates a unique short name based on the first letters of the title words and the semester number.
      * If the generated short name already exists, appends an incrementing number until a unique one is found.
      *
-     * @param title    the course title
-     * @param semester the semester (e.g., "WS25/26", "SS24")
+     * @param title                the course title
+     * @param semester             the semester (e.g., "WS25/26", "SS24")
+     * @param additionalTestCourse whether the short name of the additional test course must be free as well, so the suggestion can be used for the request as it is
      * @return a unique short name suggestion
      */
-    private String generateUniqueShortName(String title, String semester) {
+    private String generateUniqueShortName(String title, String semester, boolean additionalTestCourse) {
         // Extract first letters from title words (only alphanumeric characters)
         StringBuilder baseShortName = new StringBuilder();
         if (title != null && !title.isBlank()) {
@@ -379,7 +381,7 @@ public class CourseRequestService {
         // Find a unique short name by appending a number if necessary
         String candidate = base;
         int counter = 1;
-        while (isShortNameTaken(candidate)) {
+        while (isShortNameTaken(candidate) || additionalTestCourse && isShortNameTaken(testCourseShortName(candidate))) {
             candidate = base + counter;
             counter++;
         }
@@ -417,10 +419,13 @@ public class CourseRequestService {
     }
 
     /**
-     * Builds the test course that comes with the requested course: the same course with the title and short name of a test course, in red.
+     * Builds the test course that comes with the requested course: the same course with the title and short name of a test course, in red. The requester is guided through
+     * the setup of the requested course, so the test course is marked as onboarded and its link in the email opens the management page instead of a second setup wizard.
      */
     private Course buildAdditionalTestCourse(CourseRequest request) {
-        return buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+        Course testCourse = buildCourse(request, TEST_COURSE_TITLE_PREFIX + request.getTitle(), testCourseShortName(request.getShortName()), true, TEST_COURSE_COLOR);
+        testCourse.setOnboardingDone(true);
+        return testCourse;
     }
 
     private Course buildCourse(CourseRequest request, String title, String shortName, boolean testCourse, String color) {

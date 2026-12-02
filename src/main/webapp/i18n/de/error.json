@@ -16,6 +16,7 @@
         "tumLiveUploadNoLongerPending": "Dieser Upload ist nicht mehr offen.",
         "courseRequestAdditionalTestCourseNotAllowed": "Ein Testkurs kann keinen zusätzlichen Testkurs anfordern.",
         "courseRequestTestCourseShortNameExists": "Ein Kurs oder eine Anfrage mit dem Kürzel \"{{ shortName }}\" des zusätzlichen Testkurses existiert bereits. Bitte wähle ein anderes Kürzel oder wähle den zusätzlichen Testkurs ab.",
+        "courseRequestTestCourseTitleTooLong": "Der Titel des zusätzlichen Testkurses ist zu lang. Bitte kürze den Titel, da \"Test: \" davor gesetzt wird, oder wähle den zusätzlichen Testkurs ab.",
         "courseRequestTooManyPending": "Du hast bereits die maximale Anzahl an Kursanfragen, die auf eine Entscheidung warten. Bitte warte auf eine Entscheidung, bevor du eine weitere Anfrage sendest.",
         "tumLiveNotConnected": "Der Kurs ist nicht mit TUM.Live verbunden.",
         "registrationClosed": "Die Anmeldung ist geschlossen, da die Prüfung beendet ist.",

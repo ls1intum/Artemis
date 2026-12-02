@@ -734,7 +734,12 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Test Course", "ATCEXS", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null, "Reason for request.",
                 true);
 
-        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+        // The client translates this key and fills in the short name, so both are part of the contract
+        Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
+        assertThat(errorResponse).containsEntry("errorKey", "courseRequestTestCourseShortNameExists");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) errorResponse.get("params");
+        assertThat(params).containsEntry("shortName", "testATCEXS");
 
         assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("ATCEXS")).isEmpty();
     }
@@ -766,7 +771,17 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("T".repeat(255), "ATCTTL", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
                 "Reason for request.", true);
 
-        request.post("/api/course/course-requests", createDTO, HttpStatus.BAD_REQUEST);
+        // The client translates this key, so it must not be the one of the requested course title
+        assertThat(performPostAndGetErrorResponse(createDTO)).containsEntry("errorKey", "courseRequestTestCourseTitleTooLong");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withTitleThatIsTooLongForTheAdditionalTestCourse_succeedsWithoutIt() throws Exception {
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("T".repeat(255), "ATCTTO", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", false);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.CREATED);
     }
 
     @Test
@@ -782,12 +797,16 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         assertThat(requestedCourse.getTitle()).isEqualTo("Software Engineering");
         assertThat(requestedCourse.isTestCourse()).isFalse();
         assertThat(requestedCourse.getColor()).isNull();
+        // The requested course is set up in the wizard
+        assertThat(requestedCourse.isOnboardingDone()).isFalse();
 
         Course testCourse = courseRepository.findAllByShortName("testATCACC").stream().findFirst().orElseThrow();
         assertThat(testCourse.getId()).isNotEqualTo(requestedCourse.getId());
         assertThat(testCourse.getTitle()).isEqualTo("Test: Software Engineering");
         assertThat(testCourse.isTestCourse()).isTrue();
         assertThat(testCourse.getColor()).isEqualTo("#ff1a35");
+        // The link to the test course in the email opens its management page, so it must not send the requester through a second setup wizard
+        assertThat(testCourse.isOnboardingDone()).isTrue();
         assertThat(testCourse.getSemester()).isEqualTo(requestedCourse.getSemester());
         assertThat(testCourse.getStartDate()).isEqualTo(requestedCourse.getStartDate());
         assertThat(testCourse.getEndDate()).isEqualTo(requestedCourse.getEndDate());
@@ -830,6 +849,59 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
                 "Reason for request.", false);
 
         request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withShortNameOfTheAdditionalTestCourseOfAnotherRequest_ignoresCase() throws Exception {
+        postCreateRequestWithAdditionalTestCourse("ATCCAS");
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Other Course", "TESTatccas", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", false);
+
+        request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withShortNameOfATestCourseThatNobodyAskedFor_succeeds() throws Exception {
+        // A request without the option reserves nothing, so a short name that only looks like its test course stays available
+        postCreateRequest("ATCFRE", false, null);
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Other Course", "testATCFRE", "WS2025", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", false);
+
+        request.post("/api/course/course-requests", createDTO, HttpStatus.CREATED);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withoutTheFieldOfAnOlderClient_doesNotAskForAnAdditionalTestCourse() throws Exception {
+        String body = """
+                {"title":"Old Client","shortName":"ATCOLD","semester":"WS2025","startDate":"2026-01-01T00:00:00Z","endDate":"2026-04-01T00:00:00Z","testCourse":false,"reason":"Reason for request."}
+                """;
+
+        MvcResult result = request.performMvcRequest(MockMvcRequestBuilders.post(new URI("/api/course/course-requests")).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).contains("\"additionalTestCourse\":false");
+        assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("ATCOLD").orElseThrow().isAdditionalTestCourse()).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withTakenShortNameAndAdditionalTestCourse_suggestsAShortNameWhoseTestCourseIsFree() throws Exception {
+        postCreateRequest("ATCSGD", false, null);
+        // The first suggestion for this title and semester is "SC2627", and its test course would be "testSC2627"
+        createTestCourseRequest("Taken Test Course", "testSC2627");
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("Suggest Case", "ATCSGD", "WS26/27", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", true);
+
+        Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) errorResponse.get("params");
+        assertThat(params).containsEntry("suggestedShortName", "SC26271");
     }
 
     @Test

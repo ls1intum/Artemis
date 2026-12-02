@@ -539,6 +539,24 @@ describe('CourseRequestsComponent', () => {
             expect(component.isSubmittingEdit()).toBe(false);
         });
 
+        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+            const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
+            mockCourseRequestService.updateRequest.mockReturnValue(throwError(() => errorResponse));
+            component.editForm.patchValue({
+                title: 'Test Course',
+                shortName: 'TC',
+                semester: 'WS25/26',
+                additionalTestCourse: true,
+                reason: 'Valid reason',
+            });
+
+            component.saveEdit();
+
+            expect(alertService.warning).not.toHaveBeenCalled();
+            expect(alertService.error).not.toHaveBeenCalled();
+            expect(component.isSubmittingEdit()).toBe(false);
+        });
+
         it('should handle courseRequestShortNameExists error', () => {
             const suggestedShortName = 'TC2025';
             const errorResponse = new HttpErrorResponse({
@@ -762,8 +780,8 @@ describe('CourseRequestsComponent', () => {
             });
         });
 
-        it('should leave the message about the additional test course short name to the alert service', () => {
-            const errorResponse = new HttpErrorResponse({ error: { errorKey: 'courseRequestTestCourseShortNameExists', params: { shortName: 'testTC' } }, status: 400 });
+        it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+            const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
             mockCourseRequestService.acceptRequest.mockReturnValue(throwError(() => errorResponse));
 
             component.accept(mockRequest);

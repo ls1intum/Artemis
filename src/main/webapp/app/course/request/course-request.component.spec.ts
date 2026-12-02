@@ -212,6 +212,26 @@ describe('CourseRequestComponent', () => {
         expect(component.isSubmitting()).toBe(false);
     });
 
+    it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+        const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testNC' } }, status: 400 });
+        courseRequestService.create.mockReturnValue(throwError(() => errorResponse));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'NC',
+            additionalTestCourse: true,
+            reason: 'A valid reason for the request',
+        });
+
+        component.submit();
+
+        // The alert service translates the key of the server, a second generic message would only repeat it
+        expect(alertService.warning).not.toHaveBeenCalled();
+        expect(alertService.error).not.toHaveBeenCalled();
+        expect(component.isSubmitting()).toBe(false);
+        // The form keeps the input, so the requester can change the short name or deselect the option
+        expect(component.form.get('additionalTestCourse')?.value).toBe(true);
+    });
+
     it('should handle course request short name conflict error', () => {
         const suggestedShortName = 'NC2025';
         const errorResponse = new HttpErrorResponse({

@@ -83,7 +83,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
      * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
      * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
-     * not stay behind, as the next attempt would then be refused because of their short names.
+     * not stay behind, as the next attempt would then be refused because of their short names. The transaction covers only the
+     * storing of the courses; what the caller does afterwards, such as creating the default channels, is not part of it.
      *
      * @param courses the new courses to store, each with its configurations
      * @return the stored courses in the order of the given courses

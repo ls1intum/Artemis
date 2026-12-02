@@ -140,8 +140,8 @@ export class CourseRequestComponent {
             return;
         }
 
-        if (errorKey === 'courseRequestTestCourseShortNameExists') {
-            // The alert service already names the short name of the additional test course, so no generic message is added
+        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+            // The alert service already explains the problem with the additional test course, so no generic message is added
             return;
         }
 
