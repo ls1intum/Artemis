@@ -33,6 +33,7 @@
                         [disabled]="editingDisabled()"
                         (policyChange)="onPolicyChange($event)"
                         (deleteRequested)="askDeletePolicy(policy)"
+                        (viewYaml)="openYaml(policy)"
                         (structureRequested)="requestStructure()"
                     />
                 } @empty {
@@ -81,14 +82,8 @@
                                     >
                                         {{ prefix + 'saveBar.discard' | artemisTranslate }}
                                     </button>
-                                    <button
-                                        type="button"
-                                        tumAetUiButton
-                                        [disabled]="editingDisabled() || loading() || problems().length > 0"
-                                        (click)="save()"
-                                        data-testid="sandbox-policies-save"
-                                    >
-                                        {{ prefix + 'saveBar.save' | artemisTranslate }}
+                                    <button type="button" tumAetUiButton [disabled]="editingDisabled() || loading()" (click)="openReview()" data-testid="sandbox-policies-save">
+                                        {{ prefix + 'saveBar.review' | artemisTranslate }}
                                     </button>
                                 </span>
                             </span>
@@ -130,13 +125,76 @@
                         <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
                     </tumaet-ui-message>
                 }
+                @case ('conflict') {
+                    <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" role="alert" data-testid="sandbox-banner-conflict">
+                        <span class="sp-message-row">
+                            <span class="sp-grow">
+                                <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.conflict'"></span>
+                                <span class="text-sm">
+                                    @if (current.authorName && current.hash) {
+                                        {{
+                                            countKey(prefix + 'banner.conflictText', totalChanges())
+                                                | artemisTranslate: { author: current.authorName, hash: current.hash, count: totalChanges() }
+                                        }}
+                                    } @else {
+                                        {{ countKey(prefix + 'banner.conflictTextUnknown', totalChanges()) | artemisTranslate: { count: totalChanges() } }}
+                                    }
+                                </span>
+                                @if (current.reloadFailed) {
+                                    <span class="block text-sm" [jhiTranslate]="prefix + 'banner.reloadFailed'" data-testid="sandbox-banner-reload-failed"></span>
+                                }
+                            </span>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="isSaving() || locked()"
+                                (click)="reload()"
+                                data-testid="sandbox-banner-reload"
+                            >
+                                {{ prefix + 'banner.reload' | artemisTranslate }}
+                            </button>
+                        </span>
+                    </tumaet-ui-message>
+                }
+                @case ('orphaned') {
+                    <tumaet-ui-message severity="warn" [icon]="faTriangleExclamation" role="alert" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-orphaned">
+                        <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.orphaned'"></span>
+                        <span class="text-sm">{{ prefix + 'banner.orphanedText' | artemisTranslate: { files: current.files } }}</span>
+                    </tumaet-ui-message>
+                }
                 @case ('failed') {
                     <tumaet-ui-message class="sp-message-fill" severity="error" [icon]="faCircleXmark" role="alert" data-testid="sandbox-banner-failed">
                         <span class="sp-message-row">
                             <span class="sp-grow">
                                 <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.failed'"></span>
                                 <span class="text-sm">{{ current.message }} {{ prefix + 'banner.failedKept' | artemisTranslate }}</span>
+                                @if (current.newer; as newer) {
+                                    <span class="block text-sm" data-testid="sandbox-banner-failed-newer">
+                                        @if (newer.authorName) {
+                                            {{ prefix + 'banner.failedNewer' | artemisTranslate: { author: newer.authorName, hash: newer.hash } }}
+                                        } @else {
+                                            {{ prefix + 'banner.failedNewerUnknown' | artemisTranslate: { hash: newer.hash } }}
+                                        }
+                                    </span>
+                                }
                             </span>
+                            @if (current.newer) {
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="outlined"
+                                    size="small"
+                                    [disabled]="isSaving() || locked()"
+                                    (click)="reload()"
+                                    data-testid="sandbox-banner-failed-reload"
+                                >
+                                    {{ prefix + 'banner.reload' | artemisTranslate }}
+                                </button>
+                            }
                             <button
                                 type="button"
                                 tumAetUiButton
@@ -207,6 +265,32 @@
         }
     </div>
 </div>
+<jhi-sandbox-review-dialog
+    [(visible)]="reviewOpen"
+    [preview]="reviewPreview()"
+    [descriptions]="reviewDescriptions()"
+    [assignments]="reviewAssignments()"
+    [problems]="problems()"
+    [summary]="reviewSummary()"
+    [baseCommit]="shortBaseCommit()"
+    [defaultMessage]="commitMessage()"
+    [busy]="isSaving() || loading() || locked()"
+    [assignmentsState]="reviewAssignmentsState()"
+    (saveRequested)="saveReviewed($event)"
+    (assignmentsRetry)="requestStructure()"
+/>
+@if (yamlPolicy(); as policy) {
+    <jhi-sandbox-yaml-dialog
+        [(visible)]="yamlOpen"
+        [policyPath]="paths().get(policy.id) ?? policy.file?.policyPath ?? ''"
+        [label]="policy.name"
+        [committedContent]="policy.file?.content"
+        [unsavedContent]="yamlUnsaved()"
+        [unsavedFailed]="yamlUnsavedFailed()"
+        [commitHash]="shortBaseCommit()"
+        (unsavedRequested)="renderYamlUnsaved()"
+    />
+}
 <jhi-sandbox-confirm-dialog
     [(visible)]="discardOpen"
     [header]="discardHeader"

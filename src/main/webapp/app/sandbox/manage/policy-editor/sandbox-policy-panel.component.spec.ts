@@ -128,6 +128,29 @@ describe('SandboxPolicyPanelComponent', () => {
         expect(deletions).toBe(1);
     });
 
+    it('offers the YAML of a policy only once the policy is expanded', () => {
+        create(editorPolicyOf(FILE));
+        const viewYaml = () => fixture.nativeElement.querySelector('[data-testid="sandbox-policy-view-yaml"]');
+        expect(viewYaml()).toBeNull();
+
+        comp.collapsed.set(false);
+        fixture.detectChanges();
+        let opened = 0;
+        comp.viewYaml.subscribe(() => opened++);
+        viewYaml().click();
+        expect(opened).toBe(1);
+    });
+
+    it('ends a conflict of an assignment whose whole class the instructor keeps', () => {
+        const conflict = { testClass: 'de.example.SortingTest', removedTestCases: ['de.example.SortingTest#first'] };
+        create({ ...editorPolicyOf(FILE), assignmentConflicts: [conflict, { testClass: 'de.example.StressTest', removedTestCases: ['de.example.StressTest#run'] }] });
+
+        (comp as unknown as { onWholeClassKept(testClass: string): void }).onWholeClassKept('de.example.StressTest');
+
+        expect(changes[0].assignmentConflicts).toEqual([conflict]);
+        expect(changes[0].tests).toEqual(comp.policy().tests);
+    });
+
     it('associates every label with its control', () => {
         create(editorPolicyOf(FILE));
         expandAll();

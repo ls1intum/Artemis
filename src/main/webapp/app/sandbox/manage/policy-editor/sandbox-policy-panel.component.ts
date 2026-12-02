@@ -1,7 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faLock } from '@fortawesome/free-solid-svg-icons';
+import { faCode, faLock } from '@fortawesome/free-solid-svg-icons';
 import { faTrashCan } from '@fortawesome/free-regular-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
@@ -18,7 +18,7 @@ import { SandboxHelpComponent } from 'app/sandbox/manage/policy-editor/sandbox-h
 import { PolicyDocument } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.model';
 import { SandboxResourceAccessComponent } from 'app/sandbox/manage/policy-editor/sandbox-resource-access.component';
 import { SandboxTestCasesComponent } from 'app/sandbox/manage/policy-editor/sandbox-test-cases.component';
-import { EditorPolicy, PolicyChangeSummary, countKey, fileNameOf, withAssignment } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+import { EditorPolicy, PolicyChangeSummary, countKey, fileNameOf, withAssignment, withWholeClassKept } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
 
 /** The boxes of a policy, which open and close on their own. */
 type PolicyBox = 'resources' | 'tests';
@@ -53,6 +53,7 @@ const PREFIX = 'artemisApp.sandbox.editor.policy';
     ],
 })
 export class SandboxPolicyPanelComponent {
+    protected readonly faCode = faCode;
     protected readonly faLock = faLock;
     protected readonly faTrashCan = faTrashCan;
 
@@ -77,6 +78,8 @@ export class SandboxPolicyPanelComponent {
     readonly disabled = input(false);
 
     readonly policyChange = output<EditorPolicy>();
+    /** Emits when the instructor opens the YAML file of the policy. */
+    readonly viewYaml = output<void>();
     readonly deleteRequested = output<void>();
     readonly structureRequested = output<void>();
 
@@ -103,5 +106,9 @@ export class SandboxPolicyPanelComponent {
 
     protected onAssignmentChange(change: { tests: string[]; extraClasses: string[] }): void {
         this.policyChange.emit(withAssignment(this.policy(), change.tests, change.extraClasses));
+    }
+
+    protected onWholeClassKept(testClass: string): void {
+        this.policyChange.emit(withWholeClassKept(this.policy(), testClass));
     }
 }
