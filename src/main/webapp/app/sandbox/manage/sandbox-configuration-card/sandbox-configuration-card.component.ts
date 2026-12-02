@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -17,10 +17,11 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { SandboxApi } from 'app/openapi/api/sandbox-api';
-import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { SandboxConfiguration, SandboxConfigurationStatusEnum } from 'app/openapi/model/sandbox-configuration';
 import { SandboxFrameworkVersions } from 'app/openapi/model/sandbox-framework-versions';
 import { SandboxVersionCompatibility } from 'app/openapi/model/sandbox-version-compatibility';
 import { ProgrammingExercise, ProgrammingLanguage, ProjectType } from 'app/programming/shared/entities/programming-exercise.model';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
 import {
     SandboxCardState,
     SandboxCardStatus,
@@ -58,6 +59,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
         FaIconComponent,
+        SandboxPolicyEditorComponent,
     ],
 })
 export class SandboxConfigurationCardComponent {
@@ -164,8 +166,23 @@ export class SandboxConfigurationCardComponent {
     private readonly failedActivation = signal(false);
 
     readonly isActive = computed(() => this.status() === SandboxCardStatus.CONFIGURED);
-    /** Loading or a change in flight: the spinner shows and the controls are locked, so nothing acts on a state that is not loaded or settled yet. */
-    readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()));
+    /** The configuration the card last settled on, which the policy editor below it follows; undefined until it is loaded. */
+    readonly configuration = signal<SandboxConfiguration | undefined>(undefined);
+    /** True while the policy editor saves the policies, which change the tests repository as well, so the card changes nothing meanwhile. */
+    readonly policySaving = signal(false);
+    /**
+     * Loading, a change in flight or a save of the policy editor: the spinner shows and the controls are locked, so nothing acts on a state that is not
+     * loaded or settled yet.
+     */
+    readonly isBusy = computed(() => this.loading() || TRANSIENT_SANDBOX_STATUSES.has(this.status()) || this.policySaving());
+    /**
+     * The policy editor is shown while the configuration the card last settled on is configured. It stays during a change or a load of the card, which only
+     * lock it, so its unsaved changes survive them; its own saves lock the card, see {@link policySaving}.
+     */
+    readonly showPolicyEditor = computed(() => this.configuration()?.status === SandboxConfigurationStatusEnum.Configured);
+    private readonly policyEditor = viewChild(SandboxPolicyEditorComponent);
+    /** Whether the policy editor has unsaved changes. They are saved apart from the exercise, so the exercise page asks before it is left. */
+    readonly hasUnsavedPolicyChanges = computed(() => (this.policyEditor()?.totalChanges() ?? 0) > 0);
     readonly isUnsupported = computed(() => this.status() === SandboxCardStatus.UNSUPPORTED);
     readonly isMisconfigured = computed(() => this.status() === SandboxCardStatus.MISCONFIGURED);
     /** The on/off switch is replaced by the reasons (UNSUPPORTED) or by Repair and Deactivate (MISCONFIGURED). */
@@ -297,6 +314,8 @@ export class SandboxConfigurationCardComponent {
         this.failedActivation.set(false);
         this.state.set({ status: SandboxCardStatus.CONFIGURED });
         this.lastSettledActive.set(true);
+        // The policies of the previous exercise, with their unsaved changes, are not shown for this one.
+        this.configuration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
     }
@@ -593,8 +612,14 @@ export class SandboxConfigurationCardComponent {
         this.state.set(cloneWith(this.state(), patch));
     }
 
+    /** The policy editor saved the policies, which committed this configuration. */
+    protected onPoliciesSaved(configuration: SandboxConfiguration): void {
+        this.settle(configuration);
+    }
+
     private settle(configuration: SandboxConfiguration): void {
         // The server has committed this state to the tests repository; the returned configuration is the source of truth.
+        this.configuration.set(configuration);
         const state = toCardState(configuration);
         this.state.set(state);
         this.lastSettledActive.set(state.status === SandboxCardStatus.CONFIGURED);

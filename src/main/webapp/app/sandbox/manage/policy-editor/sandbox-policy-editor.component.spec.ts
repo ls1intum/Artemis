@@ -1,0 +1,700 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { TranslateService } from '@ngx-translate/core';
+import { Subject, of, throwError } from 'rxjs';
+import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+
+import { AccountService } from 'app/core/auth/account.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
+import { Course } from 'app/course/shared/entities/course.model';
+import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
+import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
+import { SandboxPolicies } from 'app/openapi/model/sandbox-policies';
+import { SandboxPolicyReadOnlyReasonEnum } from 'app/openapi/model/sandbox-policy';
+import { SandboxPolicyChange } from 'app/openapi/model/sandbox-policy-change';
+import { SandboxPolicyDocument } from 'app/openapi/model/sandbox-policy-document';
+import { SandboxPolicySaveResult } from 'app/openapi/model/sandbox-policy-save-result';
+import { SandboxTestStructure } from 'app/openapi/model/sandbox-test-structure';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
+import { SandboxPolicyEditorComponent } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.component';
+import { EditorPolicy, withAssignment, withRows } from 'app/sandbox/manage/policy-editor/sandbox-policy-editor.util';
+
+const DOCUMENT: SandboxPolicyDocument = {
+    policyPath: 'test/SecurityPolicy.yaml',
+    languageConfiguration: 'JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ',
+    supervisedPackage: 'de.example',
+    testClasses: ['de.example.SortingTest'],
+    files: [{ path: 'data/input.txt', read: true, overwrite: false, create: false, execute: false, delete: false }],
+};
+
+const HASH = 'a'.repeat(40);
+
+/** The options of a request whose failure the editor shows itself. */
+const OWN_ERRORS = expect.objectContaining({ context: expect.any(HttpContext) });
+
+const loaded = (hash = HASH, extra: SandboxPolicies['policies'] = []): SandboxPolicies => ({
+    baseCommitHash: hash,
+    lastCommit: { hash, authorName: 'Instructor', date: '2026-11-15T10:00:00Z' },
+    policies: [
+        { policyPath: 'test/SecurityPolicy.yaml', content: 'thisPolicyFileCompliesToThePolicyVersion: 1\n', document: DOCUMENT, assignedTests: ['de.example.SortingTest'] },
+        ...extra,
+    ],
+    newPolicyTemplate: { policyPath: '', supervisedPackage: 'de.derived', testClasses: [] },
+});
+
+const configured = (version = '3.4.1'): SandboxConfiguration => ({ status: 'CONFIGURED', frameworkVersion: version });
+
+/** The protected members the template calls. */
+type Handlers = {
+    onPolicyChange(policy: EditorPolicy): void;
+    addPolicy(): void;
+    askDeletePolicy(policy: EditorPolicy): void;
+    deletePolicy(): void;
+    discard(): void;
+    save(): void;
+    retrySave(): void;
+    retryLoad(): void;
+    requestStructure(): void;
+    dismissBanner(): void;
+};
+
+describe('SandboxPolicyEditorComponent', () => {
+    let fixture: ComponentFixture<SandboxPolicyEditorComponent>;
+    let comp: SandboxPolicyEditorComponent;
+    let handlers: Handlers;
+    let api: { getPolicies: ReturnType<typeof vi.fn>; getTestStructure: ReturnType<typeof vi.fn>; savePolicies: ReturnType<typeof vi.fn> };
+    let instructor: boolean;
+
+    beforeEach(() => {
+        instructor = true;
+        api = {
+            getPolicies: vi.fn().mockReturnValue(of(loaded())),
+            getTestStructure: vi.fn().mockReturnValue(of({ testClasses: [] })),
+            savePolicies: vi.fn(),
+        };
+        TestBed.configureTestingModule({
+            providers: [
+                provideHttpClient(),
+                provideRouter([]),
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: SandboxPolicyApi, useValue: api },
+                { provide: AccountService, useValue: { isAtLeastInstructorForExercise: () => instructor } },
+            ],
+        });
+    });
+
+    function exercise(): ProgrammingExercise {
+        const programmingExercise = new ProgrammingExercise(undefined, undefined);
+        programmingExercise.id = 42;
+        programmingExercise.course = { id: 7 } as Course;
+        return programmingExercise;
+    }
+
+    function create(configuration: SandboxConfiguration | undefined = configured()): void {
+        fixture = TestBed.createComponent(SandboxPolicyEditorComponent);
+        comp = fixture.componentInstance;
+        handlers = comp as unknown as Handlers;
+        fixture.componentRef.setInput('programmingExercise', exercise());
+        fixture.componentRef.setInput('configuration', configuration);
+        fixture.detectChanges();
+    }
+
+    function element(testId: string): HTMLElement | null {
+        return (fixture.nativeElement as HTMLElement).querySelector(`[data-testid="${testId}"]`);
+    }
+
+    function sent(): SandboxPolicyChange {
+        return api.savePolicies.mock.calls.at(-1)![1] as SandboxPolicyChange;
+    }
+
+    /** Changes the first policy: one more package and one more test. */
+    function editFirstPolicy(): void {
+        const policy = comp.policies()[0];
+        const assigned = withAssignment(policy, ['de.example.SortingTest', 'de.example.StressTest'], []);
+        handlers.onPolicyChange({ ...assigned, working: withRows(assigned.working!, 'packages', [{ packageName: 'org.apache.commons' }]) });
+    }
+
+    /** Names new policies like the English translation, "Policy <number>". */
+    function nameNewPolicies(): void {
+        const translate = TestBed.inject(TranslateService);
+        vi.spyOn(translate, 'instant').mockImplementation((key: string | string[], params?: object) =>
+            key === 'artemisApp.sandbox.editor.policy.defaultName' ? `Policy ${(params as { number: number }).number}` : String(key),
+        );
+    }
+
+    /** The server answers a save with the policies as the commit saved them. */
+    function answerSaves(configuration = configured()): void {
+        api.savePolicies.mockImplementation((_exerciseId: number, change: SandboxPolicyChange) =>
+            of<SandboxPolicySaveResult>({
+                policies: {
+                    baseCommitHash: 'b'.repeat(40),
+                    lastCommit: { hash: 'b'.repeat(40) },
+                    policies: (change.policies ?? []).map((entry) => ({ policyPath: entry.document?.policyPath, document: entry.document, assignedTests: entry.assignedTests })),
+                },
+                configuration,
+            }),
+        );
+    }
+
+    it('loads the policies of the exercise and shows one panel per policy', () => {
+        create();
+        comp.sectionCollapsed.set(false);
+        fixture.detectChanges();
+
+        expect(api.getPolicies).toHaveBeenCalledWith(42, OWN_ERRORS);
+        expect(comp.policies().map((policy) => policy.name)).toEqual(['Security Policy']);
+        expect(comp.shortBaseCommit()).toBe('aaaaaaa');
+        expect(element('sandbox-policy-file')?.textContent).toContain('SecurityPolicy.yaml');
+        // Without changes there is nothing to save or discard, so the bar says that everything is saved and offers no buttons.
+        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.nothing');
+        expect(element('sandbox-policies-save-bar-idle')?.querySelector('button')).toBeNull();
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('shows the loading state, then a failed load with a retry', () => {
+        const answer = new Subject<SandboxPolicies>();
+        api.getPolicies.mockReturnValue(answer);
+        create();
+        comp.sectionCollapsed.set(false);
+        fixture.detectChanges();
+        expect(element('sandbox-policies-loading')).not.toBeNull();
+        expect(comp.editingDisabled()).toBe(true);
+
+        answer.error(new HttpErrorResponse({ status: 500 }));
+        fixture.detectChanges();
+        expect(comp.loadFailed()).toBe(true);
+        expect(element('sandbox-policies-load-error')).not.toBeNull();
+
+        api.getPolicies.mockReturnValue(of(loaded()));
+        element('sandbox-policies-retry')!.click();
+        fixture.detectChanges();
+        expect(comp.loadFailed()).toBe(false);
+        expect(comp.policies()).toHaveLength(1);
+    });
+
+    it('applies only the answer of the latest load', () => {
+        const first = new Subject<SandboxPolicies>();
+        const second = new Subject<SandboxPolicies>();
+        api.getPolicies.mockReturnValueOnce(first).mockReturnValueOnce(second);
+        create();
+        handlers.retryLoad();
+
+        second.next(loaded('c'.repeat(40)));
+        first.next(loaded('d'.repeat(40)));
+        first.error(new HttpErrorResponse({ status: 500 }));
+
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+        expect(comp.loadFailed()).toBe(false);
+    });
+
+    it('reads the policies again when the card settles on another configuration, unless there are unsaved changes', () => {
+        create();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+
+        editFirstPolicy();
+        fixture.componentRef.setInput('configuration', configured('3.4.1'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledTimes(2);
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+    });
+
+    it('pauses editing while the policies are read again, whose answer replaces them', () => {
+        create();
+        const reading = new Subject<SandboxPolicies>();
+        api.getPolicies.mockReturnValue(reading);
+
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(comp.loading()).toBe(true);
+        expect(comp.editingDisabled()).toBe(true);
+
+        reading.next(loaded('c'.repeat(40)));
+        expect(comp.editingDisabled()).toBe(false);
+    });
+
+    it('saves the changed policies and the deleted ones in one commit and shows what the commit saved', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
+        );
+        create();
+        nameNewPolicies();
+        const savedConfiguration = configured('3.3.0');
+        answerSaves(savedConfiguration);
+        const configurations: SandboxConfiguration[] = [];
+        const saving: boolean[] = [];
+        comp.configurationChange.subscribe((configuration) => configurations.push(configuration));
+        comp.savingChange.subscribe((value) => saving.push(value));
+
+        handlers.askDeletePolicy(comp.policies()[1]);
+        expect(comp.deleteWarning()).toEqual({ key: 'artemisApp.sandbox.editor.deletePolicy.saved', params: { file: 'Second.yaml', count: 1 } });
+        handlers.deletePolicy();
+        editFirstPolicy();
+        handlers.addPolicy();
+        const added = comp.policies()[1];
+        handlers.onPolicyChange(withAssignment(added, ['de.example.MergeTest'], []));
+
+        expect(comp.problems()).toEqual([]);
+        // The new policy starts with the two resource accesses of the first one, and the deleted policy releases its test class.
+        expect(comp.changeParts()).toEqual({ restrictions: 3, testCases: 3, testClasses: 0, added: 1, deleted: 1, renamed: 0, total: 8 });
+        handlers.save();
+
+        const change = sent();
+        expect(api.savePolicies.mock.calls[0][0]).toBe(42);
+        expect(change.baseCommitHash).toBe(HASH);
+        expect(change.commitMessage).toBe('artemisApp.sandbox.editor.commitMessage.other');
+        expect(change.policies).toHaveLength(2);
+        expect(change.policies![0].previousPolicyPath).toBe('test/SecurityPolicy.yaml');
+        expect(change.policies![0].document?.policyPath).toBe('test/SecurityPolicy.yaml');
+        expect(change.policies![0].document?.packages).toEqual([{ packageName: 'org.apache.commons' }]);
+        expect(change.policies![0].assignedTests).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
+        // A new policy goes next to the committed ones and copies the supervised code of the first one.
+        expect(change.policies![1].previousPolicyPath).toBeUndefined();
+        expect(change.policies![1].document?.policyPath).toBe('test/Policy2.yaml');
+        expect(change.policies![1].document?.supervisedPackage).toBe('de.example');
+        expect(change.removedPolicyPaths).toEqual(['test/Second.yaml']);
+
+        expect(saving).toEqual([true, false]);
+        expect(configurations).toEqual([savedConfiguration]);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+        expect(comp.totalChanges()).toBe(0);
+        expect(comp.deletedPolicies()).toEqual([]);
+        expect(comp.policies().map((policy) => policy.file?.policyPath)).toEqual(['test/SecurityPolicy.yaml', 'test/Policy2.yaml']);
+
+        // The card settles on the configuration of the save, whose policies the editor shows already.
+        fixture.componentRef.setInput('configuration', savedConfiguration);
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+    });
+
+    it('shows the save bar with the unsaved changes and saves from it', () => {
+        create();
+        answerSaves();
+        comp.sectionCollapsed.set(false);
+        editFirstPolicy();
+        fixture.detectChanges();
+
+        expect(element('sandbox-policies-save-bar')).not.toBeNull();
+        expect(comp.changeText()).toBe('artemisApp.sandbox.editor.saveBar.restrictions.one · artemisApp.sandbox.editor.saveBar.testCases.one');
+        expect(comp.commitMessage()).toBe('artemisApp.sandbox.editor.commitMessage.other');
+        element('sandbox-policies-save')!.click();
+        fixture.detectChanges();
+
+        expect(api.savePolicies).toHaveBeenCalledOnce();
+        expect(element('sandbox-banner-saved')).not.toBeNull();
+        // Changing a policy again ends the message about the last save.
+        editFirstPolicy();
+        expect(comp.banner()).toBeUndefined();
+    });
+
+    it('names what keeps the changes from being saved and does not save them', () => {
+        create();
+        handlers.addPolicy();
+        const added = comp.policies()[1];
+
+        // A new policy that no test uses would apply to nothing.
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.noTests']);
+        handlers.onPolicyChange({ ...withAssignment(added, ['de.example.MergeTest'], []), name: ' ' });
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.nameRequired']);
+        // Two policies that would be saved to the same file.
+        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Security Policy' });
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.sameFile']);
+
+        handlers.save();
+        expect(api.savePolicies).not.toHaveBeenCalled();
+    });
+
+    it('refuses to save a new policy to the file of a deleted one, which the save would write and delete at once', () => {
+        create();
+        handlers.askDeletePolicy(comp.policies()[0]);
+        handlers.deletePolicy();
+        handlers.addPolicy();
+        handlers.onPolicyChange({ ...withAssignment(comp.policies()[0], ['de.example.SortingTest'], []), name: 'Security Policy' });
+
+        // The new policy goes next to the deleted one, which still occupies its file until the save.
+        expect(comp.paths().get(comp.policies()[0].id)).toBe('test/SecurityPolicy.yaml');
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.sameFile']);
+    });
+
+    it('adds a policy with a name no other policy has, from the derived template when no policy is committed', () => {
+        api.getPolicies.mockReturnValue(of({ ...loaded(), policies: [] }));
+        create();
+        comp.sectionCollapsed.set(false);
+        fixture.detectChanges();
+        expect(element('sandbox-policies-empty')).not.toBeNull();
+        nameNewPolicies();
+
+        handlers.addPolicy();
+        handlers.addPolicy();
+        handlers.askDeletePolicy(comp.policies()[0]);
+        handlers.deletePolicy();
+        handlers.addPolicy();
+
+        expect(comp.policies().map((policy) => [policy.id, policy.name])).toEqual([
+            ['new-2', 'Policy 2'],
+            ['new-3', 'Policy 3'],
+        ]);
+        expect(comp.policies()[0].working?.supervisedPackage).toBe('de.derived');
+        // A policy that was never saved is just dropped.
+        expect(comp.deletedPolicies()).toEqual([]);
+        expect(comp.paths().get('new-2')).toBe('Policy2.yaml');
+    });
+
+    it('warns that deleting a policy that was never saved loses nothing', () => {
+        create();
+        handlers.addPolicy();
+        handlers.askDeletePolicy(comp.policies()[1]);
+
+        expect(comp.deleteOpen()).toBe(true);
+        expect(comp.deleteWarning()).toEqual({ key: 'artemisApp.sandbox.editor.deletePolicy.neverSaved' });
+        expect(comp.deleteQuestion().params).toEqual({ policy: comp.policies()[1].name });
+
+        comp.deletingPolicyId.set('unknown');
+        handlers.deletePolicy();
+        expect(comp.policies()).toHaveLength(2);
+    });
+
+    it('discards every unsaved change and says so', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
+        );
+        create();
+        editFirstPolicy();
+        handlers.askDeletePolicy(comp.policies()[1]);
+        handlers.deletePolicy();
+        expect(comp.discardQuestion()).toEqual({ key: 'artemisApp.sandbox.editor.discard.question.other', params: { count: 4 } });
+        expect(comp.discardWarning()).toEqual({ key: 'artemisApp.sandbox.editor.discard.warning', params: { commit: 'aaaaaaa' } });
+
+        handlers.discard();
+
+        expect(comp.totalChanges()).toBe(0);
+        expect(comp.policies()).toHaveLength(2);
+        expect(comp.policies()[0].working?.packages).toBeUndefined();
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.discarded' });
+        handlers.dismissBanner();
+        expect(comp.banner()).toBeUndefined();
+    });
+
+    it('keeps the unsaved changes when a save fails and names the reason the server gives', () => {
+        create();
+        editFirstPolicy();
+        const translate = TestBed.inject(TranslateService);
+        const refusal = (body: unknown) => throwError(() => new HttpErrorResponse({ status: 400, error: body }));
+
+        api.savePolicies.mockReturnValueOnce(refusal({ message: 'error.sandboxPolicyStale', title: 'Stale' }));
+        handlers.save();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'error.sandboxPolicyStale' });
+        expect(comp.totalChanges()).toBeGreaterThan(0);
+
+        // A key without a translation falls back to the English title of the server.
+        vi.spyOn(translate, 'instant').mockImplementation((key: string | string[]) => (key === 'error.unknownKey' ? 'translation-not-found[error.unknownKey]' : String(key)));
+        api.savePolicies.mockReturnValueOnce(refusal({ message: 'error.unknownKey', title: 'Refused', params: null }));
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Refused' });
+
+        api.savePolicies.mockReturnValueOnce(refusal({ detail: 'Details' }));
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'Details' });
+
+        api.savePolicies.mockReturnValueOnce(refusal(undefined));
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'failed', message: 'artemisApp.sandbox.editor.banner.failedGeneric' });
+
+        answerSaves();
+        handlers.retrySave();
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
+    it('reads the policies again when the save is pushed but could not be read back', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+
+        handlers.save();
+
+        expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedButNotRead' });
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+        expect(comp.totalChanges()).toBe(0);
+    });
+
+    it('resumes the processing of a pushed save with the same request, also after discarding', () => {
+        create();
+        editFirstPolicy();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        comp.sectionCollapsed.set(false);
+
+        handlers.save();
+        fixture.detectChanges();
+        const first = sent();
+        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
+        expect(element('sandbox-banner-processing-failed')).not.toBeNull();
+        // The push succeeded, so the editor shows the pushed policies.
+        expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+
+        // Neither discarding nor dismissing hides that the processing still has to be resumed.
+        handlers.discard();
+        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
+        handlers.dismissBanner();
+        expect(comp.banner()).toEqual({ kind: 'processingFailed' });
+
+        // A Retry that fails, e.g. without a connection, keeps the pushed change for the next Retry, which stays available while editing waits for it.
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        element('sandbox-banner-retry')!.click();
+        fixture.detectChanges();
+        expect(sent()).toBe(first);
+        expect(element('sandbox-banner-failed')).not.toBeNull();
+        expect(comp.editingDisabled()).toBe(true);
+        expect(comp.retryDisabled()).toBe(false);
+        expect((element('sandbox-banner-retry') as HTMLButtonElement).disabled).toBe(false);
+
+        answerSaves();
+        element('sandbox-banner-retry')!.click();
+        expect(sent()).toBe(first);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+        handlers.dismissBanner();
+        expect(comp.banner()).toBeUndefined();
+    });
+
+    it('does not save while the policies load, while the card changes the repository or while a save runs', () => {
+        create();
+        editFirstPolicy();
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValue(pending);
+
+        fixture.componentRef.setInput('locked', true);
+        handlers.save();
+        expect(api.savePolicies).not.toHaveBeenCalled();
+        expect(comp.editingDisabled()).toBe(true);
+
+        fixture.componentRef.setInput('locked', false);
+        comp.loading.set(true);
+        handlers.save();
+        expect(api.savePolicies).not.toHaveBeenCalled();
+
+        comp.loading.set(false);
+        handlers.save();
+        handlers.save();
+        expect(api.savePolicies).toHaveBeenCalledOnce();
+        expect(comp.isSaving()).toBe(true);
+        expect(comp.banner()).toEqual({ kind: 'saving' });
+        // A configuration the card settles on meanwhile does not read the policies the save is about to replace.
+        fixture.componentRef.setInput('configuration', configured('3.3.0'));
+        fixture.detectChanges();
+        expect(api.getPolicies).toHaveBeenCalledOnce();
+    });
+
+    it('drops the answers that arrive after the editor is destroyed', () => {
+        const pending = new Subject<SandboxPolicySaveResult>();
+        api.savePolicies.mockReturnValue(pending);
+        create();
+        editFirstPolicy();
+        const configurations: SandboxConfiguration[] = [];
+        comp.configurationChange.subscribe((configuration) => configurations.push(configuration));
+        handlers.save();
+        expect(pending.observed).toBe(true);
+
+        fixture.destroy();
+
+        expect(pending.observed).toBe(false);
+        pending.next({ policies: loaded('b'.repeat(40)), configuration: configured() });
+        expect(configurations).toEqual([]);
+    });
+
+    it('ignores a load that started before a save once the save answers', () => {
+        create();
+        editFirstPolicy();
+        answerSaves();
+        const stale = new Subject<SandboxPolicies>();
+        api.getPolicies.mockReturnValue(stale);
+        handlers.retryLoad();
+        comp.loading.set(false);
+
+        handlers.save();
+        stale.next(loaded('d'.repeat(40)));
+
+        expect(comp.loaded()?.baseCommitHash).toBe('b'.repeat(40));
+    });
+
+    it('loads the test structure of the commit the policies are based on once, and again after a failure', () => {
+        const structure: SandboxTestStructure = { testClasses: [{ qualifiedName: 'de.example.SortingTest', testCases: ['sorts'], testClass: true }] };
+        api.getTestStructure.mockReturnValue(of(structure));
+        create();
+
+        handlers.requestStructure();
+        handlers.requestStructure();
+        expect(api.getTestStructure).toHaveBeenCalledOnce();
+        expect(api.getTestStructure).toHaveBeenCalledWith(42, HASH, OWN_ERRORS);
+        expect(comp.structure()).toEqual(structure);
+
+        // Policies of another commit need the test cases of that commit.
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        handlers.retryLoad();
+        expect(comp.structure()).toBeUndefined();
+        api.getTestStructure.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        handlers.requestStructure();
+        expect(api.getTestStructure).toHaveBeenLastCalledWith(42, 'c'.repeat(40), OWN_ERRORS);
+        // Instead of waiting forever, the dialog shows no test cases, the test cases offer Retry, and the next request tries again.
+        expect(comp.structure()).toEqual({ testClasses: [] });
+        expect(comp.structureFailed()).toBe(true);
+        api.getTestStructure.mockReturnValue(of(structure));
+        handlers.requestStructure();
+        expect(api.getTestStructure).toHaveBeenCalledTimes(3);
+        expect(comp.structure()).toEqual(structure);
+        expect(comp.structureFailed()).toBe(false);
+    });
+
+    it('applies only the answer to the latest request of the test structure', () => {
+        const first = new Subject<SandboxTestStructure>();
+        const second = new Subject<SandboxTestStructure>();
+        api.getTestStructure.mockReturnValueOnce(first).mockReturnValueOnce(second);
+        create();
+        handlers.requestStructure();
+        api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+        handlers.retryLoad();
+        handlers.requestStructure();
+
+        second.next({ testClasses: [] });
+        first.next({ testClasses: [{ qualifiedName: 'de.example.OldTest' }] });
+        first.error(new HttpErrorResponse({ status: 500 }));
+
+        expect(comp.structure()).toEqual({ testClasses: [] });
+    });
+
+    it('labels the tests of the other policies with the policy that uses them', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Second.yaml', document: { ...DOCUMENT, policyPath: 'test/Second.yaml' }, assignedTests: ['de.example.OtherTest'] }])),
+        );
+        create();
+        const [first, second] = comp.policies();
+
+        expect(comp.otherTestsByPolicy().get(first.id)).toEqual(new Map([['de.example.OtherTest', 'Second']]));
+        expect(comp.otherTestsByPolicy().get(second.id)).toEqual(new Map([['de.example.SortingTest', 'Security Policy']]));
+    });
+
+    it('shows the policies read-only to users who may not save them', () => {
+        instructor = false;
+        create();
+        comp.sectionCollapsed.set(false);
+        fixture.detectChanges();
+
+        expect(comp.canSave()).toBe(false);
+        expect(comp.editingDisabled()).toBe(true);
+        expect(element('sandbox-policies-save-bar-idle')?.textContent).toContain('artemisApp.sandbox.editor.saveBar.instructorsOnly');
+        expect((element('sandbox-policies-add') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('names the policies it cannot edit and links to the tests repository', () => {
+        api.getPolicies.mockReturnValue(
+            of(loaded(HASH, [{ policyPath: 'test/Broken.yaml', content: 'policy: [', readOnlyReason: SandboxPolicyReadOnlyReasonEnum.YamlError, errorLine: 1 }])),
+        );
+        create();
+
+        expect(comp.readOnlyPolicies().map((policy) => policy.id)).toEqual(['test/Broken.yaml']);
+        expect(comp.repositoryLink()).toEqual(['/course-management', 7, 'programming-exercises', 42, 'repository', 'TESTS']);
+        expect(element('sandbox-banner-read-only')?.textContent).toContain('artemisApp.sandbox.editor.policy.readOnlyReason.YAML_ERROR');
+        expect(element('sandbox-banner-open-repository')).not.toBeNull();
+        // A policy the editor cannot read is not saved and keeps no other policy from being saved.
+        editFirstPolicy();
+        expect(comp.problems()).toEqual([]);
+    });
+
+    it('offers no link to the tests repository of an exercise without a course', () => {
+        create();
+        const withoutCourse = exercise();
+        withoutCourse.course = undefined;
+        fixture.componentRef.setInput('programmingExercise', withoutCourse);
+
+        expect(comp.repositoryLink()).toBeUndefined();
+    });
+
+    it('pauses editing while it reads the policies of a pushed save and while their processing waits for Retry', () => {
+        create();
+        editFirstPolicy();
+        const reading = new Subject<SandboxPolicies>();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+        api.getPolicies.mockReturnValue(reading);
+
+        handlers.save();
+        expect(comp.isSaving()).toBe(false);
+        // An edit made now would be replaced by the policies the save pushed.
+        expect(comp.editingDisabled()).toBe(true);
+        reading.next(loaded('c'.repeat(40)));
+        expect(comp.editingDisabled()).toBe(false);
+
+        editFirstPolicy();
+        const failedRead = new Subject<SandboxPolicies>();
+        api.savePolicies.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxProcessingFailed' } })));
+        api.getPolicies.mockReturnValue(failedRead);
+        handlers.save();
+        expect(comp.editingDisabled()).toBe(true);
+        failedRead.error(new HttpErrorResponse({ status: 500 }));
+        expect(comp.loadFailed()).toBe(true);
+
+        api.getPolicies.mockReturnValue(of(loaded('d'.repeat(40))));
+        handlers.retryLoad();
+        // Retry of the processing sends the pushed change again and replaces the policies, so editing stays paused until it succeeds.
+        expect(comp.editingDisabled()).toBe(true);
+        answerSaves();
+        handlers.retrySave();
+        expect(comp.editingDisabled()).toBe(false);
+        expect(comp.banner()).toEqual({ kind: 'saved', hash: 'bbbbbbb' });
+    });
+
+    it('lets a policy that no test used before keep having none while it keeps its file', () => {
+        api.getPolicies.mockReturnValue(of(loaded(HASH, [{ policyPath: 'test/Unused.yaml', document: { ...DOCUMENT, policyPath: 'test/Unused.yaml' }, assignedTests: [] }])));
+        create();
+        const unused = comp.policies()[1];
+
+        handlers.onPolicyChange({ ...unused, working: withRows(unused.working!, 'packages', [{ packageName: 'org.apache.commons' }]) });
+        expect(comp.problems()).toEqual([]);
+
+        // Renamed, it would be written to another file, which no test uses.
+        handlers.onPolicyChange({ ...comp.policies()[1], name: 'Renamed' });
+        expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.noTests']);
+    });
+
+    it('shows the failures of its requests itself, without the error alert of the interceptor', () => {
+        create();
+        editFirstPolicy();
+        answerSaves();
+        handlers.requestStructure();
+        handlers.save();
+
+        const contexts = [api.getPolicies, api.getTestStructure, api.savePolicies].map((method) => method.mock.calls[0].at(-1).context as HttpContext);
+        expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true]);
+    });
+
+    it('declares the helper classes of the existing policy in a new one', () => {
+        api.getPolicies.mockReturnValue(
+            of({ ...loaded(), policies: [{ ...loaded().policies![0], document: { ...DOCUMENT, testClasses: ['de.example.SortingTest', 'de.example.Helper'] } }] }),
+        );
+        create();
+
+        handlers.addPolicy();
+
+        const added = comp.policies()[1];
+        expect(added.extraClasses).toEqual(['de.example.Helper']);
+        expect(added.working?.testClasses).toEqual(['de.example.Helper']);
+        expect(added.tests).toEqual([]);
+    });
+
+    it('starts a new policy with the resource accesses the existing policy permits in the editor', () => {
+        create();
+        editFirstPolicy();
+
+        handlers.addPolicy();
+
+        const [first, added] = comp.policies();
+        expect(added.working?.packages).toEqual(first.working?.packages);
+        expect(added.working?.files).toEqual(first.working?.files);
+        // The new file lists them, so each counts as a change of the new policy.
+        expect(comp.summaries().get(added.id)?.restrictions).toBeGreaterThan(0);
+    });
+});

@@ -479,7 +479,7 @@ export const examManagementRoutes: Routes = [
             // Import programming exercise from file
             programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/import-from-file', 'artemisApp.programmingExercise.home.importLabel'),
             // Edit Programming Exercise
-            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit'),
+            programmingExerciseUpdateRoute(':examId/exercise-groups/:exerciseGroupId/programming-exercises/:exerciseId/edit', undefined, [PendingChangesGuard]),
             {
                 path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/:exerciseId',
                 loadComponent: () => import('app/text/manage/detail/text-exercise-detail.component').then((m) => m.TextExerciseDetailComponent),
