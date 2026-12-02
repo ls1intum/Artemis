@@ -108,9 +108,17 @@
                         "one": "1 deklarierte Testklasse",
                         "other": "{{ count }} deklarierte Testklassen"
                     },
-                    "settings": {
-                        "one": "1 Richtlinieneinstellung",
-                        "other": "{{ count }} Richtlinieneinstellungen"
+                    "added": {
+                        "one": "1 neue Sicherheitsrichtlinie",
+                        "other": "{{ count }} neue Sicherheitsrichtlinien"
+                    },
+                    "deleted": {
+                        "one": "1 gelöschte Sicherheitsrichtlinie",
+                        "other": "{{ count }} gelöschte Sicherheitsrichtlinien"
+                    },
+                    "renamed": {
+                        "one": "1 umbenannte Sicherheitsrichtlinie",
+                        "other": "{{ count }} umbenannte Sicherheitsrichtlinien"
                     },
                     "notEnforced": "Nichts wird durchgesetzt, bevor du speicherst.",
                     "nothing": "Alles ist gespeichert.",

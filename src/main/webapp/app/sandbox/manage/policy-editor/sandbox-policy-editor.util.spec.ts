@@ -133,7 +133,7 @@ describe('sandbox-policy-editor.util', () => {
         expect(summary.restrictionsByKind.packages).toBe(1);
         expect(summary.testCases).toBe(3);
         expect(summary.testClasses).toBe(1);
-        expect(summary.settings).toBe(1);
+        expect(summary.renamed).toBe(1);
         expect(summary.isNew).toBe(false);
         expect(summary.total).toBe(6);
         expect(changed.working.testClasses).toEqual(['de.example.SortingTest', 'de.example.StressTest']);
@@ -159,7 +159,7 @@ describe('sandbox-policy-editor.util', () => {
 
         const summary = summarizeChanges(policy);
 
-        expect(summary).toEqual(expect.objectContaining({ isNew: true, restrictions: 1, testCases: 1, settings: 0, total: 3 }));
+        expect(summary).toEqual(expect.objectContaining({ isNew: true, restrictions: 1, testCases: 1, renamed: 0, total: 3 }));
     });
 
     it('starts a new policy with the settings of the supervised code and nothing permitted', () => {
@@ -171,6 +171,16 @@ describe('sandbox-policy-editor.util', () => {
             testClasses: [],
         });
         expect(newPolicyDocument(undefined, 'Stress.yaml')).toEqual(expect.objectContaining({ policyPath: 'Stress.yaml', testClasses: [], supervisedPackage: undefined }));
+    });
+
+    it('starts a new policy with the resource accesses of another policy, as copies', () => {
+        const document = newPolicyDocument(DOCUMENT, 'Stress.yaml', DOCUMENT);
+
+        expect(document).toEqual(expect.objectContaining({ policyPath: 'Stress.yaml', testClasses: [], files: DOCUMENT.files, threads: DOCUMENT.threads }));
+        expect(document.network).toBeUndefined();
+        // Changing a row of the new policy leaves the policy it started from unchanged.
+        document.files![0].read = false;
+        expect(DOCUMENT.files![0].read).toBe(true);
     });
 
     it('restores an entry without assigning a whole class together with one of its test cases', () => {
@@ -186,6 +196,10 @@ describe('sandbox-policy-editor.util', () => {
         expect(policyFileName('  ')).toBe('');
         expect(nameFromPath('policies/StressTests.yaml')).toBe('Stress Tests');
         expect(nameFromPath('own_tests.yml')).toBe('own tests');
+        // The name of a numbered policy survives the round trip through its file name, also after reloading the editor.
+        expect(nameFromPath(policyFileName('Security Policy 2'))).toBe('Security Policy 2');
+        expect(nameFromPath('StressTestsV2.yaml')).toBe('Stress Tests V2');
+        expect(nameFromPath('Java17Tests.yaml')).toBe('Java 17 Tests');
         expect(fileNameOf('policies/StressTests.yaml')).toBe('StressTests.yaml');
         expect(fileNameOf('StressTests.yaml')).toBe('StressTests.yaml');
         expect(policyPathFor('Security Policy', 'policies/SecurityPolicy.yaml', [])).toBe('policies/SecurityPolicy.yaml');

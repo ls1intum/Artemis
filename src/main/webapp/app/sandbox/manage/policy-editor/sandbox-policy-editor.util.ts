@@ -85,8 +85,8 @@ export interface PolicyChangeSummary {
     testCases: number;
     /** Extra test classes declared or removed. */
     testClasses: number;
-    /** A changed name. */
-    settings: number;
+    /** 1 if the name changed, which renames the file of a committed policy; 0 otherwise. */
+    renamed: number;
     /** Whether the policy is not committed yet; it counts once for itself. */
     isNew: boolean;
     total: number;
@@ -330,7 +330,7 @@ export function summarizeChanges(policy: EditorPolicy): PolicyChangeSummary {
     const restrictionsByKind = { files: 0, network: 0, commands: 0, threads: 0, packages: 0 };
     const isNew = isNewPolicy(policy);
     if (!policy.working) {
-        return { restrictions: 0, restrictionsByKind, testCases: 0, testClasses: 0, settings: 0, isNew, total: 0 };
+        return { restrictions: 0, restrictionsByKind, testCases: 0, testClasses: 0, renamed: 0, isNew, total: 0 };
     }
     const working = policy.working;
     for (const kind of RESOURCE_KINDS) {
@@ -339,10 +339,10 @@ export function summarizeChanges(policy: EditorPolicy): PolicyChangeSummary {
     const restrictions = RESOURCE_KINDS.reduce((sum, kind) => sum + restrictionsByKind[kind], 0);
     const tests = listChanges(policy.baseTests, policy.tests);
     const testClasses = listChanges(policy.baseExtraClasses, policy.extraClasses);
-    const settings = isNew || policy.name === committedName(policy) ? 0 : 1;
+    const renamed = isNew || policy.name === committedName(policy) ? 0 : 1;
     const testCases = tests.added.length + tests.removed.length;
     const classChanges = testClasses.added.length + testClasses.removed.length;
-    return { restrictions, restrictionsByKind, testCases, testClasses: classChanges, settings, isNew, total: restrictions + testCases + classChanges + settings + (isNew ? 1 : 0) };
+    return { restrictions, restrictionsByKind, testCases, testClasses: classChanges, renamed, isNew, total: restrictions + testCases + classChanges + renamed + (isNew ? 1 : 0) };
 }
 
 /** @returns whether the policy is not committed yet */
@@ -398,10 +398,16 @@ export function policyPathFor(name: string, committedPath: string | undefined, e
     return slash >= 0 ? sibling.substring(0, slash + 1) + fileName : fileName;
 }
 
-/** @returns the name shown for a committed policy, derived from its file name, e.g. "Security Policy" for {@code SecurityPolicy.yaml} */
+/**
+ * @returns the name shown for a committed policy, derived from its file name, e.g. "Security Policy" for {@code SecurityPolicy.yaml} and "Security Policy 2" for
+ *          {@code SecurityPolicy2.yaml}, the file name of the second policy the editor adds
+ */
 export function nameFromPath(policyPath: string): string {
     const fileName = policyPath.substring(policyPath.lastIndexOf('/') + 1).replace(/\.ya?ml$/i, '');
-    return fileName.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');
+    return fileName
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/([a-z])(\d)/g, '$1 $2')
+        .replace(/[_-]+/g, ' ');
 }
 
 /** @returns the file name of a policy path */
@@ -409,13 +415,24 @@ export function fileNameOf(policyPath: string): string {
     return policyPath.substring(policyPath.lastIndexOf('/') + 1);
 }
 
-/** Creates the document of a new policy from the first committed policy, which shares the settings of the supervised code, with nothing permitted. */
-export function newPolicyDocument(template: PolicyDocument | undefined, policyPath: string): PolicyDocument {
-    return {
+/**
+ * Creates the document of a new policy.
+ *
+ * @param template  the document that shares the settings of the supervised code, usually the first committed policy
+ * @param policyPath the path of the new policy
+ * @param permitted the document whose allowed resource accesses the new policy starts with, usually the first policy as the editor shows it: test cases
+ *                  moved to the new policy keep what they used before, and the instructor removes what they do not need; nothing is permitted without it
+ */
+export function newPolicyDocument(template: PolicyDocument | undefined, policyPath: string, permitted?: PolicyDocument): PolicyDocument {
+    const empty: PolicyDocument = {
         policyPath,
         languageConfiguration: template?.languageConfiguration,
         supervisedPackage: template?.supervisedPackage,
         mainClass: template?.mainClass,
         testClasses: [],
     };
+    return RESOURCE_KINDS.reduce((document, kind) => {
+        const rows = rowsOf(permitted, kind);
+        return rows.length ? withRows(document, kind, rows) : document;
+    }, empty);
 }

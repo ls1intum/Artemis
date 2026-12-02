@@ -236,7 +236,8 @@ describe('SandboxPolicyEditorComponent', () => {
         handlers.onPolicyChange(withAssignment(added, ['de.example.MergeTest'], []));
 
         expect(comp.problems()).toEqual([]);
-        expect(comp.changeParts()).toEqual({ restrictions: 1, testCases: 2, testClasses: 0, settings: 2, total: 5 });
+        // The new policy starts with the two resource accesses of the first one, and the deleted policy releases its test class.
+        expect(comp.changeParts()).toEqual({ restrictions: 3, testCases: 3, testClasses: 0, added: 1, deleted: 1, renamed: 0, total: 8 });
         handlers.save();
 
         const change = sent();
@@ -362,7 +363,7 @@ describe('SandboxPolicyEditorComponent', () => {
         editFirstPolicy();
         handlers.askDeletePolicy(comp.policies()[1]);
         handlers.deletePolicy();
-        expect(comp.discardQuestion()).toEqual({ key: 'artemisApp.sandbox.editor.discard.question.other', params: { count: 3 } });
+        expect(comp.discardQuestion()).toEqual({ key: 'artemisApp.sandbox.editor.discard.question.other', params: { count: 4 } });
         expect(comp.discardWarning()).toEqual({ key: 'artemisApp.sandbox.editor.discard.warning', params: { commit: 'aaaaaaa' } });
 
         handlers.discard();
@@ -667,5 +668,18 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(added.extraClasses).toEqual(['de.example.Helper']);
         expect(added.working?.testClasses).toEqual(['de.example.Helper']);
         expect(added.tests).toEqual([]);
+    });
+
+    it('starts a new policy with the resource accesses the existing policy permits in the editor', () => {
+        create();
+        editFirstPolicy();
+
+        handlers.addPolicy();
+
+        const [first, added] = comp.policies();
+        expect(added.working?.packages).toEqual(first.working?.packages);
+        expect(added.working?.files).toEqual(first.working?.files);
+        // The new file lists them, so each counts as a change of the new policy.
+        expect(comp.summaries().get(added.id)?.restrictions).toBeGreaterThan(0);
     });
 });
