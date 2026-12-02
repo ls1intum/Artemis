@@ -103,6 +103,8 @@ type Banner =
     | { kind: 'orphaned'; files: string }
     /** The change is pushed, but the builds it should start did not; Retry resumes them. */
     | { kind: 'processingFailed' }
+    /** A save that kept the unsaved changes, i.e. a switch of library scanning, is pushed, but reading the saved policies failed. */
+    | { kind: 'readFailed' }
     | { kind: 'info'; text: string };
 
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */
@@ -552,9 +554,9 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
+                        this.endRecovery();
                         this.apply(toLoadedPolicies(policies));
                         this.loading.set(false);
-                        this.recovering.set(false);
                     }
                 },
                 error: () => {
@@ -629,16 +631,23 @@ export class SandboxPolicyEditorComponent {
             .subscribe({
                 next: (policies) => {
                     if (request === this.loadRequests) {
+                        this.endRecovery();
                         this.rebaseOnto(toLoadedPolicies(policies), announce);
                         this.loading.set(false);
                         this.loadFailed.set(false);
-                        this.recovering.set(false);
                     }
                 },
                 error: () => {
                     if (request === this.loadRequests) {
                         this.loading.set(false);
-                        this.recovering.set(false);
+                        if (this.recovering()) {
+                            // A pushed switch of library scanning is not shown yet, so editing stays paused until Reload reads the saved policies; the
+                            // unsaved changes are kept for it. A save whose processing failed offers its own Retry instead.
+                            if (!this.unprocessed()) {
+                                this.banner.set({ kind: 'readFailed' });
+                            }
+                            return;
+                        }
                         // The editor is still based on the older commit, so saving would conflict again: the banner says so and keeps offering Reload.
                         const banner = this.banner();
                         if (banner?.kind === 'conflict') {
@@ -971,6 +980,21 @@ export class SandboxPolicyEditorComponent {
                     }
                 },
             });
+    }
+
+    /** Ends the reading of pushed policies once they are read, and says so if reading them had failed before. */
+    private endRecovery(): void {
+        this.recovering.set(false);
+        if (this.banner()?.kind === 'readFailed') {
+            this.banner.set({ kind: 'info', text: this.translateService.instant(`${PREFIX}.banner.savedRead`) });
+        }
+    }
+
+    /** Reads the saved policies again after reading them failed, keeping the unsaved changes. */
+    protected rereadSaved(): void {
+        if (this.recovering() && !this.loading()) {
+            this.reload(false);
+        }
     }
 
     /**

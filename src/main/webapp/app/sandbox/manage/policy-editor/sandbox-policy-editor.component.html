@@ -276,6 +276,28 @@
                         </span>
                     </tumaet-ui-message>
                 }
+                @case ('readFailed') {
+                    <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" role="alert" data-testid="sandbox-banner-read-failed">
+                        <span class="sp-message-row">
+                            <span class="sp-grow">
+                                <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.readFailed'"></span>
+                                <span class="text-sm" [jhiTranslate]="prefix + 'banner.readFailedText'"></span>
+                            </span>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="loading() || locked()"
+                                (click)="rereadSaved()"
+                                data-testid="sandbox-banner-reread"
+                            >
+                                {{ prefix + 'banner.reload' | artemisTranslate }}
+                            </button>
+                        </span>
+                    </tumaet-ui-message>
+                }
                 @case ('info') {
                     <tumaet-ui-message severity="info" [icon]="faCircleInfo" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-info">
                         <span class="text-sm">{{ current.text }}</span>

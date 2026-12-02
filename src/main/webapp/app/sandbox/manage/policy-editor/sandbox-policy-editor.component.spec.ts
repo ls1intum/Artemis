@@ -1304,6 +1304,39 @@ describe('SandboxPolicyEditorComponent', () => {
             expect(comp.editingDisabled()).toBe(false);
         });
 
+        it('keeps editing paused and offers Reload while a pushed switch cannot be read, keeping the unsaved changes', () => {
+            api.getPolicies.mockReturnValue(of({ ...scanned(), scanAvailable: true }));
+            create();
+            comp.sectionCollapsed.set(false);
+            fixture.detectChanges();
+            editFirstPolicy();
+            api.savePolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'error.sandboxPolicySavedButNotRead' } })));
+            api.getPolicies.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+
+            (comp as unknown as { requestScan(on: boolean): void }).requestScan(false);
+            (comp as unknown as { switchScanning(): void }).switchScanning();
+
+            // Stopping the scanning is pushed, but the editor still shows the policies before it, so it neither edits nor switches until it has read them.
+            expect(comp.banner()).toEqual({ kind: 'readFailed' });
+            expect(comp.scanning()).toBe(true);
+            expect(comp.editingDisabled()).toBe(true);
+            expect(comp.scanDisabled()).toBe(true);
+            expect(comp.totalChanges()).toBe(2);
+            fixture.detectChanges();
+            const reread = element('sandbox-banner-reread') as HTMLButtonElement;
+            expect(reread.disabled).toBe(false);
+
+            // Reload reads the saved policies and rebases the unsaved changes onto them.
+            api.getPolicies.mockReturnValue(of(loaded('c'.repeat(40))));
+            reread.click();
+
+            expect(comp.loaded()?.baseCommitHash).toBe('c'.repeat(40));
+            expect(comp.scanning()).toBe(false);
+            expect(comp.totalChanges()).toBe(2);
+            expect(comp.editingDisabled()).toBe(false);
+            expect(comp.banner()).toEqual({ kind: 'info', text: 'artemisApp.sandbox.editor.banner.savedRead' });
+        });
+
         it('counts every configuration that checks library calls as scanning, and stops a partial scan without the agent', () => {
             const second = {
                 policyPath: 'test/Second.yaml',
