@@ -87,6 +87,15 @@ public record HyperionCourseSettings(boolean poolGenerationEnabled, int singleCh
     }
 
     /**
+     * @param enabled whether the scheduler should build this pool
+     * @return these settings with the requested overnight generation preference
+     */
+    public HyperionCourseSettings withPoolGenerationEnabled(boolean enabled) {
+        return new HyperionCourseSettings(enabled, singleChoiceQuestionsPerLectureUnit, multipleChoiceEnabled, multipleChoiceQuestionsPerLectureUnit,
+                multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent, hardPercent);
+    }
+
+    /**
      * Returns the share of each lecture unit's questions generated at a difficulty.
      *
      * @param difficulty the difficulty
