@@ -762,10 +762,10 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 // then asserts on, namely that FileUtil refuses to overwrite it. Going through the helper under test
                 // would defeat the test.
                 .doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.FileUtilUnitTest")
-                // FileUtil.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
+                // TempFileUtilService.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
                 // exactly what Apache FileUtils cannot promise: it falls back to copying and deleting, which can leave
                 // an incomplete target behind. Callers that need that guarantee go through the helper.
-                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.util.FileUtil")
+                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.TempFileUtilService")
                 // FailedBuildLogService publishes a log file by writing a sibling temporary file and renaming it into
                 // place, so that a reader never sees half a file. It needs REPLACE_EXISTING, which publishAtomically
                 // does not offer, and it falls back to a plain rename where the export cannot promise an atomic one,

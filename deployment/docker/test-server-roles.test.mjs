@@ -42,7 +42,7 @@ test('test servers render role-specific images and profiles with Ansible overrid
             const profiles = localci ? 'prod,core,localci,localvc,buildagent,docker' : 'prod,core,jenkins,localvc,docker';
             writeFileSync(
                 env.ARTEMIS_ENV_FILE,
-                `SPRING_PROFILES_ACTIVE: '${profiles}'\nSPRING_DATASOURCE_PASSWORD='fixture-db-secret'\nARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='3'\nARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED='true'\nARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY='http://runner-proxy:3128'\n`,
+                `SPRING_PROFILES_ACTIVE: '${profiles}'\nSPRING_DATASOURCE_PASSWORD='fixture-db-secret'\nARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION='false'\nARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT='12G'\nARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='3'\nARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED='true'\nARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY='http://runner-proxy:3128'\n`,
             );
             const topology = execFileSync('bash', [join(directory, 'prepare-test-server-agent.sh'), env.ARTEMIS_ENV_FILE, '--detect-topology'], { encoding: 'utf8' });
             assert.equal(topology.trim(), localci ? 'localci' : 'core');
@@ -84,6 +84,8 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert.equal(agent.build.args.ARTEMIS_ROLE, 'buildagent');
                 assert.equal(agent.environment.SPRING_PROFILES_ACTIVE, 'prod,buildagent');
                 assert.equal(agent.environment.SPRING_DATASOURCE_PASSWORD, undefined);
+                assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION, 'false');
+                assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT, '12G');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE, '3');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED, 'true');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY, 'http://runner-proxy:3128');

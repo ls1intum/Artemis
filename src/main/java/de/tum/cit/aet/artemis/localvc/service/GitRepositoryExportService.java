@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.localvc.service.git.InMemoryRepositoryBuilder;
 import de.tum.cit.aet.artemis.localvc.service.git.SnapshotZipFormat;
@@ -174,7 +175,7 @@ public class GitRepositoryExportService {
             try (Repository bareRepository = bareGitRepositoryService.getBareRepository(new LocalVCRepositoryUri(repositoryUri.toString()), false)) {
                 InMemoryRepositoryBuilder.writeToDirectory(bareRepository, partialPath);
             }
-            FileUtil.publishAtomically(partialPath, repositoryPath);
+            TempFileUtilService.publishAtomically(partialPath, repositoryPath);
         }
         finally {
             if (Files.exists(partialPath) && !FileUtils.deleteQuietly(partialPath.toFile())) {
@@ -223,7 +224,7 @@ public class GitRepositoryExportService {
             catch (GitAPIException e) {
                 throw new IOException("Could not archive the repository " + repositoryUri, e);
             }
-            FileUtil.publishAtomically(partialFilePath, zipFilePath);
+            TempFileUtilService.publishAtomically(partialFilePath, zipFilePath);
         }
         finally {
             if (!FileUtils.deleteQuietly(partialFilePath.toFile()) && Files.exists(partialFilePath)) {
