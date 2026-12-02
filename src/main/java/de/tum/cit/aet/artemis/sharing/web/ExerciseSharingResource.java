@@ -255,8 +255,7 @@ public class ExerciseSharingResource {
     }
 
     /**
-     * Whether the given value is an absolute URL with the scheme http or https and an authority.
-     * The authority is checked instead of the host, because {@link URI#getHost()} is null for names a browser accepts, such as {@code artemis_app}.
+     * Whether the given value is an absolute URL with the scheme http or https, a host and, if given, a numeric port.
      *
      * @param url the value to check, may be null
      * @return true if it can be handed to the Sharing Platform as callback
@@ -267,11 +266,35 @@ public class ExerciseSharingResource {
         }
         try {
             URI uri = new URI(url);
-            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && StringUtils.isNotBlank(uri.getRawAuthority());
+            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && hasHostAndValidPort(uri);
         }
         catch (URISyntaxException e) {
             return false;
         }
+    }
+
+    /**
+     * Whether the authority of the URI names a host and, if it has a port, the port is numeric.
+     * {@link URI#getHost()} is null for names a browser accepts, such as {@code artemis_app}, so the authority is checked as well.
+     *
+     * @param uri the URI to check
+     * @return true if the URI has a host
+     */
+    private static boolean hasHostAndValidPort(URI uri) {
+        if (uri.getHost() != null) {
+            return true;
+        }
+        String authority = uri.getRawAuthority();
+        if (authority == null) {
+            return false;
+        }
+        String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
+        int portSeparator = hostAndPort.lastIndexOf(':');
+        if (portSeparator < 0) {
+            return StringUtils.isNotBlank(hostAndPort);
+        }
+        String port = hostAndPort.substring(portSeparator + 1);
+        return StringUtils.isNotBlank(hostAndPort.substring(0, portSeparator)) && StringUtils.isNumeric(port) && port.length() <= 5;
     }
 
     /**

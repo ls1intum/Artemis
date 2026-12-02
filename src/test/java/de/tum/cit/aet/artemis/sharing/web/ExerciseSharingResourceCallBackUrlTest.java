@@ -57,7 +57,7 @@ class ExerciseSharingResourceCallBackUrlTest {
     @Test
     void invalidCallBackUrlsAreRejectedBeforeTheExport() {
         for (String invalidCallBackUrl : List.of("javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "/relative/path", "//testing/xyz1", "http:///no-host",
-                "ftp://testing/xyz1", "http://testing/\"<script>", "", " ")) {
+                "ftp://testing/xyz1", "http://testing/\"<script>", "http://:8080/", "http://user@:80/", "http://artemis_app:port/", "http://artemis_app:/", "", " ")) {
             assertThatExceptionOfType(BadRequestAlertException.class).as(invalidCallBackUrl).isThrownBy(() -> resource.exportExerciseToSharing(invalidCallBackUrl, EXERCISE_ID))
                     .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("callBackUrlInvalid"));
         }
