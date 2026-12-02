@@ -438,7 +438,7 @@
             "startExercisesTooltip": "Prepare exam exercises for all generated individual exams",
             "evaluateQuizExercises": "Evaluate quizzes",
             "assessUnsubmittedStudentExams": "Assess unsubmitted exams",
-            "searchForStudents": "Search for students by login or name (comma separated)",
+            "searchForStudents": "Search for students by login, name or matriculation number (comma separated)",
             "student": "Student",
             "workingTime": "Working time",
             "started": "Started",
