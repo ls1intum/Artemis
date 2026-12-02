@@ -264,6 +264,7 @@ class GradleContainerPoolServiceTest {
     }
 
     private BuildConfig job(ProgrammingLanguage language, ProjectType project, String image) {
-        return new BuildConfig("script", image, null, null, null, null, language, project, false, false, null, 0, null, null, null, null, true);
+        return new BuildConfig(BuildConfig.PREWARMED_GRADLE_SCRIPT_HEADER + "script", image, null, null, null, null, language, project, false, false, null, 0, null, null, null,
+                null);
     }
 }

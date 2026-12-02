@@ -19,16 +19,15 @@ import de.tum.cit.aet.artemis.programming.domain.StaticCodeAnalysisTool;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record BuildConfig(String buildScript, String dockerImage, String commitHashToBuild, String assignmentCommitHash, String testCommitHash, String branch,
         ProgrammingLanguage programmingLanguage, ProjectType projectType, boolean scaEnabled, boolean sequentialTestRunsEnabled, List<String> resultPaths, int timeoutSeconds,
-        String assignmentCheckoutPath, String testCheckoutPath, String solutionCheckoutPath, DockerRunConfig dockerRunConfig, boolean gradlePrewarmEligible)
-        implements Serializable {
+        String assignmentCheckoutPath, String testCheckoutPath, String solutionCheckoutPath, DockerRunConfig dockerRunConfig) implements Serializable {
 
     public static final String GRADLE_PREWARM_JVM_OPTIONS = "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC";
 
-    public BuildConfig(String buildScript, String dockerImage, String commitHashToBuild, String assignmentCommitHash, String testCommitHash, String branch,
-            ProgrammingLanguage programmingLanguage, ProjectType projectType, boolean scaEnabled, boolean sequentialTestRunsEnabled, List<String> resultPaths, int timeoutSeconds,
-            String assignmentCheckoutPath, String testCheckoutPath, String solutionCheckoutPath, DockerRunConfig dockerRunConfig) {
-        this(buildScript, dockerImage, commitHashToBuild, assignmentCommitHash, testCommitHash, branch, programmingLanguage, projectType, scaEnabled, sequentialTestRunsEnabled,
-                resultPaths, timeoutSeconds, assignmentCheckoutPath, testCheckoutPath, solutionCheckoutPath, dockerRunConfig, false);
+    /** The core writes this header before any instructor-provided phase when all active phases match the prewarm profile. */
+    public static final String PREWARMED_GRADLE_SCRIPT_HEADER = "#!/usr/bin/env bash\n# Artemis: use prewarmed Gradle\n";
+
+    public boolean gradlePrewarmEligible() {
+        return buildScript != null && buildScript.startsWith(PREWARMED_GRADLE_SCRIPT_HEADER);
     }
 
     @Override
