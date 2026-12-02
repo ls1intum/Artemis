@@ -169,7 +169,7 @@ class CourseScoreCalculatorTest {
     }
 
     @Test
-    void shouldMakeQuizPointsReachableOnlyAfterItsDueDate() {
+    void shouldCountReachableAndAchievedQuizPointsOnlyAfterTheDueDate() {
         ZonedDateTime quizDueDate = CALCULATION_TIME.plusDays(1);
         ExerciseCourseScoreDTO quiz = scoreExercise(1L, ExerciseType.QUIZ, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.AUTOMATIC, quizDueDate, null, null, 10.0,
                 null, null);
