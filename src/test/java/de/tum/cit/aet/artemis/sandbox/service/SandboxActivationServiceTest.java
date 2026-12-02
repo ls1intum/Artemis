@@ -572,6 +572,80 @@ class SandboxActivationServiceTest {
     }
 
     @Test
+    void aSwitchedOffTestMethodStaysSwitchedOffAcrossADeactivateActivateCycle() throws Exception {
+        String withSwitchedOffMethod = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = false)\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withSwitchedOffMethod, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+        // Deactivating switches only the class off; the method stays switched off.
+        String deactivated = withSwitchedOffMethod.replace(SecurityPolicyTestAnnotations.ACTIVE_ANNOTATION + "\nclass SortingTest",
+                SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION + "\nclass SortingTest");
+        assertThat(deactivated).isNotEqualTo(withSwitchedOffMethod);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(deactivated);
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withSwitchedOffMethod);
+    }
+
+    @Test
+    void deactivatingDeletesThePolicyFileOfATestMethodAndActivatingRestoresIt() throws Exception {
+        String stressPolicy = CUSTOM_POLICY.replace(
+                "    regardingThreadCreations:\n      - createTheFollowingNumberOfThreads: 1\n        ofThisClass: \"java.util.concurrent.ThreadLocalRandom\"\n",
+                "    regardingThreadCreations: [ ]\n");
+        String withMethodPolicy = TEST_CLASS.replace("    @Test\n    void sorts()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"StressTests.yaml\")\n    @Test\n    void sorts()");
+        pushCheckoutChange(checkout -> {
+            FileUtils.writeStringToFile(checkout.resolve("test/de/example/SortingTest.java").toFile(), withMethodPolicy, StandardCharsets.UTF_8);
+            FileUtils.writeStringToFile(checkout.resolve("StressTests.yaml").toFile(), stressPolicy, StandardCharsets.UTF_8);
+        });
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+        assertThat(stressPolicy).isNotEqualTo(CUSTOM_POLICY);
+
+        assertThat(activationService.activate(exercise, "2.2.1", user).status()).isEqualTo(SandboxStatus.CONFIGURED);
+
+        // Both policies come back as the instructor left them, not as newly generated ones.
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(CUSTOM_POLICY);
+        assertThat(readPushed("StressTests.yaml")).contains(stressPolicy);
+        assertThat(readPushed("test/de/example/SortingTest.java")).contains(withMethodPolicy);
+    }
+
+    @Test
+    void deactivationDeletesNoFileThatIsNoPolicy() throws Exception {
+        String classTest = TEST_CLASS.replace("class SortingTest", "class ClassTest").replace("value = \"SecurityPolicy.yaml\"", "value = \"build.gradle\"");
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("test/de/example/ClassTest.java").toFile(), classTest, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+        String buildFile = readPushed("build.gradle").orElseThrow();
+
+        SandboxConfigurationDTO deactivated = activationService.deactivate(exercise, user);
+
+        assertThat(readPushed("build.gradle")).contains(buildFile);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).isEmpty();
+        // ClassTest is switched off as well, so Ares never reads the build file as a policy; its annotation keeps the path for a later activation.
+        assertThat(deactivated.status()).isEqualTo(SandboxStatus.INACTIVE);
+        assertThat(readPushed("test/de/example/ClassTest.java"))
+                .hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"build.gradle\", activated = false)"));
+    }
+
+    @Test
+    void deactivationKeepsADefaultPolicyFileThatIsNoPolicy() throws Exception {
+        String broken = "regardingTheSupervisedCode: [\n";
+        pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), broken, StandardCharsets.UTF_8));
+        ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
+
+        assertThat(activationService.deactivate(exercise, user).status()).isEqualTo(SandboxStatus.INACTIVE);
+
+        assertThat(readPushed("test/de/example/SortingTest.java")).hasValueSatisfying(content -> assertThat(content).contains(SecurityPolicyTestAnnotations.INACTIVE_ANNOTATION));
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(broken);
+    }
+
+    @Test
     void reactivationFailsIfGitIgnoresTheRestoredPolicyFile() throws Exception {
         // The policy file is tracked, so ignoring it only matters once deactivation has removed it from Git.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve(".gitignore").toFile(), TestRepositoryFiles.POLICY_FILE_NAME + "\n", StandardCharsets.UTF_8));

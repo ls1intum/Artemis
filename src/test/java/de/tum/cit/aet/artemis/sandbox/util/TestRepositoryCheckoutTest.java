@@ -213,8 +213,26 @@ class TestRepositoryCheckoutTest {
         assertThat(TestRepositoryCheckout.evaluate(notNormalized).status()).isEqualTo(SandboxStatus.CONFIGURED);
         assertThat(TestRepositoryCheckout.evaluate(relative).status()).isEqualTo(SandboxStatus.CONFIGURED);
 
-        TestRepositoryCheckout.deletePolicy(root);
+        TestRepositoryCheckout.deletePolicyFileIfPolicy(root, TestRepositoryFiles.POLICY_FILE_NAME);
         assertThat(TestRepositoryCheckout.evaluate(notNormalized).status()).isEqualTo(SandboxStatus.MISCONFIGURED);
+    }
+
+    @Test
+    void deletesOnlyFilesThatHaveTheShapeOfAPolicy() throws IOException {
+        writeBuildFile();
+        FileUtils.writeStringToFile(root.resolve(TestRepositoryFiles.POLICY_FILE_NAME).toFile(), "database: production\n", StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("config/broken.yaml").toFile(), "regardingTheSupervisedCode: [\n", StandardCharsets.UTF_8);
+        FileUtils.writeStringToFile(root.resolve("config/other.yaml").toFile(), "regardingTheSupervisedCode: everything\n", StandardCharsets.UTF_8);
+        TestRepositoryCheckout.writePolicy(root, "config/Refused.yaml", "regardingTheSupervisedCode:\n  unknownKey: 1\n");
+
+        for (String path : List.of(TestRepositoryFiles.POLICY_FILE_NAME, "config/broken.yaml", "config/other.yaml", "config/Refused.yaml", "config/missing.yaml")) {
+            TestRepositoryCheckout.deletePolicyFileIfPolicy(root, path);
+        }
+
+        assertThat(root.resolve(TestRepositoryFiles.POLICY_FILE_NAME)).exists();
+        assertThat(root.resolve("config/broken.yaml")).exists();
+        assertThat(root.resolve("config/other.yaml")).exists();
+        assertThat(root.resolve("config/Refused.yaml")).doesNotExist();
     }
 
     @Test
@@ -813,7 +831,9 @@ class TestRepositoryCheckoutTest {
         assertThatIllegalArgumentException().isThrownBy(() -> TestRepositoryCheckout.writePolicy(root, TestRepositoryFiles.POLICY_FILE_NAME, POLICY));
         assertThatIllegalArgumentException().isThrownBy(() -> TestRepositoryCheckout.writePolicy(root, "../SecurityPolicy.yaml", POLICY));
         assertThatIllegalArgumentException().isThrownBy(() -> TestRepositoryCheckout.writePolicy(root, "notes.txt/SecurityPolicy.yaml", POLICY));
-        assertThatThrownBy(() -> TestRepositoryCheckout.deletePolicy(root)).isInstanceOf(UncheckedIOException.class);
+        // A directory at the path of a policy is no policy file, so deleting the policy leaves it alone.
+        TestRepositoryCheckout.deletePolicyFileIfPolicy(root, TestRepositoryFiles.POLICY_FILE_NAME);
+        assertThat(root.resolve(TestRepositoryFiles.POLICY_FILE_NAME).resolve("nested")).isDirectory();
     }
 
     @Test

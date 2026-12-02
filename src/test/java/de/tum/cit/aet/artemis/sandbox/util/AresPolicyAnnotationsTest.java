@@ -6,10 +6,38 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
+
 /**
  * Tests that {@link AresPolicyAnnotations} rewrites exactly the Ares {@code @Policy} annotations of a source file, and only their activation flag.
  */
 class AresPolicyAnnotationsTest {
+
+    private static final String TEST_CLASS = """
+            package de.example;
+
+            import de.tum.cit.ase.ares.api.Policy;
+            import de.tum.cit.ase.ares.api.jupiter.Public;
+            import org.junit.jupiter.api.Test;
+
+            @Public
+            @Policy(value = "SecurityPolicy.yaml", withinPath = "test")
+            class SortingTest {
+
+                @Test
+                void testBubbleSort() {
+                }
+
+                @Policy(value = "Old.yaml", withinPath = "test")
+                @Test
+                void testMergeSort() {
+                }
+
+                @Test
+                void testQuickSort() {
+                }
+            }
+            """;
 
     /**
      * @return whether the source contains an Ares {@code @Policy} annotation that switches enforcement off
@@ -239,6 +267,53 @@ class AresPolicyAnnotationsTest {
         String original = "class A { String s = \"a(b\"; char c = ')'; /* ( */ // )\n}";
 
         assertThat(AresPolicyAnnotations.mask(original)).hasSameSizeAs(original).doesNotContain("a(b").contains("class A");
+    }
+
+    @Test
+    void anAnnotationOnAMethodThatIsNoTestIsNotSupported() {
+        String helper = "    @Policy(\"Missing.yaml\")\n    void helper() {\n    }\n\n";
+        String source = TEST_CLASS.replace("    @Test\n    void testQuickSort()", helper + "    @Test\n    void testQuickSort()");
+
+        AresTestSources.Summary summary = AresTestSources.analyze("test/de/example/SortingTest.java", source);
+
+        assertThat(summary.problems()).containsExactly(UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        assertThat(summary.topLevelTypes().getFirst().methodPolicies()).containsOnlyKeys("testMergeSort");
+    }
+
+    @Test
+    void anAnnotationOnAMethodThatIsNoTestButSharesTheNameOfOneIsNotSupported() {
+        String overload = "    @Policy(\"Q.yaml\")\n    void testQuickSort(int size) {\n    }\n\n";
+        String source = TEST_CLASS.replace("    @Test\n    void testQuickSort()", overload + "    @Test\n    void testQuickSort()");
+
+        AresTestSources.Summary summary = AresTestSources.analyze("test/de/example/SortingTest.java", source);
+
+        // Matching by the name alone would give the policy of the helper to the test testQuickSort.
+        assertThat(summary.problems()).containsExactly(UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        assertThat(summary.topLevelTypes().getFirst().methodPolicies()).containsOnlyKeys("testMergeSort");
+    }
+
+    @Test
+    void anAnnotationOnOneOfSeveralTestMethodsWithTheSameNameIsNotSupported() {
+        String parameterized = "    @org.junit.jupiter.params.ParameterizedTest\n    @org.junit.jupiter.params.provider.ValueSource(ints = { 1, 2 })\n";
+        String overload = "    @Policy(\"B.yaml\")\n    @Test\n    void testQuickSort() {\n    }\n\n" + parameterized + "    void testQuickSort(int size) {\n    }\n";
+        String source = TEST_CLASS.replace("    @Test\n    void testQuickSort() {\n    }\n", overload);
+
+        AresTestSources.Summary summary = AresTestSources.analyze("test/de/example/SortingTest.java", source);
+
+        // The entry SortingTest#testQuickSort names both methods, so the editor could not show which of them uses B.yaml.
+        assertThat(summary.problems()).containsExactly(UnsupportedReasonType.POLICY_NOT_ON_TOP_LEVEL_TYPE);
+        assertThat(summary.topLevelTypes().getFirst().methodPolicies()).containsOnlyKeys("testMergeSort");
+    }
+
+    @Test
+    void onlyTheTestAnnotationsOfJUnitAresAndJqwikMakeATest() {
+        String qualified = "    @example.Test\n    void helper() {\n    }\n\n    @org.junit.jupiter.api.Test\n    void qualified() {\n    }\n";
+        String source = TEST_CLASS.replace("    @Test\n    void testQuickSort() {\n    }\n", qualified);
+        String importedMarker = source.replace("import org.junit.jupiter.api.Test;", "import example.Test;");
+
+        // A marker of another package that is called Test does not make a test, also when the file imports it under its simple name.
+        assertThat(AresTestCases.testCases(source, "SortingTest")).containsExactly("testBubbleSort", "testMergeSort", "qualified");
+        assertThat(AresTestCases.testCases(importedMarker, "SortingTest")).containsExactly("qualified");
     }
 
     @ParameterizedTest

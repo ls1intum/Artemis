@@ -1,0 +1,447 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.jspecify.annotations.Nullable;
+import org.yaml.snakeyaml.error.MarkedYAMLException;
+import org.yaml.snakeyaml.error.YAMLException;
+
+import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicyReadOnlyReason;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.CommandPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.FilePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.NetworkPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.PackagePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermissionDTO;
+
+/**
+ * Converts an Ares policy file into the {@link SandboxPolicyDocumentDTO} the policy editor edits, and renders such a document back into a policy file.
+ * <p>
+ * The editor rewrites the whole file, so a file is only offered for editing if nothing but its formatting and its comments would get lost: it is read like
+ * Ares reads it ({@link SecurityPolicySchema#readTree(String)}), converted into a document, rendered again, and the rendered file must read back as the
+ * same tree. Otherwise it is shown read-only with the reason. The comments at the top of a file are kept when it is rendered.
+ * <p>
+ * Rendering is deterministic: the keys follow the order of the Ares documentation, strings are double-quoted and escaped, and empty lists are written as
+ * {@code [ ]} like in the templates. Whether a pinned Ares version accepts the rendered file is decided by
+ * {@link de.tum.cit.aet.artemis.sandbox.domain.AresCompatibilityManifest} and {@link SecurityPolicySchema}, not here.
+ */
+public final class PolicyDocuments {
+
+    /**
+     * The result of reading a policy file for the editor.
+     *
+     * @param document  the document; absent if the file is shown read-only
+     * @param reason    why it is shown read-only; absent if it can be edited
+     * @param errorLine the 1-based line of the YAML error, only for {@link PolicyReadOnlyReason#YAML_ERROR}
+     */
+    public record Parsed(@Nullable SandboxPolicyDocumentDTO document, @Nullable PolicyReadOnlyReason reason, @Nullable Integer errorLine) {
+
+        private static Parsed readOnly(PolicyReadOnlyReason reason) {
+            return new Parsed(null, reason, null);
+        }
+    }
+
+    static final String VERSION_KEY = "thisPolicyFileCompliesToThePolicyVersion";
+
+    private static final String SUPERVISED_CODE_KEY = "regardingTheSupervisedCode";
+
+    private static final String LANGUAGE_KEY = "theFollowingProgrammingLanguageConfigurationIsUsed";
+
+    private static final String PACKAGE_KEY = "theSupervisedCodeUsesTheFollowingPackage";
+
+    private static final String MAIN_CLASS_KEY = "theMainClassInsideThisPackageIs";
+
+    private static final String TEST_CLASSES_KEY = "theFollowingClassesAreTestClasses";
+
+    private static final String RESOURCES_KEY = "theFollowingResourceAccessesArePermitted";
+
+    private static final String BEHAVIOR_KEY = "theFollowingTestBehaviorIsConfigured";
+
+    private static final String FILES_KEY = "regardingFileSystemInteractions";
+
+    private static final String NETWORK_KEY = "regardingNetworkConnections";
+
+    private static final String COMMANDS_KEY = "regardingCommandExecutions";
+
+    private static final String THREADS_KEY = "regardingThreadCreations";
+
+    private static final String PACKAGES_KEY = "regardingPackageImports";
+
+    private static final String TIMEOUTS_KEY = "regardingTimeouts";
+
+    private static final String PATH_KEY = "onThisPathAndAllPathsBelow";
+
+    private static final String READ_KEY = "readAllFiles";
+
+    private static final String OVERWRITE_KEY = "overwriteAllFiles";
+
+    private static final String CREATE_KEY = "createAllFiles";
+
+    private static final String EXECUTE_KEY = "executeAllFiles";
+
+    private static final String DELETE_KEY = "deleteAllFiles";
+
+    private static final String HOST_KEY = "onTheHost";
+
+    private static final String PORT_KEY = "onThePort";
+
+    private static final String OPEN_KEY = "openConnections";
+
+    private static final String SEND_KEY = "sendData";
+
+    private static final String RECEIVE_KEY = "receiveData";
+
+    private static final String COMMAND_KEY = "executeTheCommand";
+
+    private static final String ARGUMENTS_KEY = "withTheseArguments";
+
+    private static final String THREAD_COUNT_KEY = "createTheFollowingNumberOfThreads";
+
+    private static final String THREAD_CLASS_KEY = "ofThisClass";
+
+    private static final String PACKAGE_IMPORT_KEY = "importTheFollowingPackage";
+
+    private static final String TIMEOUT_KEY = "timeout";
+
+    private static final BigInteger MAX_PORT = BigInteger.valueOf(65535);
+
+    private static final BigInteger MAX_INT = BigInteger.valueOf(Integer.MAX_VALUE);
+
+    private static final BigInteger MAX_LONG = BigInteger.valueOf(Long.MAX_VALUE);
+
+    private static final String INDENT = "  ";
+
+    private PolicyDocuments() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * Reads a policy file for the editor.
+     *
+     * @param policyPath the path of the file relative to the repository root
+     * @param content    the content of the file; null if it cannot be read
+     * @param problem    why the file cannot be read, if it cannot
+     * @return the document, or why the file is shown read-only
+     */
+    public static Parsed parse(String policyPath, @Nullable String content, @Nullable PolicyFileProblem problem) {
+        if (content == null) {
+            if (problem == PolicyFileProblem.TOO_LARGE) {
+                return Parsed.readOnly(PolicyReadOnlyReason.TOO_LARGE);
+            }
+            return Parsed.readOnly(problem == PolicyFileProblem.INVALID_PATH ? PolicyReadOnlyReason.INVALID_PATH : PolicyReadOnlyReason.MISSING);
+        }
+        Optional<Object> tree = SecurityPolicySchema.readTree(content);
+        if (tree.isEmpty()) {
+            return content.length() > SecurityPolicyYaml.MAX_POLICY_SIZE ? Parsed.readOnly(PolicyReadOnlyReason.TOO_LARGE)
+                    : new Parsed(null, PolicyReadOnlyReason.YAML_ERROR, errorLine(content));
+        }
+        Optional<SandboxPolicyDocumentDTO> document = toDocument(policyPath, tree.get());
+        if (document.isEmpty()) {
+            return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
+        }
+        // Rewriting must keep everything Ares reads; only formatting and comments may differ.
+        Optional<Object> rendered = SecurityPolicySchema.readTree(render(document.get(), content));
+        if (rendered.isEmpty() || !normalized(rendered.get()).equals(normalized(tree.get()))) {
+            return Parsed.readOnly(PolicyReadOnlyReason.UNSUPPORTED_CONTENT);
+        }
+        if (listsAResourceTwice(document.get())) {
+            return Parsed.readOnly(PolicyReadOnlyReason.DUPLICATE_RESOURCE);
+        }
+        return new Parsed(document.get(), null, null);
+    }
+
+    /**
+     * The document a new policy starts with, so that it supervises the code of the exercise like the policy of the template.
+     *
+     * @param buildFiles  the build files of the tests repository
+     * @param packageName the package of the exercise; null or blank if it has none
+     * @return the language configuration of the build tool and the package, without a path and without permissions; empty if the build tool cannot be detected
+     */
+    public static Optional<SandboxPolicyDocumentDTO> newPolicyTemplate(BuildFiles buildFiles, @Nullable String packageName) {
+        return TestRepositoryFiles.detectBuildTool(buildFiles.gradleBuild(), buildFiles.mavenPom())
+                .map(buildTool -> new SandboxPolicyDocumentDTO("", buildTool.aresLanguageConfiguration(), packageName == null || packageName.isBlank() ? null : packageName, null,
+                        List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of()));
+    }
+
+    /**
+     * @return whether the document lists a resource more than once, with the identity the editor gives a permission: the path of a file, the host and port
+     *         of an endpoint, the command with its arguments, the thread class and the package
+     */
+    private static boolean listsAResourceTwice(SandboxPolicyDocumentDTO document) {
+        return hasDuplicates(document.files().stream().map(FilePermissionDTO::path))
+                || hasDuplicates(document.network().stream().map(endpoint -> Arrays.asList(endpoint.host(), endpoint.port())))
+                || hasDuplicates(document.commands().stream().map(command -> Stream.concat(Stream.of(command.command()), command.arguments().stream()).toList()))
+                || hasDuplicates(document.threads().stream().map(ThreadPermissionDTO::threadClass))
+                || hasDuplicates(document.packages().stream().map(PackagePermissionDTO::packageName));
+    }
+
+    private static boolean hasDuplicates(Stream<?> keys) {
+        Set<Object> seen = new HashSet<>();
+        return keys.anyMatch(key -> !seen.add(key));
+    }
+
+    /**
+     * @return the 1-based line on which SnakeYAML reports the first error of the content; null if it reports none, e.g. because the content contains several
+     *         documents
+     */
+    private static @Nullable Integer errorLine(String content) {
+        try {
+            SecurityPolicyYaml.newYaml().load(content);
+            return null;
+        }
+        catch (MarkedYAMLException e) {
+            return e.getProblemMark() == null ? null : e.getProblemMark().getLine() + 1;
+        }
+        catch (YAMLException _) {
+            return null;
+        }
+    }
+
+    /**
+     * Removes null values and empty mappings, which the rendering omits, so a tree can be compared with the tree of its rendering.
+     */
+    private static @Nullable Object normalized(@Nullable Object value) {
+        if (value instanceof Map<?, ?> mapping) {
+            Map<Object, Object> result = new LinkedHashMap<>();
+            mapping.forEach((key, entry) -> {
+                Object normalizedEntry = normalized(entry);
+                if (normalizedEntry != null && !(normalizedEntry instanceof Map<?, ?> nested && nested.isEmpty())) {
+                    result.put(key, normalizedEntry);
+                }
+            });
+            return result;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(PolicyDocuments::normalized).toList();
+        }
+        return value;
+    }
+
+    private static Optional<SandboxPolicyDocumentDTO> toDocument(String policyPath, Object tree) {
+        try {
+            Map<?, ?> root = mapping(tree, Set.of(VERSION_KEY, SUPERVISED_CODE_KEY));
+            if (!BigInteger.ONE.equals(root.get(VERSION_KEY))) {
+                return Optional.empty();
+            }
+            Map<?, ?> code = mapping(root.get(SUPERVISED_CODE_KEY), Set.of(LANGUAGE_KEY, PACKAGE_KEY, MAIN_CLASS_KEY, TEST_CLASSES_KEY, RESOURCES_KEY, BEHAVIOR_KEY));
+            Map<?, ?> resources = mapping(code.get(RESOURCES_KEY), Set.of(FILES_KEY, NETWORK_KEY, COMMANDS_KEY, THREADS_KEY, PACKAGES_KEY, TIMEOUTS_KEY));
+            requireNoTestBehavior(code.get(BEHAVIOR_KEY));
+            return Optional.of(new SandboxPolicyDocumentDTO(policyPath, text(code.get(LANGUAGE_KEY)), optionalText(code.get(PACKAGE_KEY)), optionalText(code.get(MAIN_CLASS_KEY)),
+                    texts(code.get(TEST_CLASSES_KEY)), entries(resources.get(FILES_KEY), PolicyDocuments::filePermission),
+                    entries(resources.get(NETWORK_KEY), PolicyDocuments::networkPermission), entries(resources.get(COMMANDS_KEY), PolicyDocuments::commandPermission),
+                    entries(resources.get(THREADS_KEY), PolicyDocuments::threadPermission),
+                    entries(resources.get(PACKAGES_KEY), entry -> new PackagePermissionDTO(text(mapping(entry, Set.of(PACKAGE_IMPORT_KEY)).get(PACKAGE_IMPORT_KEY)))),
+                    entries(resources.get(TIMEOUTS_KEY), entry -> integer(mapping(entry, Set.of(TIMEOUT_KEY)).get(TIMEOUT_KEY), MAX_LONG).longValue())));
+        }
+        catch (UnsupportedContentException _) {
+            return Optional.empty();
+        }
+    }
+
+    private static FilePermissionDTO filePermission(Object entry) {
+        Map<?, ?> permission = mapping(entry, Set.of(PATH_KEY, READ_KEY, OVERWRITE_KEY, CREATE_KEY, EXECUTE_KEY, DELETE_KEY));
+        return new FilePermissionDTO(text(permission.get(PATH_KEY)), flag(permission.get(READ_KEY)), flag(permission.get(OVERWRITE_KEY)), flag(permission.get(CREATE_KEY)),
+                flag(permission.get(EXECUTE_KEY)), flag(permission.get(DELETE_KEY)));
+    }
+
+    private static NetworkPermissionDTO networkPermission(Object entry) {
+        Map<?, ?> permission = mapping(entry, Set.of(HOST_KEY, PORT_KEY, OPEN_KEY, SEND_KEY, RECEIVE_KEY));
+        return new NetworkPermissionDTO(text(permission.get(HOST_KEY)), integer(permission.get(PORT_KEY), MAX_PORT).intValue(), flag(permission.get(OPEN_KEY)),
+                flag(permission.get(SEND_KEY)), flag(permission.get(RECEIVE_KEY)));
+    }
+
+    private static CommandPermissionDTO commandPermission(Object entry) {
+        Map<?, ?> permission = mapping(entry, Set.of(COMMAND_KEY, ARGUMENTS_KEY));
+        return new CommandPermissionDTO(text(permission.get(COMMAND_KEY)), texts(permission.get(ARGUMENTS_KEY)));
+    }
+
+    private static ThreadPermissionDTO threadPermission(Object entry) {
+        Map<?, ?> permission = mapping(entry, Set.of(THREAD_COUNT_KEY, THREAD_CLASS_KEY));
+        return new ThreadPermissionDTO(text(permission.get(THREAD_CLASS_KEY)), integer(permission.get(THREAD_COUNT_KEY), MAX_INT).intValue());
+    }
+
+    /**
+     * Ares 2.2.1 accepts only the empty section {@code theFollowingTestBehaviorIsConfigured}, see {@code sandbox/ares-compatibility.yml}, so the editor offers
+     * no test behavior; a policy that configures some is kept read-only, because rewriting it would drop the settings.
+     */
+    private static void requireNoTestBehavior(@Nullable Object value) {
+        if (value != null && !(value instanceof Map<?, ?> behavior && behavior.isEmpty())) {
+            throw new UnsupportedContentException();
+        }
+    }
+
+    /** Thrown while converting a tree that uses a field or value the editor cannot represent. */
+    private static final class UnsupportedContentException extends RuntimeException {
+
+        private UnsupportedContentException() {
+            super(null, null, false, false);
+        }
+    }
+
+    private static Map<?, ?> mapping(@Nullable Object value, Set<String> allowedKeys) {
+        if (!(value instanceof Map<?, ?> mapping) || !allowedKeys.containsAll(mapping.keySet())) {
+            throw new UnsupportedContentException();
+        }
+        return mapping;
+    }
+
+    private static String text(@Nullable Object value) {
+        if (!(value instanceof String text)) {
+            throw new UnsupportedContentException();
+        }
+        return text;
+    }
+
+    private static @Nullable String optionalText(@Nullable Object value) {
+        return value == null ? null : text(value);
+    }
+
+    private static List<String> texts(@Nullable Object value) {
+        return entries(value, PolicyDocuments::text);
+    }
+
+    private static boolean flag(@Nullable Object value) {
+        if (!(value instanceof Boolean flag)) {
+            throw new UnsupportedContentException();
+        }
+        return flag;
+    }
+
+    private static BigInteger integer(@Nullable Object value, BigInteger maximum) {
+        if (!(value instanceof BigInteger integer) || integer.signum() < 0 || integer.compareTo(maximum) > 0) {
+            throw new UnsupportedContentException();
+        }
+        return integer;
+    }
+
+    private static <T> List<T> entries(@Nullable Object value, Function<Object, T> converter) {
+        if (!(value instanceof List<?> list)) {
+            throw new UnsupportedContentException();
+        }
+        List<T> result = new ArrayList<>();
+        for (Object entry : list) {
+            result.add(converter.apply(entry));
+        }
+        return result;
+    }
+
+    /**
+     * Renders a document into a policy file.
+     *
+     * @param document        the document
+     * @param previousContent the current content of the file, whose leading comments are kept; null for a new file
+     * @return the content of the policy file
+     */
+    public static String render(SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
+        StringBuilder yaml = new StringBuilder(leadingComments(previousContent));
+        yaml.append(VERSION_KEY).append(": 1\n");
+        yaml.append(SUPERVISED_CODE_KEY).append(":\n");
+        String code = INDENT;
+        yaml.append(code).append(LANGUAGE_KEY).append(": ").append(document.languageConfiguration()).append('\n');
+        if (document.supervisedPackage() != null) {
+            yaml.append(code).append(PACKAGE_KEY).append(": ").append(quote(document.supervisedPackage())).append('\n');
+        }
+        if (document.mainClass() != null) {
+            yaml.append(code).append(MAIN_CLASS_KEY).append(": ").append(quote(document.mainClass())).append('\n');
+        }
+        appendList(yaml, code, TEST_CLASSES_KEY, document.testClasses(), (entry, indent) -> indent + "- " + quote(entry) + "\n");
+        yaml.append(code).append(RESOURCES_KEY).append(":\n");
+        String resources = code + INDENT;
+        appendList(yaml, resources, FILES_KEY, document.files(),
+                (file, indent) -> indent + "- " + PATH_KEY + ": " + quote(file.path()) + "\n"
+                        + flags(indent + INDENT,
+                                Map.of(READ_KEY, file.read(), OVERWRITE_KEY, file.overwrite(), CREATE_KEY, file.create(), EXECUTE_KEY, file.execute(), DELETE_KEY, file.delete()),
+                                READ_KEY, OVERWRITE_KEY, CREATE_KEY, EXECUTE_KEY, DELETE_KEY));
+        appendList(yaml, resources, NETWORK_KEY, document.network(),
+                (endpoint, indent) -> indent + "- " + HOST_KEY + ": " + quote(endpoint.host()) + "\n" + indent + INDENT + PORT_KEY + ": " + endpoint.port() + "\n"
+                        + flags(indent + INDENT, Map.of(OPEN_KEY, endpoint.open(), SEND_KEY, endpoint.send(), RECEIVE_KEY, endpoint.receive()), OPEN_KEY, SEND_KEY, RECEIVE_KEY));
+        appendList(yaml, resources, COMMANDS_KEY, document.commands(), (command, indent) -> indent + "- " + COMMAND_KEY + ": " + quote(command.command()) + "\n" + indent + INDENT
+                + ARGUMENTS_KEY + ": [" + command.arguments().stream().map(PolicyDocuments::quote).collect(Collectors.joining(", ")) + "]\n");
+        appendList(yaml, resources, THREADS_KEY, document.threads(), (thread, indent) -> indent + "- " + THREAD_COUNT_KEY + ": " + thread.maxThreads() + "\n" + indent + INDENT
+                + THREAD_CLASS_KEY + ": " + quote(thread.threadClass()) + "\n");
+        appendList(yaml, resources, PACKAGES_KEY, document.packages(), (permission, indent) -> indent + "- " + PACKAGE_IMPORT_KEY + ": " + quote(permission.packageName()) + "\n");
+        appendList(yaml, resources, TIMEOUTS_KEY, document.timeouts(), (timeout, indent) -> indent + "- " + TIMEOUT_KEY + ": " + timeout + "\n");
+        return yaml.toString();
+    }
+
+    /** Renders one list entry, starting at the given indentation and ending with a line break. */
+    @FunctionalInterface
+    private interface EntryRenderer<T> {
+
+        String render(T entry, String indent);
+    }
+
+    private static <T> void appendList(StringBuilder yaml, String indent, String key, List<T> entries, EntryRenderer<T> renderer) {
+        if (entries.isEmpty()) {
+            yaml.append(indent).append(key).append(": [ ]\n");
+            return;
+        }
+        yaml.append(indent).append(key).append(":\n");
+        entries.forEach(entry -> yaml.append(renderer.render(entry, indent + INDENT)));
+    }
+
+    private static String flags(String indent, Map<String, Boolean> values, String... order) {
+        StringBuilder rendered = new StringBuilder();
+        for (String key : order) {
+            rendered.append(indent).append(key).append(": ").append(values.get(key)).append('\n');
+        }
+        return rendered.toString();
+    }
+
+    /**
+     * @return the comment and blank lines at the top of the content, each ending with a line break; empty for null
+     */
+    private static String leadingComments(@Nullable String content) {
+        if (content == null) {
+            return "";
+        }
+        StringBuilder comments = new StringBuilder();
+        for (String line : content.lines().toList()) {
+            String trimmed = line.strip();
+            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                break;
+            }
+            comments.append(line.stripTrailing()).append('\n');
+        }
+        return comments.toString();
+    }
+
+    /**
+     * Quotes a string for YAML: double quotes, with backslashes, quotes and control characters escaped, so every value reads back exactly.
+     */
+    static String quote(String value) {
+        StringBuilder quoted = new StringBuilder("\"");
+        value.codePoints().forEach(codePoint -> {
+            switch (codePoint) {
+                case '"' -> quoted.append("\\\"");
+                case '\\' -> quoted.append("\\\\");
+                case '\n' -> quoted.append("\\n");
+                case '\r' -> quoted.append("\\r");
+                case '\t' -> quoted.append("\\t");
+                default -> {
+                    if (Character.isISOControl(codePoint) || codePoint == 0x2028 || codePoint == 0x2029 || codePoint == 0xFEFF) {
+                        quoted.append(String.format("\\u%04x", codePoint));
+                    }
+                    else {
+                        quoted.appendCodePoint(codePoint);
+                    }
+                }
+            }
+        });
+        return quoted.append('"').toString();
+    }
+
+}
