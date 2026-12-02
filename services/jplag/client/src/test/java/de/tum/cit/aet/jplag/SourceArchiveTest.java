@@ -18,6 +18,18 @@ class SourceArchiveTest {
     Path temp;
 
     @Test
+    void rejectsInterruptedArchiveWrites() throws Exception {
+        var sources = Files.createDirectory(temp.resolve("sources"));
+        Files.writeString(sources.resolve("submission.txt"), "A student submission");
+        var archive = temp.resolve("request.zip");
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE);
+        try (var file = new RandomAccessFile(archive.toFile(), "rw")) {
+            file.setLength(file.length() - 10);
+        }
+        assertThrows(AnalysisRejectedException.class, () -> SourceArchive.unpack(archive, temp.resolve("unpacked"), Long.MAX_VALUE));
+    }
+
+    @Test
     void rejectsOversizedSourcesBeforeReadingTheirContents() throws Exception {
         var sources = Files.createDirectory(temp.resolve("sources"));
         try (var sparse = new RandomAccessFile(sources.resolve("large.bin").toFile(), "rw")) {

@@ -46,7 +46,7 @@ import org.junit.jupiter.api.io.TempDir;
 class JplagBrokerTest {
 
     private static final JobOptions OPTIONS = new JobOptions("text", 37.5, null, false);
-    private static final String SOURCE = "student-A/Submission 2026-11-29T09:21:45+01:00 Ä.txt";
+    private static final String SOURCE = "student-A/Submission 2026-11-29T09-21-45+0100 Ä.txt";
 
     @TempDir
     Path temp;
@@ -212,10 +212,16 @@ class JplagBrokerTest {
         });
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         // Interrupt the blocking CORE receive, which consumes the JVM interrupt before throwing its own exception.
-        while (Arrays.stream(caller.getStackTrace()).noneMatch(frame -> frame.getMethodName().equals("receive")) && System.nanoTime() < deadline) {
+        boolean receiving = false;
+        while (System.nanoTime() < deadline) {
+            receiving = Arrays.stream(caller.getStackTrace()).anyMatch(frame -> frame.getMethodName().equals("receive"));
+            if (receiving) {
+                break;
+            }
             Thread.sleep(10);
         }
         caller.interrupt();
+        assertTrue(receiving, "caller reached the CORE receive operation");
         assertTrue(completed.get(3, TimeUnit.SECONDS));
     }
 
@@ -230,14 +236,20 @@ class JplagBrokerTest {
         });
         var store = server.getPagingManager().getPageStore(SimpleString.of(address));
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!store.isFull() && System.nanoTime() < deadline) {
+        var queue = server.locateQueue(SimpleString.of(address));
+        while ((!store.isFull() || queue == null || queue.getMessagesAdded() == 0) && System.nanoTime() < deadline) {
+            queue = server.locateQueue(SimpleString.of(address));
             Thread.sleep(10);
         }
         assertTrue(store.isFull());
+        assertNotNull(queue);
+        assertEquals(1, queue.getMessagesAdded());
         try (var shortWait = new JplagBroker("tcp://127.0.0.1:" + port, "core", "fixture", Duration.ofSeconds(1))) {
             var finished = tasks.submit(() -> assertThrows(IOException.class, () -> shortWait.submit(OPTIONS, sources, temp.resolve("output"))));
             var returned = finished.get(4, TimeUnit.SECONDS);
             assertEquals("Timed out waiting for JPlag", returned.getMessage(), () -> Objects.toString(returned.getCause()));
+            assertTrue(returned.getCause() instanceof java.util.concurrent.TimeoutException);
+            assertEquals(1, queue.getMessagesAdded());
         }
     }
 

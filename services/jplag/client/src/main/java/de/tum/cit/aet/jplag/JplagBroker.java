@@ -106,6 +106,7 @@ public final class JplagBroker implements AutoCloseable {
             while (true) {
                 try {
                     withSession(expiration, session -> receiveResult(session, id, expiration, staged));
+                    remaining(expiration);
                     Files.move(staged, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     return;
                 }
@@ -148,7 +149,7 @@ public final class JplagBroker implements AutoCloseable {
             // The caller already has the entire response. An ambiguous acknowledgment only leaves an expiring duplicate on the broker.
             try {
                 result.acknowledge();
-                session.commit();
+                session.commit(false);
             }
             catch (ActiveMQException e) {
                 LOG.log(System.Logger.Level.WARNING, "Could not acknowledge completed JPlag result " + id, e);
@@ -205,6 +206,10 @@ public final class JplagBroker implements AutoCloseable {
             var output = temp.resolve(options.report() ? "report.zip" : "result.json");
             long availableMillis = workerDeadline - System.currentTimeMillis();
             if (availableMillis <= 0) {
+                if (System.currentTimeMillis() < expiration) {
+                    reply.putStringProperty("status", "failed");
+                    send(results, reply, null);
+                }
                 return;
             }
             try {
@@ -237,7 +242,12 @@ public final class JplagBroker implements AutoCloseable {
             send(results, reply, null);
         }
         finally {
-            SourceArchive.deleteTree(temp);
+            try {
+                SourceArchive.deleteTree(temp);
+            }
+            catch (IOException e) {
+                LOG.log(System.Logger.Level.WARNING, "Could not reclaim JPlag job directory " + temp, e);
+            }
         }
     }
 

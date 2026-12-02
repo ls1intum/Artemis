@@ -1,6 +1,7 @@
 package de.tum.cit.aet.jplag.worker;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -8,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+
+import java.util.zip.ZipOutputStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +41,7 @@ import de.jplag.typescript.TypeScriptLanguage;
 import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
+import de.tum.cit.aet.jplag.SourceArchive;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class WorkerAnalysis {
@@ -88,11 +92,18 @@ public final class WorkerAnalysis {
             throw new AnalysisRejectedException(exception.getMessage(), exception);
         }
 
-        if (job.report()) {
-            new ReportObjectFactory(output.toFile()).createAndSaveReport(result);
-        }
-        else {
-            mapper.writeValue(output.toFile(), toAnalysis(result, language instanceof NaturalLanguage));
+        try (var stream = SourceArchive.boundedFile(output)) {
+            if (job.report()) {
+                try (var zip = new ZipOutputStream(stream)) {
+                    new ReportObjectFactory(new NativeReportWriter(zip)).createAndSaveReport(result);
+                }
+                catch (UncheckedIOException e) {
+                    throw e.getCause();
+                }
+            }
+            else {
+                mapper.writeValue(stream, toAnalysis(result, language instanceof NaturalLanguage));
+            }
         }
     }
 

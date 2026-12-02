@@ -8,12 +8,15 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /** A worker keeps exclusive ownership of its scratch directory across broker reconnects. */
 public final class WorkerWorkspace implements AutoCloseable {
 
     private static final Pattern JOB_DIRECTORY = Pattern.compile("jplag-worker-[0-9]+");
+    private static final Set<Path> owners = new HashSet<>();
     private final Path directory;
     private final FileLock lock;
 
@@ -23,13 +26,17 @@ public final class WorkerWorkspace implements AutoCloseable {
     }
 
     /** With a configured volume, reclaim job directories left by a terminated worker before accepting work. */
-    public static WorkerWorkspace open(Path root) throws IOException {
+    public static synchronized WorkerWorkspace open(Path root) throws IOException {
         if (root == null) {
             return new WorkerWorkspace(Files.createTempDirectory("jplag-workspace-"), null);
         }
         Path directory = Files.createDirectories(root.resolve("jplag-jobs"));
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("JPlag scratch must be a local directory");
+        }
+        directory = directory.toRealPath();
+        if (owners.contains(directory)) {
+            throw new IOException("Another JPlag worker owns this scratch directory");
         }
         var channel = FileChannel.open(directory.resolve(".worker.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         try {
@@ -44,6 +51,7 @@ public final class WorkerWorkspace implements AutoCloseable {
                     }
                 }
             }
+            owners.add(directory);
             return new WorkerWorkspace(directory, lock);
         }
         catch (OverlappingFileLockException e) {
@@ -66,7 +74,12 @@ public final class WorkerWorkspace implements AutoCloseable {
             SourceArchive.deleteTree(directory);
         }
         else {
-            lock.channel().close();
+            synchronized (WorkerWorkspace.class) {
+                if (lock.channel().isOpen()) {
+                    lock.channel().close();
+                    owners.remove(directory);
+                }
+            }
         }
     }
 }

@@ -18,11 +18,13 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
+import java.util.zip.CheckedInputStream;
+import java.util.zip.CRC32;
 import java.util.zip.ZipOutputStream;
 
 /** The v1 request body is a UTF-8 ZIP containing only ordinary files and directories. */
-final class SourceArchive {
+public final class SourceArchive {
 
     static final long MAX_BYTES = 512L * 1024 * 1024;
     private static final int MAX_ENTRIES = 50_000;
@@ -83,10 +85,11 @@ final class SourceArchive {
     static void unpack(Path archive, Path sources, long expiration) throws IOException {
         Files.createDirectory(sources);
         byte[] buffer = new byte[64 * 1024];
-        try (var zip = new ZipInputStream(Files.newInputStream(archive))) {
+        try (var zip = new ZipFile(archive.toFile())) {
             long bytes = 0;
             int entries = 0;
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+            for (var iterator = zip.entries(); iterator.hasMoreElements();) {
+                ZipEntry entry = iterator.nextElement();
                 if (++entries > MAX_ENTRIES) {
                     throw new AnalysisRejectedException("Too many entries in submission archive");
                 }
@@ -100,15 +103,20 @@ final class SourceArchive {
                 if (!Files.isDirectory(output.getParent(), LinkOption.NOFOLLOW_LINKS)) {
                     throw new AnalysisRejectedException("Invalid parent directory in submission archive");
                 }
-                if (entry.isDirectory()) {
-                    Files.createDirectory(output);
-                    if (zip.read() != -1) {
-                        throw new AnalysisRejectedException("Unexpected content in submission directory entry");
+                try (var input = new CheckedInputStream(zip.getInputStream(entry), new CRC32())) {
+                    long count;
+                    if (entry.isDirectory()) {
+                        Files.createDirectory(output);
+                        count = copy(input, OutputStream.nullOutputStream(), 0, expiration, buffer);
                     }
-                }
-                else {
-                    try (var file = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
-                        bytes += copy(zip, file, MAX_BYTES - bytes, expiration, buffer);
+                    else {
+                        try (var file = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)) {
+                            count = copy(input, file, MAX_BYTES - bytes, expiration, buffer);
+                            bytes += count;
+                        }
+                    }
+                    if (count != entry.getSize() || input.getChecksum().getValue() != entry.getCrc()) {
+                        throw new AnalysisRejectedException("Incomplete submission archive entry");
                     }
                 }
             }
@@ -162,7 +170,8 @@ final class SourceArchive {
         }
     }
 
-    static OutputStream boundedFile(Path file) throws IOException {
+    /** Opens a file with the shared request and result size limit enforced on every write. */
+    public static OutputStream boundedFile(Path file) throws IOException {
         return new FilterOutputStream(Files.newOutputStream(file)) {
             private long bytes;
 
