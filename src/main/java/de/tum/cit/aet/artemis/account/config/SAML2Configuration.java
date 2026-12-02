@@ -92,7 +92,11 @@ public class SAML2Configuration {
     }
 
     static Saml2ResponseValidatorResult requireEcdsa(FeatureToggleService featureToggleService, Signature signature) {
-        if (signature == null || !featureToggleService.isFeatureEnabled(Feature.Saml2EcdsaSignatures)) {
+        var policy = featureToggleService.getFeatureState(Feature.Saml2EcdsaSignatures);
+        if (policy.isEmpty()) {
+            return Saml2ResponseValidatorResult.failure(new Saml2Error(Saml2ErrorCodes.INVALID_SIGNATURE, "The SAML2 signature policy is unavailable"));
+        }
+        if (signature == null || !policy.orElseThrow()) {
             return Saml2ResponseValidatorResult.success();
         }
         String algorithm = signature.getSignatureAlgorithm();

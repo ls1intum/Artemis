@@ -215,16 +215,28 @@ public class FeatureToggleService {
      * @return if the feature is enabled
      */
     public boolean isFeatureEnabled(Feature feature) {
+        return getFeatureState(feature).orElse(false);
+    }
+
+    /**
+     * Reads the stored state for callers that must distinguish an unavailable policy from an explicitly disabled feature.
+     *
+     * @param feature the feature to look up
+     * @return the configured state, or an empty result if it cannot be read
+     */
+    public Optional<Boolean> getFeatureState(Feature feature) {
+        if (RETIRED_FEATURES.contains(feature)) {
+            return Optional.of(false);
+        }
         try {
-            if (isDistributedDataAvailable() && !RETIRED_FEATURES.contains(feature)) {
-                Boolean isEnabled = getFeaturesMap().get(feature);
-                return Boolean.TRUE.equals(isEnabled);
+            if (isDistributedDataAvailable()) {
+                return Optional.ofNullable(getFeaturesMap().get(feature));
             }
         }
         catch (RuntimeException e) {
-            log.error("Failed to check if feature is enabled in FeatureToggleService as the distributed data provider is unavailable.");
+            log.error("Failed to read feature {} from the distributed data provider", feature, e);
         }
-        return false;
+        return Optional.empty();
     }
 
     /**

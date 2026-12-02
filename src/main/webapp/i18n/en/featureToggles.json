@@ -233,7 +233,7 @@
                 },
                 "SshGitAccess": {
                     "name": "Git over SSH",
-                    "description": "Allows users and build agents to authenticate with SSH keys for Git operations on the LocalVC SSH server. Switch it off to stop all SSH access immediately, for example while a weakness in a key type is being assessed.",
+                    "description": "Allows users and build agents to authenticate with SSH keys for Git operations on the LocalVC SSH server. Switching it off blocks new SSH authentication. Existing sessions can finish.",
                     "disableWarning": "No SSH key is accepted any more. Users must clone and push over HTTPS with a token, and build agents configured with build-agent-use-ssh set to true cannot clone repositories until this is switched back on or they use HTTPS. Sessions that are already open can finish their work."
                 }
             }
