@@ -69,6 +69,21 @@ describe('SandboxReviewDialogComponent', () => {
         expect(saves).toEqual(['Allow reading the input']);
     });
 
+    it('names the test cases a split class releases, or that all of them stay assigned', () => {
+        fixture.componentRef.setInput('assignments', [
+            { sign: '+', entry: 'de.a.SortingTest#sorts', file: 'SecurityPolicy.yaml' },
+            { sign: '−', entry: 'de.a.SortingTest', file: 'SecurityPolicy.yaml', released: ['merges', 'inherited'] },
+            { sign: '−', entry: 'de.a.MergeTest', file: 'SecurityPolicy.yaml', released: [] },
+        ]);
+        fixture.detectChanges();
+
+        const notes = Array.from(root().querySelectorAll('[data-testid="sandbox-review-released"]')).map((note) => note.textContent?.trim());
+        expect(notes).toEqual(['artemisApp.sandbox.editor.review.releasedCases.other', 'artemisApp.sandbox.editor.review.splitCases']);
+        // The class counts once, like in the summary of the save bar.
+        expect(comp.assignmentsAdded()).toBe(1);
+        expect(comp.assignmentsRemoved()).toBe(2);
+    });
+
     it('does not save while a problem or an incompatible version blocks it, while busy or without a message', () => {
         comp.message.set(' ');
         save();

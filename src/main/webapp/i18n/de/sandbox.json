@@ -108,9 +108,17 @@
                         "one": "1 deklarierte Testklasse",
                         "other": "{{ count }} deklarierte Testklassen"
                     },
-                    "settings": {
-                        "one": "1 Richtlinieneinstellung",
-                        "other": "{{ count }} Richtlinieneinstellungen"
+                    "added": {
+                        "one": "1 neue Sicherheitsrichtlinie",
+                        "other": "{{ count }} neue Sicherheitsrichtlinien"
+                    },
+                    "deleted": {
+                        "one": "1 gelöschte Sicherheitsrichtlinie",
+                        "other": "{{ count }} gelöschte Sicherheitsrichtlinien"
+                    },
+                    "renamed": {
+                        "one": "1 umbenannte Sicherheitsrichtlinie",
+                        "other": "{{ count }} umbenannte Sicherheitsrichtlinien"
                     },
                     "notEnforced": "Nichts wird durchgesetzt, bevor du speicherst.",
                     "nothing": "Alles ist gespeichert.",
@@ -525,9 +533,17 @@
                             "one": "1 deklarierte Testklasse geändert",
                             "other": "{{ count }} deklarierte Testklassen geändert"
                         },
-                        "settings": {
-                            "one": "1 Richtlinieneinstellung geändert",
-                            "other": "{{ count }} Richtlinieneinstellungen geändert"
+                        "added": {
+                            "one": "1 Sicherheitsrichtlinie hinzugefügt",
+                            "other": "{{ count }} Sicherheitsrichtlinien hinzugefügt"
+                        },
+                        "deleted": {
+                            "one": "1 Sicherheitsrichtlinie gelöscht",
+                            "other": "{{ count }} Sicherheitsrichtlinien gelöscht"
+                        },
+                        "renamed": {
+                            "one": "1 Sicherheitsrichtlinie umbenannt",
+                            "other": "{{ count }} Sicherheitsrichtlinien umbenannt"
                         }
                     },
                     "basedOn": "basierend auf Commit {{ commit }}",
@@ -553,6 +569,11 @@
                     "released": "Freigegeben:",
                     "to": "zu {{ file }}",
                     "from": "aus {{ file }}",
+                    "releasedCases": {
+                        "one": "Keine Richtlinie ordnet {{ testCases }} mehr zu, daher läuft er unter der restriktiven Standardrichtlinie von Ares2.",
+                        "other": "Keine Richtlinie ordnet {{ testCases }} mehr zu, daher laufen sie unter der restriktiven Standardrichtlinie von Ares2."
+                    },
+                    "splitCases": "Seine Testfälle bleiben zugeordnet, jetzt einzeln.",
                     "fixFirst": "Behebe diese Punkte vor dem Speichern",
                     "incompatible": "Version {{ version }} akzeptiert diese Teile der Richtlinien nicht, daher würde jeder Test fehlschlagen. Entferne sie oder wähle oben in den Sandbox-Einstellungen eine neuere Version:",
                     "commitMessage": "Beschreibung der Änderung",

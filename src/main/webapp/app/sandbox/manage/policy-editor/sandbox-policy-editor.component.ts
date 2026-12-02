@@ -107,13 +107,19 @@ type Banner =
 /** The unsaved changes of all policies, by kind, as the save bar lists them. */
 interface ChangeParts {
     restrictions: number;
+    /** Test case assignments added or removed, including those of deleted policies. */
     testCases: number;
     testClasses: number;
-    settings: number;
+    /** New policies. */
+    added: number;
+    /** Deleted committed policies. */
+    deleted: number;
+    /** Renamed committed policies. */
+    renamed: number;
     total: number;
 }
 
-const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases', 'testClasses', 'settings'];
+const CHANGE_KINDS: readonly (keyof ChangeParts)[] = ['restrictions', 'testCases', 'testClasses', 'added', 'deleted', 'renamed'];
 
 /**
  * The policy editor of the sandbox card (Objective 2): the security policies of the exercise, which resources each of them permits and which test cases use
@@ -264,16 +270,21 @@ export class SandboxPolicyEditorComponent {
     protected readonly noChanges: PolicyChangeSummary = summarizeChanges(editorPolicyOf({ policyPath: '' }));
 
     readonly changeParts = computed<ChangeParts>(() => {
-        const parts: ChangeParts = { restrictions: 0, testCases: 0, testClasses: 0, settings: 0, total: 0 };
+        const parts: ChangeParts = { restrictions: 0, testCases: 0, testClasses: 0, added: 0, deleted: 0, renamed: 0, total: 0 };
         this.summaries().forEach((summary) => {
             parts.restrictions += summary.restrictions;
             parts.testCases += summary.testCases;
             parts.testClasses += summary.testClasses;
-            parts.settings += summary.settings + (summary.isNew ? 1 : 0);
+            parts.added += summary.isNew ? 1 : 0;
+            parts.renamed += summary.renamed;
             parts.total += summary.total;
         });
-        parts.settings += this.deletedPolicies().length;
-        parts.total += this.deletedPolicies().length;
+        // A deleted policy releases the test cases it assigned, which count like the assignments removed from a policy that stays.
+        this.deletedPolicies().forEach((policy) => {
+            parts.deleted++;
+            parts.testCases += policy.baseTests.length;
+            parts.total += 1 + policy.baseTests.length;
+        });
         return parts;
     });
 
@@ -465,7 +476,7 @@ export class SandboxPolicyEditorComponent {
         return this.structure() === undefined ? 'loading' : 'ready';
     });
 
-    /** The test case assignments the save changes. */
+    /** The test case assignments the save changes: one for each entry a policy assigns or no longer assigns, as the save bar counts them. */
     readonly reviewAssignments = computed<AssignmentChange[]>(() => {
         const changes: AssignmentChange[] = [];
         const structure = this.structure();
@@ -475,11 +486,11 @@ export class SandboxPolicyEditorComponent {
             const file = fileNameOf(this.paths().get(policy.id) ?? '');
             const { added, removed } = listChanges(policy.baseTests, policy.tests);
             added.forEach((entry) => changes.push({ sign: '+', entry, file }));
-            removed.forEach((entry) => releasedEntries(entry, assigned, structure).forEach((released) => changes.push({ sign: '−', entry: released, file })));
+            removed.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
         }
         for (const policy of this.deletedPolicies()) {
             const file = fileNameOf(policy.file?.policyPath ?? '');
-            policy.baseTests.forEach((entry) => releasedEntries(entry, assigned, structure).forEach((released) => changes.push({ sign: '−', entry: released, file })));
+            policy.baseTests.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
         }
         return changes;
     });
@@ -756,6 +767,9 @@ export class SandboxPolicyEditorComponent {
         // Without a committed policy to copy the supervised code from, the one the server derives from the repository is used.
         const templatePolicy = this.policies().find((policy) => policy.base);
         const template = templatePolicy?.base ?? this.loaded()?.newPolicyTemplate;
+        // Test cases moved to the new policy usually come from the existing policy, so it starts with the resource accesses that policy permits in the editor;
+        // the instructor removes those its test cases do not need.
+        const permitted = templatePolicy?.working;
         let number = this.policies().length + 1;
         while (this.policies().some((policy) => policy.name === this.policyName(number))) {
             number++;
@@ -764,7 +778,7 @@ export class SandboxPolicyEditorComponent {
         const empty: EditorPolicy = {
             id: `new-${this.newPolicyCounter}`,
             name: this.policyName(number),
-            working: newPolicyDocument(template, ''),
+            working: newPolicyDocument(template, '', permitted),
             baseTests: [],
             tests: [],
             baseExtraClasses: [],
@@ -1156,20 +1170,21 @@ function errorKeyOf(error: HttpErrorResponse): string | undefined {
 
 /**
  * @param tests the entries of every policy after the change
- * @returns the entries a released entry stands for: the test cases of a class that the change splits, except those another entry assigns, or the entry
+ * @returns the change of an entry that a policy no longer assigns; for a test class that the change splits, i.e. some of whose test cases an entry still
+ *          assigns, also the test cases that no entry assigns any more, which then run under the default policy of Ares
  */
-function releasedEntries(entry: string, tests: readonly string[], structure: SandboxTestStructure | undefined): string[] {
+function removal(entry: string, file: string, tests: readonly string[], structure: SandboxTestStructure | undefined): AssignmentChange {
     if (entry.includes(TEST_CASE_SEPARATOR) || !tests.some((test) => test.includes(TEST_CASE_SEPARATOR) && testClassOf(test) === entry)) {
-        return [entry];
+        return { sign: '−', entry, file };
     }
     const testClass = structure?.testClasses?.find((candidate) => candidate.qualifiedName === entry);
-    const testCases = [...(testClass?.testCases ?? []), ...(testClass?.inheritedCases ?? [])];
-    if (!testCases.length) {
-        return [entry];
+    if (!testClass) {
+        // Without the test structure, e.g. while it loads, the review does not know which test cases the split releases.
+        return { sign: '−', entry, file };
     }
     // A test case whose own annotation switches the sandbox off keeps it, so the split does not release it.
-    return testCases
-        .filter((testCase) => !testClass?.fixedCases?.includes(testCase))
-        .map((testCase) => entry + TEST_CASE_SEPARATOR + testCase)
-        .filter((testCase) => !tests.includes(testCase));
+    const released = [...(testClass.testCases ?? []), ...(testClass.inheritedCases ?? [])]
+        .filter((testCase) => !testClass.fixedCases?.includes(testCase))
+        .filter((testCase) => !tests.includes(entry + TEST_CASE_SEPARATOR + testCase));
+    return { sign: '−', entry, file, released };
 }
