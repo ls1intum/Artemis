@@ -187,7 +187,7 @@ class CourseScoreCalculatorTest {
         StudentCourseScoreInputDTO input = input(List.of(grade(1L, 50.0, true)), List.of(), 0.0, 0);
         StudentScoresDTO beforeQuizScores = CourseScoreCalculator.calculateCourseScoreForStudent(beforeQuizEnds, input);
         StudentScoresDTO afterQuizScores = CourseScoreCalculator.calculateCourseScoreForStudent(afterQuizEnds, input);
-        assertThat(beforeQuizScores.relativeScore()).isEqualTo(50.0);
+        assertThat(beforeQuizScores.relativeScore()).isZero();
         assertThat(beforeQuizScores.currentRelativeScore()).isZero();
         assertThat(afterQuizScores.relativeScore()).isEqualTo(50.0);
         assertThat(afterQuizScores.currentRelativeScore()).isEqualTo(50.0);
