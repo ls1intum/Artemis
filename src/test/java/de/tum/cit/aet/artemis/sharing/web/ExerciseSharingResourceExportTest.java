@@ -116,7 +116,7 @@ class ExerciseSharingResourceExportTest extends AbstractProgrammingIntegrationLo
         MvcResult result = requestUtilService
                 .performMvcRequest(
                         post("/api/programming/sharing/export?exerciseId=" + programmingExercise1.getId()).content(TEST_CALLBACK_URL).contentType(MediaType.APPLICATION_JSON))
-                .andExpect(content().contentType(MediaType.TEXT_PLAIN + ";charset=UTF-8")).andExpect(status().isOk()).andReturn();
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)).andExpect(status().isOk()).andReturn();
         String jsonResult = result.getResponse().getContentAsString();
 
         String redirectLink = objectMapper.readerFor(String.class).readValue(jsonResult);
@@ -142,6 +142,17 @@ class ExerciseSharingResourceExportTest extends AbstractProgrammingIntegrationLo
         byte[] binaryData = zipResult.getResponse().getContentAsByteArray();
 
         assertThat(binaryData).hasSizeGreaterThan(100); // a very trivial test that a valid zip is transferred
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testExportWithInvalidCallBackUrlIsRejected() throws Exception {
+        for (String invalidCallBackUrl : List.of("javascript:alert(1)", "/relative/path", "http:///no-host", "http://testing/\"<script>", " ")) {
+            requestUtilService
+                    .performMvcRequest(
+                            post("/api/programming/sharing/export?exerciseId=" + programmingExercise1.getId()).content(invalidCallBackUrl).contentType(MediaType.APPLICATION_JSON))
+                    .andExpect(status().isBadRequest());
+        }
     }
 
     @Test

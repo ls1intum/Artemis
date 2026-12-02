@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
@@ -107,11 +109,14 @@ public class ExerciseSharingResource {
 
     private final ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService;
 
+    private final JsonMapper jsonMapper;
+
     public ExerciseSharingResource(ExerciseSharingService exerciseSharingService, SharingConnectorService sharingConnectorService,
-            ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService) {
+            ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService, JsonMapper jsonMapper) {
         this.exerciseSharingService = exerciseSharingService;
         this.sharingConnectorService = sharingConnectorService;
         this.programmingExerciseImportFromSharingService = programmingExerciseImportFromSharingService;
+        this.jsonMapper = jsonMapper;
     }
 
     /**
@@ -224,23 +229,47 @@ public class ExerciseSharingResource {
      * can follow. The method appends a {@code callBack} parameter (the UI-return URL) to the generated link.
      * </p>
      *
-     * @param callBackUrl URL the Sharing Platform should redirect to after export completes
+     * @param callBackUrl URL the Sharing Platform should redirect to after export completes, must be an absolute http(s) URL
      * @param exerciseId  Artemis exercise identifier to export
      * @return {@code 200 OK} with a JSON-quoted URL string pointing to the Sharing Platform;
+     *         {@code 400 Bad Request} if the callback URL is not an absolute http(s) URL;
      *         {@code 500 Internal Server Error} if export fails
      */
     @PostMapping(SHARING_EXPORT_RESOURCE_PATH)
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<String> exportExerciseToSharing(@RequestBody String callBackUrl, @RequestParam(name = "exerciseId") Long exerciseId) {
+        if (!isAbsoluteHttpUrl(callBackUrl)) {
+            throw new BadRequestAlertException("The callback URL must be an absolute http(s) URL", ENTITY_NAME, "callBackUrlInvalid");
+        }
         try {
             URI uriRedirect = exerciseSharingService.exportExerciseToSharing(exerciseId).toURI();
             uriRedirect = UriBuilder.fromUri(uriRedirect).queryParam("callBack", callBackUrl).build();
-            return ResponseEntity.ok().body("\"" + uriRedirect.toString() + "\"");
+            // the client expects a JSON string, so serialize it properly instead of quoting it by hand
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(jsonMapper.writeValueAsString(uriRedirect.toString()));
         }
         catch (SharingException | URISyntaxException e) {
             log.error("Error exporting exercise to sharing platform", e);
             return ResponseEntity.internalServerError().body("An error occurred while exporting the exercise");
+        }
+    }
+
+    /**
+     * Whether the given value is an absolute URL with the scheme http or https and a host.
+     *
+     * @param url the value to check, may be null
+     * @return true if it can be handed to the Sharing Platform as callback
+     */
+    private static boolean isAbsoluteHttpUrl(String url) {
+        if (StringUtils.isBlank(url)) {
+            return false;
+        }
+        try {
+            URI uri = new URI(url);
+            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && StringUtils.isNotBlank(uri.getHost());
+        }
+        catch (URISyntaxException e) {
+            return false;
         }
     }
 
