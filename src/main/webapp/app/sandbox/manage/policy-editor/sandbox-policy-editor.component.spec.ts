@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { Subject, of, throwError } from 'rxjs';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 
 import { AccountService } from 'app/core/auth/account.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { Course } from 'app/course/shared/entities/course.model';
 import { SandboxPolicyApi } from 'app/openapi/api/sandbox-policy-api';
 import { SandboxConfiguration } from 'app/openapi/model/sandbox-configuration';
@@ -30,6 +31,9 @@ const DOCUMENT: SandboxPolicyDocument = {
 };
 
 const HASH = 'a'.repeat(40);
+
+/** The options of a request whose failure the editor shows itself. */
+const OWN_ERRORS = expect.objectContaining({ context: expect.any(HttpContext) });
 
 const loaded = (hash = HASH, extra: SandboxPolicies['policies'] = []): SandboxPolicies => ({
     baseCommitHash: hash,
@@ -162,7 +166,7 @@ describe('SandboxPolicyEditorComponent', () => {
         comp.sectionCollapsed.set(false);
         fixture.detectChanges();
 
-        expect(api.getPolicies).toHaveBeenCalledWith(42);
+        expect(api.getPolicies).toHaveBeenCalledWith(42, OWN_ERRORS);
         expect(comp.policies().map((policy) => policy.name)).toEqual(['Security Policy']);
         expect(comp.shortBaseCommit()).toBe('aaaaaaa');
         expect(element('sandbox-policy-file')?.textContent).toContain('SecurityPolicy.yaml');
@@ -568,7 +572,7 @@ describe('SandboxPolicyEditorComponent', () => {
         handlers.requestStructure();
         handlers.requestStructure();
         expect(api.getTestStructure).toHaveBeenCalledOnce();
-        expect(api.getTestStructure).toHaveBeenCalledWith(42, HASH);
+        expect(api.getTestStructure).toHaveBeenCalledWith(42, HASH, OWN_ERRORS);
         expect(comp.structure()).toEqual(structure);
 
         // Policies of another commit need the test cases of that commit.
@@ -577,7 +581,7 @@ describe('SandboxPolicyEditorComponent', () => {
         expect(comp.structure()).toBeUndefined();
         api.getTestStructure.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
         handlers.requestStructure();
-        expect(api.getTestStructure).toHaveBeenLastCalledWith(42, 'c'.repeat(40));
+        expect(api.getTestStructure).toHaveBeenLastCalledWith(42, 'c'.repeat(40), OWN_ERRORS);
         // Instead of waiting forever, the dialog shows no test cases, the test cases offer Retry, and the next request tries again.
         expect(comp.structure()).toEqual({ testClasses: [] });
         expect(comp.structureFailed()).toBe(true);
@@ -1129,6 +1133,17 @@ describe('SandboxPolicyEditorComponent', () => {
         // Renamed, it would be written to another file, which no test uses.
         handlers.onPolicyChange({ ...comp.policies()[1], name: 'Renamed' });
         expect(comp.problems()).toEqual(['artemisApp.sandbox.editor.problem.noTests']);
+    });
+
+    it('shows the failures of its requests itself, without the error alert of the interceptor', () => {
+        create();
+        editFirstPolicy();
+        answerSaves();
+        handlers.requestStructure();
+        handlers.save();
+
+        const contexts = [api.getPolicies, api.getTestStructure, api.savePolicies].map((method) => method.mock.calls[0].at(-1).context as HttpContext);
+        expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true]);
     });
 
     it('declares the helper classes of the existing policy in a new one', () => {

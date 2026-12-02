@@ -1481,7 +1481,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
 
         expect(query(fixture.nativeElement, 'sandbox-policy-editor')).not.toBeNull();
-        expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43);
+        expect(policyApi.getPolicies).toHaveBeenCalledExactlyOnceWith(43, expect.objectContaining({ context: expect.anything() }));
     });
 
     it('keeps the policy editor, locked, while loading the configuration again failed', () => {
