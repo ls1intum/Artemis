@@ -85,7 +85,7 @@ export class ArtemisNavigationUtilService {
         if (!courseId || !exercise.id || exercise.exerciseGroup || state?.preparationCourseId !== courseId) {
             return false;
         }
-        void this.router.navigate(['/course-management', courseId, 'onboarding'], { queryParams: { exercise: exercise.id } });
+        void this.router.navigate(['/course-management', courseId, 'onboarding'], { queryParams: { exercise: exercise.id }, replaceUrl: true });
         return true;
     }
 

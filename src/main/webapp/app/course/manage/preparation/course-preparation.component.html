@@ -63,7 +63,7 @@
                 <h3 class="m-0 text-base font-semibold">
                     <a [routerLink]="content.link">{{ content.title }}</a>
                 </h3>
-                <p class="m-0 text-sm" [jhiTranslate]="visibilityText(content)" [translateValues]="{ date: content.releaseDate | artemisDate }"></p>
+                <p class="m-0 text-sm" [jhiTranslate]="visibilityText()" [translateValues]="{ date: content.releaseDate | artemisDate }"></p>
                 @if (course().startDate?.isAfter(now())) {
                     <p class="m-0 text-sm" jhiTranslate="artemisApp.course.preparation.courseStarts" [translateValues]="{ date: course().startDate | artemisDate }"></p>
                 }

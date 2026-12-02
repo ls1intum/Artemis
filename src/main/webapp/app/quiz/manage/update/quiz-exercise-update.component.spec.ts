@@ -1346,7 +1346,7 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 saveQuizWithPendingChangesCache();
 
-                expect(router.navigate).toHaveBeenCalledWith(['/course-management', course.id, 'onboarding'], { queryParams: { exercise: saved.id } });
+                expect(router.navigate).toHaveBeenCalledWith(['/course-management', course.id, 'onboarding'], { queryParams: { exercise: saved.id }, replaceUrl: true });
                 expect(replaceUrl).not.toHaveBeenCalled();
                 expect(refreshSpy).toHaveBeenCalledOnce();
                 expect(drag.correctDragAndDropMapping.dragItem).toBe(drag.dragItem1);

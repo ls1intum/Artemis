@@ -58,6 +58,9 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
             await expect(page.getByTestId('preparation-content')).toContainText(title);
             await expect(page.getByTestId('preparation-content')).toContainText('Scheduled');
             await expect(page.getByTestId('preparation-access')).toBeVisible();
+            await page.goBack();
+            await expect(page).toHaveURL(new RegExp(`/course-management/${course.id}$`));
+            await expect(page.getByTestId('switch-edit-mode-button')).toBeHidden();
         });
     }
 

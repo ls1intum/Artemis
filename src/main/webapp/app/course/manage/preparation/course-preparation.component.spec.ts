@@ -352,12 +352,16 @@ describe('Course preparation', () => {
     it('describes the effective release restrictions on the selected content', async () => {
         await render({ ...course, startDate: dayjs().add(1, 'week') });
         const component = fixture.componentInstance;
-        expect(component['visibilityText']({ link: [], hidden: true })).toBe('artemisApp.course.preparation.hidden');
-        expect(component['visibilityText']({ link: [] })).toBe('artemisApp.course.preparation.releasedInArtemis');
+        component['item'].set({ link: [], hidden: true });
+        expect(component['visibilityText']()).toBe('artemisApp.course.preparation.hidden');
+        component['item'].set({ link: [] });
+        expect(component['visibilityText']()).toBe('artemisApp.course.preparation.releasedInArtemis');
         fixture.componentRef.setInput('course', course);
-        expect(component['visibilityText']({ link: [], variant: true })).toBe('artemisApp.course.preparation.releasedVariant');
+        component['item'].set({ link: [], variant: true });
+        expect(component['visibilityText']()).toBe('artemisApp.course.preparation.releasedVariant');
         fixture.componentRef.setInput('course', { ...course, onlineCourse: true });
-        expect(component['visibilityText']({ link: [] })).toBe('artemisApp.course.preparation.releasedInArtemis');
+        component['item'].set({ link: [] });
+        expect(component['visibilityText']()).toBe('artemisApp.course.preparation.releasedInArtemis');
     });
 
     it('reports an unavailable LTI connection without promising a learning-platform link', async () => {

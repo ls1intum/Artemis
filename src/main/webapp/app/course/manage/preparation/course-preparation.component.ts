@@ -239,7 +239,9 @@ export class CoursePreparationComponent {
         effect(() => this.expandedChange.emit({ courseId: this.courseId(), expanded: this.expanded() }));
     }
 
-    protected visibilityText(content: PreparationItem): string {
+    protected readonly visibilityText = computed(() => {
+        const content = this.item.hasValue() ? this.item.value() : undefined;
+        if (!content) return '';
         if (content.lectureWithoutUnits) return 'artemisApp.course.preparation.noUnits';
         if (content.hidden) return 'artemisApp.course.preparation.hidden';
         if (content.releaseDate?.isAfter(this.now())) return 'artemisApp.course.preparation.scheduled';
@@ -247,7 +249,7 @@ export class CoursePreparationComponent {
         if (this.course().onlineCourse || this.course().startDate?.isAfter(this.now())) return 'artemisApp.course.preparation.releasedInArtemis';
         if (content.variant) return 'artemisApp.course.preparation.releasedVariant';
         return 'artemisApp.course.preparation.released';
-    }
+    });
 
     protected toggle(open: boolean): void {
         const key = this.preferenceKey();

@@ -37,7 +37,7 @@ describe('Navigation Util Service', () => {
         const saved = new TextExercise({ id: 3 }, undefined);
         saved.id = 8;
         service.navigateForwardFromExerciseUpdateOrCreation(saved);
-        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 3, 'onboarding'], { queryParams: { exercise: 8 } });
+        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 3, 'onboarding'], { queryParams: { exercise: 8 }, replaceUrl: true });
         const elsewhere = new TextExercise({ id: 42 }, undefined);
         elsewhere.id = 7;
         service.navigateForwardFromExerciseUpdateOrCreation(elsewhere);
