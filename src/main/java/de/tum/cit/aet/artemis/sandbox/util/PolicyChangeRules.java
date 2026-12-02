@@ -358,6 +358,15 @@ public final class PolicyChangeRules {
     }
 
     /**
+     * @param languageConfiguration the language configuration of a policy, e.g. {@code JAVA_USING_GRADLE_ARCHUNIT_AND_INSTRUMENTATION}
+     * @return whether Ares enforces the policy through instrumentation, which also checks the calls of the student code into libraries and needs the Ares
+     *         agent
+     */
+    static boolean usesInstrumentation(@Nullable String languageConfiguration) {
+        return languageConfiguration != null && languageConfiguration.endsWith("_INSTRUMENTATION");
+    }
+
+    /**
      * @param path    the policy path
      * @param problem what is wrong with the path, a sentence that follows it
      * @return the error that refuses the path

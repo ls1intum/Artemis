@@ -59,6 +59,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+import de.tum.cit.aet.artemis.sandbox.util.AresAgentDetection;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyAssignments;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyChangeRules;
 import de.tum.cit.aet.artemis.sandbox.util.PolicyChanges;
@@ -330,10 +331,11 @@ public class SandboxPolicyService {
         @Nullable
         String frameworkVersion = TestRepositoryCheckout.readAresVersion(root).orElse(null);
         PolicyChanges.ChangedPaths changedPaths = PolicyChanges.changedPaths(root, change, existing);
+        boolean attachesAresAgent = AresAgentDetection.attachesAresAgent(TestRepositoryCheckout.buildFiles(root));
         Map<String, String> rendered = new LinkedHashMap<>();
         for (SandboxPolicyChangeDTO.PolicyChangeDTO policy : change.policies()) {
             String path = PolicyChangeRules.requireValidPolicyPath(policy.document().policyPath());
-            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted());
+            String content = PolicyChanges.render(root, policy, existing, changedPaths.deleted(), attachesAresAgent);
             requireAccepted(path, content, frameworkVersion);
             rendered.put(path, content);
         }
@@ -442,8 +444,8 @@ public class SandboxPolicyService {
         SandboxPoliciesDTO.CommitDTO lastCommit = new SandboxPoliciesDTO.CommitDTO(commit.name(), author.getName(),
                 ZonedDateTime.ofInstant(author.getWhenAsInstant(), author.getZoneId()));
         BuildFiles buildFiles = TestRepositoryCommitFiles.buildFiles(repository, tree);
-        return new SandboxPoliciesDTO(commit.name(), lastCommit, TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).orElse(null), policies,
-                PolicyDocuments.newPolicyTemplate(buildFiles, packageName).orElse(null));
+        return new SandboxPoliciesDTO(commit.name(), lastCommit, TestRepositoryFiles.parseAresVersion(buildFiles.gradleBuild(), buildFiles.mavenPom()).orElse(null),
+                AresAgentDetection.attachesAresAgent(buildFiles), policies, PolicyDocuments.newPolicyTemplate(buildFiles, packageName).orElse(null));
     }
 
     /** Reads something from a commit of the tests repository. */

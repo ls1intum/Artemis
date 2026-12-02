@@ -22,6 +22,45 @@
                     </span>
                 </tumaet-ui-message>
             } @else {
+                <div class="sp-scan-row" data-testid="sandbox-scan">
+                    <tumaet-ui-toggle-switch
+                        inputId="sandboxScanLibraries"
+                        ariaLabelledBy="sandboxScanLibrariesLabel"
+                        [ngModel]="shownScanning()"
+                        [ngModelOptions]="{ standalone: true }"
+                        [disabled]="scanDisabled()"
+                        (changed)="requestScan($event)"
+                        data-testid="sandbox-scan-toggle"
+                    />
+                    <span class="sp-stack">
+                        <span id="sandboxScanLibrariesLabel" class="sp-label" [jhiTranslate]="prefix + 'scan.label'"></span>
+                        <span class="sp-mut text-sm">
+                            {{ prefix + 'scan.help' | artemisTranslate }}
+                            @if (scanBlockedByReadOnly()) {
+                                <span data-testid="sandbox-scan-read-only">{{ prefix + 'scan.readOnly' | artemisTranslate }}</span>
+                            } @else if (scanUnavailable()) {
+                                <span data-testid="sandbox-scan-unavailable">{{ prefix + 'scan.unavailable' | artemisTranslate }}</span>
+                            } @else if (partiallyScanning() && pendingScan() === undefined) {
+                                <span data-testid="sandbox-scan-partial">{{ prefix + 'scan.partial' | artemisTranslate }}</span>
+                            }
+                        </span>
+                        @if (partiallyScanning() && pendingScan() === undefined) {
+                            <span>
+                                <button
+                                    type="button"
+                                    tumAetUiButton
+                                    severity="secondary"
+                                    variant="outlined"
+                                    size="small"
+                                    [disabled]="scanDisabled() || !loaded()?.scanAvailable"
+                                    (click)="requestScan(true)"
+                                    data-testid="sandbox-scan-all"
+                                    [jhiTranslate]="prefix + 'scan.all'"
+                                ></button>
+                            </span>
+                        }
+                    </span>
+                </div>
                 @for (policy of policies(); track policy.id) {
                     <jhi-sandbox-policy-panel
                         [policy]="policy"
@@ -121,8 +160,13 @@
                 }
                 @case ('saved') {
                     <tumaet-ui-message severity="success" [icon]="faCircleCheck" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-saved">
-                        <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.saved'"></span>
-                        <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        @if (current.scan; as scan) {
+                            <span class="sp-strong block" [jhiTranslate]="prefix + scan + '.savedTitle'"></span>
+                            <span class="text-sm">{{ prefix + scan + '.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        } @else {
+                            <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.saved'"></span>
+                            <span class="text-sm">{{ prefix + 'banner.savedText' | artemisTranslate: { hash: current.hash } }}</span>
+                        }
                     </tumaet-ui-message>
                 }
                 @case ('conflict') {
@@ -232,6 +276,28 @@
                         </span>
                     </tumaet-ui-message>
                 }
+                @case ('readFailed') {
+                    <tumaet-ui-message class="sp-message-fill" severity="warn" [icon]="faTriangleExclamation" role="alert" data-testid="sandbox-banner-read-failed">
+                        <span class="sp-message-row">
+                            <span class="sp-grow">
+                                <span class="sp-strong block" [jhiTranslate]="prefix + 'banner.readFailed'"></span>
+                                <span class="text-sm" [jhiTranslate]="prefix + 'banner.readFailedText'"></span>
+                            </span>
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                severity="secondary"
+                                variant="outlined"
+                                size="small"
+                                [disabled]="loading() || locked()"
+                                (click)="rereadSaved()"
+                                data-testid="sandbox-banner-reread"
+                            >
+                                {{ prefix + 'banner.reload' | artemisTranslate }}
+                            </button>
+                        </span>
+                    </tumaet-ui-message>
+                }
                 @case ('info') {
                     <tumaet-ui-message severity="info" [icon]="faCircleInfo" role="status" dismissible (dismissed)="dismissBanner()" data-testid="sandbox-banner-info">
                         <span class="text-sm">{{ current.text }}</span>
@@ -291,6 +357,7 @@
         (unsavedRequested)="renderYamlUnsaved()"
     />
 }
+<jhi-sandbox-scan-dialog [(visible)]="scanDialogOpen" [scanning]="pendingScan() ?? true" (confirmed)="switchScanning()" (cancelled)="cancelScan()" />
 <jhi-sandbox-confirm-dialog
     [(visible)]="discardOpen"
     [header]="discardHeader"

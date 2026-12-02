@@ -290,6 +290,37 @@ The editor shows a policy read-only, with the reason, if it cannot keep the whol
 YAML is not valid or the file contains settings the editor does not support. **Open Repository** opens the tests
 repository, where you can fix the file.
 
+## Scan the Libraries Students Use
+
+By default, Ares 2 checks only the student code itself. If the student code calls a library, for example a JSON or
+HTTP library, an access that the library makes on its behalf is not checked, so a submission could read a file
+through a helper library unnoticed. **Scan the libraries students use**, the switch at the top of the policy editor,
+makes Ares 2 check the libraries as well: it analyses them before the tests run and checks every call into a library
+while the tests run.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Every test case runs considerably slower while the libraries are scanned. Activate scanning only if the exercise
+  needs it, and check that the strict timeouts of your tests are still long enough.
+
+</Callout>
+
+The switch changes `theFollowingProgrammingLanguageConfigurationIsUsed` in the policy files of the exercise. It is
+on as soon as one policy scans the libraries, and switching it off stops all of them. If only some policies scan
+them, **Scan with Every Policy** makes the others scan them as well. Either way, the switch asks you to confirm and
+then saves only this change, at once, in its own commit. Your unsaved changes stay unsaved and are kept on top of that commit. A new policy you add
+afterwards scans the libraries if the saved policies do.
+
+Scanning needs the Ares agent, which the build of the tests repository attaches to the tests. The Java templates
+attach it; if the build file of an exercise does not, the switch can only deactivate scanning, and saving a policy
+that starts scanning is refused. Every test task needs the agent, for example both `structuralTests` and
+`behaviorTests` with sequential test runs, so a build file that removes it from one of them does not attach it.
+Artemis reads the build file without running it and counts the agent only where it is certain. If you changed how
+the build passes the agent and the switch stays locked, pass it as the templates do: in Gradle, register the
+`AresJvmArguments` provider in `tasks.withType(Test).configureEach`; in Maven, put the `-javaagent` option in the
+`argLine` of the Surefire configuration. While a policy is shown read-only, the switch is locked, because it would have to
+change that file as well; fix the file in the tests repository first.
+
 ## Edit the Policy by Hand
 
 You can still edit `SecurityPolicy.yaml`, the `@Policy` annotations and the build file yourself, in the online
