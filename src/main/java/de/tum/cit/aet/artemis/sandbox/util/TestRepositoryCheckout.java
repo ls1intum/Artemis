@@ -440,7 +440,7 @@ public final class TestRepositoryCheckout {
         }
     }
 
-    private static String readFile(Path file) {
+    static String readFile(Path file) {
         try {
             return Files.readString(file, StandardCharsets.UTF_8);
         }
@@ -449,7 +449,7 @@ public final class TestRepositoryCheckout {
         }
     }
 
-    private static boolean writeIfChanged(Path file, String previousContent, String newContent) {
+    static boolean writeIfChanged(Path file, String previousContent, String newContent) {
         if (newContent.equals(previousContent)) {
             return false;
         }

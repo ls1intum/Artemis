@@ -214,16 +214,27 @@ public class SandboxConfigurationService {
             if (head == null) {
                 return SandboxConfigurationDTO.of(new SandboxState(SandboxStatus.INACTIVE, List.of(), List.of(), List.of(), List.of()), null, List.of());
             }
-            RevTree tree = revWalk.parseCommit(head).getTree();
-            String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
-            SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
-            UnaryOperator<@Nullable String> policyContent = path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
-            return SandboxConfigurationDTO.of(state, frameworkVersion, versionCompatibilities(state, policyContent));
+            return getConfiguration(repository, revWalk.parseCommit(head).getTree());
         }
         catch (IOException e) {
             log.error("Could not read the tests repository of exercise {}", exercise.getId(), e);
             throw new InternalServerErrorAlertException("Could not read the tests repository.", ENTITY_NAME, "sandboxReadFailed");
         }
+    }
+
+    /**
+     * Reads the sandbox configuration of one commit of the exercise-tests repository, e.g. the one the policies of the editor were read from.
+     *
+     * @param repository the exercise-tests repository
+     * @param tree       the tree of one of its commits
+     * @return the configuration in that commit
+     * @throws IOException if a file of the commit cannot be read
+     */
+    public SandboxConfigurationDTO getConfiguration(Repository repository, RevTree tree) throws IOException {
+        String frameworkVersion = TestRepositoryCommitFiles.aresVersion(repository, tree).orElse(null);
+        SandboxState state = TestRepositoryCommitFiles.evaluate(repository, tree);
+        UnaryOperator<@Nullable String> policyContent = path -> TestRepositoryCommitFiles.readPolicyFile(repository, tree, path).content();
+        return SandboxConfigurationDTO.of(state, frameworkVersion, versionCompatibilities(state, policyContent));
     }
 
     /**

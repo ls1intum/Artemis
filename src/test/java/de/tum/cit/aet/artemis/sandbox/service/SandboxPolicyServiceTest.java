@@ -6,53 +6,89 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.Status;
+import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.eclipse.jgit.transport.PushResult;
+import org.eclipse.jgit.transport.RefLeaseSpec;
 import org.eclipse.jgit.transport.RefSpec;
-import org.eclipse.jgit.transport.URIish;
+import org.eclipse.jgit.transport.RemoteRefUpdate;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.FileSystemResource;
 
+import tools.jackson.databind.json.JsonMapper;
+
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.ConflictException;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorAlertException;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseBuildConfig;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
+import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
+import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildConfigRepository;
+import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
+import de.tum.cit.aet.artemis.sandbox.domain.CompatibilityVerdict;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyReadOnlyReason;
+import de.tum.cit.aet.artemis.sandbox.domain.SandboxStatus;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySaveResultDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+import de.tum.cit.aet.artemis.sandbox.util.PolicyDocuments;
 import de.tum.cit.aet.artemis.sandbox.util.TestRepositoryFiles;
 
 /**
- * Tests that {@link SandboxPolicyService} reads the policies and the test cases of an exercise from one commit of its bare tests repository.
+ * Tests {@link SandboxPolicyService} against real git repositories: a bare repository stands in for the LocalVC tests repository. The policies and the test
+ * cases are read from one commit of it, and a save checks out, commits and pushes for real, so the assertions see exactly what an instructor would find in
+ * the repository.
  */
 class SandboxPolicyServiceTest {
 
     private static final Path MAIN_RESOURCES = Path.of("src", "main", "resources");
-
-    private static final String SORTING_TEST_PATH = "test/de/example/SortingTest.java";
 
     private static final String POLICY = """
             # The policy of the sorting exercise
@@ -115,61 +151,165 @@ class SandboxPolicyServiceTest {
             }
             """;
 
+    private static final String SORTING_TEST_PATH = "test/de/example/SortingTest.java";
+
+    private static final String STRESS_TEST_PATH = "test/de/example/StressTest.java";
+
+    private static final List<String> BOTH_CLASSES = List.of("de.example.SortingTest", "de.example.StressTest");
+
+    private static final SandboxPolicyDocumentDTO.FilePermissionDTO LOGS = new SandboxPolicyDocumentDTO.FilePermissionDTO("logs/", false, true, true, false, false);
+
     @TempDir
     private Path root;
 
-    private Path remote;
+    private Path testsRemote;
 
-    private Path checkout;
+    private final AtomicInteger directoryCounter = new AtomicInteger();
+
+    /** Runs once after the next checkout, e.g. another instructor's change that is pushed while this change is being prepared. */
+    private Runnable afterNextCheckout;
+
+    /** Whether reading the tests repository fails, e.g. because a pack file became unreadable after a push. */
+    private boolean testsReadFails;
+
+    private LocalVCPushProcessingService localVCPushProcessingService;
+
+    private SandboxActivationService activationService;
 
     private SandboxPolicyService policyService;
 
+    private final User user = new User();
+
     @BeforeEach
     void setUp() throws Exception {
-        checkout = root.resolve("checkout");
-        remote = root.resolve("remote.git");
-        writeToCheckout("build.gradle", "ext {\n    aresVersion = '2.2.1'\n}\n");
-        writeToCheckout(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
-        writeToCheckout(SORTING_TEST_PATH, SORTING_TEST);
-        writeToCheckout("test/de/example/StressTest.java", STRESS_TEST);
-        writeToCheckout("test/de/example/SortingTestUtils.java", HELPER);
-        try (Git git = Git.init().setDirectory(checkout.toFile()).setInitialBranch("main").call()) {
-            git.add().addFilepattern(".").call();
-            GitService.commit(git).setMessage("Set up the tests repository").setAuthor("Artemis", "artemis@example.org").call();
-        }
-        Git.cloneRepository().setURI(checkout.toUri().toString()).setDirectory(remote.toFile()).setBare(true).call().close();
-        try (Git git = Git.open(checkout.toFile())) {
-            git.remoteAdd().setName("origin").setUri(new URIish(remote.toUri().toString())).call();
-        }
+        testsRemote = root.resolve("tests.git");
+        createRemote(Map.of("build.gradle", "ext {\n    aresVersion = '2.2.1'\n}\n", TestRepositoryFiles.POLICY_FILE_NAME, POLICY, SORTING_TEST_PATH, SORTING_TEST,
+                STRESS_TEST_PATH, STRESS_TEST, "test/de/example/SortingTestUtils.java", HELPER));
+
+        GitService gitService = mock(GitService.class);
+        when(gitService.getOrCheckoutRepositoryOnBranch(any(LocalVCRepositoryUri.class), any(Path.class), anyString())).thenAnswer(call -> {
+            Path localPath = call.getArgument(1, Path.class);
+            Git.cloneRepository().setURI(testsRemote.toUri().toString()).setDirectory(localPath.toFile()).setBranch(call.getArgument(2, String.class)).call().close();
+            Runnable hook = afterNextCheckout;
+            afterNextCheckout = null;
+            if (hook != null) {
+                hook.run();
+            }
+            return new Repository(new FileRepositoryBuilder().setGitDir(localPath.resolve(".git").toFile()).setWorkTree(localPath.toFile()).setup(), localPath,
+                    mock(LocalVCRepositoryUri.class));
+        });
+        doAnswer(call -> {
+            try (Git git = new Git(call.getArgument(0, Repository.class))) {
+                Status status = git.status().call();
+                git.add().setUpdate(true).addFilepattern(".").call();
+                git.add().addFilepattern(".").call();
+                return !status.isClean();
+            }
+        }).when(gitService).stageAllChanges(any(Repository.class));
+        when(gitService.getLocalHeadHash(any(Repository.class))).thenAnswer(call -> call.getArgument(0, Repository.class).resolve("HEAD").name());
+        when(gitService.commitStagedChanges(any(Repository.class), anyString(), any())).thenAnswer(call -> {
+            try (Git git = new Git(call.getArgument(0, Repository.class))) {
+                return GitService.commit(git).setMessage(call.getArgument(1, String.class)).setAuthor("Instructor", "instructor@example.org").call().getName();
+            }
+        });
+        doAnswer(call -> {
+            String remoteRef = "refs/heads/" + call.getArgument(2, String.class);
+            try (Git git = new Git(call.getArgument(0, Repository.class))) {
+                for (PushResult result : git.push().setRefSpecs(new RefSpec(call.getArgument(1, String.class) + ":" + remoteRef))
+                        .setRefLeaseSpecs(new RefLeaseSpec(remoteRef, call.getArgument(3, String.class))).call()) {
+                    for (RemoteRefUpdate update : result.getRemoteUpdates()) {
+                        if (update.getStatus() != RemoteRefUpdate.Status.OK && update.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
+                            throw new TransportException("Push rejected: " + update.getStatus());
+                        }
+                    }
+                }
+            }
+            return null;
+        }).when(gitService).pushCommitWithLease(any(Repository.class), anyString(), anyString(), anyString());
 
         BareGitRepositoryService bareGitRepositoryService = mock(BareGitRepositoryService.class);
-        when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean()))
-                .thenAnswer(_ -> new Repository(new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().setup(), remote, mock(LocalVCRepositoryUri.class)));
-        ProgrammingExerciseBuildConfigRepository buildConfigRepository = mock(ProgrammingExerciseBuildConfigRepository.class);
-        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(anyLong())).thenReturn(new ProgrammingExerciseBuildConfig());
+        when(bareGitRepositoryService.getBareRepository(any(LocalVCRepositoryUri.class), anyString(), anyBoolean())).thenAnswer(_ -> {
+            Repository repository = new Repository(new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().setup(), testsRemote, mock(LocalVCRepositoryUri.class));
+            if (!testsReadFails) {
+                return repository;
+            }
+            Repository unreadable = spy(repository);
+            doThrow(new IOException("The pack file is unreadable")).when(unreadable).resolve(anyString());
+            return unreadable;
+        });
+
+        TempFileUtilService tempFileUtilService = mock(TempFileUtilService.class);
+        when(tempFileUtilService.createTempDirectory(anyString())).thenAnswer(call -> newDirectory(call.getArgument(0, String.class)));
         ResourceLoaderService resourceLoaderService = mock(ResourceLoaderService.class);
         when(resourceLoaderService.getResource(any(Path.class))).thenAnswer(call -> new FileSystemResource(MAIN_RESOURCES.resolve(call.getArgument(0, Path.class))));
+        localVCPushProcessingService = mock(LocalVCPushProcessingService.class);
+
+        ProgrammingExerciseBuildConfigRepository buildConfigRepository = mock(ProgrammingExerciseBuildConfigRepository.class);
+        when(buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(anyLong())).thenReturn(new ProgrammingExerciseBuildConfig());
+        SolutionProgrammingExerciseParticipation solutionParticipation = new SolutionProgrammingExerciseParticipation();
+        solutionParticipation.setId(5L);
+        SolutionProgrammingExerciseParticipationRepository solutionParticipationRepository = mock(SolutionProgrammingExerciseParticipationRepository.class);
+        when(solutionParticipationRepository.findByProgrammingExerciseId(anyLong())).thenReturn(Optional.of(solutionParticipation));
         SandboxConfigurationService configurationService = new SandboxConfigurationService(bareGitRepositoryService, buildConfigRepository, resourceLoaderService, "main",
                 new String[] { "2.2.1" });
-        policyService = new SandboxPolicyService(configurationService, bareGitRepositoryService);
-    }
-
-    private void writeToCheckout(String path, String content) throws IOException {
-        FileUtils.writeStringToFile(checkout.resolve(path).toFile(), content, StandardCharsets.UTF_8);
+        SandboxTestRepositoryService testRepositoryService = new SandboxTestRepositoryService(gitService, bareGitRepositoryService, tempFileUtilService,
+                Optional.of(localVCPushProcessingService), solutionParticipationRepository, mock(ProgrammingSubmissionTestRepository.class), new LocalDataProviderService(),
+                configurationService);
+        activationService = new SandboxActivationService(configurationService, testRepositoryService, resourceLoaderService);
+        policyService = new SandboxPolicyService(configurationService, testRepositoryService, bareGitRepositoryService, JsonMapper.builder().build());
     }
 
     /**
-     * Commits files of the checkout and pushes them to the tests repository, like an instructor who edits the repository directly.
+     * Creates a new, uniquely named directory below the test's temporary folder (the architecture tests forbid {@code Files.createTempDirectory}).
      */
-    private void push(Map<String, String> files) throws Exception {
+    private Path newDirectory(String prefix) throws IOException {
+        return Files.createDirectories(root.resolve(prefix + directoryCounter.incrementAndGet()));
+    }
+
+    private void createRemote(Map<String, String> files) throws Exception {
+        Path seed = newDirectory("seed-");
         for (Map.Entry<String, String> file : files.entrySet()) {
-            writeToCheckout(file.getKey(), file.getValue());
+            FileUtils.writeStringToFile(seed.resolve(file.getKey()).toFile(), file.getValue(), StandardCharsets.UTF_8);
         }
-        try (Git git = Git.open(checkout.toFile())) {
+        try (Git git = Git.init().setDirectory(seed.toFile()).setInitialBranch("main").call()) {
             git.add().addFilepattern(".").call();
-            GitService.commit(git).setMessage("Edit the tests").setAuthor("Instructor", "instructor@example.org").call();
-            git.push().setRemote("origin").setRefSpecs(new RefSpec("main:main")).call();
+            GitService.commit(git).setMessage("Set up the tests repository").setAuthor("Artemis", "artemis@example.org").call();
         }
+        Git.cloneRepository().setURI(seed.toUri().toString()).setDirectory(testsRemote.toFile()).setBare(true).call().close();
+    }
+
+    /** Pushes a change of one file to the tests repository as someone else, e.g. through the online editor. */
+    private void pushToTests(String path, String content) {
+        pushToTests(Map.of(path, content));
+    }
+
+    /** Pushes a change of several files to the tests repository in one commit, like an instructor who edits the repository directly. */
+    private void pushToTests(Map<String, String> files) {
+        try {
+            Path checkout = newDirectory("other-");
+            try (Git git = Git.cloneRepository().setURI(testsRemote.toUri().toString()).setDirectory(checkout.toFile()).call()) {
+                for (Map.Entry<String, String> file : files.entrySet()) {
+                    FileUtils.writeStringToFile(checkout.resolve(file.getKey()).toFile(), file.getValue(), StandardCharsets.UTF_8);
+                }
+                git.add().addFilepattern(".").call();
+                GitService.commit(git).setMessage("Change " + String.join(", ", files.keySet())).setAuthor("Other Instructor", "other@example.org").call();
+                // A rejected ref update does not throw, so a test could otherwise run without the commit it relies on.
+                for (PushResult result : git.push().call()) {
+                    for (RemoteRefUpdate update : result.getRemoteUpdates()) {
+                        if (update.getStatus() != RemoteRefUpdate.Status.OK) {
+                            throw new IllegalStateException("The push of " + files.keySet() + " was not accepted: " + update.getStatus());
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static ProgrammingExercise exercise() {
+        return exercise(ProgrammingLanguage.JAVA);
     }
 
     private static ProgrammingExercise exercise(ProgrammingLanguage language) {
@@ -181,19 +321,60 @@ class SandboxPolicyServiceTest {
         return exercise;
     }
 
-    private String pushedHead() throws IOException {
-        try (var repository = new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().build()) {
-            return repository.resolve("refs/heads/main").name();
+    /**
+     * @return the content of the file in the pushed state of the tests repository, if it exists there
+     */
+    private Optional<String> readPushed(String path) throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            ObjectId head = repository.resolve("refs/heads/main");
+            try (TreeWalk treeWalk = TreeWalk.forPath(repository, path, revWalk.parseCommit(head).getTree())) {
+                return treeWalk == null ? Optional.empty() : Optional.of(new String(repository.open(treeWalk.getObjectId(0)).getBytes(), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    private String parentOf(String commit) throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            return revWalk.parseCommit(ObjectId.fromString(commit)).getParent(0).name();
         }
     }
 
     private String pushedObjectId(String path) throws IOException {
-        try (var repository = new FileRepositoryBuilder().setGitDir(remote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
-            ObjectId head = repository.resolve("refs/heads/main");
-            try (TreeWalk treeWalk = TreeWalk.forPath(repository, path, revWalk.parseCommit(head).getTree())) {
-                return treeWalk.getObjectId(0).name();
-            }
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
+            return repository.resolve("refs/heads/main:" + path).name();
         }
+    }
+
+    private String pushedHead() throws IOException {
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build()) {
+            return repository.resolve("refs/heads/main").name();
+        }
+    }
+
+    private static SandboxPolicyDocumentDTO loadedPolicy(SandboxPoliciesDTO loaded) {
+        return loaded.policies().getFirst().document();
+    }
+
+    private static SandboxPolicyDocumentDTO withFiles(SandboxPolicyDocumentDTO document, List<SandboxPolicyDocumentDTO.FilePermissionDTO> files) {
+        return new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), document.testClasses(),
+                files, document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+    }
+
+    private static SandboxPolicyDocumentDTO withTestClasses(SandboxPolicyDocumentDTO document, String policyPath, List<String> testClasses) {
+        return new SandboxPolicyDocumentDTO(policyPath, document.languageConfiguration(), document.supervisedPackage(), document.mainClass(), testClasses, document.files(),
+                document.network(), document.commands(), document.threads(), document.packages(), document.timeouts());
+    }
+
+    private static SandboxPolicyChangeDTO.PolicyChangeDTO edited(SandboxPolicyDocumentDTO document, List<String> assignedTests) {
+        return new SandboxPolicyChangeDTO.PolicyChangeDTO(document.policyPath(), document, assignedTests);
+    }
+
+    private static SandboxPolicyChangeDTO.PolicyChangeDTO added(SandboxPolicyDocumentDTO document, List<String> assignedTests) {
+        return new SandboxPolicyChangeDTO.PolicyChangeDTO(null, document, assignedTests);
+    }
+
+    private static SandboxPolicyChangeDTO change(SandboxPoliciesDTO loaded, SandboxPolicyChangeDTO.PolicyChangeDTO... policies) {
+        return new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(policies), List.of());
     }
 
     @Test
@@ -219,7 +400,7 @@ class SandboxPolicyServiceTest {
 
     @Test
     void showsAPolicyReadOnlyIfTheEditorCannotKeepItsContent() throws Exception {
-        push(Map.of(TestRepositoryFiles.POLICY_FILE_NAME, POLICY + "  theFollowingTestBehaviorIsConfigured:\n    regardingStrictTimeouts:\n      theTimeoutIs: 2\n"));
+        pushToTests(Map.of(TestRepositoryFiles.POLICY_FILE_NAME, POLICY + "  theFollowingTestBehaviorIsConfigured:\n    regardingStrictTimeouts:\n      theTimeoutIs: 2\n"));
 
         SandboxPoliciesDTO.PolicyDTO policy = policyService.getPolicies(exercise(ProgrammingLanguage.JAVA)).policies().getFirst();
 
@@ -232,7 +413,7 @@ class SandboxPolicyServiceTest {
     @Test
     void showsAPolicyThatATestMethodUsesWithItsTestCase() throws Exception {
         String stressPolicy = POLICY.replace("# The policy of the sorting exercise", "# The policy of the stress tests");
-        push(Map.of("policies/Stress.yaml", stressPolicy, SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort()",
+        pushToTests(Map.of("policies/Stress.yaml", stressPolicy, SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort()",
                 "    @de.tum.cit.ase.ares.api.Policy(value = \"policies/Stress.yaml\")\n    @Test\n    void testMergeSort()")));
 
         List<SandboxPoliciesDTO.PolicyDTO> policies = policyService.getPolicies(exercise(ProgrammingLanguage.JAVA)).policies();
@@ -246,7 +427,7 @@ class SandboxPolicyServiceTest {
 
     @Test
     void showsAMissingPolicyReadOnly() throws Exception {
-        push(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"Missing.yaml\"")));
+        pushToTests(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"Missing.yaml\"")));
 
         SandboxPoliciesDTO.PolicyDTO missing = policyService.getPolicies(exercise(ProgrammingLanguage.JAVA)).policies().getFirst();
 
@@ -268,7 +449,7 @@ class SandboxPolicyServiceTest {
     @Test
     void listsTheTestCasesOfTheCommitThePoliciesWereLoadedFrom() throws Exception {
         SandboxPoliciesDTO policies = policyService.getPolicies(exercise(ProgrammingLanguage.JAVA));
-        push(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+        pushToTests(Map.of(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
                 "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }")));
 
         SandboxTestStructureDTO loaded = policyService.getTestStructure(exercise(ProgrammingLanguage.JAVA), policies.baseCommitHash());
@@ -298,10 +479,1210 @@ class SandboxPolicyServiceTest {
 
     @Test
     void refusesATestsRepositoryWithoutACommit() throws Exception {
-        FileUtils.deleteDirectory(remote.toFile());
-        Git.init().setDirectory(remote.toFile()).setBare(true).setInitialBranch("main").call().close();
+        FileUtils.deleteDirectory(testsRemote.toFile());
+        Git.init().setDirectory(testsRemote.toFile()).setBare(true).setInitialBranch("main").call().close();
 
         assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.getPolicies(exercise(ProgrammingLanguage.JAVA)))
                 .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyEmptyRepository"));
+    }
+
+    @Test
+    void previewsAChangeWithoutCommittingIt() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), change(loaded, edited(changed, BOTH_CLASSES)));
+
+        assertThat(preview.verdict()).isEqualTo(CompatibilityVerdict.COMPATIBLE);
+        assertThat(preview.frameworkVersion()).isEqualTo("2.2.1");
+        assertThat(preview.problems()).isEmpty();
+        assertThat(preview.files()).singleElement().satisfies(file -> {
+            assertThat(file.path()).isEqualTo("SecurityPolicy.yaml");
+            assertThat(file.previousPath()).isEqualTo("SecurityPolicy.yaml");
+            assertThat(file.before()).isEqualTo(POLICY);
+            assertThat(file.after()).startsWith("# The policy of the sorting exercise\n").contains("onThisPathAndAllPathsBelow: \"logs/\"");
+        });
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void refusesAPolicyPathBelowAFile() throws Exception {
+        pushToTests("notes.txt", "notes\n");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO belowAFile = withTestClasses(loadedPolicy(loaded), "notes.txt/Stress.yaml", List.of("de.example.StressTest"));
+        String headBefore = pushedHead();
+
+        // No file can be written below notes.txt, so the change is refused as invalid instead of failing while it is written.
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, added(belowAFile, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesTwoPoliciesOfWhichOneIsTheDirectoryOfTheOther() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO file = withTestClasses(loadedPolicy(loaded), "Nested.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO below = withTestClasses(loadedPolicy(loaded), "Nested.yaml/Stress.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO overlapping = change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", file, List.of("de.example.SortingTest")),
+                added(below, List.of("de.example.StressTest")));
+        String headBefore = pushedHead();
+
+        // Nested.yaml cannot be a file and a directory at once, so the change is refused before anything is written.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), overlapping, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+
+        // Policies next to each other in a directory are fine.
+        SandboxPolicyDocumentDTO sorting = withTestClasses(loadedPolicy(loaded), "policies/Sorting.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "policies/Stress.yaml", List.of("de.example.StressTest"));
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", sorting, List.of("de.example.SortingTest")),
+                added(stress, List.of("de.example.StressTest"))), user);
+        assertThat(readPushed("policies/Sorting.yaml")).isPresent();
+        assertThat(readPushed("policies/Stress.yaml")).isPresent();
+    }
+
+    @Test
+    void aRenamedPolicyCanBecomeTheDirectoryOfItsNewPath() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml/Stress.yaml", BOTH_CLASSES);
+
+        // The old policy file is deleted before the new one is written, so its path is free to become a directory.
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed("SecurityPolicy.yaml/Stress.yaml")).isPresent();
+    }
+
+    @Test
+    void aFileThatIsNoPolicyStaysInTheWayWhenTheReferenceToItIsRemoved() throws Exception {
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests("notes.yaml", "notes:\n  - keep me\n");
+        pushToTests(STRESS_TEST_PATH, STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"notes.yaml\""));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loaded.policies().stream().filter(candidate -> candidate.policyPath().equals("SecurityPolicy.yaml")).findFirst().orElseThrow().document();
+        SandboxPolicyDocumentDTO added = withTestClasses(policy, "notes.yaml/Stress.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null,
+                List.of(edited(policy, List.of("de.example.SortingTest")), added(added, List.of("de.example.StressTest"))), List.of("notes.yaml"));
+        String headBefore = pushedHead();
+
+        // Removing the reference keeps notes.yaml, since it holds no policy, so no policy can be written below it.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(readPushed("notes.yaml")).contains("notes:\n  - keep me\n");
+    }
+
+    @Test
+    void removingAReferenceToAFileThatIsNoPolicyKeepsTheFile() throws Exception {
+        // With a version whose schema Artemis does not verify, an unrelated YAML mapping that an annotation names by mistake leaves the tests configured.
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests("notes.yaml", "notes:\n  - keep me\n");
+        pushToTests(STRESS_TEST_PATH, STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"notes.yaml\""));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO policy = loaded.policies().stream().filter(candidate -> candidate.policyPath().equals("SecurityPolicy.yaml")).findFirst().orElseThrow().document();
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(edited(policy, BOTH_CLASSES)), List.of("notes.yaml"));
+
+        assertThat(policyService.preview(exercise(), change).files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).doesNotContain("notes.yaml");
+        policyService.save(exercise(), change, user);
+
+        // The change removes the reference only; the file stays, since it holds no policy.
+        assertThat(readPushed("notes.yaml")).contains("notes:\n  - keep me\n");
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("value = \"SecurityPolicy.yaml\"").doesNotContain("notes.yaml"));
+    }
+
+    @Test
+    void editsAPolicyThatTheAnnotationsNameWithADotSegment() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"./SecurityPolicy.yaml\""));
+        pushToTests(STRESS_TEST_PATH, STRESS_TEST.replace("value = \"SecurityPolicy.yaml\"", "value = \"./SecurityPolicy.yaml\""));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        policyService.save(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("logs/"));
+    }
+
+    @Test
+    void previewShowsTheTestClassesWhoseAnnotationsTheChangeRewrites() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(),
+                change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))));
+
+        // Only the annotations change: the preview renders the policy as it is, which the review dialog leaves out, and shows the test class.
+        assertThat(preview.files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).containsExactly(TestRepositoryFiles.POLICY_FILE_NAME, SORTING_TEST_PATH);
+        assertThat(preview.files().getFirst()).satisfies(policy -> assertThat(policy.after()).isEqualTo(policy.before()));
+        assertThat(preview.files().getLast()).satisfies(file -> {
+            assertThat(file.path()).isEqualTo(SORTING_TEST_PATH);
+            assertThat(file.before()).isEqualTo(SORTING_TEST);
+            assertThat(file.after()).contains("@de.tum.cit.ase.ares.api.Policy\nclass SortingTest {")
+                    .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void testMergeSort()");
+        });
+        // A preview of a single policy whose test is still assigned to another one shows the policy without the test classes.
+        SandboxPolicyDocumentDTO other = withTestClasses(loadedPolicy(loaded), "OtherPolicy.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO singlePolicy = change(loaded, added(other, List.of("de.example.StressTest")));
+        assertThat(policyService.preview(exercise(), singlePolicy).files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).containsExactly("OtherPolicy.yaml");
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void previewReportsWhatThePinnedVersionDoesNotAccept() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO withTestCase = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest#testBubbleSort"));
+
+        SandboxPolicyPreviewDTO testCasePreview = policyService.preview(exercise(), change(loaded, edited(withTestCase, BOTH_CLASSES)));
+
+        assertThat(testCasePreview.verdict()).isEqualTo(CompatibilityVerdict.INCOMPATIBLE);
+        assertThat(testCasePreview.problems()).singleElement().asString().contains("single test cases (de.example.SortingTest#testBubbleSort)");
+    }
+
+    @Test
+    void commitsAChangedPolicyInOneCommitAndStartsTheBuilds() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        String expected = policyService.preview(exercise(), change(loaded, edited(changed, BOTH_CLASSES))).files().getFirst().after();
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(),
+                new SandboxPolicyChangeDTO(loaded.baseCommitHash(), "Allow writing logs", List.of(edited(changed, BOTH_CLASSES)), List.of()), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(expected);
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(result.policies().baseCommitHash()).isEqualTo(pushedHead()).isNotEqualTo(loaded.baseCommitHash());
+        assertThat(result.policies().lastCommit().authorName()).isEqualTo("Instructor");
+        assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
+        assertThat(readPushed(SORTING_TEST_PATH)).contains(SORTING_TEST);
+        try (var repository = new FileRepositoryBuilder().setGitDir(testsRemote.toFile()).setBare().build(); RevWalk revWalk = new RevWalk(repository)) {
+            RevCommit commit = revWalk.parseCommit(repository.resolve("refs/heads/main"));
+            assertThat(commit.getFullMessage()).startsWith("Allow writing logs\n\n").contains("Sandbox-Action: policy");
+            // The save is exactly one commit on top of the one the editor loaded.
+            assertThat(commit.getParents()).extracting(RevCommit::name).containsExactly(loaded.baseCommitHash());
+        }
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+    }
+
+    @Test
+    void aNewPolicyIsUsedByTheTestClassesAssignedToIt() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest"));
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(),
+                change(loaded, edited(existing, List.of("de.example.SortingTest")), added(stress, List.of("de.example.StressTest"))), user);
+
+        assertThat(readPushed("StressTests.yaml")).hasValueSatisfying(content -> assertThat(content).contains("- \"de.example.StressTest\"").doesNotContain("SortingTest"));
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"StressTests.yaml\")"));
+        assertThat(readPushed(SORTING_TEST_PATH)).contains(SORTING_TEST);
+        assertThat(result.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml", "StressTests.yaml");
+        assertThat(result.policies().policies().getLast().assignedTests()).containsExactly("de.example.StressTest");
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+    }
+
+    @Test
+    void deactivatingDeletesEveryPolicyFileAndActivatingRestoresThem() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO existing = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest"));
+        policyService.save(exercise(), change(loaded, edited(existing, List.of("de.example.SortingTest")), added(stress, List.of("de.example.StressTest"))), user);
+        String defaultPolicy = readPushed("SecurityPolicy.yaml").orElseThrow();
+        String stressPolicy = readPushed("StressTests.yaml").orElseThrow();
+
+        activationService.deactivate(exercise(), user);
+
+        assertThat(readPushed("SecurityPolicy.yaml")).isEmpty();
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+
+        activationService.activate(exercise(), "2.2.1", user);
+
+        // Both policies come back as the instructor left them, not as newly generated ones.
+        assertThat(readPushed("SecurityPolicy.yaml")).contains(defaultPolicy);
+        assertThat(readPushed("StressTests.yaml")).contains(stressPolicy);
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SecurityPolicy.yaml",
+                "StressTests.yaml");
+    }
+
+    @Test
+    void refusesANewPolicyNoTestClassUses() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO unused = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of());
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, added(unused, List.of())), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+    }
+
+    @Test
+    void refusesTheCommitIfThePolicyChangedSinceItWasLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY.replace("ThreadLocalRandom", "ForkJoinPool"));
+        String concurrentHead = pushedHead();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(concurrentHead);
+        verify(localVCPushProcessingService, never()).processNewPush(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void refusesTheCommitIfATestMethodGotAnOverrideSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()"));
+        String concurrentHead = pushedHead();
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(concurrentHead);
+        assertThat(readPushed(SORTING_TEST_PATH))
+                .hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()"));
+    }
+
+    @Test
+    void refusesTheCommitIfATestWasAddedToAClassAssignedCaseByCaseSinceThePoliciesWereLoaded() throws Exception {
+        String withOverride = SORTING_TEST.replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()");
+        pushToTests(SORTING_TEST_PATH, withOverride);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest#testMergeSort", "de.example.StressTest");
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        pushToTests(SORTING_TEST_PATH, withOverride.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }"));
+
+        assertThatExceptionOfType(ConflictException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+    }
+
+    @Test
+    void acceptsTheCommitIfOnlyATestOfAClassAssignedAsAWholeChanged() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }"));
+
+        policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user);
+
+        assertThat(loadedPolicy(policyService.getPolicies(exercise())).files()).containsExactly(LOGS);
+        // The commit keeps the test case added meanwhile.
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("    @Test\n    void testQuickSort() {\n    }"));
+    }
+
+    @Test
+    void refusesSplittingAClassAssignedAsAWholeIfATestWasAddedToItSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @Test\n    void testQuickSort() {\n    }"));
+        String concurrentHead = pushedHead();
+
+        // Releasing testBubbleSort would release testQuickSort as well, which the editor never showed.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(
+                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(concurrentHead);
+    }
+
+    @Test
+    void refusesSplittingAClassWhoseAnnotationGotAnotherWithinPathSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String withinTest = SORTING_TEST.replace("Policy(value = \"SecurityPolicy.yaml\")\nclass", "Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")\nclass");
+        pushToTests(SORTING_TEST_PATH, withinTest);
+        String concurrentHead = pushedHead();
+
+        // The split would copy a withinPath to the annotation of testMergeSort that the editor never showed.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(
+                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(concurrentHead);
+    }
+
+    @Test
+    void acceptsSplittingAClassAssignedAsAWholeIfOnlyTheBodyOfOneOfItsTestsChanged() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        pushToTests(SORTING_TEST_PATH,
+                SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }", "    @Test\n    void testMergeSort() {\n        int[] values = { 3, 1, 2 };\n    }"));
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user);
+
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest#testMergeSort", "de.example.StressTest");
+        // The split rewrites only the annotations of the pushed source, so the edit of the body stays.
+        String editedBody = "    void testMergeSort() {\n        int[] values = { 3, 1, 2 };\n    }";
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains(editedBody));
+    }
+
+    @Test
+    void refusesTheCommitIfSomeonePushesWhileItIsPrepared() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        afterNextCheckout = () -> pushToTests(STRESS_TEST_PATH,
+                STRESS_TEST.replace("Policy(value = \"SecurityPolicy.yaml\")", "Policy(value = \"SecurityPolicy.yaml\", activated = false)"));
+
+        // A conflict, so the editor offers to reload instead of a retry of the same commit.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxConcurrentChange"));
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("Policy(value = \"SecurityPolicy.yaml\", activated = false)"));
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
+    }
+
+    @Test
+    void anUnrelatedCommitSinceLoadingDoesNotConflict() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        pushToTests("README.md", "Edited in the online editor");
+
+        policyService.save(exercise(), change(loaded, edited(changed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed("README.md")).contains("Edited in the online editor");
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("\"logs/\""));
+    }
+
+    @Test
+    void refusesAPolicyThePinnedVersionDoesNotAccept() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        // Ares 2.2.1 reads every entry of theFollowingClassesAreTestClasses as a class, so it does not accept a single test case there.
+        SandboxPolicyDocumentDTO withTestCase = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml",
+                List.of("de.example.SortingTest#testBubbleSort", "de.example.SortingTest", "de.example.StressTest"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(withTestCase, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyVersionIncompatible"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void refusesATestThatIsAssignedToTwoPolicies() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyDocumentDTO sorting = withTestClasses(loadedPolicy(loaded), "SortingTests.yaml", List.of("de.example.SortingTest"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, added(stress, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestAssignedTwice"));
+        // A whole class and one of its test cases cannot use two policies.
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(),
+                        change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES), added(sorting, List.of("de.example.SortingTest#testBubbleSort"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestAssignedTwice"));
+    }
+
+    @Test
+    void refusesToRewriteAPolicyTheEditorShowsReadOnly() throws Exception {
+        // Only the rules of Ares 2.2.1 are known, so a policy with a field the editor does not know stays configured for a newer version.
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.3.0'\n}\n");
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME,
+                POLICY.replace("  theFollowingResourceAccessesArePermitted:", "  aFieldAresDoesNotKnow: 1\n  theFollowingResourceAccessesArePermitted:"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO document = withFiles(PolicyDocuments.parse("SecurityPolicy.yaml", POLICY, null).document(), List.of(LOGS));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(document, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyReadOnly"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "../SecurityPolicy.yaml", "Policy.txt", "/etc/SecurityPolicy.yaml", "Stress\"Tests.yaml" })
+    void refusesAnInvalidPolicyPath(String policyPath) {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO document = withTestClasses(loadedPolicy(loaded), policyPath, List.of("de.example.StressTest"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, added(document, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+    }
+
+    @Test
+    void refusesAChangeWithAnEmptyEntryAsInvalidInput() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        List<SandboxPolicyChangeDTO.PolicyChangeDTO> noPolicy = new ArrayList<>();
+        noPolicy.add(null);
+        List<String> noTest = new ArrayList<>(BOTH_CLASSES);
+        noTest.add(null);
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.preview(exercise(), new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, noPolicy, List.of())))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNoChange"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), noTest)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNoChange"));
+    }
+
+    @Test
+    void refusesAChangeWithoutTheCommitItIsBasedOn() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), new SandboxPolicyChangeDTO(null, null, List.of(edited(loadedPolicy(loaded), BOTH_CLASSES)), List.of()), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNoBaseCommit"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyNoChange"));
+    }
+
+    @Test
+    void refusesInvalidValues() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO document = withFiles(loadedPolicy(loaded), List.of(new SandboxPolicyDocumentDTO.FilePermissionDTO("logs/", false, false, false, false, false)));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change(loaded, edited(document, BOTH_CLASSES))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+    }
+
+    @Test
+    void refusesToCommitAResourceListedTwice() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String headBefore = pushedHead();
+        SandboxPolicyDocumentDTO twice = withFiles(loadedPolicy(loaded), List.of(LOGS, LOGS));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(twice, BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalid"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void assignsSingleTestCasesWithAnnotationsOnTheirMethods() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.SortingTest"));
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(),
+                change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")),
+                        added(stress, List.of("de.example.SortingTest#testMergeSort"))),
+                user);
+
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy\nclass SortingTest {")
+                .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void testBubbleSort()")
+                .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"StressTests.yaml\")\n    @Test\n    void testMergeSort()"));
+        assertThat(readPushed(STRESS_TEST_PATH)).contains(STRESS_TEST);
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(result.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::assignedTests)
+                .containsExactly(List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest"), List.of("de.example.SortingTest#testMergeSort"));
+
+        // Assigning both test cases to one policy again makes the class annotation point to it, so test cases added later use it too.
+        SandboxPoliciesDTO reloaded = result.policies();
+        SandboxPolicyDocumentDTO keptStress = reloaded.policies().getLast().document();
+        policyService.save(exercise(), new SandboxPolicyChangeDTO(reloaded.baseCommitHash(), null, List.of(edited(reloaded.policies().getFirst().document(), BOTH_CLASSES)),
+                List.of(keptStress.policyPath())), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH)).contains(SORTING_TEST);
+        assertThat(readPushed("StressTests.yaml")).isEmpty();
+    }
+
+    @Test
+    void reportsAChangeThatWasSavedButCouldNotBeReadBackApartFromAFailedSave() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        doAnswer(_ -> {
+            testsReadFails = true;
+            return null;
+        }).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        // The change is pushed and processed, so the editor must not report that nothing was saved.
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicySavedButNotRead"));
+        testsReadFails = false;
+        assertThat(readPushed("StressTests.yaml")).isPresent();
+        verify(localVCPushProcessingService).processNewPush(eq(pushedHead()), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRetryAfterAFailedProcessingResumesItInsteadOfConflictingWithItself() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String pushed = pushedHead();
+
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        policyService.save(exercise(), change, user);
+
+        assertThat(pushedHead()).isEqualTo(pushed);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+
+        // Another change from the same base commit is still a conflict.
+        SandboxPolicyChangeDTO other = change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES));
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), other, user));
+    }
+
+    @Test
+    void aRetryResumesTheProcessingAlsoAfterAnUnrelatedCommitBeforeTheChange() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        pushToTests("README.md", "An unrelated change\n");
+        String unrelated = pushedHead();
+        assertThat(unrelated).isNotEqualTo(loaded.baseCommitHash());
+        SandboxPolicyChangeDTO change = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")),
+                added(withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of("de.example.StressTest")), List.of("de.example.StressTest")));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        String pushed = pushedHead();
+        // The change was saved on top of the unrelated commit, not on the commit the editor loaded.
+        assertThat(parentOf(pushed)).isEqualTo(unrelated);
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        policyService.save(exercise(), change, user);
+
+        assertThat(pushedHead()).isEqualTo(pushed);
+        verify(localVCPushProcessingService, times(2)).processNewPush(eq(pushed), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRetryAfterAFailedProcessingDoesNotApplyTheChangeAgainAfterALaterCommit() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        // Someone pushes on top of the change, and the processing of that commit fails, too.
+        pushToTests("README.md", "Edited in the online editor");
+        String later = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change, user);
+
+        assertThat(pushedHead()).isEqualTo(later);
+        assertThat(result.policies().baseCommitHash()).isEqualTo(later);
+        assertThat(loadedPolicy(result.policies()).files()).containsExactly(LOGS);
+        // The retry resumes the processing at the head, which builds the change as well.
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(), any(), any(), any());
+    }
+
+    @Test
+    void aRetryConflictsIfALaterCommitRevertedTheChange() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+        assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user));
+        // Another instructor reverts the policy before the retry.
+        pushToTests(TestRepositoryFiles.POLICY_FILE_NAME, POLICY);
+        String revert = pushedHead();
+        doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(), any(), any(), any());
+
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(revert);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
+    }
+
+    @Test
+    void acceptsAnInPlaceEditWhosePreviousPathIsWrittenDifferently() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO changed = withFiles(loadedPolicy(loaded), List.of(LOGS));
+        SandboxPolicyChangeDTO.PolicyChangeDTO policy = new SandboxPolicyChangeDTO.PolicyChangeDTO("./" + changed.policyPath(), changed, BOTH_CLASSES);
+
+        policyService.save(exercise(), change(loaded, policy), user);
+
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).hasValueSatisfying(content -> assertThat(content).contains("\"logs/\""));
+    }
+
+    @Test
+    void refusesAPolicyThatOnlyAClassAnnotationOverriddenByAllItsTestCasesStillNames() {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactly("de.example.StressTest");
+        SandboxPolicyChangeDTO releaseAll = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), List.of()));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), releaseAll, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyUnused"));
+    }
+
+    @Test
+    void refusesToKeepOnlyTheUniqueTestCaseOfAClassAssignedAsAWholeThatHasOverloads() {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+        // Both testMergeSort methods would lose the policy of the class, although the review cannot show them.
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyOverloadsLosePolicy"));
+    }
+
+    @Test
+    void refusesToSplitAClassWhoseTestWasReplacedUnderTheSameNameSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testBubbleSort", "de.example.StressTest")));
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("void testMergeSort()", "void testMergeSort(org.junit.jupiter.api.RepetitionInfo repetition)"));
+        String headBefore = pushedHead();
+
+        // The names are the same, but the review never showed testMergeSort(RepetitionInfo), which the split would release.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesAPolicyChangeIfAnotherVersionWasPinnedSinceThePoliciesWereLoaded() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO change = change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES));
+        pushToTests("build.gradle", "ext {\n    aresVersion = '2.1.0'\n}\n");
+        String headBefore = pushedHead();
+
+        // The review checked the policies against the version of the loaded commit, so the change has to be reviewed again.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+        assertThat(readPushed(TestRepositoryFiles.POLICY_FILE_NAME)).contains(POLICY);
+    }
+
+    @Test
+    void refusesAChangeWhoseLoadedCommitIsNoCommit() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        String fileId = pushedObjectId(SORTING_TEST_PATH);
+        SandboxPolicyChangeDTO change = new SandboxPolicyChangeDTO(fileId, null, List.of(edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)), List.of());
+        String headBefore = pushedHead();
+
+        // Nothing was pushed, so the id of a file conflicts like a commit that no longer exists, instead of failing like a push.
+        assertThatExceptionOfType(ConflictException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyChanged"));
+        assertThat(pushedHead()).isEqualTo(headBefore);
+    }
+
+    @Test
+    void refusesToAssignTheTestCasesOfAClassThatAnotherTestClassExtendsOneByOne() {
+        pushToTests("test/de/example/ChildTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class ChildTest extends SortingTest {
+
+                    @Test
+                    void testOwn() {
+                    }
+                }
+                """);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        // ChildTest runs testMergeSort as well, with the annotation of the method, so its policy would change without being shown.
+        List<String> splitParent = List.of("de.example.ChildTest", "de.example.SortingTest#testMergeSort", "de.example.StressTest");
+        SandboxPolicyChangeDTO split = change(loaded, edited(loadedPolicy(loaded), splitParent));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), split, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestsOfSubclassesChange"));
+    }
+
+    @Test
+    void renamesThePolicyOfAClassWhoseSubclassOverridesTheTestMethodWithTheRedundantAnnotation() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void testMergeSort()"));
+        pushToTests("test/de/example/ChildTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class ChildTest extends SortingTest {
+
+                    @Test
+                    void testBubbleSort() {
+                    }
+
+                    @Test
+                    void testMergeSort() {
+                    }
+                }
+                """);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyChangeDTO.PolicyChangeDTO renamed = new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml",
+                withTestClasses(loadedPolicy(loaded), "Renamed.yaml", withChild), withChild);
+
+        // ChildTest overrides testMergeSort, so it runs none of the methods of SortingTest, and the redundant annotation of the method may lose its path.
+        policyService.save(exercise(), change(loaded, renamed), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(
+                source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Renamed.yaml\")\nclass SortingTest {").doesNotContain("SecurityPolicy.yaml"));
+        assertThat(readPushed("test/de/example/ChildTest.java"))
+                .hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Renamed.yaml\")"));
+    }
+
+    @Test
+    void splitsASubclassThatOverridesEveryTestItInherits() throws Exception {
+        pushToTests("test/de/example/ChildTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class ChildTest extends SortingTest {
+
+                    @Test
+                    void testBubbleSort() {
+                    }
+
+                    @Test
+                    void testMergeSort() {
+                    }
+
+                    @Test
+                    void testOwn() {
+                    }
+                }
+                """);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        List<String> splitChild = List.of("de.example.ChildTest#testOwn", "de.example.SortingTest", "de.example.StressTest");
+
+        // ChildTest runs only tests it declares itself, so each of them can be assigned on its own.
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), splitChild)), user);
+
+        assertThat(readPushed("test/de/example/ChildTest.java"))
+                .hasValueSatisfying(source -> assertThat(source).contains("    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\n    @Test\n    void testOwn()"));
+    }
+
+    @Test
+    void previewRefusesAPolicyAtThePathOfAnotherFile() {
+        pushToTests("notes.yaml", "notes:\n  - keep me\n");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO notes = withTestClasses(loadedPolicy(loaded), "notes.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = change(loaded,
+                edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest")), List.of("de.example.SortingTest")),
+                added(notes, List.of("de.example.StressTest")));
+
+        // The commit would refuse to overwrite notes.yaml, so the review does not show it as a new policy either.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.preview(exercise(), change))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyFileExists"));
+    }
+
+    @Test
+    void refusesToAssignOneOfSeveralTestMethodsWithTheSameName() {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        SandboxTestStructureDTO.TestClassDTO structure = policyService.getTestStructure(exercise(), null).testClasses().getFirst();
+        assertThat(structure.overloadedCases()).containsExactly("testMergeSort");
+        assertThat(structure.fixedCases()).isEmpty();
+        // Both testMergeSort methods use the class annotation, which would keep giving its policy to testBubbleSort as well.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(
+                () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestKeepsClassPolicy"));
+    }
+
+    @Test
+    void refusesARenameThatWouldDropThePolicyOfOverloadedTestMethodsUnnoticed() {
+        pushToTests(SORTING_TEST_PATH,
+                SORTING_TEST.replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()").replace(
+                        "    @Test\n    void testMergeSort() {\n    }",
+                        "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SortingPolicy.yaml", BOTH_CLASSES);
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(),
+                        change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyOverloadsLosePolicy"));
+    }
+
+    @Test
+    void renamesAPolicyAndPointsItsTestsToTheNewFile() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SortingPolicy.yaml", BOTH_CLASSES);
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, BOTH_CLASSES)),
+                user);
+
+        assertThat(readPushed("SecurityPolicy.yaml")).isEmpty();
+        assertThat(readPushed("SortingPolicy.yaml")).hasValueSatisfying(content -> assertThat(content).startsWith("# The policy of the sorting exercise\n"));
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("Policy(value = \"SortingPolicy.yaml\")"));
+        assertThat(result.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("SortingPolicy.yaml");
+    }
+
+    @Test
+    void renamingAPolicyKeepsTheOtherArgumentsOfAMethodAnnotation() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testBubbleSort()",
+                "    @de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")\n    @Test\n    void testBubbleSort()"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SortingPolicy.yaml", BOTH_CLASSES);
+
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("Policy(value = \"SortingPolicy.yaml\")\nclass SortingTest")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"SortingPolicy.yaml\", withinPath = \"test\")\n    @Test\n    void testBubbleSort()"));
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+    }
+
+    @Test
+    void renamingAPolicyKeepsAMethodAnnotationThatLeavesOutAnArgumentOfTheClass() throws Exception {
+        pushToTests(SORTING_TEST_PATH,
+                SORTING_TEST
+                        .replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass SortingTest",
+                                "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", withinPath = \"test\")\nclass SortingTest")
+                        .replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy(\"SecurityPolicy.yaml\")\n    @Test\n    void testBubbleSort()"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SortingPolicy.yaml", BOTH_CLASSES);
+
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, BOTH_CLASSES)), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH))
+                .hasValueSatisfying(content -> assertThat(content).contains("Policy(value = \"SortingPolicy.yaml\", withinPath = \"test\")\nclass SortingTest")
+                        .contains("    @de.tum.cit.ase.ares.api.Policy(\"SortingPolicy.yaml\")\n    @Test\n    void testBubbleSort()"));
+    }
+
+    @Test
+    void refusesToAssignTheOwnTestCasesOfAClassThatInheritsTestsOneByOne() {
+        pushToTests("test/de/example/ChildTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class ChildTest extends SortingTest {
+
+                    @Test
+                    void testOwnB() {
+                    }
+
+                    @Test
+                    void testOwnC() {
+                    }
+                }
+                """);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(withChild);
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(),
+                        change(loaded, edited(loadedPolicy(loaded), List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInheritedTestsLosePolicy"));
+    }
+
+    @Test
+    void refusesToReleaseTheLastShownTestCaseOfAClassThatInheritsTestsAndIsAssignedCaseByCase() {
+        pushToTests("test/de/example/ChildTest.java", """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+                class ChildTest extends SortingTest {
+
+                    @de.tum.cit.ase.ares.api.Policy
+                    @Test
+                    void testOwnB() {
+                    }
+
+                    @Test
+                    void testOwnC() {
+                    }
+                }
+                """);
+        // The inherited test methods use the policy of the class annotation, so they are listed with it.
+        List<String> withChild = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testMergeSort", "de.example.ChildTest#testOwnC", "de.example.SortingTest",
+                "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        assertThat(initial.policies().getFirst().assignedTests()).containsExactlyElementsOf(withChild);
+        policyService.save(exercise(),
+                change(initial,
+                        edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest")),
+                                withChild)),
+                user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactlyElementsOf(withChild);
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInheritedTestsLosePolicy"));
+    }
+
+    @Test
+    void renamingAPolicyKeepsTheOverridesOfTestCasesWithoutAPolicyFile() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()")
+                .replace("    @Test\n    void testMergeSort()", "    @de.tum.cit.ase.ares.api.Policy(activated = false)\n    @Test\n    void testMergeSort()"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxTestStructureDTO structure = policyService.getTestStructure(exercise(), null);
+
+        // Neither test case uses the policy file, so the class is not assigned as a whole and only the switched-off test case cannot be assigned.
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactly("de.example.StressTest");
+        assertThat(structure.testClasses().getFirst().fixedCases()).containsExactly("testMergeSort");
+
+        SandboxPolicyDocumentDTO renamed = withTestClasses(loadedPolicy(loaded), "SortingPolicy.yaml", BOTH_CLASSES);
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, List.of("de.example.StressTest"))), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH))
+                .hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()")
+                        .contains("@de.tum.cit.ase.ares.api.Policy(activated = false)\n    @Test\n    void testMergeSort()"));
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> {
+            SandboxPoliciesDTO reloaded = policyService.getPolicies(exercise());
+            policyService.save(exercise(),
+                    change(reloaded, edited(reloaded.policies().getFirst().document(), List.of("de.example.StressTest", "de.example.SortingTest#testMergeSort"))), user);
+        }).satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestCaseSwitchedOff"));
+    }
+
+    @Test
+    void assigningAWholeClassRemovesTheOverridesWithoutAPolicyFileOfItsTestCases() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testBubbleSort()", "    @de.tum.cit.ase.ares.api.Policy\n    @Test\n    void testBubbleSort()"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest#testMergeSort", "de.example.StressTest");
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES)), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).doesNotContain("@de.tum.cit.ase.ares.api.Policy\n    @Test"));
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+    }
+
+    @Test
+    void assignsAClassWhoseAnnotationNamesNoPolicyFile() throws Exception {
+        pushToTests(STRESS_TEST_PATH, STRESS_TEST.replace("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")", "@de.tum.cit.ase.ares.api.Policy(value = \"\")"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies().getFirst().assignedTests()).containsExactly("de.example.SortingTest");
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), BOTH_CLASSES)), user);
+
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")"));
+        assertThat(policyService.getPolicies(exercise()).policies().getFirst().assignedTests()).containsExactlyElementsOf(BOTH_CLASSES);
+    }
+
+    @Test
+    void deletingAPolicyLetsItsTestsUseTheDefaultPolicy() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), new SandboxPolicyChangeDTO(loaded.baseCommitHash(), null, List.of(), List.of("SecurityPolicy.yaml")),
+                user);
+
+        assertThat(readPushed("SecurityPolicy.yaml")).isEmpty();
+        assertThat(readPushed(STRESS_TEST_PATH)).hasValueSatisfying(content -> assertThat(content).contains("@de.tum.cit.ase.ares.api.Policy\nclass StressTest"));
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(result.policies().policies()).isEmpty();
+        // Without a policy to copy them from, a new policy starts with the supervised code of a generated one.
+        assertThat(result.policies().newPolicyTemplate()).isNotNull().satisfies(template -> {
+            assertThat(template.languageConfiguration()).isEqualTo("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ");
+            assertThat(template.supervisedPackage()).isEqualTo("de.example");
+        });
+    }
+
+    @Test
+    void refusesATestWhoseClassThePolicyDoesNotDeclare() {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "StressTests.yaml", List.of());
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(),
+                        change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest")), added(stress, List.of("de.example.StressTest"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestClassNotDeclared"));
+    }
+
+    @Test
+    void previewChecksThePathsOfTheChangedPoliciesLikeASave() throws Exception {
+        pushToTests("notes.txt", "notes\n");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO belowAFile = withTestClasses(loadedPolicy(loaded), "notes.txt/Stress.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyDocumentDTO renamedBelowItself = withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml/Sorting.yaml", BOTH_CLASSES);
+        SandboxPolicyDocumentDTO inANewDirectory = withTestClasses(loadedPolicy(loaded), "policies/Stress.yaml", List.of("de.example.StressTest"));
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.preview(exercise(), change(loaded, added(belowAFile, List.of("de.example.StressTest")))))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyInvalidPath"));
+        // The renamed policy file is deleted before the new one is written, so its path may become the directory of the new one.
+        SandboxPolicyPreviewDTO renamed = policyService.preview(exercise(),
+                change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamedBelowItself, BOTH_CLASSES)));
+        assertThat(renamed.files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).containsExactly("SecurityPolicy.yaml/Sorting.yaml", SORTING_TEST_PATH, STRESS_TEST_PATH);
+        assertThat(renamed.files().getFirst()).satisfies(file -> {
+            assertThat(file.previousPath()).isEqualTo("SecurityPolicy.yaml");
+            assertThat(file.before()).isEqualTo(POLICY);
+        });
+        assertThat(renamed.files().get(1).after()).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml/Sorting.yaml\")");
+        SandboxPolicyPreviewDTO nested = policyService.preview(exercise(),
+                change(loaded, edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest")), List.of("de.example.SortingTest")),
+                        added(inANewDirectory, List.of("de.example.StressTest"))));
+        assertThat(nested.files()).extracting(SandboxPolicyPreviewDTO.FileDTO::path).contains("policies/Stress.yaml");
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    @Test
+    void previewCannotVerifyThePoliciesIfTheTestsRepositoryPinsNoVersion() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        // The preview checks the policies against the head commit, whose build file no longer pins Ares.
+        pushToTests("build.gradle", "plugins {\n    id 'java'\n}\n");
+
+        SandboxPolicyPreviewDTO preview = policyService.preview(exercise(), change(loaded, edited(withFiles(loadedPolicy(loaded), List.of(LOGS)), BOTH_CLASSES)));
+
+        assertThat(preview.frameworkVersion()).isNull();
+        assertThat(preview.verdict()).isEqualTo(CompatibilityVerdict.UNVERIFIED);
+        assertThat(preview.problems()).isEmpty();
+    }
+
+    @Test
+    void refusesToSaveANewPolicyAtThePathOfAnotherFile() throws Exception {
+        pushToTests("notes.yaml", "notes:\n  - keep me\n");
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO notes = withTestClasses(loadedPolicy(loaded), "notes.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = change(loaded,
+                edited(withTestClasses(loadedPolicy(loaded), "SecurityPolicy.yaml", List.of("de.example.SortingTest")), List.of("de.example.SortingTest")),
+                added(notes, List.of("de.example.StressTest")));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyFileExists"));
+        assertThat(readPushed("notes.yaml")).contains("notes:\n  - keep me\n");
+    }
+
+    @Test
+    void refusesTwoPoliciesThatReplaceTheSameFile() throws Exception {
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO sorting = withTestClasses(loadedPolicy(loaded), "Sorting.yaml", List.of("de.example.SortingTest"));
+        SandboxPolicyDocumentDTO stress = withTestClasses(loadedPolicy(loaded), "Stress.yaml", List.of("de.example.StressTest"));
+        SandboxPolicyChangeDTO change = change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", sorting, List.of("de.example.SortingTest")),
+                new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", stress, List.of("de.example.StressTest")));
+
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyDuplicate"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
+    private static final String CHILD_TEST = """
+            package de.example;
+
+            import org.junit.jupiter.api.Test;
+
+            @de.tum.cit.ase.ares.api.jupiter.Public
+            @de.tum.cit.ase.ares.api.Policy(value = "SecurityPolicy.yaml")
+            class ChildTest extends SortingTest {
+
+                @Test
+                void testOwnB() {
+                }
+
+                @Test
+                void testOwnC() {
+                }
+            }
+            """;
+
+    private static final String CHILD_TEST_PATH = "test/de/example/ChildTest.java";
+
+    private static final List<String> CHILD_INHERITED = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testMergeSort");
+
+    /**
+     * @return the policies after declaring ChildTest in the default policy, which assigns it as a whole
+     */
+    private SandboxPoliciesDTO withChildTest() {
+        pushToTests(CHILD_TEST_PATH, CHILD_TEST);
+        List<String> withChild = List.of("de.example.ChildTest", "de.example.SortingTest", "de.example.StressTest");
+        SandboxPoliciesDTO initial = policyService.getPolicies(exercise());
+        policyService.save(exercise(), change(initial, edited(withTestClasses(loadedPolicy(initial), "SecurityPolicy.yaml", withChild), withChild)), user);
+        return policyService.getPolicies(exercise());
+    }
+
+    @Test
+    void assignsTheOwnTestCasesOfAClassThatInheritsTestsOneByOneIfTheInheritedOnesKeepTheClassPolicy() throws Exception {
+        SandboxPoliciesDTO loaded = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(loaded), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+
+        SandboxPolicySaveResultDTO result = policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), kept), added(own, List.of("de.example.ChildTest#testOwnB"))),
+                user);
+
+        // The class annotation keeps the policy for the inherited test methods and testOwnC, and only testOwnB gets an annotation of its own.
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")\n    @Test\n    void testOwnB()").contains("    }\n\n    @Test\n    void testOwnC()"));
+        assertThat(result.policies().policies()).extracting(SandboxPoliciesDTO.PolicyDTO::assignedTests).containsExactly(List.of("de.example.ChildTest#testOwnB"), kept);
+        assertThat(result.configuration().status()).isEqualTo(SandboxStatus.CONFIGURED);
+        assertThat(policyService.getTestStructure(exercise(), null).testClasses()).filteredOn(testClass -> testClass.qualifiedName().equals("de.example.ChildTest")).singleElement()
+                .satisfies(testClass -> assertThat(testClass.inheritedCases()).containsExactly("testBubbleSort", "testMergeSort"));
+    }
+
+    @Test
+    void renamesThePolicyOfTheInheritedTestsOfAClassAssignedCaseByCase() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("OwnTests.yaml", "SecurityPolicy.yaml");
+        SandboxPolicyDocumentDTO policy = loaded.policies().getLast().document();
+        SandboxPolicyDocumentDTO renamed = withTestClasses(policy, "Renamed.yaml", policy.testClasses());
+
+        policyService.save(exercise(), change(loaded, new SandboxPolicyChangeDTO.PolicyChangeDTO("SecurityPolicy.yaml", renamed, kept)), user);
+
+        // The inherited test methods move to the renamed file through the class annotation.
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"Renamed.yaml\")\nclass")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")"));
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::policyPath).containsExactly("OwnTests.yaml", "Renamed.yaml");
+    }
+
+    @Test
+    void refusesToRenameThePolicyOfATestThatSharesTheNameOfAnInheritedTest() throws Exception {
+        SandboxPoliciesDTO initial = withChildTest();
+        SandboxPolicyDocumentDTO own = withTestClasses(loadedPolicy(initial), "OwnTests.yaml", List.of("de.example.ChildTest"));
+        List<String> kept = new ArrayList<>(CHILD_INHERITED);
+        kept.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+        policyService.save(exercise(), change(initial, edited(loadedPolicy(initial), kept), added(own, List.of("de.example.ChildTest#testOwnB"))), user);
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPoliciesDTO.PolicyDTO ownPolicy = loaded.policies().getFirst();
+        assertThat(ownPolicy.policyPath()).isEqualTo("OwnTests.yaml");
+        // Meanwhile, the annotated test was changed to share the name of the inherited testBubbleSort(), which ChildTest runs as well under the policy of its
+        // class annotation.
+        String child = readPushed(CHILD_TEST_PATH).orElseThrow();
+        pushToTests(CHILD_TEST_PATH, child.replace("    @Test\n    void testOwnB()", "    @org.junit.jupiter.params.ParameterizedTest\n    void testBubbleSort(int size)"));
+        String head = pushedHead();
+        assertThat(policyService.getPolicies(exercise()).policies()).isEmpty();
+        SandboxPolicyDocumentDTO renamed = withTestClasses(ownPolicy.document(), "Renamed.yaml", ownPolicy.document().testClasses());
+
+        SandboxPolicyChangeDTO rename = new SandboxPolicyChangeDTO(head, null,
+                List.of(new SandboxPolicyChangeDTO.PolicyChangeDTO("OwnTests.yaml", renamed, ownPolicy.assignedTests())), List.of());
+
+        // Renaming the policy of the annotation would rewrite the class annotation that the inherited test still uses, so the repository is not edited, also
+        // for a request based on the new commit.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), rename, user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxUnsupportedRepository"));
+        assertThat(pushedHead()).isEqualTo(head);
+        assertThat(readPushed(CHILD_TEST_PATH)).hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                .contains("@de.tum.cit.ase.ares.api.Policy(value = \"OwnTests.yaml\")"));
+    }
+
+    @Test
+    void refusesToAssignTheInheritedTestsOfAClassToTwoPolicies() {
+        SandboxPoliciesDTO loaded = withChildTest();
+        SandboxPolicyDocumentDTO other = withTestClasses(loadedPolicy(loaded), "Other.yaml", List.of("de.example.ChildTest"));
+        List<String> rest = List.of("de.example.ChildTest#testBubbleSort", "de.example.ChildTest#testOwnB", "de.example.ChildTest#testOwnC", "de.example.SortingTest",
+                "de.example.StressTest");
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(
+                        () -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), rest), added(other, List.of("de.example.ChildTest#testMergeSort"))), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyClassBoundTestsSplit"));
+    }
+
+    @Test
+    void refusesToReleaseATestCaseThatTheClassPolicyOfItsInheritedTestsWouldKeep() {
+        SandboxPoliciesDTO loaded = withChildTest();
+        List<String> withoutOwnB = new ArrayList<>(CHILD_INHERITED);
+        withoutOwnB.addAll(List.of("de.example.ChildTest#testOwnC", "de.example.SortingTest", "de.example.StressTest"));
+
+        // The class annotation keeps its policy for the inherited test methods, so testOwnB would keep it, too.
+        assertThatExceptionOfType(BadRequestAlertException.class).isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), withoutOwnB)), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyTestKeepsClassPolicy"));
+    }
+
+    @Test
+    void assignsTheOtherTestCasesOfAClassWithOverloadsOneByOneIfTheOverloadsKeepTheClassPolicy() throws Exception {
+        pushToTests(SORTING_TEST_PATH, SORTING_TEST.replace("    @Test\n    void testMergeSort() {\n    }",
+                "    @Test\n    void testMergeSort() {\n    }\n\n    @org.junit.jupiter.params.ParameterizedTest\n    void testMergeSort(int size) {\n    }"));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        SandboxPolicyDocumentDTO bubble = withTestClasses(loadedPolicy(loaded), "Bubble.yaml", List.of("de.example.SortingTest"));
+
+        policyService.save(exercise(), change(loaded, edited(loadedPolicy(loaded), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest")),
+                added(bubble, List.of("de.example.SortingTest#testBubbleSort"))), user);
+
+        assertThat(readPushed(SORTING_TEST_PATH))
+                .hasValueSatisfying(source -> assertThat(source).contains("@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\")\nclass")
+                        .contains("    @de.tum.cit.ase.ares.api.Policy(value = \"Bubble.yaml\")\n    @Test\n    void testBubbleSort()"));
+        assertThat(policyService.getPolicies(exercise()).policies()).extracting(SandboxPoliciesDTO.PolicyDTO::assignedTests)
+                .containsExactly(List.of("de.example.SortingTest#testBubbleSort"), List.of("de.example.SortingTest#testMergeSort", "de.example.StressTest"));
     }
 }
