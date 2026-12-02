@@ -39,16 +39,19 @@ public final class AresAgentDetection {
     private static final Pattern GRADLE_ARES_AGENT = Pattern
             .compile("(?:(?<![\\w$])([A-Za-z_$][\\w$]*+)\\s*+\\(?|" + ADDED_TO_CONFIGURATION + ")\\s*+['\"]de\\.tum\\.cit\\.ase:ares:[^'\"\\s]+:agent['\"]");
 
-    /** The variable, property or object an interpolation in a Gradle string starts with, e.g. {@code agentJar} in {@code ${agentJar.singleFile}}. */
-    private static final Pattern INTERPOLATED_NAME = Pattern.compile("\\$\\{?\\s*+([A-Za-z_]\\w*+)");
-
     /** How a statement gives a variable or property its value right after its name: an assignment or a call such as {@code .from(...)}. */
     private static final Pattern TAKES_VALUE = Pattern.compile("\\s*+(?:\\+?=(?!=)|\\.\\s*+(?:from|setFrom|set|convention)\\s*+\\()");
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
 
-    /** A reference to a Gradle configuration, e.g. {@code configurations.aresAgent}. */
-    private static final Pattern CONFIGURATION_REFERENCE = Pattern.compile("configurations\\s*+\\.\\s*+([A-Za-z_$][\\w$]*+)");
+    /** The accesses that take the file of a file collection, e.g. {@code .singleFile.absolutePath}, and nothing else. */
+    private static final String FILE_ACCESSES = "(?:\\s*+\\.\\s*+(?:singleFile|asPath|absolutePath|path|asFile|get(?:SingleFile|AsPath|AbsolutePath|Path|AsFile)?\\s*+\\(\\s*+\\)))*+";
+
+    /** Exactly a file of a Gradle configuration, e.g. {@code configurations.aresAgent.singleFile}; group 1 is the configuration. */
+    private static final Pattern CONFIGURATION_FILE = Pattern.compile("configurations\\s*+\\.\\s*+([A-Za-z_$][\\w$]*+)" + FILE_ACCESSES);
+
+    /** Exactly a file of a variable or property, e.g. {@code agentJar.singleFile.absolutePath}; group 1 is the variable. */
+    private static final Pattern VARIABLE_FILE = Pattern.compile("([A-Za-z_]\\w*+)" + FILE_ACCESSES);
 
     /** A dependency written after the name of its configuration, e.g. {@code aresAgent "..."} or {@code agent("...")}; group 1 is the configuration. */
     private static final String NAMED_DEPENDENCY = "(?!add\\s*+\\()([A-Za-z_$][\\w$]*+)[ \\t]*+(?:\\(\\s*+)?(?:['\"]|\\w++[ \\t]*+[(:])";
@@ -799,19 +802,26 @@ public final class AresAgentDetection {
 
     /**
      * Whether an interpolated agent takes its file from the configuration: directly, as in {@code "-javaagent:${configurations.aresAgent.singleFile}"}, or
-     * through the variable or property it starts with, as the templates do with {@code "-javaagent:${agentJar.singleFile.absolutePath}"} and
-     * {@code aresJvmArguments.agentJar.from(configurations.aresAgent)}.
+     * through the variable or property it interpolates, as the templates do with {@code "-javaagent:${agentJar.singleFile.absolutePath}"} and
+     * {@code aresJvmArguments.agentJar.from(configurations.aresAgent)}. The interpolation and every value the variable takes have to be exactly such a
+     * file; a value that merely mentions the configuration, e.g. in a condition such as {@code useAres ? configurations.aresAgent : files('jacoco.jar')},
+     * leaves open which file the agent takes.
      */
     private static boolean takesFileFrom(String code, String agent, String configuration) {
-        Matcher interpolation = INTERPOLATED_NAME.matcher(agent);
+        Matcher interpolation = INTERPOLATION.matcher(agent);
         if (!interpolation.find()) {
             return false;
         }
-        if (referencesConfiguration(agent, configuration)) {
+        String expression = interpolatedExpression(interpolation.group());
+        if (isFileOf(expression, configuration)) {
             return true;
         }
+        Matcher variable = VARIABLE_FILE.matcher(expression);
+        if (!variable.matches()) {
+            return false;
+        }
         // Every statement that gives the variable a value has to take it from the configuration, so a later reassignment to another file does not count.
-        String name = interpolation.group(1);
+        String name = variable.group(1);
         Matcher identifier = IDENTIFIER.matcher(code);
         boolean takesValue = false;
         int occurrences = 0;
@@ -824,9 +834,10 @@ public final class AresAgentDetection {
                 return false;
             }
             String statement = statementAfter(code, identifier.end());
+            Matcher assignment = TAKES_VALUE.matcher(statement);
             // An empty file collection, e.g. "def agentJar = files()", only gets its content from the next statements.
-            if (TAKES_VALUE.matcher(statement).lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {
-                if (!referencesConfiguration(statement, configuration)) {
+            if (assignment.lookingAt() && !EMPTY_COLLECTION.matcher(statement).matches()) {
+                if (!isFileOf(assignedValue(statement, assignment), configuration)) {
                     return false;
                 }
                 takesValue = true;
@@ -835,8 +846,24 @@ public final class AresAgentDetection {
         return takesValue;
     }
 
-    private static boolean referencesConfiguration(String text, String configuration) {
-        return CONFIGURATION_REFERENCE.matcher(text).results().anyMatch(reference -> reference.group(1).equals(configuration));
+    /** @return the expression of an interpolation, e.g. {@code agentJar.singleFile} for {@code ${agentJar.singleFile}} or {@code agentJar} for {@code $agentJar} */
+    private static String interpolatedExpression(String interpolation) {
+        String expression = interpolation.startsWith("${") ? interpolation.substring(2) : interpolation.substring(1);
+        return (expression.endsWith("}") ? expression.substring(0, expression.length() - 1) : expression).strip();
+    }
+
+    /** @return the value a statement gives, after its assignment or within the parentheses of its call such as {@code .from(...)}; empty if it has none */
+    private static String assignedValue(String statement, Matcher assignment) {
+        String value = statement.substring(assignment.end()).strip();
+        if (!assignment.group().endsWith("(")) {
+            return value;
+        }
+        return value.endsWith(")") ? value.substring(0, value.length() - 1).strip() : "";
+    }
+
+    private static boolean isFileOf(String expression, String configuration) {
+        Matcher file = CONFIGURATION_FILE.matcher(expression);
+        return file.matches() && file.group(1).equals(configuration);
     }
 
     /**

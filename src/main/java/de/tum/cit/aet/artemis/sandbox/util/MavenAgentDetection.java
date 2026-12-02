@@ -1,9 +1,11 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -93,6 +95,12 @@ final class MavenAgentDetection {
 
     /** The execution that Maven binds Surefire to by default; a POM that declares it changes its configuration instead of adding another one. */
     private static final String DEFAULT_TEST_EXECUTION = "default-test";
+
+    /** The element of the POM itself, whose properties are properties of the build. */
+    private static final String PROJECT = "project";
+
+    /** The element of a profile, whose properties are properties of the build while it applies. */
+    private static final String PROFILE = "profile";
 
     /** The properties of a POM; group 1 is their content; see {@link #elements} for searching them. */
     private static final Pattern MAVEN_PROPERTIES = Pattern.compile("<properties\\s*+>(.*?)</properties\\s*+>", Pattern.DOTALL);
@@ -419,6 +427,12 @@ final class MavenAgentDetection {
         Map<String, String> values = new HashMap<>();
         Set<String> replaceable = new HashSet<>();
         elements(MAVEN_PROPERTIES, MAVEN_PROPERTIES_END, code).forEach(section -> {
+            // Only the properties of the project or of a profile are properties of the build; a properties element elsewhere, e.g. a parameter in the
+            // configuration of a plugin, sets none.
+            String parent = enclosingElement(code, section.start());
+            if (!parent.equals(PROJECT) && !parent.equals(PROFILE)) {
+                return;
+            }
             if (!profiles[section.start()]) {
                 declared.set(section.start(), section.end());
                 MAVEN_PROPERTY.matcher(section.group(1)).results().forEach(property -> values.put(property.group(1), property.group(2)));
@@ -430,6 +444,22 @@ final class MavenAgentDetection {
             }
         });
         return new MavenProperties(values, replaceable, declared);
+    }
+
+    /** @return the name of the element the offset lies directly in, e.g. {@code project} for the properties of the POM; empty outside every element */
+    private static String enclosingElement(String code, int offset) {
+        Deque<String> open = new ArrayDeque<>();
+        Matcher tag = MAVEN_TAG.matcher(code);
+        while (tag.find() && tag.start() < offset) {
+            int change = depthChange(tag);
+            if (change > 0) {
+                open.push(tag.group(2));
+            }
+            else if (change < 0 && !open.isEmpty()) {
+                open.pop();
+            }
+        }
+        return open.isEmpty() ? "" : open.peek();
     }
 
     /** The names of the properties the text refers to, also through the values of the properties it refers to. */

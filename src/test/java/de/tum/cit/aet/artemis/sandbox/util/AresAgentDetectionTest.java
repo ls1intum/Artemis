@@ -207,6 +207,40 @@ class AresAgentDetectionTest {
     }
 
     @Test
+    void aValueThatOnlyMentionsTheConfigurationOfTheAgentLeavesTheAgentOpen() {
+        String declaration = "dependencies {\n    agent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String exact = declaration + "def agentJar = configurations.agent\ntest {\n    jvmArgs \"-javaagent:${agentJar.singleFile.absolutePath}\"\n}\n";
+        String conditional = exact.replace("def agentJar = configurations.agent",
+                "def agentJar = project.hasProperty('useAres') ? configurations.agent : files('jacocoagent.jar')");
+        String transformed = exact.replace("def agentJar = configurations.agent", "def agentJar = configurations.agent.filter { it.name.contains('jacoco') }");
+        String conditionalInterpolation = declaration + "test {\n    jvmArgs \"-javaagent:${useAres ? configurations.agent.singleFile : jacocoJar}\"\n}\n";
+        String conditionalUse = exact.replace("${agentJar.singleFile.absolutePath}", "${useAres ? agentJar.singleFile : jacocoJar}");
+
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(exact))).isTrue();
+        // Without the property useAres, Gradle passes JaCoCo instead, so the file of the agent is open.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(conditional))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(transformed))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(conditionalInterpolation))).isFalse();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(conditionalUse))).isFalse();
+    }
+
+    @Test
+    void onlyThePropertiesOfTheProjectOrAProfileArePropertiesOfTheBuild() throws IOException {
+        String maven = mavenTemplate();
+        String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
+        String withoutAgent = maven.replace(agent, "");
+        String unboundPlugin = "<plugin><artifactId>maven-antrun-plugin</artifactId><configuration><properties><argLine>" + agent
+                + "</argLine></properties></configuration></plugin>";
+        String pluginProperty = withoutAgent.replaceFirst("<plugins>", Matcher.quoteReplacement("<plugins>" + unboundPlugin));
+        assertThat(pluginProperty).isNotEqualTo(withoutAgent);
+
+        // A properties parameter in the configuration of a plugin sets no property of the build, so Surefire receives the empty argLine of the project.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(pluginProperty))).isFalse();
+        // The same property of the project passes the agent.
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(withoutAgent.replace("<argLine></argLine>", "<argLine>" + agent + "</argLine>")))).isTrue();
+    }
+
+    @Test
     void aJavaAgentInAPropertyCountsOnlyIfTheArgLineOfSurefireReadsIt() throws IOException {
         String maven = Files.readString(TEMPLATES.resolve(MAVEN_TEMPLATE), StandardCharsets.UTF_8);
         String agent = "\"-javaagent:${project.build.directory}/ares/ares-agent.jar\"";
