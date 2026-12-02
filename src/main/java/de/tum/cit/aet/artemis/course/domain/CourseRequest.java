@@ -23,6 +23,8 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public class CourseRequest extends DomainObject {
 
+    public static final String TEST_COURSE_SHORT_NAME_PREFIX = "test";
+
     public static final String ENTITY_NAME = "courseRequest";
 
     @Column(name = "title", nullable = false)

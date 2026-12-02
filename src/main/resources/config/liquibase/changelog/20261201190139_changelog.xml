@@ -13,4 +13,19 @@
             </column>
         </addColumn>
     </changeSet>
+
+    <changeSet id="20261201190139-02-serialize-course-request-names" author="krusche">
+        <comment>Course request creation and renaming share one lock across requesters. The row also exists before the first request.</comment>
+        <createTable tableName="course_request_name_lock">
+            <column name="id" type="int">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+        </createTable>
+        <insert tableName="course_request_name_lock">
+            <column name="id" valueNumeric="1"/>
+        </insert>
+        <rollback>
+            <dropTable tableName="course_request_name_lock"/>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

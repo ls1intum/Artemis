@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +44,7 @@ import de.tum.cit.aet.artemis.course.dto.CourseRequestDecisionDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseRequestInstructorCourseRowDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.course.repository.CourseRequestRepository;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
@@ -1143,6 +1147,33 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     }
 
     private CourseRequest createTestCourseRequest(String title, String shortName, ZonedDateTime createdDate) {
+        return courseRequestRepository.save(newTestCourseRequest(title, shortName, createdDate));
+    }
+
+    @Test
+    void concurrentRequestsByDifferentUsersCannotReserveTheSameCompanionName() throws Exception {
+        var regular = newTestCourseRequest("Course", "RaceName", FIXED_START);
+        regular.setAdditionalTestCourse(true);
+        var other = newTestCourseRequest("Another course", "testRaceName", FIXED_START);
+        other.setRequester(userUtilService.createAndSaveUser(TEST_PREFIX + "otherRequester"));
+        var ready = new CountDownLatch(2);
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = List.of(regular, other).stream().map(candidate -> executor.submit(() -> {
+                ready.countDown();
+                assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+                try {
+                    courseRequestRepository.savePendingWithReservedNames(candidate, 5);
+                    return true;
+                }
+                catch (ConflictException expected) {
+                    return false;
+                }
+            })).toList();
+            assertThat(List.of(results.getFirst().get(15, TimeUnit.SECONDS), results.getLast().get(15, TimeUnit.SECONDS))).containsExactlyInAnyOrder(true, false);
+        }
+    }
+
+    private CourseRequest newTestCourseRequest(String title, String shortName, ZonedDateTime createdDate) {
         CourseRequest courseRequest = new CourseRequest();
         courseRequest.setTitle(title);
         courseRequest.setShortName(shortName);
@@ -1153,6 +1184,6 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         courseRequest.setStatus(CourseRequestStatus.PENDING);
         courseRequest.setCreatedDate(createdDate);
         courseRequest.setRequester(student);
-        return courseRequestRepository.save(courseRequest);
+        return courseRequest;
     }
 }

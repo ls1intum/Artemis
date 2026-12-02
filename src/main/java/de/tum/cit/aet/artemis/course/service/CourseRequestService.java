@@ -66,8 +66,6 @@ public class CourseRequestService {
     private static final String TEST_COURSE_TITLE_PREFIX = "Test: ";
 
     /** Prepended to the short name of the additional test course, which must be unique like every short name. */
-    private static final String TEST_COURSE_SHORT_NAME_PREFIX = "test";
-
     /** The color of the additional test course, a red of the course color palette, so it stands out from the real course. */
     private static final String TEST_COURSE_COLOR = "#ff1a35";
 
@@ -141,7 +139,7 @@ public class CourseRequestService {
         courseRequest.setCreatedDate(ZonedDateTime.now());
         courseRequest.setStatus(CourseRequestStatus.PENDING);
 
-        courseRequest = courseRequestRepository.saveWithPendingLimit(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
+        courseRequest = courseRequestRepository.savePendingWithReservedNames(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
         notifyContact(courseRequest);
         sendReceivedEmail(requester, courseRequest);
 
@@ -262,7 +260,7 @@ public class CourseRequestService {
         courseRequest.setAdditionalTestCourse(updateDTO.additionalTestCourse());
         courseRequest.setReason(updateDTO.reason());
 
-        courseRequest = courseRequestRepository.save(courseRequest);
+        courseRequest = courseRequestRepository.savePendingWithReservedNames(courseRequest, MAX_PENDING_REQUESTS_PER_USER);
         // Re-fetch with eager loading to avoid LazyInitializationException when converting to DTO
         courseRequest = getRequestWithRequesterElseThrow(courseRequest.getId());
         // The admin replaces the row of the pending table with this response, so it keeps the instructor courses the row showed.
@@ -305,7 +303,7 @@ public class CourseRequestService {
     }
 
     private static String testCourseShortName(String shortName) {
-        return TEST_COURSE_SHORT_NAME_PREFIX + shortName;
+        return CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX + shortName;
     }
 
     /**
@@ -380,7 +378,7 @@ public class CourseRequestService {
         }
 
         // Find a unique short name by appending a number if necessary
-        int maxLength = additionalTestCourse ? COURSE_SHORT_NAME_MAX_LENGTH - TEST_COURSE_SHORT_NAME_PREFIX.length() : COURSE_SHORT_NAME_MAX_LENGTH;
+        int maxLength = additionalTestCourse ? COURSE_SHORT_NAME_MAX_LENGTH - CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length() : COURSE_SHORT_NAME_MAX_LENGTH;
         String candidate = base.substring(0, Math.min(base.length(), maxLength));
         int counter = 1;
         while (isShortNameTaken(candidate) || additionalTestCourse && isShortNameTaken(testCourseShortName(candidate))) {
@@ -402,10 +400,10 @@ public class CourseRequestService {
      * for the additional test course keeps this short name, otherwise another request could take it and block the acceptance.
      */
     private boolean isReservedForAdditionalTestCourse(String shortName, Long currentRequestId) {
-        if (!shortName.regionMatches(true, 0, TEST_COURSE_SHORT_NAME_PREFIX, 0, TEST_COURSE_SHORT_NAME_PREFIX.length())) {
+        if (!shortName.regionMatches(true, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length())) {
             return false;
         }
-        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(TEST_COURSE_SHORT_NAME_PREFIX.length())).filter(CourseRequest::isAdditionalTestCourse)
+        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length())).filter(CourseRequest::isAdditionalTestCourse)
                 .filter(other -> !other.getId().equals(currentRequestId)).isPresent();
     }
 

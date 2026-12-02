@@ -17,8 +17,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import de.tum.cit.aet.artemis.account.repository.UserCreationLockRepository;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.core.exception.ConflictException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.course.domain.CourseRequest;
 import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
@@ -26,7 +26,7 @@ import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
 @Profile(PROFILE_CORE)
 @Lazy
 @Repository
-public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequest, Long>, UserCreationLockRepository {
+public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequest, Long> {
 
     @EntityGraph(type = LOAD, attributePaths = { "requester" })
     Optional<CourseRequest> findOneWithEagerRelationshipsById(long id);
@@ -35,19 +35,28 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
 
     long countByRequesterIdAndStatus(long requesterId, CourseRequestStatus status);
 
-    /**
-     * Inserts a request only while the requester has room for another pending request. The parent-row lock also
-     * serializes creation when the requester has no pending requests yet.
-     *
-     * @param courseRequest          the new pending request
-     * @param maximumPendingRequests the pending request limit
-     * @return the persisted request
-     */
+    @Query(value = "SELECT id FROM course_request_name_lock WHERE id = 1 FOR UPDATE", nativeQuery = true)
+    int lockShortNames();
+
+    @Query("""
+            SELECT COUNT(r) > 0 FROM CourseRequest r
+            WHERE r.id <> :excludedId AND (LOWER(r.shortName) IN (LOWER(:primaryName), LOWER(:companionName))
+                OR (r.additionalTestCourse = TRUE AND LOWER(CONCAT(:prefix, r.shortName)) = LOWER(:primaryName)))
+            """)
+    boolean overlapsReservedNames(@Param("excludedId") long excludedId, @Param("primaryName") String primaryName, @Param("companionName") String companionName,
+            @Param("prefix") String prefix);
+
+    /** Serializes creation and renaming across users so both reserved names and the pending limit are checked before the same commit. */
     @Transactional
-    default CourseRequest saveWithPendingLimit(CourseRequest courseRequest, int maximumPendingRequests) {
-        long requesterId = courseRequest.getRequester().getId();
-        lockUserForCreation(requesterId);
-        if (countByRequesterIdAndStatus(requesterId, CourseRequestStatus.PENDING) >= maximumPendingRequests) {
+    default CourseRequest savePendingWithReservedNames(CourseRequest courseRequest, int maximumPendingRequests) {
+        lockShortNames();
+        String shortName = courseRequest.getShortName();
+        String companionName = courseRequest.isAdditionalTestCourse() ? CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX + shortName : shortName;
+        Long id = courseRequest.getId();
+        if (overlapsReservedNames(id == null ? -1 : id, shortName, companionName, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX)) {
+            throw new ConflictException("Another course request already reserves this short name", CourseRequest.ENTITY_NAME, "courseRequestShortNameExists");
+        }
+        if (id == null && countByRequesterIdAndStatus(courseRequest.getRequester().getId(), CourseRequestStatus.PENDING) >= maximumPendingRequests) {
             throw new BadRequestAlertException("There are too many course requests waiting for a decision, please wait for a decision before you send another one",
                     CourseRequest.ENTITY_NAME, "courseRequestTooManyPending");
         }
