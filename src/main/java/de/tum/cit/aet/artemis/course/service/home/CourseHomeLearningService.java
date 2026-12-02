@@ -20,7 +20,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration.DatabaseDialect;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeTargetKind;
@@ -45,14 +45,14 @@ public class CourseHomeLearningService {
 
     private final AuthorizationCheckService authorization;
 
-    private final DatabaseDialect databaseDialect;
+    private final DatabaseConfiguration databaseConfiguration;
 
     public CourseHomeLearningService(ExerciseHomeRepository exercises, ExerciseHomeH2Repository h2Exercises, AuthorizationCheckService authorization,
-            DatabaseDialect databaseDialect) {
+            DatabaseConfiguration databaseConfiguration) {
         this.exercises = exercises;
         this.h2Exercises = h2Exercises;
         this.authorization = authorization;
-        this.databaseDialect = databaseDialect;
+        this.databaseConfiguration = databaseConfiguration;
     }
 
     /**
@@ -69,7 +69,7 @@ public class CourseHomeLearningService {
             throw new AccessForbiddenException("course", courseId);
         }
         var dueSoon = asOf.plus(DUE_SOON_HOURS, ChronoUnit.HOURS);
-        if (databaseDialect.isH2()) {
+        if (databaseConfiguration.dialect().isH2()) {
             return loadH2(courseId, user.getId(), asOf.atZone(ZoneOffset.UTC), dueSoon.atZone(ZoneOffset.UTC), since.atZone(ZoneOffset.UTC));
         }
         var rows = exercises.findHomeSummary(courseId, user.getId(), Timestamp.from(asOf), Timestamp.from(dueSoon), Timestamp.from(since), QUIZ_GRACE_PERIOD_IN_SECONDS);

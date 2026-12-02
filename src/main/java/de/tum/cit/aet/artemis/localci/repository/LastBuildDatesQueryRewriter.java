@@ -10,7 +10,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.QueryRewriter;
 import org.springframework.stereotype.Component;
 
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration.DatabaseDialect;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -58,15 +58,15 @@ public class LastBuildDatesQueryRewriter implements QueryRewriter {
             GROUP BY b.dockerImage
             """, INDEXED_IMAGE_LIMIT);
 
-    private final DatabaseDialect databaseDialect;
+    private final DatabaseConfiguration databaseConfiguration;
 
-    public LastBuildDatesQueryRewriter(DatabaseDialect databaseDialect) {
-        this.databaseDialect = databaseDialect;
+    public LastBuildDatesQueryRewriter(DatabaseConfiguration databaseConfiguration) {
+        this.databaseConfiguration = databaseConfiguration;
     }
 
     @Override
     public String rewrite(String query, Sort sort) {
         // MySQL can already use a loose index scan for the grouped MAX.
-        return databaseDialect.isPostgreSql() ? POSTGRESQL_QUERY : query;
+        return databaseConfiguration.dialect().isPostgreSql() ? POSTGRESQL_QUERY : query;
     }
 }

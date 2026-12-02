@@ -7,13 +7,15 @@ import java.sql.SQLException;
 
 import javax.sql.DataSource;
 
-import org.springframework.context.annotation.Bean;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.util.function.SingletonSupplier;
 
 import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 
@@ -33,13 +35,24 @@ import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 @EnableTransactionManagement
 public class DatabaseConfiguration {
 
+    private final SingletonSupplier<DatabaseDialect> dialect;
+
+    public DatabaseConfiguration(ObjectProvider<DataSource> dataSource) {
+        this.dialect = SingletonSupplier.of(() -> identifyDialect(dataSource.getObject()));
+    }
+
     /** Identifies the database once, when a repository first needs its database-specific query. */
-    @Bean
-    @Lazy
-    DatabaseDialect databaseDialect(DataSource dataSource) throws SQLException {
+    public DatabaseDialect dialect() {
+        return dialect.obtain();
+    }
+
+    private static DatabaseDialect identifyDialect(DataSource dataSource) {
         try (Connection connection = dataSource.getConnection()) {
             String product = connection.getMetaData().getDatabaseProductName();
             return new DatabaseDialect("PostgreSQL".equals(product), "H2".equals(product));
+        }
+        catch (SQLException e) {
+            throw new DataAccessResourceFailureException("Cannot identify the database dialect", e);
         }
     }
 

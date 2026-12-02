@@ -21,7 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration.DatabaseDialect;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
 import de.tum.cit.aet.artemis.course.service.home.CourseHomeLearningService;
@@ -46,7 +46,7 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     private CourseHomeLearningService learning;
 
     @Autowired
-    private DatabaseDialect databaseDialect;
+    private DatabaseConfiguration databaseConfiguration;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -135,7 +135,7 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void releaseAndDeadlineUseUtcWithNonUtcPostgresSession() {
-        assumeTrue(databaseDialect.isPostgreSql());
+        assumeTrue(databaseConfiguration.dialect().isPostgreSql());
         var open = exercise(base.minusHours(1), base.plusHours(4));
         var scheduled = exercise(base.plusMinutes(30), base.plusHours(6));
 
@@ -192,7 +192,7 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
             assertThat(large.progress().releasedExercises()).isEqualTo(1000);
             assertThat(large.updates()).hasSizeLessThanOrEqualTo(3);
             assertThat(large.candidates()).hasSizeLessThanOrEqualTo(5);
-            assertThat(queryInterceptor.getQueryCount()).isEqualTo(databaseDialect.isH2() ? 11 : 2);
+            assertThat(queryInterceptor.getQueryCount()).isEqualTo(databaseConfiguration.dialect().isH2() ? 11 : 2);
             assertThat(entityLoads.countAll()).isZero();
         }
     }
