@@ -258,7 +258,14 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 const exerciseUrl = `/courses/${course.id}/exercises/${exercise.id!}`;
                 await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ed25519);
                 await page.goto(exerciseUrl);
-                await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentOne, cAllSuccessful, 'Solution', GitCloneMethod.ssh, SshEncryptionAlgorithm.ed25519);
+                await GitExerciseParticipation.makeSubmission(
+                    programmingExerciseOverview,
+                    studentOne,
+                    cAllSuccessful,
+                    'Solution',
+                    GitCloneMethod.ssh,
+                    SshEncryptionAlgorithm.ed25519,
+                );
                 const participation = await waitForParticipationBuildToFinish(participationId);
                 ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);
             });
