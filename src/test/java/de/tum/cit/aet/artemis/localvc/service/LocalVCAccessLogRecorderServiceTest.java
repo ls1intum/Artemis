@@ -696,7 +696,8 @@ class LocalVCAccessLogRecorderServiceTest {
     @Test
     void aSuccessfulStaffReadUsesTheParticipationWhenAnAuxiliaryRepositoryHasTheSameName() {
         var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git");
-        when(programmingExerciseParticipationService.getParticipationReferenceForRepository("extras", uri.toString(), uri.getProjectKey())).thenReturn(Optional.of(testParticipation));
+        when(programmingExerciseParticipationService.getParticipationReferenceForRepository("extras", uri.toString(), uri.getProjectKey()))
+                .thenReturn(Optional.of(testParticipation));
         assertThat(accessLogRecorder.targetOf(Optional.empty(), testExercise.getId(), uri)).contains(new AccessLogTarget.OfParticipation(testParticipation.getId()));
         verifyNoInteractions(auxiliaryRepositoryService);
     }
