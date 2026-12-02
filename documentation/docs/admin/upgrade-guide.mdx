@@ -259,14 +259,14 @@ If you need to roll back, stop the new processes first. Restore the pre-upgrade 
 by the [database recovery instructions](#if-a-migration-fails) and the [Redis rollback procedure](/admin/production-setup/distributed-data#rollback).
 Work created in the new provider has no automatic transfer back to the old provider.
 
-### 10.9: Personal VCS Access Tokens Are Deprecated
+### 10.9: Personal VCS Tokens Are Deprecated
 
 <Callout variant={CalloutVariant.warning}>
-    The personal VCS access token of a user, one token that opens every repository of its owner, is deprecated. Users cannot create one any
+    A personal VCS token, one token that opens every repository of its owner, is deprecated. Users cannot create one any
     more (`PUT /api/account/user-vcs-access-token` is removed). Tokens that exist keep working until they expire, which is at most one year
-    after their creation, and the account page no longer sends their secret to the client. Their owners can still delete them, which is what
-    to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
-    creates them. The e-mail that tells a user that a personal token has expired now says so.
+    after their creation, and the account page no longer sends their secret to the client. Their owners can still revoke them, which is what
+    to do for a token that leaked. Git tokens replace the personal VCS token, and the clone dialog creates them. The e-mail that tells a
+    user that a personal VCS token has expired now says so.
 </Callout>
 
 ### 10.8: Configuration Keys That Spring Cannot Bind Any More
@@ -365,7 +365,7 @@ See [Rate Limiting](/admin/production-setup/security#rate-limiting).
 No data has to be migrated. The upgrade adds nullable columns to `user_recovery_key`, so the previous version keeps working after a rollback. Two behaviors change for users:
 
 - A user with an internal account changes the email address only after the owners of the current and of the new address have both followed a link in a mail. Without a configured mail server (`jhipster.mail.from` left at its default), nothing could be confirmed, so the field in the settings is disabled and only an administrator can change the address. Configure the mail server before you upgrade if users should keep changing their address themselves. The links point to `/account/confirm-email-change` on `server.url`, so that path has to reach the client.
-- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or an access token. The client signs the user out and asks them to sign in again.
+- A session that started before the credentials last changed, for example before a password reset, can no longer add a passkey, an SSH key or a Git token. The client signs the user out and asks them to sign in again.
 
 See [Changing the email address](/admin/user-registration#changing-the-email-address) and [Sessions and new credentials](/admin/user-registration#sessions-and-new-credentials).
 
@@ -416,10 +416,10 @@ An account is either internal or external, never both. An internal account authe
 
 Accounts that Artemis provisioned through SAML2 before version 9.9 are stored as internal accounts, so they are offered the password form instead of the identity provider. The password such an account holds is a random one that was never given to its owner, so the owner cannot sign in until the flag is cleared. Accounts provisioned from LDAP are not affected, because they have always been stored as externally managed.
 
-Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. VCS access tokens and SSH keys keep working, because neither is checked against the password, and they are what an externally managed account uses for Git.
+Clearing the internal flag takes away everything that authenticates against a password stored in Artemis: the password form on the sign-in page, **Change password**, the password reset function, and Git over HTTPS with a password. Personal VCS tokens, Git tokens and SSH keys keep working, because none is checked against the password, and they are what an externally managed account uses for Git.
 
 <Callout variant={CalloutVariant.warning}>
-  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a VCS access token or an SSH key.
+  Releases up to 9.9 had a setting, `info.saml2.enablePassword`, that mailed a newly provisioned SAML2 user a link to set an Artemis password. It predates this separation, because it gave an account the identity provider manages a second credential stored in Artemis, and it has since been removed. Where an instance used it, still clear the internal flag for those accounts, and tell the affected users to sign in through the identity provider and to replace a password they used for Git with a Git token or an SSH key.
 </Callout>
 
 #### Identifying the Affected Accounts
