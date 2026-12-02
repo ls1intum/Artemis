@@ -15,7 +15,7 @@ access safe.
 
 <Callout variant={CalloutVariant.info}>
 
-Agent access is off by default. If you do not see **Agent Access** in your user settings, your Artemis
+Agent access is off by default. If you do not see **Credentials > Agent Tokens** in your user settings, your Artemis
 administrator has not enabled it on this instance. See
 [Agent Access](/admin/agent-access) for what they need to do.
 
@@ -23,7 +23,7 @@ administrator has not enabled it on this instance. See
 
 ## How access works
 
-You create a **personal access token** in Artemis and give it to the agent. Every request the agent makes with the
+You create an **agent token** in Artemis and give it to the agent. Every request the agent makes with the
 token is treated as a request from you, with two limits:
 
 - **The token can do no more than you can.** If you are an editor in a course, the agent is an editor in that
@@ -37,8 +37,8 @@ your password, sign in again before you create a token.
 
 ## Create a token
 
-1. Open your user settings and choose **Agent Access**.
-2. Click **Create token**.
+1. Go to **Credentials > Agent Tokens**.
+2. Click **Add**.
 3. Enter a **Name** that tells you later which agent or laptop the token belongs to.
 4. Select the **Scopes** the agent needs, and nothing more.
 5. Set the **Lifetime in days**. A token expires on its own; the longest lifetime is set by your administrator
@@ -52,8 +52,8 @@ like a password. Anyone who has it can act as you, within the token's scopes, un
 
 </Callout>
 
-The list on the same page shows each token's name, the first characters of its secret, its scopes, when it expires and
-when it was last used. Click **Revoke** to stop a token immediately.
+The list on the same page shows each token's name, expiry date and when it was last used. Use **View All Details** to
+see its prefix and scopes. Click **Revoke** to stop a token immediately.
 
 ## Scopes
 
@@ -110,7 +110,7 @@ terminal where it runs. The skills explain how they use them.
 
 Instead of skills and the API description, an agent can use Artemis as an MCP server, the Model Context Protocol that many
 agents and chat applications understand. Artemis offers it at `/api/core/agent/mcp` on your instance, over HTTP, and it
-accepts only personal access tokens. In Claude Code you add it like this:
+accepts only agent tokens. In Claude Code you add it like this:
 
 ```bash
 claude mcp add --transport http artemis "$ARTEMIS_URL/api/core/agent/mcp" --header "Authorization: Bearer $ARTEMIS_TOKEN"
@@ -154,7 +154,7 @@ The token opens only the template, solution, tests and auxiliary repositories of
 repositories of students and never those of exams. It can read them at any time. A push needs an exercise that students
 cannot see and nobody has started, and the response of the API says so (`writable`). Artemis checks this again when the push
 has arrived, and it refuses a force push, so an agent cannot rewrite the history of a repository. Pushing the tests repository starts a
-build, which refreshes the test cases. A personal VCS access token that you may still hold is deprecated and is not limited
+build, which refreshes the test cases. A personal VCS token that you may still hold is deprecated and is not limited
 in these ways: delete it in the user settings and give the agent the agent token instead.
 
 ## Keep it safe
