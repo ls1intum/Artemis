@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.lang.reflect.Method;
+import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
@@ -20,9 +21,11 @@ import org.springframework.data.jpa.repository.query.JpaQueryMethod;
 import org.springframework.data.projection.SpelAwareProxyProjectionFactory;
 import org.springframework.data.repository.core.support.DefaultRepositoryMetadata;
 
+import de.tum.cit.aet.artemis.communication.domain.FaqState;
 import de.tum.cit.aet.artemis.communication.repository.CourseHomeCommunicationRepository;
 import de.tum.cit.aet.artemis.core.repository.base.InteractiveQueryTimeout;
 import de.tum.cit.aet.artemis.course.repository.CourseHomeRepository;
+import de.tum.cit.aet.artemis.course.repository.CourseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseHomeRepository;
 
 /**
@@ -36,14 +39,17 @@ class InteractiveQueryTimeoutTest {
 
     private static final List<Class<?>> HOME_REPOSITORIES = List.of(ExerciseHomeRepository.class, CourseHomeRepository.class, CourseHomeCommunicationRepository.class);
 
-    static Stream<Method> homeQueries() {
-        return HOME_REPOSITORIES.stream().flatMap(repository -> Arrays.stream(repository.getDeclaredMethods())).filter(method -> method.isAnnotationPresent(Query.class));
+    static Stream<Method> homeQueries() throws NoSuchMethodException {
+        var tabAvailability = CourseRepository.class.getDeclaredMethod("findContentAvailability", long.class, long.class, FaqState.class, ZonedDateTime.class);
+        var dedicatedQueries = HOME_REPOSITORIES.stream().flatMap(repository -> Arrays.stream(repository.getDeclaredMethods()))
+                .filter(method -> method.isAnnotationPresent(Query.class));
+        return Stream.concat(dedicatedQueries, Stream.of(tabAvailability));
     }
 
     @Test
-    void thereAreHomeQueriesToCheck() {
+    void thereAreHomeQueriesToCheck() throws NoSuchMethodException {
         // A refactoring that moves the queries must not turn the test below into one that checks nothing.
-        assertThat(homeQueries()).hasSizeGreaterThanOrEqualTo(15);
+        assertThat(homeQueries()).hasSizeGreaterThanOrEqualTo(16);
     }
 
     @ParameterizedTest(name = "{0}")

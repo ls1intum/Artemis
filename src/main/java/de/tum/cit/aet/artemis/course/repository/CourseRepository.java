@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
+import de.tum.cit.aet.artemis.core.repository.base.InteractiveQueryTimeout;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseInformationSharingConfiguration;
@@ -101,6 +102,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * @param now           the current time, used for quiz due dates and exam visibility
      * @return which kinds of content the course has
      */
+    @InteractiveQueryTimeout
     @Query("""
             SELECT new de.tum.cit.aet.artemis.course.dto.CourseContentAvailabilityDTO(
                 CASE WHEN EXISTS (SELECT 1 FROM Lecture l WHERE l.course.id = :courseId) THEN TRUE ELSE FALSE END,
