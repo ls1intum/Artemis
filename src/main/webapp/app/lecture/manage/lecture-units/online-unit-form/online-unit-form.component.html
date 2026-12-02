@@ -25,6 +25,9 @@
                 @if (sourceControl?.errors?.invalidUrl) {
                     <span jhiTranslate="artemisApp.onlineUnit.createOnlineUnit.sourceURLValidationError"></span>
                 }
+                @if (sourceControl?.errors?.maxlength) {
+                    <span jhiTranslate="artemisApp.onlineUnit.createOnlineUnit.sourceMaxLengthValidationError"></span>
+                }
             </ng-container>
         </tumaet-ui-form-field>
         @let nameInvalid = !!nameControl?.invalid && (!!nameControl?.dirty || !!nameControl?.touched);
