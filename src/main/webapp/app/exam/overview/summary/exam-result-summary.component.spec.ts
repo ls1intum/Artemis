@@ -258,6 +258,21 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
 describe('ExamResultSummaryComponent', () => {
     sharedSetup(['', '']);
 
+    it('restores collapse flags while retaining a grade received during printing', async () => {
+        fixture.detectChanges();
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
+        component.exerciseInfos()[1].isCollapsed = true;
+        vi.spyOn(TestBed.inject(ThemeService), 'print').mockImplementation(async () => {
+            component.exerciseInfos.update((infos) => ({ ...infos, 1: { ...infos[1], achievedPoints: 17 } }));
+        });
+
+        await component.printPDF();
+
+        expect(component.exerciseInfos()[1]).toMatchObject({ isCollapsed: true, achievedPoints: 17 });
+    });
+
     it('should expand all exercises and call print when Export PDF is clicked', async () => {
         const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
         fixture.detectChanges();

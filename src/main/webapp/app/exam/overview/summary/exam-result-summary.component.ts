@@ -51,7 +51,7 @@ import { ExampleSolutionComponent } from 'app/exercise/example-solution/example-
 import { ExamRequestAiFeedbackButtonComponent } from 'app/exam/overview/summary/exam-request-ai-feedback-button/exam-request-ai-feedback-button.component';
 import { CourseSidebarToggleButtonComponent } from 'app/course/shared/course-sidebar-toggle-button/course-sidebar-toggle-button.component';
 import { ExamExerciseHeaderComponent } from 'app/exam/overview/exercises/exam-exercise-header/exam-exercise-header.component';
-import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 export type ResultSummaryExerciseInfo = {
     icon: IconProp;
@@ -68,7 +68,7 @@ export type ResultSummaryExerciseInfo = {
 };
 
 type StateBeforeResetting = {
-    exerciseInfos: Record<number, ResultSummaryExerciseInfo>;
+    collapsedByExercise: Record<string, boolean>;
     isGradingKeyCollapsed: boolean;
     isBonusGradingKeyCollapsed: boolean;
 };
@@ -446,9 +446,9 @@ export class ExamResultSummaryComponent implements OnInit {
 
     private expandExercisesAndGradingKeysBeforePrinting() {
         const stateBeforeResetting = {
-            exerciseInfos: deepClone(this.exerciseInfos()),
-            isGradingKeyCollapsed: deepClone(this.isGradingKeyCollapsed()),
-            isBonusGradingKeyCollapsed: deepClone(this.isBonusGradingKeyCollapsed()),
+            collapsedByExercise: Object.fromEntries(Object.entries(this.exerciseInfos()).map(([id, info]) => [id, info.isCollapsed])),
+            isGradingKeyCollapsed: this.isGradingKeyCollapsed(),
+            isBonusGradingKeyCollapsed: this.isBonusGradingKeyCollapsed(),
         };
 
         this.expandExercises();
@@ -460,7 +460,14 @@ export class ExamResultSummaryComponent implements OnInit {
     }
 
     private resetExpandingExercisesAndGradingKeys(stateBeforeResetting: StateBeforeResetting) {
-        this.exerciseInfos.set(stateBeforeResetting.exerciseInfos);
+        this.exerciseInfos.update((current) =>
+            Object.fromEntries(
+                Object.entries(current).map(([id, info]) => [
+                    id,
+                    Object.hasOwn(stateBeforeResetting.collapsedByExercise, id) ? cloneWith(info, { isCollapsed: stateBeforeResetting.collapsedByExercise[id] }) : info,
+                ]),
+            ),
+        );
         this.isGradingKeyCollapsed.set(stateBeforeResetting.isGradingKeyCollapsed);
         this.isBonusGradingKeyCollapsed.set(stateBeforeResetting.isBonusGradingKeyCollapsed);
     }
