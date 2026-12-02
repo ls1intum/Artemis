@@ -204,7 +204,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(inspect.exec()).thenReturn(container);
         when(container.getState()).thenReturn(state);
         when(container.getConfig()).thenReturn(config);
-        when(config.getImage()).thenReturn(IMAGE_NAME);
+        when(config.getImage()).thenReturn(null, IMAGE_NAME);
         when(container.getImageId()).thenReturn("sha256:original");
         when(dockerClient.inspectImageCmd(IMAGE_NAME).exec()).thenReturn(image);
         when(image.getId()).thenReturn("sha256:changed", "sha256:original");
@@ -212,6 +212,7 @@ class BuildJobContainerServiceTest extends AbstractArtemisBuildAgentTest {
         when(rename.withName(CONTAINER_NAME)).thenReturn(rename);
 
         when(state.getRunning()).thenReturn(false, true, true);
+        assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
         assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
         assertThatThrownBy(() -> buildJobContainerService.adoptGradleContainer(DUMMY_CONTAINER_ID, CONTAINER_NAME)).isInstanceOf(LocalCIException.class);
         verify(rename, never()).exec();

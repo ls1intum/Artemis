@@ -361,7 +361,11 @@ public class BuildJobContainerService implements EnvironmentAware {
             if (!Boolean.TRUE.equals(container.getState().getRunning())) {
                 throw new LocalCIException("Prepared Gradle container is no longer running");
             }
-            try (var inspectImage = client.inspectImageCmd(container.getConfig().getImage())) {
+            String image = container.getConfig().getImage();
+            if (image == null || image.isBlank()) {
+                throw new LocalCIException("Prepared Gradle container has no configured image");
+            }
+            try (var inspectImage = client.inspectImageCmd(image)) {
                 if (!inspectImage.exec().getId().equals(container.getImageId())) {
                     throw new LocalCIException("The selected build image changed after Gradle daemon preparation");
                 }
