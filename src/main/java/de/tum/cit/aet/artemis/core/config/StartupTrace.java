@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -218,7 +219,7 @@ public final class StartupTrace {
 
         private final ApplicationStartup original;
 
-        private volatile BufferingApplicationStartup startup;
+        private final AtomicReference<BufferingApplicationStartup> startup = new AtomicReference<>();
 
         private int topSteps = DEFAULT_TOP_STEPS;
 
@@ -229,7 +230,7 @@ public final class StartupTrace {
         }
 
         private StartupStep start(String name) {
-            var recorder = startup;
+            var recorder = startup.get();
             return recorder == null ? original.start(name) : recorder.start(name);
         }
 
@@ -238,29 +239,30 @@ public final class StartupTrace {
             if (event instanceof ApplicationEnvironmentPreparedEvent prepared) {
                 enableIfRequested(prepared);
             }
-            else if (startup != null && event instanceof ApplicationReadyEvent) {
+            else if (startup.get() != null && event instanceof ApplicationReadyEvent) {
                 report("until ready (time to the startup banner)");
             }
-            else if (startup != null && event instanceof PayloadApplicationEvent<?> payloadEvent
+            else if (startup.get() != null && event instanceof PayloadApplicationEvent<?> payloadEvent
                     && payloadEvent.getPayload() instanceof DeferredEagerBeanInitializationCompletedEvent) {
                 report("deferred warm-up (after the startup banner)");
             }
         }
 
         private void enableIfRequested(ApplicationEnvironmentPreparedEvent event) {
-            if (!event.getEnvironment().getProperty(ENABLED_PROPERTY, Boolean.class, false)) {
+            if (!Boolean.TRUE.equals(event.getEnvironment().getProperty(ENABLED_PROPERTY, Boolean.class))) {
                 event.getSpringApplication().setApplicationStartup(original);
                 return;
             }
             topSteps = event.getEnvironment().getProperty(TOP_STEPS_PROPERTY, Integer.class, DEFAULT_TOP_STEPS);
             bufferSize = event.getEnvironment().getProperty(BUFFER_SIZE_PROPERTY, Integer.class, DEFAULT_BUFFER_SIZE);
-            startup = new BufferingApplicationStartup(bufferSize);
-            event.getSpringApplication().setApplicationStartup(startup);
+            var recorder = new BufferingApplicationStartup(bufferSize);
+            startup.set(recorder);
+            event.getSpringApplication().setApplicationStartup(recorder);
         }
 
         private void report(String phase) {
             // Draining empties the buffer, so the next report only covers the steps after this one.
-            String report = formatReport(phase, toSteps(startup.drainBufferedTimeline()), topSteps, bufferSize);
+            String report = formatReport(phase, toSteps(startup.get().drainBufferedTimeline()), topSteps, bufferSize);
             // One log entry per line, because the log converter escapes line breaks and a multi-line entry would be unreadable.
             report.lines().forEach(line -> log.info("{}", line.startsWith("Startup trace") ? line : "Startup trace |" + line));
         }
