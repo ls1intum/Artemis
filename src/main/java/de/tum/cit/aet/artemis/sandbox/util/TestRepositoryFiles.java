@@ -198,6 +198,10 @@ public final class TestRepositoryFiles {
         summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
         Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName).runInherited();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
+            if (testClass.interfaceType()) {
+                // Its file already names it as an interface with tests or Ares annotations; the reasons of a test class would only repeat that.
+                continue;
+            }
             addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName));
             // A test method with an annotation of its own that shares the name of an inherited test, e.g. with other parameters, runs next to it under the
             // same name, so an entry could not tell which of the two uses which policy, like for annotated test methods of one class with the same name.

@@ -94,6 +94,29 @@ class PolicyDocumentsTest {
     }
 
     @Test
+    void renderingAnUnchangedTemplatePolicyKeepsItsCommentsAndChangesNothing() {
+        SandboxPolicyDocumentDTO document = PolicyDocuments.parse("SecurityPolicy.yaml", TEMPLATE_POLICY, null).document();
+
+        assertThat(PolicyDocuments.render(document, TEMPLATE_POLICY)).isEqualTo(TEMPLATE_POLICY);
+    }
+
+    @Test
+    void aCommentStaysAboveTheKeyItDescribesWhenTheEntriesBelowChange() {
+        SandboxPolicyDocumentDTO document = PolicyDocuments.parse("SecurityPolicy.yaml", TEMPLATE_POLICY, null).document();
+        SandboxPolicyDocumentDTO changed = new SandboxPolicyDocumentDTO(document.policyPath(), document.languageConfiguration(), document.supervisedPackage(), document.mainClass(),
+                document.testClasses(), List.of(new FilePermissionDTO("logs/", false, true, true, false, false)), document.network(), document.commands(), List.of(),
+                document.packages(), document.timeouts());
+
+        String rendered = PolicyDocuments.render(changed, TEMPLATE_POLICY);
+
+        assertThat(rendered).contains("""
+                    # The sorting exercise uses ThreadLocalRandom to create random dates
+                    regardingThreadCreations: [ ]
+                """);
+        assertThat(PolicyDocuments.parse("SecurityPolicy.yaml", rendered, null).document()).isEqualTo(changed);
+    }
+
+    @Test
     void rendersEveryResourceAccessInTheFormatOfAres() {
         String rendered = PolicyDocuments.render(fullDocument(), null);
 
