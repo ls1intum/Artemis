@@ -57,7 +57,7 @@ class ExerciseSharingResourceCallBackUrlTest {
     @Test
     void invalidCallBackUrlsAreRejectedBeforeTheExport() {
         for (String invalidCallBackUrl : List.of("javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "/relative/path", "//testing/xyz1", "http:///no-host",
-                "ftp://testing/xyz1", "http://testing/\"<script>", "http://:8080/", "http://user@:80/", "http://artemis_app:port/", "http://artemis_app:/", "", " ")) {
+                "ftp://testing/xyz1", "http://testing/\"<script>", "http://:8080/", "http://user@:80/", "http://artemis_app:port/", "http://artemis_app:/", "https://example.test:65536/", "http://artemis_app:65536/", "https://example.test:/", "", " ")) {
             assertThatExceptionOfType(BadRequestAlertException.class).as(invalidCallBackUrl).isThrownBy(() -> resource.exportExerciseToSharing(invalidCallBackUrl, EXERCISE_ID))
                     .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("callBackUrlInvalid"));
         }
@@ -76,7 +76,7 @@ class ExerciseSharingResourceCallBackUrlTest {
 
         // a port, a query, a fragment, an IP address and a name with an underscore, which java.net.URI does not report as host
         for (String callBackUrl : List.of("https://artemis.example.org/course-management/1/programming-exercises/2?tab=a&b=c", "http://localhost:9000/programming-exercises/2#top",
-                "http://127.0.0.1:8080/x", "http://artemis_app:8080/programming-exercises/2")) {
+                "http://[::1]:65535/x", "http://127.0.0.1:8080/x", "http://artemis_app:8080/programming-exercises/2")) {
             ResponseEntity<String> response = resource.exportExerciseToSharing(callBackUrl, EXERCISE_ID);
 
             assertThat(response.getStatusCode().value()).as(callBackUrl).isEqualTo(200);

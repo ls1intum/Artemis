@@ -281,20 +281,20 @@ public class ExerciseSharingResource {
      * @return true if the URI has a host
      */
     private static boolean hasHostAndValidPort(URI uri) {
-        if (uri.getHost() != null) {
-            return true;
-        }
         String authority = uri.getRawAuthority();
-        if (authority == null) {
+        if (authority == null || authority.endsWith(":")) {
             return false;
         }
+        if (uri.getHost() != null) {
+            return uri.getPort() <= 65535;
+        }
         String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
-        int portSeparator = hostAndPort.lastIndexOf(':');
+        int portSeparator = hostAndPort.indexOf(':');
         if (portSeparator < 0) {
             return StringUtils.isNotBlank(hostAndPort);
         }
         String port = hostAndPort.substring(portSeparator + 1);
-        return StringUtils.isNotBlank(hostAndPort.substring(0, portSeparator)) && StringUtils.isNumeric(port) && port.length() <= 5;
+        return portSeparator > 0 && port.length() <= 5 && port.matches("[0-9]+") && Integer.parseInt(port) <= 65535;
     }
 
     /**
