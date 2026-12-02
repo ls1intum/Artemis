@@ -71,7 +71,7 @@
 
     <!-- Per-row actions: assess, edit and delete -->
     <ng-template #rowActionsRef let-team>
-        @if (exercise()?.isAtLeastTutor) {
+        @if (canAssess(team)) {
             <a
                 tumAetUiButton
                 severity="warn"

@@ -113,6 +113,20 @@ export class TeamsComponent implements OnInit, OnDestroy {
     }
 
     /**
+     * The team page offers assessment controls only to instructors and to the tutor who owns the team,
+     * so the Assess button on this page requires tutor access plus the same rule.
+     * @param team The team of a table row
+     */
+    canAssess(team: Team): boolean {
+        const exercise = this.exercise();
+        if (!exercise?.isAtLeastTutor) {
+            return false;
+        }
+        const ownerId = team.owner?.id;
+        return !!exercise.isAtLeastInstructor || (ownerId !== undefined && ownerId === this.currentUser()?.id);
+    }
+
+    /**
      * Life cycle hook to indicate component creation is done
      */
     ngOnInit() {

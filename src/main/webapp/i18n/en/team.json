@@ -5,7 +5,7 @@
                 "title": "Teams",
                 "createLabel": "Create a new Team",
                 "assess": "Assess",
-                "assessmentHint": "Assessments for team exercises are started from the page of a team. Click Assess or the short name of a team to open it."
+                "assessmentHint": "Assessments for team exercises are started from the page of a team. Click the short name of a team to open it."
             },
             "created": "Created new Team with identifier {{ param }}",
             "updated": "Updated Team {{ param }}",
