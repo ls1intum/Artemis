@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -28,6 +29,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.web.SecurityFilterChain;
@@ -189,8 +191,16 @@ class OIDCConfigurationTest {
         }
     }
 
+    @Test
+    void unavailableSignaturePolicyRejectsDecoderSelection() {
+        enabledOidcContext().run(context -> {
+            Mockito.when(context.getBean(FeatureToggleService.class).getFeatureState(Feature.OidcEs256IdTokens)).thenReturn(Optional.empty());
+            assertThatExceptionOfType(OAuth2AuthenticationException.class).isThrownBy(() -> decoderFor(context, "oidc")).withMessage("The OIDC signature policy is unavailable");
+        });
+    }
+
     private static void setEllipticCurveToggle(AssertableApplicationContext context, boolean enabled) {
-        Mockito.when(context.getBean(FeatureToggleService.class).isFeatureEnabled(Feature.OidcEs256IdTokens)).thenReturn(enabled);
+        Mockito.when(context.getBean(FeatureToggleService.class).getFeatureState(Feature.OidcEs256IdTokens)).thenReturn(Optional.of(enabled));
     }
 
     @SuppressWarnings("unchecked")

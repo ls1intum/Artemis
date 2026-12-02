@@ -22,6 +22,9 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.web.SecurityFilterChain;
@@ -133,7 +136,11 @@ public class OIDCConfiguration {
         var ellipticCurveFactory = new OidcIdTokenDecoderFactory();
         ellipticCurveFactory.setJwsAlgorithmResolver(registration -> SignatureAlgorithm.ES256);
         return registration -> {
-            boolean ellipticCurve = OIDC_REGISTRATION_ID.equals(registration.getRegistrationId()) && featureToggleService.getObject().isFeatureEnabled(Feature.OidcEs256IdTokens);
+            if (!OIDC_REGISTRATION_ID.equals(registration.getRegistrationId())) {
+                return rsaFactory.createDecoder(registration);
+            }
+            boolean ellipticCurve = featureToggleService.getObject().getFeatureState(Feature.OidcEs256IdTokens)
+                    .orElseThrow(() -> new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.SERVER_ERROR), "The OIDC signature policy is unavailable"));
             return (ellipticCurve ? ellipticCurveFactory : rsaFactory).createDecoder(registration);
         };
     }
