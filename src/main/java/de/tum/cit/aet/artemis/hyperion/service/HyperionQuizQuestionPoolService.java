@@ -417,7 +417,9 @@ public class HyperionQuizQuestionPoolService {
      */
     public void updateStudentPracticeAccess(long courseId, boolean enabled) {
         settingsService.setStudentPracticeEnabled(courseId, enabled);
-        log.info("Quiz question pool of course [{}]: {} set student practice access to {}", courseId, currentUser(), enabled);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} set student practice access to {}", courseId, currentUser(), enabled);
+        }
     }
 
     /**
@@ -426,7 +428,9 @@ public class HyperionQuizQuestionPoolService {
      */
     public void updateOvernightGeneration(long courseId, boolean enabled) {
         settingsService.updateSettings(courseId, settings -> settings.withPoolGenerationEnabled(enabled));
-        log.info("Quiz question pool of course [{}]: {} set overnight generation to {}", courseId, currentUser(), enabled);
+        if (log.isInfoEnabled()) {
+            log.info("Quiz question pool of course [{}]: {} set overnight generation to {}", courseId, currentUser(), enabled);
+        }
     }
 
     /**

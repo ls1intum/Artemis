@@ -66,14 +66,13 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
     }
 
     /**
-     * Replaces the payload of the settings row created with the course.
+     * Replaces the generation settings inside the transaction that locked the row in {@link #editSettings}.
      *
      * @param courseId the course
      * @param settings the validated settings
      * @return the number of updated rows, zero when the course has no row
      */
     @Modifying
-    @Transactional // ok because of the update
     @Query("UPDATE HyperionCourseSettingsEntity entity SET entity.settings = :settings WHERE entity.courseId = :courseId")
     int updateSettings(@Param("courseId") long courseId, @Param("settings") HyperionCourseSettings settings);
 }

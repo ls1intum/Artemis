@@ -24,7 +24,9 @@
     <!-- Main View Switch -->
     @switch (state()) {
         @case ('UNAVAILABLE') {
-            <p class="text-muted-color" data-testid="practice-unavailable" role="status" jhiTranslate="artemisApp.courseOverview.practiceQuiz.accessUnavailable"></p>
+            <output class="block mb-4 text-muted-color" data-testid="practice-unavailable">{{
+                'artemisApp.courseOverview.practiceQuiz.accessUnavailable' | artemisTranslate
+            }}</output>
         }
         <!-- 1. OVERVIEW / DASHBOARD STATE -->
         @case ('OVERVIEW') {
@@ -36,7 +38,7 @@
                     </div>
                     <div>
                         @if (practiceReady() === false) {
-                            <h3 class="text-lg font-bold text-color mb-1" jhiTranslate="artemisApp.courseOverview.practiceQuiz.waitingTitle"></h3>
+                            <h3 class="text-lg font-bold text-color mb-1">{{ 'artemisApp.courseOverview.practiceQuiz.waitingTitle' | artemisTranslate }}</h3>
                             <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.waitingDescription"></p>
                         } @else if (practiceReady() === undefined && !isLoading()) {
                             <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.readinessUnavailable"></p>
@@ -71,12 +73,9 @@
                         Loading...
                     </div>
                 } @else if (pastSessions() === undefined) {
-                    <p
-                        class="text-muted-color text-sm"
-                        role="status"
-                        data-testid="practice-history-unavailable"
-                        jhiTranslate="artemisApp.courseOverview.practiceQuiz.historyUnavailable"
-                    ></p>
+                    <output class="block mb-4 text-muted-color text-sm" data-testid="practice-history-unavailable">
+                        {{ 'artemisApp.courseOverview.practiceQuiz.historyUnavailable' | artemisTranslate }}
+                    </output>
                 } @else if (pastSessions()?.length === 0) {
                     <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-surface-200">
                         <p class="text-muted-color text-sm mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.noPastQuizzes"></p>

@@ -90,7 +90,7 @@
         <tumaet-ui-card data-testid="pool-course-access">
             <section aria-labelledby="pool-student-practice-title">
                 <div class="flex items-center justify-between gap-3">
-                    <h2 id="pool-student-practice-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.title"></h2>
+                    <h2 id="pool-student-practice-title" class="m-0 text-lg font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate }}</h2>
                     <tumaet-ui-tag [severity]="courseSettings.studentPracticeEnabled ? 'success' : 'secondary'" aria-live="polite">
                         <span
                             [jhiTranslate]="
@@ -126,7 +126,7 @@
             </section>
             <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
                 <div class="flex items-center justify-between gap-3">
-                    <h2 id="pool-overnight-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.overnight"></h2>
+                    <h2 id="pool-overnight-title" class="m-0 text-lg font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.access.overnight' | artemisTranslate }}</h2>
                     <div class="flex items-center gap-2">
                         <span
                             class="text-sm text-muted-color"
