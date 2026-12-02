@@ -808,6 +808,7 @@ describe('Course Management Service', () => {
             learningPaths: true,
             communication: true,
             training: false,
+            smartQuizzes: false,
         };
 
         courseManagementService.getCourseAvailableTabs(7).subscribe((response) => expect(response).toEqual(tabs));

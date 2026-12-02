@@ -80,7 +80,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
 
     /**
      * Answers in one query whether a course has lectures, competencies, tutorial groups, accepted FAQs, quiz questions
-     * available for practice, and an exam already visible to the user.
+     * available for practice, an exam already visible to the user, and student Smart Quizzes enabled.
      * <p>
      * These six used to be six separate round trips, one per feature module, issued on every course entry to build the
      * sidebar. The schema is shared regardless of which modules are enabled, so a single course-side query can answer
@@ -118,7 +118,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                             OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
                             OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                         )
-                ) THEN TRUE ELSE FALSE END
+                ) THEN TRUE ELSE FALSE END,
+                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END
             )
             FROM Course c
             WHERE c.id = :courseId

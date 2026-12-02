@@ -313,6 +313,7 @@ model/quiz-question-pool-review.ts
 model/quiz-question-pool-selection-candidate.ts
 model/quiz-question-pool-selection-request.ts
 model/quiz-question-pool-selection.ts
+model/quiz-question-pool-toggle.ts
 model/quiz-question-re-evaluate.ts
 model/quiz-question-refinement-failure.ts
 model/quiz-question-refinement-request.ts
