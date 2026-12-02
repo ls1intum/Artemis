@@ -127,6 +127,7 @@ import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmission;
 import de.tum.cit.aet.artemis.quiz.domain.QuizSubmittedAnswerCount;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizQuestionRepository;
 import de.tum.cit.aet.artemis.quiz.repository.SubmittedAnswerRepository;
@@ -327,6 +328,21 @@ public class ExamService {
         else {
             return findWithExerciseGroupsAndExercisesAndDetailsByIdElseThrow(examId);
         }
+    }
+
+    /**
+     * Loads the questions and correct answers for a quiz belonging to an already authorized exam.
+     *
+     * @param examId     the authorized exam id
+     * @param exerciseId the quiz exercise id
+     * @return the questions with their solutions, in quiz order
+     */
+    public List<QuizQuestionWithSolutionDTO> getQuizQuestionsWithSolutions(long examId, long exerciseId) {
+        QuizExercise quiz = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
+        if (!quiz.isExamExercise() || !quiz.getExam().getId().equals(examId)) {
+            throw new AccessForbiddenException("This quiz does not belong to the requested exam");
+        }
+        return quiz.getQuizQuestions().stream().map(QuizQuestionWithSolutionDTO::of).toList();
     }
 
     /**

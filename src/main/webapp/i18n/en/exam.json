@@ -736,6 +736,7 @@
                 }
             },
             "exerciseGroups": "Exercise Groups",
+            "solutions": "Solutions",
             "exerciseGroup": {
                 "create": "Create Exercise Group",
                 "import": "Import Exercise Group",
