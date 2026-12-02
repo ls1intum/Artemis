@@ -6,7 +6,7 @@ import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
-import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, distinct, filter, map, of, retry, tap, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, Subject, Subscription, distinct, filter, finalize, map, of, retry, tap, throwError } from 'rxjs';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { User } from 'app/account/user/user.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
@@ -93,6 +93,7 @@ export class ExamParticipationLiveEventsService {
     private studentExamId?: number;
     private studentExam?: StudentExam;
     private historyRequestVersion = 0;
+    private activeHistoryRequestVersion?: number;
     // Undefined until this attempt's history confirms its deadline. Null means the server reports no writing attempt.
     private historyDeadline?: dayjs.Dayjs | null;
     private latestWorkingTimeChange?: WorkingTimeUpdateEvent;
@@ -168,6 +169,7 @@ export class ExamParticipationLiveEventsService {
                 return;
             }
             this.studentExam = studentExam;
+            const supersedesPendingHistory = this.activeHistoryRequestVersion === this.historyRequestVersion;
             this.historyRequestVersion++;
             this.pendingTimerReconciliation = undefined;
             this.historyDeadline = undefined;
@@ -182,9 +184,8 @@ export class ExamParticipationLiveEventsService {
                 if (
                     studentExam?.started &&
                     !studentExam.submitted &&
-                    update &&
-                    update.newWorkingTime !== studentExam.workingTime &&
-                    !this.lastAcknowledgedEventStatus?.acknowledgedEvents[update.id]?.system &&
+                    (supersedesPendingHistory ||
+                        (update && update.newWorkingTime !== studentExam.workingTime && !this.lastAcknowledgedEventStatus?.acknowledgedEvents[update.id]?.system)) &&
                     !this.fetchEventsTimeoutHandle
                 ) {
                     this.fetchPreviousExamEvents();
@@ -433,6 +434,7 @@ export class ExamParticipationLiveEventsService {
             return;
         }
         const version = ++this.historyRequestVersion;
+        this.activeHistoryRequestVersion = version;
         this.httpClient
             .get<ExamLiveEvent[]>(`/api/exam/courses/${this.courseId}/exams/${this.examId}/student-exams/live-events`, {
                 observe: 'response',
@@ -447,6 +449,11 @@ export class ExamParticipationLiveEventsService {
                         }
                         return error.status === 0 || error.status >= 500 ? of(null) : throwError(() => error);
                     },
+                }),
+                finalize(() => {
+                    if (this.activeHistoryRequestVersion === version) {
+                        this.activeHistoryRequestVersion = undefined;
+                    }
                 }),
             )
             .subscribe((response) => {

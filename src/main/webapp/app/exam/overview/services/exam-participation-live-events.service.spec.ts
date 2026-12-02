@@ -552,6 +552,30 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(prompts.mock.calls.map(([event]) => event.id)).toEqual(duration === 5400 ? [52] : []);
     });
 
+    it('confirms history overtaken by a start response before the socket delivers the update', async () => {
+        vi.useFakeTimers();
+        try {
+            const start = dayjs();
+            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.TEST, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+            const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+            const headers = { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': start.add(5400, 'seconds').toISOString() };
+            const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
+            currentlyLoadedStudentExamSubject.next(attempt);
+            await vi.advanceTimersByTimeAsync(2000);
+            const first = httpMock.expectOne(url);
+            currentlyLoadedStudentExamSubject.next({ ...attempt, started: true, startedDate: start });
+            const timer = vi.fn();
+            service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
+            first.flush([extension], { headers });
+            mockWebsocketService.emit('/topic/exam-participation/studentExam/42/events', extension);
+            httpMock.expectOne(url).flush([extension], { headers });
+            expect(timer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 5400 }));
+        } finally {
+            service.reset();
+            vi.useRealTimers();
+        }
+    });
+
     it.each(['confirmed', 'revoked', 'no deadline', 'legacy server'])('checks an unconsumed practice extension when the delayed start response arrives (%s)', async (result) => {
         vi.useFakeTimers();
         try {
@@ -866,6 +890,9 @@ describe('ExamParticipationLiveEventsService', () => {
         }
         const deadline = source === 'acknowledged event' ? startDate.add(2700, 'seconds') : snapshotDeadline;
         request.flush([earlier], { headers: source === 'legacy server' ? {} : { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': deadline.toISOString() } });
+        if (source === 'reloaded attempt') {
+            httpMock.expectOne(url).flush([earlier], { headers: { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': snapshotDeadline.toISOString() } });
+        }
         if (source === 'acknowledged event') {
             expect(applyConfirmed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 52, newWorkingTime: 2700 }));
         } else if (source === 'snapshot') {
