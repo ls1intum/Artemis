@@ -118,12 +118,18 @@ function overflowKeyboardReveal(width: string): Story {
             `,
         }),
         play: async ({ canvas, canvasElement, userEvent }) => {
-            // A tab the keyboard reaches lies fully in the list, and no scroll button or its veil covers any part of it
+            // A tab the keyboard reaches shows as much of itself as the list can hold: all of it, or the whole list when it is wider
+            // than the list. No scroll button or its veil covers any part of it.
             const expectFullyRevealed = async (tab: HTMLElement) => {
                 const tabRect = tab.getBoundingClientRect();
                 const listRect = canvasElement.querySelector('tumaet-ui-tab-list')!.getBoundingClientRect();
-                await expect(tabRect.left).toBeGreaterThanOrEqual(listRect.left - 1);
-                await expect(tabRect.right).toBeLessThanOrEqual(listRect.right + 1);
+                if (tabRect.width <= listRect.width) {
+                    await expect(tabRect.left).toBeGreaterThanOrEqual(listRect.left - 1);
+                    await expect(tabRect.right).toBeLessThanOrEqual(listRect.right + 1);
+                } else {
+                    await expect(tabRect.left).toBeLessThanOrEqual(listRect.left + 1);
+                    await expect(tabRect.right).toBeGreaterThanOrEqual(listRect.right - 1);
+                }
                 for (const button of canvasElement.querySelectorAll('.tumaet-ui-tab-scroll')) {
                     await expect(getComputedStyle(button).visibility).toBe('hidden');
                 }
