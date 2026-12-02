@@ -1,5 +1,5 @@
 import { By } from '@angular/platform-browser';
-import { TumAetUiBarChartComponent } from '@tumaet/ui-angular';
+import { TumAetUiBarChartComponent } from '@tumaet/ui-angular/chart';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -553,6 +553,21 @@ describe('FeedbackComponent', () => {
         expect(feedbackItem.codeReference).toEqual({ filePath: 'src/main/java/Example.java', line: 2 });
         expect(comp.isLoading()).toBe(false);
         expect(comp.loadingFailed()).toBe(false);
+    });
+
+    it('preserves and sorts severity when AI feedback details are fetched', () => {
+        fixture.componentRef.setInput('result', { id: 89, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: true });
+        getFeedbackDetailsForResultStub.mockReturnValue(
+            of([
+                { id: 1, detailText: 'Low severity hint', severity: 'low' },
+                { id: 2, detailText: 'High severity hint', severity: 'high' },
+            ]),
+        );
+
+        fixture.detectChanges();
+
+        const tags = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-testid="feedback-severity"]');
+        expect(Array.from(tags, (tag) => tag.textContent?.trim())).toEqual(['artemisApp.feedback.severity.high', 'artemisApp.feedback.severity.low']);
     });
 
     it('should hide the score chart when there is no chart data', () => {

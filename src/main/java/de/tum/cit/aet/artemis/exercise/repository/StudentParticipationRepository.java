@@ -1248,17 +1248,16 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
             SELECT DISTINCT p
             FROM StudentParticipation p
                 JOIN p.submissions s
+                LEFT JOIN s.results r ON :minimumScore <> 0 AND r.score >= :minimumScore
                 LEFT JOIN FETCH p.student
                 LEFT JOIN FETCH p.team
             WHERE p.exercise.id = :exerciseId
                 AND p.testRun = FALSE
                 AND s.id = (SELECT MAX(s2.id) FROM p.submissions s2)
-                AND (:minimumScore = 0 OR EXISTS (
-                    SELECT r.id FROM Result r
-                    WHERE r.submission = s AND r.score >= :minimumScore
-                        AND r.id = (SELECT MAX(r2.id) FROM Result r2
-                            WHERE r2.submission = s AND r2.rated = TRUE
-                                AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA))
+                AND (:minimumScore = 0 OR r.id = (
+                    SELECT MAX(r2.id) FROM Result r2
+                    WHERE r2.submission = s AND r2.rated = TRUE
+                        AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                 ))
             """)
     List<StudentParticipation> findAllForPlagiarism(@Param("exerciseId") long exerciseId, @Param("minimumScore") int minimumScore);

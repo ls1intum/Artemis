@@ -1145,6 +1145,18 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     void testGetParticipationWithAllResults_wireShape() throws Exception {
         startExercise();
         var result = addStudentParticipationWithResult(AssessmentType.AUTOMATIC, null);
+        Feedback visibleFeedback = new Feedback();
+        visibleFeedback.setType(FeedbackType.AUTOMATIC);
+        visibleFeedback.setDetailText("Visible feedback");
+        visibleFeedback.setVisibility(Visibility.ALWAYS);
+        participationUtilService.addFeedbackToResult(visibleFeedback, result);
+
+        Feedback hiddenFeedback = new Feedback();
+        hiddenFeedback.setType(FeedbackType.AUTOMATIC);
+        hiddenFeedback.setDetailText("Hidden feedback");
+        hiddenFeedback.setVisibility(Visibility.NEVER);
+        participationUtilService.addFeedbackToResult(hiddenFeedback, result);
+
         ProgrammingSubmission submission = (ProgrammingSubmission) result.getSubmission();
         submission.setCommitHash("1234567890abcdef");
         submissionRepository.save(submission);
@@ -1159,6 +1171,8 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         // the commit history matches the submissions against git hashes, so every submission needs its commit hash
         assertThat(body.path("submissions").get(0).path("commitHash").asString()).isEqualTo("1234567890abcdef");
         assertThat(body.path("submissions").get(0).path("results")).isNotEmpty();
+        assertThat(body.path("submissions").get(0).path("results").get(0).path("feedbacks")).extracting(feedback -> feedback.path("detailText").asString())
+                .containsExactlyInAnyOrder("always1", "Visible feedback");
     }
 
     @Test

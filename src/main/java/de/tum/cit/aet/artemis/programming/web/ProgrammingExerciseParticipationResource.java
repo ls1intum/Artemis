@@ -227,7 +227,7 @@ public class ProgrammingExerciseParticipationResource {
         if (!hideResults) {
             // hide details that should not be shown to the students; masking (when it applies) happens by mapping fewer DTOs below, never by mutating the loaded submissions
             Set<Result> results = submissions.stream().flatMap(submission -> submission.getResults().stream().filter(Objects::nonNull)).collect(Collectors.toSet());
-            resultService.filterSensitiveInformationIfNecessary(participation, results, Optional.empty());
+            resultService.attachAutomaticFeedbackAndFilterSensitiveInformation(participation, results);
         }
 
         List<ProgrammingSubmissionWithResultsDTO> submissionDTOs = submissions.stream()

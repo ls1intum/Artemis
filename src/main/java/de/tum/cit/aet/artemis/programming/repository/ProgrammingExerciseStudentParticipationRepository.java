@@ -57,6 +57,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             FROM ProgrammingExerciseStudentParticipation p
                 LEFT JOIN FETCH p.submissions s
                 LEFT JOIN FETCH s.results r
+                LEFT JOIN FETCH r.feedbacks
             WHERE p.id = :participationId
                 AND (
                     r.assessmentType = 'AUTOMATIC'
