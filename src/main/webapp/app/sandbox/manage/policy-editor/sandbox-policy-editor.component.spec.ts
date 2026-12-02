@@ -672,7 +672,7 @@ describe('SandboxPolicyEditorComponent', () => {
 
             handlers.openReview();
 
-            expect(api.previewPolicies).toHaveBeenCalledWith(42, expect.objectContaining({ baseCommitHash: HASH, removedPolicyPaths: ['test/Second.yaml'] }));
+            expect(api.previewPolicies).toHaveBeenCalledWith(42, expect.objectContaining({ baseCommitHash: HASH, removedPolicyPaths: ['test/Second.yaml'] }), OWN_ERRORS);
             expect(comp.reviewPreview()?.files).toHaveLength(2);
             expect(comp.reviewDescriptions()).toEqual(
                 new Map([
@@ -710,7 +710,7 @@ describe('SandboxPolicyEditorComponent', () => {
             handlers.openReview();
 
             expect(comp.splitsClass()).toBe(true);
-            expect(api.getTestStructure).toHaveBeenCalledWith(42, HASH);
+            expect(api.getTestStructure).toHaveBeenCalledWith(42, HASH, OWN_ERRORS);
             expect(comp.reviewAssignmentsState()).toBe('loading');
             handlers.saveReviewed('Split');
             expect(api.savePolicies).not.toHaveBeenCalled();
@@ -1140,10 +1140,10 @@ describe('SandboxPolicyEditorComponent', () => {
         editFirstPolicy();
         answerSaves();
         handlers.requestStructure();
-        handlers.save();
+        save();
 
-        const contexts = [api.getPolicies, api.getTestStructure, api.savePolicies].map((method) => method.mock.calls[0].at(-1).context as HttpContext);
-        expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true]);
+        const contexts = [api.getPolicies, api.getTestStructure, api.previewPolicies, api.savePolicies].map((method) => method.mock.calls[0].at(-1).context as HttpContext);
+        expect(contexts.map((context) => context.get(SKIP_HTTP_ERROR_ALERT))).toEqual([true, true, true, true]);
     });
 
     it('declares the helper classes of the existing policy in a new one', () => {

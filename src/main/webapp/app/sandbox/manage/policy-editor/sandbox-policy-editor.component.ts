@@ -559,7 +559,7 @@ export class SandboxPolicyEditorComponent {
         this.conflictLookups++;
         this.loading.set(true);
         this.policyApi
-            .getPolicies(exerciseId)
+            .getPolicies(exerciseId, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (policies) => {
@@ -800,7 +800,7 @@ export class SandboxPolicyEditorComponent {
             return;
         }
         this.policyApi
-            .previewPolicies(exerciseId, this.buildChange())
+            .previewPolicies(exerciseId, this.buildChange(), ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (preview) => {
@@ -906,7 +906,7 @@ export class SandboxPolicyEditorComponent {
         const lookup = ++this.conflictLookups;
         const base = this.loaded()?.baseCommitHash;
         this.policyApi
-            .getPolicies(exerciseId)
+            .getPolicies(exerciseId, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (latest) => {
@@ -925,7 +925,7 @@ export class SandboxPolicyEditorComponent {
         // A later reload or save supersedes this lookup.
         const lookup = ++this.conflictLookups;
         this.policyApi
-            .getPolicies(exerciseId)
+            .getPolicies(exerciseId, ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (latest) => {
@@ -981,7 +981,7 @@ export class SandboxPolicyEditorComponent {
         }
         const path = this.paths().get(policy.id) ?? '';
         this.policyApi
-            .previewPolicies(exerciseId, this.buildChange())
+            .previewPolicies(exerciseId, this.buildChange(), ownErrors())
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (preview) => {
