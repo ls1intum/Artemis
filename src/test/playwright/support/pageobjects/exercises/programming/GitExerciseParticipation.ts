@@ -64,8 +64,9 @@ export class GitExerciseParticipation {
         await page.getByTestId('sshKeyField').fill(sshKey!);
         const responsePromise = page.waitForResponse(`${BASE_API}/programming/ssh-settings/public-keys`);
         await page.getByTestId('saveSshKeyButton').click();
-        await responsePromise;
+        const response = await responsePromise;
         await page.close();
+        return response.status();
     }
 
     /**
