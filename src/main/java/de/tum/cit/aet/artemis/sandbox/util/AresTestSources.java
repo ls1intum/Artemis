@@ -133,10 +133,12 @@ final class AresTestSources {
      * @param methodSignatures the signatures of all its methods, in the order of the source, which decide whether it overrides a test method it would
      *                             otherwise inherit, also without a test annotation of its own
      * @param memberTypes      the types declared directly in its body that its subclasses may inherit as member types, i.e. that are not private
+     * @param interfaceType    whether it is an interface, which the file reports as {@link UnsupportedReasonType#TEST_INTERFACE} once it declares a test or an
+     *                             Ares annotation
      */
     record TypeDeclaration(String simpleName, String qualifiedName, List<String> superclass, List<List<String>> supertypes, List<AresPolicyAnnotations.Annotation> policies,
             Map<String, AresPolicyAnnotations.Annotation> methodPolicies, boolean registersSandbox, boolean containsTests, List<AresTestCases.TestSignature> testSignatures,
-            List<AresTestCases.TestSignature> methodSignatures, Set<MemberType> memberTypes) {
+            List<AresTestCases.TestSignature> methodSignatures, Set<MemberType> memberTypes, boolean interfaceType) {
 
         /**
          * @return the package of the type; empty for the default package
@@ -379,7 +381,7 @@ final class AresTestSources {
             List<List<String>> supertypes = declaration.supertypes().stream().map(name -> resolveTypeName(masked, packageName, name)).toList();
             types.add(new TypeDeclaration(declaration.simpleName(), qualifiedName, superclass, supertypes, List.copyOf(policiesByType.get(index)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(methodPoliciesByType.get(index))), registers[index], tests[index], testSignatures, methodSignatures,
-                    Set.copyOf(memberTypes)));
+                    Set.copyOf(memberTypes), declaration.interfaceType()));
         }
         return types;
     }

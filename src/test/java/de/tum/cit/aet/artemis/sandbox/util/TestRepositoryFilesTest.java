@@ -1235,6 +1235,19 @@ class TestRepositoryFilesTest {
     }
 
     @Test
+    void anInterfaceWithTestsIsNamedOnce() throws IOException {
+        writeBuildFile();
+        writeSource("test/de/example/SharedTests.java",
+                "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\ninterface SharedTests {\n\n    @Test\n    default void sharedTest() {\n    }\n}\n");
+        String implementing = TEST_CLASS.formatted("de.example", "SortingTest").replace("class SortingTest", "class SortingTest implements SharedTests");
+        writeSource("test/de/example/SortingTest.java", implementing);
+        writeSource("SecurityPolicy.yaml", POLICY);
+
+        // The interface has neither @Public nor @Policy, which the reason for the interface already covers.
+        assertThat(evaluateFiles().unsupportedReasons()).containsExactly(new UnsupportedReason("test/de/example/SharedTests.java", UnsupportedReasonType.TEST_INTERFACE));
+    }
+
+    @Test
     void anInterfaceWithoutTestsOrAresAnnotationsIsSupported() throws IOException {
         writeBuildFile();
         writeSource("test/de/example/Answers.java", "package de.example;\n\ninterface Answers {\n\n    default int answer() {\n        return 42;\n    }\n}\n");
