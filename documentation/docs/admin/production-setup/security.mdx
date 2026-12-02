@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -83,10 +83,11 @@ Build agents clone repositories from the core nodes. A clone is only served when
 <Callout variant={CalloutVariant.info}>
     **1. SSH keys — recommended, self-configuring.** Set `artemis.version-control.build-agent-use-ssh: true` on the
     build agents *and* on every core node, plus `ssh-template-clone-url` and `ssh-private-key-folder-path` on the
-    agents. Each agent then generates a 4096-bit RSA key pair at startup, creating the key folder if it does not exist,
-    keeps the private key on its own disk and publishes only the public key to the cluster. There is nothing to
-    distribute, rotate or keep in sync: an agent that is replaced generates a new pair and the old one stops being
-    accepted the moment the agent leaves the cluster.
+    agents. Each agent then generates an Ed25519 key pair at startup, creates the key folder if needed and writes its
+    private key to `artemis-build-agent-ed25519` in that folder. It uses this identity for Git and publishes only the
+    public key to the cluster. Restrict the key folder to the account running the agent, including inherited
+    permissions on Windows. A replacement agent generates its own pair. The cluster stops accepting the old public
+    key when the old agent leaves.
 
     **2. Build job clone tokens — the automatic fallback, also self-configuring.** Used over HTTPS whenever
     `build-agent-use-ssh` is `false`. **Requires no configuration whatsoever.** A token is minted when a build job is
