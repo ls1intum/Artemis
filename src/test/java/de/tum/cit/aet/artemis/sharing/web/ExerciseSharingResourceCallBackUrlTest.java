@@ -72,16 +72,19 @@ class ExerciseSharingResourceCallBackUrlTest {
 
     @Test
     void validCallBackUrlIsAppendedAndReturnedAsJsonString() throws Exception {
-        String callBackUrl = "https://artemis.example.org/course-management/1/programming-exercises/2?tab=a&b=c";
         when(exerciseSharingService.exportExerciseToSharing(EXERCISE_ID)).thenReturn(URI.create(SHARING_EXPORT_URL).toURL());
 
-        ResponseEntity<String> response = resource.exportExerciseToSharing(callBackUrl, EXERCISE_ID);
+        // a port, a query, a fragment, an IP address and a name with an underscore, which java.net.URI does not report as host
+        for (String callBackUrl : List.of("https://artemis.example.org/course-management/1/programming-exercises/2?tab=a&b=c", "http://localhost:9000/programming-exercises/2#top",
+                "http://127.0.0.1:8080/x", "http://artemis_app:8080/programming-exercises/2")) {
+            ResponseEntity<String> response = resource.exportExerciseToSharing(callBackUrl, EXERCISE_ID);
 
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
-        assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
-        // the body is a JSON string literal that the client parses back into the redirect URL
-        String redirectUrl = jsonMapper.readValue(response.getBody(), String.class);
-        assertThat(redirectUrl).startsWith(SHARING_EXPORT_URL + "&callBack=");
-        assertThat(URI.create(redirectUrl).getQuery()).endsWith("callBack=" + callBackUrl);
+            assertThat(response.getStatusCode().value()).as(callBackUrl).isEqualTo(200);
+            assertThat(response.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_JSON);
+            // the body is a JSON string literal that the client parses back into the redirect URL
+            String redirectUrl = jsonMapper.readValue(response.getBody(), String.class);
+            assertThat(redirectUrl).startsWith(SHARING_EXPORT_URL + "&callBack=");
+            assertThat(URI.create(redirectUrl).getQuery()).endsWith("callBack=" + callBackUrl);
+        }
     }
 }

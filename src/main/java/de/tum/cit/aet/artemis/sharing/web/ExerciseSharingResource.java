@@ -255,7 +255,8 @@ public class ExerciseSharingResource {
     }
 
     /**
-     * Whether the given value is an absolute URL with the scheme http or https and a host.
+     * Whether the given value is an absolute URL with the scheme http or https and an authority.
+     * The authority is checked instead of the host, because {@link URI#getHost()} is null for names a browser accepts, such as {@code artemis_app}.
      *
      * @param url the value to check, may be null
      * @return true if it can be handed to the Sharing Platform as callback
@@ -266,7 +267,7 @@ public class ExerciseSharingResource {
         }
         try {
             URI uri = new URI(url);
-            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && StringUtils.isNotBlank(uri.getHost());
+            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && StringUtils.isNotBlank(uri.getRawAuthority());
         }
         catch (URISyntaxException e) {
             return false;
