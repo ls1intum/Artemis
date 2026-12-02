@@ -85,6 +85,14 @@ export const adopters: Adopter[] = [
         contact: { name: 'Valentin Herrmann', href: 'mailto:valentin.herrmann@tum.de' },
     },
     {
+        id: 'tu-dortmund',
+        name: 'TU Dortmund University',
+        country: 'Germany',
+        status: USING,
+        instanceUrl: 'https://artemis.cs.tu-dortmund.de',
+        contact: { name: 'Alexander Krause', href: 'mailto:alexander.krause@cs.tu-dortmund.de' },
+    },
+    {
         id: 'hu-berlin',
         name: 'HU Berlin',
         country: 'Germany',
