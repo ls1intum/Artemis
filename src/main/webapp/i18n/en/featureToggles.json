@@ -218,8 +218,8 @@
                 },
                 "SmartQuizzes": {
                     "name": "Smart Quizzes",
-                    "description": "Lets course staff manage quiz question pools and start manual or scheduled builds. Requires Hyperion and Atlas.",
-                    "disableWarning": "Course staff lose access to Smart Quizzes, and new builds stop. Builds already underway can finish. Existing questions and course settings are kept."
+                    "description": "Lets course staff prepare quiz question pools and instructors enable student practice per course. Requires Hyperion and Atlas.",
+                    "disableWarning": "Students and course staff lose access to Smart Quizzes. New builds stop and running builds can finish. Questions, saved attempts and course settings are kept."
                 }
             }
         }
