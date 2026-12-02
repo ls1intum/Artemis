@@ -33,7 +33,8 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermiss
  * <p>
  * The editor rewrites the whole file, so a file is only offered for editing if nothing but its formatting and its comments would get lost: it is read like
  * Ares reads it ({@link SecurityPolicySchema#readTree(String)}), converted into a document, rendered again, and the rendered file must read back as the
- * same tree. Otherwise it is shown read-only with the reason. The comments at the top of a file are kept when it is rendered.
+ * same tree. Otherwise it is shown read-only with the reason. Rendering keeps the comments of the file as far as it still contains what they describe, see
+ * {@link PolicyFileComments}.
  * <p>
  * Rendering is deterministic: the keys follow the order of the Ares documentation, strings are double-quoted and escaped, and empty lists are written as
  * {@code [ ]} like in the templates. Whether a pinned Ares version accepts the rendered file is decided by
@@ -343,11 +344,11 @@ public final class PolicyDocuments {
      * Renders a document into a policy file.
      *
      * @param document        the document
-     * @param previousContent the current content of the file, whose leading comments are kept; null for a new file
+     * @param previousContent the current content of the file, whose comments are kept as described in {@link PolicyFileComments}; null for a new file
      * @return the content of the policy file
      */
     public static String render(SandboxPolicyDocumentDTO document, @Nullable String previousContent) {
-        StringBuilder yaml = new StringBuilder(leadingComments(previousContent));
+        StringBuilder yaml = new StringBuilder();
         yaml.append(VERSION_KEY).append(": 1\n");
         yaml.append(SUPERVISED_CODE_KEY).append(":\n");
         String code = INDENT;
@@ -375,7 +376,7 @@ public final class PolicyDocuments {
                 + THREAD_CLASS_KEY + ": " + quote(thread.threadClass()) + "\n");
         appendList(yaml, resources, PACKAGES_KEY, document.packages(), (permission, indent) -> indent + "- " + PACKAGE_IMPORT_KEY + ": " + quote(permission.packageName()) + "\n");
         appendList(yaml, resources, TIMEOUTS_KEY, document.timeouts(), (timeout, indent) -> indent + "- " + TIMEOUT_KEY + ": " + timeout + "\n");
-        return yaml.toString();
+        return PolicyFileComments.keep(previousContent, yaml.toString());
     }
 
     /** Renders one list entry, starting at the given indentation and ending with a line break. */
@@ -400,24 +401,6 @@ public final class PolicyDocuments {
             rendered.append(indent).append(key).append(": ").append(values.get(key)).append('\n');
         }
         return rendered.toString();
-    }
-
-    /**
-     * @return the comment and blank lines at the top of the content, each ending with a line break; empty for null
-     */
-    private static String leadingComments(@Nullable String content) {
-        if (content == null) {
-            return "";
-        }
-        StringBuilder comments = new StringBuilder();
-        for (String line : content.lines().toList()) {
-            String trimmed = line.strip();
-            if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
-                break;
-            }
-            comments.append(line.stripTrailing()).append('\n');
-        }
-        return comments.toString();
     }
 
     /**

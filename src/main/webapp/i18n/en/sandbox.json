@@ -108,9 +108,17 @@
                         "one": "1 declared test class",
                         "other": "{{ count }} declared test classes"
                     },
-                    "settings": {
-                        "one": "1 policy setting",
-                        "other": "{{ count }} policy settings"
+                    "added": {
+                        "one": "1 new security policy",
+                        "other": "{{ count }} new security policies"
+                    },
+                    "deleted": {
+                        "one": "1 deleted security policy",
+                        "other": "{{ count }} deleted security policies"
+                    },
+                    "renamed": {
+                        "one": "1 renamed security policy",
+                        "other": "{{ count }} renamed security policies"
                     },
                     "notEnforced": "Nothing is enforced until you save.",
                     "nothing": "Everything is saved.",
