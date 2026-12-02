@@ -76,7 +76,8 @@ public final class CourseScoreCalculator {
                 .filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY).toList();
 
         double maxPoints = completelyIncludedNonVariants.stream().mapToDouble(ExerciseCourseScoreDTO::maxPoints).sum();
-        double reachableMaxPoints = completelyIncludedNonVariants.stream().filter(exercise -> includeIntoScoreCalculation(exercise, calculationTime) && isAssessmentDone(exercise, calculationTime))
+        double reachableMaxPoints = completelyIncludedNonVariants.stream()
+                .filter(exercise -> includeIntoScoreCalculation(exercise, calculationTime) && isAssessmentDone(exercise, calculationTime))
                 .mapToDouble(ExerciseCourseScoreDTO::maxPoints).sum();
 
         // Variant groups each contribute at most their configured maxPoints.
