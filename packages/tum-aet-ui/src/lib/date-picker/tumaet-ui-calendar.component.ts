@@ -17,7 +17,7 @@ import { Directionality } from '@angular/cdk/bidi';
 import dayjs from 'dayjs/esm';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faChevronLeft, faChevronRight } from '@fortawesome/free-solid-svg-icons';
-import { buildMonthMatrix } from './tumaet-ui-date-picker.util';
+import { buildMonthMatrix, isDayOutsideRange } from './tumaet-ui-date-picker.util';
 import { TUM_AET_UI_TRANSLATOR } from '../i18n/tumaet-ui-translations';
 
 @Component({
@@ -120,9 +120,7 @@ export class TumAetUiCalendarComponent {
     }
 
     protected isDisabled(day: dayjs.Dayjs): boolean {
-        const min = this.min();
-        const max = this.max();
-        return (!!min && day.isBefore(min, 'day')) || (!!max && day.isAfter(max, 'day'));
+        return isDayOutsideRange(day, this.min(), this.max());
     }
 
     protected isSelected(day: dayjs.Dayjs): boolean {

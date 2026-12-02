@@ -30,7 +30,7 @@ class BuildAgentSshAuthenticationIntegrationTest extends AbstractSpringIntegrati
 
     @Test
     void testWriteSSHKey() {
-        boolean sshPrivateKeyExists = Files.exists(sshPrivateKeyPath.resolve("id_rsa"));
+        boolean sshPrivateKeyExists = Files.exists(sshPrivateKeyPath.resolve(BuildAgentSshKeyService.PRIVATE_KEY_FILENAME));
         assertThat(sshPrivateKeyExists).as("SSH private key written correct path.").isTrue();
     }
 

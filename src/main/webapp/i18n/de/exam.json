@@ -438,7 +438,7 @@
             "startExercisesTooltip": "Klausuraufgaben für alle generierten individuellen Klausuren vorbereiten",
             "evaluateQuizExercises": "Quizzes auswerten",
             "assessUnsubmittedStudentExams": "Nicht eingereichte Klausuren bewerten",
-            "searchForStudents": "Suche nach Studierenden-Logins oder Namen (Komma getrennt)",
+            "searchForStudents": "Suche nach Studierenden-Logins, Namen oder Matrikelnummern (Komma getrennt)",
             "student": "Studierende:r",
             "workingTime": "Bearbeitungszeit",
             "started": "Gestartet",
