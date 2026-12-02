@@ -145,7 +145,7 @@ describe('CourseOverviewComponent', () => {
     let tutorialGroupApiService: TutorialGroupApi;
     let tutorialGroupsConfigurationService: TutorialGroupsConfigurationService;
     let courseAccessStorageService: CourseAccessStorageService;
-    let scienceFeatureActive: BehaviorSubject<boolean>;
+    let featureToggleService: FeatureToggleService;
     let scienceSettingsServiceMock: {
         getConsentForCourse: ReturnType<typeof vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>>;
         saveConsentForCourse: ReturnType<typeof vi.fn>;
@@ -179,6 +179,7 @@ describe('CourseOverviewComponent', () => {
         learningPaths: false,
         communication: false,
         training: false,
+        smartQuizzes: false,
         ...overrides,
     });
 
@@ -189,7 +190,6 @@ describe('CourseOverviewComponent', () => {
             snapshot: { firstChild: { routeConfig: { path: 'exercises' } } },
         } as ActivatedRoute;
         router = new MockRouter();
-        scienceFeatureActive = new BehaviorSubject<boolean>(true);
         scienceSettingsServiceMock = {
             getConsentForCourse: vi.fn<(courseId: number) => Observable<ScienceCourseConsent | undefined>>().mockReturnValue(of(undefined)),
             saveConsentForCourse: vi.fn().mockReturnValue(of({ courseId: course1.id!, scienceEnabled: true, active: true })),
@@ -233,10 +233,6 @@ describe('CourseOverviewComponent', () => {
                 { provide: AccountService, useClass: MockAccountService },
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: ScienceSettingsService, useValue: scienceSettingsServiceMock },
-                {
-                    provide: FeatureToggleService,
-                    useValue: { getFeatureToggleActive: () => scienceFeatureActive.asObservable(), getFeatureToggles: () => of(Object.values(FeatureToggle)) },
-                },
                 provideHttpClient(),
                 provideHttpClientTesting(),
             ],
@@ -267,6 +263,7 @@ describe('CourseOverviewComponent', () => {
                 }),
             ),
         );
+        featureToggleService = TestBed.inject(FeatureToggleService);
         availableTabsService = TestBed.inject(CourseAvailableTabsService);
         courseTabRefreshService = TestBed.inject(CourseTabRefreshService);
         availableTabsService.clear();
@@ -422,13 +419,68 @@ describe('CourseOverviewComponent', () => {
         expect(sidebarItems[4].title).toContain('FAQs');
     });
 
-    it('should include smart quizzes sidebar item only when atlas and smart quizzes feature are enabled', () => {
-        component.atlasEnabled = true;
+    it('shows Smart Quizzes only when both the course and platform enable student practice', () => {
+        component.availableTabs.set(availableTabs({ smartQuizzes: true }));
         component['smartQuizzesActive'].set(false);
         expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
 
         component['smartQuizzesActive'].set(true);
         expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
+
+        component.availableTabs.set(availableTabs());
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+    });
+
+    it('refreshes the course opt-in when an administrator enables Smart Quizzes during a visit', async () => {
+        featureToggleService.initializeFeatureToggles([]);
+        await component['initializeCourseOverviewComponent']();
+        expect(component.getSidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+
+        getCourseAvailableTabsStub.mockReturnValue(of(availableTabs({ smartQuizzes: true })));
+        featureToggleService.initializeFeatureToggles([FeatureToggle.SmartQuizzes]);
+
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
+    });
+
+    it('refreshes a guard response when the platform turns on before the sidebar mounts', async () => {
+        featureToggleService.initializeFeatureToggles([]);
+        availableTabsService.loadIfNeeded(course1.id!).subscribe();
+        getCourseAvailableTabsStub.mockClear().mockReturnValue(of(availableTabs({ smartQuizzes: true })));
+        featureToggleService.initializeFeatureToggles([FeatureToggle.SmartQuizzes]);
+
+        await component['initializeCourseOverviewComponent']();
+
+        expect(getCourseAvailableTabsStub).toHaveBeenCalledExactlyOnceWith(course1.id);
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
+    });
+
+    it('hides a previous opt-in while the newly enabled platform and course settings are being confirmed', async () => {
+        getCourseAvailableTabsStub.mockReturnValue(of(availableTabs({ smartQuizzes: true, exams: true })));
+        await component['initializeCourseOverviewComponent']();
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
+        featureToggleService.initializeFeatureToggles([]);
+
+        const pending = new Subject<CourseAvailableTabs>();
+        getCourseAvailableTabsStub.mockReturnValue(pending);
+        featureToggleService.initializeFeatureToggles([FeatureToggle.SmartQuizzes]);
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+        expect(component.availableTabs()?.exams).toBe(true);
+        pending.error(new Error('Availability check failed'));
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(false);
+        expect(component.availableTabs()?.exams).toBe(true);
+    });
+
+    it('shares an unfinished tabs request when the first platform toggle value is on', async () => {
+        const tabs = new Subject<CourseAvailableTabs>();
+        getCourseAvailableTabsStub.mockReturnValue(tabs.asObservable());
+        availableTabsService.loadIfNeeded(course1.id!).subscribe();
+
+        await component['initializeCourseOverviewComponent']();
+        tabs.next(availableTabs({ smartQuizzes: true }));
+        tabs.complete();
+
+        expect(getCourseAvailableTabsStub).toHaveBeenCalledExactlyOnceWith(course1.id);
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(true);
     });
 
     it('loads conversations when switching to message tab once', async () => {
@@ -606,14 +658,13 @@ describe('CourseOverviewComponent', () => {
         expect(getCourseAvailableTabsStub).toHaveBeenLastCalledWith(999);
     });
 
-    it('should reuse the tabs the guard already fetched for this course visit', async () => {
-        // The guard runs first on a deep link into a guarded tab; the container must not fetch them a second time.
-        availableTabsService.load(course1.id!).subscribe();
-        getCourseAvailableTabsStub.mockClear();
-
+    it.each([false, true])('shares the guard response when the platform was already on and course opt-in is %s', async (smartQuizzes) => {
+        getCourseAvailableTabsStub.mockReturnValue(of(availableTabs({ smartQuizzes })));
+        availableTabsService.loadIfNeeded(course1.id!).subscribe();
         await component['initializeCourseOverviewComponent']();
 
-        expect(getCourseAvailableTabsStub).not.toHaveBeenCalled();
+        expect(getCourseAvailableTabsStub).toHaveBeenCalledExactlyOnceWith(course1.id);
+        expect(component.sidebarItems().some((item) => item.routerLink === 'smart-quizzes')).toBe(smartQuizzes);
     });
 
     it('should reload the course content when navigating to a different course in place', async () => {
@@ -920,7 +971,7 @@ describe('CourseOverviewComponent', () => {
         });
 
         it('should neither load nor prompt while the science feature is disabled', () => {
-            scienceFeatureActive.next(false);
+            featureToggleService.initializeFeatureToggles(Object.values(FeatureToggle).filter((feature) => feature !== FeatureToggle.Science));
             enterCourse(undecidedConsent);
 
             expect(scienceSettingsServiceMock.getConsentForCourse).not.toHaveBeenCalled();
@@ -1058,7 +1109,7 @@ describe('CourseOverviewComponent', () => {
 
         it('should not load the consent on course entry while the science feature is disabled', async () => {
             // The consent endpoint is behind the feature toggle: loading it anyway answers every course entry with a 403.
-            scienceFeatureActive.next(false);
+            featureToggleService.initializeFeatureToggles(Object.values(FeatureToggle).filter((feature) => feature !== FeatureToggle.Science));
 
             await component['initializeCourseOverviewComponent']();
 

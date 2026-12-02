@@ -10,6 +10,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
     let component: QuizQuestionPoolSettingsDialogComponent;
 
     const settings: PoolSettings = {
+        studentPracticeEnabled: false,
         poolGenerationEnabled: false,
         singleChoiceQuestionsPerLectureUnit: 12,
         multipleChoiceEnabled: false,
@@ -35,17 +36,22 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         return document.querySelector(selector);
     }
 
-    it('should start from the stored settings each time it opens', () => {
+    it('should preserve edits when a refresh arrives and use the latest settings when reopened', () => {
         setup();
         expect(component.draft()).toEqual(settings);
 
         component.setSingleChoiceQuestionsPerLectureUnit(30);
+        const refreshed = { ...settings, singleChoiceQuestionsPerLectureUnit: 6, multipleChoiceEnabled: true };
+        fixture.componentRef.setInput('settings', refreshed);
+        fixture.detectChanges();
+        expect(component.draft()).toEqual({ ...settings, singleChoiceQuestionsPerLectureUnit: 30 });
+
         fixture.componentRef.setInput('visible', false);
         fixture.detectChanges();
         fixture.componentRef.setInput('visible', true);
         fixture.detectChanges();
 
-        expect(component.draft()).toEqual(settings);
+        expect(component.draft()).toEqual(refreshed);
     });
 
     it('should emit the draft on save and nothing while it is invalid', () => {
@@ -59,10 +65,9 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect(emitted).not.toHaveBeenCalled();
 
         component.setSingleChoiceQuestionsPerLectureUnit(30);
-        component.setPoolGenerationEnabled(true);
         component.submit();
 
-        expect(emitted).toHaveBeenCalledWith({ ...settings, poolGenerationEnabled: true, singleChoiceQuestionsPerLectureUnit: 30 });
+        expect(emitted).toHaveBeenCalledWith({ ...settings, singleChoiceQuestionsPerLectureUnit: 30 });
     });
 
     it('should show the multiple-choice count only while multiple-choice questions are enabled', () => {
@@ -126,7 +131,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         setup(true);
 
         expect((query('#pool-single-choice-questions') as HTMLInputElement).disabled).toBe(true);
-        expect((query('#pool-generation-enabled') as HTMLInputElement).disabled).toBe(true);
+        expect((query('#pool-multiple-choice-enabled') as HTMLInputElement).disabled).toBe(true);
         expect((query('[data-testid="pool-save-settings-button"]') as HTMLButtonElement).disabled).toBe(true);
     });
 

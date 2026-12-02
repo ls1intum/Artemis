@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -10,14 +10,16 @@ import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
+import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faBan, faCircleCheck, faCircleInfo, faGear, faListCheck, faPlay, faRotate, faStop, faTrash, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { EMPTY, Observable, Subject, Subscription, forkJoin, interval, of } from 'rxjs';
-import { catchError, defaultIfEmpty, exhaustMap, finalize, map, switchMap, tap, timeout } from 'rxjs/operators';
+import { catchError, defaultIfEmpty, exhaustMap, finalize, map, switchMap, takeUntil, tap, timeout } from 'rxjs/operators';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -133,6 +135,7 @@ function buildFactsOf(settings: PoolSettings, reference?: PoolSettings): PoolSet
         TumAetUiProgressBarComponent,
         TumAetUiSelectComponent,
         TumAetUiTagComponent,
+        TumAetUiToggleSwitchComponent,
         TumAetUiTooltipDirective,
         InfiniteScrollDirective,
         TranslateDirective,
@@ -197,6 +200,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Error text for the bulk-delete dialog; an empty value closes it. */
     private readonly deleteError = new Subject<string>();
     readonly settings = signal<PoolSettings | undefined>(undefined);
+    private readonly courseChanged = new Subject<void>();
+    private readonly overnightSwitch = viewChild<TumAetUiToggleSwitchComponent>('overnightSwitch');
     readonly settingsDialogVisible = signal(false);
     readonly createQuizDialogVisible = signal(false);
     /** The questions a draw may take, counted per cell; loaded when the create-quiz dialog opens. */
@@ -221,6 +226,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly isSavingSettings = signal(false);
     readonly busyQuestionIds = signal<ReadonlySet<number>>(new Set());
 
+    /** A later refresh or a completed settings update supersedes an unfinished read. */
+    private settingsRead?: Subscription;
     private pollingSubscription?: Subscription;
 
     /** The pending draw for a new quiz; closing the create-quiz dialog or changing the course cancels it. */
@@ -289,8 +296,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (!stored) {
             return [];
         }
-        const overnight = { key: SETTINGS_KEY_PREFIX + (stored.poolGenerationEnabled ? 'summaryOvernightOn' : 'summaryOvernightOff'), values: {}, changed: false };
-        const facts = [...buildFactsOf(stored, this.runningBuildSettings()), overnight];
+        const facts = buildFactsOf(stored, this.runningBuildSettings());
         if (this.runningBuildSettings() && this.plan()) {
             const count = this.nextBuildCount();
             const planned = { key: SETTINGS_KEY_PREFIX + 'summaryPlanned', values: { count }, changed: count !== this.progress()?.total };
@@ -363,6 +369,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      * Drops the state of the course shown so far, including its polling, so that a course change never shows or refreshes the old one.
      */
     private resetCourseState(): void {
+        this.courseChanged.next();
         this.stopPolling();
         this.course.set(undefined);
         this.progress.set(undefined);
@@ -683,17 +690,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private loadCourse(courseId: number): void {
         this.courseManagementService
             .find(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (response) => {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
                     this.course.set(response.body ?? undefined);
-                    this.loadPool(courseId);
-                    if (response.body?.isAtLeastInstructor) {
-                        this.loadSettings(courseId);
-                    }
+                    this.refresh();
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
             });
@@ -843,16 +847,12 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     private loadSettings(courseId: number): void {
-        this.poolService
+        this.settingsRead?.unsubscribe();
+        this.settingsRead = this.poolService
             .getSettings(courseId)
-            .pipe(takeUntilDestroyed(this.destroyRef))
+            .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (settings) => {
-                    if (!this.isCurrent(courseId)) {
-                        return;
-                    }
-                    this.settings.set(settings);
-                },
+                next: (settings) => this.settings.set(settings),
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
             });
     }
@@ -968,7 +968,75 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         const courseId = this.courseId();
         if (courseId) {
             this.loadPool(courseId);
+            if (this.isInstructor()) {
+                this.loadSettings(courseId);
+            }
         }
+    }
+
+    /** Enabling practice opens the student tab immediately. Disabling also interrupts access to active attempts. */
+    toggleStudentPractice(): void {
+        const courseId = this.courseId();
+        const settings = this.settings();
+        if (!courseId || !settings || !this.isInstructor() || this.isSavingSettings()) {
+            return;
+        }
+        if (!settings.studentPracticeEnabled) {
+            this.storeCourseOption(courseId, 'studentPracticeEnabled', true);
+            return;
+        }
+        const prefix = 'artemisApp.hyperion.quizQuestionPool.access.';
+        this.confirmationService.confirm({
+            header: this.translateService.instant(prefix + 'confirmTitle'),
+            message: this.translateService.instant(prefix + 'confirmMessage'),
+            icon: faTriangleExclamation,
+            acceptLabel: this.translateService.instant(prefix + 'confirmDisable'),
+            acceptSeverity: 'danger',
+            rejectLabel: this.translateService.instant(prefix + 'keepEnabled'),
+            rejectSeverity: 'secondary',
+            accept: () => this.storeCourseOption(courseId, 'studentPracticeEnabled', false),
+        });
+    }
+
+    /** Updates only the overnight schedule, including while a manual build is running. */
+    setOvernightGeneration(enabled: boolean): void {
+        const courseId = this.courseId();
+        if (courseId) {
+            this.storeCourseOption(courseId, 'poolGenerationEnabled', enabled);
+        }
+    }
+
+    private storeCourseOption(courseId: number, option: 'studentPracticeEnabled' | 'poolGenerationEnabled', enabled: boolean): void {
+        if (!this.isCurrent(courseId)) {
+            this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
+            return;
+        }
+        const settings = this.settings();
+        if (!this.isInstructor() || !settings || this.isSavingSettings() || settings[option] === enabled) {
+            return;
+        }
+        this.isSavingSettings.set(true);
+        const update =
+            option === 'studentPracticeEnabled' ? this.poolService.updateStudentPracticeAccess(courseId, enabled) : this.poolService.updateOvernightGeneration(courseId, enabled);
+        update
+            .pipe(
+                takeUntil(this.courseChanged),
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isSavingSettings.set(false)),
+            )
+            .subscribe({
+                next: () => {
+                    this.settingsRead?.unsubscribe();
+                    this.settings.set(cloneWith(this.settings() ?? settings, { [option]: enabled }));
+                },
+                error: () => {
+                    // The native switch already moved even if its binding still holds the saved value.
+                    if (option === 'poolGenerationEnabled') {
+                        this.overnightSwitch()?.writeValue(this.settings()?.poolGenerationEnabled ?? settings.poolGenerationEnabled);
+                    }
+                    this.alertService.error('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+                },
+            });
     }
 
     openSettingsDialog(): void {
@@ -1015,6 +1083,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.poolService
             .updateSettings(courseId, settings)
             .pipe(
+                takeUntil(this.courseChanged),
                 finalize(() => this.isSavingSettings.set(false)),
                 takeUntilDestroyed(this.destroyRef),
             )
@@ -1023,6 +1092,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
+                    this.settingsRead?.unsubscribe();
                     this.settings.set(stored);
                     this.loadPlan(courseId);
                     this.settingsDialogVisible.set(false);
