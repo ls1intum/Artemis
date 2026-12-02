@@ -98,7 +98,7 @@ install.
 Your administrator decides which of the three appear and in what order; the default order is the one above. If one
 of them is missing from the dropdown, it is switched off for the whole instance.
 
-**Token** is the one to reach for. Artemis creates an access token for each exercise repository you participate in
+**Token** is the one to reach for. Artemis creates a so-called Git token for each exercise repository you participate in
 and puts it straight into the address, so cloning works with nothing set up and the token is useless anywhere else.
 
 **HTTPS** authenticates with your Artemis password. It works, but it puts your account password into a Git client,
@@ -126,9 +126,9 @@ git clone https://your_login@artemis.example.org/git/COURSE/course-your_login.gi
 
 Any Git client works just as well — the addresses are ordinary Git URLs.
 
-### Reviewing and Revoking Your Tokens
+### Reviewing and Revoking Your Git Tokens
 
-**User Settings → Access Tokens** lists every access token you hold, saying which exercise and repository each one
+**User Settings → Git Tokens** lists every Git token you hold, saying which exercise and repository each one
 covers. No token value is shown anywhere in Artemis — not here, and not in the clone dialog, which masks it.
 **Copy URL** is the only way to get one. If opening the clone dialog signs you out, your password was changed or reset
 after you signed in; see [Signing in again](/student/getting-started/account#signing-in-again-before-you-add-a-key-passkey-or-token).
@@ -141,16 +141,16 @@ dialog, Artemis issues a fresh one.
 
 <Callout variant={CalloutVariant.info}>
 
-  Earlier versions of Artemis let you create one personal access token that worked for every repository you can reach.
+  Earlier versions of Artemis let you create one personal VCS token that worked for every repository you can reach.
   That token is deprecated and cannot be created any more, because a single leak exposed all of your repositories.
-  If you still hold one, **User Settings → Credentials** shows it for as long as it exists and lets you delete it, which you
-  should do if it leaked or you do not need it. Use the token of a single repository instead.
+  If you still hold one, **User Settings → Credentials** shows it for as long as it exists and lets you revoke it, which you
+  should do as soon as possible. Use Git tokens instead.
 
 </Callout>
 
 <Callout variant={CalloutVariant.warning}>
 
-  Treat an access token as you would a password. Never share one, and never commit one — a clone address pasted into
+  Treat a Git token as you would a password. Never share one, and never commit one — a clone address pasted into
   a file and pushed puts your token in the repository history, where deleting the line does not remove it.
 
 </Callout>
