@@ -46,7 +46,16 @@
         </button>
     }
     @if (isInstructor() && settings()) {
-        <button tumAetUiButton type="button" size="small" severity="secondary" variant="outlined" data-testid="pool-settings-button" (click)="openSettingsDialog()">
+        <button
+            tumAetUiButton
+            type="button"
+            size="small"
+            severity="secondary"
+            variant="outlined"
+            data-testid="pool-settings-button"
+            [disabled]="isSavingSettings()"
+            (click)="openSettingsDialog()"
+        >
             <fa-icon [icon]="faGear" class="me-1" />
             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.settings.open"></span>
         </button>
@@ -77,6 +86,69 @@
 <tumaet-ui-confirm-dialog />
 
 <div class="flex flex-col gap-6">
+    @if (isInstructor() && settings(); as courseSettings) {
+        <tumaet-ui-card data-testid="pool-course-access">
+            <section aria-labelledby="pool-student-practice-title">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 id="pool-student-practice-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.title"></h2>
+                    <tumaet-ui-tag [severity]="courseSettings.studentPracticeEnabled ? 'success' : 'secondary'" aria-live="polite">
+                        <span
+                            [jhiTranslate]="
+                                courseSettings.studentPracticeEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.on' : 'artemisApp.hyperion.quizQuestionPool.access.off'
+                            "
+                        ></span>
+                    </tumaet-ui-tag>
+                </div>
+                <p
+                    class="my-2 text-muted-color"
+                    [jhiTranslate]="
+                        courseSettings.studentPracticeEnabled
+                            ? 'artemisApp.hyperion.quizQuestionPool.access.enabledDescription'
+                            : 'artemisApp.hyperion.quizQuestionPool.access.disabledDescription'
+                    "
+                ></p>
+                <button
+                    tumAetUiButton
+                    type="button"
+                    size="small"
+                    data-testid="pool-student-practice-toggle"
+                    [severity]="courseSettings.studentPracticeEnabled ? 'danger' : 'success'"
+                    [variant]="courseSettings.studentPracticeEnabled ? 'outlined' : 'solid'"
+                    [disabled]="isSavingSettings()"
+                    (click)="toggleStudentPractice()"
+                >
+                    <span
+                        [jhiTranslate]="
+                            courseSettings.studentPracticeEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.disable' : 'artemisApp.hyperion.quizQuestionPool.access.enable'
+                        "
+                    ></span>
+                </button>
+            </section>
+            <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 id="pool-overnight-title" class="m-0 text-lg font-semibold" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.overnight"></h2>
+                    <div class="flex items-center gap-2">
+                        <span
+                            class="text-sm text-muted-color"
+                            aria-hidden="true"
+                            [jhiTranslate]="
+                                courseSettings.poolGenerationEnabled ? 'artemisApp.hyperion.quizQuestionPool.access.on' : 'artemisApp.hyperion.quizQuestionPool.access.off'
+                            "
+                        ></span>
+                        <tumaet-ui-toggle-switch
+                            #overnightSwitch
+                            inputId="pool-generation-enabled"
+                            ariaLabelledBy="pool-overnight-title"
+                            [ngModel]="courseSettings.poolGenerationEnabled"
+                            (ngModelChange)="setOvernightGeneration($event)"
+                            [disabled]="isSavingSettings()"
+                        />
+                    </div>
+                </div>
+                <p class="mt-2 mb-0 text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.access.overnightDescription"></p>
+            </section>
+        </tumaet-ui-card>
+    }
     <p class="m-0 text-muted-color" jhiTranslate="artemisApp.hyperion.quizQuestionPool.intro"></p>
 
     @if (isModelMissing()) {

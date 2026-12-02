@@ -104,6 +104,14 @@
                 "recents": "Recents",
                 "weekRange": "{{ start }} - {{ end }}"
             },
+            "practiceQuiz": {
+                "historyUnavailable": "Your past quizzes could not be loaded. Reload the page to try again.",
+                "accessUnavailable": "Student practice is no longer available to you in this course.",
+                "readinessUnavailable": "Question availability could not be checked. Reload the page to try again.",
+                "waitingTitle": "No practice questions available yet",
+                "waitingDescription": "Check back when questions from your course materials are ready for practice.",
+                "noPastQuizzes": "You have no past practice quizzes."
+            },
             "menu": {
                 "exercises": "Exercises",
                 "textExercise": "Text Exercise",

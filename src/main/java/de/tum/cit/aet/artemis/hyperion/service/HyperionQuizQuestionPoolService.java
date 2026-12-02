@@ -218,7 +218,7 @@ public class HyperionQuizQuestionPoolService {
         QuizQuestionPoolBuildDTO lastBuild = buildRepository.findAllByCourseIdNewestFirst(courseId, PageRequest.of(0, 1)).stream().findFirst().map(QuizQuestionPoolBuildDTO::of)
                 .orElse(null);
         return new QuizQuestionPoolProgressDTO(buildService.isRunning(courseId), total, toGenerate, toJudge, judged, accepted, rejected, failed,
-                buildSettings == null ? null : HyperionCourseSettingsDTO.of(buildSettings), lastBuild, modelService.isConfigured());
+                buildSettings == null ? null : HyperionCourseSettingsDTO.of(buildSettings, null), lastBuild, modelService.isConfigured());
     }
 
     /**
@@ -390,7 +390,7 @@ public class HyperionQuizQuestionPoolService {
      * @return the settings
      */
     public HyperionCourseSettingsDTO getSettings(long courseId) {
-        return HyperionCourseSettingsDTO.of(settingsService.getSettings(courseId));
+        return settingsService.getManagementSettings(courseId);
     }
 
     /**
@@ -402,12 +402,31 @@ public class HyperionQuizQuestionPoolService {
      */
     public HyperionCourseSettingsDTO updateSettings(long courseId, HyperionCourseSettingsDTO settings) {
         HyperionCourseSettings previous = settingsService.getSettings(courseId);
-        HyperionCourseSettings stored = settingsService.updateSettings(courseId, settings.toSettings());
-        if (previous != null && !previous.equals(stored)) {
+        HyperionCourseSettingsDTO updated = settingsService.updateSettings(courseId, settings::toSettings);
+        HyperionCourseSettings stored = updated.toSettings(previous);
+        if (!previous.equals(stored)) {
             log.info("Quiz question pool settings of course [{}] changed by {}: {} -> {}", courseId, currentUser(), HyperionQuizQuestionPoolBuildService.describe(previous),
                     HyperionQuizQuestionPoolBuildService.describe(stored));
         }
-        return HyperionCourseSettingsDTO.of(stored);
+        return updated;
+    }
+
+    /**
+     * @param courseId the course
+     * @param enabled  whether students may practice using the course's pool
+     */
+    public void updateStudentPracticeAccess(long courseId, boolean enabled) {
+        settingsService.setStudentPracticeEnabled(courseId, enabled);
+        log.info("Quiz question pool of course [{}]: {} set student practice access to {}", courseId, currentUser(), enabled);
+    }
+
+    /**
+     * @param courseId the course
+     * @param enabled  whether to generate the pool on the overnight schedule
+     */
+    public void updateOvernightGeneration(long courseId, boolean enabled) {
+        settingsService.updateSettings(courseId, settings -> settings.withPoolGenerationEnabled(enabled));
+        log.info("Quiz question pool of course [{}]: {} set overnight generation to {}", courseId, currentUser(), enabled);
     }
 
     /**

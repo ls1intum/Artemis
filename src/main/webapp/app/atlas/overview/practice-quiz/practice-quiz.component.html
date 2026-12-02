@@ -23,6 +23,9 @@
 
     <!-- Main View Switch -->
     @switch (state()) {
+        @case ('UNAVAILABLE') {
+            <p class="text-muted-color" data-testid="practice-unavailable" role="status" jhiTranslate="artemisApp.courseOverview.practiceQuiz.accessUnavailable"></p>
+        }
         <!-- 1. OVERVIEW / DASHBOARD STATE -->
         @case ('OVERVIEW') {
             <!-- Minimalist Action Card -->
@@ -32,14 +35,23 @@
                         <fa-icon [icon]="faListCheck" class="text-lg" />
                     </div>
                     <div>
-                        <h3 class="text-lg font-bold text-color mb-1">Generate a Practice Quiz</h3>
-                        <p class="text-sm text-muted-color mb-0">Questions are dynamically sampled from the course question pool.</p>
+                        @if (practiceReady() === false) {
+                            <h3 class="text-lg font-bold text-color mb-1" jhiTranslate="artemisApp.courseOverview.practiceQuiz.waitingTitle"></h3>
+                            <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.waitingDescription"></p>
+                        } @else if (practiceReady() === undefined && !isLoading()) {
+                            <p class="text-sm text-muted-color mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.readinessUnavailable"></p>
+                        } @else {
+                            <h3 class="text-lg font-bold text-color mb-1">Generate a Practice Quiz</h3>
+                            <p class="text-sm text-muted-color mb-0">Questions are dynamically sampled from the course question pool.</p>
+                        }
                     </div>
                 </div>
-                <button tumAetUiButton type="button" [disabled]="isLoading()" (click)="startNewQuiz()">
-                    <fa-icon [icon]="faPlay" class="me-1" />
-                    <span>{{ isLoading() ? 'Generating...' : 'Generate Quiz' }}</span>
-                </button>
+                @if (practiceReady()) {
+                    <button tumAetUiButton type="button" data-testid="start-practice-quiz" [disabled]="isLoading()" (click)="startNewQuiz()">
+                        <fa-icon [icon]="faPlay" class="me-1" />
+                        <span>{{ isLoading() ? 'Generating...' : 'Generate Quiz' }}</span>
+                    </button>
+                }
             </div>
 
             <!-- Past Sessions Section -->
@@ -54,9 +66,16 @@
                         <span class="inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin me-2"></span>
                         Loading...
                     </div>
-                } @else if (pastSessions().length === 0) {
+                } @else if (pastSessions() === undefined) {
+                    <p
+                        class="text-muted-color text-sm"
+                        role="status"
+                        data-testid="practice-history-unavailable"
+                        jhiTranslate="artemisApp.courseOverview.practiceQuiz.historyUnavailable"
+                    ></p>
+                } @else if (pastSessions()?.length === 0) {
                     <div class="text-center py-8 bg-surface-sunken rounded-lg border border-dashed border-surface-200">
-                        <p class="text-muted-color text-sm mb-0">No past quizzes completed yet. Click "Generate Quiz" to begin.</p>
+                        <p class="text-muted-color text-sm mb-0" jhiTranslate="artemisApp.courseOverview.practiceQuiz.noPastQuizzes"></p>
                     </div>
                 } @else {
                     <div class="overflow-x-auto">
@@ -103,7 +122,9 @@
                                         </td>
                                         <td class="px-4 py-3 text-end">
                                             @if (s.completed) {
-                                                <button tumAetUiButton type="button" size="small" variant="outlined" (click)="openReview(s.id)">Review</button>
+                                                <button tumAetUiButton type="button" size="small" variant="outlined" [disabled]="isLoading()" (click)="openReview(s.id)">
+                                                    Review
+                                                </button>
                                             } @else {
                                                 <button tumAetUiButton type="button" size="small" (click)="resumeSession(s.id)">Resume</button>
                                             }
@@ -225,7 +246,7 @@
                             <button tumAetUiButton type="button" severity="secondary" variant="outlined" size="small" [disabled]="isLoading()" (click)="backToOverview()">
                                 Back to Overview
                             </button>
-                            <button tumAetUiButton type="button" size="small" [disabled]="isLoading()" (click)="startNewQuiz()">
+                            <button tumAetUiButton type="button" size="small" [disabled]="isLoading() || !practiceReady()" (click)="startNewQuiz()">
                                 <fa-icon [icon]="faRedo" class="me-1" />
                                 <span>Practice Again</span>
                             </button>
