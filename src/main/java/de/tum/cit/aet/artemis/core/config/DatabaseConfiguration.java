@@ -41,7 +41,11 @@ public class DatabaseConfiguration {
         this.dialect = SingletonSupplier.of(() -> identifyDialect(dataSource.getObject()));
     }
 
-    /** Identifies the database once, when a repository first needs its database-specific query. */
+    /**
+     * Identifies the database once, when a repository first needs its database-specific query.
+     *
+     * @return the dialect of the configured data source
+     */
     public DatabaseDialect dialect() {
         return dialect.obtain();
     }
