@@ -390,6 +390,26 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(teamPagesLinks[0].closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
     });
 
+    it.each([
+        ['an instructor, who assesses teams without starting a participation', true, 1],
+        ['a tutor, who first has to start the participation', false, 0],
+    ])('should handle the teams link of a team exercise for %s that has not participated yet', (_role, isAtLeastInstructor, expectedLinks) => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = {
+            ...modelingExercise,
+            teamMode: true,
+            isAtLeastInstructor,
+            tutorParticipations: [{ status: TutorParticipationStatus.NOT_PARTICIPATED }],
+        } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        comp.exerciseId.set(teamExercise.id!);
+
+        fixture.detectChanges();
+
+        expect(comp.tutorParticipationStatus()).toBe(TutorParticipationStatus.NOT_PARTICIPATED);
+        expect(fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]')).toHaveLength(expectedLinks);
+    });
+
     it('should not point tutors of an individual exercise to a teams page', () => {
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
 

@@ -305,6 +305,18 @@
             </div>
         }
 
+        <!-- Outside the participation guard below: instructors assess teams from the teams page without having to start their own participation. -->
+        @if (exercise().teamMode && (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED) && !isTestRun()) {
+            <tumaet-ui-message severity="info" class="mb-4" data-testid="team-pages-hint"
+                ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span>
+                <a
+                    data-testid="team-pages-link"
+                    [routerLink]="['/course-management', courseId(), 'exercises', exercise().id, 'teams']"
+                    jhiTranslate="artemisApp.exerciseAssessmentDashboard.openTeamPages"
+                ></a
+            ></tumaet-ui-message>
+        }
+
         @if (tutorParticipationStatus() !== NOT_PARTICIPATED || isTestRun()) {
             <div class="flex">
                 <div class="min-w-0 grow">
@@ -427,20 +439,6 @@
                         <tumaet-ui-message severity="info" id="assessment-not-possible-yet" class="items-center gap-1 mb-4">
                             <span [jhiTranslate]="assessmentNotPossibleYet.translationKey" [translateValues]="{ date: assessmentNotPossibleYet.date | artemisDate }"></span>
                         </tumaet-ui-message>
-                    }
-                    @if (
-                        exercise().teamMode &&
-                        (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED) &&
-                        !isTestRun()
-                    ) {
-                        <tumaet-ui-message severity="info" class="mb-4" data-testid="team-pages-hint"
-                            ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span>
-                            <a
-                                data-testid="team-pages-link"
-                                [routerLink]="['/course-management', courseId(), 'exercises', exercise().id, 'teams']"
-                                jhiTranslate="artemisApp.exerciseAssessmentDashboard.openTeamPages"
-                            ></a
-                        ></tumaet-ui-message>
                     }
                     @for (correctionRound of correctionRoundIndices(); track correctionRound) {
                         <div [attr.data-testid]="'correction-round-' + correctionRound">
