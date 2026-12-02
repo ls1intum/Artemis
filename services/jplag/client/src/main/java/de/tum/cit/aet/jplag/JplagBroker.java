@@ -79,7 +79,7 @@ public final class JplagBroker implements AutoCloseable {
         Path archive = Files.createTempFile(parent, ".jplag-request-", ".zip");
         try {
             SourceArchive.pack(sources, archive, expiration);
-            withSession(expiration, session -> {
+            withSession(expiration, false, session -> {
                 var request = message(session, id, expiration);
                 request.putStringProperty("language", options.language());
                 request.putDoubleProperty("similarityThreshold", options.similarityThreshold());
@@ -105,7 +105,7 @@ public final class JplagBroker implements AutoCloseable {
         try {
             while (true) {
                 try {
-                    withSession(expiration, session -> receiveResult(session, id, expiration, staged));
+                    withSession(expiration, true, session -> receiveResult(session, id, expiration, staged));
                     remaining(expiration);
                     Files.move(staged, resultFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                     return;
@@ -127,42 +127,42 @@ public final class JplagBroker implements AutoCloseable {
     }
 
     private static void receiveResult(ClientSession session, String id, long expiration, Path staged) throws ActiveMQException, IOException, InterruptedException {
-        try (var consumer = session.createConsumer(RESULTS, "JMSCorrelationID = '" + id + "'")) {
-            session.start();
-            ClientMessage result = null;
-            while (result == null) {
-                checkInterrupted();
-                result = consumer.receive(Math.min(1_000, remaining(expiration)));
-                if (result == null && consumer.isClosed()) {
-                    throw new ConnectionFailure("JPlag result consumer disconnected", null);
-                }
+        // The reply session owns this consumer and closes it after the transfer.
+        var consumer = session.createConsumer(RESULTS, "JMSCorrelationID = '" + id + "'");
+        session.start();
+        ClientMessage result = null;
+        while (result == null) {
+            checkInterrupted();
+            result = consumer.receive(Math.min(1_000, remaining(expiration)));
+            if (result == null && consumer.isClosed()) {
+                throw new ConnectionFailure("JPlag result consumer disconnected", null);
             }
-            String status = supportsVersion(result) ? result.getStringProperty("status") : null;
-            IOException failure = switch (Objects.toString(status, "")) {
-                case "ok" -> null;
-                case "rejected" -> new AnalysisRejectedException(result.getStringProperty("reason"));
-                default -> new IOException("JPlag worker could not complete this job");
-            };
-            if (failure == null) {
-                download(result, staged, expiration);
-            }
-            // The caller already has the entire response. An ambiguous acknowledgment only leaves an expiring duplicate on the broker.
-            try {
-                result.acknowledge();
-                session.commit(false);
-            }
-            catch (ActiveMQException e) {
-                LOG.log(System.Logger.Level.WARNING, "Could not acknowledge completed JPlag result " + id, e);
-            }
-            if (failure != null) {
-                throw failure;
-            }
+        }
+        String status = supportsVersion(result) ? result.getStringProperty("status") : null;
+        IOException failure = switch (Objects.toString(status, "")) {
+            case "ok" -> null;
+            case "rejected" -> new AnalysisRejectedException(result.getStringProperty("reason"));
+            default -> new IOException("JPlag worker could not complete this job");
+        };
+        if (failure == null) {
+            download(result, staged, expiration);
+        }
+        // The caller already has the entire response. An ambiguous acknowledgment only leaves an expiring duplicate on the broker.
+        try {
+            result.acknowledge();
+            session.commit(false);
+        }
+        catch (ActiveMQException e) {
+            LOG.log(System.Logger.Level.WARNING, "Could not acknowledge completed JPlag result " + id, e);
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 
     /** Process one job at a time until interrupted, closed, or disconnected. Uncommitted jobs remain available for redelivery. */
     public void consume(Handler handler) throws IOException, InterruptedException {
-        withSession(System.currentTimeMillis() + timeoutMillis, session -> {
+        withSession(System.currentTimeMillis() + timeoutMillis, false, session -> {
             try (var consumer = session.createConsumer(JOBS); var results = session.createProducer(RESULTS)) {
                 session.start();
                 while (!closed) {
@@ -320,7 +320,7 @@ public final class JplagBroker implements AutoCloseable {
         void run(ClientSession session) throws ActiveMQException, IOException, InterruptedException;
     }
 
-    private void withSession(long expiration, SessionAction action) throws IOException, InterruptedException {
+    private void withSession(long expiration, boolean closeAfterReturn, SessionAction action) throws IOException, InterruptedException {
         checkInterrupted();
         long callTimeout = Math.min(10_000, remaining(expiration));
         ServerLocator locator;
@@ -330,7 +330,7 @@ public final class JplagBroker implements AutoCloseable {
         catch (Exception e) {
             throw new IOException("Invalid JPlag broker configuration", e);
         }
-        try (locator) {
+        try {
             synchronized (connections) {
                 if (closed) {
                     throw new IOException("JPlag broker client is closed");
@@ -344,11 +344,10 @@ public final class JplagBroker implements AutoCloseable {
                 transport.getParams().putIfAbsent(TransportConstants.NETTY_CONNECT_TIMEOUT, (int) callTimeout);
             }
             var factory = locator.createSessionFactory(username, password);
-            try (factory; var session = factory.createSession(username, password, false, false, false, false, 0)) {
-                ensureQueue(session, JOBS);
-                ensureQueue(session, RESULTS);
-                action.run(session);
-            }
+            var session = factory.createSession(username, password, false, false, false, false, 0);
+            ensureQueue(session, JOBS);
+            ensureQueue(session, RESULTS);
+            action.run(session);
         }
         catch (ActiveMQInterruptedException e) {
             // CORE wraps InterruptedException from a blocking receive after the JVM has cleared the interrupt flag.
@@ -362,6 +361,22 @@ public final class JplagBroker implements AutoCloseable {
         catch (Exception e) {
             checkInterrupted();
             throw new ConnectionFailure("JPlag broker connection failed", e);
+        }
+        finally {
+            if (closeAfterReturn) {
+                // CORE can wait for a close confirmation. The downloaded reply and its caller no longer need the connection.
+                Thread.startVirtualThread(() -> closeConnection(locator));
+            }
+            else {
+                closeConnection(locator);
+            }
+        }
+    }
+
+    private void closeConnection(ServerLocator locator) {
+        try {
+            // Closing the locator also closes the factory, its sessions and their consumers.
+            locator.close();
         }
         finally {
             synchronized (connections) {
