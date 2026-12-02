@@ -148,6 +148,11 @@ public final class RepositoryArchive {
         if (Files.notExists(zip, NOFOLLOW_LINKS)) {
             throw new NoSuchFileException(live.toString());
         }
+        // The caller holds the exclusive storage transition. A previous extraction can therefore only be an interrupted one.
+        Path previous = live.resolveSibling(live.getFileName() + ".restore-staging");
+        if (Files.isDirectory(previous, NOFOLLOW_LINKS)) {
+            PathUtils.deleteDirectory(previous);
+        }
         var scratch = createWorkspace(live, ".restore-staging");
         var trial = scratch.resolve("repository");
         var guard = new StagingGuard(() -> true);

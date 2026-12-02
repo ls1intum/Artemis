@@ -2072,6 +2072,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         FileUtils.writeStringToFile(serverWorkingCopy.getLocalPath().resolve("regression.py").toFile(), "unsaved edit of the online editor", StandardCharsets.UTF_8);
         assertThatThrownBy(() -> gitService.getOrCheckoutRepository(participationUri, true, true)).isInstanceOf(CheckoutConflictException.class);
 
+        Path draft = serverWorkingCopy.getLocalPath().resolve("untracked-draft.txt");
+        FileUtils.writeStringToFile(draft.toFile(), "unpublished draft", StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> gitService.replaceWorkingCopyContent(participationUri, staged -> {
+            throw new java.io.IOException("Publication denied");
+        })).isInstanceOf(java.io.IOException.class);
+        assertThat(serverWorkingCopy.getLocalPath().resolve("regression.py")).hasContent("unsaved edit of the online editor");
+        assertThat(draft).hasContent("unpublished draft");
+
         request.put("/api/programming/programming-exercise-participations/" + participation.getId() + "/reset-repository", null, HttpStatus.OK);
 
         assertThat(studentRepository.bareRepositoryCommits().getFirst().getShortMessage()).isEqualTo("Reset Exercise");

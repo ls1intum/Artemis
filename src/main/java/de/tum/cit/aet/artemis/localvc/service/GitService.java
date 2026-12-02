@@ -48,6 +48,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -55,6 +56,7 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -78,6 +80,13 @@ public class GitService extends AbstractGitService {
 
     @Value("${artemis.repo-clone-path}")
     private Path repoClonePath;
+
+    private TempFileUtilService tempFileUtilService;
+
+    @Autowired
+    void setTempFileUtilService(TempFileUtilService tempFileUtilService) {
+        this.tempFileUtilService = tempFileUtilService;
+    }
 
     /** Selects the storage-aware server transport for a managed LocalVC repository. */
     @Override
@@ -737,7 +746,7 @@ public class GitService extends AbstractGitService {
     }
 
     /**
-     * Replaces the editor working copy under its lock. Fetch and reset first so that conflicting local edits cannot block a reset.
+     * Publishes the replacement from an isolated checkout under the editor lock, then resets the editor to the published result.
      *
      * @param repoUri     the remote repository
      * @param replacement the change of the working copy, which is run with the repository equal to the head of the remote repository
@@ -746,12 +755,23 @@ public class GitService extends AbstractGitService {
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        try (var ignored = workingCopyLocks.acquire(localPath); var repository = checkoutRepositoryLocked(repoUri, repoUri, localPath, false, defaultBranch, true, false)) {
-            resetToOriginHeadOrThrow(repository);
-            try (var git = new Git(repository)) {
-                git.clean().setCleanDirectories(true).setIgnore(false).call();
+        try (var ignored = workingCopyLocks.acquire(localPath)) {
+            Path scratch = tempFileUtilService.createTempDirectory("editor-reset-");
+            try (var staged = checkoutRepositoryLocked(repoUri, repoUri, scratch.resolve("repository"), false, defaultBranch, true, false)) {
+                // Publication can still be denied. Keep the editor's tracked and untracked drafts until it succeeds.
+                replacement.replace(staged);
             }
-            replacement.replace(repository);
+            finally {
+                if (!FileUtils.deleteQuietly(scratch.toFile())) {
+                    log.warn("Could not remove reset workspace {}", scratch);
+                }
+            }
+            try (var repository = checkoutRepositoryLocked(repoUri, repoUri, localPath, false, defaultBranch, true, false)) {
+                resetToOriginHeadOrThrow(repository);
+                try (var git = new Git(repository)) {
+                    git.clean().setCleanDirectories(true).setIgnore(false).call();
+                }
+            }
         }
     }
 

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 
 class EditorRepositoryResetTest {
@@ -31,6 +32,7 @@ class EditorRepositoryResetTest {
 
     @BeforeEach
     void configure() {
+        gitService.setTempFileUtilService(new TempFileUtilService(root));
         target = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student.git");
         ReflectionTestUtils.setField(bareGit, "localVCBasePath", root);
         ReflectionTestUtils.setField(bareGit, "defaultBranch", "main");

@@ -353,6 +353,8 @@ class RepositoryArchiveTest {
         assertThat(RepositoryArchive.archive(live)).isTrue();
         byte[] generation = Files.readAllBytes(zip);
         assertThat(RepositoryArchive.archive(live)).isFalse();
+        Path interrupted = Files.createDirectories(live.resolveSibling(live.getFileName() + ".restore-staging").resolve("repository"));
+        FileUtils.writeStringToFile(interrupted.resolve("partial").toFile(), "unfinished extraction", StandardCharsets.UTF_8);
         RepositoryArchive.restore(live);
         RepositoryArchive.restore(live);
         assertThat(live.resolve("HEAD")).hasContent("ref: refs/heads/main");
