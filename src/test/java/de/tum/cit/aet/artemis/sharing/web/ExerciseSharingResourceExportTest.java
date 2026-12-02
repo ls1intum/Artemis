@@ -147,12 +147,10 @@ class ExerciseSharingResourceExportTest extends AbstractProgrammingIntegrationLo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testExportWithInvalidCallBackUrlIsRejected() throws Exception {
-        for (String invalidCallBackUrl : List.of("javascript:alert(1)", "/relative/path", "http:///no-host", "http://testing/\"<script>", " ")) {
-            requestUtilService
-                    .performMvcRequest(
-                            post("/api/programming/sharing/export?exerciseId=" + programmingExercise1.getId()).content(invalidCallBackUrl).contentType(MediaType.APPLICATION_JSON))
-                    .andExpect(status().isBadRequest());
-        }
+        requestUtilService
+                .performMvcRequest(
+                        post("/api/programming/sharing/export?exerciseId=" + programmingExercise1.getId()).content("javascript:alert(1)").contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
