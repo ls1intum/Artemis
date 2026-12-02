@@ -62,9 +62,8 @@ public final class CourseScoreCalculator {
      * Calculates max and reachable max points for the given exercises, plus the reachable presentation points when the
      * course awards them.
      * <p>
-     * Max points include every exercise configured to count towards the overall score, independent of its due date.
-     * Reachable max points only count exercises whose assessment is done (see {@link #isAssessmentDone}). An exercise
-     * whose assessment is still pending therefore counts towards max points but not towards reachable max points.
+     * Every fully included exercise contributes to the maximum. Reachable points also require the scoring window to
+     * have opened and assessment to be complete. Variant groups cap both totals independently.
      *
      * @param settings           the course settings the calculation rounds by
      * @param presentationConfig the graded presentation configuration, or {@code null} to calculate no presentation points
@@ -73,11 +72,11 @@ public final class CourseScoreCalculator {
      */
     private static MaxAndReachablePointsDTO calculateMaxAndReachablePoints(CourseScoreSettingsDTO settings, @Nullable GradedPresentationConfigDTO presentationConfig,
             Set<ExerciseCourseScoreDTO> exercises, ZonedDateTime calculationTime) {
-        var completelyIncludedNonVariants = exercises.stream().filter(exercise -> !isExerciseVariant(exercise)).filter(exercise -> includeIntoScoreCalculation(exercise))
+        var completelyIncludedNonVariants = exercises.stream().filter(exercise -> !isExerciseVariant(exercise))
                 .filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY).toList();
 
         double maxPoints = completelyIncludedNonVariants.stream().mapToDouble(ExerciseCourseScoreDTO::maxPoints).sum();
-        double reachableMaxPoints = completelyIncludedNonVariants.stream().filter(exercise -> isAssessmentDone(exercise, calculationTime))
+        double reachableMaxPoints = completelyIncludedNonVariants.stream().filter(exercise -> includeIntoScoreCalculation(exercise, calculationTime) && isAssessmentDone(exercise, calculationTime))
                 .mapToDouble(ExerciseCourseScoreDTO::maxPoints).sum();
 
         // Variant groups each contribute at most their configured maxPoints.
@@ -105,10 +104,10 @@ public final class CourseScoreCalculator {
         var maxPointsPerGroup = new VariantGroupCappedSum();
         var reachableMaxPointsPerGroup = new VariantGroupCappedSum();
 
-        var completelyIncludedVariants = exercises.stream().filter(CourseScoreCalculator::isExerciseVariant).filter(exercise -> includeIntoScoreCalculation(exercise))
+        var completelyIncludedVariants = exercises.stream().filter(CourseScoreCalculator::isExerciseVariant)
                 .filter(exercise -> exercise.includedInOverallScore() == IncludedInOverallScore.INCLUDED_COMPLETELY).toList();
         completelyIncludedVariants.forEach(exercise -> maxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints()));
-        completelyIncludedVariants.stream().filter(exercise -> isAssessmentDone(exercise, calculationTime))
+        completelyIncludedVariants.stream().filter(exercise -> includeIntoScoreCalculation(exercise, calculationTime) && isAssessmentDone(exercise, calculationTime))
                 .forEach(exercise -> reachableMaxPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(), exercise.maxPoints()));
 
         return new MaxAndReachablePointsDTO(maxPointsPerGroup.total(), reachableMaxPointsPerGroup.total(), 0.0);
@@ -133,7 +132,7 @@ public final class CourseScoreCalculator {
 
         // Non-variant exercises are summed individually.
         double pointsAchievedByStudentInCourse = context.exercises().stream().filter(exercise -> !isExerciseVariant(exercise))
-                .filter(exercise -> includeIntoScoreCalculation(exercise))
+                .filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
                 .flatMapToDouble(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of()).stream()
                         .mapToDouble(gradeScore -> calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), settings)))
                 .sum();
@@ -168,7 +167,7 @@ public final class CourseScoreCalculator {
     private static VariantGroupCappedSum calculateVariantGroupAchievedPoints(CourseScoreContextDTO context, Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise,
             Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent) {
         var achievedPointsPerGroup = new VariantGroupCappedSum();
-        context.exercises().stream().filter(CourseScoreCalculator::isExerciseVariant).filter(exercise -> includeIntoScoreCalculation(exercise))
+        context.exercises().stream().filter(CourseScoreCalculator::isExerciseVariant).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
                 .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
                         .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
@@ -193,7 +192,7 @@ public final class CourseScoreCalculator {
         Map<Long, List<CourseGradeScoreDTO>> gradeScoresPerExercise = ratedGradeScoresPerExercise(studentInput.gradeScores());
 
         var achievedPointsPerGroup = new VariantGroupCappedSum();
-        context.exercises().stream().filter(exercise -> exercise.variantGroupId() != null).filter(exercise -> includeIntoScoreCalculation(exercise))
+        context.exercises().stream().filter(exercise -> exercise.variantGroupId() != null).filter(exercise -> includeIntoScoreCalculation(exercise, context.calculationTime()))
                 .forEach(exercise -> gradeScoresPerExercise.getOrDefault(exercise.id(), List.of())
                         .forEach(gradeScore -> achievedPointsPerGroup.add(exercise.variantGroupId(), exercise.variantGroupMaxPoints(),
                                 calculatePointsAchievedFromExercise(exercise, gradeScore.score(), plagiarismCasesForStudent.get(exercise.id()), context.settings()))));
@@ -286,17 +285,21 @@ public final class CourseScoreCalculator {
     }
 
     /**
-     * Determines whether a given exercise will be included into course score calculation.
+     * Determines whether results from the exercise can count towards the achieved score. The course maximum
+     * already includes fully weighted exercises before this scoring window opens.
      * <p>
-     * The requirement that has to be fulfilled for every exercise: it has to be included in the score.
-     * Inclusion depends only on the course score setting. Whether the points are reachable yet is evaluated separately
-     * by {@link #isAssessmentDone(ExerciseCourseScoreDTO, ZonedDateTime)}.
+     * A nonautomatically assessed exercise opens its scoring window after its due date. An automatically assessed
+     * programming exercise opens it after its final build, or immediately when no final build is configured.
      *
-     * @param exercise the exercise whose involvement should be determined
+     * @param exercise        the exercise whose involvement should be determined
+     * @param calculationTime the instant at which the score is calculated
      * @return true if the exercise counts towards the course score
      */
-    public static boolean includeIntoScoreCalculation(ExerciseCourseScoreDTO exercise) {
-        return exercise.includedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED;
+    public static boolean includeIntoScoreCalculation(ExerciseCourseScoreDTO exercise, ZonedDateTime calculationTime) {
+        boolean isExerciseIncluded = exercise.includedInOverallScore() != IncludedInOverallScore.NOT_INCLUDED;
+        boolean isExerciseFinished = !isAssessedAutomatically(exercise) && (exercise.dueDate() == null || exercise.dueDate().isBefore(calculationTime));
+
+        return isExerciseIncluded && (isExerciseFinished || isAutomaticAssessmentDone(exercise, calculationTime));
     }
 
     /**

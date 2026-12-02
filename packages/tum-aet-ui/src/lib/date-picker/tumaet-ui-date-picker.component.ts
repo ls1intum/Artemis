@@ -29,7 +29,16 @@ import { TumAetUiButtonComponent } from '../button/tumaet-ui-button.component';
 import { TumAetUiOverlayService } from '../overlay/tumaet-ui-overlay.service';
 import { TumAetUiTooltipDirective } from '../tooltip/tumaet-ui-tooltip.directive';
 import { TumAetUiCalendarComponent } from './tumaet-ui-calendar.component';
-import { TIME_REGEX, combineDateAndTime, formatDisplay, matchesDisplayFormat, normalizeDisplayText, parseDisplay, valuesEqual } from './tumaet-ui-date-picker.util';
+import {
+    TIME_REGEX,
+    combineDateAndTime,
+    formatDisplay,
+    isDayOutsideRange,
+    matchesDisplayFormat,
+    normalizeDisplayText,
+    parseDisplay,
+    valuesEqual,
+} from './tumaet-ui-date-picker.util';
 import { TumAetUiTranslatePipe } from '../i18n/tumaet-ui-translate.pipe';
 import type { TumAetUiInputSize } from '../input/tumaet-ui-input.variants';
 
@@ -97,6 +106,8 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
     readonly hideLabelName = input(false, { transform: booleanAttribute });
     /** Hides the built-in validation message without changing validity or `aria-invalid`. */
     readonly hideValidationMessage = input(false, { transform: booleanAttribute });
+    /** Hides the current-time shortcut for fields that require a future instant, such as a hide-until date. */
+    readonly hideNow = input(false, { transform: booleanAttribute });
     /** Defer text errors until blur while continuing to emit validity during typing. */
     readonly validateOnBlur = input(false, { transform: booleanAttribute });
     /** Shows the browser time-zone indicator beside the label. */
@@ -171,6 +182,8 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         return true;
     });
     protected readonly isOpen = signal(false);
+    protected readonly showNow = computed(() => !this.hideNow() && !this.dateOnly() && !this.timeOnly());
+    protected readonly nowAllowed = signal(true);
     protected readonly panelId = computed(() => `${this.inputId()}-dialog`);
     protected readonly activeMonth = signal(dayjs().startOf('month'));
     // Kept in step with the value so the inline steppers show it without a dialog ever opening.
@@ -224,6 +237,29 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
             if (this.disabled()) {
                 this.close();
             }
+        });
+        effect((onCleanup) => {
+            if ((!this.inline() && !this.isOpen()) || !this.showNow() || this.disabled()) {
+                return;
+            }
+
+            const min = this.min();
+            const max = this.max();
+            const firstDay = min && dayjs(min.toDate()).startOf('day');
+            const afterLastDay = max && dayjs(max.toDate()).add(1, 'day').startOf('day');
+            let timeout: ReturnType<typeof setTimeout>;
+            const refresh = () => {
+                const now = dayjs();
+                this.nowAllowed.set(!isDayOutsideRange(now, min, max));
+                // Only the first allowed midnight and the first excluded midnight can change availability.
+                const next = firstDay?.isAfter(now) ? firstDay : afterLastDay;
+                if (next?.isAfter(now)) {
+                    // A timeout longer than a signed 32-bit delay would otherwise fire immediately.
+                    timeout = setTimeout(refresh, Math.min(next.diff(now), 2_147_483_647));
+                }
+            };
+            refresh();
+            onCleanup(() => clearTimeout(timeout));
         });
         // Time-only mode has no calendar, so focus the hour field when the dialog opens.
         afterRenderEffect(() => {
@@ -349,6 +385,14 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.commit(combineDateAndTime(day, time));
     }
 
+    protected selectNow(): void {
+        const now = dayjs();
+        if (!isDayOutsideRange(now, this.min(), this.max())) {
+            this.replaceValue(now);
+            this.close();
+        }
+    }
+
     protected clear(): void {
         this.isInputValid.set(true);
         this.inputText.set('');
@@ -385,7 +429,7 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         if (!trigger) {
             return;
         }
-        const anchor = this.value() ?? this.startAt() ?? this.nearestAllowedDay();
+        const anchor = this.value() ?? this.startAt() ?? this.nearestAllowedDay(dayjs());
         this.activeMonth.set(anchor.startOf('month'));
         const activeElement = this.document.activeElement;
         this.restoreFocusElement = activeElement && typeof (activeElement as HTMLElement).focus === 'function' ? (activeElement as HTMLElement) : undefined;
@@ -416,18 +460,16 @@ export class TumAetUiDatePickerComponent implements FormValueControl<dayjs.Dayjs
         this.restoreFocusElement = undefined;
     }
 
-    /** Today, or the closest day the calendar allows when today is outside {@link min} and {@link max}. */
-    private nearestAllowedDay(): dayjs.Dayjs {
-        const today = dayjs();
+    private nearestAllowedDay(day: dayjs.Dayjs): dayjs.Dayjs {
         const min = this.min();
         const max = this.max();
-        if (min && today.isBefore(min, 'day')) {
+        if (min && day.isBefore(min, 'day')) {
             return min;
         }
-        if (max && today.isAfter(max, 'day')) {
+        if (max && day.isAfter(max, 'day')) {
             return max;
         }
-        return today;
+        return day;
     }
 
     focus(options?: FocusOptions): void {

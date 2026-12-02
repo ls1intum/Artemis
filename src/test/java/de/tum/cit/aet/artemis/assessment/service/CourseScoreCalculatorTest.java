@@ -51,9 +51,9 @@ class CourseScoreCalculatorTest {
 
         assertThat(context.maxAndReachablePoints().maxPoints()).isEqualTo(42.0);
         assertThat(context.maxAndReachablePoints().reachablePoints()).isEqualTo(12.0);
-        assertThat(scores.absoluteScore()).isEqualTo(43.0);
-        assertThat(scores.relativeScore()).isEqualTo(102.4);
-        assertThat(scores.currentRelativeScore()).isEqualTo(358.3);
+        assertThat(scores.absoluteScore()).isEqualTo(13.0);
+        assertThat(scores.relativeScore()).isEqualTo(31.0);
+        assertThat(scores.currentRelativeScore()).isEqualTo(108.3);
     }
 
     @Test
@@ -156,7 +156,7 @@ class CourseScoreCalculatorTest {
 
     @ParameterizedTest
     @EnumSource(ExerciseType.class)
-    void shouldPreserveLegacyReachabilityPerExerciseTypeExceptForAnUnendedQuiz(ExerciseType type) {
+    void shouldIncludeFutureExercisesInMaximumButOnlyReachAutomaticallyAssessedProgramming(ExerciseType type) {
         AssessmentType assessmentType = type == ExerciseType.PROGRAMMING ? AssessmentType.AUTOMATIC : AssessmentType.MANUAL;
         ExerciseCourseScoreDTO exercise = scoreExercise(1L, type, IncludedInOverallScore.INCLUDED_COMPLETELY, assessmentType, CALCULATION_TIME.plusDays(1), null, null, 10.0, null,
                 null);
@@ -164,8 +164,8 @@ class CourseScoreCalculatorTest {
         CourseScoreContextDTO context = CourseScoreCalculator.createContext(SETTINGS, null, Set.of(exercise), CALCULATION_TIME);
 
         assertThat(context.maxAndReachablePoints().maxPoints()).as("max points for %s are included regardless of the future due date", type).isEqualTo(10.0);
-        double legacyReachablePoints = type == ExerciseType.QUIZ ? 0.0 : 10.0;
-        assertThat(context.maxAndReachablePoints().reachablePoints()).as("reachable points for %s preserve the previous assessment rule", type).isEqualTo(legacyReachablePoints);
+        double expectedReachablePoints = type == ExerciseType.PROGRAMMING ? 10.0 : 0.0;
+        assertThat(context.maxAndReachablePoints().reachablePoints()).as("reachable points for %s respect its scoring window", type).isEqualTo(expectedReachablePoints);
     }
 
     @Test
@@ -218,7 +218,7 @@ class CourseScoreCalculatorTest {
     }
 
     @Test
-    void shouldIncludeExercisesBasedOnScoreSettingRegardlessOfDueDate() {
+    void shouldIncludeExercisesOnlyWhenTheirScoringWindowHasOpened() {
         ExerciseCourseScoreDTO manualFuture = scoreExercise(1L, ExerciseType.TEXT, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.MANUAL,
                 CALCULATION_TIME.plusMinutes(1), null, null, 10.0, null, null);
         ExerciseCourseScoreDTO manualAtBoundary = scoreExercise(2L, ExerciseType.TEXT, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.MANUAL, CALCULATION_TIME, null,
@@ -237,23 +237,23 @@ class CourseScoreCalculatorTest {
         ExerciseCourseScoreDTO automaticWithoutFinalBuild = scoreExercise(9L, ExerciseType.PROGRAMMING, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.AUTOMATIC,
                 CALCULATION_TIME.plusDays(1), null, null, 10.0, null, null);
 
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualFuture)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualAtBoundary)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualPast)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualWithoutDueDate)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(excluded)).isFalse();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticFutureBuild)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticAtBuildBoundary)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticPastBuild)).isTrue();
-        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticWithoutFinalBuild)).isTrue();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualFuture, CALCULATION_TIME)).isFalse();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualAtBoundary, CALCULATION_TIME)).isFalse();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualPast, CALCULATION_TIME)).isTrue();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(manualWithoutDueDate, CALCULATION_TIME)).isTrue();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(excluded, CALCULATION_TIME)).isFalse();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticFutureBuild, CALCULATION_TIME)).isFalse();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticAtBuildBoundary, CALCULATION_TIME)).isFalse();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticPastBuild, CALCULATION_TIME)).isTrue();
+        assertThat(CourseScoreCalculator.includeIntoScoreCalculation(automaticWithoutFinalBuild, CALCULATION_TIME)).isTrue();
     }
 
     @Test
-    void shouldIncludeManualExercisePointsBeforeDueDateAndKeepReachabilitySeparateUntilAssessmentIsDone() {
+    void shouldKeepMaximumAndReachablePointsSeparateUntilAssessmentIsDone() {
         ExerciseCourseScoreDTO assessmentPending = scoreExercise(1L, ExerciseType.TEXT, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.MANUAL,
-                CALCULATION_TIME.plusDays(2), CALCULATION_TIME.plusDays(1), null, 10.0, null, null);
+                CALCULATION_TIME.minusDays(2), CALCULATION_TIME.plusDays(1), null, 10.0, null, null);
         ExerciseCourseScoreDTO assessmentDone = scoreExercise(2L, ExerciseType.TEXT, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.MANUAL,
-                CALCULATION_TIME.plusDays(2), CALCULATION_TIME.minusDays(1), null, 10.0, null, null);
+                CALCULATION_TIME.minusDays(2), CALCULATION_TIME.minusDays(1), null, 10.0, null, null);
         CourseScoreContextDTO context = CourseScoreCalculator.createContext(SETTINGS, null, Set.of(assessmentPending, assessmentDone), CALCULATION_TIME);
 
         StudentScoresDTO scores = CourseScoreCalculator.calculateCourseScoreForStudent(context, input(List.of(grade(1L, 50.0, true), grade(2L, 50.0, true)), List.of(), 0.0, 0));
