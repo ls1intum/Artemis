@@ -885,7 +885,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
 
         it('should be in exam mode after onInit', () => {
             // GIVEN
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
 
             // WHEN
@@ -939,7 +939,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 exerciseGroup.exam = { id: examId, course };
                 route.params = of({ courseId, examId, exerciseGroupId });
                 route.data = of({ programmingExercise: new ProgrammingExercise(undefined, exerciseGroup) });
-                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+                vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             } else {
                 route.params = of({ courseId });
                 route.data = of({ programmingExercise: new ProgrammingExercise(course, undefined) });
@@ -1413,7 +1413,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it.each([false, true])('refreshes the grading field when the destination loads asynchronously (exam: %s)', async (examDestination) => {
             const destination = { ...course, accuracyOfScores: 5 } as Course;
             const loadedCourse = new Subject<HttpResponse<Course>>();
-            const loadedGroup = new Subject<HttpResponse<ExerciseGroup>>();
+            const loadedGroup = new Subject<ExerciseGroup>();
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(loadedCourse);
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(loadedGroup);
             route = TestBed.inject(ActivatedRoute);
@@ -1433,7 +1433,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(precisionMessage()).not.toBeNull();
 
             if (examDestination) {
-                loadedGroup.next(new HttpResponse({ body: { id: 8, exam: { id: 7, course: destination } } as ExerciseGroup }));
+                loadedGroup.next({ id: 8, exam: { id: 7, course: destination } } as ExerciseGroup);
             } else {
                 loadedCourse.next(new HttpResponse({ body: destination }));
             }
@@ -1450,7 +1450,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             exerciseGroup.id = exerciseGroupId;
             exerciseGroup.exam = { id: examId, course };
             const programmingExercise = new ProgrammingExercise(undefined, exerciseGroup);
-            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             route = TestBed.inject(ActivatedRoute);
             route.params = of({ courseId, examId, exerciseGroupId });
             route.data = of({ programmingExercise });
@@ -1573,7 +1573,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.url = of([{ path: 'import' } as UrlSegment]);
 
             // mock exerciseGroupService
-            const findSpy = vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: exerciseGroup })));
+            const findSpy = vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(exerciseGroup));
             vi.spyOn(programmingExerciseFeatureService, 'getProgrammingLanguageFeature').mockReturnValue(getProgrammingLanguageFeature(ProgrammingLanguage.JAVA));
 
             // WHEN
