@@ -103,15 +103,15 @@ describe('TeamsComponent', () => {
         expect(comp.isLoading()).toBe(false);
     });
 
-    it('shows the assessment hint only to tutors', () => {
+    it.each([
+        ['a tutor', { isAtLeastTutor: true, isAtLeastInstructor: false }, true],
+        ['an instructor, who can assess every team', { isAtLeastTutor: true, isAtLeastInstructor: true }, false],
+        ['a user below the tutor role', { isAtLeastTutor: false, isAtLeastInstructor: false }, false],
+    ])('shows the assessment hint for %s: %s', (_role, rights, expectedVisible) => {
         fixture.detectChanges();
-        comp.exercise.set({ id: 1, isAtLeastTutor: false } as any);
+        comp.exercise.set({ id: 1, ...rights } as any);
         fixture.detectChanges();
-        expect(debugElement.query(By.css('[data-testid="team-assessment-hint"]'))).toBeNull();
-
-        comp.exercise.set({ id: 1, isAtLeastTutor: true } as any);
-        fixture.detectChanges();
-        expect(debugElement.query(By.css('[data-testid="team-assessment-hint"]'))).not.toBeNull();
+        expect(debugElement.query(By.css('[data-testid="team-assessment-hint"]')) !== null).toBe(expectedVisible);
     });
 
     it('inserts, replaces and removes changed teams without duplicating rows', () => {
@@ -148,7 +148,7 @@ describe('TeamsComponent assess button', () => {
     let comp: TeamsComponent;
     let fixture: ComponentFixture<TeamsComponent>;
 
-    const ownTeam = { id: 11, owner: { id: 5 } } as Team;
+    const ownTeam = { id: 11, shortName: 'own', owner: { id: 5 } } as Team;
     const otherTutorsTeam = { id: 12, owner: { id: 6 } } as Team;
     const unownedTeam = { id: 13 } as Team;
 
@@ -200,6 +200,14 @@ describe('TeamsComponent assess button', () => {
     it('offers Assess only for the own team of a tutor and links to the page of that team', () => {
         showAs({ isAtLeastTutor: true, isAtLeastInstructor: false });
         expect(assessLinks()).toEqual(['/course-management/3/exercises/7/teams/11', null, null]);
+    });
+
+    it('names the team in the accessible label of the Assess button', () => {
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        showAs({ isAtLeastTutor: true, isAtLeastInstructor: false });
+        const button = fixture.nativeElement.querySelector('[data-testid="team-assess-button"]') as HTMLElement;
+        expect(button.getAttribute('aria-label')).toBeTruthy();
+        expect(instant).toHaveBeenCalledWith('artemisApp.team.home.assessTeam', { shortName: 'own' });
     });
 
     it('offers Assess for every team to an instructor and links each row to its own team', () => {

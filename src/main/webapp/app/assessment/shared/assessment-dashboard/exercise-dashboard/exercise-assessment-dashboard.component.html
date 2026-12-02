@@ -606,8 +606,13 @@
                                                     ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.noSubmissions"></span
                                                 ></tumaet-ui-message>
                                             } @else {
-                                                <tumaet-ui-message severity="warn"
-                                                    ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span
+                                                <tumaet-ui-message severity="info"
+                                                    ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span>
+                                                    <a
+                                                        data-testid="team-pages-link"
+                                                        [routerLink]="['/course-management', courseId(), 'exercises', exercise().id, 'teams']"
+                                                        jhiTranslate="artemisApp.exerciseAssessmentDashboard.openTeamPages"
+                                                    ></a
                                                 ></tumaet-ui-message>
                                             }
                                         }

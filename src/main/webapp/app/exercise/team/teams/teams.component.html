@@ -14,8 +14,8 @@
         </div>
     </div>
 
-    @if (exercise()?.isAtLeastTutor) {
-        <tumaet-ui-message class="mb-4 block" severity="info" data-testid="team-assessment-hint" [text]="'artemisApp.team.home.assessmentHint' | artemisTranslate" />
+    @if (exercise()?.isAtLeastTutor && !exercise()?.isAtLeastInstructor) {
+        <tumaet-ui-message class="mb-4" severity="info" data-testid="team-assessment-hint" [text]="'artemisApp.team.home.assessmentHint' | artemisTranslate" />
     }
 
     <jhi-table-view
@@ -74,10 +74,11 @@
         @if (canAssess(team)) {
             <a
                 tumAetUiButton
-                severity="warn"
+                severity="info"
                 size="small"
                 class="me-1"
                 data-testid="team-assess-button"
+                [attr.aria-label]="'artemisApp.team.home.assessTeam' | artemisTranslate: { shortName: team.shortName }"
                 [routerLink]="['/course-management', exercise()?.course?.id, 'exercises', exercise()?.id, 'teams', team.id]"
             >
                 {{ 'artemisApp.team.home.assess' | artemisTranslate }}

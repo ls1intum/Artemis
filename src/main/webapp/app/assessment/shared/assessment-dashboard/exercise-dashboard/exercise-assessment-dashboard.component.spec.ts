@@ -366,6 +366,25 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(complaintsLink.getAttribute('aria-label')).toBe('artemisApp.exercise.complaints');
     });
 
+    it('should point tutors of a team exercise to the teams page of the exercise', () => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
+        const teamExercise = { ...modelingExercise, teamMode: true } as ModelingExercise;
+        exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
+        comp.exerciseId.set(teamExercise.id!);
+
+        fixture.detectChanges();
+
+        // the banner replaces the submissions table, so the tutor has no submissions to assess yet
+        comp.unassessedSubmissionByRound.set([]);
+        comp.assessedSubmissionsByRound.set([]);
+        fixture.detectChanges();
+
+        const teamPagesLink = fixture.nativeElement.querySelector('[data-testid="team-pages-link"]') as HTMLAnchorElement;
+        expect(teamPagesLink).not.toBeNull();
+        expect(teamPagesLink.getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
+        expect(teamPagesLink.closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+    });
+
     it.each([
         [AssessmentType.SEMI_AUTOMATIC, true, undefined],
         [AssessmentType.AUTOMATIC, false, 'artemisApp.assessmentUpload.notPossible.automaticAssessment'],
