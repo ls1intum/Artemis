@@ -41,6 +41,7 @@ test.describe('Import exercises', () => {
             await courseManagementExercises.clickImportExercise(textExercise.id!);
 
             await textExerciseCreation.waitForFormToLoad();
+            await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
             await expect(page.locator('#field_title')).toHaveValue(textExercise.title!);
             await expect(page.locator('#field_points')).toHaveValue(`${textExercise.maxPoints!}`);
 
@@ -78,6 +79,7 @@ test.describe('Import exercises', () => {
                 await courseManagementExercises.importExerciseFromFile('text', exportedFile);
 
                 await textExerciseCreation.waitForFormToLoad();
+                await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
                 await expect(page.locator('#field_title')).toHaveValue(textExercise.title!);
                 await expect(page.locator('#field_points')).toHaveValue(`${textExercise.maxPoints!}`);
 

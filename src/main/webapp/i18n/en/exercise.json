@@ -5,6 +5,11 @@
                 "title": "Exercises",
                 "createLabel": "Create a new Exercise"
             },
+            "editor": {
+                "activeSettings": "Active advanced settings",
+                "customChannel": "Custom channel name",
+                "textSubmission": "Students enter their answer as text in Artemis."
+            },
             "sections": {
                 "general": "General",
                 "mode": "Mode",

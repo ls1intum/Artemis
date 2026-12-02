@@ -766,13 +766,13 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
         this.savedEntity = deepClone(this.quizExercise());
         this.watchSavedQuizStart();
 
-        if (isCreate) {
+        this.calendarService.reloadEvents();
+        if (isCreate && !this.navigationUtilService.returnToCoursePreparation(quizExercise)) {
             // Update the browser URL from /new to /<id>/edit without Angular navigation.
             // The component stays alive with the POST response data which includes all entity data.
             const editUrl = this.router.url.replace('/new', `/${quizExercise.id}/edit`);
             this.location.replaceState(editUrl);
         }
-        this.calendarService.reloadEvents();
     }
 
     /**

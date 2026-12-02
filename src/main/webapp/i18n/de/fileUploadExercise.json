@@ -17,6 +17,7 @@
             "detail": {
                 "title": "Datei-Upload-Aufgabe"
             },
+            "allowedFileFormats": "Erlaubte Dateiformate",
             "filePattern": "Dateimuster",
             "filePatternInfo": "Hier kannst du eine kommagetrennte Liste der erlaubten Dateierweiterungen ohne Punkte angeben (z.B. 'png, pdf').",
             "form": {

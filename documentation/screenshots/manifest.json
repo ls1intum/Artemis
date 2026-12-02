@@ -251,9 +251,16 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/text-exercises/new",
             "viewport": {
-                "width": 1440,
-                "height": 900
+                "width": 1250,
+                "height": 1700
             },
+            "selector": "form[name=editForm]",
+            "waitFor": "[data-testid=switch-edit-mode-button] button",
+            "steps": [
+                { "fill": { "selector": "#field_title", "value": "Reflect on a design decision" } },
+                { "fill": { "selector": "#field_points", "value": "10" } },
+                { "click": "h3:has-text(\"General\")" }
+            ],
             "source": ["src/main/webapp/app/text"]
         },
         {
@@ -275,9 +282,16 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/file-upload-exercises/new",
             "viewport": {
-                "width": 1440,
-                "height": 900
+                "width": 1250,
+                "height": 1700
             },
+            "selector": "form[name=editForm]",
+            "waitFor": "[data-testid=switch-edit-mode-button] button",
+            "steps": [
+                { "fill": { "selector": "#field_title", "value": "Submit a component diagram" } },
+                { "fill": { "selector": "#field_points", "value": "10" } },
+                { "click": "h3:has-text(\"General\")" }
+            ],
             "source": ["src/main/webapp/app/fileupload"]
         },
         {
@@ -744,6 +758,20 @@
                     "click": "text=Student Course Enrollment Enabled"
                 }
             ]
+        },
+        {
+            "id": "course-preparation",
+            "image": "instructor/course-management/assets/prepare-first-class.png",
+            "pages": ["instructor/intro.mdx"],
+            "user": "instructor",
+            "route": "/course-management/{courseId}/onboarding?exercise={exercise:Essay: The Value of Code Reviews}",
+            "viewport": {
+                "width": 1250,
+                "height": 950
+            },
+            "selector": "[data-testid=course-preparation]",
+            "waitFor": "[data-testid=preparation-access]",
+            "source": ["src/main/webapp/app/course/manage/preparation", "src/main/webapp/i18n/en/course.json"]
         },
         {
             "id": "course-request-form",
@@ -1394,6 +1422,11 @@
                 "width": 1440,
                 "height": 3200
             },
+            "steps": [
+                {
+                    "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")"
+                }
+            ],
             "selector": "h3:text-is(\"Problem\")",
             "until": "h3:text-is(\"Grading\")",
             "source": ["src/main/webapp/app/text"]
@@ -1408,6 +1441,11 @@
                 "width": 1440,
                 "height": 3200
             },
+            "steps": [
+                {
+                    "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")"
+                }
+            ],
             "selector": "h3:text-is(\"Grading\")",
             "until": "jhi-form-footer",
             "source": ["src/main/webapp/app/text"],
@@ -1424,6 +1462,11 @@
                 "width": 1440,
                 "height": 3200
             },
+            "steps": [
+                {
+                    "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")"
+                }
+            ],
             "selector": "h3:text-is(\"Problem\")",
             "until": "h3:text-is(\"Grading\")",
             "source": ["src/main/webapp/app/fileupload"]
@@ -1438,6 +1481,11 @@
                 "width": 1440,
                 "height": 3200
             },
+            "steps": [
+                {
+                    "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")"
+                }
+            ],
             "selector": "h3:text-is(\"Grading\")",
             "until": "jhi-form-footer",
             "source": ["src/main/webapp/app/fileupload"],

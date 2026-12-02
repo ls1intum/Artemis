@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -1321,6 +1322,37 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(quizExerciseServiceCreateStub).toHaveBeenCalledOnce();
                 expect(quizExerciseServiceUpdateStub).not.toHaveBeenCalled();
                 expect(refreshSpy).toHaveBeenCalled();
+            });
+
+            it('returns a newly created quiz to preparation with its server ID and keeps the saved question mappings intact', () => {
+                const location = TestBed.inject(Location);
+                vi.spyOn(location, 'getState').mockReturnValue({ preparationCourseId: course.id });
+                const replaceUrl = vi.spyOn(location, 'replaceState');
+                comp.quizExercise().id = undefined;
+                const saved = new QuizExercise(course, undefined);
+                saved.id = 42;
+                const drag = createValidDnDQuestion();
+                drag.dragItem1.id = 5;
+                drag.dropLocation.id = 7;
+                drag.correctDragAndDropMapping.dragItem = { id: 5 } as DragItem;
+                drag.correctDragAndDropMapping.dropLocation = { id: 7 } as DropLocation;
+                const short = createValidSAQuestion().question;
+                short.solutions![0].id = 3;
+                short.spots![0].id = 4;
+                short.correctMappings![0].solution = { id: 3 } as ShortAnswerSolution;
+                short.correctMappings![0].spot = { id: 4 } as ShortAnswerSpot;
+                saved.quizQuestions = [drag.question, short];
+                quizExerciseServiceCreateStub.mockReturnValue(of(saved));
+
+                saveQuizWithPendingChangesCache();
+
+                expect(router.navigate).toHaveBeenCalledWith(['/course-management', course.id, 'onboarding'], { queryParams: { exercise: saved.id } });
+                expect(replaceUrl).not.toHaveBeenCalled();
+                expect(refreshSpy).toHaveBeenCalledOnce();
+                expect(drag.correctDragAndDropMapping.dragItem).toBe(drag.dragItem1);
+                expect(drag.correctDragAndDropMapping.dropLocation).toBe(drag.dropLocation);
+                expect(short.correctMappings![0].solution).toBe(short.solutions![0]);
+                expect(short.correctMappings![0].spot).toBe(short.spots![0]);
             });
 
             it('should call not update if testruns exist in exam mode', () => {

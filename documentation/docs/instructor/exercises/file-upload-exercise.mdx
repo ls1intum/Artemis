@@ -2,7 +2,7 @@
 id: file-upload-exercise
 title: File Upload Exercise
 sidebar_label: File Upload Exercise
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-02
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -31,7 +31,17 @@ happen in Artemis, one of the other exercise types fits better — a
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The form is the same five sections for every exercise type:
+The course editor opens in **Simple** mode the first time you use it. Enter a title and instructions, choose when
+students can see the exercise and when it is due, and set the points and how they count toward the course score.
+Choose the accepted file types from the presets, or enter your own extensions.
+
+Choose **Switch to advanced mode** in the footer to set up teams, add a rubric or example solution, or adjust the other dates. You can switch
+while editing and keep what you entered. When you return to Simple, the editor lists the advanced settings in use.
+Artemis remembers your choice for both exercise types in this browser.
+
+<Image src={createFormGeneral} alt="Simple mode in the file-upload exercise editor" size={ImageSize.large} caption="Creating an exercise in Simple mode" />
+
+The full form includes these sections:
 
 - **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
   the **Categories** it is filed under.
@@ -46,13 +56,11 @@ The form is the same five sections for every exercise type:
   **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from — alongside
   **File Pattern**, the one field specific to this exercise type.
 
-<Image src={createFormGeneral} alt="General and Mode sections of the file upload exercise form" size={ImageSize.large} caption="General and Mode" />
-
 <Image src={createFormContent} alt="Problem and Solution sections of the file upload exercise form" size={ImageSize.large} caption="Problem and Solution" />
 
 **File Pattern** lists the extensions a student may upload, comma separated and without the dots, for example
 `png, pdf`. A submission whose extension is not on the list is refused, so the list has to cover every form the
-answer may legitimately take. There is no default: an empty pattern accepts nothing.
+answer may legitimately take. New exercises accept PDF and PNG by default. Choose at least one extension.
 
 <Image src={createFormGrading} alt="Grading section of the file upload exercise form, with the File Pattern field" size={ImageSize.large} caption="Grading, where File Pattern sits" />
 

@@ -1,0 +1,162 @@
+@if (expanded() === undefined) {
+    <p class="m-2 text-sm text-muted-color" role="status" jhiTranslate="artemisApp.course.preparation.loading"></p>
+} @else if (expanded()) {
+    <section class="rounded-lg border border-(--border-color) bg-(--module-bg) p-5 md:p-6" aria-labelledby="preparation-heading" data-testid="course-preparation">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <h2 id="preparation-heading" class="mb-1 text-xl font-semibold" jhiTranslate="artemisApp.course.preparation.title"></h2>
+                <div class="flex flex-wrap items-baseline gap-2 text-sm">
+                    <span class="min-w-0 break-words font-medium">{{ course().title }}</span>
+                    @if (course().semester) {
+                        <span class="text-muted-color">{{ course().semester }}</span>
+                    }
+                    <a [routerLink]="['/course-management', course().id, 'settings']">
+                        <fa-icon [icon]="faPen" /> {{ 'artemisApp.course.preparation.editDetails' | artemisTranslate }}
+                    </a>
+                </div>
+            </div>
+            <button
+                type="button"
+                tumAetUiButton
+                size="small"
+                variant="text"
+                severity="secondary"
+                data-testid="preparation-dismiss"
+                (click)="toggle(false)"
+                jhiTranslate="artemisApp.course.preparation.dismiss"
+            ></button>
+        </div>
+
+        @if (completedImport()) {
+            <div class="mt-4" role="status" data-testid="preparation-import-result">
+                @if (importedSections().length) {
+                    <h3 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.importedMaterial"></h3>
+                    <ul class="m-0 flex flex-wrap list-none gap-x-4 p-0 text-sm">
+                        @for (section of importedSections(); track section.path) {
+                            <li>
+                                <a [routerLink]="['/course-management', course().id, section.path]"
+                                    >{{ 'artemisApp.course.import.' + section.label | artemisTranslate }} ({{ section.count }})</a
+                                >
+                            </li>
+                        }
+                    </ul>
+                } @else {
+                    <p class="m-0" jhiTranslate="artemisApp.course.import.noneImported"></p>
+                }
+            </div>
+        }
+        @if (catalog.error() || item.error()) {
+            <p class="mt-4 text-sm" role="status" jhiTranslate="artemisApp.course.preparation.loadError"></p>
+            <button type="button" tumAetUiButton size="small" severity="secondary" (click)="catalog.reload()" jhiTranslate="artemisApp.course.preparation.retry"></button>
+        } @else if (catalog.isLoading() || item.isLoading()) {
+            <p class="mt-4 text-sm text-muted-color" role="status" jhiTranslate="artemisApp.course.preparation.loading"></p>
+        } @else if (item.hasValue() && item.value(); as content) {
+            <div class="mt-4 border-s-2 border-(--primary) ps-4" data-testid="preparation-content" aria-live="polite">
+                @if (content.uploadedFiles; as files) {
+                    <p class="m-0 text-sm"><span jhiTranslate="artemisApp.course.preparation.uploadedPdfs"></span></p>
+                    <ul class="mt-0 mb-2 text-sm">
+                        @for (file of files; track $index) {
+                            <li class="break-words">{{ file }}</li>
+                        }
+                    </ul>
+                }
+                <h3 class="m-0 text-base font-semibold">
+                    <a [routerLink]="content.link">{{ content.title }}</a>
+                </h3>
+                <p class="m-0 text-sm" [jhiTranslate]="visibilityText(content)" [translateValues]="{ date: content.releaseDate | artemisDate }"></p>
+                @if (course().startDate?.isAfter(now())) {
+                    <p class="m-0 text-sm" jhiTranslate="artemisApp.course.preparation.courseStarts" [translateValues]="{ date: course().startDate | artemisDate }"></p>
+                }
+            </div>
+        } @else if (!completedImport()) {
+            <h3 class="mt-5 mb-2 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.firstItem"></h3>
+        }
+        @if ((item.hasValue() && item.value()) || importedSections().length) {
+            <div class="mt-4" data-testid="preparation-access">
+                <h3 class="m-0 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.checkAccess"></h3>
+                <p
+                    class="mb-1 text-sm"
+                    [jhiTranslate]="'artemisApp.course.preparation.access.' + access()"
+                    [translateValues]="{ start: course().enrollmentStartDate | artemisDate, end: course().enrollmentEndDate | artemisDate }"
+                ></p>
+                @if (access() === 'selfOpen') {
+                    <div class="mb-1 flex flex-wrap items-center gap-2 text-sm">
+                        <span jhiTranslate="artemisApp.course.preparation.registrationLink"></span>
+                        <span class="break-all">{{ registrationUrl() }}</span>
+                        <jhi-copy-to-clipboard-button [copyText]="registrationUrl()" />
+                    </div>
+                }
+                @switch (access()) {
+                    @case ('staff') {
+                        <a [routerLink]="['/course-management', course().id, 'groups', 'students']" jhiTranslate="artemisApp.course.preparation.manageStudents"></a>
+                    }
+                    @case ('lti')
+                    @case ('ltiUnconfigured') {
+                        <a [routerLink]="['/course-management', course().id, 'lti-configuration']" jhiTranslate="artemisApp.course.preparation.checkLti"></a>
+                    }
+                    @default {
+                        <a
+                            [routerLink]="['/course-management', course().id, 'onboarding', 'settings']"
+                            [queryParams]="{ step: 1 }"
+                            jhiTranslate="artemisApp.course.preparation.checkEnrollment"
+                        ></a>
+                    }
+                }
+            </div>
+        }
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+            @if (lectureEnabled) {
+                <button
+                    tumAetUiButton
+                    type="button"
+                    severity="secondary"
+                    variant="outlined"
+                    class="h-auto! max-w-full whitespace-normal! text-start"
+                    data-testid="preparation-share-materials"
+                    [attr.aria-expanded]="shareMaterials()"
+                    (click)="shareMaterials.set(!shareMaterials())"
+                >
+                    <fa-icon [icon]="faFilePdf" /> <span class="min-w-0">{{ 'artemisApp.course.preparation.share' | artemisTranslate }}</span>
+                </button>
+            }
+            <button
+                tumAetUiButton
+                type="button"
+                severity="primary"
+                class="h-auto! max-w-full whitespace-normal! text-start"
+                data-testid="preparation-create-exercise"
+                (click)="chooser.showPopover($event)"
+            >
+                <fa-icon [icon]="faClipboardList" /> <span class="min-w-0">{{ 'artemisApp.course.preparation.create' | artemisTranslate }}</span>
+            </button>
+            <button
+                tumAetUiButton
+                type="button"
+                severity="secondary"
+                variant="outlined"
+                class="h-auto! max-w-full whitespace-normal! text-start"
+                data-testid="preparation-import"
+                (click)="openImport(importDialog)"
+            >
+                <fa-icon [icon]="faFileImport" /> <span class="min-w-0">{{ 'artemisApp.course.preparation.reuse' | artemisTranslate }}</span>
+            </button>
+        </div>
+        @if (lectureEnabled && shareMaterials()) {
+            <jhi-pdf-drop-zone class="mt-3 block" (filesDropped)="openPdfTarget($event)" />
+        }
+        <jhi-add-exercise-popover #chooser [course]="course()" [fromPreparation]="true" />
+        <jhi-course-material-import-dialog #importDialog [targetCourseId]="course().id!" (importCompleted)="onImport($event)" />
+        <div class="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-(--border-color) pt-3 text-sm">
+            <a data-testid="preparation-settings" [routerLink]="['/course-management', course().id, 'settings']" jhiTranslate="artemisApp.course.preparation.settings"></a>
+            <a
+                data-testid="preparation-wizard"
+                [routerLink]="['/course-management', course().id, 'onboarding', 'settings']"
+                jhiTranslate="artemisApp.course.preparation.wizard"
+            ></a>
+        </div>
+    </section>
+} @else {
+    <button type="button" tumAetUiButton variant="text" severity="secondary" size="small" data-testid="preparation-reopen" (click)="toggle(true)">
+        <fa-icon [icon]="faBookOpen" /> {{ 'artemisApp.course.preparation.title' | artemisTranslate }}
+    </button>
+}

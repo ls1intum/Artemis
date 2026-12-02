@@ -63,6 +63,8 @@ vi.mock('monaco-editor', () => ({
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { NgTemplateOutlet } from '@angular/common';
+import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { NgForm } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -79,6 +81,8 @@ import dayjs from 'dayjs/esm';
 import 'app/foundation/util/array.extension';
 
 import { FormsModule } from '@angular/forms';
+import { AccountService } from 'app/core/auth/account.service';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -124,6 +128,8 @@ import { Component, forwardRef, input, output, signal, viewChild } from '@angula
 class MockMarkdownEditorMonacoComponent {
     markdown = input<string>('');
     domainActions = input<unknown[]>([]);
+    markdownChange = output<string>();
+    flushPendingTextChange = vi.fn();
 }
 
 // Stub for TitleChannelNameComponent to satisfy viewChild.required
@@ -132,6 +138,7 @@ class StubTitleChannelNameComponent {
     isValid = signal(true);
     isChannelFieldDisplayed = signal(true);
     isTitleDisallowed = signal(false);
+    hasCustomChannelName = signal(false);
 }
 
 // Stub for ExerciseTitleChannelNameComponent - ng-mocks MockComponent doesn't handle viewChild.required properly.
@@ -148,6 +155,7 @@ class StubExerciseTitleChannelNameComponent {
     titlePattern = input<string>('');
     minTitleLength = input<number>(0);
     isExamMode = input<boolean>(false);
+    simpleMode = input(false);
     isImport = input<boolean>(false);
     hideTitleLabel = input<boolean>(false);
     course = input<Course>();
@@ -200,6 +208,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
         await TestBed.configureTestingModule({
             imports: [FileUploadExerciseUpdateComponent],
             providers: [
+                { provide: AccountService, useValue: { userIdentity: signal(undefined) } },
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 provideRouter([]),
@@ -265,6 +274,9 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        ExerciseAdvancedSettingsSummaryComponent,
+                        NgTemplateOutlet,
+                        TumAetUiButtonDirective,
                         PointsInputComponent,
                         MockDirective(TranslateDirective),
                         TumAetUiInputDirective,
@@ -302,6 +314,140 @@ describe('FileUploadExerciseUpdateComponent', () => {
         if (fixture) {
             fixture.destroy();
         }
+    });
+
+    describe('course editor modes', () => {
+        it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.selectEditorMode(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
+            const create = vi.spyOn(fileUploadExerciseService, 'create');
+            component.switchEditMode();
+            expect(component.editorMode.simple()).toBe(false);
+            await component.save();
+            expect(create).not.toHaveBeenCalled();
+
+            prepare.mockReturnValue(true);
+            component.switchEditMode();
+            expect(component.editorMode.simple()).toBe(true);
+            prepare.mockReturnValue(false);
+            await component.save();
+            await fixture.whenStable();
+            expect(component.editorMode.simple()).toBe(false);
+            expect(create).not.toHaveBeenCalled();
+            expect(fixture.nativeElement.querySelector('jhi-grading-instructions-details').closest('[hidden]')).toBeNull();
+        });
+
+        it('defers advanced editors and data-backed controls until first use and retains their instances on later switches', async () => {
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const element: HTMLElement = fixture.nativeElement;
+            const selectors = [
+                'jhi-category-selector',
+                'jhi-competency-selection',
+                'jhi-presentation-score-checkbox',
+                'jhi-team-config-form-group',
+                'jhi-grading-instructions-details',
+            ];
+            const editors = () => fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent)).map((el) => el.componentInstance);
+            const problemEditor = editors()[0];
+            expect(editors()).toEqual([problemEditor]);
+            for (const selector of selectors) {
+                expect(element.querySelector(selector)).toBeNull();
+            }
+            component.switchEditMode();
+            await fixture.whenStable();
+            const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
+            expect(advancedControls.every(Boolean)).toBe(true);
+            const solutionEditor = editors()[1];
+            expect(solutionEditor).toBeDefined();
+            component.switchEditMode();
+            await fixture.whenStable();
+            for (const [index, selector] of selectors.entries()) {
+                expect(element.querySelector(selector)).toBe(advancedControls[index]);
+                expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
+            }
+            component.switchEditMode();
+            await fixture.whenStable();
+            expect(editors()).toEqual([problemEditor, solutionEditor]);
+            expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
+        });
+
+        it('preserves custom extensions when changing presets and moving between Simple and Advanced', async () => {
+            const exercise = createExistingExercise();
+            exercise.filePattern = 'svg, PDF';
+            routeData$.next({ fileUploadExercise: exercise });
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const element: HTMLElement = fixture.nativeElement;
+            const preset = (extension: string) => element.querySelector<HTMLButtonElement>(`[data-testid="file-format-preset-${extension}"]`)!;
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            const input = () => element.querySelector<HTMLInputElement>('#field_filePattern')!;
+            expect(footer.isSimpleMode()).toBe(true);
+            expect(preset('pdf').getAttribute('aria-pressed')).toBe('true');
+            preset('zip').click();
+            await fixture.whenStable();
+            expect(input().value).toBe('svg, PDF, zip');
+            preset('pdf').click();
+            await fixture.whenStable();
+            expect(exercise.filePattern).toBe('svg, zip');
+
+            footer.switchEditMode()!();
+            await fixture.whenStable();
+            expect(preset('pdf')).toBeNull();
+            expect(input().value).toBe('svg, zip');
+            input().value = 'odt, png';
+            input().dispatchEvent(new Event('input'));
+            footer.switchEditMode()!();
+            await fixture.whenStable();
+            expect(input().value).toBe('odt, png');
+            expect(preset('png').getAttribute('aria-pressed')).toBe('true');
+            const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
+            expect(form.controls.filePattern?.value).toBe('odt, png');
+        });
+
+        it('adds a preset to an imported exercise without an existing pattern', async () => {
+            const exercise = createExistingExercise();
+            exercise.filePattern = undefined;
+            routeData$.next({ fileUploadExercise: exercise });
+            routeUrl$.next([{ path: 'import' } as UrlSegment]);
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const pdf: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="file-format-preset-pdf"]');
+            expect(pdf.getAttribute('aria-pressed')).toBe('false');
+            pdf.click();
+            await fixture.whenStable();
+            expect(pdf.getAttribute('aria-pressed')).toBe('true');
+            expect(fixture.nativeElement.querySelector('#field_filePattern').value).toBe('pdf');
+        });
+
+        it('reports an invalid file format in the section where it can be corrected', async () => {
+            const exercise = createExistingExercise();
+            exercise.filePattern = '';
+            exercise.maxPoints = 10;
+            routeData$.next({ fileUploadExercise: exercise });
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const valid = (name: string) => component.formStatusSections().find((section) => section.title.endsWith('.' + name))?.valid;
+            expect(valid('problem')).toBe(false);
+            expect(valid('grading')).toBe(true);
+            component.selectEditorMode(false);
+            fixture.detectChanges();
+            expect(valid('problem')).toBe(true);
+            expect(valid('grading')).toBe(false);
+        });
     });
 
     describe('initialization', () => {
@@ -434,7 +580,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(component.isImport()).toBe(true);
         });
 
-        it('should load existing categories for course exercises', async () => {
+        it('should request course category suggestions once on the first visit to Advanced', async () => {
             const courseService = TestBed.inject(CourseManagementService);
             const categories = ['category1', 'category2'];
             vi.spyOn(courseService, 'findAllCategoriesOfCourse').mockReturnValue(of(new HttpResponse({ body: categories })));
@@ -444,7 +590,30 @@ describe('FileUploadExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalled();
+            expect(courseService.findAllCategoriesOfCourse).not.toHaveBeenCalled();
+            component.switchEditMode();
+            await fixture.whenStable();
+            expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledExactlyOnceWith(123);
+            component.switchEditMode();
+            await fixture.whenStable();
+            component.switchEditMode();
+            await fixture.whenStable();
+            expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledOnce();
+        });
+
+        it('waits for the resolved course when the route has no course ID', async () => {
+            routeParams$.next({});
+            routeData$.next({ fileUploadExercise: createExercise() });
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.selectEditorMode(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const categories = TestBed.inject(CourseManagementService).findAllCategoriesOfCourse;
+            expect(categories).not.toHaveBeenCalled();
+            component.exerciseState.patch('course', createCourse(456));
+            await fixture.whenStable();
+            expect(categories).toHaveBeenCalledExactlyOnceWith(456);
         });
 
         it('should populate existingCategories signal with converted categories', async () => {
@@ -458,6 +627,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.selectEditorMode(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -498,6 +668,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.selectEditorMode(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -513,6 +684,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.selectEditorMode(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -855,6 +1027,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             routeData$.next({ fileUploadExercise: exercise });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.selectEditorMode(false);
             fixture.detectChanges();
             await fixture.whenStable();
             fixture.detectChanges();
@@ -941,6 +1114,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             routeData$.next({ fileUploadExercise: exercise });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
+            component.selectEditorMode(false);
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelName = fixture.debugElement.query(By.directive(StubTitleChannelNameComponent)).componentInstance;

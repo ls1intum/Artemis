@@ -72,7 +72,7 @@ export const courseManagementRoutes: Routes = [
         canActivate: [UserRouteAccessService, PasskeyAuthenticationGuard],
     },
     {
-        path: ':courseId/onboarding',
+        path: ':courseId/onboarding/settings',
         loadComponent: () => import('./onboarding/course-onboarding.component').then((m) => m.CourseOnboardingComponent),
         resolve: {
             course: CourseManagementResolve,
@@ -101,6 +101,14 @@ export const courseManagementRoutes: Routes = [
                 data: {
                     authorities: IS_AT_LEAST_TUTOR,
                 },
+            },
+            {
+                // Older approval emails link here. Enter preparation even if this instructor previously dismissed it.
+                path: ':courseId/onboarding',
+                loadComponent: () => import('./detail/course-detail.component').then((m) => m.CourseDetailComponent),
+                resolve: { course: CourseManagementResolve },
+                data: { authorities: IS_AT_LEAST_INSTRUCTOR, pageTitle: 'artemisApp.course.preparation.title', openPreparation: true },
+                canActivate: [UserRouteAccessService],
             },
             {
                 path: ':courseId',

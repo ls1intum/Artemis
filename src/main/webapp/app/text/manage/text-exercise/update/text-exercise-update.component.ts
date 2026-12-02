@@ -1,6 +1,9 @@
+import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
+import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
@@ -9,7 +12,6 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { TextExerciseService } from '../service/text-exercise.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { switchMap, tap } from 'rxjs/operators';
@@ -34,7 +36,6 @@ import { CategorySelectorComponent } from 'app/exercise/category-selector/catego
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
-import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
@@ -67,6 +68,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         TranslateDirective,
         DocumentationButtonComponent,
         FormStatusBarComponent,
+        ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
         CategorySelectorComponent,
@@ -94,7 +96,6 @@ export class TextExerciseUpdateComponent implements OnInit {
     private readonly textExerciseService = inject(TextExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
-    private readonly exerciseService = inject(ExerciseService);
     private readonly exerciseGroupService = inject(ExerciseGroupService);
     private readonly courseService = inject(CourseManagementService);
     private readonly eventManager = inject(EventManager);
@@ -109,8 +110,8 @@ export class TextExerciseUpdateComponent implements OnInit {
     exerciseUpdatePlagiarismComponent = viewChild(ExerciseUpdatePlagiarismComponent);
     exerciseTitleChannelNameComponent = viewChild(ExerciseTitleChannelNameComponent);
     gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
+    private readonly markdownEditors = viewChildren<MarkdownEditorMonacoComponent>('assignmentMarkdown');
 
-    examCourseId?: number;
     readonly isExamMode = signal<boolean>(undefined!);
     readonly isImport = signal(false);
     AssessmentType = AssessmentType;
@@ -128,11 +129,28 @@ export class TextExerciseUpdateComponent implements OnInit {
     readonly isSaving = signal(false);
     readonly timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
     readonly exerciseCategories = signal<ExerciseCategory[]>([]);
-    readonly existingCategories = signal<ExerciseCategory[]>([]);
     notificationText?: string;
 
     domainActionsProblemStatement = [new FormulaAction()];
     domainActionsExampleSolution = [new FormulaAction()];
+
+    readonly editorMode = new CourseExerciseEditor(
+        this.exerciseState.exercise,
+        this.isExamMode,
+        () => !!this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent().hasCustomChannelName(),
+    );
+    readonly existingCategories = this.editorMode.loadCategoryOptions();
+    readonly showPlagiarism = showAdvancedField(this.editorMode.simple, () => !!this.exerciseUpdatePlagiarismComponent()?.invalidControlNames().length);
+
+    readonly switchEditMode = () => this.selectEditorMode(!this.editorMode.simple());
+
+    selectEditorMode(simple: boolean) {
+        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
+        if (simple && this.gradingInstructionsDetails()?.prepareForSave() === false) {
+            return;
+        }
+        this.editorMode.select(simple);
+    }
 
     /** What the shared checks need to know beyond the exercise itself. */
     private readonly validationViewState = computed<ExerciseValidationViewState>(() => {
@@ -164,14 +182,22 @@ export class TextExerciseUpdateComponent implements OnInit {
         const isExamMode = viewState.isExamMode;
         return [
             { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            { title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 },
+            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
             { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
-            { title: 'artemisApp.exercise.sections.solution', valid: true, empty: !exercise.exampleSolution },
+            ...(this.editorMode.showSolution()
+                ? [
+                      {
+                          title: 'artemisApp.exercise.sections.solution',
+                          valid: !exercise.exampleSolutionPublicationDate || !!exercise.exampleSolution || isExamMode,
+                          empty: !exercise.exampleSolution,
+                      },
+                  ]
+                : []),
             {
                 // The example solution publication date lives in the timeline (as for programming exercises), so
                 // its validity is part of the grading section.
                 title: 'artemisApp.exercise.sections.grading',
-                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (isExamMode || !!this.exerciseUpdatePlagiarismComponent()?.isFormValid()),
+                valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0 && (isExamMode || this.exerciseUpdatePlagiarismComponent()?.isFormValid() !== false),
                 empty: !isExamMode && viewState.timelineStatus.empty,
             },
         ];
@@ -196,7 +222,6 @@ export class TextExerciseUpdateComponent implements OnInit {
             this.textExercise = textExercise;
 
             this.backupExercise = deepClone(this.textExercise);
-            this.examCourseId = this.textExercise.course?.id || this.textExercise.exerciseGroup?.exam?.course?.id;
         });
 
         this.activatedRoute.url
@@ -209,9 +234,6 @@ export class TextExerciseUpdateComponent implements OnInit {
                 tap((params) => {
                     if (!this.isExamMode()) {
                         this.exerciseCategories.set(this.textExercise.categories || []);
-                        if (this.examCourseId) {
-                            this.loadCourseExerciseCategories(this.examCourseId);
-                        }
                     } else {
                         this.exerciseState.update((exercise) => {
                             // Lock individual mode for exam exercises
@@ -242,7 +264,6 @@ export class TextExerciseUpdateComponent implements OnInit {
                             this.exerciseState.patch('exerciseGroup', undefined);
                         }
 
-                        this.loadCourseExerciseCategories(courseId);
                         this.exerciseState.update(resetForImport);
                     }
                 }),
@@ -272,9 +293,13 @@ export class TextExerciseUpdateComponent implements OnInit {
     }
 
     save() {
+        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
         // Flush text-mode Monaco before isSaving disables the child (editable becomes false). A
         // rejected parse aborts the save: the model still holds the previous grading criteria.
         if (this.gradingInstructionsDetails()?.prepareForSave() === false) {
+            if (this.editorMode.simple()) {
+                this.editorMode.select(false);
+            }
             return;
         }
         this.isSaving.set(true);
@@ -290,12 +315,6 @@ export class TextExerciseUpdateComponent implements OnInit {
                     this.isSaving.set(false);
                 },
             });
-    }
-
-    private loadCourseExerciseCategories(courseId: number) {
-        loadCourseExerciseCategories(courseId, this.courseService, this.exerciseService, this.alertService).subscribe((existingCategories) => {
-            this.existingCategories.set(existingCategories);
-        });
     }
 
     private onSaveSuccess(exercise: TextExercise) {

@@ -16,6 +16,7 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         await navigationBar.openCourseManagement();
         await courseManagement.openExercisesOfCourse(course.id!);
         await courseManagementExercises.createFileUploadExercise();
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
 
         // Fill out file upload exercise form
         const exerciseTitle = 'file upload exercise' + generateUUID();

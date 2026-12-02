@@ -1,3 +1,4 @@
+@let importing = isImportFromExistingExercise || isImportFromFile || isExternalImport;
 <div>
     <div class="flex items-center gap-2">
         @if (!isImportFromExistingExercise && !(isImportFromFile || isExternalImport) && !programmingExercise.id) {
@@ -35,7 +36,7 @@
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
-                [isImport]="isImportFromExistingExercise || isImportFromFile || isExternalImport"
+                [isImport]="importing"
                 [importOptions]="importOptions"
                 [isSimpleMode]="isSimpleMode()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
@@ -113,12 +114,12 @@
             }
             <jhi-form-footer
                 [isCreation]="!programmingExercise.id"
-                [isImport]="isImportFromExistingExercise || isImportFromFile || isExternalImport"
+                [isImport]="importing"
                 [isSaving]="isSaving()"
                 [isDisabled]="generationFullSaveBlocked()"
                 [(notificationText)]="notificationText"
                 [isSimpleMode]="isSimpleMode()"
-                [switchEditMode]="switchEditMode"
+                [switchEditMode]="importing ? undefined : switchEditMode"
                 [areAuxiliaryRepositoriesValid]="isAuxiliaryRepositoryInputValid()"
                 [invalidReasons]="getInvalidReasons()"
                 [revalidate]="revalidate"

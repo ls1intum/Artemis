@@ -3,27 +3,30 @@ id: intro
 title: Welcome to the Instructor Guide
 sidebar_label: Introduction
 sidebar_position: 1
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-02
 ---
 
-import Callout from "../../src/components/Callout/Callout";
-import {CalloutVariant} from "../../src/components/Callout/Callout.types";
+import Image, {ImageSize} from "../../src/components/Image/Image";
+import prepareFirstClass from "./course-management/assets/prepare-first-class.png";
 
 Artemis is an interactive learning platform that supports programming exercises, quizzes, modeling tasks, text exercises, file uploads, and exams with automatic and manual assessment. This guide covers everything you need to run a course.
 
 ## Getting Started
 
-A typical instructor workflow follows these steps:
+Once an administrator approves your [course request](/instructor/course-management/course-requests), open the link in
+the approval email or choose **Manage course** on your course card. **Prepare your first class** on the course
+overview gives you three ways to begin:
 
-1. **[Request a course](/instructor/course-management/course-requests)** through the built-in course request form, then configure its settings once an administrator has approved it
-2. **Add content** such as exercises, lectures, and exams
-3. **Set up communication** through channels, FAQs, and tutorial groups
-4. **Assess and grade** by reviewing submissions, defining grading keys, and checking for plagiarism
-5. **Monitor progress** using learning analytics and adaptive learning paths
+- **Share materials** to add lecture PDFs. Check the release time before sharing the files.
+- **Create an assignment or quiz** to choose what students will submit. For a written answer, choose **Text**. To
+  collect a document, choose **File Upload**.
+- **Reuse another Artemis course** to [import material](/instructor/course-management/import-from-course) from a course you teach.
 
-<Callout variant={CalloutVariant.info}>
-**New to Artemis?** Start with [Course Management](/instructor/course-management) to learn how to request and configure your course, then head to [Exercises](/instructor/exercises/intro) to create assignments for your students.
-</Callout>
+<Image src={prepareFirstClass} alt="The Prepare your first class panel with actions to share materials, create an assignment or quiz, and reuse another Artemis course" size={ImageSize.large} />
+
+After saving an assignment or PDF, you return here to see its title, release status and how students can join the
+course. Choose **Go to course overview** to dismiss the guide. You can reopen **Prepare your first class** later.
+Each instructor has their own preference in this browser. **All course settings** opens the [course configuration](/instructor/course-management/course-configuration).
 
 ## What's in This Guide
 

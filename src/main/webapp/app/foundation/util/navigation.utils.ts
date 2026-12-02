@@ -55,6 +55,9 @@ export class ArtemisNavigationUtilService {
      * @param exercise the updated or created exercise
      */
     navigateForwardFromExerciseUpdateOrCreation(exercise?: Exercise) {
+        if (exercise && this.returnToCoursePreparation(exercise)) {
+            return;
+        }
         if (exercise?.exerciseGroup?.exam?.course?.id) {
             // If an exercise group is set we are in exam mode
             void this.router.navigate([
@@ -73,6 +76,17 @@ export class ArtemisNavigationUtilService {
             // Fallback
             this.navigateBack();
         }
+    }
+
+    /** Returns a newly saved course exercise to the preparation page that opened its editor. */
+    returnToCoursePreparation(exercise: Exercise): boolean {
+        const state = this.location.getState() as { preparationCourseId?: number } | null;
+        const courseId = exercise.course?.id;
+        if (!courseId || !exercise.id || exercise.exerciseGroup || state?.preparationCourseId !== courseId) {
+            return false;
+        }
+        void this.router.navigate(['/course-management', courseId, 'onboarding'], { queryParams: { exercise: exercise.id } });
+        return true;
     }
 
     /**

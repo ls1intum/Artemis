@@ -3,6 +3,7 @@ import { Router, UrlTree } from '@angular/router';
 import { Location } from '@angular/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArtemisNavigationUtilService, getOnlineEditorLink } from 'app/foundation/util/navigation.utils';
+import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 
 describe('Navigation Util Service', () => {
@@ -29,6 +30,36 @@ describe('Navigation Util Service', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         router.navigate.mockRestore();
+    });
+
+    it('returns a saved exercise to its originating course preparation and isolates other courses', () => {
+        vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ preparationCourseId: 3 });
+        const saved = new TextExercise({ id: 3 }, undefined);
+        saved.id = 8;
+        service.navigateForwardFromExerciseUpdateOrCreation(saved);
+        expect(router.navigate).toHaveBeenCalledWith(['/course-management', 3, 'onboarding'], { queryParams: { exercise: 8 } });
+        const elsewhere = new TextExercise({ id: 42 }, undefined);
+        elsewhere.id = 7;
+        service.navigateForwardFromExerciseUpdateOrCreation(elsewhere);
+        expect(router.navigate).toHaveBeenLastCalledWith(['course-management', 42, 'text-exercises', 7]);
+    });
+
+    it('keeps exam exercise saves and cancellations in the exam even with a preparation origin', () => {
+        vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ preparationCourseId: 3 });
+        const exercise = new TextExercise(undefined, { id: 5, exam: { id: 4, course: { id: 3 } } });
+        exercise.id = 8;
+        service.navigateForwardFromExerciseUpdateOrCreation(exercise);
+        expect(router.navigate).toHaveBeenLastCalledWith(['course-management', 3, 'exams', 4, 'exercise-groups', 5, 'text-exercises', 8]);
+        service.navigateBackFromExerciseUpdate(exercise);
+        expect(router.navigate).toHaveBeenLastCalledWith(['/course-management', 3, 'exams', 4, 'exercise-groups']);
+    });
+
+    it('does not return an unsaved exercise to the preparation page as completed', () => {
+        vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ preparationCourseId: 3 });
+        const exercise = new TextExercise({ id: 3 }, undefined);
+        expect(service.returnToCoursePreparation(exercise)).toBe(false);
+        service.navigateBackFromExerciseUpdate(exercise);
+        expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/course-management', 3, 'exercises']);
     });
 
     it('should go back', () => {

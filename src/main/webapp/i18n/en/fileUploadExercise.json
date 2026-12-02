@@ -17,6 +17,7 @@
             "detail": {
                 "title": "File Upload Exercise"
             },
+            "allowedFileFormats": "Allowed file formats",
             "filePattern": "File Pattern",
             "filePatternInfo": "Here you can specify a comma-separated list of allowed file extensions, without periods (e.g. 'png, pdf').",
             "form": {

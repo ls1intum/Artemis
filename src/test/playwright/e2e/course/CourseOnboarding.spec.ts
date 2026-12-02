@@ -1,4 +1,6 @@
+import dayjs from 'dayjs';
 import { test } from '../../support/fixtures';
+import { Fixtures } from '../../fixtures/fixtures';
 import { Course } from 'app/course/shared/entities/course.model';
 import { admin } from '../../support/users';
 import { expect } from '@playwright/test';
@@ -16,17 +18,83 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         course = await courseManagementAPIRequests.createCourse({ courseName: 'Onboarding ' + uid, courseShortName: 'pw' + uid });
     });
 
-    test('Admin is NOT auto-redirected to onboarding', async ({ page }) => {
-        await page.goto(`/course-management/${course.id}`);
-        // Admin users should stay on the course detail page (no redirect)
-        await expect(page.locator('.onboarding-wizard')).toBeHidden();
-        // But admin can still access onboarding manually
+    test('The approval link and course overview open preparation, with a personal dismiss and reopen action', async ({ page }) => {
         await page.goto(`/course-management/${course.id}/onboarding`);
-        await expect(page.locator('.onboarding-wizard')).toBeVisible();
+        await expect(page.getByTestId('course-preparation')).toBeVisible();
+        await expect(page.getByTestId('preparation-create-exercise')).toBeVisible();
+        await page.getByTestId('preparation-dismiss').click();
+        await page.goto(`/course-management/${course.id}`);
+        await expect(page.getByTestId('preparation-reopen')).toBeVisible();
+        await page.getByTestId('preparation-reopen').click();
+        await expect(page.getByTestId('preparation-create-exercise')).toBeVisible();
+    });
+
+    for (const type of ['text', 'file-upload'] as const) {
+        test(`Creates the first ${type} assignment in Simple mode and shows its release and student access`, async ({ page, textExerciseCreation, fileUploadExerciseCreation }) => {
+            await page.goto(`/course-management/${course.id}`);
+            await page.getByTestId('preparation-create-exercise').click();
+            await page.locator(`#create-${type}-exercise`).click();
+
+            await expect(page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' })).toBeVisible();
+            const editor = type === 'text' ? textExerciseCreation : fileUploadExerciseCreation;
+            const title = 'First assignment';
+            await editor.setTitle(title);
+            await editor.typeProblemStatement('Describe your design decision.');
+            await editor.typeMaxPoints(10);
+            const release = dayjs().add(1, 'day').startOf('hour');
+            await editor.setReleaseDate(release);
+            if (type === 'file-upload') {
+                await page.getByTestId('file-format-preset-zip').click();
+            }
+
+            const response = await editor.create();
+            expect(response.ok()).toBe(true);
+            const saved = await response.json();
+            expect(saved.title).toBe(title);
+            expect(dayjs(saved.releaseDate).isSame(release)).toBe(true);
+            if (type === 'file-upload') {
+                expect(saved.filePattern).toContain('zip');
+            }
+            await expect(page.getByTestId('preparation-content')).toContainText(title);
+            await expect(page.getByTestId('preparation-content')).toContainText('Scheduled');
+            await expect(page.getByTestId('preparation-access')).toBeVisible();
+        });
+    }
+
+    test('Shares a PDF through the lecture upload dialog and returns to the saved material', async ({ page }) => {
+        await page.goto(`/course-management/${course.id}`);
+        await page.getByTestId('preparation-share-materials').click();
+        await page.getByTestId('pdf-drop-zone').locator('input[type=file]').setInputFiles(Fixtures.getAbsoluteFilePath('pdf-test-file.pdf'));
+        await expect(page.getByTestId('pdf-upload-target-dialog')).toContainText('pdf-test-file.pdf');
+        await page.getByTestId('pdf-upload-confirm').click();
+
+        const content = page.getByTestId('preparation-content');
+        await expect(content.getByRole('link')).toHaveText('pdf test file');
+        await expect(content).toContainText('Scheduled');
+        await expect(page.getByTestId('preparation-access')).toBeVisible();
+    });
+
+    test('Shows imported course material in preparation after the instructor chooses what to reuse', async ({ page, courseManagementAPIRequests, exerciseAPIRequests }) => {
+        const source = await courseManagementAPIRequests.createCourse();
+        try {
+            const exercise = await exerciseAPIRequests.createTextExercise({ course: source });
+            await page.goto(`/course-management/${course.id}`);
+            await page.getByTestId('preparation-import').click();
+            const dialog = page.getByRole('dialog');
+            await dialog.getByRole('searchbox').fill(source.title!);
+            await dialog.getByRole('row').filter({ hasText: source.title }).getByRole('button', { name: 'Select' }).click();
+            await dialog.getByRole('checkbox', { name: /Exercises/ }).check();
+            await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+
+            await expect(page.getByTestId('preparation-content').getByRole('link')).toContainText(exercise.title!);
+            await expect(page.getByTestId('preparation-access')).toBeVisible();
+        } finally {
+            await courseManagementAPIRequests.deleteCourse(source, admin);
+        }
     });
 
     test('Walks through all wizard steps and finishes setup', async ({ page, courseOnboarding }) => {
-        await page.goto(`/course-management/${course.id}/onboarding`);
+        await page.goto(`/course-management/${course.id}/onboarding/settings`);
         await courseOnboarding.expectWizardVisible();
 
         // Step 0: General Settings
@@ -63,11 +131,11 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         // Go to course overview
         await courseOnboarding.clickGoToCourse();
         await page.waitForURL(`**/course-management/${course.id}**`);
-        await expect(page.locator('.onboarding-wizard')).toBeHidden();
+        await expect(page.getByTestId('onboarding-wizard')).toBeHidden();
     });
 
     test('Previous button navigates back', async ({ page, courseOnboarding }) => {
-        await page.goto(`/course-management/${course.id}/onboarding`);
+        await page.goto(`/course-management/${course.id}/onboarding/settings`);
         await courseOnboarding.expectWizardVisible();
 
         // Go to step 1
@@ -82,7 +150,7 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
     });
 
     test('Replay wizard from course overview', async ({ page, courseOnboarding }) => {
-        await page.goto(`/course-management/${course.id}/onboarding`);
+        await page.goto(`/course-management/${course.id}/onboarding/settings`);
         await courseOnboarding.expectWizardVisible();
 
         // Walk through steps 0→1→2→3 using Next
@@ -101,14 +169,12 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         await courseOnboarding.clickGoToCourse();
         await page.waitForURL(`**/course-management/${course.id}**`);
 
-        // Find and click the "Course Onboarding" link to replay the wizard
-        const replayButton = page.locator('a', { hasText: 'Course Onboarding' });
-        await expect(replayButton).toBeVisible();
-        await replayButton.click();
+        await page.getByTestId('preparation-reopen').click();
+        await page.getByTestId('preparation-wizard').click();
 
         // Should open the onboarding wizard again
-        await page.waitForURL(`**/course-management/${course.id}/onboarding`);
-        await expect(page.locator('.onboarding-wizard')).toBeVisible();
+        await page.waitForURL(`**/course-management/${course.id}/onboarding/settings`);
+        await expect(page.getByTestId('onboarding-wizard')).toBeVisible();
     });
 
     test.afterEach('Delete course', async ({ courseManagementAPIRequests }) => {

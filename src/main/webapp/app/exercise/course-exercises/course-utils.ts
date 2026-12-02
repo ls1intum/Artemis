@@ -21,7 +21,7 @@ export function loadCourseExerciseCategories(
     return new Observable<ExerciseCategory[]>((observer) => {
         courseService.findAllCategoriesOfCourse(courseId).subscribe({
             next: (categoryRes: HttpResponse<string[]>) => {
-                const existingCategories = exerciseService.convertExerciseCategoriesAsStringFromServer(categoryRes.body!);
+                const existingCategories = exerciseService.convertExerciseCategoriesAsStringFromServer(categoryRes.body ?? []);
                 observer.next(existingCategories);
                 observer.complete();
             },
