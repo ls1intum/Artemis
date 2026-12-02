@@ -1,6 +1,8 @@
 <div class="flex flex-wrap justify-center -mx-2">
     @if (course()?.isAtLeastInstructor) {
-        <jhi-course-preparation class="w-full p-2" [course]="course()!" [fromWizard]="fromOnboarding()" (expandedChange)="onPreparationState($event)" />
+        @defer (on immediate) {
+            <jhi-course-preparation class="w-full p-2" [course]="course()!" [fromWizard]="fromOnboarding()" (expandedChange)="onPreparationState($event)" />
+        }
     }
     @if (course() && showOverview()) {
         <div class="w-full p-2">

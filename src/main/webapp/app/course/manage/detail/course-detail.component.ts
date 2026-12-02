@@ -42,17 +42,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { hydrate } from 'app/foundation/util/deep-clone.util';
 import { TranslateService } from '@ngx-translate/core';
-
-export enum DoughnutChartType {
-    ASSESSMENT = 'ASSESSMENT',
-    COMPLAINTS = 'COMPLAINTS',
-    FEEDBACK = 'FEEDBACK',
-    AVERAGE_COURSE_SCORE = 'AVERAGE_COURSE_SCORE',
-    AVERAGE_EXERCISE_SCORE = 'AVERAGE_EXERCISE_SCORE',
-    PARTICIPATIONS = 'PARTICIPATIONS',
-    QUESTIONS = 'QUESTIONS',
-    CURRENT_LLM_COST = 'LLM_COST',
-}
+import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
 
 @Component({
     selector: 'jhi-course-detail',
