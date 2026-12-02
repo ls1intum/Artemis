@@ -138,7 +138,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(studentExamService.generateIndividualStudentExam(exam, student1).getId()).isEqualTo(first.getId());
         assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(1);
 
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(exam);
         StudentExam attempt = studentExamService.generateIndividualStudentExam(exam, student1);
         assertThat(attempt.getId()).isNotEqualTo(first.getId());

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Renames the exam modes TEST and TEST_WITH_SUPERVISED_SESSION to PRACTICE and PRACTICE_WITH_SUPERVISED_SESSION
+         (the ExamMode Java enum). MySQL stores the column as ENUM, so its type has to accept both spellings while the
+         rows are rewritten and is narrowed to the new spelling afterwards. PostgreSQL stores plain text and only needs
+         the rows rewritten. The raw ALTER TABLE statements repeat NOT NULL and the default, because MODIFY drops them
+         otherwise. -->
+    <changeSet id="20261202104641-1-widen-exam-mode-mysql" author="krusche" dbms="mysql">
+        <sql>
+            ALTER TABLE exam MODIFY exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE exam MODIFY exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261202104641-2-rename-exam-modes" author="krusche">
+        <update tableName="exam">
+            <column name="exam_mode" value="PRACTICE"/>
+            <where>exam_mode = 'TEST'</where>
+        </update>
+        <update tableName="exam">
+            <column name="exam_mode" value="PRACTICE_WITH_SUPERVISED_SESSION"/>
+            <where>exam_mode = 'TEST_WITH_SUPERVISED_SESSION'</where>
+        </update>
+        <rollback>
+            <update tableName="exam">
+                <column name="exam_mode" value="TEST"/>
+                <where>exam_mode = 'PRACTICE'</where>
+            </update>
+            <update tableName="exam">
+                <column name="exam_mode" value="TEST_WITH_SUPERVISED_SESSION"/>
+                <where>exam_mode = 'PRACTICE_WITH_SUPERVISED_SESSION'</where>
+            </update>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261202104641-3-narrow-exam-mode-mysql" author="krusche" dbms="mysql">
+        <sql>
+            ALTER TABLE exam MODIFY exam_mode ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE exam MODIFY exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
