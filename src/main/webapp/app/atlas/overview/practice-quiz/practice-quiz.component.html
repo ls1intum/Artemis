@@ -51,6 +51,10 @@
                         <fa-icon [icon]="faPlay" class="me-1" />
                         <span>{{ isLoading() ? 'Generating...' : 'Generate Quiz' }}</span>
                     </button>
+                } @else if (practiceReady() === undefined && !isLoading()) {
+                    <button tumAetUiButton type="button" severity="secondary" data-testid="retry-practice-readiness" [disabled]="checkingReadiness()" (click)="checkReadiness()">
+                        <span jhiTranslate="entity.action.retry"></span>
+                    </button>
                 }
             </div>
 

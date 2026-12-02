@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { EMPTY, Observable, Subscription, catchError, forkJoin, of, throwError } from 'rxjs';
+import { EMPTY, Observable, Subscription, catchError, finalize, forkJoin, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck, faHistory, faListCheck, faPlay, faRedo } from '@fortawesome/free-solid-svg-icons';
@@ -67,6 +67,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
     readonly reviewSession = signal<PracticeSessionReviewDTO | null>(null);
     readonly pastSessions = signal<PracticeSessionSummaryDTO[] | undefined>(undefined);
     readonly practiceReady = signal<boolean | undefined>(undefined);
+    readonly checkingReadiness = signal(false);
 
     // Questions and selections for active QUIZ mode
     readonly activeQuestions = signal<MultipleChoiceQuestion[]>([]);
@@ -166,6 +167,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
     }
 
     private loadOverviewDetails(cId: number): void {
+        // This refresh supersedes a readiness check started from the overview or review.
+        this.cancelCourseRequests();
+        this.isLoading.set(true);
         this.practiceReady.set(undefined);
         const overview = forkJoin({
             sessions: this.overviewResult(this.practiceQuizService.getPastSessions(cId)),
@@ -177,6 +181,20 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 this.practiceReady.set(ready);
                 this.isLoading.set(false);
             }),
+        );
+    }
+
+    checkReadiness(): void {
+        const courseId = this.activeCourseId();
+        if (!courseId || this.practiceReady() !== undefined || this.checkingReadiness() || (this.state() === 'OVERVIEW' && this.isLoading())) {
+            return;
+        }
+        this.checkingReadiness.set(true);
+        const readiness = this.overviewResult(this.practiceQuizService.isPracticeReady(courseId));
+        this.courseRequests.add(
+            this.guardPracticeAccess(readiness)
+                .pipe(finalize(() => this.checkingReadiness.set(false)))
+                .subscribe((ready) => this.practiceReady.set(ready)),
         );
     }
 
@@ -418,12 +436,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.reviewSelectedAnswerOptions.set(selections);
         this.questionScores.set(scores);
         this.state.set('REVIEW');
-        const courseId = this.activeCourseId();
-        if (courseId && this.practiceReady() === undefined) {
-            // Resuming directly into a session skips the overview's readiness check.
-            const readiness = this.overviewResult(this.practiceQuizService.isPracticeReady(courseId));
-            this.courseRequests.add(this.guardPracticeAccess(readiness).subscribe((ready) => this.practiceReady.set(ready)));
-        }
+        // Resuming directly into a session skips the overview's readiness check.
+        this.checkReadiness();
     }
 
     /**
@@ -434,11 +448,9 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         if (this.isSubmitting() || this.isLoading()) {
             return;
         }
-        this.cancelCourseRequests();
         this.resetView();
         const cId = this.activeCourseId();
         if (cId) {
-            this.isLoading.set(true);
             this.loadOverviewDetails(cId);
         }
     }

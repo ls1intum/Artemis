@@ -160,6 +160,7 @@ describe('PracticeQuizComponent', () => {
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).toBeNull();
         expect(component.practiceReady()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="retry-practice-readiness"]')).toBeNull();
         expect(component.pastSessions()).toEqual([mockSummary]);
         component.startNewQuiz();
         expect(start).not.toHaveBeenCalled();
@@ -208,6 +209,71 @@ describe('PracticeQuizComponent', () => {
         expect(component.reviewSession()).toEqual(mockReview);
         component.startNewQuiz();
         expect(start).not.toHaveBeenCalled();
+    });
+
+    it('retries only readiness after a temporary failure and enables Generate when questions are ready', () => {
+        const retryResult = new Subject<boolean>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        const history = vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        const readiness = vi
+            .mocked(practiceQuizService.isPracticeReady)
+            .mockReturnValueOnce(throwError(() => ({ status: 503 })))
+            .mockReturnValue(retryResult);
+        fixture.detectChanges();
+
+        const retry = fixture.nativeElement.querySelector('[data-testid="retry-practice-readiness"]') as HTMLButtonElement;
+        retry.click();
+        retry.click();
+        fixture.detectChanges();
+        expect(retry.disabled).toBe(true);
+        expect(readiness).toHaveBeenCalledTimes(2);
+        expect(history).toHaveBeenCalledExactlyOnceWith(1);
+
+        retryResult.next(true);
+        retryResult.complete();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="retry-practice-readiness"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).not.toBeNull();
+    });
+
+    it('keeps fresh overview readiness when an earlier retry fails after resuming an empty attempt', () => {
+        const retryResult = new Subject<boolean>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([{ ...sessionWithoutQuestions, completed: false }]));
+        vi.spyOn(practiceQuizService, 'resumeSession').mockReturnValue(of(sessionWithoutQuestions));
+        vi.mocked(practiceQuizService.isPracticeReady)
+            .mockReturnValueOnce(throwError(() => ({ status: 503 })))
+            .mockReturnValueOnce(retryResult)
+            .mockReturnValue(of(true));
+        fixture.detectChanges();
+
+        fixture.nativeElement.querySelector('[data-testid="retry-practice-readiness"]').click();
+        expect(retryResult.observed).toBe(true);
+        fixture.nativeElement.querySelector('tbody button').click();
+        expect(component.practiceReady()).toBe(true);
+        retryResult.error({ status: 503 });
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="start-practice-quiz"]')).not.toBeNull();
+    });
+
+    it('cancels a pending readiness retry when switching courses', () => {
+        const retryResult = new Subject<boolean>();
+        vi.spyOn(practiceQuizService, 'getCurrentSession').mockReturnValue(of(null));
+        vi.spyOn(practiceQuizService, 'getPastSessions').mockReturnValue(of([]));
+        vi.mocked(practiceQuizService.isPracticeReady)
+            .mockReturnValueOnce(throwError(() => ({ status: 503 })))
+            .mockReturnValueOnce(retryResult)
+            .mockReturnValue(of(false));
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('[data-testid="retry-practice-readiness"]').click();
+
+        paramMap.next(convertToParamMap({ courseId: '2' }));
+        expect(retryResult.observed).toBe(false);
+        retryResult.error({ status: 403 });
+        expect(component.checkingReadiness()).toBe(false);
+        expect(component.state()).toBe('OVERVIEW');
+        expect(component.practiceReady()).toBe(false);
     });
 
     it('allows starting a ready quiz when history fails to load', () => {
