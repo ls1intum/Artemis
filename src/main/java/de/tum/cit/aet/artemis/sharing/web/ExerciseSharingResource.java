@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -67,6 +68,8 @@ import de.tum.cit.aet.artemis.sharing.util.SharingChecksum;
 public class ExerciseSharingResource {
 
     private static final Logger log = LoggerFactory.getLogger(ExerciseSharingResource.class);
+
+    private static final Pattern DECIMAL_PORT = Pattern.compile("[0-9]+");
 
     private static final String ENTITY_NAME = "programmingExercise";
 
@@ -294,7 +297,7 @@ public class ExerciseSharingResource {
             return StringUtils.isNotBlank(hostAndPort);
         }
         String port = hostAndPort.substring(portSeparator + 1);
-        return portSeparator > 0 && port.length() <= 5 && port.matches("[0-9]+") && Integer.parseInt(port) <= 65535;
+        return portSeparator > 0 && port.length() <= 5 && DECIMAL_PORT.matcher(port).matches() && Integer.parseInt(port) <= 65535;
     }
 
     /**
