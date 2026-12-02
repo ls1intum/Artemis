@@ -544,7 +544,9 @@ describe('CourseRequestsComponent', () => {
             mockCourseRequestService.updateRequest.mockReturnValue(throwError(() => errorResponse));
             component.editForm.patchValue({
                 title: 'Test Course',
-                shortName: 'TC',
+                shortName: 'TC1',
+                startDate: dayjs('2025-10-01'),
+                endDate: dayjs('2026-03-31'),
                 semester: 'WS25/26',
                 additionalTestCourse: true,
                 reason: 'Valid reason',
@@ -552,6 +554,7 @@ describe('CourseRequestsComponent', () => {
 
             component.saveEdit();
 
+            expect(mockCourseRequestService.updateRequest).toHaveBeenCalledOnce();
             expect(alertService.warning).not.toHaveBeenCalled();
             expect(alertService.error).not.toHaveBeenCalled();
             expect(component.isSubmittingEdit()).toBe(false);

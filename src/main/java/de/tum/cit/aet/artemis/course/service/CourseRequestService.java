@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.course.service;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.COURSE_SHORT_NAME_MAX_LENGTH;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.io.IOException;
@@ -379,10 +380,12 @@ public class CourseRequestService {
         }
 
         // Find a unique short name by appending a number if necessary
-        String candidate = base;
+        int maxLength = additionalTestCourse ? COURSE_SHORT_NAME_MAX_LENGTH - TEST_COURSE_SHORT_NAME_PREFIX.length() : COURSE_SHORT_NAME_MAX_LENGTH;
+        String candidate = base.substring(0, Math.min(base.length(), maxLength));
         int counter = 1;
         while (isShortNameTaken(candidate) || additionalTestCourse && isShortNameTaken(testCourseShortName(candidate))) {
-            candidate = base + counter;
+            String suffix = Integer.toString(counter);
+            candidate = base.substring(0, Math.min(base.length(), maxLength - suffix.length())) + suffix;
             counter++;
         }
 

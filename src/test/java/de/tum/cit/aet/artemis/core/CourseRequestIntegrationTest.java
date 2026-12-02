@@ -905,6 +905,21 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withTakenShortNameAndAdditionalTestCourse_reservesRoomForPrefixAndCollisionSuffix() throws Exception {
+        postCreateRequest("ATCLNG", false, null);
+        createTestCourseRequest("Taken Test Course", "test" + "A".repeat(20));
+
+        CourseRequestCreateDTO createDTO = new CourseRequestCreateDTO("A ".repeat(21).trim(), "ATCLNG", "WS26/27", FIXED_START, FIXED_START.plusMonths(3), false, null,
+                "Reason for request.", true);
+
+        Map<String, Object> errorResponse = performPostAndGetErrorResponse(createDTO);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) errorResponse.get("params");
+        assertThat(params).containsEntry("suggestedShortName", "A".repeat(19) + "1");
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void saveAllWithDefaultConfigurations_keepsNoEarlierCourseWhenALaterOneFails() {
         String takenShortName = "atcdup";

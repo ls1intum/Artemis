@@ -217,7 +217,10 @@ describe('CourseRequestComponent', () => {
         courseRequestService.create.mockReturnValue(throwError(() => errorResponse));
         component.form.patchValue({
             title: 'New Course',
-            shortName: 'NC',
+            semester: 'WS25/26',
+            shortName: 'NC1',
+            startDate: dayjs('2025-10-01'),
+            endDate: dayjs('2026-03-31'),
             additionalTestCourse: true,
             reason: 'A valid reason for the request',
         });
@@ -225,6 +228,7 @@ describe('CourseRequestComponent', () => {
         component.submit();
 
         // The alert service translates the key of the server, a second generic message would only repeat it
+        expect(courseRequestService.create).toHaveBeenCalledOnce();
         expect(alertService.warning).not.toHaveBeenCalled();
         expect(alertService.error).not.toHaveBeenCalled();
         expect(component.isSubmitting()).toBe(false);
