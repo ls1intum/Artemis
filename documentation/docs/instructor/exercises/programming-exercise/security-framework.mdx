@@ -261,16 +261,19 @@ Each policy shows its file, its name, the supervised code it applies to and two 
   policy of their class, so you select them together.
 
 The name of a policy determines its file name, for example `StressTests.yaml` for **Stress Tests**.
-**Add Security Policy** creates a new policy next to the existing ones. It declares the helper classes of the existing
-policy as test code, so the test cases you move to it can still use them; remove those they do not need.
+**Add Security Policy** creates a new policy next to the existing ones. It starts with the allowed resource accesses of
+the existing policy and declares its helper classes as test code, so the test cases you move to it keep what they used;
+remove what they do not need.
 **Delete policy**, the trash icon of a policy, deletes it.
 
 Every change stays an unsaved change, marked in the editor, until you save. Ares keeps enforcing the saved policies
 until then. **Review and Save** opens a review that shows the changes of every file side by side: the policy files,
 and the test classes whose `@Policy` annotations change because a test case moves to another policy. It also lists
-the test case assignments that change and checks the policies against the pinned Ares version; a version that does
-not accept them blocks the save. **Save Changes** then creates one commit with the description you enter, and the
-template and solution builds run again. **Discard** drops every unsaved change instead.
+the test case assignments that change, with the test cases that lose their policy when a class is no longer assigned as
+a whole, and checks the policies against the pinned Ares version; a version that does not accept them blocks the save.
+**Save Changes** then creates one commit with the description you enter, and the template and solution builds run
+again. **Discard** drops every unsaved change instead. Saving writes the policy files in a fixed format; a comment stays
+above the setting or entry it describes, unless your change removes or edits that entry.
 
 **View YAML** shows the file of a policy read-only, as saved and with your unsaved changes, whose lines are
 highlighted. The keys are the names the [Ares 2 policy reference](https://ls1intum.github.io/Ares2/instructor/policy-reference)

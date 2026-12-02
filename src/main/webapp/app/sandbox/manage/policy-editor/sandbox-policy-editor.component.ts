@@ -411,7 +411,7 @@ export class SandboxPolicyEditorComponent {
         return this.structure() === undefined ? 'loading' : 'ready';
     });
 
-    /** The test case assignments the save changes. */
+    /** The test case assignments the save changes: one for each entry a policy assigns or no longer assigns, as the save bar counts them. */
     readonly reviewAssignments = computed<AssignmentChange[]>(() => {
         const changes: AssignmentChange[] = [];
         const structure = this.structure();
@@ -421,11 +421,11 @@ export class SandboxPolicyEditorComponent {
             const file = fileNameOf(this.paths().get(policy.id) ?? '');
             const { added, removed } = listChanges(policy.baseTests, policy.tests);
             added.forEach((entry) => changes.push({ sign: '+', entry, file }));
-            removed.forEach((entry) => releasedEntries(entry, assigned, structure).forEach((released) => changes.push({ sign: '−', entry: released, file })));
+            removed.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
         }
         for (const policy of this.deletedPolicies()) {
             const file = fileNameOf(policy.file?.policyPath ?? '');
-            policy.baseTests.forEach((entry) => releasedEntries(entry, assigned, structure).forEach((released) => changes.push({ sign: '−', entry: released, file })));
+            policy.baseTests.forEach((entry) => changes.push(removal(entry, file, assigned, structure)));
         }
         return changes;
     });
@@ -1037,20 +1037,21 @@ function errorKeyOf(error: HttpErrorResponse): string | undefined {
 
 /**
  * @param tests the entries of every policy after the change
- * @returns the entries a released entry stands for: the test cases of a class that the change splits, except those another entry assigns, or the entry
+ * @returns the change of an entry that a policy no longer assigns; for a test class that the change splits, i.e. some of whose test cases an entry still
+ *          assigns, also the test cases that no entry assigns any more, which then run under the default policy of Ares
  */
-function releasedEntries(entry: string, tests: readonly string[], structure: SandboxTestStructure | undefined): string[] {
+function removal(entry: string, file: string, tests: readonly string[], structure: SandboxTestStructure | undefined): AssignmentChange {
     if (entry.includes(TEST_CASE_SEPARATOR) || !tests.some((test) => test.includes(TEST_CASE_SEPARATOR) && testClassOf(test) === entry)) {
-        return [entry];
+        return { sign: '−', entry, file };
     }
     const testClass = structure?.testClasses?.find((candidate) => candidate.qualifiedName === entry);
-    const testCases = [...(testClass?.testCases ?? []), ...(testClass?.inheritedCases ?? [])];
-    if (!testCases.length) {
-        return [entry];
+    if (!testClass) {
+        // Without the test structure, e.g. while it loads, the review does not know which test cases the split releases.
+        return { sign: '−', entry, file };
     }
     // A test case whose own annotation switches the sandbox off keeps it, so the split does not release it.
-    return testCases
-        .filter((testCase) => !testClass?.fixedCases?.includes(testCase))
-        .map((testCase) => entry + TEST_CASE_SEPARATOR + testCase)
-        .filter((testCase) => !tests.includes(testCase));
+    const released = [...(testClass.testCases ?? []), ...(testClass.inheritedCases ?? [])]
+        .filter((testCase) => !testClass.fixedCases?.includes(testCase))
+        .filter((testCase) => !tests.includes(entry + TEST_CASE_SEPARATOR + testCase));
+    return { sign: '−', entry, file, released };
 }

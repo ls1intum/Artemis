@@ -682,8 +682,16 @@ describe('SandboxPolicyEditorComponent', () => {
                 { sign: '+', entry: 'de.example.MergeTest', file: 'Policy2.yaml' },
                 { sign: '−', entry: 'de.example.OtherTest', file: 'Second.yaml' },
             ]);
+            // The new policy starts with the file permission of the first one; the summary counts the two assignments the list shows.
             expect(comp.reviewSummary()).toBe(
-                'artemisApp.sandbox.editor.review.changed.testCases.one · artemisApp.sandbox.editor.review.changed.settings.other · artemisApp.sandbox.editor.review.basedOn',
+                [
+                    'artemisApp.sandbox.editor.review.changed.restrictions.one',
+                    'artemisApp.sandbox.editor.review.changed.testCases.other',
+                    'artemisApp.sandbox.editor.review.changed.added.one',
+                    'artemisApp.sandbox.editor.review.changed.deleted.one',
+                    'artemisApp.sandbox.editor.review.changed.renamed.one',
+                    'artemisApp.sandbox.editor.review.basedOn',
+                ].join(' · '),
             );
             expect(comp.reviewAssignmentsState()).toBe('ready');
         });
@@ -705,7 +713,7 @@ describe('SandboxPolicyEditorComponent', () => {
 
             structure.error(new HttpErrorResponse({ status: 500 }));
             expect(comp.reviewAssignmentsState()).toBe('failed');
-            // Without the test cases, the class itself is listed as released.
+            // Without the test cases, the class is listed without the test cases it releases.
             expect(comp.reviewAssignments()).toContainEqual({ sign: '−', entry: 'de.example.SortingTest', file: 'SecurityPolicy.yaml' });
 
             api.getTestStructure.mockReturnValue(
@@ -713,11 +721,12 @@ describe('SandboxPolicyEditorComponent', () => {
             );
             handlers.requestStructure();
             expect(comp.reviewAssignmentsState()).toBe('ready');
+            // One change for each entry, as the save bar counts them; the class names the test cases that lose their policy.
             expect(comp.reviewAssignments()).toEqual([
                 { sign: '+', entry: 'de.example.SortingTest#sorts', file: 'SecurityPolicy.yaml' },
-                { sign: '−', entry: 'de.example.SortingTest#merges', file: 'SecurityPolicy.yaml' },
-                { sign: '−', entry: 'de.example.SortingTest#inherited', file: 'SecurityPolicy.yaml' },
+                { sign: '−', entry: 'de.example.SortingTest', file: 'SecurityPolicy.yaml', released: ['merges', 'inherited'] },
             ]);
+            expect(comp.changeParts().testCases).toBe(comp.reviewAssignments().length);
             answerSaves();
             handlers.saveReviewed('Split');
             expect(sent().commitMessage).toBe('Split');

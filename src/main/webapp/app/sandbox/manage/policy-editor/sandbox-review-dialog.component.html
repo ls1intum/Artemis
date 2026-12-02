@@ -102,6 +102,18 @@
                                 <span class="sr-only" [jhiTranslate]="assignment.sign === '+' ? prefix + 'assigned' : prefix + 'released'"></span>
                                 <span class="sp-mono">{{ assignment.entry.replace('#', '.') }}</span>
                                 <span class="sp-mut">{{ (assignment.sign === '+' ? prefix + 'to' : prefix + 'from') | artemisTranslate: { file: assignment.file } }}</span>
+                                @if (assignment.released; as released) {
+                                    <span class="sp-mut basis-full ps-4 text-xs" data-testid="sandbox-review-released">
+                                        @if (released.length) {
+                                            {{
+                                                prefix + (released.length === 1 ? 'releasedCases.one' : 'releasedCases.other')
+                                                    | artemisTranslate: { testCases: released.join(', ') }
+                                            }}
+                                        } @else {
+                                            {{ prefix + 'splitCases' | artemisTranslate }}
+                                        }
+                                    </span>
+                                }
                             </li>
                         }
                     </ul>

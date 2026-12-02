@@ -29,6 +29,11 @@ export interface AssignmentChange {
     sign: '+' | '−';
     entry: string;
     file: string;
+    /**
+     * For a test class that a policy no longer assigns as a whole while it still assigns some of its test cases on their own: the names of the test cases
+     * that no policy assigns after the save, which then run under the default policy of Ares; empty if every test case stays assigned
+     */
+    released?: string[];
 }
 
 /** Whether the review lists every test case assignment the save changes, see {@link SandboxReviewDialogComponent.assignmentsState}. */

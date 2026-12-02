@@ -533,9 +533,17 @@
                             "one": "1 declared test class changed",
                             "other": "{{ count }} declared test classes changed"
                         },
-                        "settings": {
-                            "one": "1 policy setting changed",
-                            "other": "{{ count }} policy settings changed"
+                        "added": {
+                            "one": "1 security policy added",
+                            "other": "{{ count }} security policies added"
+                        },
+                        "deleted": {
+                            "one": "1 security policy deleted",
+                            "other": "{{ count }} security policies deleted"
+                        },
+                        "renamed": {
+                            "one": "1 security policy renamed",
+                            "other": "{{ count }} security policies renamed"
                         }
                     },
                     "basedOn": "based on commit {{ commit }}",
@@ -561,6 +569,11 @@
                     "released": "Released:",
                     "to": "to {{ file }}",
                     "from": "from {{ file }}",
+                    "releasedCases": {
+                        "one": "No policy assigns {{ testCases }} any more, so it runs under the restrictive default policy of Ares2.",
+                        "other": "No policy assigns {{ testCases }} any more, so they run under the restrictive default policy of Ares2."
+                    },
+                    "splitCases": "Its test cases stay assigned, now one by one.",
                     "fixFirst": "Fix these before saving",
                     "incompatible": "Version {{ version }} does not accept these parts of the policies, so every test would fail. Remove them or choose a newer version in the sandbox settings above:",
                     "commitMessage": "Description of the change",
