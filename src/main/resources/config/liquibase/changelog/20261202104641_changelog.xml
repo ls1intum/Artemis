@@ -4,9 +4,9 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <!-- Renames the exam modes TEST and TEST_WITH_SUPERVISED_SESSION to PRACTICE and PRACTICE_WITH_SUPERVISED_SESSION
-         (the ExamMode Java enum). MySQL stores the column as ENUM, so its type has to accept both spellings while the
+         (the ExamMode Java enum). MySQL and H2 store the column as ENUM, so its type has to accept both spellings while the
          rows are rewritten and is narrowed to the new spelling afterwards. PostgreSQL stores plain text and only needs
-         the rows rewritten. The raw ALTER TABLE statements repeat NOT NULL and the default, because MODIFY drops them
+         the rows rewritten. The raw ALTER TABLE statements repeat NOT NULL and the default, because MySQL's MODIFY drops them
          otherwise. -->
     <changeSet id="20261202104641-1-widen-exam-mode-mysql" author="krusche" dbms="mysql">
         <sql>
@@ -15,6 +15,17 @@
         <rollback>
             <sql>
                 ALTER TABLE exam MODIFY exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261202104641-1-widen-exam-mode-h2" author="krusche" dbms="h2">
+        <sql>
+            ALTER TABLE exam ALTER COLUMN exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') DEFAULT 'REAL' NOT NULL
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE exam ALTER COLUMN exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION') DEFAULT 'REAL' NOT NULL
             </sql>
         </rollback>
     </changeSet>
@@ -47,6 +58,17 @@
         <rollback>
             <sql>
                 ALTER TABLE exam MODIFY exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') NOT NULL DEFAULT 'REAL'
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261202104641-3-narrow-exam-mode-h2" author="krusche" dbms="h2">
+        <sql>
+            ALTER TABLE exam ALTER COLUMN exam_mode ENUM('REAL','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') DEFAULT 'REAL' NOT NULL
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE exam ALTER COLUMN exam_mode ENUM('REAL','TEST','TEST_WITH_SUPERVISED_SESSION','PRACTICE','PRACTICE_WITH_SUPERVISED_SESSION') DEFAULT 'REAL' NOT NULL
             </sql>
         </rollback>
     </changeSet>
