@@ -366,23 +366,37 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(complaintsLink.getAttribute('aria-label')).toBe('artemisApp.exercise.complaints');
     });
 
-    it('should point tutors of a team exercise to the teams page of the exercise', () => {
+    it.each([
+        ['while submissions are listed', true],
+        ['when no submission is listed', false],
+    ])('should point tutors of a team exercise to the teams page of the exercise once, %s', (_situation, hasSubmissions) => {
+        // Assessments of a team exercise are started on the teams page, so the link must not depend on whether the submissions table is shown.
         accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
         const teamExercise = { ...modelingExercise, teamMode: true } as ModelingExercise;
         exerciseServiceGetForTutorsStub.mockReturnValue(of(new HttpResponse({ body: teamExercise, headers: new HttpHeaders() })));
         comp.exerciseId.set(teamExercise.id!);
+        fixture.detectChanges();
+        if (!hasSubmissions) {
+            comp.unassessedSubmissionByRound.set([]);
+            comp.assessedSubmissionsByRound.set([]);
+            fixture.detectChanges();
+        }
+        expect(comp.showSubmissionsForRound(0)).toBe(hasSubmissions);
+
+        // one link in total, even though the dashboard renders one block per correction round
+        const teamPagesLinks = fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]');
+        expect(teamPagesLinks).toHaveLength(1);
+        expect(teamPagesLinks[0].getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
+        expect(teamPagesLinks[0].closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+    });
+
+    it('should not point tutors of an individual exercise to a teams page', () => {
+        accountService.userIdentity.set({ id: 10, login: 'tutor1' } as User);
 
         fixture.detectChanges();
 
-        // the banner replaces the submissions table, so the tutor has no submissions to assess yet
-        comp.unassessedSubmissionByRound.set([]);
-        comp.assessedSubmissionsByRound.set([]);
-        fixture.detectChanges();
-
-        const teamPagesLink = fixture.nativeElement.querySelector('[data-testid="team-pages-link"]') as HTMLAnchorElement;
-        expect(teamPagesLink).not.toBeNull();
-        expect(teamPagesLink.getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
-        expect(teamPagesLink.closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+        expect(comp.exercise().teamMode).toBeFalsy();
+        expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]')).toBeNull();
     });
 
     it.each([
