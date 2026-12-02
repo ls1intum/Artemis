@@ -426,12 +426,15 @@ final class MavenAgentDetection {
         BitSet declared = new BitSet(code.length());
         Map<String, String> values = new HashMap<>();
         Set<String> replaceable = new HashSet<>();
-        elements(MAVEN_PROPERTIES, MAVEN_PROPERTIES_END, code).forEach(section -> {
+        List<MatchResult> sections = elements(MAVEN_PROPERTIES, MAVEN_PROPERTIES_END, code).toList();
+        List<String> parents = enclosingElements(code, sections);
+        for (int index = 0; index < sections.size(); index++) {
+            MatchResult section = sections.get(index);
             // Only the properties of the project or of a profile are properties of the build; a properties element elsewhere, e.g. a parameter in the
             // configuration of a plugin, sets none.
-            String parent = enclosingElement(code, section.start());
+            String parent = parents.get(index);
             if (!parent.equals(PROJECT) && !parent.equals(PROFILE)) {
-                return;
+                continue;
             }
             if (!profiles[section.start()]) {
                 declared.set(section.start(), section.end());
@@ -442,24 +445,35 @@ final class MavenAgentDetection {
                 Stream.concat(MAVEN_PROPERTY.matcher(section.group(1)).results(), MAVEN_EMPTY_ELEMENT.matcher(section.group(1)).results())
                         .forEach(property -> replaceable.add(property.group(1)));
             }
-        });
+        }
         return new MavenProperties(values, replaceable, declared);
     }
 
-    /** @return the name of the element the offset lies directly in, e.g. {@code project} for the properties of the POM; empty outside every element */
-    private static String enclosingElement(String code, int offset) {
+    /**
+     * Reads the tags of the POM once, however many elements there are.
+     *
+     * @param elements elements of the POM in the order they start in
+     * @return for each element, the name of the element it lies directly in, e.g. {@code project} for the properties of the POM; empty outside every element
+     */
+    private static List<String> enclosingElements(String code, List<MatchResult> elements) {
+        List<String> parents = new ArrayList<>(elements.size());
         Deque<String> open = new ArrayDeque<>();
         Matcher tag = MAVEN_TAG.matcher(code);
-        while (tag.find() && tag.start() < offset) {
-            int change = depthChange(tag);
-            if (change > 0) {
-                open.push(tag.group(2));
+        boolean found = tag.find();
+        for (MatchResult element : elements) {
+            while (found && tag.start() < element.start()) {
+                int change = depthChange(tag);
+                if (change > 0) {
+                    open.push(tag.group(2));
+                }
+                else if (change < 0 && !open.isEmpty()) {
+                    open.pop();
+                }
+                found = tag.find();
             }
-            else if (change < 0 && !open.isEmpty()) {
-                open.pop();
-            }
+            parents.add(open.isEmpty() ? "" : open.peek());
         }
-        return open.isEmpty() ? "" : open.peek();
+        return parents;
     }
 
     /** The names of the properties the text refers to, also through the values of the properties it refers to. */

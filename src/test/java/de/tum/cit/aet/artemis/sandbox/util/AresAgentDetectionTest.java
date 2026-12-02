@@ -136,6 +136,14 @@ class AresAgentDetectionTest {
         String unclosed = maven.replace("</project>", "<profiles>" + "<profile>".repeat(size / 10) + "</profiles></project>");
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(unclosed))).isTrue();
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace("</project>", "<plugin>".repeat(size / 8) + "</project>")))).isTrue();
+        // Many profiles with properties, whose scope in the POM is read in one pass, not once for each of them.
+        StringBuilder profiles = new StringBuilder("<profiles>");
+        for (int profile = 0; profile < 12_000; profile++) {
+            profiles.append("<profile><id>p").append(profile).append("</id><properties><x/></properties></profile>");
+        }
+        String manyProperties = maven.replace("</project>", profiles + "</profiles></project>");
+        assertThat(manyProperties.length()).isLessThan(1 << 20);
+        assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(manyProperties))).isTrue();
         // Many malformed configuration starts in an execution of Surefire.
         String configurations = inSurefirePlugin(maven, "<executions><execution><id>more</id>" + "<configuration ".repeat(size / 16) + "</execution></executions>");
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(configurations))).isTrue();
