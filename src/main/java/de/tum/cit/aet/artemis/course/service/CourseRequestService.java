@@ -403,8 +403,8 @@ public class CourseRequestService {
         if (!shortName.regionMatches(true, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX, 0, CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length())) {
             return false;
         }
-        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length())).filter(CourseRequest::isAdditionalTestCourse)
-                .filter(other -> !other.getId().equals(currentRequestId)).isPresent();
+        return courseRequestRepository.findOneByShortNameIgnoreCase(shortName.substring(CourseRequest.TEST_COURSE_SHORT_NAME_PREFIX.length()))
+                .filter(CourseRequest::isAdditionalTestCourse).filter(other -> !other.getId().equals(currentRequestId)).isPresent();
     }
 
     private String generateRandomLetters(int length) {

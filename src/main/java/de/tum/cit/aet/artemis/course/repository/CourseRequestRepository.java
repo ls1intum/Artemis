@@ -46,7 +46,13 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
     boolean overlapsReservedNames(@Param("excludedId") long excludedId, @Param("primaryName") String primaryName, @Param("companionName") String companionName,
             @Param("prefix") String prefix);
 
-    /** Serializes creation and renaming across users so both reserved names and the pending limit are checked before the same commit. */
+    /**
+     * Serializes creation and renaming across users so both reserved names and the pending limit are checked before the same commit.
+     *
+     * @param courseRequest          the pending request to create or rename
+     * @param maximumPendingRequests the number of pending requests a user may have
+     * @return the saved request
+     */
     @Transactional
     default CourseRequest savePendingWithReservedNames(CourseRequest courseRequest, int maximumPendingRequests) {
         lockShortNames();
