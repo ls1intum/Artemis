@@ -106,19 +106,26 @@ public class LocalVCAccessLogRecorderService {
      *
      * @param optionalParticipation    the participation that owns the repository, if any
      * @param exerciseId               the exercise the repository belongs to
-     * @param repositoryTypeOrUserName the repository type, or the login of the student the repository belongs to
+     * @param repositoryUri           the requested repository
      * @return the target, empty for a repository that has neither a participation nor is the tests or an auxiliary repository, and if the auxiliary repository cannot be looked
      *         up: the operation is authorized already, and a failure to describe it for the log must not reject it
      */
-    public Optional<AccessLogTarget> targetOf(Optional<ProgrammingExerciseParticipation> optionalParticipation, long exerciseId, String repositoryTypeOrUserName) {
+    public Optional<AccessLogTarget> targetOf(Optional<ProgrammingExerciseParticipation> optionalParticipation, long exerciseId, LocalVCRepositoryUri repositoryUri) {
         if (optionalParticipation.isPresent()) {
             return Optional.of(new AccessLogTarget.OfParticipation(optionalParticipation.get().getId()));
         }
         try {
+            String repositoryTypeOrUserName = repositoryUri.getRepositoryTypeOrUserName();
+            if (!RepositoryType.TESTS.toString().equals(repositoryTypeOrUserName)) {
+                var owner = programmingExerciseParticipationService.getParticipationReferenceForRepository(repositoryTypeOrUserName, repositoryUri.toString(), repositoryUri.getProjectKey());
+                if (owner.isPresent()) {
+                    return Optional.of(new AccessLogTarget.OfParticipation(owner.get().getId()));
+                }
+            }
             return staffRepositoryTargetOf(exerciseId, repositoryTypeOrUserName).map(AccessLogTarget.class::cast);
         }
         catch (RuntimeException e) {
-            log.warn("Could not find the repository {} of exercise {} for the VCS access log, so the operation is not logged", repositoryTypeOrUserName, exerciseId, e);
+            log.warn("Could not find the repository {} of exercise {} for the VCS access log, so the operation is not logged", repositoryUri, exerciseId, e);
             return Optional.empty();
         }
     }

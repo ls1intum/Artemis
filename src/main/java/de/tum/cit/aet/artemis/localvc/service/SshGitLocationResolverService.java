@@ -117,7 +117,7 @@ public class SshGitLocationResolverService implements GitLocationResolver {
         else {
             try {
                 var participation = localVCServletService.authorizeUser(repositoryTypeOrUserName, user, exercise, repositoryAction, localVCRepositoryUri, true);
-                accessLogRecorder.cacheAttributesInSshSession(user, participation, accessLogRecorder.targetOf(participation, exercise.getId(), repositoryTypeOrUserName),
+                accessLogRecorder.cacheAttributesInSshSession(user, participation, accessLogRecorder.targetOf(participation, exercise.getId(), localVCRepositoryUri),
                         AuthenticationMechanism.SSH, AuthenticationContext.hostAddressOf(session.getClientAddress()), session);
             }
             catch (LocalVCForbiddenException e) {

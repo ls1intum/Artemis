@@ -254,7 +254,7 @@ public class LocalVCServletService {
             var optionalParticipation = authorizeUser(repositoryTypeOrUserName, user, exercise, repositoryAction, localVCRepositoryUri, false, participationForRepository);
             // The operation is written once, by the filter, when it is over. The requests of one operation have nothing in common that would let one find the entry of
             // another, so here only who this request is for is remembered.
-            accessLogRecorder.rememberSubjectHTTPS(request, user, accessLogRecorder.targetOf(optionalParticipation, exercise.exerciseId(), repositoryTypeOrUserName),
+            accessLogRecorder.rememberSubjectHTTPS(request, user, accessLogRecorder.targetOf(optionalParticipation, exercise.exerciseId(), localVCRepositoryUri),
                     authenticated.mechanism());
         }
         catch (LocalVCForbiddenException e) {

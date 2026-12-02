@@ -638,7 +638,7 @@ class LocalVCAccessLogRecorderServiceTest {
     void aFailureToFindTheAuxiliaryRepositoryDoesNotRejectTheAuthorizedOperation() {
         when(auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise("extras", 1L)).thenThrow(new IllegalStateException("the database is away"));
 
-        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, "extras")).isEmpty();
+        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git"))).isEmpty();
     }
 
     @Test
@@ -651,12 +651,12 @@ class LocalVCAccessLogRecorderServiceTest {
 
     @Test
     void theParticipationIsThePreferredTargetAndTheStaffRepositoryTheFallback() {
-        var participationTarget = accessLogRecorder.targetOf(Optional.of(testParticipation), 1L, "tests");
-        var staffTarget = accessLogRecorder.targetOf(Optional.empty(), 1L, "tests");
+        var participationTarget = accessLogRecorder.targetOf(Optional.of(testParticipation), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git"));
+        var staffTarget = accessLogRecorder.targetOf(Optional.empty(), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git"));
 
         assertThat(participationTarget).contains(new AccessLogTarget.OfParticipation(testParticipation.getId()));
         assertThat(staffTarget).contains(new AccessLogTarget.OfStaffRepository(1L, RepositoryType.TESTS, null, null));
-        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, "exercise")).isEmpty();
+        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-exercise.git"))).isEmpty();
     }
 
     @Test
@@ -691,6 +691,14 @@ class LocalVCAccessLogRecorderServiceTest {
         // there is no participation to remember, and the one of the command before is dropped
         verify(session).removeAttribute(SshConstants.PARTICIPATION_KEY);
         verify(session, never()).setAttribute(eq(SshConstants.PARTICIPATION_KEY), any());
+    }
+
+    @Test
+    void aSuccessfulStaffReadUsesTheParticipationWhenAnAuxiliaryRepositoryHasTheSameName() {
+        var uri = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git");
+        when(programmingExerciseParticipationService.getParticipationReferenceForRepository("extras", uri.toString(), uri.getProjectKey())).thenReturn(Optional.of(testParticipation));
+        assertThat(accessLogRecorder.targetOf(Optional.empty(), testExercise.getId(), uri)).contains(new AccessLogTarget.OfParticipation(testParticipation.getId()));
+        verifyNoInteractions(auxiliaryRepositoryService);
     }
 
     @Test
