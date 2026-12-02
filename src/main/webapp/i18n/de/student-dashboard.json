@@ -14,7 +14,7 @@
             "noStatistics": "Keine Statistik verfügbar",
             "cardNoExerciseLabel": "Keine Übung geplant",
             "cardExerciseLabel": "Nächste Übung:",
-            "points": "{{ totalAbsoluteScore }} / {{ totalReachableScore }} Punkte",
+            "points": "{{ totalAbsoluteScore }} / {{ totalMaxPoints }} Punkte",
             "cardScore": "Punktzahl",
             "cardManageCourse": "Kurs Verwalten",
             "archive": {
@@ -116,6 +116,7 @@
                 "lectures": "Vorlesungen",
                 "competencies": "Kompetenzen",
                 "learningPath": "Lernpfad",
+                "smartQuizzes": "Smart Quizzes",
                 "iris": "Iris",
                 "tutorialGroups": "Tutorien",
                 "more": "Mehr",
