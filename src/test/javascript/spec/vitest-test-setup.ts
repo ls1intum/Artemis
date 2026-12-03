@@ -137,7 +137,8 @@ window.getComputedStyle = function (element: Element, pseudoElt?: string | null)
             if (typeof prop === 'string' && prop.startsWith('--')) {
                 return '';
             }
-            return value;
+            // jsdom checks that a method runs on its own wrapper object, so a method read through the proxy must be bound to the target.
+            return typeof value === 'function' ? value.bind(target) : value;
         },
     });
 } as typeof window.getComputedStyle;
