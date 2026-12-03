@@ -564,14 +564,20 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     Integer countCourseMembers(@Param("courseId") long courseId);
 
     /**
-     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria.
+     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria. Courses that are related to the target course
+     * come first: the previous instance, then the other courses of its series, then its test courses or its main course. The sort of the page applies within these
+     * groups. Pass null for the ids of a course that has no such relation.
      *
-     * @param partialTitle title search term
-     * @param userId       the id of the user
-     * @param pageable     Pageable
+     * @param partialTitle     title search term
+     * @param userId           the id of the user
+     * @param targetCourseId   the course the material is imported into, which is ranked last
+     * @param previousCourseId the previous instance of the target course
+     * @param seriesId         the series of the target course
+     * @param mainCourseId     the main course of the target course if it is a test course
+     * @param pageable         Pageable
      * @return Page with course results
      */
-    @Query("""
+    @Query(value = """
             SELECT c
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
@@ -581,8 +587,60 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                     AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                                      de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 )
+            ORDER BY
+                CASE
+                    WHEN c.id = :targetCourseId THEN 3
+                    WHEN c.id = :previousCourseId THEN 0
+                    WHEN c.seriesId = :seriesId THEN 1
+                    WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
+                    ELSE 3
+                END ASC
+            """, countQuery = """
+            SELECT COUNT(c)
+            FROM Course c
+            WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
+                AND EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
+                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                )
             """)
-    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
+    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, @Param("targetCourseId") Long targetCourseId,
+            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
+
+    /**
+     * Searches all courses by a part of their title, for an administrator. Courses that are related to the target course come first: the previous instance, then
+     * the other courses of its series, then its test courses or its main course. The sort of the page applies within these groups. Pass null for the ids of
+     * a course that has no such relation.
+     *
+     * @param partialTitle     the text to look for in the title
+     * @param targetCourseId   the course the material is imported into, which is ranked last
+     * @param previousCourseId the previous instance of the target course
+     * @param seriesId         the series of the target course
+     * @param mainCourseId     the main course of the target course if it is a test course
+     * @param pageable         the page
+     * @return the matching courses of the requested page
+     */
+    @Query(value = """
+            SELECT c
+            FROM Course c
+            WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+            ORDER BY
+                CASE
+                    WHEN c.id = :targetCourseId THEN 3
+                    WHEN c.id = :previousCourseId THEN 0
+                    WHEN c.seriesId = :seriesId THEN 1
+                    WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
+                    ELSE 3
+                END ASC
+            """, countQuery = """
+            SELECT COUNT(c)
+            FROM Course c
+            WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+            """)
+    Page<Course> findByTitleRankedForImport(@Param("partialTitle") String partialTitle, @Param("targetCourseId") Long targetCourseId,
+            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
 
     /**
      * Searches all courses by a part of their title or short name, ignoring case. A blank term finds nothing. The wildcards of the term are matched literally.
