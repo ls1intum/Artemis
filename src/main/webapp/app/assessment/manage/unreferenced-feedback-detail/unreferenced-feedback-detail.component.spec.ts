@@ -116,6 +116,28 @@ describe('Unreferenced Feedback Detail Component', () => {
         expect(emitSpy).toHaveBeenCalledOnce();
     });
 
+    it('should show the linked criterion at once when a grading instruction is dropped onto a card whose link was removed', () => {
+        const instruction: GradingInstruction = { id: 1, credits: 2, feedback: 'test', gradingScale: 'good', instructionDescription: 'description of instruction', usageCount: 0 };
+        fixture.componentRef.setInput('feedback', { id: 1, detailText: 'feedback1', credits: 2, gradingInstruction: instruction } as Feedback);
+        fixture.componentRef.setInput('resultId', 1);
+        fixture.componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+        const card = fixture.debugElement.query((element) => element.name === 'jhi-unified-feedback');
+        card.componentInstance.removeGradingInstructionLink();
+        fixture.detectChanges();
+        expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).toBeNull();
+
+        // Same credits as before, so no input of the card changes: only the drop itself can refresh it.
+        vi.spyOn(sgiService, 'updateFeedbackWithStructuredGradingInstructionEvent').mockImplementation((currentFeedback) => {
+            currentFeedback.gradingInstruction = instruction;
+            currentFeedback.credits = instruction.credits;
+        });
+        card.nativeElement.dispatchEvent(new Event('drop', { bubbles: true }));
+        fixture.detectChanges();
+
+        expect(card.nativeElement.querySelector('[data-testid="linked-criterion"]')).not.toBeNull();
+    });
+
     it('should mark an accepted suggestion as adapted when a grading instruction is dropped onto it', () => {
         const instruction: GradingInstruction = { id: 1, credits: 2, feedback: 'test', gradingScale: 'good', instructionDescription: 'description of instruction', usageCount: 0 };
         const feedback = {
