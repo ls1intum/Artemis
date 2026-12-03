@@ -1108,6 +1108,21 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importFileUploadExerciseWithInvalidStoredPatternRequiresValidOverride() throws Exception {
+        fileUploadExercise.setFilePattern(",");
+        fileUploadExercise = fileUploadExerciseRepository.saveAndFlush(fileUploadExercise);
+        var importUrl = "/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId();
+        fileUploadExercise.setChannelName("import-c-source");
+        fileUploadExercise.setFilePattern(null);
+        request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+
+        fileUploadExercise.setFilePattern(" C ");
+        var imported = request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        assertThat(imported.filePattern()).isEqualTo("c");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void importFileUploadExercise_invalidPlagiarismDetectionConfig_badRequest() throws Exception {
         Course course = fileUploadExerciseUtilService.addEnrolledCourseWithFileUploadExercise(TEST_PREFIX);
         Exercise expectedFileUploadExercise = course.getExercises().stream().findFirst().orElseThrow();

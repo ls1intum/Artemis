@@ -368,8 +368,8 @@ describe('Course Management Update Component', () => {
             expect(comp.courseForm.get(['id'])?.value).toBe(course.id);
             expect(comp.courseForm.get(['title'])?.value).toBe(course.title);
             expect(comp.shortName.value).toBe(course.shortName);
-            expect(comp.courseForm.get(['startDate'])?.value).toBe(course.startDate);
-            expect(comp.courseForm.get(['endDate'])?.value).toBe(course.endDate);
+            expect(comp.courseForm.get(['startDate'])?.value).toEqual(course.startDate);
+            expect(comp.courseForm.get(['endDate'])?.value).toEqual(course.endDate);
             expect(comp.courseForm.get(['semester'])?.value).toBe(course.semester);
             expect(comp.courseForm.get(['defaultProgrammingLanguage'])?.value).toBe(course.defaultProgrammingLanguage);
             expect(comp.courseForm.get(['testCourse'])?.value).toBe(course.testCourse);
