@@ -1,4 +1,4 @@
-package de.tum.cit.aet.artemis.course.dto;
+package de.tum.cit.aet.artemis.course.domain;
 
 /**
  * How a course relates to the course material is imported into. The import dialogs list related courses first.

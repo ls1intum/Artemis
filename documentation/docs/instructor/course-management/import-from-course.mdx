@@ -2,7 +2,7 @@
 id: import-from-course
 title: Import from Course
 sidebar_label: Import from Course
-last_reviewed: 2026-11-03
+last_reviewed: 2026-12-03
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -32,6 +32,7 @@ After clicking the button, a dialog opens where you can search for and select th
 - Use the **search field** to filter courses by title.
 - The table displays the **title**, **short name**, and **semester** of each available course.
 - The current course is automatically excluded from the list.
+- Courses that are linked to the current course come first and carry a tag: the **Previous instance** of the same course, **Same course, other semester** for older instances, and the **Test course** or **Main course** of a test course. See [Linking course instances](#linking-course-instances).
 - Click **Select** next to the course you want to import from.
 
 <Image src={courseSelection} alt={"Course selection dialog"} size={ImageSize.medium} />
@@ -56,6 +57,16 @@ Options with no content in the source course are automatically disabled.
 <Image src={importOptions} alt={"Import options selection"} size={ImageSize.medium} />
 
 Click **Import** to start the import process, or **Back** to return to the course selection. A progress overlay will show the current status of the operation. After the import completes, the imported content is available in your course and can be edited as needed.
+
+## Linking Course Instances
+
+Artemis can keep the instances of a recurring course together, for example the same lecture in every winter semester. Linked instances are listed first when you import, and a test course is linked to the course it was created for.
+
+- **When you request a course**, choose the **Previous instance of this course** in the request form. The link is made when the request is accepted. If you asked for an additional test course, it is linked to the requested course automatically.
+- **For an existing course**, open the course settings (Course Management &rarr; your course &rarr; **Edit**) and choose the earlier instance under **Linked courses**. You must be an instructor of both courses. **Remove from series** takes the course out of its series again; the other instances stay linked.
+- **For a test course**, the settings show the course it belongs to.
+
+A course can only be linked to a regular course, and a test course is never part of a series. A course that has test courses cannot be turned into a test course. Deleting a course does not delete its test courses; they stay as test courses without a main course.
 
 <Callout variant={CalloutVariant.tip}>
 Imported exercises, lectures, and exams are independent copies. Modifying them will not affect the source course.

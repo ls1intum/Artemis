@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.course.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.domain.CourseRelation;
 
 /**
  * DTO containing {@link Course} information.
