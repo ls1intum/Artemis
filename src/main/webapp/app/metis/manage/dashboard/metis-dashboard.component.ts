@@ -98,14 +98,23 @@ const SORT_PRESET_KEYS: SortPreset[] = ['name', 'lowestAverage', 'mostFollowUps'
 
 const SORT_FIELDS: SortField[] = ['studentName', 'tutorialGroupTitle', 'status', 'followUps', 'average', 'completedAt'];
 
-const SORT_VALUE: Record<SortField, (view: DashboardRowView) => string | number | undefined> = {
-    studentName: (view) => view.row.studentName,
-    tutorialGroupTitle: (view) => view.row.tutorialGroupTitle,
-    status: (view) => view.row.check.status,
-    followUps: (view) => view.followUps,
-    average: (view) => view.average,
-    completedAt: (view) => view.completedAt?.valueOf(),
-};
+/** What a row is sorted by in a column, or undefined for a row without a value there. */
+function sortValue(view: DashboardRowView, field: SortField): string | number | undefined {
+    switch (field) {
+        case 'studentName':
+            return view.row.studentName;
+        case 'tutorialGroupTitle':
+            return view.row.tutorialGroupTitle;
+        case 'status':
+            return view.row.check.status;
+        case 'followUps':
+            return view.followUps;
+        case 'average':
+            return view.average;
+        case 'completedAt':
+            return view.completedAt?.valueOf();
+    }
+}
 
 function isSortField(field: string): field is SortField {
     return SORT_FIELDS.some((candidate) => candidate === field);
@@ -126,8 +135,8 @@ function toRowView(row: MetisDashboardRowDTO, expanded: boolean): DashboardRowVi
 
 /** Rows without a value for the column sink to the bottom whichever way the column sorts; ties fall back to the name. */
 function compareRowViews(a: DashboardRowView, b: DashboardRowView, field: SortField, order: number): number {
-    const valueA = SORT_VALUE[field](a);
-    const valueB = SORT_VALUE[field](b);
+    const valueA = sortValue(a, field);
+    const valueB = sortValue(b, field);
     const byName = a.row.studentName.localeCompare(b.row.studentName);
     if (valueA === undefined || valueB === undefined) {
         if (valueA === valueB) {
