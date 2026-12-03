@@ -7,7 +7,7 @@
     @if (isEditFieldDisplayedRecord().difficulty) {
         <jhi-programming-exercise-difficulty [programmingExercise]="programmingExercise()" />
     }
-    @if (isEditFieldDisplayedRecord().participationMode) {
+    @if (!programmingExerciseCreationConfig().isExamMode && isEditFieldDisplayedRecord().participationMode) {
         <div class="mb-4">
             <jhi-team-config-form-group class="form-element" [exercise]="programmingExercise()" [isImport]="programmingExerciseCreationConfig().isImportFromExistingExercise" />
         </div>

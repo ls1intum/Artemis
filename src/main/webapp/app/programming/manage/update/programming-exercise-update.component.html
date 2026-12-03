@@ -1,11 +1,10 @@
-@let importing = isImportFromExistingExercise || isImportFromFile || isExternalImport;
 <div>
     <div class="flex items-center gap-2">
-        @if (!isImportFromExistingExercise && !(isImportFromFile || isExternalImport) && !programmingExercise.id) {
+        @if (!importing() && !programmingExercise.id) {
             <h2 id="jhi-programming-exercise-heading-create" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h2>
         } @else if (!isImportFromExistingExercise && programmingExercise.id) {
             <h2 id="jhi-programming-exercise-heading-edit" jhiTranslate="artemisApp.programmingExercise.home.editLabel"></h2>
-        } @else if (isImportFromExistingExercise || isImportFromFile || isExternalImport) {
+        } @else if (importing()) {
             <h2 id="jhi-programming-exercise-heading-import" jhiTranslate="artemisApp.programmingExercise.home.importLabel"></h2>
         }
         <jhi-documentation-button [type]="documentationType" />
@@ -36,7 +35,7 @@
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isExamMode]="isExamMode()"
-                [isImport]="importing"
+                [isImport]="importing()"
                 [importOptions]="importOptions"
                 [isSimpleMode]="isSimpleMode()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
@@ -104,7 +103,7 @@
                     <jhi-exercise-update-plagiarism [(exercise)]="programmingExercise" />
                 </jhi-feature-overlay>
             }
-            @if (programmingExercise.id && !isImportFromExistingExercise && !isImportFromFile && !isExternalImport) {
+            @if (programmingExercise.id && !importing()) {
                 <div class="mb-4 flex flex-wrap items-start gap-2" data-testid="programming-settings-ai-actions">
                     <jhi-create-variant-with-ai-button
                         [exercise]="programmingExercise"
@@ -114,12 +113,12 @@
             }
             <jhi-form-footer
                 [isCreation]="!programmingExercise.id"
-                [isImport]="importing"
+                [isImport]="importing()"
                 [isSaving]="isSaving()"
                 [isDisabled]="generationFullSaveBlocked()"
                 [(notificationText)]="notificationText"
                 [isSimpleMode]="isSimpleMode()"
-                [switchEditMode]="importing ? undefined : switchEditMode"
+                [switchEditMode]="importing() ? undefined : switchEditMode"
                 [areAuxiliaryRepositoriesValid]="isAuxiliaryRepositoryInputValid()"
                 [invalidReasons]="getInvalidReasons()"
                 [revalidate]="revalidate"
