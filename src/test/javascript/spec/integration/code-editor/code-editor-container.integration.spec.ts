@@ -387,6 +387,47 @@ describe('CodeEditorContainerIntegration', () => {
         }
     });
 
+    it.each(['none', 'success', 'failure'])('saves buffered Monaco text when the component is destroyed (pending save: %s)', async (pendingSave) => {
+        const activeSave = pendingSave !== 'none';
+        cleanInitialize();
+        const fileName = 'file';
+        await loadFile(fileName, '');
+        const monaco = container.monacoEditor()!.editor();
+        const pending = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(of({ [fileName]: undefined }));
+        if (activeSave) {
+            container.unsavedFiles = { [fileName]: 'older text' };
+            containerFixture.detectChanges();
+            saveFilesStub.mockReturnValueOnce(pending);
+            container.actions()!.saveChangedFiles().subscribe();
+        }
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            monaco.setText('LAST_BUFFERED_EDIT');
+            expect(container.unsavedFiles[fileName]).not.toBe('LAST_BUFFERED_EDIT');
+            containerFixture.destroy();
+            if (activeSave) {
+                expect(saveFilesStub).toHaveBeenCalledOnce();
+                if (pendingSave === 'failure') {
+                    pending.error(new Error('previous save failed'));
+                } else {
+                    pending.next({ [fileName]: undefined });
+                    pending.complete();
+                }
+            }
+            expect(saveFilesStub).toHaveBeenLastCalledWith(
+                [{ fileName, fileContent: 'LAST_BUFFERED_EDIT' }],
+                false,
+                TestBed.inject(CodeEditorRepositoryFileService).getRestResourceUrl(),
+            );
+            vi.advanceTimersByTime(200);
+            expect(saveFilesStub).toHaveBeenCalledTimes(activeSave ? 2 : 1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should save files and remove unsaved status of saved files afterwards', async () => {
         // setup
         cleanInitialize();

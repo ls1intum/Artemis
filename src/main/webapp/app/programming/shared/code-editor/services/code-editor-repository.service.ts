@@ -16,7 +16,6 @@ import { CodeEditorConflictStateService } from 'app/programming/shared/code-edit
 import { DomainDependentEndpointService } from 'app/programming/shared/code-editor/services/code-editor-domain-dependent-endpoint.service';
 import { BuildLogService } from 'app/programming/shared/services/build-log.service';
 import { downloadFile } from 'app/foundation/util/download.util';
-import { PROBLEM_STATEMENT_IDENTIFIER } from 'app/programming/shared/code-editor/model/code-editor.model';
 
 // Leave room below the Server's 20 MiB document limit for request metadata.
 export const MAX_FILE_UPDATE_BATCH_SIZE_BYTES = 19 * 1024 * 1024;
@@ -323,22 +322,26 @@ export class CodeEditorRepositoryFileService extends DomainDependentEndpointServ
         }
         this.fileUpdateSubject = new Subject<FileSubmission>();
 
-        // Filter out any PROBLEM_STATEMENT entries from the payload
-        const filteredUpdates = fileUpdates.filter((update) => {
-            // Only allow regular file operations - exclude PROBLEM_STATEMENT pseudo-files
-            return !update.fileName.includes(PROBLEM_STATEMENT_IDENTIFIER);
-        });
-
         let update: Observable<FileSubmission>;
-        if (filteredUpdates.length === 1 && new TextEncoder().encode(JSON.stringify(filteredUpdates)).length >= MAX_FILE_UPDATE_BATCH_SIZE_BYTES) {
-            const [{ fileName, fileContent }] = filteredUpdates;
+        if (fileUpdates.length === 1 && new TextEncoder().encode(JSON.stringify(fileUpdates)).length >= MAX_FILE_UPDATE_BATCH_SIZE_BYTES) {
+            const [{ fileName, fileContent }] = fileUpdates;
             update = this.updateFileContent(fileName, fileContent, restResourceUrl).pipe(map(() => ({ [fileName]: undefined })));
         } else {
-            update = this.http.put<FileSubmission>(`${restResourceUrl}/files`, filteredUpdates, {
+            update = this.http.put<FileSubmission>(`${restResourceUrl}/files`, fileUpdates, {
                 params: { commit: 'no' },
             });
         }
         return update.pipe(
+            map((submission) =>
+                checkIfSubmissionIsError(submission)
+                    ? submission
+                    : Object.fromEntries([
+                          ...Object.entries(submission),
+                          ...fileUpdates
+                              .filter(({ fileName }) => !Object.hasOwn(submission, fileName))
+                              .map(({ fileName }) => [fileName, 'No save result was returned for this file.']),
+                      ]),
+            ),
             switchMap((submission) =>
                 thenCommit && !Object.values(submission).some((error) => !!error)
                     ? this.repositoryService.commit(restResourceUrl).pipe(

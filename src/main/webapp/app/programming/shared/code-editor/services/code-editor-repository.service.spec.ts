@@ -8,10 +8,11 @@ import {
     CodeEditorRepositoryService,
     ConnectionError,
     FileCommitError,
+    checkIfSubmissionIsError,
 } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { DomainType, FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { DomainType, FileType, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
 
 describe('CodeEditorRepositoryFileService', () => {
     const commitId = '0123456789abcdef0123456789abcdef01234567';
@@ -30,6 +31,38 @@ describe('CodeEditorRepositoryFileService', () => {
     });
 
     afterEach(() => httpTestingController.verify());
+
+    it.each(['notes__problem_statement__.txt', 'docs/__problem_statement__/readme.md', '__problem_statement__', 'docs/problem_statement.md.backup', '__proto__', 'error'])(
+        'should save a real repository file named %s without filtering its contents',
+        async (fileName) => {
+            const updates = [{ fileName, fileContent: 'real file content' }];
+            const result = firstValueFrom(service.updateFiles(updates));
+            const upload = httpTestingController.expectOne(`${participationUrl}/files?commit=no`);
+            expect(upload.request.body).toEqual(updates);
+            upload.flush({ [fileName]: null });
+            expect(await result).toEqual({ [fileName]: null });
+        },
+    );
+
+    it.each([false, true])('should report missing acknowledgements without committing or losing successful results (partial save: %s)', async (partialSave) => {
+        const updates = [{ fileName: 'not-acknowledged.txt', fileContent: 'unsaved text' }];
+        if (partialSave) updates.push({ fileName: 'saved.txt', fileContent: 'saved text' });
+        const result = firstValueFrom(service.updateFiles(updates, true));
+        httpTestingController.expectOne(`${participationUrl}/files?commit=no`).flush(partialSave ? { 'saved.txt': null } : {});
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        const submission = await result;
+        if (checkIfSubmissionIsError(submission)) throw new Error('Expected per-file save results');
+        expect(submission['not-acknowledged.txt']).toBeTruthy();
+        if (partialSave) expect(submission['saved.txt']).toBeNull();
+    });
+
+    it('should preserve a checkout-conflict response instead of converting it to missing file results', async () => {
+        const conflict = { error: RepositoryError.CHECKOUT_CONFLICT, participationId: 42 };
+        const result = firstValueFrom(service.updateFiles([{ fileName: 'file.txt', fileContent: 'text' }], true));
+        httpTestingController.expectOne(`${participationUrl}/files?commit=no`).flush(conflict);
+        httpTestingController.expectNone(`${participationUrl}/commit`);
+        expect(await result).toEqual(conflict);
+    });
 
     it.each([false, true])('should commit JSON updates only after every file was saved (file error: %s)', async (fileError) => {
         const submission = { 'saved.txt': null, 'other.txt': fileError ? 'save failed' : null };

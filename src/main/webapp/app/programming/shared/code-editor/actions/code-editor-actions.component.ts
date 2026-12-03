@@ -65,6 +65,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
     }>();
     readonly disableActions = input(false);
     readonly disableAutoSave = input(false);
+    readonly getFilesOnDestroy = input<() => Record<string, string>>();
     readonly participation = input<Participation>();
 
     readonly editorState = model.required<EditorState>();
@@ -180,7 +181,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
         clearInterval(this.autoSaveInterval);
         this.destroyed = true;
         if (!this.disableActions()) {
-            const files = this.unsavedFiles();
+            const files = this.getFilesOnDestroy()?.() ?? this.unsavedFiles();
             const repositoryTarget = this.repositoryFileService.getRestResourceUrl();
             const save = () =>
                 this.saveFiles(files, repositoryTarget)

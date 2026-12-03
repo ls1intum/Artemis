@@ -489,6 +489,12 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
         this.changeDetectorRef.detectChanges();
     }
 
+    /** Read the final text directly; bindings must not be refreshed while the view is being destroyed. */
+    readonly getFilesOnDestroy = () => {
+        this.monacoEditor()?.editor().flushPendingTextChange(true);
+        return this.unsavedFiles;
+    };
+
     allowNextUnloadWithoutConfirmation(): void {
         this.bypassNextUnloadWarning = true;
     }
