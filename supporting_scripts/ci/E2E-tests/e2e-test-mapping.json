@@ -177,7 +177,7 @@
             "text",
             "tutorialgroup"
         ],
-        "e2e/atlas/CompetencyExerciseInteractions.spec.ts": ["assessment", "atlas", "communication", "course", "exam", "exercise", "iris", "lecture", "text"],
+        "e2e/atlas/CompetencyExerciseInteractions.spec.ts": ["account", "assessment", "atlas", "communication", "core", "course", "exam", "exercise", "iris", "lecture", "text"],
         "e2e/atlas/CompetencyImport.spec.ts": ["atlas", "course", "iris", "lecture"],
         "e2e/atlas/CompetencyLectureUnitInteraction.spec.ts": ["atlas", "communication", "course", "exam", "iris", "lecture"],
         "e2e/atlas/CompetencyManagement.spec.ts": ["atlas", "course", "iris", "lecture"],
