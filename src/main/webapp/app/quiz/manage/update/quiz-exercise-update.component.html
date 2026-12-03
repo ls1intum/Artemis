@@ -72,11 +72,13 @@
                             <div class="relative" [hidden]="editorMode.simple()">
                                 <label jhiTranslate="artemisApp.exercise.categories"></label>
                                 <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                                <jhi-category-selector
-                                    [categories]="exerciseCategories()"
-                                    [existingCategories]="existingCategories()"
-                                    (selectedCategories)="updateCategories($event)"
-                                />
+                                @defer (on immediate) {
+                                    <jhi-category-selector
+                                        [categories]="exerciseCategories()"
+                                        [existingCategories]="existingCategories()"
+                                        (selectedCategories)="updateCategories($event)"
+                                    />
+                                }
                             </div>
                         }
                         <div class="mt-4 grid grid-cols-1 gap-x-6" [class.lg:grid-cols-2]="editorMode.simple()" [class.lg:grid-cols-3]="!editorMode.simple()">

@@ -68,13 +68,14 @@ describe('CompetencySelection', () => {
         vi.restoreAllMocks();
     });
 
-    it('should get competencies from cache', () => {
+    it('should get competencies from cache', async () => {
         const nonOptional = { id: 1, optional: false } as Competency;
         const optional = { id: 2, optional: true } as Competency;
         const getCourseSpy = vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [nonOptional, optional] });
         const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse');
 
         fixture.detectChanges();
+        await fixture.whenStable();
 
         const selector = fixture.debugElement.nativeElement.querySelector('#competency-selector');
         expect(component.selectedCompetencyLinks()).toBeUndefined();
@@ -84,11 +85,12 @@ describe('CompetencySelection', () => {
         expect(selector).not.toBeNull();
     });
 
-    it('shows the guidance for the activity beside the competency choices', () => {
+    it('shows the guidance for the activity beside the competency choices', async () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' }] });
         const guidance = 'Link the competencies this exercise assesses.';
         fixture.componentRef.setInput('description', guidance);
         fixture.detectChanges();
+        await fixture.whenStable();
         expect(fixture.nativeElement.querySelector('fieldset p').textContent).toContain(guidance);
     });
 
@@ -110,20 +112,22 @@ describe('CompetencySelection', () => {
             fixture.detectChanges();
         }
 
-        it.each([10, 11])('adds browsing controls only above ten available competencies (%i)', (count) => {
+        it.each([10, 11])('adds browsing controls only above ten available competencies (%i)', async (count) => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: competencies.slice(0, count) });
             fixture.detectChanges();
+            await fixture.whenStable();
             expect(renderedIds()).toHaveLength(10);
             expect(!!fixture.nativeElement.querySelector('[data-testid=competency-search]')).toBe(count > 10);
             expect(!!paginator()).toBe(count > 10);
         });
 
-        it('keeps the total number linked independent of the current matches and updates it when a filtered link changes', () => {
+        it('keeps the total number linked independent of the current matches and updates it when a filtered link changes', async () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
             vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key, params) =>
                 key === 'artemisApp.competency.link.linkedTotal' ? String(params?.['count']) : String(key),
             );
             fixture.detectChanges();
+            await fixture.whenStable();
             component.writeValue(competencies.slice(0, 6).map((competency) => new CompetencyLearningObjectLink(competency, 1)));
             fixture.detectChanges();
             const total = fixture.nativeElement.querySelector('[data-testid=competency-linked-total]');
@@ -138,9 +142,10 @@ describe('CompetencySelection', () => {
             expect(total.textContent.trim()).toBe('5');
         });
 
-        it('changes the page size around the current first row and keeps the size control available', () => {
+        it('changes the page size around the current first row and keeps the size control available', async () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
             fixture.detectChanges();
+            await fixture.whenStable();
             paginator()!.pageChange.emit(2);
             fixture.detectChanges();
             paginator()!.pageSizeChange.emit(20);
@@ -153,11 +158,12 @@ describe('CompetencySelection', () => {
             expect(renderedIds()).toHaveLength(21);
         });
 
-        it('combines full-list search, learning level and linked status without modifying the form', () => {
+        it('combines full-list search, learning level and linked status without modifying the form', async () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
             const change = vi.fn();
             component.registerOnChange(change);
             fixture.detectChanges();
+            await fixture.whenStable();
             component.writeValue([new CompetencyLearningObjectLink(competencies[19], 1)]);
             fixture.detectChanges();
             paginator()!.pageChange.emit(2);
@@ -183,9 +189,10 @@ describe('CompetencySelection', () => {
             expect(change).not.toHaveBeenCalled();
         });
 
-        it('keeps off-page selections and falls back a page when its last linked item is removed', () => {
+        it('keeps off-page selections and falls back a page when its last linked item is removed', async () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
             fixture.detectChanges();
+            await fixture.whenStable();
             component.writeValue(competencies.slice(0, 11).map((competency) => new CompetencyLearningObjectLink(competency, 1)));
             fixture.detectChanges();
             fixture.debugElement.query(By.css('[data-testid=competency-linked-only]')).triggerEventHandler('ngModelChange', true);
@@ -254,17 +261,17 @@ describe('CompetencySelection', () => {
         expect(component.disabled()).toBeTruthy();
     });
 
-    it('should be hidden when no competencies', () => {
+    it('omits the picker and its deferred controls when the course has no competencies', async () => {
         const getCourseSpy = vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [] });
         const getAllForCourseSpy = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(of(new HttpResponse({ body: [] })));
 
         fixture.detectChanges();
 
-        const select = fixture.debugElement.query(By.css('select'));
         expect(getCourseSpy).toHaveBeenCalledOnce();
         expect(getAllForCourseSpy).toHaveBeenCalledOnce();
         expect(component.competencyLinks()).toHaveLength(0);
-        expect(select).toBeNull();
+        expect(await fixture.getDeferBlocks()).toHaveLength(0);
+        expect(fixture.nativeElement.querySelector('fieldset')).toBeNull();
     });
 
     it('should select competencies when value is written', () => {

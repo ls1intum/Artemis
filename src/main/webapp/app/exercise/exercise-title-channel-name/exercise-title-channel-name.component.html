@@ -13,7 +13,7 @@
     [emphasizeLabels]="true"
     [hideChannelName]="hideChannelNameInput()"
     [minTitleLength]="minTitleLength()"
-    [initChannelName]="isImport() || exercise().id === undefined"
+    [initChannelName]="!exercise().channelName && (isImport() || exercise().id === undefined)"
     [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
     [alreadyUsedTitles]="alreadyUsedExerciseNames()"
     [showRequiredMarker]="true"
