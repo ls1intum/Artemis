@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, input, linkedSignal, output } from
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faBookOpen, faClipboardList, faFileImport, faFilePdf, faPen } from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen, faClipboardList, faFileImport, faFilePdf } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Dayjs } from 'dayjs/esm';
 import { forkJoin, map, of, tap, timer } from 'rxjs';
@@ -111,7 +111,6 @@ export class CoursePreparationComponent {
     protected readonly faClipboardList = faClipboardList;
     protected readonly faFileImport = faFileImport;
     protected readonly faFilePdf = faFilePdf;
-    protected readonly faPen = faPen;
 
     private readonly courseId = computed(() => this.course().id!);
     private readonly preferenceKey = computed(() => {

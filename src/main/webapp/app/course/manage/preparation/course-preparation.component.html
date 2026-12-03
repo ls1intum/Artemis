@@ -10,9 +10,6 @@
                     @if (course().semester) {
                         <span class="text-muted-color">{{ course().semester }}</span>
                     }
-                    <a [routerLink]="['/course-management', course().id, 'settings']">
-                        <fa-icon [icon]="faPen" /> {{ 'artemisApp.course.preparation.editDetails' | artemisTranslate }}
-                    </a>
                 </div>
             </div>
             <button
@@ -47,7 +44,15 @@
         }
         @if (catalog.error() || item.error()) {
             <p class="mt-4 text-sm" role="status" jhiTranslate="artemisApp.course.preparation.loadError"></p>
-            <button type="button" tumAetUiButton size="small" severity="secondary" (click)="catalog.reload()" jhiTranslate="artemisApp.course.preparation.retry"></button>
+            <button
+                type="button"
+                tumAetUiButton
+                size="small"
+                severity="secondary"
+                data-testid="preparation-retry"
+                (click)="catalog.reload()"
+                jhiTranslate="artemisApp.course.preparation.retry"
+            ></button>
         } @else if (catalog.isLoading() || item.isLoading()) {
             <p class="mt-4 text-sm text-muted-color" role="status" jhiTranslate="artemisApp.course.preparation.loading"></p>
         } @else if (item.hasValue() && item.value(); as content) {
@@ -70,8 +75,6 @@
             </div>
         } @else if (requestedItem()) {
             <p class="mt-4 text-sm" role="status" jhiTranslate="artemisApp.course.preparation.itemUnavailable"></p>
-        } @else if (!completedImport()) {
-            <h3 class="mt-5 mb-2 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.firstItem"></h3>
         }
         @if ((item.hasValue() && item.value()) || importedSections().length) {
             <div class="mt-4" data-testid="preparation-access">

@@ -83,7 +83,14 @@
                 }
                 <div [style.height]="largeList() ? 'clamp(15rem, 50dvh, 23rem)' : null">
                     <tumaet-ui-table-layout [fill]="largeList()">
-                        <table #table tumAetUiTable size="small" id="competency-selector" [attr.aria-describedby]="pickerId + '-guide'" class="w-full min-w-[17rem] table-fixed">
+                        <table
+                            #table
+                            tumAetUiTable
+                            size="small"
+                            id="competency-selector"
+                            [attr.aria-describedby]="pickerId + '-guide'"
+                            class="w-full min-w-[17rem] table-auto @md:table-fixed"
+                        >
                             <caption class="sr-only">
                                 {{
                                     'artemisApp.competency.link.relevance' | artemisTranslate

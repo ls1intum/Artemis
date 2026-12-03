@@ -442,13 +442,15 @@ describe('Course preparation', () => {
         expect(element('preparation-content')).toBeNull();
     });
 
-    it('offers retry on a failed catalogue read without claiming that the course is empty', async () => {
+    it('recovers from a failed catalogue read when the instructor retries', async () => {
         listExercises.mockReturnValueOnce(throwError(() => new Error('offline')));
         await render();
         expect(element('course-preparation')?.textContent).toContain('artemisApp.course.preparation.loadError');
-        expect(element('course-preparation')?.textContent).not.toContain('artemisApp.course.preparation.firstItem');
-        fixture.componentInstance['catalog'].reload();
+        expect(element('preparation-content')).toBeNull();
+        element('preparation-retry')!.click();
         await fixture.whenStable();
-        expect(element('course-preparation')?.textContent).toContain('artemisApp.course.preparation.firstItem');
+        expect(element('preparation-retry')).toBeNull();
+        expect(element('course-preparation')?.textContent).not.toContain('artemisApp.course.preparation.loadError');
+        expect(element('preparation-create-exercise')).toBeTruthy();
     });
 });

@@ -1,5 +1,6 @@
 import { test } from '../../support/fixtures';
-import { admin } from '../../support/users';
+import { admin, UserRole } from '../../support/users';
+import { randomUUID } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { SEED_COURSES } from '../../support/seedData';
@@ -25,6 +26,32 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
     });
 
     // Seed courses are persistent — no cleanup needed
+
+    test('Keeps German relevance headings readable in a narrow editor', async ({ page, login, courseManagementAPIRequests, userManagementAPIRequests }) => {
+        const owner = { username: 'picker' + generateUUID(), password: randomUUID() };
+        expect((await userManagementAPIRequests.createUser(owner.username, owner.password, UserRole.Instructor)).status()).toBe(201);
+        try {
+            await courseManagementAPIRequests.addInstructorToCourse(course, owner);
+            await login(owner);
+            const language = await page.request.post('api/core/public/account/change-language', { data: 'de', headers: { 'Content-Type': 'text/plain' } });
+            expect(language.ok()).toBe(true);
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/edit`);
+            await page.getByTestId('switch-edit-mode-button').getByRole('button').click();
+            const headings = page.getByRole('table', { name: 'Relevanz', exact: true }).getByRole('columnheader');
+            await expect(headings).toContainText(['Kompetenz', 'Nicht verknüpft', 'Niedrig', 'Mittel', 'Hoch']);
+            const overflowing = await headings.evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth + 1).map((cell) => cell.textContent.trim()));
+            expect(overflowing).toEqual([]);
+        } finally {
+            await login(admin);
+            let deletion = await userManagementAPIRequests.deleteUser(owner.username);
+            if (deletion.status() === 409 && (await deletion.json()).status === 'PLAN_CHANGED') {
+                // A late audit entry changes the deletion plan for this disposable account.
+                deletion = await userManagementAPIRequests.deleteUser(owner.username);
+            }
+            expect(deletion.ok(), await deletion.text()).toBe(true);
+        }
+    });
 
     test('Links exercise to single competency', async ({ page, courseManagementExercises, competencyManagement }) => {
         await page.goto(`/course-management/${course.id}/exercises`);
