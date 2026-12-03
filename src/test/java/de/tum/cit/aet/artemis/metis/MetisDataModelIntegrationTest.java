@@ -12,6 +12,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -113,6 +114,9 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
     /** A repository path of exactly 1024 characters, the longest the column holds: 58 nested directories and a long file name. */
     private static final String LONGEST_FOCUS_FILE_PATH = "src/" + "nested_directory/".repeat(58) + "A".repeat(29) + ".java";
+
+    /** What every engine says, in lower case, when it refuses a text longer than its column: "value too long" on PostgreSQL and H2, "data too long" on MySQL. */
+    private static final String TOO_LONG = "too long";
 
     /** The columns are datetime(3) without a zone, so what comes back is the same instant, not necessarily the same zone. */
     private static final BiPredicate<ZonedDateTime, ZonedDateTime> SAME_INSTANT = (left, right) -> left.toInstant().equals(right.toInstant());
@@ -471,6 +475,28 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         assertThat(metisQuestionRepository.findById(saved.getId())).map(MetisQuestion::getFocusFilePath).contains(LONGEST_FOCUS_FILE_PATH);
     }
 
+    @Test
+    void theTextsOfAQuestionRoundTripAtTheirFullLength() {
+        // Each character takes three bytes in UTF-8, so the row is far larger than its character counts: the bounds are characters, not bytes.
+        String questionText = "\u20AC".repeat(MetisQuestion.MAX_QUESTION_TEXT_LENGTH);
+        String answerText = "\u20AC".repeat(MetisQuestion.MAX_ANSWER_TEXT_LENGTH);
+        String rationale = "\u20AC".repeat(MetisQuestion.MAX_RATIONALE_LENGTH);
+        MetisCheck check = metisCheckRepository.save(checkWithEveryFieldSet());
+        MetisQuestion question = mainQuestionWithEveryFieldSet(check.getId());
+        question.setFocusFilePath(LONGEST_FOCUS_FILE_PATH);
+        question.setQuestionText(questionText);
+        question.setAnswerText(answerText);
+        question.setLlmRationale(rationale);
+
+        MetisQuestion saved = metisQuestionRepository.saveAndFlush(question);
+
+        assertThat(metisQuestionRepository.findById(saved.getId())).hasValueSatisfying(stored -> {
+            assertThat(stored.getQuestionText()).isEqualTo(questionText);
+            assertThat(stored.getAnswerText()).isEqualTo(answerText);
+            assertThat(stored.getLlmRationale()).isEqualTo(rationale);
+        });
+    }
+
     /**
      * A value of a bounded column of the configuration, at a bound or just past it: Bean Validation and the database judge it alike.
      * The database has to, since nothing that writes the row in production validates it: the server disables validation on persist,
@@ -539,7 +565,7 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
      * @param entityChange applies the value to the entity
      * @param sqlChange    the same value as the SET clause of an update of the stored row
      * @param violations   the properties Bean Validation names, empty for a valid value
-     * @param constraint   the check constraint the database names, or null for a valid value
+     * @param constraint   what the refusal of the database names: the check constraint, or {@link #TOO_LONG} for a text longer than its column; null for a valid value
      * @param <E>          the entity
      */
     record Bound<E>(String description, Consumer<E> entityChange, String sqlChange, List<String> violations, @Nullable String constraint) {
@@ -550,6 +576,18 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
 
         static <E> Bound<E> refused(String description, Consumer<E> entityChange, String sqlChange, String violation, String constraint) {
             return new Bound<>(description, entityChange, sqlChange, List.of(violation), constraint);
+        }
+
+        /** A text of exactly as many characters as its column holds: valid. */
+        static <E> Bound<E> longestText(String description, BiConsumer<E, String> setter, String column, int length) {
+            String text = "x".repeat(length);
+            return valid(description + " of " + length + " characters", entity -> setter.accept(entity, text), column + " = '" + text + "'");
+        }
+
+        /** A text one character longer than its column holds: refused. */
+        static <E> Bound<E> textPastItsColumn(String description, BiConsumer<E, String> setter, String column, int length, String property) {
+            String text = "x".repeat(length + 1);
+            return refused(description + " of " + (length + 1) + " characters", entity -> setter.accept(entity, text), column + " = '" + text + "'", property, TOO_LONG);
         }
 
         @Override
@@ -566,7 +604,10 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         String complexity = "ck_metis_exercise_config_complexity";
         String likert = "ck_metis_exercise_config_likert_scale_points";
         String threshold = "ck_metis_exercise_config_follow_up_threshold";
-        return Stream.of(Bound.valid("one main question", config -> config.setMainQuestionCount(1), "main_question_count = 1"),
+        return Stream.of(Bound.valid("no hint", config -> config.setInstructorHint(null), "instructor_hint = NULL"),
+                Bound.longestText("a hint", MetisExerciseConfig::setInstructorHint, "instructor_hint", MetisExerciseConfig.MAX_INSTRUCTOR_HINT_LENGTH),
+                Bound.textPastItsColumn("a hint", MetisExerciseConfig::setInstructorHint, "instructor_hint", MetisExerciseConfig.MAX_INSTRUCTOR_HINT_LENGTH, "instructorHint"),
+                Bound.valid("one main question", config -> config.setMainQuestionCount(1), "main_question_count = 1"),
                 Bound.valid("five main questions", config -> config.setMainQuestionCount(5), "main_question_count = 5"),
                 Bound.refused("no main question", config -> config.setMainQuestionCount(0), "main_question_count = 0", "mainQuestionCount", mainQuestions),
                 Bound.refused("six main questions", config -> config.setMainQuestionCount(6), "main_question_count = 6", "mainQuestionCount", mainQuestions),
@@ -625,7 +666,15 @@ class MetisDataModelIntegrationTest extends AbstractProgrammingIntegrationIndepe
         String timeLimit = "ck_metis_question_time_limit_seconds";
         String score = "ck_metis_question_llm_score";
         String changedLines = "ck_metis_question_focus_file_changed_lines";
-        return Stream.of(Bound.valid("the first position", question -> question.setQuestionOrder(1), "question_order = 1"),
+        return Stream.of(Bound.longestText("a question", MetisQuestion::setQuestionText, "question_text", MetisQuestion.MAX_QUESTION_TEXT_LENGTH),
+                Bound.textPastItsColumn("a question", MetisQuestion::setQuestionText, "question_text", MetisQuestion.MAX_QUESTION_TEXT_LENGTH, "questionText"),
+                Bound.valid("no answer yet", question -> question.setAnswerText(null), "answer_text = NULL"),
+                Bound.longestText("an answer", MetisQuestion::setAnswerText, "answer_text", MetisQuestion.MAX_ANSWER_TEXT_LENGTH),
+                Bound.textPastItsColumn("an answer", MetisQuestion::setAnswerText, "answer_text", MetisQuestion.MAX_ANSWER_TEXT_LENGTH, "answerText"),
+                Bound.valid("no rationale yet", question -> question.setLlmRationale(null), "llm_rationale = NULL"),
+                Bound.longestText("a rationale", MetisQuestion::setLlmRationale, "llm_rationale", MetisQuestion.MAX_RATIONALE_LENGTH),
+                Bound.textPastItsColumn("a rationale", MetisQuestion::setLlmRationale, "llm_rationale", MetisQuestion.MAX_RATIONALE_LENGTH, "llmRationale"),
+                Bound.valid("the first position", question -> question.setQuestionOrder(1), "question_order = 1"),
                 Bound.valid("the last position a tinyint holds", question -> question.setQuestionOrder(127), "question_order = 127"),
                 Bound.refused("position 0", question -> question.setQuestionOrder(0), "question_order = 0", "questionOrder", order),
                 Bound.valid("no regeneration", question -> question.setRegenerationCount(0), "regeneration_count = 0"),

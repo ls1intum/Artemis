@@ -57,6 +57,10 @@
     databases, a new constant is a code change rather than a migration, and the mapping is a plain EnumType.STRING.
     No column holds JSON. Every value the application reads or filters on has a column of its own, so nothing is
     parsed on the way out and no query has to work around a type that cannot be compared or made distinct.
+
+    No column is unbounded text. A hint and a question hold up to 2000 characters, a rationale up to 4000 and an
+    answer up to 5000, and the database refuses a longer value. The path and the three texts of a question together
+    stay below the 65,535 bytes a MySQL row may declare, at four bytes a character.
     -->
 
     <changeSet id="20261116162500-01-create-metis-exercise-config" author="eduardfrankford">
@@ -109,7 +113,7 @@
                 <constraints nullable="false"/>
             </column>
             <!-- Free text handed to the LLM with every generation, e.g. learning goals or files to leave alone. -->
-            <column name="instructor_hint" type="longtext"/>
+            <column name="instructor_hint" type="varchar(2000)"/>
         </createTable>
         <addForeignKeyConstraint baseColumnNames="exercise_id" baseTableName="metis_exercise_config" constraintName="fk_metis_exercise_config_exercise"
                                  referencedColumnNames="id" referencedTableName="exercise" onDelete="CASCADE" onUpdate="RESTRICT"/>
@@ -205,7 +209,7 @@
             <column name="focus_file_path" type="varchar(1024)"/>
             <!-- Added plus deleted lines of the focus file in the diff at generation time. -->
             <column name="focus_file_changed_lines" type="int"/>
-            <column name="question_text" type="longtext">
+            <column name="question_text" type="varchar(2000)">
                 <constraints nullable="false"/>
             </column>
             <!-- Chosen by the LLM per question and clamped to the range in the configuration. -->
@@ -220,11 +224,12 @@
             <column name="approved_at" type="datetime(3)"/>
             <!-- When the question was shown to the student. The time limit is measured from here on the server. -->
             <column name="shown_at" type="datetime(3)"/>
-            <column name="answer_text" type="longtext"/>
+            <!-- A longer answer has to be cut before it is stored. -->
+            <column name="answer_text" type="varchar(5000)"/>
             <column name="answered_at" type="datetime(3)"/>
             <!-- 1 to likert_scale_points of the configuration. -->
             <column name="llm_score" type="tinyint"/>
-            <column name="llm_rationale" type="longtext"/>
+            <column name="llm_rationale" type="varchar(4000)"/>
             <column name="llm_rated_at" type="datetime(3)"/>
         </createTable>
         <!-- One question per position in a check. It leads with check_id, so it also serves that foreign key. -->

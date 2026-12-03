@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
@@ -68,6 +69,9 @@ public class MetisExerciseConfig {
 
     /** The longest time limit a question may get, and so the highest value of either bound of the configured range. */
     public static final int MAX_TIME_LIMIT_SECONDS = 3600;
+
+    /** The most characters of {@link #instructorHint}, which is the size of its column. */
+    public static final int MAX_INSTRUCTOR_HINT_LENGTH = 2000;
 
     /**
      * The exercise this configuration belongs to, and at the same time the primary key of the row. A parent: the
@@ -147,9 +151,10 @@ public class MetisExerciseConfig {
     @Column(name = "review_required", nullable = false)
     private boolean reviewRequired = false;
 
-    /** Free text handed to the LLM, for example learning goals to focus on or files to avoid. */
+    /** Free text handed to the LLM, for example learning goals to focus on or files to avoid. Up to {@value #MAX_INSTRUCTOR_HINT_LENGTH} characters. */
     @Nullable
-    @Column(name = "instructor_hint")
+    @Size(max = MAX_INSTRUCTOR_HINT_LENGTH)
+    @Column(name = "instructor_hint", length = MAX_INSTRUCTOR_HINT_LENGTH)
     private String instructorHint;
 
     public Long getExerciseId() {
