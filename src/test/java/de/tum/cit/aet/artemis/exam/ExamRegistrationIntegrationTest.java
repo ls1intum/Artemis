@@ -352,6 +352,24 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testRemoveStudentWithDuplicateRegistrationRemovesAllRegistrations() throws Exception {
+        var student = new StudentDTO(TEST_PREFIX + "student1", "", "", "", "");
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students", List.of(student), HttpStatus.OK, null);
+        // exam_user has no unique constraint, so a registration that was created twice leaves two rows
+        ExamUser duplicate = new ExamUser();
+        duplicate.setExam(exam1);
+        duplicate.setUser(student1);
+        examUserRepository.save(duplicate);
+        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).hasSize(2);
+
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
+
+        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).isEmpty();
+        assertThat(examRegistrationService.isUserRegisteredForExam(exam1.getId(), student1.getId())).isFalse();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRegisterUsersInExam() throws Exception {
         var savedExam = examUtilService.addExam(course1);
 
