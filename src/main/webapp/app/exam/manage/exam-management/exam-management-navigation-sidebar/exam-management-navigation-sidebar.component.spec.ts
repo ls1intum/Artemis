@@ -309,18 +309,40 @@ describe('ExamManagementNavigationSidebarComponent', () => {
             expect(icon.componentInstance.icon()).toBe(faFlaskVial);
         });
 
-        it('should not render assessment dashboard for a tutor on a test exam', () => {
+        it.each([
+            { examMode: ExamMode.TEST, enabled: undefined, expected: [] },
+            { examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION, enabled: true, expected: ['sidebar-subpage-solutions'] },
+            { examMode: ExamMode.REAL, enabled: true, expected: ['sidebar-subpage-assessment-dashboard'] },
+        ])('renders tutor subpages for $examMode with example solutions $enabled', ({ examMode, enabled, expected }) => {
             fixture.componentRef.setInput('course', {
                 id: 1,
                 isAtLeastInstructor: false,
                 isAtLeastEditor: false,
                 isAtLeastTutor: true,
             } as Course);
-            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Test Exam', examMode: ExamMode.TEST } as Exam]);
+            fixture.componentRef.setInput('exams', [{ id: 1, title: 'Exam', examMode, exampleSolutionsVisibleToTutors: enabled } as Exam]);
             fixture.detectChanges();
 
-            const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]'));
-            expect(actualSubpages).toHaveLength(0);
+            const actualSubpages = fixture.debugElement.queryAll(By.css('[data-testid^="sidebar-subpage-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
+            expect(actualSubpages).toEqual(expected);
+        });
+
+        it('shows and hides the Example Solutions link as a test exam opts in and out', () => {
+            fixture.componentRef.setInput('course', { id: 1, isAtLeastTutor: true } as Course);
+            const exam = { id: 1, title: 'Practice exam', examMode: ExamMode.TEST } as Exam;
+            const solutionsLink = By.css('[data-testid="sidebar-subpage-solutions"]');
+
+            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: false }]);
+            fixture.detectChanges();
+            expect(fixture.debugElement.query(solutionsLink)).toBeNull();
+
+            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: true }]);
+            fixture.detectChanges();
+            expect(fixture.debugElement.query(solutionsLink)).not.toBeNull();
+
+            fixture.componentRef.setInput('exams', [{ ...exam, exampleSolutionsVisibleToTutors: false }]);
+            fixture.detectChanges();
+            expect(fixture.debugElement.query(solutionsLink)).toBeNull();
         });
 
         it('should render the empty state when there are no exams', () => {

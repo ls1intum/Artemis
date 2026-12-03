@@ -408,7 +408,7 @@ public class ExamAccessService {
 
     /**
      * Checks whether the user may view an exam exercise's example solution. Course tutors can view test exam
-     * solutions before publication. Other users must meet the existing enrollment and publication requirements.
+     * solutions before publication when the instructor has enabled access.
      *
      * @param examExercise The exercise which must belong to an exam
      */
@@ -418,7 +418,7 @@ public class ExamAccessService {
         }
         Exam exam = examExercise.getExerciseGroup().getExam();
         boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null);
-        if (isTutor && !exam.getExamMode().isReal()) {
+        if (isTutor && hasTutorSolutionAccess(exam)) {
             return;
         }
         if (!isTutor) {
@@ -447,16 +447,24 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks that an exam belongs to the given course and is a test exam. The caller must enforce the course role.
+     * Checks that an exam belongs to the given course and has enabled tutor access to test exam solutions.
+     * The caller must enforce the course role.
      *
      * @param courseId the course id from the request
-     * @param exam     the loaded exam
+     * @param examId   the exam id from the request
      */
-    public void checkTestExamBelongsToCourseElseThrow(long courseId, Exam exam) {
-        checkExamBelongsToCourseElseThrow(courseId, exam);
-        if (exam.getExamMode().isReal()) {
-            throw new AccessForbiddenException("This view is only available for test exams");
+    public void checkTutorSolutionAccessElseThrow(long courseId, long examId) {
+        var access = examRepository.findTestExamSolutionAccessById(examId).orElseThrow(() -> new EntityNotFoundException(ENTITY_NAME, examId));
+        if (access.courseId() != courseId) {
+            throw new ConflictException("Exercise course id does not match the stored course id", ENTITY_NAME, "cannotChangeCourseId");
         }
+        if (access.examMode().isReal() || !access.exampleSolutionsVisibleToTutors()) {
+            throw new AccessForbiddenException("Tutor access to example solutions is disabled for this exam");
+        }
+    }
+
+    private boolean hasTutorSolutionAccess(Exam exam) {
+        return !exam.getExamMode().isReal() && exam.isExampleSolutionsVisibleToTutors();
     }
 
     private void checkExamBelongsToCourseElseThrow(Long courseId, Exam exam) {

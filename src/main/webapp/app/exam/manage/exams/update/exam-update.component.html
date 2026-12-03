@@ -356,6 +356,13 @@
             }
             <hr class="my-6" />
             <h5 class="pb-1" jhiTranslate="artemisApp.examManagement.sections.examSolutions"></h5>
+            @if (!isRealExam(exam) && !isImport()) {
+                <div class="mb-4 flex items-center gap-2">
+                    <tumaet-ui-checkbox inputId="exampleSolutionsVisibleToTutors" name="exampleSolutionsVisibleToTutors" [(ngModel)]="exam.exampleSolutionsVisibleToTutors" />
+                    <label for="exampleSolutionsVisibleToTutors" jhiTranslate="artemisApp.examManagement.exampleSolutionsVisibleToTutors"></label>
+                    <jhi-help-icon text="artemisApp.examManagement.exampleSolutionsVisibleToTutorsTooltip" />
+                </div>
+            }
             <div class="mb-6 grid gap-6 grid-cols-[repeat(auto-fill,minmax(max(15rem,calc((100%_-_1rem)/2)),1fr))]">
                 <div>
                     <tumaet-ui-date-picker

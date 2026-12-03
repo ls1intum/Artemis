@@ -27,7 +27,7 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
         @Nullable String confirmationStartText, @Nullable String confirmationEndText, @Nullable @JsonDeserialize(using = StrictIntegerDeserializer.class) Integer examMaxPoints,
         @Nullable Boolean randomizeExerciseOrder, @Nullable Integer numberOfExercisesInExam, @Nullable Integer numberOfCorrectionRoundsInExam, @Nullable String examiner,
         @Nullable String moduleNumber, @Nullable String courseName, @Nullable ZonedDateTime exampleSolutionPublicationDate, @Nullable ZonedDateTime examSummaryPublicationDate,
-        @Nullable String channelName) implements ExamSettingsDTO {
+        @Nullable String channelName, @Nullable Boolean exampleSolutionsVisibleToTutors) implements ExamSettingsDTO {
 
     /**
      * Creates an ExamUpdateDTO from the given Exam domain object.
@@ -40,7 +40,7 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
                 exam.getPublishResultsDate(), exam.getExamStudentReviewStart(), exam.getExamStudentReviewEnd(), exam.getGracePeriod(), exam.getWorkingTime(), exam.getStartText(),
                 exam.getEndText(), exam.getConfirmationStartText(), exam.getConfirmationEndText(), exam.getExamMaxPoints(), exam.getRandomizeExerciseOrder(),
                 exam.getNumberOfExercisesInExam(), exam.getNumberOfCorrectionRoundsInExam(), exam.getExaminer(), exam.getModuleNumber(), exam.getCourseName(),
-                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), exam.getChannelName());
+                exam.getExampleSolutionPublicationDate(), exam.getExamSummaryPublicationDate(), exam.getChannelName(), exam.isExampleSolutionsVisibleToTutors());
     }
 
     /**
@@ -52,7 +52,7 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
     public Exam toEntity() {
         Exam exam = new Exam();
         exam.setExamMode(examMode);
-        applySettingsTo(exam);
+        applyTo(exam);
         return exam;
     }
 
@@ -64,5 +64,8 @@ public record ExamUpdateDTO(@Nullable Long id, @NotNull String title, @NotNull E
      */
     public void applyTo(Exam exam) {
         applySettingsTo(exam);
+        if (exampleSolutionsVisibleToTutors != null) {
+            exam.setExampleSolutionsVisibleToTutors(!exam.getExamMode().isReal() && exampleSolutionsVisibleToTutors);
+        }
     }
 }

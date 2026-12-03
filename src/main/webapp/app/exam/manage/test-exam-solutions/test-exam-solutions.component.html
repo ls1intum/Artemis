@@ -10,8 +10,8 @@
             <section>
                 <h3 class="mb-2 text-base font-semibold">{{ group.title }}</h3>
                 <ul class="m-0 list-none p-0">
-                    @for (exercise of group.exercises ?? []; track exercise.id) {
-                        <li class="border-b border-border-default py-2">
+                    @for (exercise of group.exercises; track exercise.id) {
+                        <li class="border-b border-border py-2">
                             <details #solution name="test-exam-solutions" (toggle)="onSolutionToggle(exercise, solution.open)">
                                 <summary class="cursor-pointer font-medium" data-testid="test-exam-exercise-solution">{{ exercise.title }}</summary>
                                 @if (selectedExercise()?.id === exercise.id) {
@@ -19,7 +19,7 @@
                                         @switch (exercise.type) {
                                             @case (ExerciseType.PROGRAMMING) {
                                                 <jhi-programming-exercise-example-solution-repo-download
-                                                    [exerciseId]="exercise.id!"
+                                                    [exerciseId]="exercise.id"
                                                     [title]="'artemisApp.programmingExercise.export.downloadExampleSolution'"
                                                     [displayedOnExamSummary]="true"
                                                     [forStaff]="true"

@@ -18,7 +18,7 @@ import { StatsForDashboard } from 'app/assessment/shared/assessment-dashboard/st
 import { Submission, reconnectSubmissions } from 'app/exercise/shared/entities/submission/submission.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
-import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExamWideAnnouncementEvent } from 'app/exam/overview/services/exam-participation-live-events.service';
 import { EntityTitleService, EntityType } from 'app/core/navbar/entity-title.service';
 import { ExamDeletionSummaryDTO } from 'app/exam/shared/entities/exam-deletion-summary.model';
@@ -44,6 +44,20 @@ import { toQuizQuestion } from 'app/quiz/shared/util/generated-quiz-question.uti
 type EntityResponseType = HttpResponse<Exam>;
 type EntityArrayResponseType = HttpResponse<Exam[]>;
 
+/** An exercise reference used to open a test exam solution on demand. */
+export interface TestExamSolutionExercise {
+    id: number;
+    title?: string;
+    type: ExerciseType;
+}
+
+/** The exercise variants available in a test exam solution group. */
+export interface TestExamSolutionGroup {
+    id: number;
+    title?: string;
+    exercises: TestExamSolutionExercise[];
+}
+
 @Service()
 export class ExamManagementService {
     private http = inject(HttpClient);
@@ -54,10 +68,12 @@ export class ExamManagementService {
     public resourceUrl = 'api/exam/courses';
     public adminResourceUrl = 'api/exam/admin/courses';
 
-    getTestExamSolutionGroups(courseId: number, examId: number): Observable<ExerciseGroup[]> {
-        return this.http.get<ExerciseGroup[]>(`${this.resourceUrl}/${courseId}/exams/${examId}/solutions`);
+    /** Loads the exercise references for a test exam whose tutor solution sharing is enabled. */
+    getTestExamSolutionGroups(courseId: number, examId: number): Observable<TestExamSolutionGroup[]> {
+        return this.http.get<TestExamSolutionGroup[]>(`${this.resourceUrl}/${courseId}/exams/${examId}/solutions`);
     }
 
+    /** Loads and hydrates the selected quiz's questions and correct answers for the solutions view. */
     getTestExamQuizSolutions(courseId: number, examId: number, exerciseId: number): Observable<QuizQuestion[]> {
         return this.http
             .get<QuizQuestionWithSolution[]>(`${this.resourceUrl}/${courseId}/exams/${examId}/solutions/quiz-exercises/${exerciseId}`)

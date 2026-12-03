@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
@@ -19,6 +20,9 @@ import { ShortAnswerSpot } from 'app/quiz/shared/entities/short-answer-spot.mode
 import { ShortAnswerSubmittedAnswer } from 'app/quiz/shared/entities/short-answer-submitted-answer.model';
 import { ShortAnswerSubmittedText } from 'app/quiz/shared/entities/short-answer-submitted-text.model';
 import { QuizExamSummaryComponent } from 'app/exam/overview/summary/exercises/quiz-exam-summary/quiz-exam-summary.component';
+import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
+import { DragAndDropQuestionComponent } from 'app/quiz/shared/questions/drag-and-drop-question/drag-and-drop-question.component';
+import { ShortAnswerQuestionComponent } from 'app/quiz/shared/questions/short-answer-question/short-answer-question.component';
 import dayjs from 'dayjs/esm';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -108,5 +112,20 @@ describe('QuizExamSummaryComponent', () => {
         expect(component.getScoreForQuizQuestion(2)).toBe(1);
         expect(component.shortAnswerSubmittedTexts().get(3)![0]).toEqual(shortAnswerSubmittedText);
         expect(component.getScoreForQuizQuestion(3)).toBe(1);
+    });
+
+    it('forces the sample solution for every question type without a student submission', () => {
+        fixture.componentRef.setInput('quizParticipation', { quizQuestions: exercise.quizQuestions });
+        fixture.componentRef.setInput('submission', undefined);
+        fixture.componentRef.setInput('showExampleSolution', true);
+        fixture.detectChanges();
+
+        const multipleChoice = fixture.debugElement.query(By.directive(MultipleChoiceQuestionComponent)).injector.get(MultipleChoiceQuestionComponent);
+        const dragAndDrop = fixture.debugElement.query(By.directive(DragAndDropQuestionComponent)).injector.get(DragAndDropQuestionComponent);
+        const shortAnswer = fixture.debugElement.query(By.directive(ShortAnswerQuestionComponent)).injector.get(ShortAnswerQuestionComponent);
+        expect([multipleChoice.forceSampleSolution(), dragAndDrop.forceSampleSolution(), shortAnswer.forceSampleSolution()]).toEqual([true, true, true]);
+        expect(multipleChoice.selectedAnswerOptions()).toEqual([]);
+        expect(dragAndDrop.mappings()).toEqual([]);
+        expect(shortAnswer.submittedTexts()).toEqual([]);
     });
 });

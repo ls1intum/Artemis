@@ -120,11 +120,11 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithExerciseGroupsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithIdAndCourseDTO;
-import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
 import de.tum.cit.aet.artemis.exam.dto.SuspiciousExamSessionsDTO;
+import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.service.ExamAccessService;
@@ -1091,10 +1091,9 @@ public class ExamResource {
      */
     @GetMapping("courses/{courseId}/exams/{examId}/solutions")
     @EnforceAtLeastTutorInCourse
-    public ResponseEntity<List<ExerciseGroupDTO>> getTestExamSolutionGroups(@PathVariable long courseId, @PathVariable long examId) {
-        Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
-        examAccessService.checkTestExamBelongsToCourseElseThrow(courseId, exam);
-        return ResponseEntity.ok(exam.getExerciseGroups().stream().map(ExerciseGroupDTO::ofWithExercises).toList());
+    public ResponseEntity<List<TestExamSolutionGroupDTO>> getTestExamSolutionGroups(@PathVariable long courseId, @PathVariable long examId) {
+        examAccessService.checkTutorSolutionAccessElseThrow(courseId, examId);
+        return ResponseEntity.ok(examService.getTestExamSolutionGroups(examId));
     }
 
     /**
@@ -1108,7 +1107,7 @@ public class ExamResource {
     @GetMapping("courses/{courseId}/exams/{examId}/solutions/quiz-exercises/{exerciseId}")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<List<QuizQuestionWithSolutionDTO>> getTestExamQuizSolution(@PathVariable long courseId, @PathVariable long examId, @PathVariable long exerciseId) {
-        examAccessService.checkTestExamBelongsToCourseElseThrow(courseId, examRepository.findByIdElseThrow(examId));
+        examAccessService.checkTutorSolutionAccessElseThrow(courseId, examId);
         return ResponseEntity.ok(examService.getQuizQuestionsWithSolutions(examId, exerciseId));
     }
 

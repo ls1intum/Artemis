@@ -89,6 +89,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamChecklistDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamScoresDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWithGradeDTO;
+import de.tum.cit.aet.artemis.exam.dto.TestExamSolutionGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.detail.StudentExamForDetailDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -331,6 +332,23 @@ public class ExamService {
     }
 
     /**
+     * Builds the ordered solution index from one scalar read for an already authorized exam.
+     *
+     * @param examId the authorized exam id
+     * @return the groups and their exercise references
+     */
+    public List<TestExamSolutionGroupDTO> getTestExamSolutionGroups(long examId) {
+        Map<Long, TestExamSolutionGroupDTO> groups = new LinkedHashMap<>();
+        for (var row : examRepository.findTestExamSolutionGroupRows(examId)) {
+            var group = groups.computeIfAbsent(row.groupId(), id -> new TestExamSolutionGroupDTO(id, row.groupTitle(), new ArrayList<>()));
+            if (row.exerciseId() != null && row.exerciseType() != null) {
+                group.exercises().add(new TestExamSolutionGroupDTO.ExerciseReference(row.exerciseId(), row.exerciseTitle(), row.exerciseType()));
+            }
+        }
+        return List.copyOf(groups.values());
+    }
+
+    /**
      * Loads the questions and correct answers for a quiz belonging to an already authorized exam.
      *
      * @param examId     the authorized exam id
@@ -338,10 +356,8 @@ public class ExamService {
      * @return the questions with their solutions, in quiz order
      */
     public List<QuizQuestionWithSolutionDTO> getQuizQuestionsWithSolutions(long examId, long exerciseId) {
-        QuizExercise quiz = quizExerciseRepository.findByIdWithQuestionsElseThrow(exerciseId);
-        if (!quiz.isExamExercise() || !quiz.getExam().getId().equals(examId)) {
-            throw new AccessForbiddenException("This quiz does not belong to the requested exam");
-        }
+        QuizExercise quiz = quizExerciseRepository.findWithQuestionsByIdAndExerciseGroup_Exam_Id(exerciseId, examId)
+                .orElseThrow(() -> new AccessForbiddenException("This quiz does not belong to the requested exam"));
         return quiz.getQuizQuestions().stream().map(QuizQuestionWithSolutionDTO::of).toList();
     }
 

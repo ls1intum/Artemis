@@ -736,7 +736,9 @@
                 }
             },
             "exerciseGroups": "Exercise Groups",
-            "solutions": "Solutions",
+            "solutions": "Example Solutions",
+            "exampleSolutionsVisibleToTutors": "Show example solutions to tutors",
+            "exampleSolutionsVisibleToTutorsTooltip": "Tutors can view the solutions configured in the test exam exercises before they are published to students.",
             "exerciseGroup": {
                 "create": "Create Exercise Group",
                 "import": "Import Exercise Group",

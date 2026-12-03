@@ -25,4 +25,9 @@ public abstract class ExerciseWithExampleSolution extends Exercise {
         }
         super.filterSensitiveInformation();
     }
+
+    @Override
+    public void filterSensitiveInformationForExampleSolution() {
+        super.filterSensitiveInformation();
+    }
 }
