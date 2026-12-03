@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Params, RouterOutlet } from '@angular/router';
@@ -15,9 +15,11 @@ import { CourseSidebarItemService } from 'app/course/shared/services/sidebar-ite
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { Course } from 'app/course/shared/entities/course.model';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { CourseUnenrollmentModalComponent } from 'app/course/overview/course-unenrollment-modal/course-unenrollment-modal.component';
 import { CourseTitleBarComponent } from 'app/course/shared/course-title-bar/course-title-bar.component';
 import { CourseTitleBarService } from 'app/course/shared/services/course-title-bar.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ScienceSettingsService } from 'app/account/user/settings/profile/science-settings/science-settings.service';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
@@ -61,6 +63,10 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
     private scienceSettingsService = inject(ScienceSettingsService);
     private scienceService = inject(ScienceService);
     private llmSelectionModalService = inject(LLMSelectionModalService);
+    private featureToggleService = inject(FeatureToggleService);
+    private readonly destroyRef = inject(DestroyRef);
+
+    private readonly smartQuizzesActive = signal<boolean | undefined>(undefined);
 
     /**
      * Every page that does not bring its own sidebar gets the shell title bar, so the student overview matches course
@@ -194,6 +200,20 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
                 });
             }
         });
+        this.featureToggleService
+            .getFeatureToggleActive(FeatureToggle.SmartQuizzes)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((isActive) => {
+                const wasActive = this.smartQuizzesActive();
+                this.smartQuizzesActive.set(isActive);
+                if (isActive && wasActive === false && this.courseId()) {
+                    // Confirm this course's opt-in again without hiding its unrelated tabs on a failed refresh.
+                    this.availableTabs.update((tabs) => (tabs?.smartQuizzes ? cloneWith(tabs, { smartQuizzes: false }) : tabs));
+                    this.reconcileAvailableTabs(this.courseId());
+                }
+                this.sidebarItems.set(this.getSidebarItems());
+            });
+
         await super.initializeBaseCourseContainerComponent();
 
         this.examStartedSubscription = this.examParticipationService.examIsStarted$.subscribe((isStarted: boolean) => {
@@ -262,16 +282,6 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
     }
 
     /**
-     * Loads which tabs are available for the current course and updates the sidebar from the result.
-     *
-     * The value the guard already fetched for this navigation is reused, so entering a guarded tab costs one
-     * `available-tabs` request rather than two.
-     *
-     * A failure here is deliberately not alerted: the parallel course load reports the same network problem. The old
-     * course's flags are cleared before starting so an in-place course switch can never retain links that are not
-     * available in the new course; on failure the sidebar therefore stays at its safe, always-available baseline.
-     */
-    /**
      * Keeps the sidebar's tab list in step with the guard.
      *
      * The container outlives child-tab navigations, so its flags would otherwise stay at whatever the course load found
@@ -315,7 +325,8 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
      * initial load, so it neither clears the flags first nor reports an error the user cannot act on.
      */
     private reconcileAvailableTabs(courseId: number): void {
-        this.availableTabsSubscription?.unsubscribe();
+        // Attach the new reader first so a shared unfinished request survives replacing the sidebar's subscription.
+        const previous = this.availableTabsSubscription;
         this.availableTabsSubscription = this.courseAvailableTabsService.loadIfNeeded(courseId).subscribe({
             next: (tabs) => {
                 // The user may have left for another course while this was in flight
@@ -326,24 +337,23 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
             },
             error: () => {},
         });
+        previous?.unsubscribe();
     }
 
+    /**
+     * Loads which tabs are available for the current course and updates the sidebar from the result.
+     *
+     * The value the guard already fetched for this navigation is reused, so entering a guarded tab costs one
+     * `available-tabs` request rather than two.
+     *
+     * A failure here is deliberately not alerted: the parallel course load reports the same network problem. The old
+     * course's flags are cleared before starting so an in-place course switch can never retain links that are not
+     * available in the new course; on failure the sidebar therefore stays at its safe, always-available baseline.
+     */
     private loadAvailableTabs(): void {
-        const courseId = this.courseId();
         this.availableTabs.set(undefined);
         this.sidebarItems.set(this.getSidebarItems());
-        const tabs$ = this.courseAvailableTabsService.loadIfNeeded(courseId);
-        this.availableTabsSubscription?.unsubscribe();
-        this.availableTabsSubscription = tabs$.subscribe({
-            next: (tabs) => {
-                // The user may have switched to another course while this was in flight
-                if (this.courseId() === courseId) {
-                    this.availableTabs.set(tabs);
-                    this.sidebarItems.set(this.getSidebarItems());
-                }
-            },
-            error: () => {},
-        });
+        this.reconcileAvailableTabs(this.courseId());
     }
 
     /**
@@ -461,6 +471,11 @@ export class CourseOverviewComponent extends BaseCourseContainerComponent implem
                 const learningPathItem = this.sidebarItemService.getLearningPathItem();
                 sidebarItems.push(learningPathItem);
             }
+        }
+
+        if (this.smartQuizzesActive() && tabs?.smartQuizzes) {
+            const smartQuizzesItem = this.sidebarItemService.getSmartQuizzesItem();
+            sidebarItems.push(smartQuizzesItem);
         }
 
         if (tabs?.faq) {

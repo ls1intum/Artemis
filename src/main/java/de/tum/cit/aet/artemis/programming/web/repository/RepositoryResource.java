@@ -196,7 +196,7 @@ public abstract class RepositoryResource {
      */
     public ResponseEntity<Void> updateFile(Long domainId, String filePath, HttpServletRequest request) {
         return executeAndCheckForExceptions(() -> {
-            try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(getExerciseIdForMutation(domainId, RepositoryActionType.WRITE));
+            try (var _ = programmingExerciseMutationGuard.claimExternalMutation(getExerciseIdForMutation(domainId, RepositoryActionType.WRITE));
                     var inputStream = request.getInputStream()) {
                 Repository repository = getRepository(domainId, RepositoryActionType.WRITE, true, false);
                 byte[] content = inputStream.readNBytes((int) LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1);
