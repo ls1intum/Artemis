@@ -1,5 +1,5 @@
-/* The colours of a step, its background and the colour of the digits on it, come from the rating-scale theme properties, which keep the digits */
-/* readable on every step in both themes; the rest is the square's own geometry. */
+/* The colours of a step, its background and the colour of the digits on it, come from the rating-scale theme properties, which keep the digits
+   readable on every step in both themes; the rest is the square's own geometry. */
 .rating-square {
     display: inline-flex;
     align-items: center;
