@@ -1464,10 +1464,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(true);
         });
 
-        it.each(['import', 'import-from-file'])('omits course team sizes from an exam %s and validates the available IDEs', async (path) => {
-            const source = getProgrammingExerciseForImport();
-            source.mode = ExerciseMode.TEAM;
-            source.teamAssignmentConfig = { minTeamSize: 2, maxTeamSize: 5 };
+        async function openExamImport(path: string, source: ProgrammingExercise) {
             const group = { id: 8, exam: { id: 7, course } } as ExerciseGroup;
             vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: group })));
             route.url = of([{ path } as UrlSegment]);
@@ -1476,6 +1473,51 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             route.data = of({ programmingExercise: source });
             fixture.detectChanges();
             await fixture.whenStable();
+        }
+
+        it.each(['import', 'import-from-file'])('requires an exam-supported IDE when a Theia-only exercise comes from %s', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.allowOnlineIde = true;
+            source.allowOfflineIde = false;
+            source.allowOnlineEditor = false;
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.allowOnlineIde).toBe(false);
+            expect(comp.validIdeSelection()).toBeFalsy();
+            expect(fixture.nativeElement.querySelector('#field_allowOnlineIde')).toBeNull();
+            expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia', translateValues: {} });
+
+            comp.programmingExercise.allowOnlineEditor = true;
+            expect(comp.validIdeSelection()).toBe(true);
+        });
+
+        it.each([
+            ['import', IncludedInOverallScore.NOT_INCLUDED, IncludedInOverallScore.INCLUDED_COMPLETELY],
+            ['import-from-file', IncludedInOverallScore.NOT_INCLUDED, IncludedInOverallScore.INCLUDED_COMPLETELY],
+            ['import-from-file', IncludedInOverallScore.INCLUDED_AS_BONUS, IncludedInOverallScore.INCLUDED_AS_BONUS],
+        ] as const)('offers only exam scoring choices for %s with %s', async (path, sourceScore, expectedScore) => {
+            const source = getProgrammingExerciseForImport();
+            source.includedInOverallScore = sourceScore;
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.includedInOverallScore).toBe(expectedScore);
+            expect(fixture.nativeElement.querySelectorAll('jhi-included-in-overall-score-picker [data-testid="picker-option"]')).toHaveLength(2);
+        });
+
+        it.each([
+            ['import', true],
+            ['import-from-file', false],
+        ] as const)('offers the test-case visibility override for exam %s: %s', async (path, expected) => {
+            await openExamImport(path, getProgrammingExerciseForImport());
+            expect(!!fixture.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox')).toBe(expected);
+        });
+
+        it.each(['import', 'import-from-file'])('omits course team sizes from an exam %s and validates the available IDEs', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.mode = ExerciseMode.TEAM;
+            source.teamAssignmentConfig = { minTeamSize: 2, maxTeamSize: 5 };
+            await openExamImport(path, source);
             expect(fixture.nativeElement.querySelector('[data-testid="team-mode-options"]')).toBeNull();
             expect(comp.programmingExercise.mode).toBe(ExerciseMode.INDIVIDUAL);
             expect(comp.programmingExercise.teamAssignmentConfig).toBeUndefined();
@@ -1716,6 +1758,27 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.isEditFieldDisplayedRecord().linkedCompetencies).toBe(true);
             expect(comp.isEditFieldDisplayedRecord().shortName).toBe(true);
             expect(localStorageService.retrieve(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE)).toBe(true);
+        });
+
+        it('preserves course IDE and score choices while locking the package from Sharing', async () => {
+            const source = getProgrammingExerciseForImport();
+            source.allowOnlineIde = true;
+            source.allowOfflineIde = false;
+            source.allowOnlineEditor = false;
+            source.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
+            source.packageName = 'org.example';
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            openImport(source);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(comp.programmingExercise.allowOnlineIde).toBe(true);
+            expect(comp.validIdeSelection()).toBe(true);
+            expect(comp.programmingExercise.includedInOverallScore).toBe(IncludedInOverallScore.NOT_INCLUDED);
+            expect(fixture.nativeElement.querySelectorAll('jhi-included-in-overall-score-picker [data-testid="picker-option"]')).toHaveLength(3);
+            const packageName: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
+            expect(packageName.value).toBe('org.example');
+            expect(packageName.disabled).toBe(true);
         });
 
         it('prepares the supplied exercise for import and keeps its language and build options', () => {

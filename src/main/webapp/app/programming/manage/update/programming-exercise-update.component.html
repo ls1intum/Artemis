@@ -47,6 +47,7 @@
                 <!-- The mode section would only contain the difficulty in the simple mode,
                 in the simple mode the difficulty will be part of the general section -->
                 <jhi-programming-exercise-mode
+                    [onlineIdeAvailable]="onlineIdeAvailable()"
                     [programmingExercise]="programmingExercise"
                     [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                     [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
@@ -55,8 +56,9 @@
                 <hr class="mb-12" />
             }
             <jhi-programming-exercise-language
+                [isImport]="importing()"
                 [(programmingExercise)]="programmingExercise"
-                [allowOnlineIde]="!!programmingExercise.allowOnlineIde"
+                [allowOnlineIde]="!isExamMode() && !!programmingExercise.allowOnlineIde"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"
                 [isEditFieldDisplayedRecord]="isEditFieldDisplayedRecord()"
             />

@@ -337,7 +337,8 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
     public sequentialTestRunsAllowed = false;
     public auxiliaryRepositoriesSupported = false;
     auxiliaryRepositoriesValid = signal<boolean>(true);
-    public theiaEnabled = false;
+    private readonly theiaEnabled = signal(false);
+    protected readonly onlineIdeAvailable = computed(() => !this.isExamMode() && this.theiaEnabled());
     readonly plagiarismEnabled = signal(false);
 
     // Additional options for import
@@ -670,6 +671,10 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                     if (this.importing() && this.isExamMode()) {
                         this.programmingExercise.mode = ExerciseMode.INDIVIDUAL;
                         this.programmingExercise.teamAssignmentConfig = undefined;
+                        this.programmingExercise.allowOnlineIde = false;
+                        if (this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
+                            this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+                        }
                     }
                 }),
             )
@@ -688,7 +693,7 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         if (this.profileService.isProfileActive(PROFILE_LOCALCI)) {
             this.isLocalCIEnabled = true;
         }
-        this.theiaEnabled = this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA);
+        this.theiaEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_THEIA));
         this.plagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
         this.defineSupportedProgrammingLanguages();
     }
@@ -869,10 +874,6 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
         this.programmingExercise.projectKey = undefined;
         if (this.programmingExercise.submissionPolicy) {
             this.programmingExercise.submissionPolicy.id = undefined;
-        }
-        if (this.isExamMode() && this.programmingExercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
-            // Exam exercises cannot be not included into the total score. NOT_INCLUDED exercises will be converted to INCLUDED ones
-            this.programmingExercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
         }
     }
 
@@ -1267,18 +1268,16 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
      * checking if at least one of Online Editor, Offline Ide, or Online Ide is selected
      */
     validIdeSelection = () => {
-        if (this.theiaEnabled) {
-            return this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde || this.programmingExercise?.allowOnlineIde;
-        } else {
-            return this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde;
-        }
+        return (
+            this.programmingExercise?.allowOnlineEditor || this.programmingExercise?.allowOfflineIde || (this.onlineIdeAvailable() && !!this.programmingExercise?.allowOnlineIde)
+        );
     };
 
     /**
      * Checking if the online IDE is selected and a valid image is selected
      */
     validOnlineIdeSelection = () => {
-        return !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
+        return this.isExamMode() || !this.programmingExercise?.allowOnlineIde || this.programmingExercise?.buildConfig!.theiaImage !== undefined;
     };
 
     isEventInsideTextArea(event: Event): boolean {
@@ -1647,7 +1646,9 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
 
     private validateExerciseIdeSelection(validationErrorReasons: ValidationReason[]): void {
         if (!this.validIdeSelection()) {
-            const translateKey = this.theiaEnabled ? 'artemisApp.programmingExercise.allowOnlineEditor.alert' : 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia';
+            const translateKey = this.onlineIdeAvailable()
+                ? 'artemisApp.programmingExercise.allowOnlineEditor.alert'
+                : 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia';
             validationErrorReasons.push({
                 translateKey: translateKey,
                 translateValues: {},
