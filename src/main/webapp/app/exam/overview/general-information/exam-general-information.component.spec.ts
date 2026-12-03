@@ -113,7 +113,7 @@ describe('ExamGeneralInformationComponent', () => {
         const currentInstant = new Date(instant);
         vi.useFakeTimers({ toFake: ['Date'] });
         vi.setSystemTime(currentInstant);
-        const testExam = { ...exam, examMode: ExamMode.TEST } as Exam;
+        const testExam = { ...exam, examMode: ExamMode.PRACTICE } as Exam;
         fixture.componentRef.setInput('exam', testExam);
         fixture.componentRef.setInput('studentExam', studentExam);
         fixture.changeDetectorRef.detectChanges();

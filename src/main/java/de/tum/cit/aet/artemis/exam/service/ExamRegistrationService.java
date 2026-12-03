@@ -270,7 +270,7 @@ public class ExamRegistrationService {
         Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.getExamMode().isReal()) {
-            throw new BadRequestAlertException("Self-Registration is only allowed for test exams", "ExamRegistrationService", "SelfRegistrationOnlyForRealExams");
+            throw new BadRequestAlertException("Self-Registration is only allowed for practice exams", "ExamRegistrationService", "SelfRegistrationOnlyForRealExams");
         }
 
         authorizationCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.STUDENT, course, currentUser);

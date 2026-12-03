@@ -241,7 +241,7 @@ export class ExamParticipationService {
      * @param courseId the id of the course we are interested
      */
     public loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
-        const url = `api/exam/courses/${courseId}/test-exams-per-user`;
+        const url = `api/exam/courses/${courseId}/practice-exams-per-user`;
         return this.httpClient.get<StudentExamDTO[]>(url, { observe: 'response' }).pipe(
             map((studentExam: HttpResponse<StudentExamDTO[]>) => this.processListOfStudentExamsFromServer(studentExam)),
             tap((studentExams) => this.testStudentExams.set(studentExams)),
@@ -251,7 +251,7 @@ export class ExamParticipationService {
 
     /**
      * Unlike {@link convertStudentExamDateFromServer}, this does not touch the nested `exam` — the DTO returned by
-     * `test-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
+     * `practice-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
      * is nothing to convert there.
      */
     private processListOfStudentExamsFromServer(studentExamsResponse: HttpResponse<StudentExamDTO[]>): StudentExamDTO[] {
