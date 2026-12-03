@@ -1,18 +1,36 @@
 <!-- Avoid reserving height for courses whose competency list resolves to empty. -->
 @if (competencyLinks()?.length) {
     <fieldset>
-        <legend class="mb-1 w-auto p-0 text-base">{{ labelName() }}</legend>
+        <legend class="mb-1 flex w-auto flex-wrap items-baseline gap-x-2 p-0 text-base">
+            <span class="inline-flex items-baseline gap-2">
+                <fa-icon [icon]="faBullseye" class="text-(--competency-icon-color)" aria-hidden="true" />
+                {{ labelName() }}
+            </span>
+            <span class="text-sm font-normal text-muted-color" data-testid="competency-linked-total" aria-live="polite" aria-atomic="true">
+                {{ 'artemisApp.competency.link.linkedTotal' | artemisTranslate: { count: linkedIds().size } }}
+            </span>
+        </legend>
         @if (description()) {
             <p class="mb-2 text-sm text-muted-color">{{ description() }}</p>
         }
+        <ng-template #relevanceBars let-bars>
+            <span aria-hidden="true" class="inline-flex shrink-0 items-end gap-0.5">
+                @for (height of bars; track height) {
+                    <span class="border-s-4 border-current" [style.height.px]="height"></span>
+                }
+            </span>
+        </ng-template>
         <p class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" [id]="pickerId + '-guide'" data-testid="competency-relevance-guide">
             <span>{{ 'artemisApp.competency.link.relevanceForMastery' | artemisTranslate }}</span>
             @for (option of relevanceOptions; track option.key) {
                 @if (option.key !== 'notLinked') {
-                    <span
-                        ><strong [style.color]="option.color">{{ 'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate }}</strong> ·
-                        {{ 'artemisApp.competency.link.weightHints.' + option.key | artemisTranslate }}</span
-                    >
+                    <span class="inline-flex flex-wrap items-baseline gap-1">
+                        <strong class="inline-flex items-baseline gap-1" [style.color]="option.color">
+                            <ng-container [ngTemplateOutlet]="relevanceBars" [ngTemplateOutletContext]="{ $implicit: option.bars }" />
+                            {{ 'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate }}
+                        </strong>
+                        {{ 'artemisApp.competency.link.weightHints.' + option.key | artemisTranslate }}
+                    </span>
                 }
             }
         </p>
@@ -81,9 +99,15 @@
                                 <th scope="col">{{ 'global.menu.entities.competency' | artemisTranslate }}</th>
                                 @for (option of relevanceOptions; track option.key) {
                                     <th scope="col" class="px-0.5! @md:px-2!">
-                                        <span class="block text-center wrap-anywhere whitespace-normal" [style.color]="option.key === 'notLinked' ? null : option.color">{{
-                                            'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate
-                                        }}</span>
+                                        <span
+                                            class="flex flex-col items-center justify-center gap-0.5 py-1 text-center wrap-anywhere whitespace-normal @md:flex-row @md:gap-1"
+                                            [style.color]="option.key === 'notLinked' ? null : option.color"
+                                        >
+                                            @if (option.bars.length) {
+                                                <ng-container [ngTemplateOutlet]="relevanceBars" [ngTemplateOutletContext]="{ $implicit: option.bars }" />
+                                            }
+                                            {{ 'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate }}
+                                        </span>
                                     </th>
                                 }
                             </tr>

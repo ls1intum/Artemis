@@ -128,6 +128,7 @@
                 "searchHint": "Titel oder Beschreibung",
                 "level": "Lernstufe",
                 "allLevels": "Alle Lernstufen",
+                "linkedTotal": "Insgesamt {{ count }} verknüpft",
                 "linkedOnly": "Nur verknüpfte",
                 "noMatches": "Keine Kompetenz passt zu diesen Filtern.",
                 "clearFilters": "Filter zurücksetzen",

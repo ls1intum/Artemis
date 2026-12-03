@@ -128,6 +128,7 @@
                 "searchHint": "Title or description",
                 "level": "Learning level",
                 "allLevels": "All levels",
+                "linkedTotal": "{{ count }} linked in total",
                 "linkedOnly": "Linked only",
                 "noMatches": "No competencies match these filters.",
                 "clearFilters": "Clear filters",

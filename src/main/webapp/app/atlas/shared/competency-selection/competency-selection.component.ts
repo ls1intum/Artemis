@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, OnInit, afterRenderEffect, computed, forwardRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -28,7 +29,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
 import { MODULE_FEATURE_ATLAS } from 'app/app.constants';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
-import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
+import { faBullseye, faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
@@ -49,6 +50,7 @@ let nextPickerId = 0;
         },
     ],
     imports: [
+        NgTemplateOutlet,
         TumAetUiButtonDirective,
         TumAetUiFormFieldComponent,
         TumAetUiInputDirective,
@@ -146,11 +148,12 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
     _onChange = (_value: CompetencyLearningObjectLink[] | undefined) => {};
     private onTouched = () => {};
 
+    protected readonly faBullseye = faBullseye;
     protected readonly relevanceOptions = [
-        { key: 'notLinked', color: 'var(--tumaet-ui-muted-color)', value: 'notLinked' },
-        { key: 'low', color: 'var(--competency-relevance-low)', value: LOW_COMPETENCY_LINK_WEIGHT },
-        { key: 'medium', color: 'var(--competency-relevance-medium)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
-        { key: 'high', color: 'var(--competency-relevance-high)', value: HIGH_COMPETENCY_LINK_WEIGHT },
+        { key: 'notLinked', bars: [], color: 'var(--tumaet-ui-muted-color)', value: 'notLinked' },
+        { key: 'low', bars: [6], color: 'var(--competency-relevance-low)', value: LOW_COMPETENCY_LINK_WEIGHT },
+        { key: 'medium', bars: [6, 10], color: 'var(--competency-relevance-medium)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
+        { key: 'high', bars: [6, 10, 14], color: 'var(--competency-relevance-high)', value: HIGH_COMPETENCY_LINK_WEIGHT },
     ] as const;
 
     private readonly table = viewChild<ElementRef<HTMLTableElement>>('table');

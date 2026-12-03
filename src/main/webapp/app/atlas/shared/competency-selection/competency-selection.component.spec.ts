@@ -118,6 +118,26 @@ describe('CompetencySelection', () => {
             expect(!!paginator()).toBe(count > 10);
         });
 
+        it('keeps the total number linked independent of the current matches and updates it when a filtered link changes', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
+            vi.spyOn(TestBed.inject(TranslateService), 'instant').mockImplementation((key, params) =>
+                key === 'artemisApp.competency.link.linkedTotal' ? String(params?.['count']) : String(key),
+            );
+            fixture.detectChanges();
+            component.writeValue(competencies.slice(0, 6).map((competency) => new CompetencyLearningObjectLink(competency, 1)));
+            fixture.detectChanges();
+            const total = fixture.nativeElement.querySelector('[data-testid=competency-linked-total]');
+            expect(total.textContent.trim()).toBe('6');
+            fixture.debugElement.query(By.css('[data-testid=competency-linked-only]')).triggerEventHandler('ngModelChange', true);
+            search('algorithms');
+            expect(paginator()!.totalRecords()).toBe(3);
+            expect(total.textContent.trim()).toBe('6');
+            fixture.nativeElement.querySelector('[data-testid=competency-relevance-notLinked] input').click();
+            fixture.detectChanges();
+            expect(paginator()!.totalRecords()).toBe(2);
+            expect(total.textContent.trim()).toBe('5');
+        });
+
         it('changes the page size around the current first row and keeps the size control available', () => {
             vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
             fixture.detectChanges();
