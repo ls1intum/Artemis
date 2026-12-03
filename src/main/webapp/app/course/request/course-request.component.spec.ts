@@ -10,6 +10,7 @@ import dayjs from 'dayjs/esm';
 import { of, throwError } from 'rxjs';
 
 import { CourseRequestComponent } from 'app/course/request/course-request.component';
+import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -25,6 +26,7 @@ describe('CourseRequestComponent', () => {
         acceptRequest: ReturnType<typeof vi.fn>;
         rejectRequest: ReturnType<typeof vi.fn>;
     };
+    let courseSearchService: { search: ReturnType<typeof vi.fn> };
     let alertService: {
         success: ReturnType<typeof vi.fn>;
         error: ReturnType<typeof vi.fn>;
@@ -45,12 +47,17 @@ describe('CourseRequestComponent', () => {
             warning: vi.fn(),
         };
 
+        courseSearchService = {
+            search: vi.fn().mockReturnValue(of({ resultsOnPage: [{ id: 7, title: 'Software Engineering', shortName: 'se25', semester: 'WS25/26' }], numberOfPages: 1 })),
+        };
+
         await TestBed.configureTestingModule({
             imports: [CourseRequestComponent],
             providers: [
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 { provide: CourseRequestService, useValue: courseRequestService },
+                { provide: CourseForImportDTOPagingService, useValue: courseSearchService },
                 { provide: AlertService, useValue: alertService },
                 provideTranslateService(),
             ],
@@ -189,6 +196,59 @@ describe('CourseRequestComponent', () => {
         expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: true, additionalTestCourse: false }));
     });
 
+    it('should offer the courses of the user as previous courses', () => {
+        expect(component.previousCourseOptions()).toEqual([{ id: 7, label: 'Software Engineering (WS25/26)' }]);
+    });
+
+    it('should submit the previous course of the request and forget it afterwards', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            previousCourseId: 7,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ previousCourseId: 7 }));
+        expect(component.form.controls.previousCourseId.value).toBeNull();
+    });
+
+    it('should not send a previous course when none is chosen', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create.mock.calls[0][0].previousCourseId).toBeUndefined();
+    });
+
+    it('should never send a previous course for a request that is a test course', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            testCourse: true,
+            previousCourseId: 7,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create.mock.calls[0][0].previousCourseId).toBeUndefined();
+    });
+
     it('should handle short name conflict error and apply suggested short name', () => {
         const suggestedShortName = 'NC2025';
         const errorResponse = new HttpErrorResponse({
@@ -212,7 +272,12 @@ describe('CourseRequestComponent', () => {
         expect(component.isSubmitting()).toBe(false);
     });
 
-    it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+    it.each([
+        'courseRequestTestCourseShortNameExists',
+        'courseRequestTestCourseTitleTooLong',
+        'courseRequestTestCourseWithPreviousCourse',
+        'courseRequestPreviousCourseIsTestCourse',
+    ])('should leave the message for %s to the alert service', (errorKey) => {
         const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testNC' } }, status: 400 });
         courseRequestService.create.mockReturnValue(throwError(() => errorResponse));
         component.form.patchValue({

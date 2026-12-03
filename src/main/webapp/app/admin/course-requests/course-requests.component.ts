@@ -22,7 +22,14 @@ import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import dayjs from 'dayjs/esm';
 
-import { BaseCourseRequest, CourseRequest, CourseRequestStatus } from 'app/course/request/course-request.model';
+import {
+    BaseCourseRequest,
+    COURSE_REQUEST_ALERTED_ERROR_KEYS,
+    CourseRequest,
+    CourseRequestStatus,
+    PreviousCourseOption,
+    toPreviousCourseOption,
+} from 'app/course/request/course-request.model';
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -120,8 +127,11 @@ export class CourseRequestsComponent implements OnInit {
         testCourse: [false],
         gradeRelevant: [true],
         additionalTestCourse: [false],
+        previousCourseId: [null as number | null],
         reason: ['', [Validators.required]],
     });
+    /** The courses the requester instructs, which the edit dialog offers as the previous course. */
+    readonly previousCourseOptions = signal<PreviousCourseOption[]>([]);
     /** Whether edit date range is invalid */
     readonly editDateRangeInvalid = signal(false);
     /** Whether edit is being submitted */
@@ -210,7 +220,7 @@ export class CourseRequestsComponent implements OnInit {
             return;
         }
 
-        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+        if (errorKey && COURSE_REQUEST_ALERTED_ERROR_KEYS.includes(errorKey)) {
             // The alert service already explains the problem with the additional test course, so no generic message is added
             return;
         }
@@ -282,8 +292,10 @@ export class CourseRequestsComponent implements OnInit {
             // The control holds the choice for a regular course; the form shows a test course as not grade-relevant on its own
             gradeRelevant: request.testCourse ? true : (request.gradeRelevant ?? true),
             additionalTestCourse: request.additionalTestCourse ?? false,
+            previousCourseId: request.previousCourseId ?? null,
             reason: request.reason,
         });
+        this.previousCourseOptions.set((request.instructorCourses ?? []).map(toPreviousCourseOption));
         this.editModalVisible.set(true);
     }
 
@@ -314,6 +326,8 @@ export class CourseRequestsComponent implements OnInit {
             gradeRelevant: !testCourse && (this.editForm.get('gradeRelevant')!.value ?? true),
             // A test course cannot ask for another one, whatever the (hidden) control still holds
             additionalTestCourse: !testCourse && (this.editForm.get('additionalTestCourse')!.value ?? false),
+            // A test course is not an instance of a recurring course, whatever the (hidden) control still holds
+            previousCourseId: testCourse ? undefined : (this.editForm.get('previousCourseId')!.value ?? undefined),
             reason: this.editForm.get('reason')!.value!,
         };
 
@@ -355,7 +369,7 @@ export class CourseRequestsComponent implements OnInit {
             return;
         }
 
-        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+        if (errorKey && COURSE_REQUEST_ALERTED_ERROR_KEYS.includes(errorKey)) {
             // The alert service already explains the problem with the additional test course, so no generic message is added
             return;
         }

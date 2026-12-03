@@ -121,6 +121,24 @@
         </div>
     }
 
+    @if (showPreviousCourse()) {
+        <div class="flex flex-col gap-1 mb-4" data-testid="previous-course">
+            <tumaet-ui-form-field [controlId]="idPrefix() + 'previousCourseId'">
+                <span tumAetUiFormFieldLabel class="text-[0.9rem] font-semibold" jhiTranslate="artemisApp.courseRequest.form.previousCourse"></span>
+                <tumaet-ui-select
+                    class="w-full"
+                    [options]="previousCourseChoices()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [showClear]="true"
+                    [filter]="true"
+                    formControlName="previousCourseId"
+                />
+            </tumaet-ui-form-field>
+            <small class="text-muted-color" jhiTranslate="artemisApp.courseRequest.form.previousCourseHint"></small>
+        </div>
+    }
+
     <div class="flex flex-col gap-1 mb-4">
         <div class="flex items-center gap-2">
             <tumaet-ui-checkbox

@@ -1,0 +1,51 @@
+<div class="flex flex-col gap-2" data-testid="course-links">
+    <span class="font-semibold" jhiTranslate="artemisApp.course.links.title"></span>
+    @if (testCourse()) {
+        @if (links().mainCourseId; as mainCourseId) {
+            <p class="m-0">
+                <span jhiTranslate="artemisApp.course.links.mainCourse"></span>
+                <a data-testid="main-course-link" class="ms-1" [routerLink]="['/course-management', mainCourseId]">{{ labelOf(mainCourseId) }}</a>
+            </p>
+        } @else {
+            <small class="text-muted-color" jhiTranslate="artemisApp.course.links.noMainCourse"></small>
+        }
+    } @else {
+        <div class="flex flex-col gap-2" data-testid="previous-course-choice">
+            <label for="course-links-previous" class="text-[0.9rem]" jhiTranslate="artemisApp.course.links.previousCourse"></label>
+            <div class="flex flex-wrap items-center gap-2">
+                <tumaet-ui-select
+                    class="min-w-64 max-w-lg flex-1"
+                    inputId="course-links-previous"
+                    [options]="options()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    [ngModel]="selected()"
+                    (ngModelChange)="selected.set($event)"
+                />
+                <button
+                    type="button"
+                    tumAetUiButton
+                    size="small"
+                    severity="primary"
+                    [disabled]="!canSave() || isSaving()"
+                    (click)="save()"
+                    jhiTranslate="entity.action.save"
+                ></button>
+                @if (links().seriesId) {
+                    <button
+                        type="button"
+                        tumAetUiButton
+                        size="small"
+                        severity="danger"
+                        [disabled]="isSaving()"
+                        (click)="removeFromSeries()"
+                        data-testid="remove-from-series"
+                        jhiTranslate="artemisApp.course.links.removeFromSeries"
+                    ></button>
+                }
+            </div>
+            <small class="text-muted-color" jhiTranslate="artemisApp.course.links.previousCourseHint"></small>
+        </div>
+    }
+</div>

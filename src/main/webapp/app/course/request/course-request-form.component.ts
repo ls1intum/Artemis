@@ -13,6 +13,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { DatePickerControlDirective } from 'app/shared-ui/date-picker-control/date-picker-control.directive';
 import { SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 import { generateCourseShortName } from 'app/foundation/util/semester-utils';
+import { PreviousCourseOption } from 'app/course/request/course-request.model';
 
 @Component({
     selector: 'jhi-course-request-form',
@@ -46,6 +47,9 @@ export class CourseRequestFormComponent {
     /** Whether to show the reason placeholder text */
     showReasonPlaceholder = input<boolean>(true);
 
+    /** The courses that can be named as the previous instance of the requested course. The choice is only offered when there are some. */
+    previousCourseOptions = input<PreviousCourseOption[]>([]);
+
     /** Emitted when the form values change */
     formChange = output<void>();
 
@@ -53,6 +57,19 @@ export class CourseRequestFormComponent {
 
     /** Whether the course is currently marked as a test course; drives the grade-relevant checkbox and its hint. */
     protected readonly isTestCourse = signal(false);
+
+    /** The previous course the form holds, so that the choice stays visible for a request whose course is not among the options. */
+    private readonly previousCourseId = signal<number | null>(null);
+
+    /** The options of the previous course select: the offered courses, and the one the request names if it is not among them. */
+    protected readonly previousCourseChoices = computed(() => {
+        const options = this.previousCourseOptions();
+        const current = this.previousCourseId();
+        return current !== null && !options.some((option) => option.id === current) ? [...options, { id: current, label: String(current) }] : options;
+    });
+
+    /** The choice is not offered for a test course, which is not an instance of a recurring course, nor when there is nothing to choose. */
+    protected readonly showPreviousCourse = computed(() => !this.isTestCourse() && this.previousCourseChoices().length > 0);
 
     /** The value the grade-relevant control holds, i.e. the choice for a regular course. It is kept while the course is marked as a test course. */
     private readonly gradeRelevantChoice = signal(true);
@@ -67,7 +84,9 @@ export class CourseRequestFormComponent {
         effect((onCleanup) => {
             const testCourse = this.form().get('testCourse');
             const gradeRelevant = this.form().get('gradeRelevant');
+            const previousCourse = this.form().get('previousCourseId');
             const subscriptions = [
+                previousCourse?.valueChanges.pipe(startWith(previousCourse.value)).subscribe((value) => this.previousCourseId.set(value ?? null)),
                 testCourse?.valueChanges.pipe(startWith(testCourse.value)).subscribe((value) => this.isTestCourse.set(!!value)),
                 gradeRelevant?.valueChanges.pipe(startWith(gradeRelevant.value)).subscribe((value) => this.gradeRelevantChoice.set(value ?? true)),
             ];

@@ -37,6 +37,7 @@ describe('CourseRequestFormComponent', () => {
             testCourse: [false],
             gradeRelevant: [true],
             additionalTestCourse: [false],
+            previousCourseId: [null as number | null],
             reason: ['', [Validators.required]],
         });
 
@@ -305,6 +306,36 @@ describe('CourseRequestFormComponent', () => {
             fixture.detectChanges();
 
             expect(checkbox()).toBeNull();
+        });
+    });
+
+    describe('previous course', () => {
+        const previousCourse = () => fixture.nativeElement.querySelector('[data-testid="previous-course"]') as HTMLElement | null;
+
+        it('should not offer the choice when the user has no course to continue', () => {
+            expect(previousCourse()).toBeNull();
+        });
+
+        it('should offer the courses of the user for a regular course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should keep showing the course of an existing request that is not among the options', () => {
+            form.get('previousCourseId')!.setValue(9);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should not offer the choice for a request that is a test course', () => {
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            form.get('testCourse')!.setValue(true);
+            fixture.detectChanges();
+
+            expect(previousCourse()).toBeNull();
         });
     });
 
