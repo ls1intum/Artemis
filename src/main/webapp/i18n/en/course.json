@@ -141,6 +141,12 @@
                 "selectOptions": "Select Import Options",
                 "searchPlaceholder": "Search for a course...",
                 "noCourses": "No courses found",
+                "relation": {
+                    "PREVIOUS_INSTANCE": "Previous instance",
+                    "SAME_SERIES": "Same course, other semester",
+                    "TEST_COURSE": "Test course",
+                    "MAIN_COURSE": "Main course"
+                },
                 "selectedCourse": "Importing from: ",
                 "selectOptionsHint": "Select what you want to import from the source course. Options with no content are disabled.",
                 "exercises": "Exercises",
@@ -220,6 +226,15 @@
             },
             "defaultProgrammingLanguage": "Default Programming Language",
             "gradingSystem": "Grading Key",
+            "links": {
+                "title": "Linked courses",
+                "mainCourse": "This is the test course of",
+                "noMainCourse": "This test course is not linked to a course.",
+                "previousCourse": "Previous instance of this course",
+                "previousCourseHint": "The earlier instance of this course, for example last year. Artemis offers its material first when you import, and keeps the instances together.",
+                "removeFromSeries": "Remove from series",
+                "saved": "The linked courses were saved."
+            },
             "testCourse": {
                 "title": "Test Course",
                 "description": "Activate this checkbox for courses used for testing.",

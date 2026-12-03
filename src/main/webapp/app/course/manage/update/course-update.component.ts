@@ -2,6 +2,7 @@ import { CourseHomeWelcomeContextFormComponent } from './course-home-welcome-con
 import { InitialCommitAuthor, InitialCommitAuthorMode } from 'app/course/shared/entities/course-configuration.model';
 import { CourseInitialCommitAuthorFormComponent, InitialCommitAuthorFormGroup, createInitialCommitAuthorFormGroup } from './course-initial-commit-author-form.component';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CourseLinksComponent } from 'app/course/manage/course-links/course-links.component';
 import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
@@ -116,6 +117,7 @@ const CONTROL_ISSUES: readonly Required<CourseFormIssue>[] = [
     imports: [
         FormsModule,
         ReactiveFormsModule,
+        CourseLinksComponent,
         ImageComponent,
         FaIconComponent,
         TranslateDirective,

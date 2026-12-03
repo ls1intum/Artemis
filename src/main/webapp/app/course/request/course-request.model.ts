@@ -37,6 +37,8 @@ interface CourseRequestCommon {
     gradeRelevant: boolean;
     /** Whether accepting the request also creates a test course next to the requested course. */
     additionalTestCourse: boolean;
+    /** The earlier instance of the same recurring course, if there is one. A test course has none. */
+    previousCourseId?: number;
     reason: string;
 }
 
@@ -76,3 +78,32 @@ export interface CourseRequestsAdminOverview {
     decidedRequests: CourseRequest[];
     totalDecidedCount: number;
 }
+
+/**
+ * A course the requester can name as the previous instance of the requested course.
+ */
+export interface PreviousCourseOption {
+    id: number;
+    label: string;
+}
+
+/**
+ * Turns a course into the option of the previous course select.
+ *
+ * @param course the course, as the server lists it
+ * @returns the option, labelled with the title and the semester of the course
+ */
+export function toPreviousCourseOption(course: { id: number; title?: string; semester?: string }): PreviousCourseOption {
+    const title = course.title ?? String(course.id);
+    return { id: course.id, label: course.semester ? `${title} (${course.semester})` : title };
+}
+
+/**
+ * The error keys of the server that the alert service already explains, so the components add no generic message to them.
+ */
+export const COURSE_REQUEST_ALERTED_ERROR_KEYS: readonly string[] = [
+    'courseRequestTestCourseShortNameExists',
+    'courseRequestTestCourseTitleTooLong',
+    'courseRequestTestCourseWithPreviousCourse',
+    'courseRequestPreviousCourseIsTestCourse',
+];

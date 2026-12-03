@@ -141,6 +141,12 @@
                 "selectOptions": "Importoptionen auswählen",
                 "searchPlaceholder": "Nach einem Kurs suchen...",
                 "noCourses": "Keine Kurse gefunden",
+                "relation": {
+                    "PREVIOUS_INSTANCE": "Vorherige Durchführung",
+                    "SAME_SERIES": "Gleicher Kurs, anderes Semester",
+                    "TEST_COURSE": "Testkurs",
+                    "MAIN_COURSE": "Hauptkurs"
+                },
                 "selectedCourse": "Importieren von: ",
                 "selectOptionsHint": "Wähle aus, was du aus dem Quellkurs importieren möchtest. Optionen ohne Inhalt sind deaktiviert.",
                 "exercises": "Aufgaben",
@@ -220,6 +226,15 @@
             },
             "defaultProgrammingLanguage": "Standard-Programmiersprache",
             "gradingSystem": "Notenschlüssel",
+            "links": {
+                "title": "Verknüpfte Kurse",
+                "mainCourse": "Dies ist der Testkurs von",
+                "noMainCourse": "Dieser Testkurs ist mit keinem Kurs verknüpft.",
+                "previousCourse": "Vorherige Durchführung dieses Kurses",
+                "previousCourseHint": "Die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import zuerst deren Inhalte an und hält die Durchführungen zusammen.",
+                "removeFromSeries": "Aus der Serie entfernen",
+                "saved": "Die verknüpften Kurse wurden gespeichert."
+            },
             "testCourse": {
                 "title": "Testkurs",
                 "description": "Aktiviere diese Checkbox für Kurse die für Testzwecke sind.",

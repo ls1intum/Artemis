@@ -11,11 +11,12 @@ import { of, throwError } from 'rxjs';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FormsModule } from '@angular/forms';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { CourseForImportDTO, CourseRelation } from 'app/course/shared/entities/course.model';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 
@@ -88,6 +89,7 @@ describe('CourseMaterialImportDialogComponent', () => {
                         FaIconComponent,
                         MockComponent(TumAetUiCheckboxComponent),
                         MockComponent(TumAetUiProgressSpinnerComponent),
+                        MockComponent(TumAetUiTagComponent),
                         MockDirective(TranslateDirective),
                         MockPipe(ArtemisTranslatePipe),
                     ],
@@ -158,6 +160,29 @@ describe('CourseMaterialImportDialogComponent', () => {
 
             expect(courseSearchService.search).toHaveBeenCalled();
             expect(component.courses()).toHaveLength(3);
+        });
+
+        it('should ask the server to rank the courses related to the target course first', async () => {
+            vi.spyOn(courseSearchService, 'search').mockReturnValue(of({ resultsOnPage: mockCourses, numberOfPages: 1 }));
+
+            component.open();
+            await component.loadCourses();
+
+            expect(courseSearchService.search).toHaveBeenCalledWith(expect.anything(), { courseId: 999 });
+        });
+
+        it.each([
+            [CourseRelation.PREVIOUS_INSTANCE, 'artemisApp.course.import.relation.PREVIOUS_INSTANCE'],
+            [CourseRelation.SAME_SERIES, 'artemisApp.course.import.relation.SAME_SERIES'],
+            [CourseRelation.TEST_COURSE, 'artemisApp.course.import.relation.TEST_COURSE'],
+            [CourseRelation.MAIN_COURSE, 'artemisApp.course.import.relation.MAIN_COURSE'],
+        ])('should label a %s course', (relation, key) => {
+            expect(component.relationLabelKey({ id: 1, relation })).toBe(key);
+        });
+
+        it('should not label a course without a known relation', () => {
+            expect(component.relationLabelKey({ id: 1, relation: CourseRelation.OTHER })).toBeUndefined();
+            expect(component.relationLabelKey({ id: 1 })).toBeUndefined();
         });
 
         it('should filter out target course from results', async () => {

@@ -6,7 +6,10 @@ import { faPaperPlane } from '@fortawesome/free-solid-svg-icons';
 
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
-import { BaseCourseRequest } from 'app/course/request/course-request.model';
+import { BaseCourseRequest, COURSE_REQUEST_ALERTED_ERROR_KEYS, PreviousCourseOption, toPreviousCourseOption } from 'app/course/request/course-request.model';
+import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
+import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { applySemesterToDates, getCurrentAndFutureSemesters, getDefaultSemester, getSemesterDateRange } from 'app/foundation/util/semester-utils';
@@ -14,6 +17,9 @@ import { regexValidator } from 'app/shared-ui/form/shortname-validator.directive
 import { onError } from 'app/foundation/util/global.utils';
 import { ButtonComponent, ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
+
+/** How many of the courses of the user are offered as the previous course. The select can be filtered, so a long list stays usable. */
+const PREVIOUS_COURSE_OPTION_LIMIT = 100;
 
 @Component({
     selector: 'jhi-course-request',
@@ -24,6 +30,7 @@ export class CourseRequestComponent {
     private fb = inject(FormBuilder);
     private courseRequestService = inject(CourseRequestService);
     private alertService = inject(AlertService);
+    private courseSearchService = inject(CourseForImportDTOPagingService);
 
     protected readonly ButtonType = ButtonType;
     protected readonly ButtonSize = ButtonSize;
@@ -46,13 +53,39 @@ export class CourseRequestComponent {
         testCourse: [false],
         gradeRelevant: [true],
         additionalTestCourse: [false],
+        previousCourseId: [null as number | null],
         reason: ['', [Validators.required]],
     });
 
+    /** The courses the user can continue with the requested course: those the user is at least an editor of. */
+    readonly previousCourseOptions = signal<PreviousCourseOption[]>([]);
+
     constructor() {
+        this.loadPreviousCourseOptions();
         this.form.controls.semester.valueChanges.pipe(takeUntilDestroyed()).subscribe((semester) => {
             this.applySemesterDateRange(semester ?? undefined);
         });
+    }
+
+    private loadPreviousCourseOptions(): void {
+        const firstPage: SearchTermPageableSearch = {
+            searchTerm: '',
+            page: 1,
+            pageSize: PREVIOUS_COURSE_OPTION_LIMIT,
+            sortedColumn: 'SEMESTER',
+            sortingOrder: SortingOrder.DESCENDING,
+        };
+        this.courseSearchService
+            .search(firstPage)
+            .pipe(takeUntilDestroyed())
+            .subscribe({
+                next: (result) =>
+                    this.previousCourseOptions.set(
+                        (result.resultsOnPage ?? []).filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined).map(toPreviousCourseOption),
+                    ),
+                // The previous course is optional: without the list the form simply does not offer the choice
+                error: () => this.previousCourseOptions.set([]),
+            });
     }
 
     /**
@@ -98,6 +131,8 @@ export class CourseRequestComponent {
             gradeRelevant: !testCourse && (this.form.get('gradeRelevant')!.value ?? true),
             // A test course cannot ask for another one, whatever the (hidden) control still holds
             additionalTestCourse: !testCourse && (this.form.get('additionalTestCourse')!.value ?? false),
+            // A test course is not an instance of a recurring course, whatever the (hidden) control still holds
+            previousCourseId: testCourse ? undefined : (this.form.get('previousCourseId')!.value ?? undefined),
             reason: this.form.get('reason')!.value!,
         };
 
@@ -114,6 +149,7 @@ export class CourseRequestComponent {
                     testCourse: false,
                     gradeRelevant: true,
                     additionalTestCourse: false,
+                    previousCourseId: null,
                     reason: '',
                 });
                 this.previousSemester = this.defaultSemester;
@@ -140,8 +176,8 @@ export class CourseRequestComponent {
             return;
         }
 
-        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
-            // The alert service already explains the problem with the additional test course, so no generic message is added
+        if (errorKey && COURSE_REQUEST_ALERTED_ERROR_KEYS.includes(errorKey)) {
+            // The alert service already explains the problem with the additional test course or the previous course, so no generic message is added
             return;
         }
 

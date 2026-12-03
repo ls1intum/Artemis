@@ -9,6 +9,7 @@ import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiProgressSpinnerComponent } from '@tumaet/ui-angular/progress-spinner';
+import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -17,7 +18,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { CourseMaterialImportService } from './course-material-import.service';
 import { CourseMaterialImportOptions, CourseMaterialImportOptionsDTO, createDefaultImportOptions } from './course-material-import.model';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { CourseForImportDTO, CourseRelation } from 'app/course/shared/entities/course.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -39,6 +40,7 @@ type DialogStep = 'selectCourse' | 'selectOptions';
         TumAetUiInputDirective,
         TumAetUiPaginatorComponent,
         TumAetUiProgressSpinnerComponent,
+        TumAetUiTagComponent,
         TranslateDirective,
         ArtemisTranslatePipe,
     ],
@@ -167,6 +169,17 @@ export class CourseMaterialImportDialogComponent {
     }
 
     /**
+     * The translation key of the tag that tells how a course relates to the target course.
+     *
+     * @param course the course of the list
+     * @returns the key, undefined for a course without a known relation
+     */
+    relationLabelKey(course: CourseForImportDTO): string | undefined {
+        const relation = course.relation;
+        return relation && relation !== CourseRelation.OTHER ? `artemisApp.course.import.relation.${relation}` : undefined;
+    }
+
+    /**
      * Loads courses for selection, excluding the target course.
      */
     async loadCourses(): Promise<void> {
@@ -179,7 +192,7 @@ export class CourseMaterialImportDialogComponent {
                 sortingOrder: SortingOrder.ASCENDING,
                 pageSize: this.rows(),
             };
-            const result = await lastValueFrom(this.courseSearchService.search(searchState));
+            const result = await lastValueFrom(this.courseSearchService.search(searchState, { courseId: this.targetCourseId() }));
 
             // Filter out the target course
             const filteredCourses = result.resultsOnPage?.filter((course) => course.id !== this.targetCourseId()) ?? [];
