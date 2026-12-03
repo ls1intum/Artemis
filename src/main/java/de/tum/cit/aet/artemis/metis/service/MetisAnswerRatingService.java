@@ -74,9 +74,6 @@ public class MetisAnswerRatingService {
     /** The rationale stored when the model rated an answer without explaining why. */
     static final String MISSING_RATIONALE = "No rationale given.";
 
-    /** The longest rationale that is stored. */
-    static final int MAX_RATIONALE_CHARACTERS = 4000;
-
     /** Stands for the focus file in the prompt when the repository cannot be read. */
     static final String CODE_NOT_AVAILABLE = "(code not available)";
 
@@ -437,7 +434,7 @@ public class MetisAnswerRatingService {
         int score = Math.min(output.score(), request.config().getLikertScalePoints());
         // Both texts are stored; a control character such as U+0000 would make PostgreSQL refuse the rating or the follow-up
         String rationaleText = MetisPromptTemplateService.withoutControlCharacters(output.rationale()).strip();
-        String rationale = rationaleText.isEmpty() ? MISSING_RATIONALE : MetisPromptTemplateService.truncate(rationaleText, MAX_RATIONALE_CHARACTERS);
+        String rationale = rationaleText.isEmpty() ? MISSING_RATIONALE : MetisPromptTemplateService.truncate(rationaleText, MetisQuestion.MAX_RATIONALE_LENGTH);
         String followUpText = MetisPromptTemplateService.withoutControlCharacters(output.followUpQuestion()).strip();
         String followUpQuestion = request.followUpAllowed() && !followUpText.isEmpty() ? followUpText : null;
         Integer followUpTimeLimit = followUpQuestion != null && output.followUpTimeLimitSeconds() > 0 ? output.followUpTimeLimitSeconds() : null;

@@ -7,6 +7,8 @@ import jakarta.validation.constraints.Size;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
+
 /**
  * A main question as an editor saw it when they approved it during the review: its text and how often it was generated again. The approval holds only while
  * the question is still the one the editor read, so another editor's regeneration or change of the text in between is never approved unread. Both fields are
@@ -16,5 +18,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param regenerationCount how often the question had been generated again when the editor saw it
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record MetisQuestionApprovalRequestDTO(@NotBlank @Size(min = 1, max = 2000) String questionText, @NotNull @Min(0) Integer regenerationCount) {
+public record MetisQuestionApprovalRequestDTO(@NotBlank @Size(min = 1, max = MetisQuestion.MAX_QUESTION_TEXT_LENGTH) String questionText,
+        @NotNull @Min(0) Integer regenerationCount) {
 }

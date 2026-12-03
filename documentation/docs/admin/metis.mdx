@@ -186,7 +186,7 @@ log and `metis` in the `activeModuleFeatures` of `/management/info`. Every numbe
 | `artemis.metis.generation.max-problem-statement-characters` | `6000` | Length of the problem statement excerpt in the prompt. |
 | `artemis.metis.generation.max-transient-failures` | `3` | Generation attempts with an unavailable endpoint after which a check fails with `LLM_UNAVAILABLE`. |
 | `artemis.metis.conversation.answer-grace-seconds` | `15` | Grace after a question's deadline and after the end of the window, for answers still in transit. |
-| `artemis.metis.conversation.max-answer-characters` | `10000` | Longer answers are cut, never rejected. |
+| `artemis.metis.conversation.max-answer-characters` | `5000` | Longer answers are cut, never rejected. At most `5000`, the length the database stores. |
 
 ## Data protection and consent
 

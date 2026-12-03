@@ -93,9 +93,6 @@ public class MetisQuestionGenerationService {
     /** The user prompt of a regeneration. */
     static final String REGENERATION_PROMPT_TEMPLATE = "prompts/metis/regenerate_question_user.st";
 
-    /** The longest question text that is stored. */
-    static final int MAX_QUESTION_CHARACTERS = 2000;
-
     /** How often one question may be regenerated; the column is a tinyint. */
     static final int MAX_REGENERATIONS = 20;
 
@@ -604,13 +601,13 @@ public class MetisQuestionGenerationService {
 
     /**
      * The text of a generated question as it is stored: without control characters other than line breaks and tabs (the model can write U+0000 as a JSON
-     * escape, and PostgreSQL refuses to store that character), without surrounding whitespace, cut to {@link #MAX_QUESTION_CHARACTERS}.
+     * escape, and PostgreSQL refuses to store that character), without surrounding whitespace, cut to {@link MetisQuestion#MAX_QUESTION_TEXT_LENGTH}.
      *
      * @param text the text the model wrote
      * @return the stored text, empty if nothing but whitespace and control characters remains
      */
     static String questionText(String text) {
-        return MetisPromptTemplateService.truncate(CONTROL_CHARACTERS.matcher(text).replaceAll("").strip(), MAX_QUESTION_CHARACTERS);
+        return MetisPromptTemplateService.truncate(CONTROL_CHARACTERS.matcher(text).replaceAll("").strip(), MetisQuestion.MAX_QUESTION_TEXT_LENGTH);
     }
 
     /**

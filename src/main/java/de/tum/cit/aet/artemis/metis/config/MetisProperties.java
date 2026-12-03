@@ -4,12 +4,15 @@ import java.time.Duration;
 import java.util.Objects;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
+
+import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 
 /**
  * Configuration of the Metis module under {@code artemis.metis}.
@@ -96,9 +99,10 @@ public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultVa
      * The conversation with the student.
      *
      * @param answerGraceSeconds  the grace after the question deadline and after the window end
-     * @param maxAnswerCharacters the length longer answers are cut to (they are never rejected)
+     * @param maxAnswerCharacters the length longer answers are cut to (they are never rejected); at most the size of the column that stores an answer
      */
-    public record Conversation(@DefaultValue("15") @PositiveOrZero int answerGraceSeconds, @DefaultValue("10000") @Positive int maxAnswerCharacters) {
+    public record Conversation(@DefaultValue("15") @PositiveOrZero int answerGraceSeconds,
+            @DefaultValue("5000") @Positive @Max(MetisQuestion.MAX_ANSWER_TEXT_LENGTH) int maxAnswerCharacters) {
     }
 
     /**

@@ -31,7 +31,7 @@ public record MetisExerciseConfigDTO(@NotNull Long exerciseId, @NotNull Boolean 
         @NotNull @Min(MetisExerciseConfig.MIN_SCALE_VALUE) @Max(MetisExerciseConfig.MAX_SCALE_VALUE) Integer complexity,
         @NotNull @Min(MetisExerciseConfig.MIN_LIKERT_POINTS) @Max(MetisExerciseConfig.MAX_LIKERT_POINTS) Integer likertScalePoints,
         @NotNull @Min(1) @Max(MetisExerciseConfig.MAX_LIKERT_POINTS - 1) Integer followUpThreshold, @NotNull Boolean reviewRequired,
-        @Nullable @Size(max = 2000) String instructorHint) {
+        @Nullable @Size(max = MetisExerciseConfig.MAX_INSTRUCTOR_HINT_LENGTH) String instructorHint) {
 
     /**
      * Maps a stored configuration.

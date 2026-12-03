@@ -23,6 +23,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.core.async.ExceptionHandlingAsyncTaskExecutor;
+import de.tum.cit.aet.artemis.metis.domain.MetisQuestion;
 import de.tum.cit.aet.artemis.metis.util.MetisTestProperties;
 
 class MetisConfigurationTest {
@@ -68,6 +69,16 @@ class MetisConfigurationTest {
     }
 
     @Test
+    void shouldRefuseAnAnswerLengthThatTheColumnOfAnAnswerCannotHold() {
+        contextRunner.withPropertyValues("artemis.metis.conversation.max-answer-characters=" + MetisQuestion.MAX_ANSWER_TEXT_LENGTH)
+                .run(context -> assertThat(context.getBean(MetisProperties.class).conversation().maxAnswerCharacters()).isEqualTo(MetisQuestion.MAX_ANSWER_TEXT_LENGTH));
+        contextRunner.withPropertyValues("artemis.metis.conversation.max-answer-characters=" + (MetisQuestion.MAX_ANSWER_TEXT_LENGTH + 1)).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+        });
+    }
+
+    @Test
     void shouldCreateNothingWhenTheModuleIsDisabled() {
         new ApplicationContextRunner().withUserConfiguration(MetisConfiguration.class).withPropertyValues("artemis.metis.enabled=false").run(context -> {
             assertThat(context).hasNotFailed();
@@ -99,7 +110,7 @@ class MetisConfigurationTest {
             assertThat(properties.generation().maxProblemStatementCharacters()).isEqualTo(6000);
             assertThat(properties.generation().maxTransientFailures()).isEqualTo(3);
             assertThat(properties.conversation().answerGraceSeconds()).isEqualTo(15);
-            assertThat(properties.conversation().maxAnswerCharacters()).isEqualTo(10000);
+            assertThat(properties.conversation().maxAnswerCharacters()).isEqualTo(5000);
             assertThat(properties.answerSettleTime()).isEqualTo(Duration.ofSeconds(85));
             // the unit test helper binds exactly what the application binds
             assertThat(MetisTestProperties.with(Map.of("enabled", "true"))).isEqualTo(properties);

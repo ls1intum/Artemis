@@ -214,7 +214,7 @@ artemis:
             max-transient-failures: 3
         conversation:
             answer-grace-seconds: 15
-            max-answer-characters: 10000
+            max-answer-characters: 5000
 
     weaviate:
         enabled: false
