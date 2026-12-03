@@ -125,6 +125,8 @@ public class CourseDeletionService {
 
     private final Optional<GocastBindingApi> gocastBindingApi;
 
+    private final CourseLinkService courseLinkService;
+
     private final FileService fileService;
 
     public CourseDeletionService(ExerciseDeletionService exerciseDeletionService, ExerciseRepository exerciseRepository, Optional<LectureApi> lectureApi,
@@ -138,7 +140,8 @@ public class CourseDeletionService {
             LLMTokenUsageTraceRepository llmTokenUsageTraceRepository, LLMTokenUsageRequestRepository llmTokenUsageRequestRepository,
             CourseOperationProgressService progressService, CourseAdminService courseAdminService, ParticipationRepository participationRepository,
             SubmissionRepository submissionRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateServiceOptional,
-            Optional<GocastBindingApi> gocastBindingApi, FileService fileService) {
+            Optional<GocastBindingApi> gocastBindingApi, FileService fileService, CourseLinkService courseLinkService) {
+        this.courseLinkService = courseLinkService;
         this.exerciseDeletionService = exerciseDeletionService;
         this.exerciseRepository = exerciseRepository;
         this.lectureApi = lectureApi;
@@ -329,7 +332,10 @@ public class CourseDeletionService {
 
             // Step 14: Delete the course itself (cascades user_course_role rows via FK onDelete=CASCADE)
             progressService.updateProgress(operationClaim, "Deleting course", stepsCompleted, TOTAL_DELETE_STEPS, calculateProgressPercent(completedWeight, totalWeight));
+            // The foreign keys clear the link of its test courses; a series that loses its last course is deleted with it.
+            Long seriesId = courseRepository.findSeriesIdByCourseId(courseId).orElse(null);
             courseRepository.deleteById(courseId);
+            courseLinkService.deleteSeriesIfWithoutCourses(seriesId);
             stepsCompleted++;
 
             progressService.completeOperation(operationClaim, TOTAL_DELETE_STEPS, failed);

@@ -122,7 +122,45 @@ public class CourseLinkService {
             return;
         }
         courseRepository.updateSeriesId(course.getId(), null);
-        courseSeriesRepository.deleteIfWithoutCourses(seriesId);
+        deleteSeriesIfWithoutCourses(seriesId);
+    }
+
+    /**
+     * Deletes a series that has no course left, for example after its last course was deleted.
+     *
+     * @param seriesId the series, nothing happens for null or for a series that still has courses
+     */
+    public void deleteSeriesIfWithoutCourses(Long seriesId) {
+        if (seriesId != null) {
+            courseSeriesRepository.deleteIfWithoutCourses(seriesId);
+        }
+    }
+
+    /**
+     * Keeps the links consistent when a course update turns the test course flag on or off. Call it after the update was
+     * applied to the entity and before it is saved.
+     * <ul>
+     * <li>A course that has test courses cannot become a test course, because a test course is never the main course of another one.</li>
+     * <li>A course in a series cannot become a test course, because test courses are in no series.</li>
+     * <li>A test course that stops being one no longer has a main course.</li>
+     * </ul>
+     *
+     * @param course        the updated course
+     * @param wasTestCourse whether the course was a test course before the update
+     * @throws BadRequestAlertException with the key {@code courseLinkHasTestCourses} or {@code courseLinkInSeries}
+     */
+    public void applyTestCourseChange(Course course, boolean wasTestCourse) {
+        if (!wasTestCourse && course.isTestCourse()) {
+            if (courseRepository.existsByMainCourseId(course.getId())) {
+                throw new BadRequestAlertException("A course that has test courses cannot become a test course itself", ENTITY_NAME, "courseLinkHasTestCourses");
+            }
+            if (course.getSeriesId() != null) {
+                throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", ENTITY_NAME, "courseLinkInSeries");
+            }
+        }
+        else if (wasTestCourse && !course.isTestCourse()) {
+            course.setMainCourseId(null);
+        }
     }
 
     /**

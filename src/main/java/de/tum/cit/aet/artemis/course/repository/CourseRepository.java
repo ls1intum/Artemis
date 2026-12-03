@@ -58,6 +58,13 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
 
     boolean existsByMainCourseId(long mainCourseId);
 
+    @Query("""
+            SELECT c.seriesId
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Long> findSeriesIdByCourseId(@Param("courseId") long courseId);
+
     @Transactional // ok because of update
     @Modifying
     @Query("""
