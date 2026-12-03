@@ -194,6 +194,7 @@ export class CourseForImportDTO {
     title?: string;
     shortName?: string;
     semester?: string;
+    testCourse?: boolean;
     relation?: CourseRelation;
 }
 

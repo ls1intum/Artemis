@@ -81,7 +81,9 @@ export class CourseRequestComponent {
             .subscribe({
                 next: (result) =>
                     this.previousCourseOptions.set(
-                        (result.resultsOnPage ?? []).filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined).map(toPreviousCourseOption),
+                        (result.resultsOnPage ?? [])
+                            .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && !course.testCourse)
+                            .map(toPreviousCourseOption),
                     ),
                 // The previous course is optional: without the list the form simply does not offer the choice
                 error: () => this.previousCourseOptions.set([]),

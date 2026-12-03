@@ -164,6 +164,17 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_marksTestCourses() throws Exception {
+        Course testCourse = createCourse(FIXED_START, true);
+
+        List<CourseForImportDTO> courses = searchCoursesForImport(null);
+
+        assertThat(courses).filteredOn(candidate -> candidate.id() == testCourse.getId()).extracting(CourseForImportDTO::testCourse).containsExactly(true);
+        assertThat(courses).filteredOn(candidate -> candidate.id() == course.getId()).extracting(CourseForImportDTO::testCourse).containsExactly(false);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void getCoursesForImport_withoutCourseId_marksEveryCourseAsOther() throws Exception {
         List<CourseForImportDTO> courses = searchCoursesForImport(null);
 

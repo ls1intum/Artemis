@@ -63,7 +63,7 @@ export class CourseLinksComponent {
                 this.selected.set(links.previousCourseId ?? null);
                 this.options.set(
                     (courses.resultsOnPage ?? [])
-                        .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && course.id !== courseId)
+                        .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && course.id !== courseId && !course.testCourse)
                         .map(toPreviousCourseOption),
                 );
             },
