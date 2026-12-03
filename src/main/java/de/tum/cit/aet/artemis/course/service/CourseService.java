@@ -95,7 +95,7 @@ public class CourseService {
      * @param user           The user for whom to fetch all available courses
      * @param targetCourseId The course the material is imported into, null if it is not known
      * @return A wrapper object containing a list of all found courses and the total number of pages
-     * @throws AccessForbiddenException if the user is no instructor of the target course
+     * @throws AccessForbiddenException if the user is no editor of the target course
      */
     public SearchResultPageDTO<CourseForImportDTO> getCoursesForImport(final SearchTermPageableSearchDTO<String> search, final User user, @Nullable final Long targetCourseId) {
         final var pageable = PageUtil.createDefaultPageRequest(search, PageUtil.ColumnMapping.COURSE);
@@ -104,7 +104,7 @@ public class CourseService {
         CourseLinksDTO links = new CourseLinksDTO(null, null, null);
         if (targetCourseId != null) {
             targetCourse = courseRepository.findByIdElseThrow(targetCourseId);
-            if (!authCheckService.isAtLeastInstructorInCourse(targetCourse, user)) {
+            if (!authCheckService.isAtLeastEditorInCourse(targetCourse, user)) {
                 throw new AccessForbiddenException("course", targetCourseId);
             }
             links = courseLinkService.getLinks(targetCourse);

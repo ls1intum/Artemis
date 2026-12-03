@@ -20,6 +20,7 @@
         "courseRequestTooManyPending": "You already have the maximum number of course requests that wait for a decision. Please wait for a decision before you send another one.",
         "courseRequestPreviousCourseIsTestCourse": "A test course cannot be the previous course. Please choose a regular course.",
         "courseRequestTestCourseWithPreviousCourse": "A test course cannot continue an earlier course. Please remove the previous course.",
+        "courseLinkPreviousNotEarlier": "The previous course must start before this course.",
         "courseLinkSelf": "A course cannot be linked to itself.",
         "courseLinkTestCourse": "A test course cannot be part of a series of recurring courses.",
         "courseLinkDifferentSeries": "The two courses already belong to different series. Please remove one of them from its series first.",

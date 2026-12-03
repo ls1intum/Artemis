@@ -24,12 +24,4 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 public record CourseRequestCreateDTO(@NotBlank @Size(max = 255) String title, @NotBlank @Size(max = 255) String shortName, @NotBlank @Size(max = 25) String semester,
         @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate, boolean testCourse, @Nullable Boolean gradeRelevant, @NotBlank String reason,
         boolean additionalTestCourse, @Nullable Long previousCourseId) {
-
-    /**
-     * Creates the data of a request that continues no earlier course.
-     */
-    public CourseRequestCreateDTO(String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse,
-            @Nullable Boolean gradeRelevant, String reason, boolean additionalTestCourse) {
-        this(title, shortName, semester, startDate, endDate, testCourse, gradeRelevant, reason, additionalTestCourse, null);
-    }
 }

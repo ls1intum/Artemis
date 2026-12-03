@@ -20,6 +20,7 @@
         "courseRequestTooManyPending": "Du hast bereits die maximale Anzahl an Kursanfragen, die auf eine Entscheidung warten. Bitte warte auf eine Entscheidung, bevor du eine weitere Anfrage sendest.",
         "courseRequestPreviousCourseIsTestCourse": "Ein Testkurs kann nicht der vorherige Kurs sein. Bitte wähle einen regulären Kurs.",
         "courseRequestTestCourseWithPreviousCourse": "Ein Testkurs kann keinen früheren Kurs fortsetzen. Bitte entferne den vorherigen Kurs.",
+        "courseLinkPreviousNotEarlier": "Der vorherige Kurs muss vor diesem Kurs beginnen.",
         "courseLinkSelf": "Ein Kurs kann nicht mit sich selbst verknüpft werden.",
         "courseLinkTestCourse": "Ein Testkurs kann nicht Teil einer Serie wiederkehrender Kurse sein.",
         "courseLinkDifferentSeries": "Die beiden Kurse gehören bereits zu verschiedenen Serien. Bitte entferne zuerst einen von ihnen aus seiner Serie.",

@@ -87,6 +87,19 @@ class CourseLinkServiceTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
+    void setPreviousCourse_ofCourseThatDoesNotStartEarlier_isRejected() {
+        Course course = createCourse("Current", false, FIXED_START);
+        Course later = createCourse("Later", false, FIXED_START.plusYears(1));
+        Course sameStart = createCourse("Same start", false, FIXED_START);
+
+        assertThatThrownBy(() -> courseLinkService.setPreviousCourse(course, later, instructor)).isInstanceOf(BadRequestAlertException.class).extracting("errorKey")
+                .isEqualTo("courseLinkPreviousNotEarlier");
+        assertThatThrownBy(() -> courseLinkService.setPreviousCourse(course, sameStart, instructor)).isInstanceOf(BadRequestAlertException.class).extracting("errorKey")
+                .isEqualTo("courseLinkPreviousNotEarlier");
+        assertThat(courseRepository.findByIdElseThrow(course.getId()).getSeriesId()).isNull();
+    }
+
+    @Test
     void setPreviousCourse_withoutInstructorRoleInPrevious_isForbidden() {
         Course previous = courseUtilService.createCourse();
         Course course = createCourse("Mine", false, FIXED_START);

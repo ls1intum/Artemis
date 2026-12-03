@@ -234,6 +234,7 @@
                 "previousCourseHint": "The earlier instance of this course, for example last year. Artemis offers its material first when you import, and keeps the instances together.",
                 "save": "Save link",
                 "removeFromSeries": "Remove from series",
+                "notDirectPrevious": "These courses are in the same series. The previous instance is derived from the start dates, so the course shown is the previous one.",
                 "saved": "The linked courses were saved."
             },
             "testCourse": {
