@@ -30,7 +30,7 @@ public abstract class EnforceRoleInResourceAspect extends RuntimeAnnotationAdvis
     protected EnforceRoleInResourceAspect(ObjectFactory<AuthorizationCheckService> authorizationCheckService, Class<? extends Annotation> genericAnnotationClass,
             Class<? extends Annotation> studentAnnotationClass, Class<? extends Annotation> tutorAnnotationClass, Class<? extends Annotation> editorAnnotationClass,
             Class<? extends Annotation> instructorAnnotationClass) {
-        super(genericAnnotationClass);
+        super(genericAnnotationClass, ROLE_CHECK_ORDER);
         this.authorizationCheckService = authorizationCheckService;
         this.genericAnnotationClass = genericAnnotationClass;
         this.studentAnnotationClass = studentAnnotationClass;

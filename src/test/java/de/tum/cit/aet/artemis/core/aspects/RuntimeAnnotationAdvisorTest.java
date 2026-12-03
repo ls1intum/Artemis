@@ -9,9 +9,13 @@ import static org.mockito.Mockito.when;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.security.access.AccessDeniedException;
 
 import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
@@ -86,6 +90,18 @@ class RuntimeAnnotationAdvisorTest {
         factory.addAdvisor(new EnforceRoleInCourseAspect(() -> authorization));
         factory.addAdvisor(new FeatureToggleAspect(() -> features));
         return factory;
+    }
+
+    @Test
+    void checksRunBeforeAdvisorsWithoutAnOrderAndFeatureTogglesBeforeRoles() {
+        Ordered withoutOrder = () -> Ordered.LOWEST_PRECEDENCE;
+        EnforceRoleInCourseAspect roleCheck = new EnforceRoleInCourseAspect(() -> authorization);
+        FeatureToggleAspect featureToggle = new FeatureToggleAspect(() -> features);
+
+        List<Object> advisors = new ArrayList<>(List.of(withoutOrder, roleCheck, featureToggle));
+        AnnotationAwareOrderComparator.sort(advisors);
+
+        assertThat(advisors).containsExactly(featureToggle, roleCheck, withoutOrder);
     }
 
     @Test

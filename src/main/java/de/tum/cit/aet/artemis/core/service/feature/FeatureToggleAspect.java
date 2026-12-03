@@ -24,7 +24,7 @@ public class FeatureToggleAspect extends RuntimeAnnotationAdvisor {
     private final ObjectFactory<FeatureToggleService> featureToggleService;
 
     public FeatureToggleAspect(ObjectFactory<FeatureToggleService> featureToggleService) {
-        super(FeatureToggle.class);
+        super(FeatureToggle.class, FEATURE_TOGGLE_ORDER);
         this.featureToggleService = featureToggleService;
     }
 
