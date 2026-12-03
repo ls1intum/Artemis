@@ -12,6 +12,9 @@ import jakarta.servlet.FilterChain;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -49,9 +52,10 @@ class OIDCRateLimitFilterTest {
         filter = new OIDCRateLimitFilter(rateLimitService);
     }
 
-    @Test
-    void firstAuthorizationRequestIsAllowed() throws Exception {
-        var request = request("192.168.1.101");
+    @ParameterizedTest
+    @ValueSource(strings = { "192.168.1.101", "192.168.1.105:54321", "[2001:db8::1]:54321", "2001:db8::2" })
+    void validRemoteAddressIsAccepted(String remoteAddr) throws Exception {
+        var request = request(remoteAddr);
         var response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
@@ -116,18 +120,6 @@ class OIDCRateLimitFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(400);
         verify(chain, never()).doFilter(any(), any());
-    }
-
-    @Test
-    void addressWithPortIsAccepted() throws Exception {
-        var request = request("192.168.1.105:54321");
-        var response = new MockHttpServletResponse();
-        FilterChain chain = mock(FilterChain.class);
-
-        filter.doFilter(request, response, chain);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(chain).doFilter(request, response);
     }
 
     @Test
@@ -213,42 +205,18 @@ class OIDCRateLimitFilterTest {
         verify(chain).doFilter(request, response);
     }
 
-    @Test
-    void nullOrBlankRemoteAddressReturns400() throws Exception {
-        for (String remoteAddr : new String[] { null, "", "   " }) {
-            var request = request(remoteAddr);
-            var response = new MockHttpServletResponse();
-            FilterChain chain = mock(FilterChain.class);
-
-            filter.doFilter(request, response, chain);
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(chain);
-        }
-    }
-
-    @Test
-    void bracketedIpv6WithPortIsAccepted() throws Exception {
-        var request = request("[2001:db8::1]:54321");
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void nullOrBlankRemoteAddressReturns400(String remoteAddr) throws Exception {
+        var request = request(remoteAddr);
         var response = new MockHttpServletResponse();
         FilterChain chain = mock(FilterChain.class);
 
         filter.doFilter(request, response, chain);
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(chain).doFilter(request, response);
-    }
-
-    @Test
-    void plainIpv6AddressIsAccepted() throws Exception {
-        var request = request("2001:db8::2");
-        var response = new MockHttpServletResponse();
-        FilterChain chain = mock(FilterChain.class);
-
-        filter.doFilter(request, response, chain);
-
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(chain).doFilter(request, response);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(chain);
     }
 
     @Test
