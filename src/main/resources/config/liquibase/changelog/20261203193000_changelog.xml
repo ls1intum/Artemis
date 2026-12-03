@@ -11,7 +11,7 @@
     Null before the first run and when a run ended before it read the due date. The column has the precision of the due date columns it is copied from, so
     an unchanged due date compares equal to its copy.
     -->
-    <changeSet id="20261116163000-01-metis-check-generation-due-date" author="eduardfrankford">
+    <changeSet id="20261203193000-01-metis-check-generation-due-date" author="eduardfrankford">
         <comment>Store the effective due date that the last generation run of a Metis check read.</comment>
         <addColumn tableName="metis_check">
             <column name="generation_due_date" type="datetime(3)"/>
@@ -23,7 +23,7 @@
     write of the run requires it, so a run that lost the check, for instance the run of a node that is still stopping during a rolling restart while the new
     scheduling node has put the check back into the queue and claimed it again, can neither delete nor store questions. Null while no run holds the check.
     -->
-    <changeSet id="20261116163000-02-metis-check-generation-claim" author="eduardfrankford">
+    <changeSet id="20261203193000-02-metis-check-generation-claim" author="eduardfrankford">
         <comment>Store the claim of the generation run that holds a Metis check.</comment>
         <addColumn tableName="metis_check">
             <column name="generation_claim" type="bigint"/>
