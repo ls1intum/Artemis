@@ -17,10 +17,10 @@ import de.tum.cit.aet.artemis.metis.config.MetisProperties;
 import de.tum.cit.aet.artemis.metis.domain.MetisFailureReason;
 
 /**
- * Decides whether a student's recorded AI decision allows Metis to send their code to the configured endpoint.
+ * Decides whether a student's recorded AI decision allows Metis to send their code to the model of its preset.
  * <p>
- * Cloud AI consent covers every endpoint. Local AI consent covers an endpoint that runs on university-owned
- * infrastructure ({@code artemis.metis.llm.hosting: LOCAL}) and not a cloud endpoint. A student who opted out of AI, or
+ * Cloud AI consent covers every model. Local AI consent covers a model that runs on university-owned
+ * infrastructure ({@code artemis.metis.llm.hosting: LOCAL}) and not a cloud service. A student who opted out of AI, or
  * who has not decided yet, does not take part. The consent is checked before any repository of the student is read.
  */
 @Conditional(MetisEnabled.class)
@@ -38,7 +38,7 @@ public class MetisAiConsentService {
     }
 
     /**
-     * Whether a decision allows Metis to use the configured endpoint: cloud AI always, local AI only for an endpoint on
+     * Whether a decision allows Metis to use the model of its preset: cloud AI always, local AI only for a model on
      * university-owned infrastructure, no AI and no decision never.
      *
      * @param decision the student's recorded decision, null if they have not decided
@@ -67,7 +67,7 @@ public class MetisAiConsentService {
     }
 
     /**
-     * Whether the user's recorded decision allows Metis to use the configured endpoint.
+     * Whether the user's recorded decision allows Metis to use the model of its preset.
      *
      * @param userId the user
      * @return true if the user takes part
@@ -77,7 +77,7 @@ public class MetisAiConsentService {
     }
 
     /**
-     * The users whose decision allows Metis to use the configured endpoint, looked up in one query.
+     * The users whose decision allows Metis to use the model of its preset, looked up in one query.
      *
      * @param userIds the users to check
      * @return the ids of the users who take part
@@ -89,7 +89,7 @@ public class MetisAiConsentService {
 
     /**
      * The reason shown to a student whose check was skipped for missing consent. The stored reason stays
-     * {@code NO_AI_CONSENT}; a student who allowed local AI only while the endpoint is a cloud service sees
+     * {@code NO_AI_CONSENT}; a student who allowed local AI only while the model is a cloud service sees
      * {@code CLOUD_AI_REQUIRED} instead, because asking them for a decision again would only lead to the same choice.
      *
      * @param decision the student's current decision, null if they have not decided

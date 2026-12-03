@@ -186,20 +186,15 @@ artemis:
             max-participations-per-run: 5000
             max-window-days: 31
 
-    # Metis asks students comprehension questions about their own solution after the due date of a programming exercise
+    # Metis asks students comprehension questions about their own solution after the due date of a programming exercise.
+    # It sends student code to the LLM preset assigned under artemis.metis.llm-preset (see artemis.llm)
     metis:
         enabled: false
         llm:
-            # OpenAI-compatible endpoint root including the version prefix, e.g. http://localhost:11434/v1 (Ollama).
-            # There is deliberately no default endpoint: while base-url or model is empty, generation and rating pause.
-            base-url: ""
-            # May stay empty for servers without authentication (Ollama, vLLM)
-            api-key: ""
-            model: ""
-            # LOCAL: runs on university-owned infrastructure (students with local or cloud AI consent take part)
+            # Where the model of the preset runs.
+            # LOCAL: on university-owned infrastructure (students with local or cloud AI consent take part)
             # CLOUD: only students with cloud AI consent take part
             hosting: LOCAL
-            temperature: 0.2
             batch-timeout-seconds: 180
             interactive-timeout-seconds: 60
             batch-max-retries: 2

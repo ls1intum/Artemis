@@ -2,7 +2,7 @@
 id: metis
 title: Metis Comprehension Checks
 sidebar_label: Metis Setup
-last_reviewed: 2026-11-04
+last_reviewed: 2026-12-03
 ---
 
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
@@ -18,13 +18,13 @@ check is formative: it creates no result, no score and no grade.
 Editors and instructors switch the check on per exercise in the **Comprehension check (Metis)** section, which the
 edit form of an existing course programming exercise in individual mode shows in its advanced mode; team exercises get
 no check. They can review the generated questions before students see them, and follow the answers on a dashboard with
-a CSV export. Everything runs inside Artemis; no EduTelligence service is involved. Metis talks to an
-OpenAI-compatible chat completions endpoint of its own, configured under `artemis.metis.llm`, and never uses the
-shared Spring AI endpoint of Hyperion and Atlas (`spring.ai.openai.*`).
+a CSV export. Everything runs inside Artemis; no EduTelligence service is involved. Metis calls the model of one
+preset of the [LLM configuration](/admin/llm-configuration), the one you assign under `artemis.metis.llm-preset`, and
+no other.
 
 <Callout variant={CalloutVariant.warning}>
-    Metis sends student source code to the endpoint you configure, and there is deliberately no default endpoint for
-    production. Decide whether you are permitted to send student code to that endpoint before you enable the module,
+    Metis sends student source code to the model of the preset you assign, and there is deliberately no default.
+    Decide whether you are permitted to send student code to the endpoint of that preset before you enable the module,
     and set `hosting` to what the endpoint really is, because it decides whose consent suffices. Involve your data
     protection officer if you are unsure.
 </Callout>
@@ -34,27 +34,26 @@ shared Spring AI endpoint of Hyperion and Atlas (`spring.ai.openai.*`).
 - Programming exercises on the integrated version control. Metis reads the students' repositories directly from it
   and never checks them out.
 - One node that runs both the `core` and the `scheduling` profile, as every installation has.
-- An OpenAI-compatible chat completions endpoint that you are permitted to send student code to, with a model that
-  understands code and follows JSON format instructions reliably. The development configuration uses
-  `qwen3-coder:30b` on Ollama.
+- An endpoint that serves the OpenAI Responses API (`/responses`) and that you are permitted to send student code to,
+  with a model that understands code and follows JSON format instructions reliably, for example `qwen3-coder:30b` on a
+  server of your institution.
 
 ## Enable the Metis module
 
 Metis is disabled by default. Set `artemis.metis.enabled` to `true` on every node that runs the `core` profile, either
 in the configuration the server reads at startup from its configuration directory (for example `application-prod.yml`)
-or as the environment variable `ARTEMIS_METIS_ENABLED=true`:
+or as the environment variable `ARTEMIS_METIS_ENABLED=true`, and assign its preset as described under
+[Assign the LLM preset](#assign-the-llm-preset):
 
 ```yaml
 artemis:
     metis:
         enabled: true
+        llm-preset: selfhosted
 ```
 
-The packaged `application-artemis.yml` contains `enabled: true`, but that value does not take effect: the packaged
-`application-core.yml` sets the flag to `false`, and since the profile lists activate `core` after `artemis` (for
-example `artemis,scheduling,core,prod,docker`), the later profile wins. Your own configuration file and the environment
-variable override both packaged files. Build agents do not need the module, and `application-buildagent.yml` keeps it
-off, so set the flag only on nodes with the `core` profile.
+A node with the module enabled does not start without the preset. Build agents do not need the module, and the
+packaged configuration keeps it off, so set the flag only on nodes with the `core` profile.
 
 After a restart, `/management/info` lists `metis` in `activeModuleFeatures`, and the **Features** page of the
 administration shows **Metis comprehension checks** as active under **Module Features**. Without the flag, Artemis
@@ -94,77 +93,82 @@ background. Students and instructors keep their views, and live ratings and the 
 still call the endpoint: while it is down, answers are stored unrated, to be rated in the background later, and a
 regeneration fails with an error. **Generate missing questions** still creates checks, which then wait as pending.
 
-## Configure the LLM endpoint
+## Assign the LLM preset
 
-Neither `application.yml` nor `application-artemis.yml` sets an endpoint. Only the `dev` profile
-(`application-dev.yml`) points at a local Ollama server, for development. Until both `artemis.metis.llm.base-url` and
-`artemis.metis.llm.model` are set, generation and rating are paused, and the server logs at startup:
-
-```text
-Metis LLM endpoint is not configured (artemis.metis.llm.base-url and model); generation and rating are paused
-```
-
-Set the keys on every node with the module enabled, since every node rates answers. The base URL is the root of the
-OpenAI-compatible API including its version prefix, usually `/v1`; Artemis appends `/chat/completions` itself.
-
-### Ollama
+The endpoint, its key, the model and the options of the model are not Metis settings. They belong to the catalog under
+`artemis.llm`, which every AI feature of Artemis shares, see [LLM configuration](/admin/llm-configuration). Metis only
+names the preset it uses. Define an endpoint and a preset with `api: responses` there, and assign the preset to Metis:
 
 ```yaml
 artemis:
+    llm:
+        endpoints:
+            institute:
+                base-url: https://llm.example.org/v1
+        presets:
+            selfhosted:
+                endpoint: institute
+                model: qwen3-coder:30b
+                api: responses
+                temperature: 0.2
     metis:
+        enabled: true
+        llm-preset: selfhosted
         llm:
-            base-url: https://ollama.example.org/v1
-            model: qwen3-coder:30b
             hosting: LOCAL
 ```
 
-Ollama serves plain HTTP without authentication, so the example assumes a reverse proxy in front of it that
-terminates TLS. For an Ollama server on the same host as Artemis, use `http://localhost:11434/v1`. Ollama needs no
-key, so `api-key` stays empty unless the proxy asks for one. Check the context length of the model before the first
-exercise, see [Ollama settings](#ollama-settings).
+Set both blocks on every node with the module enabled, since every node rates answers. A preset that other features
+use works as well, but Metis sends student code to it, so choose one on an endpoint that your institution allows for
+that data. Use `hosting: CLOUD` if the endpoint of the preset is a cloud service, see
+[Whose code is sent](#whose-code-is-sent). A low `temperature` such as `0.2` keeps the ratings steady; leave it out for
+a preset with a `reasoning-effort`, which takes no temperature.
 
-### Other OpenAI-compatible endpoints
+Metis takes the endpoint, the key, the model and the model options from the preset, but not its `timeout` and
+`max-retries`: its calls use the time limits and retries of the keys below, because a call that a student waits for
+needs a shorter limit than a generation in the background. Its prompts and the answers of the model are never written
+to request tracing.
 
-Any other server that implements the OpenAI chat completions API works the same way, for example vLLM, a LiteLLM
-gateway or a commercial provider:
+The preset can be set as the environment variable `ARTEMIS_METIS_LLMPRESET`, and the other keys in the same way, for
+example `ARTEMIS_METIS_LLM_HOSTING`. The key of the endpoint is part of the catalog, see
+[Environment variables](/admin/llm-configuration#environment-variables).
 
-```yaml
-artemis:
-    metis:
-        llm:
-            base-url: https://llm.example.org/v1
-            model: name-of-the-model
-            hosting: CLOUD
+When the module is enabled and the key is missing, the server stops during startup:
+
+```text
+Invalid LLM configuration (see https://docs.artemis.tum.de/admin/llm-configuration):
+  - Missing preset assignments for active modules; add:
+      artemis.metis.llm-preset: <preset>
 ```
 
-Use `hosting: LOCAL` instead if the server runs on infrastructure your institution operates, see
-[Whose code is sent](#whose-code-is-sent).
+It stops in the same way when the key names a preset that the catalog does not have, or one with `api: embeddings`. On
+a valid configuration, Artemis logs the assignment at startup, and Metis logs its preset with the hosting when it first
+needs the model:
 
-Pass the key as the environment variable `ARTEMIS_METIS_LLM_APIKEY` rather than writing it into a file. Artemis never
-logs it. Every other key can be set as an environment variable as well, for example `ARTEMIS_METIS_LLM_BASEURL`,
-`ARTEMIS_METIS_LLM_MODEL` and `ARTEMIS_METIS_LLM_HOSTING`.
+```text
+LLM artemis.metis.llm-preset -> selfhosted | qwen3-coder:30b | responses | llm.example.org | timeout PT5M, retries 3, auth none, no fallback price
+Metis uses the LLM preset selfhosted (model qwen3-coder:30b, hosting LOCAL)
+```
 
-On startup, a configured node logs `Configuring the Metis LLM clients` with the base URL, the model and the hosting.
+The timeout and the retries in the first line are those of the preset, which Metis does not use.
 
 ### All configuration keys
 
-Every key has a default, so you only set what differs. Artemis reads the keys at startup, so a change takes effect
-after a restart of the node. When the module is enabled, a misspelled key under `artemis.metis` in a configuration
-file, or an invalid value from any source, shuts the server down during startup, so a typo there cannot silently fall
-back to a default. Spring Boot does not check the names of environment variables, though: a misspelled variable is
-ignored, and its key keeps its default. After setting variables, check the line `Configuring the Metis LLM clients`
-in the log and `metis` in the `activeModuleFeatures` of `/management/info`. Every number must be positive;
-`temperature`, `batch-max-retries`, `delay-after-due-date-seconds`, `enable-delay-minutes` and `answer-grace-seconds`
-may also be `0`.
+Every key but the preset has a default, so you only set what differs. Artemis reads the keys at startup, so a change
+takes effect after a restart of the node. When the module is enabled, a misspelled key under `artemis.metis` in a
+configuration file, or an invalid value from any source, shuts the server down during startup, so a typo there cannot
+silently fall back to a default. That includes the keys `base-url`, `api-key`, `model` and `temperature` under
+`artemis.metis.llm`, which belong to the preset. Spring Boot does not check the names of environment variables, though:
+a misspelled variable is ignored, and its key keeps its default. After setting variables, check the lines above in the
+log and `metis` in the `activeModuleFeatures` of `/management/info`. Every number must be positive;
+`batch-max-retries`, `delay-after-due-date-seconds`, `enable-delay-minutes` and `answer-grace-seconds` may also be
+`0`.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `artemis.metis.enabled` | `false` | Loads the module, see [Enable the Metis module](#enable-the-metis-module). |
-| `artemis.metis.llm.base-url` | empty | Root of the endpoint including the version prefix. Empty means not configured. |
-| `artemis.metis.llm.api-key` | empty | Key of the endpoint. Leave it empty for a server without authentication. |
-| `artemis.metis.llm.model` | empty | Model id sent with every request. Empty means not configured. |
-| `artemis.metis.llm.hosting` | `LOCAL` | `LOCAL` for an endpoint on infrastructure your institution runs, `CLOUD` for a cloud service. Decides whose consent suffices. |
-| `artemis.metis.llm.temperature` | `0.2` | Sampling temperature. Reasoning models that accept only their default temperature, such as the GPT-5 family, need `1.0`. |
+| `artemis.metis.llm-preset` | none | The preset of `artemis.llm` whose model Metis calls, see [Assign the LLM preset](#assign-the-llm-preset). Required while the module is enabled. |
+| `artemis.metis.llm.hosting` | `LOCAL` | `LOCAL` if the endpoint of the preset runs on infrastructure of your institution, `CLOUD` for a cloud service. Decides whose consent suffices. |
 | `artemis.metis.llm.batch-timeout-seconds` | `180` | Timeout of a generation call and of a background rating. |
 | `artemis.metis.llm.interactive-timeout-seconds` | `60` | Timeout of a call someone waits for: the rating of an answer and the regeneration of a question. Keep it plus `interactive-permit-wait-seconds` below the read timeout of your reverse proxy. |
 | `artemis.metis.llm.batch-max-retries` | `2` | Retries of a generation call or background rating after a network error, a timeout, a rate limit or a server error. Calls someone waits for are never retried. |
@@ -357,9 +361,9 @@ Every Metis call that returns a response with token counts is recorded in the LL
 service `METIS`, with the pipeline `METIS_QUESTION_GENERATION`, `METIS_QUESTION_REGENERATION` or
 `METIS_ANSWER_RATING`, the course and the exercise. A call that fails, for example with a timeout, is not recorded.
 Generation and rating are attributed to the student whose code is processed, a regeneration to the editor or
-instructor who asked for it. Artemis records the USD amount when the endpoint reports one. Since Metis calls its
-own endpoint without a shared LLM preset, it records an unknown cost when the endpoint omits that amount. See also
-[token usage tracking](/admin/hyperion#token-usage-tracking).
+instructor who asked for it. Artemis records the USD amount when the endpoint reports one, and otherwise the fallback
+price of the model on the endpoint of the preset, if you configured one, see
+[Costs](/admin/llm-configuration#costs). See also [token usage tracking](/admin/hyperion#token-usage-tracking).
 
 ## Ollama settings
 
@@ -368,7 +372,7 @@ is in the order of 15,000 to 20,000 tokens for typical code. Depending on its ve
 Ollama's default context window can be smaller than that, and Ollama then shortens the prompt instead of rejecting
 it: the model loses part of the instructions or of the student's code and produces weaker or unusable questions. Give
 the model a context of at least 32,768 tokens, either with `OLLAMA_CONTEXT_LENGTH=32768` on the Ollama server or with
-a model variant whose Modelfile contains `PARAMETER num_ctx 32768`, configured as `model`. `ollama ps` shows the
+a model variant whose Modelfile contains `PARAMETER num_ctx 32768`, configured as the `model` of the preset. `ollama ps` shows the
 context of a loaded model in its `CONTEXT` column.
 
 `OLLAMA_NUM_PARALLEL` sets the parallel request slots that the `max-concurrent-calls` of all nodes with the module
@@ -384,8 +388,6 @@ windows are open, for example with `OLLAMA_KEEP_ALIVE`.
 Instructors see the rows of the dashboard stay **Pending**, and students see that their questions are being prepared.
 The log of the scheduling node tells why:
 
-- `The Metis LLM endpoint is not configured (artemis.metis.llm.base-url and model), so no questions are generated and
-  no stored answers are rated`, repeated at most once per hour: set the endpoint keys.
 - `The Metis LLM endpoint is unavailable; generation and rating backfill pause until ...`: a generation or a
   background rating failed because the endpoint was unreachable, overloaded, failed with a server error or did not
   answer in time. An authentication error (401, 403) and a model that the endpoint reports as not found (404) count as
@@ -443,7 +445,7 @@ stays skipped, because neither can change after the due date; only a change of t
 | `WINDOW_CLOSED` | Skipped | At generation time, the student's window had ended, was empty because of an extension past its end, or left less time than the shortest time limit of a question. Changing a window of the exercise queues such checks again, and so does the student's next look at the tab once their window has time again, for instance after a move to a tutorial group with a later window. |
 | `REPOSITORY_UNAVAILABLE` | Failed | The repository could not be read, or the submitted commit is not in it. The server log names the repository. |
 | `INVALID_LLM_RESPONSE` | Failed | The model returned unusable output twice. Check the context length (see [Ollama settings](#ollama-settings)) or use a model that follows JSON instructions more reliably. |
-| `LLM_REJECTED` | Failed | The endpoint rejected the request with status 400, 413 or 422, usually because the prompt exceeds the context of the model. Lower `max-prompt-characters` or give the model a larger context. Some gateways, such as LiteLLM, also answer an unknown model name with 400; since a rejection does not pause generation, every pending check then fails quickly. If all checks fail this way, check `artemis.metis.llm.model` first, then press **Generate missing questions** on the dashboard of each affected exercise to queue its failed checks again. |
+| `LLM_REJECTED` | Failed | The endpoint rejected the request with status 400, 413 or 422, usually because the prompt exceeds the context of the model. Lower `max-prompt-characters` or give the model a larger context. Some gateways, such as LiteLLM, also answer an unknown model name with 400; since a rejection does not pause generation, every pending check then fails quickly. If all checks fail this way, check the `model` of the preset first, then press **Generate missing questions** on the dashboard of each affected exercise to queue its failed checks again. |
 | `LLM_UNAVAILABLE` | Failed | The endpoint was unavailable for `max-transient-failures` attempts. |
 | `INTERNAL_ERROR` | Failed | An unexpected error; the server log holds its stack trace. A `max-prompt-characters` value too small for the diffs of the focus files ends here as well, logged as `The Metis generation prompt leaves ...`. |
 
@@ -451,4 +453,4 @@ stays skipped, because neither can change after the due date; only a change of t
 
 - [Artemis Intelligence](/admin/artemis-intelligence): how Metis relates to the other AI features of Artemis.
 - [Multiple Artemis instances](/admin/production-setup/multiple-artemis-instances): the scheduling node in a cluster.
-- [Hyperion setup](/admin/hyperion): the shared Spring AI endpoint that Metis deliberately does not use.
+- [LLM configuration](/admin/llm-configuration): the endpoints and presets, one of which you assign to Metis.

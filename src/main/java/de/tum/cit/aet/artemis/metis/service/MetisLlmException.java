@@ -12,8 +12,8 @@ public class MetisLlmException extends RuntimeException {
      */
     public enum Kind {
         /**
-         * The endpoint is not configured, not reachable, overloaded or misconfigured, or no permit became free in time. A
-         * later attempt may succeed.
+         * The endpoint is not reachable, overloaded or misconfigured, or no permit became free in time. A later attempt may
+         * succeed.
          */
         UNAVAILABLE,
         /** The endpoint refused this request (for example a context that is too long); the same request will never succeed. */

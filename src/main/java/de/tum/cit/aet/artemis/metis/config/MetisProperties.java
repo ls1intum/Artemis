@@ -14,80 +14,59 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Configuration of the Metis module under {@code artemis.metis}.
  * <p>
- * Every key has a default, so a node without the block (tests, the OpenAPI boot, a production node that never configured
- * Metis) starts without it. Binding is strict: a typo under {@code artemis.metis} or an invalid value fails startup on
+ * Every key but {@code llm-preset} has a default. Binding is strict: a typo under {@code artemis.metis} or an invalid value fails startup on
  * purpose instead of silently falling back to a default. The record is registered by {@link MetisConfiguration}, so it
  * only exists while the module is enabled.
  *
  * @param enabled      the module switch, read by {@link MetisEnabled}; bound here only so that strict binding accepts it
- * @param llm          the LLM endpoint of the module
+ * @param llmPreset    the preset of {@code artemis.llm} whose model every Metis call uses; {@link MetisLlmConfiguration} registers it, so that the
+ *                         server does not start without it while the module is enabled
+ * @param llm          the limits of the calls to that model, and where it runs
  * @param generation   the generation of the questions after the due date
  * @param conversation the conversation with the student
  */
 @Validated
 @ConfigurationProperties(prefix = "artemis.metis", ignoreUnknownFields = false)
-public record MetisProperties(@DefaultValue("false") boolean enabled, @Valid @DefaultValue Llm llm, @Valid @DefaultValue Generation generation,
+public record MetisProperties(@DefaultValue("false") boolean enabled, @DefaultValue("") String llmPreset, @Valid @DefaultValue Llm llm, @Valid @DefaultValue Generation generation,
         @Valid @DefaultValue Conversation conversation) {
 
     /**
-     * Where the configured endpoint runs, which decides whose AI consent suffices.
+     * Turns a missing preset into an empty string and strips the name, so that the rest of the module never handles null or surrounding whitespace here.
+     */
+    public MetisProperties {
+        llmPreset = Objects.requireNonNullElse(llmPreset, "").strip();
+    }
+
+    /**
+     * Where the model of the preset runs, which decides whose AI consent suffices.
      */
     public enum Hosting {
-        /** The endpoint runs on university-owned infrastructure: students who chose local or cloud AI take part. */
+        /** The model runs on university-owned infrastructure: students who chose local or cloud AI take part. */
         LOCAL,
-        /** The endpoint is a cloud service: only students who chose cloud AI take part. */
+        /** The model is a cloud service: only students who chose cloud AI take part. */
         CLOUD
     }
 
     /**
-     * The OpenAI-compatible endpoint that all Metis LLM calls go to. Student code is only ever sent here.
+     * The limits of the Metis calls to the model of the preset, and where that model runs. The endpoint, its key, the model and its options belong to
+     * the preset; student code is only ever sent there.
      *
-     * @param baseUrl                      the endpoint root including the version prefix, e.g. {@code http://localhost:11434/v1}; empty means not configured
-     * @param apiKey                       the API key; empty selects the no-auth mode of the SDK
-     * @param model                        the model id sent with each request; empty means not configured
-     * @param hosting                      where the endpoint runs
-     * @param temperature                  the sampling temperature
-     * @param batchTimeoutSeconds          the request timeout of the batch client (generation, rating backfill)
-     * @param interactiveTimeoutSeconds    the request timeout of the interactive client (live rating, regeneration)
-     * @param batchMaxRetries              the SDK-level retries of the batch client; the interactive client never retries
+     * @param hosting                      where the model of the preset runs
+     * @param batchTimeoutSeconds          the time limit of one batch call (generation, rating backfill)
+     * @param interactiveTimeoutSeconds    the time limit of one interactive call (live rating, regeneration)
+     * @param batchMaxRetries              the HTTP retries of a batch call; an interactive call is never retried
      * @param maxConcurrentCalls           the permits per node for all Metis LLM calls
      * @param interactivePermitWaitSeconds how long an interactive call waits for a permit before it counts as unavailable
      */
-    public record Llm(@DefaultValue("") String baseUrl, @DefaultValue("") String apiKey, @DefaultValue("") String model, @DefaultValue("LOCAL") Hosting hosting,
-            @DefaultValue("0.2") @PositiveOrZero double temperature, @DefaultValue("180") @Positive int batchTimeoutSeconds,
-            @DefaultValue("60") @Positive int interactiveTimeoutSeconds, @DefaultValue("2") @PositiveOrZero int batchMaxRetries,
-            @DefaultValue("4") @Positive int maxConcurrentCalls, @DefaultValue("10") @Positive int interactivePermitWaitSeconds) {
+    public record Llm(@DefaultValue("LOCAL") Hosting hosting, @DefaultValue("180") @Positive int batchTimeoutSeconds, @DefaultValue("60") @Positive int interactiveTimeoutSeconds,
+            @DefaultValue("2") @PositiveOrZero int batchMaxRetries, @DefaultValue("4") @Positive int maxConcurrentCalls,
+            @DefaultValue("10") @Positive int interactivePermitWaitSeconds) {
 
         /**
-         * Turns a missing text value into an empty string and a missing hosting into {@link Hosting#LOCAL}, so the rest of
-         * the module never handles null here.
+         * Turns a missing hosting into {@link Hosting#LOCAL}, so the rest of the module never handles null here.
          */
         public Llm {
-            baseUrl = Objects.requireNonNullElse(baseUrl, "");
-            apiKey = Objects.requireNonNullElse(apiKey, "");
-            model = Objects.requireNonNullElse(model, "");
             hosting = Objects.requireNonNullElse(hosting, Hosting.LOCAL);
-        }
-
-        /**
-         * Both base URL and model are set; otherwise generation and rating pause.
-         *
-         * @return whether the endpoint is configured
-         */
-        public boolean isConfigured() {
-            return !baseUrl.isBlank() && !model.isBlank();
-        }
-
-        /**
-         * Keeps the API key out of every log line and error message that prints the configuration.
-         *
-         * @return the configuration with the key redacted
-         */
-        @Override
-        public String toString() {
-            return "Llm[baseUrl=" + baseUrl + ", apiKey=" + (apiKey.isEmpty() ? "" : "<redacted>") + ", model=" + model + ", hosting=" + hosting + ", temperature=" + temperature
-                    + ", batchTimeoutSeconds=" + batchTimeoutSeconds + ", interactiveTimeoutSeconds=" + interactiveTimeoutSeconds + ", batchMaxRetries=" + batchMaxRetries
-                    + ", maxConcurrentCalls=" + maxConcurrentCalls + ", interactivePermitWaitSeconds=" + interactivePermitWaitSeconds + "]";
         }
     }
 

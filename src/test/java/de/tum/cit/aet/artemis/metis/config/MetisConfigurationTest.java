@@ -13,12 +13,10 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.UnboundConfigurationPropertiesException;
 import org.springframework.boot.context.properties.bind.validation.BindValidationException;
-import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -29,89 +27,33 @@ import de.tum.cit.aet.artemis.metis.util.MetisTestProperties;
 
 class MetisConfigurationTest {
 
-    private static final String[] CONFIGURED_ENDPOINT = { "artemis.metis.llm.base-url=http://localhost:11434/v1/", "artemis.metis.llm.model=qwen3-coder:30b" };
-
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner().withUserConfiguration(MetisConfiguration.class)
             .withPropertyValues("artemis.metis.enabled=true");
 
     @Test
-    void shouldBuildBothClientsWithoutChatBeansWhenTheEndpointIsConfigured() {
-        contextRunner.withPropertyValues(CONFIGURED_ENDPOINT).run(context -> {
+    void shouldBindThePresetWithoutSurroundingWhitespace() {
+        contextRunner.withPropertyValues("artemis.metis.llm-preset= selfhosted ").run(context -> {
             assertThat(context).hasNotFailed();
-            MetisConfiguration.MetisChatClients clients = chatClients(context);
-            assertThat(clients.isConfigured()).isTrue();
-            assertThat(clients.batch()).isNotNull().isNotSameAs(clients.interactive());
-            assertThat(clients.interactive()).isNotNull();
-            assertThat(clients.model()).isEqualTo("qwen3-coder:30b");
-            // a ChatModel or ChatClient bean would join the shared Spring AI configuration and the by-type mocks of the test bases
-            assertThat(context).doesNotHaveBean(ChatModel.class).doesNotHaveBean(ChatClient.class);
-
-            MetisProperties.Llm llm = context.getBean(MetisProperties.class).llm();
-            OpenAiChatOptions batch = MetisConfiguration.chatOptions(llm, false);
-            assertThat(batch.getTimeout()).isEqualTo(Duration.ofSeconds(180));
-            assertThat(batch.getMaxRetries()).isEqualTo(2);
-            OpenAiChatOptions interactive = MetisConfiguration.chatOptions(llm, true);
-            assertThat(interactive.getTimeout()).isEqualTo(Duration.ofSeconds(60));
-            assertThat(interactive.getMaxRetries()).as("a person waits for an interactive call, so it is never retried").isZero();
-            // the SDK appends /chat/completions itself, so the configured trailing slash is gone
-            assertSameEndpoint(batch, "http://localhost:11434/v1", "", "qwen3-coder:30b", 0.2);
-            assertSameEndpoint(interactive, "http://localhost:11434/v1", "", "qwen3-coder:30b", 0.2);
-        });
-    }
-
-    @Test
-    void shouldTakeTimeoutsAndBatchRetriesFromTheConfigurationAndNeverRetryInteractiveCalls() {
-        Map<String, String> keys = Map.of("llm.base-url", " https://llm.example.org/api/v1/ ", "llm.model", " qwen3-coder:30b ", "llm.api-key", " secret-key ", "llm.temperature",
-                "0.7", "llm.batch-timeout-seconds", "90", "llm.interactive-timeout-seconds", "30", "llm.batch-max-retries", "5");
-        MetisProperties.Llm llm = MetisTestProperties.with(keys).llm();
-
-        OpenAiChatOptions batch = MetisConfiguration.chatOptions(llm, false);
-        OpenAiChatOptions interactive = MetisConfiguration.chatOptions(llm, true);
-
-        assertThat(batch.getTimeout()).isEqualTo(Duration.ofSeconds(90));
-        assertThat(batch.getMaxRetries()).isEqualTo(5);
-        assertThat(interactive.getTimeout()).isEqualTo(Duration.ofSeconds(30));
-        assertThat(interactive.getMaxRetries()).as("a person waits for an interactive call, so it is never retried").isZero();
-        assertSameEndpoint(batch, "https://llm.example.org/api/v1", "secret-key", "qwen3-coder:30b", 0.7);
-        assertSameEndpoint(interactive, "https://llm.example.org/api/v1", "secret-key", "qwen3-coder:30b", 0.7);
-    }
-
-    @Test
-    void shouldStartWithoutClientsWhenNothingIsConfigured() {
-        contextRunner.run(context -> {
-            assertThat(context).hasNotFailed();
-            MetisConfiguration.MetisChatClients clients = chatClients(context);
-            assertThat(clients.isConfigured()).isFalse();
-            assertThat(clients.batch()).isNull();
-            assertThat(clients.interactive()).isNull();
-            assertThat(clients.model()).isEmpty();
-        });
-    }
-
-    @Test
-    void shouldStartWithoutClientsWhenTheModelIsMissing() {
-        contextRunner.withPropertyValues("artemis.metis.llm.base-url=http://localhost:11434/v1").run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(chatClients(context).isConfigured()).isFalse();
-        });
-    }
-
-    @Test
-    void shouldAcceptAnEmptyApiKey() {
-        contextRunner.withPropertyValues(CONFIGURED_ENDPOINT).withPropertyValues("artemis.metis.llm.api-key=").run(context -> {
-            assertThat(context).hasNotFailed();
-            MetisProperties.Llm llm = context.getBean(MetisProperties.class).llm();
-            assertThat(llm.apiKey()).isEmpty();
-            assertThat(chatClients(context).isConfigured()).isTrue();
-            // the key reaches both clients as an empty string, which selects the no-auth mode of the SDK
-            assertThat(MetisConfiguration.chatOptions(llm, false).getApiKey()).isNotNull().isEmpty();
-            assertThat(MetisConfiguration.chatOptions(llm, true).getApiKey()).isNotNull().isEmpty();
+            assertThat(context.getBean(MetisProperties.class).llmPreset()).isEqualTo("selfhosted");
         });
     }
 
     @Test
     void shouldFailWhenAnUnknownKeyIsConfigured() {
         contextRunner.withPropertyValues("artemis.metis.llm.unknown=x").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(UnboundConfigurationPropertiesException.class);
+        });
+    }
+
+    /**
+     * The endpoint, its key, the model and its options belong to the preset under {@code artemis.llm}. A file that still gives Metis one of its own
+     * stops the server instead of leaving the administrator with a model that is not the one the file names.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = { "base-url=http://localhost:11434/v1", "api-key=secret", "model=qwen3-coder:30b", "temperature=0.2" })
+    void shouldRefuseAnEndpointOrAModelOfItsOwn(String keyOfAnOwnEndpoint) {
+        contextRunner.withPropertyValues("artemis.metis.llm." + keyOfAnOwnEndpoint).run(context -> {
             assertThat(context).hasFailed();
             assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(UnboundConfigurationPropertiesException.class);
         });
@@ -129,8 +71,7 @@ class MetisConfigurationTest {
     void shouldCreateNothingWhenTheModuleIsDisabled() {
         new ApplicationContextRunner().withUserConfiguration(MetisConfiguration.class).withPropertyValues("artemis.metis.enabled=false").run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(MetisProperties.class).doesNotHaveBean(MetisConfiguration.METIS_CHAT_CLIENTS)
-                    .doesNotHaveBean(MetisConfiguration.METIS_TASK_EXECUTOR);
+            assertThat(context).doesNotHaveBean(MetisProperties.class).doesNotHaveBean(MetisConfiguration.METIS_TASK_EXECUTOR);
         });
     }
 
@@ -139,11 +80,8 @@ class MetisConfigurationTest {
         contextRunner.run(context -> {
             MetisProperties properties = context.getBean(MetisProperties.class);
             assertThat(properties.enabled()).isTrue();
-            assertThat(properties.llm().baseUrl()).isEmpty();
-            assertThat(properties.llm().apiKey()).isEmpty();
-            assertThat(properties.llm().model()).isEmpty();
+            assertThat(properties.llmPreset()).as("no preset is assigned by default").isEmpty();
             assertThat(properties.llm().hosting()).isEqualTo(MetisProperties.Hosting.LOCAL);
-            assertThat(properties.llm().temperature()).isEqualTo(0.2);
             assertThat(properties.llm().batchTimeoutSeconds()).isEqualTo(180);
             assertThat(properties.llm().interactiveTimeoutSeconds()).isEqualTo(60);
             assertThat(properties.llm().batchMaxRetries()).isEqualTo(2);
@@ -219,41 +157,6 @@ class MetisConfigurationTest {
                 release.countDown();
             }
         });
-    }
-
-    @Test
-    void shouldStripWhitespaceAndTrailingSlashesFromTheBaseUrl() {
-        assertThat(MetisConfiguration.normalizeBaseUrl(" http://localhost:11434/v1// ")).isEqualTo("http://localhost:11434/v1");
-        assertThat(MetisConfiguration.normalizeBaseUrl("https://llm.example.org/api/v1")).isEqualTo("https://llm.example.org/api/v1");
-    }
-
-    @Test
-    void shouldTreatBlankValuesAsNotConfigured() {
-        assertThat(MetisTestProperties.with(Map.of("llm.base-url", "  ", "llm.model", "qwen3-coder:30b")).llm().isConfigured()).isFalse();
-        assertThat(MetisTestProperties.with(Map.of("llm.base-url", "http://localhost:11434/v1", "llm.model", " ")).llm().isConfigured()).isFalse();
-        assertThat(MetisTestProperties.with(Map.of("llm.base-url", "http://localhost:11434/v1", "llm.model", "qwen3-coder:30b")).llm().isConfigured()).isTrue();
-    }
-
-    @Test
-    void shouldKeepTheApiKeyOutOfTheTextOfTheConfiguration() {
-        MetisProperties properties = MetisTestProperties.with(Map.of("llm.api-key", "very-secret-key"));
-        assertThat(properties.llm().toString()).doesNotContain("very-secret-key").contains("<redacted>");
-        assertThat(properties.toString()).doesNotContain("very-secret-key");
-    }
-
-    private static MetisConfiguration.MetisChatClients chatClients(AssertableApplicationContext context) {
-        return context.getBean(MetisConfiguration.METIS_CHAT_CLIENTS, MetisConfiguration.MetisChatClients.class);
-    }
-
-    /**
-     * Asserts the settings that the batch and the interactive client share: endpoint, key, model and temperature.
-     */
-    private static void assertSameEndpoint(OpenAiChatOptions options, String expectedBaseUrl, String expectedApiKey, String expectedModel, double expectedTemperature) {
-        assertThat(options.getBaseUrl()).isEqualTo(expectedBaseUrl);
-        // never null: a null key would make the SDK fall back to the OPENAI_API_KEY environment variable
-        assertThat(options.getApiKey()).isNotNull().isEqualTo(expectedApiKey);
-        assertThat(options.getModel()).isEqualTo(expectedModel);
-        assertThat(options.getTemperature()).isEqualTo(expectedTemperature);
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

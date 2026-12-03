@@ -87,7 +87,6 @@ class MetisGenerationDispatchServiceTest {
     @BeforeEach
     void setUp() {
         TimeUtil.setClock(Clock.fixed(NOW.toInstant(), ZoneOffset.UTC));
-        when(llmService.isConfigured()).thenReturn(true);
         when(consentService.consentingUsers(any())).thenAnswer(invocation -> Set.copyOf(invocation.<Collection<Long>>getArgument(0)));
     }
 

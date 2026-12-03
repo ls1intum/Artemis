@@ -73,6 +73,7 @@
                 "-Dartemis.aiworker.ids=openapi-docs",
                 // application-core.yml switches Metis off after application-artemis.yml switched it on, so only a system property enables it here
                 "-Dartemis.metis.enabled=true",
+                "-Dartemis.metis.llm-preset=docs",
                 "-Dartemis.weaviate.enabled=true",
                 "-Dartemis.openapi-docs-generation=true",
                 "-Dartemis.iris.enabled=true",

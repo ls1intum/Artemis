@@ -198,7 +198,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
             submitOwnCode("student2");
-            stubConfiguredLlm();
             stubGeneration(MetisLlmTestResponses.questionsJson(QUESTIONS, List.of(5, 10000, 0)));
 
             dispatchAt(NOW);
@@ -238,7 +237,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldBillTheGenerationToTheStudentWhoseCodeItProcesses() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
 
             dispatchAt(NOW);
@@ -253,7 +251,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldGenerateEveryClaimableCheckInOneDispatch() throws Exception {
             enable(false, null, null);
             List<Submitted> submitted = List.of(submitOwnCode("student1"), submitOwnCode("student2"), submitOwnCode("student3"));
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
 
             dispatchAt(NOW);
@@ -273,7 +270,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             metisUtilService.saveGroupWindow(exerciseId, early.getId(), NOW.plusHours(1), NOW.plusHours(2));
             submitOwnCode("student1");
             submitOwnCode("student2");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
 
             dispatchAt(NOW);
@@ -287,7 +283,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldPutTheChecksIntoReviewWhenTheExerciseRequiresIt() throws Exception {
             enable(true, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
 
             dispatchAt(NOW);
@@ -301,7 +296,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldApplyAReviewSettingThatChangedDuringTheGeneration(boolean reviewRequiredBefore) throws Exception {
             enable(reviewRequiredBefore, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any())).thenAnswer(invocation -> {
                 // The editor switches the review while the model is working
                 metisUtilService.saveConfig(exerciseId, true, !reviewRequiredBefore, null, null);
@@ -317,7 +311,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldParseTheOutputOfAReasoningModelAndMapTheQuestionsByTheirNumbers() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration("""
                     <think>The student wrote a bubble sort {"questions": []}</think>
                     ```json
@@ -338,7 +331,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldMapTheQuestionsByTheirPositionWhenTheirNumbersDoNotFit() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration("""
                     {"questions": [
                       {"number": 0, "question": "First", "timeLimitSeconds": 120},
@@ -355,7 +347,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldDeleteTheQuestionsOfARunThatLostItsCheckWhenTheCheckIsClaimedAgain() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             AtomicInteger calls = new AtomicInteger();
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any())).thenAnswer(invocation -> {
                 if (calls.incrementAndGet() == 1) {
@@ -378,7 +369,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldCutTheQuestionTextToTheLongestStoredText() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(MetisLlmTestResponses.questionsJson(List.of("x".repeat(2500), "Second", "Third"), List.of(120, 120, 120)));
 
             dispatchAt(NOW);
@@ -390,7 +380,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldStoreTheQuestionTextsWithoutControlCharacters() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             // The model writes the zero character of a C string as a JSON escape; PostgreSQL refuses to store that character
             String question = "Why does a C string end with '" + Character.toString(0) + "'?\n\tExplain.";
             stubGeneration(MetisLlmTestResponses.questionsJson(List.of(question, "Second", "Third"), List.of(120, 120, 120)));
@@ -407,7 +396,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             Map<String, String> largeFiles = Map.of("src/First.java", largeFile("First"), "src/Second.java", largeFile("Second"), "src/Third.java", largeFile("Third"));
             Submitted own = submit("student1", largeFiles, DUE.minusMinutes(30));
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
 
             dispatchAt(NOW);
@@ -428,7 +416,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldSkipACheckWhoseWindowHasEndedWithoutReadingTheRepositoryOrCallingTheLlm() throws Exception {
             enable(false, DUE.plusMinutes(10), NOW.minusMinutes(1));
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             clearInvocations(bareGitRepositoryServiceSpy);
 
             dispatchAt(NOW);
@@ -442,7 +429,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, NOW.minusHours(1), NOW.plusHours(1));
             Submitted own = submitOwnCode("student1");
             withIndividualDueDate(own.participation(), NOW.plusHours(2));
-            stubConfiguredLlm();
             clearInvocations(bareGitRepositoryServiceSpy);
 
             dispatchAt(NOW.plusHours(2).plusMinutes(2));
@@ -458,7 +444,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             userUtilService.clearAiSelectionDecision(user("student2"));
             Submitted optedOut = submitOwnCode("student1");
             Submitted undecided = submitOwnCode("student2");
-            stubConfiguredLlm();
             clearInvocations(bareGitRepositoryServiceSpy);
 
             dispatchAt(NOW);
@@ -474,7 +459,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             Submitted own = submitOwnCode("student1");
             metisUtilService.saveCheck(own.participation().getId(), MetisCheckStatus.PENDING);
             userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
-            stubConfiguredLlm();
             clearInvocations(bareGitRepositoryServiceSpy);
 
             dispatchAt(NOW);
@@ -487,7 +471,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldSkipACheckWithoutASubmissionBeforeTheDueDate() throws Exception {
             enable(false, null, null);
             Submitted own = submit("student1", ownCode("student1"), DUE.plusMinutes(10));
-            stubConfiguredLlm();
 
             dispatchAt(NOW);
 
@@ -499,7 +482,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldSkipACheckWhoseSubmissionIsTheTemplate() throws Exception {
             enable(false, null, null);
             Submitted own = submit("student1", Map.of(), DUE.minusMinutes(30));
-            stubConfiguredLlm();
 
             dispatchAt(NOW);
 
@@ -511,7 +493,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldSkipACheckWhoseOwnCodeOnlyChangedWhitespace() throws Exception {
             enable(false, null, null);
             Submitted own = submit("student1", Map.of(SORTER_PATH, TEMPLATE_SORTER.replace("    ", "\t")), DUE.minusMinutes(30));
-            stubConfiguredLlm();
 
             dispatchAt(NOW);
 
@@ -525,7 +506,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             Submitted own = submitOwnCode("student1");
             String unknownCommit = "f".repeat(40);
             addSubmission(own.participation(), unknownCommit, DUE.minusMinutes(10));
-            stubConfiguredLlm();
 
             dispatchAt(NOW);
 
@@ -537,7 +517,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldFailACheckAfterTwoUnusableOutputs() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             String twoQuestionsOnly = MetisLlmTestResponses.questionsJson(QUESTIONS.subList(0, 2), List.of(120, 120));
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenReturn(MetisLlmTestResponses.completion(twoQuestionsOnly), MetisLlmTestResponses.completion("I cannot answer that."));
@@ -553,7 +532,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldTreatAnOutputOfTheWrongShapeOrWithABlankQuestionAsUnusable() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             String blankQuestion = MetisLlmTestResponses.questionsJson(List.of(QUESTIONS.get(0), " ", QUESTIONS.get(2)), List.of(120, 120, 120));
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenReturn(MetisLlmTestResponses.completion("{\"questions\": \"none\"}"), MetisLlmTestResponses.completion(blankQuestion));
@@ -568,7 +546,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldRetryAnEmptyOutputOnceAndUseTheSecondOne() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenThrow(new MetisLlmException(MetisLlmException.Kind.INVALID_OUTPUT, "empty answer")).thenReturn(MetisLlmTestResponses.completion(threeQuestions()));
 
@@ -582,7 +559,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldFailACheckWhoseRequestTheEndpointRejects() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenThrow(new MetisLlmException(MetisLlmException.Kind.REJECTED, "context too long"));
 
@@ -596,7 +572,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldFailACheckWithAnInternalErrorWhenTheGenerationBreaksUnexpectedly() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any())).thenThrow(new IllegalStateException("unexpected"));
 
             dispatchAt(NOW);
@@ -668,7 +643,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             Submitted first = submitOwnCode("student1");
             Submitted second = submitOwnCode("student2");
-            stubConfiguredLlm();
             stubUnavailableGeneration();
 
             dispatchAt(NOW);
@@ -693,7 +667,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
             Submitted next = submitOwnCode("student2");
-            stubConfiguredLlm();
             stubUnavailableGeneration();
             assertThat(metisProperties.generation().maxTransientFailures()).isEqualTo(3);
 
@@ -724,7 +697,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             Submitted first = submitOwnCode("student1");
             Submitted second = submitOwnCode("student2");
-            stubConfiguredLlm();
             MetisLlmException unavailable = new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "down");
             Completion questions = MetisLlmTestResponses.completion(threeQuestions());
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any())).thenThrow(unavailable).thenReturn(questions)
@@ -752,7 +724,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldNotClaimWhileLiveRatingsWaitForAPermit() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             when(metisLlmService.interactiveWaiting()).thenReturn(1);
 
@@ -765,18 +736,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             dispatchAt(NOW.plusSeconds(30));
 
             assertThat(checkOf(own.participation()).getStatus()).isEqualTo(MetisCheckStatus.READY);
-        }
-
-        @Test
-        void shouldNotClaimWhileTheEndpointIsNotConfigured() throws Exception {
-            enable(false, null, null);
-            Submitted own = submitOwnCode("student1");
-
-            dispatchAt(NOW);
-            dispatchAt(NOW.plusMinutes(1));
-
-            assertThat(checkOf(own.participation()).getStatus()).isEqualTo(MetisCheckStatus.PENDING);
-            verify(metisLlmService, never()).complete(any(), any(), anyString(), anyString(), any());
         }
     }
 
@@ -867,7 +826,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldGenerateAgainAfterAnExtensionOfTheDueDate() throws Exception {
             enable(false, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             assertThat(checkOf(own.participation()).getStatus()).isEqualTo(MetisCheckStatus.READY);
@@ -895,7 +853,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldGenerateAgainAfterAnExtensionThatPassedBeforeAnySweepSawIt() throws Exception {
             enable(false, null, null);
             Submitted own = submit("student1", ownCode("student1"), NOW.plusMinutes(30));
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             assertUnavailable(own, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_SUBMISSION, null);
@@ -919,7 +876,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             Map<String, String> improvedHelper = Map.of(HELPER_PATH, ownHelper(marker("student1")) + "// improved\n");
             String laterCommit = RepositoryExportTestUtil.writeFilesAndPush(own.repository(), improvedHelper, "Improve the helper").name();
             addSubmission(own.participation(), laterCommit, NOW.plusMinutes(1));
-            stubConfiguredLlm();
             var questions = MetisLlmTestResponses.completion(threeQuestions());
             // While the model works on the first run, the due date is extended to a time that passes before the run ends
             when(metisLlmService.complete(eq(Pipeline.QUESTION_GENERATION), eq(Mode.BATCH), anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -952,7 +908,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             Map<String, String> improvedHelper = Map.of(HELPER_PATH, ownHelper(marker("student1")) + "// improved\n");
             String laterCommit = RepositoryExportTestUtil.writeFilesAndPush(own.repository(), improvedHelper, "Improve the helper").name();
             addSubmission(own.participation(), laterCommit, DUE.minusMinutes(10));
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             MetisCheck generated = checkOf(own.participation());
@@ -980,7 +935,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldDropTheQuestionsOfTheRunBeforeAnExtensionThatEndsTheWindow() throws Exception {
             enable(false, NOW.minusHours(1), NOW.plusHours(1));
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             assertThat(questionsOf(checkOf(own.participation()))).hasSize(3);
@@ -999,7 +953,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
             enable(false, null, null);
             userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             assertUnavailable(own, MetisCheckStatus.SKIPPED, MetisFailureReason.NO_AI_CONSENT, null);
@@ -1331,7 +1284,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         private Generated generated(boolean reviewRequired) throws Exception {
             enable(reviewRequired, null, null);
             Submitted own = submitOwnCode("student1");
-            stubConfiguredLlm();
             stubGeneration(threeQuestions());
             dispatchAt(NOW);
             MetisCheck check = checkOf(own.participation());
@@ -1366,7 +1318,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         @Test
         void shouldRateAStoredAnswerOnlyOnceItIsOlderThanTheSettleTime() throws Exception {
             MetisQuestion question = storedAnswer("It sorts the array in place with a bubble sort.", NOW.minus(metisProperties.answerSettleTime()).plusSeconds(1));
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.BATCH), anyString(), anyString(), any())).thenReturn(rating(4, "Correct and specific."));
 
             dispatchAt(NOW);
@@ -1387,7 +1338,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         @Test
         void shouldRateAFailedAnswerAgainOnlyAfterTheRetryDelayAndGiveUpAfterThreeFailures() throws Exception {
             MetisQuestion question = storedAnswer("It sorts.", NOW.minusMinutes(9));
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenReturn(MetisLlmTestResponses.completion("No rating today."));
 
@@ -1410,7 +1360,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         @Test
         void shouldStoreTheRatingOfTheAttemptAfterTheRetryDelay() throws Exception {
             MetisQuestion question = storedAnswer("It sorts.", NOW.minusMinutes(9));
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenReturn(MetisLlmTestResponses.completion("No rating today."), MetisLlmTestResponses.completion("Still none."), rating(2, "Vague."));
 
@@ -1427,7 +1376,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldLeaveAStoredAnswerUnratedWhoseStudentWithdrewTheConsent() throws Exception {
             MetisQuestion question = storedAnswer("It sorts.", NOW.minusMinutes(9));
             userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
-            stubConfiguredLlm();
 
             // The backfill leaves the answer alone for the wait of a failed rating; otherwise the chain of claims would pick it again and again
             dispatchAt(NOW);
@@ -1441,7 +1389,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         void shouldRateAStoredAnswerOnceItsStudentConsentsAgain() throws Exception {
             MetisQuestion question = storedAnswer("It sorts.", NOW.minusMinutes(9));
             userUtilService.setAiSelectionDecision(user("student1"), AiSelectionDecision.NO_AI);
-            stubConfiguredLlm();
             when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.BATCH), anyString(), anyString(), any())).thenReturn(rating(3, "Partly correct."));
             dispatchAt(NOW);
 
@@ -1457,7 +1404,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
         @Test
         void shouldPauseTheBackfillWhileTheEndpointIsUnavailable() throws Exception {
             MetisQuestion question = storedAnswer("It sorts.", NOW.minusMinutes(9));
-            stubConfiguredLlm();
             Completion rating = rating(3, "Partly right.");
             when(metisLlmService.complete(eq(Pipeline.ANSWER_RATING), eq(Mode.BATCH), anyString(), anyString(), any()))
                     .thenThrow(new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "down")).thenReturn(rating);
@@ -1572,10 +1518,6 @@ class MetisGenerationIntegrationTest extends AbstractProgrammingIntegrationLocal
     private void enable(long otherExerciseId) {
         metisUtilService.saveConfig(otherExerciseId, true, false, null, null);
         enabledExerciseIds.add(otherExerciseId);
-    }
-
-    private void stubConfiguredLlm() {
-        when(metisLlmService.isConfigured()).thenReturn(true);
     }
 
     private void stubGeneration(String output) {

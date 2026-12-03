@@ -16,7 +16,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.ZoneOffset;
@@ -44,7 +46,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.metadata.DefaultUsage;
@@ -53,17 +54,16 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
-
-import com.openai.core.http.Headers;
-import com.openai.errors.OpenAIIoException;
-import com.openai.errors.OpenAIRetryableException;
-import com.openai.errors.OpenAIServiceException;
-import com.openai.errors.UnexpectedStatusCodeException;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.core.config.llm.LlmProperties;
+import de.tum.cit.aet.artemis.core.exception.LlmResponseException;
+import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.metis.config.MetisConfiguration;
 import de.tum.cit.aet.artemis.metis.config.MetisProperties;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Mode;
 import de.tum.cit.aet.artemis.metis.service.MetisLlmService.Pipeline;
@@ -73,6 +73,8 @@ class MetisLlmServiceTest {
 
     private static final MetisLlmService.Attribution ATTRIBUTION = new MetisLlmService.Attribution(11L, 22L, 33L);
 
+    private static final String PRESET = "selfhosted";
+
     private static final String CONFIGURED_MODEL = "configured-model";
 
     private static final ZonedDateTime NOW = ZonedDateTime.parse("2026-10-12T10:00:00Z");
@@ -80,6 +82,8 @@ class MetisLlmServiceTest {
     private final ChatModel batchModel = mock(ChatModel.class);
 
     private final ChatModel interactiveModel = mock(ChatModel.class);
+
+    private final LlmClientService llmClientService = mock(LlmClientService.class);
 
     private final LLMTokenUsageService llmTokenUsageService = mock(LLMTokenUsageService.class);
 
@@ -92,7 +96,9 @@ class MetisLlmServiceTest {
         // Since Spring AI 2.0 the ChatClient merges request options into the model's options, which must be non-null
         when(batchModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(interactiveModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        llmService = llmService(MetisTestProperties.defaults());
+        when(llmClientService.preset(PRESET))
+                .thenReturn(new LlmProperties.Preset("local", CONFIGURED_MODEL, LlmProperties.Api.RESPONSES, null, 0.2, null, null, null, null, null, null));
+        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET)));
     }
 
     @AfterEach
@@ -199,25 +205,29 @@ class MetisLlmServiceTest {
     }
 
     @Test
-    void shouldBeUnavailableWithoutACallWhenTheEndpointIsNotConfigured() {
-        MetisLlmService unconfigured = new MetisLlmService(new MetisConfiguration.MetisChatClients(null, null, ""), MetisTestProperties.defaults(), llmTokenUsageService);
+    void shouldAskForAnIsolatedModelOfThePresetPerModeWithTheLimitsOfThatMode() {
+        // An isolated model records no observations, so the code and the answers of students never reach tracing
+        verify(llmClientService).isolatedChatModel(PRESET, Duration.ofSeconds(180), 2);
+        verify(llmClientService).isolatedChatModel(PRESET, Duration.ofSeconds(60), 0);
+        verify(llmClientService, never()).chatModel(any());
+        verify(llmClientService, never()).chatClient(any());
 
-        assertThat(unconfigured.isConfigured()).isFalse();
-        assertKind(() -> unconfigured.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", "user", ATTRIBUTION), MetisLlmException.Kind.UNAVAILABLE);
-        assertKind(() -> unconfigured.complete(Pipeline.ANSWER_RATING, Mode.INTERACTIVE, "system", "user", ATTRIBUTION), MetisLlmException.Kind.UNAVAILABLE);
-        verifyNoInteractions(llmTokenUsageService);
-        assertThat(llmService.isConfigured()).isTrue();
+        llmService(
+                MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.batch-timeout-seconds", "90", "llm.interactive-timeout-seconds", "30", "llm.batch-max-retries", "5")));
+
+        verify(llmClientService).isolatedChatModel(PRESET, Duration.ofSeconds(90), 5);
+        // a person waits for an interactive call, so it is never retried
+        verify(llmClientService).isolatedChatModel(PRESET, Duration.ofSeconds(30), 0);
     }
 
     @Test
     void shouldReportARefusedRequestAsRejected() {
-        OpenAIServiceException tooLarge = statusException(413);
-        when(batchModel.call(any(Prompt.class))).thenThrow(tooLarge);
+        when(batchModel.call(any(Prompt.class))).thenThrow(statusException(413));
 
         Throwable failure = catchThrowable(() -> llmService.complete(Pipeline.QUESTION_GENERATION, Mode.BATCH, "system", "user", ATTRIBUTION));
 
         // Only the type and the status code go on, since the message of the endpoint can quote the prompt (MetisLlmServiceLoggingTest)
-        assertThat(failure).isInstanceOf(MetisLlmException.class).hasNoCause().hasMessageEndingWith("failed: UnexpectedStatusCodeException (status 413)");
+        assertThat(failure).isInstanceOf(MetisLlmException.class).hasNoCause().hasMessageEndingWith("failed: RestClientResponseException (status 413)");
         assertThat(((MetisLlmException) failure).getKind()).isEqualTo(MetisLlmException.Kind.REJECTED);
         verifyNoInteractions(llmTokenUsageService);
     }
@@ -248,20 +258,20 @@ class MetisLlmServiceTest {
     }
 
     private static Stream<Throwable> transportFailures() {
-        return Stream.of(new SocketTimeoutException("Read timed out"), new OpenAIIoException("Request failed", new SocketTimeoutException("timeout")),
-                new OpenAIRetryableException("Retryable"), new TimeoutException("Timed out"), new IllegalStateException("Something unexpected"));
+        return Stream.of(new SocketTimeoutException("Read timed out"), new ResourceAccessException("I/O error", new HttpTimeoutException("request timed out")),
+                new LlmResponseException("Malformed responses response", null), new TimeoutException("Timed out"), new IllegalStateException("Something unexpected"));
     }
 
     @Test
     void shouldClassifyAlongTheCauseChain() {
         assertThat(MetisLlmService.classify(new RuntimeException("wrapper", statusException(422)))).isEqualTo(MetisLlmException.Kind.REJECTED);
         // the first exception that tells what happened decides
-        assertThat(MetisLlmService.classify(new OpenAIIoException("Request failed", statusException(400)))).isEqualTo(MetisLlmException.Kind.UNAVAILABLE);
+        assertThat(MetisLlmService.classify(new IOException("Request failed", statusException(400)))).isEqualTo(MetisLlmException.Kind.UNAVAILABLE);
     }
 
     @Test
     void shouldBeUnavailableWhenNoPermitBecomesFreeInTime() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "2")));
+        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "2")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
 
@@ -278,7 +288,7 @@ class MetisLlmServiceTest {
 
     @Test
     void shouldLetABatchCallWaitForAPermitWithoutTimeoutAndWithoutCountingItAsInteractive() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
+        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> first = holdTheOnlyPermit(release);
 
@@ -330,7 +340,7 @@ class MetisLlmServiceTest {
 
     @Test
     void shouldNotCountPermitTimeoutsTowardsThePause() throws Exception {
-        llmService = llmService(MetisTestProperties.with(Map.of("llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
+        llmService = llmService(MetisTestProperties.with(Map.of("llm-preset", PRESET, "llm.max-concurrent-calls", "1", "llm.interactive-permit-wait-seconds", "1")));
         CountDownLatch release = new CountDownLatch(1);
         Future<MetisLlmService.Completion> batch = holdTheOnlyPermit(release);
 
@@ -380,8 +390,10 @@ class MetisLlmServiceTest {
     }
 
     private MetisLlmService llmService(MetisProperties properties) {
-        var clients = new MetisConfiguration.MetisChatClients(ChatClient.create(batchModel), ChatClient.create(interactiveModel), CONFIGURED_MODEL);
-        return new MetisLlmService(clients, properties, llmTokenUsageService);
+        MetisProperties.Llm llm = properties.llm();
+        when(llmClientService.isolatedChatModel(PRESET, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries())).thenReturn(batchModel);
+        when(llmClientService.isolatedChatModel(PRESET, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0)).thenReturn(interactiveModel);
+        return new MetisLlmService(llmClientService, properties, llmTokenUsageService);
     }
 
     private MetisLlmService.Completion rateInteractively() {
@@ -432,7 +444,7 @@ class MetisLlmServiceTest {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))), ChatResponseMetadata.builder().model(model).usage(new DefaultUsage(10, 20)).build());
     }
 
-    private static OpenAIServiceException statusException(int statusCode) {
-        return UnexpectedStatusCodeException.builder().statusCode(statusCode).headers(Headers.builder().build()).build();
+    private static RestClientResponseException statusException(int statusCode) {
+        return new RestClientResponseException("LLM provider returned HTTP " + statusCode, HttpStatusCode.valueOf(statusCode), "", null, null, null);
     }
 }

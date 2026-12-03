@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -15,25 +16,27 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-
-import com.openai.errors.OpenAIIoException;
-import com.openai.errors.OpenAIRetryableException;
-import com.openai.errors.OpenAIServiceException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClientResponseException;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.util.TimeUtil;
-import de.tum.cit.aet.artemis.metis.config.MetisConfiguration;
 import de.tum.cit.aet.artemis.metis.config.MetisEnabled;
 import de.tum.cit.aet.artemis.metis.config.MetisProperties;
 
 /**
  * The transport of every Metis LLM call: generation, regeneration and rating all go through {@link #complete}.
+ * <p>
+ * The calls go to the model of the preset under {@code artemis.metis.llm-preset}, through two isolated chat models of {@link LlmClientService}: one
+ * for batch calls, with the batch time limit and HTTP retries, and one for interactive calls, with the interactive time limit and without retries,
+ * because a student or an instructor waits for it and its time limit alone bounds that wait. Isolated models record no observations, so the code
+ * and the answers of students never reach tracing.
  * <p>
  * It bounds the calls of this node with a fair semaphore of {@code artemis.metis.llm.max-concurrent-calls} permits.
  * Batch calls (generation and rating backfill on the Metis executor) wait for a permit as long as it takes; interactive
@@ -45,9 +48,8 @@ import de.tum.cit.aet.artemis.metis.config.MetisProperties;
  * the attribution of the call.
  * <p>
  * The service never logs or keeps prompt content, also not when the endpoint quotes it in an error: a failed call keeps only
- * the types of its exceptions and the status code, and the warning in which Spring AI quotes the prompt of an answer without
- * choices is dropped by {@link de.tum.cit.aet.artemis.core.config.SpringAiPromptLogFilter}. Integration tests replace the
- * service with a mock, which makes it the test seam of the module.
+ * the types of its exceptions and the status code. Integration tests replace the service with a mock, which makes it the
+ * test seam of the module.
  */
 @Conditional(MetisEnabled.class)
 @Lazy
@@ -71,7 +73,14 @@ public class MetisLlmService {
     /** Bounds the walk along a cause chain, which could in theory loop back onto itself. */
     private static final int MAX_CAUSE_DEPTH = 32;
 
-    private final MetisConfiguration.MetisChatClients chatClients;
+    /** The client of generation and rating backfill, with HTTP retries. */
+    private final ChatClient batchClient;
+
+    /** The client of the calls a person waits for, without retries. */
+    private final ChatClient interactiveClient;
+
+    /** The model of the preset, the fallback when the endpoint reports none. */
+    private final String configuredModel;
 
     private final LLMTokenUsageService llmTokenUsageService;
 
@@ -92,9 +101,9 @@ public class MetisLlmService {
      * How a call waits for its permit and which client it uses.
      */
     public enum Mode {
-        /** Background work on the Metis executor: waits for a permit as long as it takes, the client retries. */
+        /** Background work on the Metis executor: waits for a permit as long as it takes, a failed request is retried. */
         BATCH,
-        /** A person waits for the answer: waits for a permit only briefly, the client never retries. */
+        /** A person waits for the answer: waits for a permit only briefly, a failed request is never retried. */
         INTERACTIVE
     }
 
@@ -140,32 +149,28 @@ public class MetisLlmService {
      * The answer of one call.
      *
      * @param text  the raw text of the answer, never blank
-     * @param model the model id the endpoint reported, or the configured model if it reported none; at most 100 characters
+     * @param model the model id the endpoint reported, or the model of the preset if it reported none; at most 100 characters
      */
     public record Completion(String text, String model) {
     }
 
-    public MetisLlmService(@Qualifier(MetisConfiguration.METIS_CHAT_CLIENTS) MetisConfiguration.MetisChatClients chatClients, MetisProperties properties,
-            LLMTokenUsageService llmTokenUsageService) {
-        this.chatClients = chatClients;
+    public MetisLlmService(LlmClientService llmClientService, MetisProperties properties, LLMTokenUsageService llmTokenUsageService) {
+        String preset = properties.llmPreset();
+        MetisProperties.Llm llm = properties.llm();
+        // Building the models opens no connection
+        this.batchClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.batchTimeoutSeconds()), llm.batchMaxRetries()));
+        this.interactiveClient = ChatClient.create(llmClientService.isolatedChatModel(preset, Duration.ofSeconds(llm.interactiveTimeoutSeconds()), 0));
+        this.configuredModel = Objects.requireNonNullElse(llmClientService.preset(preset).model(), "");
+        log.info("Metis uses the LLM preset {} (model {}, hosting {})", preset, configuredModel, llm.hosting());
         this.llmTokenUsageService = llmTokenUsageService;
-        int maxConcurrentCalls = properties.llm().maxConcurrentCalls();
+        int maxConcurrentCalls = llm.maxConcurrentCalls();
         this.permits = new Semaphore(maxConcurrentCalls, true);
-        this.interactivePermitWaitSeconds = properties.llm().interactivePermitWaitSeconds();
+        this.interactivePermitWaitSeconds = llm.interactivePermitWaitSeconds();
         int maxConcurrentTasks = properties.generation().maxConcurrentTasks();
         if (maxConcurrentCalls <= maxConcurrentTasks) {
             log.warn("artemis.metis.llm.max-concurrent-calls ({}) should exceed artemis.metis.generation.max-concurrent-tasks ({}): otherwise running generation tasks "
                     + "can hold every permit that live ratings need", maxConcurrentCalls, maxConcurrentTasks);
         }
-    }
-
-    /**
-     * Whether the endpoint is configured. While it is not, every call fails as unavailable and generation pauses.
-     *
-     * @return true if base URL and model are set
-     */
-    public boolean isConfigured() {
-        return chatClients.isConfigured();
     }
 
     /**
@@ -188,15 +193,12 @@ public class MetisLlmService {
      * @param userPrompt   the rendered user prompt
      * @param attribution  who the call is billed to
      * @return the text of the answer and the model that produced it
-     * @throws MetisLlmException {@code UNAVAILABLE} if the endpoint is not configured, not reachable, interactive calls
-     *                               are paused or no permit became free in time; {@code REJECTED} if the endpoint refused
-     *                               the request; {@code INVALID_OUTPUT} if the answer has no text
+     * @throws MetisLlmException {@code UNAVAILABLE} if the endpoint is not reachable, interactive calls are paused or no
+     *                               permit became free in time; {@code REJECTED} if the endpoint refused the request;
+     *                               {@code INVALID_OUTPUT} if the answer has no text
      */
     public Completion complete(Pipeline pipeline, Mode mode, String systemPrompt, String userPrompt, Attribution attribution) {
-        ChatClient client = mode == Mode.INTERACTIVE ? chatClients.interactive() : chatClients.batch();
-        if (client == null) {
-            throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "The Metis LLM endpoint is not configured");
-        }
+        ChatClient client = mode == Mode.INTERACTIVE ? interactiveClient : batchClient;
         if (mode == Mode.INTERACTIVE && isInteractivePaused(TimeUtil.now())) {
             throw new MetisLlmException(MetisLlmException.Kind.UNAVAILABLE, "Interactive Metis LLM calls are paused after repeated failures of the endpoint");
         }
@@ -223,8 +225,9 @@ public class MetisLlmService {
      * the endpoint refused the request ({@code REJECTED} for status 400, 413 and 422), or the endpoint or the network is
      * unavailable (other status codes, I/O errors and timeouts). Authentication and model-not-found errors are deliberately
      * unavailable, since they are configuration problems of the whole endpoint rather than of one request. Everything
-     * that cannot be recognised counts as unavailable as well, which is the conservative choice: repeated failures of one
-     * check still end as failed through the transient failure count of the dispatcher.
+     * that cannot be recognised counts as unavailable as well, an answer the client could not read among it, which is the
+     * conservative choice: repeated failures of one check still end as failed through the transient failure count of the
+     * dispatcher.
      *
      * @param failure what the call threw
      * @return the kind of the failure
@@ -232,10 +235,10 @@ public class MetisLlmService {
     static MetisLlmException.Kind classify(Throwable failure) {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
-            if (current instanceof OpenAIServiceException serviceException) {
-                return REJECTED_STATUS_CODES.contains(serviceException.statusCode()) ? MetisLlmException.Kind.REJECTED : MetisLlmException.Kind.UNAVAILABLE;
+            if (current instanceof RestClientResponseException answer) {
+                return REJECTED_STATUS_CODES.contains(answer.getStatusCode().value()) ? MetisLlmException.Kind.REJECTED : MetisLlmException.Kind.UNAVAILABLE;
             }
-            if (current instanceof OpenAIIoException || current instanceof OpenAIRetryableException || current instanceof IOException || current instanceof TimeoutException) {
+            if (current instanceof ResourceAccessException || current instanceof IOException || current instanceof TimeoutException) {
                 return MetisLlmException.Kind.UNAVAILABLE;
             }
             current = current.getCause();
@@ -309,8 +312,8 @@ public class MetisLlmService {
                 description.append(", caused by ");
             }
             description.append(current.getClass().getSimpleName());
-            if (current instanceof OpenAIServiceException serviceException) {
-                description.append(" (status ").append(serviceException.statusCode()).append(')');
+            if (current instanceof RestClientResponseException answer) {
+                description.append(" (status ").append(answer.getStatusCode().value()).append(')');
             }
             current = current.getCause();
         }
@@ -333,7 +336,7 @@ public class MetisLlmService {
     private String reportedModel(ChatResponse response) {
         // A response always has metadata, since Spring AI puts empty metadata into one that comes without; an endpoint may still leave the model out of it
         String reported = response.getMetadata().getModel();
-        String model = StringUtils.hasText(reported) ? reported.strip() : chatClients.model();
+        String model = StringUtils.hasText(reported) ? reported.strip() : configuredModel;
         return model.length() > MAX_MODEL_LENGTH ? model.substring(0, MAX_MODEL_LENGTH) : model;
     }
 

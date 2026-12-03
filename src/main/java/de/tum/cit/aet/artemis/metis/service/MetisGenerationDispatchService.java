@@ -62,9 +62,8 @@ import de.tum.cit.aet.artemis.metis.service.MetisQuestionGenerationService.Outco
  * backfill, then the pending checks, the earliest student window first. A finishing task claims the next work itself, so the slots never wait for the next
  * tick while work is left. An answer whose backfill rating failed waits a few minutes before its next attempt, and so does one whose student does not consent
  * now. A check whose generation task failed before it could store the outcome, for example because the database was unavailable, goes back into the queue
- * on a later tick. No work is claimed while the endpoint is not
- * configured, while a circuit breaker pauses after the endpoint was unavailable (60 seconds, doubling up to 15 minutes), or while live ratings on this node
- * wait for a permit of the LLM.
+ * on a later tick. No work is claimed while a circuit breaker pauses after the endpoint was unavailable (60 seconds, doubling up to 15 minutes), or while
+ * live ratings on this node wait for a permit of the LLM.
  * <p>
  * The state kept here (the slots, the circuit, the failure counters and when an exercise was first seen enabled) is meaningful on the scheduling node only
  * and lives in memory: after a restart, {@link #resetAfterStartup()} puts the checks a crash left in generation back into the queue and starts afresh. Every
@@ -96,9 +95,6 @@ public class MetisGenerationDispatchService {
 
     /** How many claimable checks one claim reads; it claims the first one it wins against other claimers. */
     private static final int CLAIM_CANDIDATES = 3;
-
-    /** How often the dispatcher repeats the warning that the endpoint is not configured. */
-    private static final Duration NOT_CONFIGURED_WARNING_INTERVAL = Duration.ofHours(1);
 
     /** An id that no question has, so that the list of excluded questions of the backfill query is never empty. */
     private static final long NO_QUESTION_ID = -1L;
@@ -170,10 +166,6 @@ public class MetisGenerationDispatchService {
 
     /** The pause of the next opening of the circuit breaker. Guarded by {@code this}. */
     private Duration backoff = INITIAL_BACKOFF;
-
-    /** When the dispatcher last warned that the endpoint is not configured, or null if it never did. Guarded by {@code this}. */
-    @Nullable
-    private ZonedDateTime lastNotConfiguredWarning;
 
     public MetisGenerationDispatchService(MetisProperties properties, MetisExerciseConfigRepository configRepository, MetisCheckRepository checkRepository,
             MetisQuestionRepository questionRepository, MetisAiConsentService consentService, MetisLlmService llmService, MetisQuestionGenerationService generationService,
@@ -372,10 +364,6 @@ public class MetisGenerationDispatchService {
      * @param now the current time
      */
     private synchronized void claim(ZonedDateTime now) {
-        if (!llmService.isConfigured()) {
-            warnNotConfigured(now);
-            return;
-        }
         ZonedDateTime cutoff = now.minusSeconds(properties.generation().delayAfterDueDateSeconds());
         while (!isPaused(now) && llmService.interactiveWaiting() == 0 && reserveSlot()) {
             boolean handedOver = false;
@@ -674,15 +662,5 @@ public class MetisGenerationDispatchService {
 
     private synchronized boolean isPaused(ZonedDateTime now) {
         return pausedUntil != null && now.isBefore(pausedUntil);
-    }
-
-    /**
-     * Warns that the endpoint is not configured, at most once per hour.
-     */
-    private synchronized void warnNotConfigured(ZonedDateTime now) {
-        if (lastNotConfiguredWarning == null || !now.isBefore(lastNotConfiguredWarning.plus(NOT_CONFIGURED_WARNING_INTERVAL))) {
-            lastNotConfiguredWarning = now;
-            log.warn("The Metis LLM endpoint is not configured (artemis.metis.llm.base-url and model), so no questions are generated and no stored answers are rated");
-        }
     }
 }
