@@ -19,6 +19,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -55,13 +56,25 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
 
-    List<Course> findAllBySeriesId(long seriesId);
-
-    List<Course> findAllByMainCourseId(long mainCourseId);
-
     boolean existsByMainCourseId(long mainCourseId);
 
-    long countBySeriesId(long seriesId);
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.seriesId = :seriesId
+            WHERE c.id = :courseId
+            """)
+    void updateSeriesId(@Param("courseId") long courseId, @Param("seriesId") Long seriesId);
+
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.mainCourseId = :mainCourseId
+            WHERE c.id = :courseId
+            """)
+    void updateMainCourseId(@Param("courseId") long courseId, @Param("mainCourseId") Long mainCourseId);
 
     Optional<Course> findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(long seriesId, ZonedDateTime startDate, long excludedCourseId);
 
