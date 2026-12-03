@@ -122,8 +122,8 @@
             },
             "link": {
                 "title": "Linked Competencies",
-                "lectureUnit": "Link the skills this unit teaches so students can find the material on each competency’s page when they need a refresher.",
-                "exercise": "Link the skills this exercise assesses. Students’ scores can help you decide which skills to revisit in class.",
+                "lectureUnit": "Link the competencies this lecture unit teaches so students can find it on each competency page. Completing the unit counts toward progress, which contributes to mastery.",
+                "exercise": "Link the competencies this exercise assesses. Students’ scores count toward progress in each competency. Use mastery to decide what to revisit in class.",
                 "search": "Search competencies",
                 "searchHint": "Title or description",
                 "level": "Learning level",

@@ -88,7 +88,7 @@ describe('CompetencySelection', () => {
 
     it('shows the guidance for the activity beside the competency choices', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' }] });
-        const guidance = 'Link the skills this exercise assesses.';
+        const guidance = 'Link the competencies this exercise assesses.';
         fixture.componentRef.setInput('description', guidance);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('fieldset p').textContent).toContain(guidance);
@@ -97,7 +97,7 @@ describe('CompetencySelection', () => {
     describe('browsing competencies', () => {
         const competencies = Array.from({ length: 21 }, (_, index) => ({
             id: index + 1,
-            title: 'Skill ' + (index + 1),
+            title: 'Competency ' + (index + 1),
             description: index % 2 ? 'Compare algorithms' : 'Read diagrams',
             taxonomy: index % 2 ? CompetencyTaxonomy.ANALYZE : CompetencyTaxonomy.UNDERSTAND,
         }));
@@ -144,7 +144,7 @@ describe('CompetencySelection', () => {
             fixture.debugElement.query(By.css('[data-testid=competency-linked-only]')).triggerEventHandler('ngModelChange', true);
             fixture.detectChanges();
             expect(renderedIds()).toEqual(['competency-20']);
-            search('SKILL 20');
+            search('COMPETENCY 20');
             expect(renderedIds()).toEqual(['competency-20']);
             expect(component.selectedCompetencyLinks?.[0].weight).toBe(1);
             expect(change).not.toHaveBeenCalled();
