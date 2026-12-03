@@ -555,7 +555,7 @@ public class Exam extends DomainObject {
      * @return true if this is a test exam or the supervised session has ended
      */
     public static boolean isTestOrPractice(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime now) {
-        return examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
+        return examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !now.isBefore(supervisedSessionEndDate);
     }
 
     @JsonIgnore

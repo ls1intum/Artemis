@@ -100,7 +100,7 @@ public class StudentExamAthenaFeedbackService {
         // Test runs are an instructor's own rehearsal of a real exam, so they get the same formative feedback as a
         // student's test-exam attempt. Regular attempts of a real exam are excluded: those are graded by the course.
         if (studentExam.getExamMode().isReal() && !studentExam.isTestRun()) {
-            throw new BadRequestAlertException("Athena feedback is only available for test exams and test runs", "StudentExam", "notTestExam");
+            throw new BadRequestAlertException("Athena feedback is only available for practice exams and test runs", "StudentExam", "notTestExam");
         }
         if (athenaFeedbackApi.isEmpty() || (textFeedbackApi.isEmpty() && modelingFeedbackApi.isEmpty())) {
             throw new BadRequestAlertException("Athena feedback is not available", "StudentExam", "athenaNotAvailable");
