@@ -1216,13 +1216,9 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
             "waitFor": "text=Linked Competencies",
-            "clip": {
-                "x": 354,
-                "y": 300,
-                "width": 900,
-                "height": 190
-            },
-            "source": ["src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/competency.json"]
+            "steps": [{ "click": "#competency-selector label" }],
+            "selector": "jhi-competency-selection fieldset",
+            "source": ["src/main/webapp/app/atlas/shared/competency-selection", "src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/competency.json"]
         },
         {
             "id": "lecture-series-creation",

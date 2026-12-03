@@ -1,11 +1,21 @@
 import { test } from '../../support/fixtures';
 import { admin } from '../../support/users';
-import { expect } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { SEED_COURSES } from '../../support/seedData';
 import { generateUUID } from '../../support/utils';
 
 const course = { id: SEED_COURSES.atlas1.id } as any;
+
+async function setCompetencyLinked(page: Page, title: string, linked: boolean) {
+    const search = page.getByTestId('competency-search');
+    const competency = page.getByRole('checkbox', { name: title, exact: true });
+    await expect(search.or(competency).first()).toBeVisible();
+    if (await search.isVisible()) {
+        await search.fill(title);
+    }
+    await competency.setChecked(linked);
+}
 
 test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
     let exercise: TextExercise;
@@ -32,7 +42,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
 
         // Link competency
-        await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
+        await setCompetencyLinked(page, competenciesData[0].title, true);
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
@@ -51,7 +61,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
-        await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
+        await setCompetencyLinked(page, competenciesData[0].title, true);
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
@@ -60,9 +70,9 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
 
         // Remove first competency
-        await page.getByRole('checkbox', { name: competenciesData[0].title }).uncheck();
+        await setCompetencyLinked(page, competenciesData[0].title, false);
         // Add second competency
-        await page.getByRole('checkbox', { name: competenciesData[1].title }).check();
+        await setCompetencyLinked(page, competenciesData[1].title, true);
         await page.getByRole('button', { name: 'Save' }).click();
 
         // Verify first competency is unlinked and second is linked
@@ -84,14 +94,14 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
-        await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
+        await setCompetencyLinked(page, competenciesData[0].title, true);
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
         // Unlink exercise
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
-        await page.getByRole('checkbox', { name: competenciesData[0].title }).uncheck();
+        await setCompetencyLinked(page, competenciesData[0].title, false);
         await page.getByRole('button', { name: 'Save' }).click();
 
         await expect(page.getByText(competenciesData[0].title)).not.toBeVisible();

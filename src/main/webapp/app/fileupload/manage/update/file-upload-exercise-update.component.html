@@ -53,7 +53,7 @@
                 <jhi-competency-selection
                     id="competencies"
                     [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
-                    [labelTooltip]="'artemisApp.competency.link.exercise' | artemisTranslate"
+                    [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                     [ngModel]="fileUploadExercise().competencyLinks"
                     (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
                     name="competencyLinks"

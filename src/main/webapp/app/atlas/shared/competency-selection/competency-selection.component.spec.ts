@@ -1,12 +1,11 @@
 import { vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { Competency, CompetencyLearningObjectLink, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
+import { Competency, CompetencyLearningObjectLink, CompetencyTaxonomy, CourseCompetency } from 'app/atlas/shared/entities/competency.model';
 import { Subject, of, throwError } from 'rxjs';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { By } from '@angular/platform-browser';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
-import {} from '@angular/core';
 import { CourseCompetencyService } from 'app/atlas/shared/services/course-competency.service';
 import { Prerequisite } from 'app/atlas/shared/entities/prerequisite.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -21,6 +20,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { MODULE_FEATURE_ATLAS } from 'app/app.constants';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
+import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 
 describe('CompetencySelection', () => {
@@ -86,15 +86,112 @@ describe('CompetencySelection', () => {
         expect(selector).not.toBeNull();
     });
 
-    it('should give the focusable help icon the localized tooltip as its accessible name', () => {
-        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' } as Competency] });
-        fixture.componentRef.setInput('labelTooltip', 'Select the competencies linked to this exercise');
-
+    it('explains optional linking inline', () => {
+        vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' }] });
+        fixture.componentRef.setInput('description', 'Link skills to track student progress. This is optional.');
         fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('fieldset p').textContent).toContain('This is optional.');
+    });
 
-        const helpIcon = fixture.nativeElement.querySelector('legend fa-icon[tabindex="0"]') as HTMLElement;
-        expect(helpIcon.getAttribute('role')).toBe('img');
-        expect(helpIcon.getAttribute('aria-label')).toBe('Select the competencies linked to this exercise');
+    describe('browsing competencies', () => {
+        const competencies = Array.from({ length: 21 }, (_, index) => ({
+            id: index + 1,
+            title: 'Skill ' + (index + 1),
+            description: index % 2 ? 'Compare algorithms' : 'Read diagrams',
+            taxonomy: index % 2 ? CompetencyTaxonomy.ANALYZE : CompetencyTaxonomy.UNDERSTAND,
+        }));
+
+        const renderedIds = () =>
+            Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('#competency-selector input[type=checkbox]'), (input) => input.id);
+        const paginator = () => fixture.debugElement.query(By.directive(TumAetUiPaginatorComponent))?.componentInstance as TumAetUiPaginatorComponent | undefined;
+        function search(value: string) {
+            const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid=competency-search]');
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            fixture.detectChanges();
+        }
+
+        it.each([10, 11])('adds browsing controls only above ten available competencies (%i)', (count) => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: competencies.slice(0, count) });
+            fixture.detectChanges();
+            expect(renderedIds()).toHaveLength(10);
+            expect(!!fixture.nativeElement.querySelector('[data-testid=competency-search]')).toBe(count > 10);
+            expect(!!paginator()).toBe(count > 10);
+        });
+
+        it('combines full-list search, learning level and linked status without modifying the form', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
+            const change = vi.fn();
+            component.registerOnChange(change);
+            fixture.detectChanges();
+            component.writeValue([new CompetencyLearningObjectLink(competencies[19], 1)]);
+            fixture.detectChanges();
+            paginator()!.pageChange.emit(2);
+            fixture.detectChanges();
+            expect(renderedIds()).toEqual(['competency-21']);
+            search('  AlGoRiThMs  ');
+            expect(renderedIds()).toContain('competency-20');
+            expect(renderedIds()).toHaveLength(10);
+            const filter = fixture.debugElement.query(By.css('[data-testid=competency-level-filter]'));
+            filter.triggerEventHandler('ngModelChange', CompetencyTaxonomy.UNDERSTAND);
+            fixture.detectChanges();
+            expect(renderedIds()).toEqual([]);
+            expect(fixture.nativeElement.querySelector('[data-testid=competency-no-results]')).not.toBeNull();
+            (fixture.nativeElement.querySelector('[data-testid=competency-clear-filters]') as HTMLButtonElement).click();
+            fixture.detectChanges();
+            expect(paginator()!.page()).toBe(0);
+            fixture.debugElement.query(By.css('[data-testid=competency-linked-only]')).triggerEventHandler('ngModelChange', true);
+            fixture.detectChanges();
+            expect(renderedIds()).toEqual(['competency-20']);
+            search('SKILL 20');
+            expect(renderedIds()).toEqual(['competency-20']);
+            expect(component.selectedCompetencyLinks?.[0].weight).toBe(1);
+            expect(change).not.toHaveBeenCalled();
+        });
+
+        it('keeps off-page selections and falls back a page when its last linked item is removed', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
+            fixture.detectChanges();
+            component.writeValue(competencies.slice(0, 11).map((competency) => new CompetencyLearningObjectLink(competency, 1)));
+            fixture.detectChanges();
+            fixture.debugElement.query(By.css('[data-testid=competency-linked-only]')).triggerEventHandler('ngModelChange', true);
+            fixture.detectChanges();
+            paginator()!.pageChange.emit(1);
+            fixture.detectChanges();
+            expect(renderedIds()).toEqual(['competency-11']);
+            (fixture.nativeElement.querySelector('#competency-11') as HTMLInputElement).click();
+            fixture.detectChanges();
+            expect(renderedIds()).toHaveLength(10);
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[data-testid=competency-search]'));
+            expect(component.selectedCompetencyLinks).toHaveLength(10);
+            expect(component.selectedCompetencyLinks?.every((link) => link.weight === 1)).toBe(true);
+        });
+
+        it('rechecks a partial cache before accepting or removing saved links', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [competencies[0]] });
+            const loaded = new Subject<HttpResponse<CourseCompetency[]>>();
+            const request = vi.spyOn(courseCompetencyService, 'getAllForCourse').mockReturnValue(loaded);
+            const saved = new CompetencyLearningObjectLink(competencies[20], 1);
+            const foreign = new CompetencyLearningObjectLink({ id: 99 }, 0.25);
+            component.writeValue([saved, foreign]);
+            fixture.detectChanges();
+            expect(request).toHaveBeenCalledExactlyOnceWith(1);
+            loaded.next(new HttpResponse({ body: competencies }));
+            fixture.detectChanges();
+            component.toggleCompetency(component.competencyLinks()![0]);
+            expect(component.selectedCompetencyLinks?.map((link) => link.competency?.id)).toEqual([21, 1]);
+            expect(component.selectedCompetencyLinks?.[0].weight).toBe(1);
+        });
+
+        it('retains the saved weight when the form supplies links before cached competencies load', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
+            component.writeValue([new CompetencyLearningObjectLink(competencies[20], 1)]);
+            fixture.detectChanges();
+            const link = component.competencyLinks()!.find((item) => item.competency?.id === 21)!;
+            expect(link.weight).toBe(1);
+            component.updateLinkWeight(link, 0.25);
+            expect(component.selectedCompetencyLinks?.[0].weight).toBe(0.25);
+        });
     });
 
     it('should get competencies from service', () => {
