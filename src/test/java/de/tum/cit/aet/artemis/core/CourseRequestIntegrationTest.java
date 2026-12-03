@@ -1173,6 +1173,111 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
         }
     }
 
+    // ==================== Previous course and series ====================
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "pcinstructor1", roles = "USER")
+    void createCourseRequest_withPreviousCourse_isStored() throws Exception {
+        Course previous = createPreviousCourse();
+
+        CourseRequestDTO result = postCreateRequestWithPreviousCourse("PRVCRT", previous.getId(), false);
+
+        assertThat(result.previousCourseId()).isEqualTo(previous.getId());
+        assertThat(courseRequestRepository.findById(result.id()).orElseThrow().getPreviousCourseId()).isEqualTo(previous.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void createCourseRequest_withPreviousCourseOfOtherUser_isForbidden() throws Exception {
+        Course previous = createPreviousCourse();
+        CourseRequestCreateDTO createDTO = newCreateDTOWithPreviousCourse("PRVOTH", previous.getId(), false);
+
+        request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.FORBIDDEN);
+
+        assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("PRVOTH")).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "pcinstructor1", roles = "USER")
+    void createCourseRequest_asTestCourseWithPreviousCourse_isRejected() throws Exception {
+        Course previous = createPreviousCourse();
+        CourseRequestCreateDTO createDTO = newCreateDTOWithPreviousCourse("PRVTST", previous.getId(), true);
+
+        request.postWithResponseBody("/api/course/course-requests", createDTO, CourseRequestDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "pcinstructor1", roles = "USER")
+    void createCourseRequest_withPreviousCourseThatIsATestCourse_isRejected() throws Exception {
+        Course previous = createPreviousCourse();
+        previous.setTestCourse(true);
+        courseRepository.save(previous);
+        userUtilService.enrollPrefixedUsersInCourse(previous, TEST_PREFIX + "pc");
+
+        request.postWithResponseBody("/api/course/course-requests", newCreateDTOWithPreviousCourse("PRVTCR", previous.getId(), false), CourseRequestDTO.class,
+                HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_withPreviousCourse_joinsSeries() throws Exception {
+        Course previous = createPreviousCourse();
+        CourseRequest courseRequest = createTestCourseRequest("Continued Course", "PRVACC");
+        courseRequest.setRequester(userUtilService.getUserByLogin(TEST_PREFIX + "pcinstructor1"));
+        courseRequest.setPreviousCourseId(previous.getId());
+        courseRequestRepository.save(courseRequest);
+
+        CourseRequestDTO result = request.postWithResponseBody("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, CourseRequestDTO.class, HttpStatus.OK);
+
+        Course createdCourse = courseRepository.findById(result.createdCourseId()).orElseThrow();
+        Course reloadedPrevious = courseRepository.findById(previous.getId()).orElseThrow();
+        assertThat(createdCourse.getSeriesId()).isNotNull().isEqualTo(reloadedPrevious.getSeriesId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_withAdditionalTestCourse_setsMainCourseId() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Software Engineering", "PRVMAIN");
+        courseRequest.setAdditionalTestCourse(true);
+        courseRequestRepository.save(courseRequest);
+
+        CourseRequestDTO result = request.postWithResponseBody("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, CourseRequestDTO.class, HttpStatus.OK);
+
+        Course testCourse = courseRepository.findAllByShortName("testPRVMAIN").stream().findFirst().orElseThrow();
+        assertThat(testCourse.getMainCourseId()).isEqualTo(result.createdCourseId());
+        assertThat(courseRepository.findById(result.createdCourseId()).orElseThrow().getMainCourseId()).isNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
+    void acceptCourseRequest_whenPreviousCourseWasDeleted_stillAccepts() throws Exception {
+        CourseRequest courseRequest = createTestCourseRequest("Orphaned Link", "PRVGONE");
+        courseRequest.setPreviousCourseId(Long.MAX_VALUE);
+        courseRequestRepository.save(courseRequest);
+
+        CourseRequestDTO result = request.postWithResponseBody("/api/admin/course-requests/" + courseRequest.getId() + "/accept", null, CourseRequestDTO.class, HttpStatus.OK);
+
+        assertThat(courseRepository.findById(result.createdCourseId()).orElseThrow().getSeriesId()).isNull();
+    }
+
+    private Course createPreviousCourse() {
+        userUtilService.addUsers(TEST_PREFIX + "pc", 0, 0, 0, 1);
+        Course previous = courseUtilService.createCourse();
+        // The roles are written last: saving a course that was read before would remove them again.
+        userUtilService.enrollPrefixedUsersInCourse(previous, TEST_PREFIX + "pc");
+        return previous;
+    }
+
+    private CourseRequestCreateDTO newCreateDTOWithPreviousCourse(String shortName, Long previousCourseId, boolean testCourse) {
+        return new CourseRequestCreateDTO("Test Course", shortName, "WS2025", FIXED_START, FIXED_START.plusMonths(3), testCourse, null, "Reason for request.", false,
+                previousCourseId);
+    }
+
+    private CourseRequestDTO postCreateRequestWithPreviousCourse(String shortName, Long previousCourseId, boolean testCourse) throws Exception {
+        return request.postWithResponseBody("/api/course/course-requests", newCreateDTOWithPreviousCourse(shortName, previousCourseId, testCourse), CourseRequestDTO.class,
+                HttpStatus.CREATED);
+    }
+
     private CourseRequest newTestCourseRequest(String title, String shortName, ZonedDateTime createdDate) {
         CourseRequest courseRequest = new CourseRequest();
         courseRequest.setTitle(title);
