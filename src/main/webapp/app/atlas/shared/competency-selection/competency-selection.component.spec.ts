@@ -86,11 +86,12 @@ describe('CompetencySelection', () => {
         expect(selector).not.toBeNull();
     });
 
-    it('explains optional linking inline', () => {
+    it('shows the guidance for the activity beside the competency choices', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [{ id: 1, title: 'Programming Basics' }] });
-        fixture.componentRef.setInput('description', 'Link skills to track student progress. This is optional.');
+        const guidance = 'Link the skills this exercise assesses.';
+        fixture.componentRef.setInput('description', guidance);
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('fieldset p').textContent).toContain('This is optional.');
+        expect(fixture.nativeElement.querySelector('fieldset p').textContent).toContain(guidance);
     });
 
     describe('browsing competencies', () => {

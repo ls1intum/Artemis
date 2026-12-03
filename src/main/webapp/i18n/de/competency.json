@@ -122,8 +122,8 @@
             },
             "link": {
                 "title": "Verbundene Kompetenzen",
-                "lectureUnit": "Du kannst die Kompetenzen verknüpfen, die dieser Vorlesungsinhalt vermittelt. Schließen Studierende den Inhalt ab, zählt das für ihren Fortschritt in diesen Kompetenzen.",
-                "exercise": "Du kannst die Kompetenzen verknüpfen, die Studierende mit dieser Aufgabe üben. Ihre Ergebnisse zählen dann für den Fortschritt in diesen Kompetenzen.",
+                "lectureUnit": "Verknüpfe die Kompetenzen, die diese Einheit vermittelt. So finden Studierende das Material auf der jeweiligen Kompetenzseite wieder, wenn sie ein Thema wiederholen möchten.",
+                "exercise": "Verknüpfe die Kompetenzen, die diese Aufgabe prüft. So siehst du anhand der Ergebnisse, wo deine Studierenden noch Übung brauchen.",
                 "search": "Kompetenzen suchen",
                 "searchHint": "Titel oder Beschreibung",
                 "level": "Lernstufe",
