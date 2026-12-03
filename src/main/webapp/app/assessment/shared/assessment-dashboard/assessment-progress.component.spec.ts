@@ -51,4 +51,17 @@ describe('AssessmentProgressComponent', () => {
         expect(element.querySelector('[data-testid="remaining-help-icon"]') !== null).toBe(!showInProgress);
         expect((element.querySelector('progress') as HTMLProgressElement).value).toBe(33);
     });
+
+    it('labels complaint progress as resolved and open complaints', () => {
+        setCounts(2, 0, 1);
+        fixture.componentRef.setInput('showInProgress', false);
+        fixture.componentRef.setInput('complaints', true);
+        fixture.detectChanges();
+        const element: HTMLElement = fixture.nativeElement;
+        expect(element.textContent).toContain('artemisApp.assessmentDashboard.resolved');
+        expect(element.textContent).toContain('artemisApp.assessmentDashboard.complaintsResolved');
+        expect(element.textContent).toContain('artemisApp.assessmentDashboard.open');
+        expect(element.textContent).not.toContain('artemisApp.assessmentDashboard.inProgress');
+        expect(element.querySelector('[data-testid="remaining-help-icon"]')).toBeNull();
+    });
 });

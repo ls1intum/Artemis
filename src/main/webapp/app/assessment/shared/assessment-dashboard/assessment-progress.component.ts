@@ -11,6 +11,7 @@ import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.
 })
 export class AssessmentProgressComponent {
     readonly showInProgress = input(true);
+    readonly complaints = input(false);
     readonly completed = input.required<number>();
     readonly total = input.required<number>();
     readonly inProgress = input.required<number>();

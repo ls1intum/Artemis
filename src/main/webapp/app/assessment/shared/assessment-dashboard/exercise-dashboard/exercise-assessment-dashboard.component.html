@@ -37,9 +37,14 @@
         @if (!isTestRun()) {
             <div class="mt-2 mb-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.1fr_1fr]">
                 <tumaet-ui-panel class="min-w-0" data-testid="exercise-assessment-progress">
-                    <span tumAetUiPanelHeader class="text-base font-semibold text-color" jhiTranslate="artemisApp.assessmentDashboard.progressTitle"></span>
+                    <span
+                        tumAetUiPanelHeader
+                        class="text-base font-semibold text-color"
+                        [jhiTranslate]="showsComplaintProgress() ? 'artemisApp.assessmentDashboard.complaintProgressTitle' : 'artemisApp.assessmentDashboard.progressTitle'"
+                    ></span>
                     <jhi-assessment-progress
-                        [showInProgress]="!isExamMode()"
+                        [showInProgress]="!isExamMode() && !showsComplaintProgress()"
+                        [complaints]="showsComplaintProgress()"
                         [completed]="completedAssessments()"
                         [total]="totalAssessmentSlots()"
                         [inProgress]="inProgressAssessments()"

@@ -1,7 +1,7 @@
 <div class="mb-4 flex flex-wrap items-baseline gap-2">
     <span class="text-4xl font-bold leading-none text-color">{{ completed() }} / {{ total() }}</span>
     <span class="text-base text-muted-color">
-        <span jhiTranslate="artemisApp.assessmentDashboard.assessmentsCompleted"></span>
+        <span [jhiTranslate]="complaints() ? 'artemisApp.assessmentDashboard.complaintsResolved' : 'artemisApp.assessmentDashboard.assessmentsCompleted'"></span>
         ({{ assessedPercentage() }}%)
     </span>
 </div>
@@ -10,7 +10,7 @@
     max="100"
     [value]="assessedPercentage()"
     [attr.aria-label]="
-        'artemisApp.assessmentDashboard.progressDescription'
+        (complaints() ? 'artemisApp.assessmentDashboard.complaintProgressDescription' : 'artemisApp.assessmentDashboard.progressDescription')
             | artemisTranslate
                 : {
                       percentageAssessed: assessedPercentage(),
@@ -35,7 +35,7 @@
 <div class="flex flex-wrap gap-x-6 gap-y-4 text-sm text-muted-color">
     <span class="inline-flex items-center gap-1.5">
         <span class="h-3 w-3 rounded-sm bg-state-success"></span>
-        <span jhiTranslate="artemisApp.assessmentDashboard.assessed"></span>
+        <span [jhiTranslate]="complaints() ? 'artemisApp.assessmentDashboard.resolved' : 'artemisApp.assessmentDashboard.assessed'"></span>
         {{ completed() }}
     </span>
     @if (showInProgress()) {
@@ -47,13 +47,13 @@
     }
     <span class="inline-flex items-center gap-1.5">
         <span class="h-3 w-3 rounded-sm bg-(--artemis-control-disabled-background)"></span>
-        @if (showInProgress()) {
+        @if (showInProgress() || complaints()) {
             <span jhiTranslate="artemisApp.assessmentDashboard.open"></span>
         } @else {
             <span jhiTranslate="artemisApp.assessmentDashboard.remaining"></span>
         }
         {{ open() }}
-        @if (!showInProgress()) {
+        @if (!showInProgress() && !complaints()) {
             <jhi-help-icon data-testid="remaining-help-icon" text="artemisApp.assessmentDashboard.remainingTooltip" />
         }
     </span>
