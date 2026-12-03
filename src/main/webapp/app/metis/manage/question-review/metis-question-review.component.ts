@@ -27,6 +27,7 @@ import { MetisCheckStatus, MetisDashboardRowDTO, MetisQuestionDTO } from 'app/me
 import { FocusChipComponent } from 'app/metis/shared/focus-chip/focus-chip.component';
 import { ReviewStatus, reviewStatusOf } from 'app/metis/shared/review-status.util';
 import { MetisService } from 'app/metis/shared/services/metis.service';
+import { tutorialGroupFilterOptions } from 'app/metis/shared/tutorial-group-filter.util';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
 /** The filter value that keeps every student. */
@@ -165,14 +166,7 @@ export class MetisQuestionReviewComponent implements OnInit {
 
     protected readonly groupOptions = computed<SelectOption<string>[]>(() => {
         this.locale();
-        const groups = [
-            ...new Set(
-                this.rows()
-                    .map((row) => row.tutorialGroupTitle)
-                    .filter((title): title is string => !!title),
-            ),
-        ].sort((a, b) => a.localeCompare(b));
-        return [{ label: this.translateService.instant('artemisApp.metis.review.filters.allGroups'), value: ALL }, ...groups.map((group) => ({ label: group, value: group }))];
+        return tutorialGroupFilterOptions(this.rows(), { label: this.translateService.instant('artemisApp.metis.review.filters.allGroups'), value: ALL });
     });
 
     protected readonly statusOptions = computed<SelectOption<ReviewStatusFilter>[]>(() => {
