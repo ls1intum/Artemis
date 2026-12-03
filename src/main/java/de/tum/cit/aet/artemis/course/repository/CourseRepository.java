@@ -55,6 +55,29 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 @Repository
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
 
+    List<Course> findAllBySeriesId(long seriesId);
+
+    List<Course> findAllByMainCourseId(long mainCourseId);
+
+    boolean existsByMainCourseId(long mainCourseId);
+
+    long countBySeriesId(long seriesId);
+
+    Optional<Course> findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(long seriesId, ZonedDateTime startDate, long excludedCourseId);
+
+    /**
+     * Finds the previous instance of a course: the course of the same series with the latest start date before the given one.
+     * The previous instance is derived and never stored, so a deleted or relinked course cannot leave a broken chain.
+     *
+     * @param seriesId         the series of the course
+     * @param startDate        the start date of the course whose previous instance is wanted
+     * @param excludedCourseId the course itself
+     * @return the previous instance, empty for the first course of the series
+     */
+    default Optional<Course> findPreviousInstance(long seriesId, ZonedDateTime startDate, long excludedCourseId) {
+        return findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(seriesId, startDate, excludedCourseId);
+    }
+
     /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
      * optional modules. Later edits only update the course. Every configuration owns the key to its course and is inserted

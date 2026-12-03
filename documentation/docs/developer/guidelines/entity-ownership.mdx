@@ -173,6 +173,7 @@ refuses a row without its parent. `Held by the parent` is the inverse one-to-one
 | `CourseAthenaConfig` | Course `course_id` | Required | No | Cascades on course deletion. The course carries no mapped association to it. |
 | `CourseConfiguration` | Course `course_id` | Required | No | Cascades on course deletion. The course carries no mapped association to it. |
 | `CourseRequest` | User `requester_id` | Required | No | `created_course_id` is a result link, not a parent. |
+| `CourseSeries` | — | Root | No | Groups the instances of one recurring course. Courses reference it with `series_id` and it owns nothing; the course deletion removes a series without members. |
 
 ### Exam
 
