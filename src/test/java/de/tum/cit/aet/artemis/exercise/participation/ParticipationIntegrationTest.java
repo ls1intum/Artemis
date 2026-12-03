@@ -2978,7 +2978,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
     void participateInTestExamTextExerciseOnlyWithAnAttemptThatWasNotHandedIn() throws Exception {
         TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
         Exam testExam = examTextExercise.getExam();
-        testExam.setExamMode(ExamMode.TEST);
+        testExam.setExamMode(ExamMode.PRACTICE);
         testExam.setStartDate(ZonedDateTime.now().minusHours(2));
         testExam.setEndDate(ZonedDateTime.now().plusHours(1));
         testExam.setWorkingTime(60 * 60);

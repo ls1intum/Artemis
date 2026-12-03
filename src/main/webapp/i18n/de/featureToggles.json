@@ -218,8 +218,8 @@
                 },
                 "SmartQuizzes": {
                     "name": "Smart Quizzes",
-                    "description": "Ermöglicht es Lehrenden, Quizfragenpools zu verwalten und sie manuell oder zeitgesteuert aufzubauen. Erfordert Hyperion und Atlas.",
-                    "disableWarning": "Lehrende verlieren den Zugriff auf Smart Quizzes, und es werden keine neuen Pool-Aufbauten gestartet. Laufende Aufbauten können abgeschlossen werden. Bestehende Fragen und Kurseinstellungen bleiben erhalten."
+                    "description": "Lehrende können Fragenpools vorbereiten und Übungsquizze für Studierende pro Kurs freigeben. Erfordert Hyperion und Atlas.",
+                    "disableWarning": "Studierende und Lehrende verlieren den Zugriff auf Smart Quizzes. Neue Pool-Aufbauten werden verhindert, laufende können abgeschlossen werden. Fragen, gespeicherte Versuche und Kurseinstellungen bleiben erhalten."
                 }
             }
         }

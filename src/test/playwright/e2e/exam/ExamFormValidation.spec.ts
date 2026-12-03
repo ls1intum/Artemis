@@ -119,7 +119,7 @@ test.describe('Exam form validation', { tag: '@fast' }, () => {
         const response = await examCreation.submit();
         expect(response.status()).toBe(201);
         createdExam = await readResponseJson<Exam>(response);
-        expect(createdExam.examMode).toBe(ExamMode.TEST);
+        expect(createdExam.examMode).toBe(ExamMode.PRACTICE);
         expect(createdExam.workingTime).toBe(45 * 60);
         expect(createdExam.numberOfCorrectionRoundsInExam, 'a test exam has no correction rounds').toBe(0);
     });
