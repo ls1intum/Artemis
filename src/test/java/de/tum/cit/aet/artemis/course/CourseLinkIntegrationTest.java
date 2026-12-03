@@ -3,6 +3,10 @@ package de.tum.cit.aet.artemis.course;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,11 +14,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
+import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
+import de.tum.cit.aet.artemis.course.dto.CourseRelation;
 import de.tum.cit.aet.artemis.course.dto.SetPreviousCourseDTO;
+import de.tum.cit.aet.artemis.course.service.CourseLinkService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -28,6 +37,12 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Autowired
     private CourseTestRepository courseRepository;
+
+    @Autowired
+    private CourseLinkService courseLinkService;
+
+    @Autowired
+    private PageableSearchUtilService pageableSearchUtilService;
 
     private Course previous;
 
@@ -93,6 +108,94 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void getLinks_asStudent_isForbidden() throws Exception {
         request.get("/api/course/courses/" + course.getId() + "/links", HttpStatus.FORBIDDEN, CourseLinksDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_withCourseId_ranksPreviousInstanceFirst() throws Exception {
+        request.putWithResponseBody(previousCourseUrl(), new SetPreviousCourseDTO(previous.getId()), CourseLinksDTO.class, HttpStatus.OK);
+        Course other = createCourse(FIXED_START, false);
+        Course anotherOther = createCourse(FIXED_START, false);
+
+        List<CourseForImportDTO> courses = searchCoursesForImport(course.getId());
+
+        assertThat(idsOf(courses, previous, other, anotherOther)).first().isEqualTo(previous.getId());
+        assertThat(courses).filteredOn(candidate -> candidate.id() == previous.getId()).extracting(CourseForImportDTO::relation).containsExactly(CourseRelation.PREVIOUS_INSTANCE);
+        assertThat(courses).filteredOn(candidate -> candidate.id() == other.getId()).extracting(CourseForImportDTO::relation).containsExactly(CourseRelation.OTHER);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_withCourseId_ranksOlderMembersOfTheSeriesAfterThePreviousInstance() throws Exception {
+        Course oldest = createCourse(FIXED_START.minusYears(2), false);
+        courseLinkService.setPreviousCourse(courseRepository.findByIdElseThrow(previous.getId()), courseRepository.findByIdElseThrow(oldest.getId()), instructor());
+        courseLinkService.setPreviousCourse(courseRepository.findByIdElseThrow(course.getId()), courseRepository.findByIdElseThrow(previous.getId()), instructor());
+        Course other = createCourse(FIXED_START, false);
+
+        List<CourseForImportDTO> courses = searchCoursesForImport(course.getId());
+
+        assertThat(idsOf(courses, oldest, previous, other)).containsExactly(previous.getId(), oldest.getId(), other.getId());
+        assertThat(courses).filteredOn(candidate -> candidate.id() == oldest.getId()).extracting(CourseForImportDTO::relation).containsExactly(CourseRelation.SAME_SERIES);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_withCourseId_ranksTestCourseBeforeUnrelatedCourses() throws Exception {
+        Course testCourse = createCourse(FIXED_START, true);
+        courseRepository.updateMainCourseId(testCourse.getId(), course.getId());
+        Course other = createCourse(FIXED_START, false);
+
+        List<CourseForImportDTO> courses = searchCoursesForImport(course.getId());
+
+        assertThat(idsOf(courses, testCourse, other)).containsExactly(testCourse.getId(), other.getId());
+        assertThat(courses).filteredOn(candidate -> candidate.id() == testCourse.getId()).extracting(CourseForImportDTO::relation).containsExactly(CourseRelation.TEST_COURSE);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_forTestCourse_marksItsMainCourse() throws Exception {
+        Course testCourse = createCourse(FIXED_START, true);
+        courseRepository.updateMainCourseId(testCourse.getId(), course.getId());
+
+        List<CourseForImportDTO> courses = searchCoursesForImport(testCourse.getId());
+
+        assertThat(courses).filteredOn(candidate -> candidate.id() == course.getId()).extracting(CourseForImportDTO::relation).containsExactly(CourseRelation.MAIN_COURSE);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_withoutCourseId_marksEveryCourseAsOther() throws Exception {
+        List<CourseForImportDTO> courses = searchCoursesForImport(null);
+
+        assertThat(courses).isNotEmpty().extracting(CourseForImportDTO::relation).containsOnly(CourseRelation.OTHER);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void getCoursesForImport_withCourseIdOfForeignCourse_isForbidden() throws Exception {
+        Course foreignCourse = courseUtilService.createCourse();
+        var search = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch("Course"));
+        search.add("courseId", String.valueOf(foreignCourse.getId()));
+
+        request.getSearchResult("/api/course/courses/for-import", HttpStatus.FORBIDDEN, CourseForImportDTO.class, search);
+    }
+
+    private List<CourseForImportDTO> searchCoursesForImport(Long targetCourseId) throws Exception {
+        var search = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch("Course"));
+        if (targetCourseId != null) {
+            search.add("courseId", String.valueOf(targetCourseId));
+        }
+        return request.getSearchResult("/api/course/courses/for-import", HttpStatus.OK, CourseForImportDTO.class, search).getResultsOnPage();
+    }
+
+    /** The ids of the given courses in the order the search returned them, other courses of the database are left out. */
+    private static List<Long> idsOf(List<CourseForImportDTO> courses, Course... expected) {
+        Set<Long> wanted = Arrays.stream(expected).map(Course::getId).collect(Collectors.toSet());
+        return courses.stream().map(CourseForImportDTO::id).filter(wanted::contains).toList();
+    }
+
+    private User instructor() {
+        return userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
     }
 
     private String previousCourseUrl() {
