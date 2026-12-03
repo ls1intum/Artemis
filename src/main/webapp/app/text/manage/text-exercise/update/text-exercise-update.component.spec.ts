@@ -1,3 +1,4 @@
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 /**
  * Vitest tests for TextExerciseUpdateComponent.
  *
@@ -274,6 +275,7 @@ describe('TextExercise Management Update Component', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseExerciseGeneralSettingsComponent,
                         ExerciseAdvancedSettingsSummaryComponent,
                         PointsInputComponent,
                         TumAetUiMessageComponent,
@@ -281,16 +283,12 @@ describe('TextExercise Management Update Component', () => {
                         FaIconComponent,
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
-                        StubTeamConfigFormGroupComponent,
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
-                        MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         MockMarkdownEditorMonacoComponent,
                         StubExerciseUpdatePlagiarismComponent,
@@ -298,6 +296,17 @@ describe('TextExercise Management Update Component', () => {
                         ExerciseGroupTimelineLockStubComponent,
                         ExerciseTimelineComponent,
                         MockComponent(ExerciseGroupDateNoticeComponent),
+                    ],
+                },
+            })
+            .overrideComponent(CourseExerciseGeneralSettingsComponent, {
+                set: {
+                    imports: [
+                        MockDirective(TranslateDirective),
+                        MockComponent(HelpIconComponent),
+                        MockComponent(CategorySelectorComponent),
+                        MockComponent(DifficultyPickerComponent),
+                        StubTeamConfigFormGroupComponent,
                     ],
                 },
             })
@@ -318,18 +327,18 @@ describe('TextExercise Management Update Component', () => {
         it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
             const create = vi.spyOn(textExerciseService, 'create');
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             expect(component.editorMode.simple()).toBe(false);
             await component.save();
             expect(create).not.toHaveBeenCalled();
 
             prepare.mockReturnValue(true);
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             expect(component.editorMode.simple()).toBe(true);
             prepare.mockReturnValue(false);
             await component.save();
@@ -359,19 +368,19 @@ describe('TextExercise Management Update Component', () => {
             for (const selector of selectors) {
                 expect(element.querySelector(selector)).toBeNull();
             }
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
             expect(advancedControls.every(Boolean)).toBe(true);
             const solutionEditor = editors()[1];
             expect(solutionEditor).toBeDefined();
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             for (const [index, selector] of selectors.entries()) {
                 expect(element.querySelector(selector)).toBe(advancedControls[index]);
                 expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
             }
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(editors()).toEqual([problemEditor, solutionEditor]);
             expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
@@ -442,11 +451,11 @@ describe('TextExercise Management Update Component', () => {
             routeData$.next({ textExercise: exercise });
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             const rubric = fixture.debugElement.query(By.directive(GradingInstructionsDetailsComponent));
-            component.selectEditorMode(true);
+            component.editorMode.select(true);
             fixture.detectChanges();
             expect(component.editorMode.activeSettings()).not.toContain('artemisApp.exercise.assessmentInstructions');
             exercise.gradingCriteria = [new GradingCriterion()];
@@ -774,7 +783,7 @@ describe('TextExercise Management Update Component', () => {
             await fixture.whenStable();
 
             expect(categoryRequest).not.toHaveBeenCalled();
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(categoryRequest).toHaveBeenCalledExactlyOnceWith(12);
         });
@@ -875,13 +884,14 @@ describe('TextExercise Management Update Component', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        component.exerciseCategories.set([]);
         const newCategories = [new ExerciseCategory('Easy', undefined), new ExerciseCategory('Hard', undefined)];
 
-        component.updateCategories(newCategories);
+        component.editorMode.select(false);
+        fixture.detectChanges();
+        const picker = fixture.debugElement.query(By.css('jhi-category-selector')).componentInstance as CategorySelectorComponent;
+        picker.selectedCategories.emit(newCategories);
 
         expect(component.textExercise.categories).toEqual(newCategories);
-        expect(component.exerciseCategories()).toEqual(newCategories);
     });
 
     describe('invalidReasons', () => {
@@ -906,7 +916,7 @@ describe('TextExercise Management Update Component', () => {
             routeUrl$.next([{ path: 'new' }] as UrlSegment[]);
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelNameMock = fixture.debugElement.query(By.directive(StubExerciseTitleChannelNameComponent)).componentInstance.titleChannelNameComponent();

@@ -1,0 +1,20 @@
+@if (!isExamMode() && editorMode().advancedOpened()) {
+    <div class="relative mb-4" [hidden]="editorMode().simple()">
+        <label jhiTranslate="artemisApp.exercise.categories"></label>
+        <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
+        <jhi-category-selector [categories]="exercise().categories ?? []" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
+    </div>
+}
+@if (editorMode().advancedOpened() || editorMode().showTeam()) {
+    <div [hidden]="!editorMode().showTeam()">
+        <hr class="mb-12" />
+        <h3 jhiTranslate="artemisApp.exercise.sections.mode" id="artemisApp.exercise.sections.mode"></h3>
+        <div class="mb-4" [hidden]="editorMode().simple()">
+            <label jhiTranslate="artemisApp.exercise.difficulty"></label>
+            <div>
+                <jhi-difficulty-picker [exercise]="exercise()" />
+            </div>
+        </div>
+        <jhi-team-config-form-group class="form-element" [exercise]="exercise()" (exerciseChange)="exerciseChange.emit($event)" [isImport]="isImport()" />
+    </div>
+}

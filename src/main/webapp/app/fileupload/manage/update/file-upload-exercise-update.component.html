@@ -25,26 +25,14 @@
             [isExamMode]="isExamMode()"
             [isImport]="isImport()"
         />
-        @if (!isExamMode() && editorMode.advancedOpened()) {
-            <div class="relative mb-4" [hidden]="editorMode.simple()">
-                <label jhiTranslate="artemisApp.exercise.categories"></label>
-                <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                <jhi-category-selector [categories]="exerciseCategories()" [existingCategories]="existingCategories()" (selectedCategories)="updateCategories($event)" />
-            </div>
-        }
-        @if (editorMode.advancedOpened() || editorMode.showTeam()) {
-            <div [hidden]="!editorMode.showTeam()">
-                <hr class="mb-12" />
-                <h3 jhiTranslate="artemisApp.exercise.sections.mode" id="artemisApp.exercise.sections.mode"></h3>
-                <div class="mb-4" [hidden]="editorMode.simple()">
-                    <label jhiTranslate="artemisApp.exercise.difficulty"></label>
-                    <div>
-                        <jhi-difficulty-picker [exercise]="fileUploadExercise()" />
-                    </div>
-                </div>
-                <jhi-team-config-form-group class="form-element" [exercise]="fileUploadExercise()" (exerciseChange)="exerciseState.set($event)" [isImport]="isImport()" />
-            </div>
-        }
+        <jhi-course-exercise-general-settings
+            [exercise]="fileUploadExercise()"
+            (exerciseChange)="exerciseState.set($event)"
+            [editorMode]="editorMode"
+            [isExamMode]="isExamMode()"
+            [isImport]="isImport()"
+            [existingCategories]="existingCategories()"
+        />
         <hr class="mb-12" />
         <h3 jhiTranslate="artemisApp.exercise.sections.problem" id="artemisApp.exercise.sections.problem"></h3>
         <div class="mb-4" id="field_problemStatement">
@@ -236,7 +224,7 @@
     </ng-template>
     <jhi-form-footer
         [isSimpleMode]="isExamMode() ? undefined : editorMode.simple()"
-        [switchEditMode]="switchEditMode"
+        [switchEditMode]="editorMode.switchEditMode"
         [isImport]="isImport()"
         [isCreation]="!fileUploadExercise().id"
         [isSaving]="isSaving()"

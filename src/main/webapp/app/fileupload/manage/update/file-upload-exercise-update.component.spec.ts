@@ -1,3 +1,4 @@
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 /**
  * Vitest tests for FileUploadExerciseUpdateComponent.
  *
@@ -274,6 +275,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
                 set: {
                     imports: [
                         FormsModule,
+                        CourseExerciseGeneralSettingsComponent,
                         ExerciseAdvancedSettingsSummaryComponent,
                         NgTemplateOutlet,
                         TumAetUiButtonDirective,
@@ -283,21 +285,29 @@ describe('FileUploadExerciseUpdateComponent', () => {
                         TumAetUiMessageComponent,
                         ArtemisTranslatePipe,
                         StubExerciseTitleChannelNameComponent,
-                        MockComponent(TeamConfigFormGroupComponent),
                         MockComponent(IncludedInOverallScorePickerComponent),
                         MockComponent(PresentationScoreComponent),
                         MockComponent(GradingInstructionsDetailsComponent),
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        MockComponent(CategorySelectorComponent),
-                        MockComponent(DifficultyPickerComponent),
                         MockComponent(HelpIconComponent),
                         MockComponent(CompetencySelectionComponent),
                         MockMarkdownEditorMonacoComponent,
                         ExerciseGroupTimelineLockStubComponent,
                         ExerciseTimelineComponent,
                         MockComponent(ExerciseGroupDateNoticeComponent),
+                    ],
+                },
+            })
+            .overrideComponent(CourseExerciseGeneralSettingsComponent, {
+                set: {
+                    imports: [
+                        MockDirective(TranslateDirective),
+                        MockComponent(HelpIconComponent),
+                        MockComponent(CategorySelectorComponent),
+                        MockComponent(DifficultyPickerComponent),
+                        MockComponent(TeamConfigFormGroupComponent),
                     ],
                 },
             })
@@ -320,18 +330,18 @@ describe('FileUploadExerciseUpdateComponent', () => {
         it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             const prepare = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
             const create = vi.spyOn(fileUploadExerciseService, 'create');
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             expect(component.editorMode.simple()).toBe(false);
             await component.save();
             expect(create).not.toHaveBeenCalled();
 
             prepare.mockReturnValue(true);
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             expect(component.editorMode.simple()).toBe(true);
             prepare.mockReturnValue(false);
             await component.save();
@@ -360,19 +370,19 @@ describe('FileUploadExerciseUpdateComponent', () => {
             for (const selector of selectors) {
                 expect(element.querySelector(selector)).toBeNull();
             }
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             const advancedControls = selectors.map((selector) => element.querySelector<HTMLElement>(selector)!);
             expect(advancedControls.every(Boolean)).toBe(true);
             const solutionEditor = editors()[1];
             expect(solutionEditor).toBeDefined();
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             for (const [index, selector] of selectors.entries()) {
                 expect(element.querySelector(selector)).toBe(advancedControls[index]);
                 expect(advancedControls[index].closest('[hidden]')).not.toBeNull();
             }
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(editors()).toEqual([problemEditor, solutionEditor]);
             expect(selectors.map((selector) => element.querySelector(selector))).toEqual(advancedControls);
@@ -443,7 +453,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             const valid = (name: string) => component.formStatusSections().find((section) => section.title.endsWith('.' + name))?.valid;
             expect(valid('problem')).toBe(false);
             expect(valid('grading')).toBe(true);
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             expect(valid('problem')).toBe(true);
             expect(valid('grading')).toBe(false);
@@ -591,12 +601,12 @@ describe('FileUploadExerciseUpdateComponent', () => {
             await fixture.whenStable();
 
             expect(courseService.findAllCategoriesOfCourse).not.toHaveBeenCalled();
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledExactlyOnceWith(123);
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
-            component.switchEditMode();
+            component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledOnce();
         });
@@ -606,7 +616,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             routeData$.next({ fileUploadExercise: createExercise() });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             const categories = TestBed.inject(CourseManagementService).findAllCategoriesOfCourse;
@@ -627,7 +637,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -668,13 +678,12 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledWith(123);
             expect(component.existingCategories()).toEqual(convertedCategories);
-            expect(component.exerciseCategories()).toEqual([new ExerciseCategory('assigned-cat', '#e74c3c')]);
         });
 
         it('should handle error when loading existing categories', async () => {
@@ -684,7 +693,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
 
@@ -870,10 +879,12 @@ describe('FileUploadExerciseUpdateComponent', () => {
         it('should update exercise categories', () => {
             const categories = [new ExerciseCategory('cat1', undefined), new ExerciseCategory('cat2', undefined)];
 
-            component.updateCategories(categories);
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            const picker = fixture.debugElement.query(By.css('jhi-category-selector')).componentInstance as CategorySelectorComponent;
+            picker.selectedCategories.emit(categories);
 
             expect(component.fileUploadExercise().categories).toEqual(categories);
-            expect(component.exerciseCategories()).toEqual(categories);
         });
     });
 
@@ -1027,7 +1038,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             routeData$.next({ fileUploadExercise: exercise });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             fixture.detectChanges();
@@ -1114,7 +1125,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             routeData$.next({ fileUploadExercise: exercise });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
-            component.selectEditorMode(false);
+            component.editorMode.select(false);
             fixture.detectChanges();
             await fixture.whenStable();
             titleChannelName = fixture.debugElement.query(By.directive(StubTitleChannelNameComponent)).componentInstance;

@@ -1,3 +1,4 @@
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { NgTemplateOutlet } from '@angular/common';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
@@ -18,7 +19,6 @@ import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-e
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
-import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
@@ -27,16 +27,13 @@ import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-g
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
@@ -45,7 +42,6 @@ import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 import {
-    ExerciseValidationViewState,
     getCommonExerciseInvalidReasons,
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
@@ -70,12 +66,10 @@ const MIN_FILE_PATTERN_LENGTH = 2;
         TranslateDirective,
         DocumentationButtonComponent,
         FormStatusBarComponent,
+        CourseExerciseGeneralSettingsComponent,
         ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
         HelpIconComponent,
-        CategorySelectorComponent,
-        DifficultyPickerComponent,
-        TeamConfigFormGroupComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
         ExerciseGroupTimelineLockComponent,
@@ -117,7 +111,6 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     isExamMode = signal(false);
     isImport = signal(false);
     notificationText = signal<string | undefined>(undefined);
-    exerciseCategories = signal<ExerciseCategory[]>([]);
     timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
 
     protected readonly fileFormatPresets = ['pdf', 'docx', 'png', 'jpg', 'zip'];
@@ -150,31 +143,12 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     readonly editorMode = new CourseExerciseEditor(
         this.exerciseState.exercise,
         this.isExamMode,
-        () => !!this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent().hasCustomChannelName(),
+        this.exerciseTitleChannelNameComponent,
+        this.timelineStatus,
+        this.markdownEditors,
+        this.gradingInstructionsDetails,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
-
-    readonly switchEditMode = () => this.selectEditorMode(!this.editorMode.simple());
-
-    selectEditorMode(simple: boolean) {
-        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (simple && this.gradingInstructionsDetails()?.prepareForSave() === false) {
-            return;
-        }
-        this.editorMode.select(simple);
-    }
-
-    /** What the shared checks need to know beyond the exercise itself. */
-    private readonly validationViewState = computed<ExerciseValidationViewState>(() => {
-        const titleChannelName = this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent();
-        return {
-            isExamMode: this.isExamMode(),
-            minTitleLength: 3,
-            isTitleDisallowed: !!titleChannelName?.isTitleDisallowed(),
-            isChannelNameRequired: !!titleChannelName?.isChannelFieldDisplayed(),
-            timelineStatus: this.timelineStatus(),
-        };
-    });
 
     private readonly filePatternInvalidReasons = computed<ValidationReason[]>(() => {
         const filePattern = this.fileUploadExercise().filePattern;
@@ -189,13 +163,13 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
     readonly invalidReasons = computed<ValidationReason[]>(() => [
-        ...getCommonExerciseInvalidReasons(this.fileUploadExercise(), this.validationViewState()),
+        ...getCommonExerciseInvalidReasons(this.fileUploadExercise(), this.editorMode.validationViewState()),
         ...this.filePatternInvalidReasons(),
     ]);
 
     readonly formStatusSections = computed<FormSectionStatus[]>(() => {
         const exercise = this.fileUploadExercise();
-        const viewState = this.validationViewState();
+        const viewState = this.editorMode.validationViewState();
         return [
             { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
             ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
@@ -287,9 +261,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     }
 
     private handleExerciseSettings() {
-        if (!this.isExamMode()) {
-            this.exerciseCategories.set(this.fileUploadExercise().categories || []);
-        } else {
+        if (this.isExamMode()) {
             this.exerciseState.update((exercise) => {
                 // Lock individual mode for exam exercises
                 exercise.mode = ExerciseMode.INDIVIDUAL;
@@ -328,15 +300,6 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
             // complete logic handled? no, finally handles cleanup
             // this.isSaving.set(false) done in success/error
         }
-    }
-
-    /**
-     * Updates categories for file upload exercise
-     * @param categories list of exercise categories
-     */
-    updateCategories(categories: ExerciseCategory[]) {
-        this.exerciseState.patch('categories', categories);
-        this.exerciseCategories.set(categories);
     }
 
     private onSaveSuccess(exercise: Exercise) {

@@ -1,3 +1,4 @@
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
 import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
@@ -18,7 +19,6 @@ import { switchMap, tap } from 'rxjs/operators';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
-import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
@@ -27,15 +27,11 @@ import { EventManager } from 'app/foundation/service/event-manager.service';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
-import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
-import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercise-update-plagiarism/exercise-update-plagiarism.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
@@ -48,7 +44,6 @@ import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-date-notice/exercise-group-date-notice.component';
 import {
-    ExerciseValidationViewState,
     getCommonExerciseInvalidReasons,
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
@@ -68,12 +63,9 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         TranslateDirective,
         DocumentationButtonComponent,
         FormStatusBarComponent,
+        CourseExerciseGeneralSettingsComponent,
         ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
-        HelpIconComponent,
-        CategorySelectorComponent,
-        DifficultyPickerComponent,
-        TeamConfigFormGroupComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
         ExerciseGroupTimelineLockComponent,
@@ -128,7 +120,6 @@ export class TextExerciseUpdateComponent implements OnInit {
     backupExercise!: TextExercise; // set in ngOnInit() from the route-resolved exercise before save() reads it
     readonly isSaving = signal(false);
     readonly timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
-    readonly exerciseCategories = signal<ExerciseCategory[]>([]);
     notificationText?: string;
 
     domainActionsProblemStatement = [new FormulaAction()];
@@ -137,32 +128,13 @@ export class TextExerciseUpdateComponent implements OnInit {
     readonly editorMode = new CourseExerciseEditor(
         this.exerciseState.exercise,
         this.isExamMode,
-        () => !!this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent().hasCustomChannelName(),
+        this.exerciseTitleChannelNameComponent,
+        this.timelineStatus,
+        this.markdownEditors,
+        this.gradingInstructionsDetails,
     );
     readonly existingCategories = this.editorMode.loadCategoryOptions();
     readonly showPlagiarism = showAdvancedField(this.editorMode.simple, () => !!this.exerciseUpdatePlagiarismComponent()?.invalidControlNames().length);
-
-    readonly switchEditMode = () => this.selectEditorMode(!this.editorMode.simple());
-
-    selectEditorMode(simple: boolean) {
-        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        if (simple && this.gradingInstructionsDetails()?.prepareForSave() === false) {
-            return;
-        }
-        this.editorMode.select(simple);
-    }
-
-    /** What the shared checks need to know beyond the exercise itself. */
-    private readonly validationViewState = computed<ExerciseValidationViewState>(() => {
-        const titleChannelName = this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent();
-        return {
-            isExamMode: this.isExamMode(),
-            minTitleLength: 3,
-            isTitleDisallowed: !!titleChannelName?.isTitleDisallowed(),
-            isChannelNameRequired: !!titleChannelName?.isChannelFieldDisplayed(),
-            timelineStatus: this.timelineStatus(),
-        };
-    });
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
     readonly invalidReasons = computed<ValidationReason[]>(() => {
@@ -170,7 +142,7 @@ export class TextExerciseUpdateComponent implements OnInit {
         if (!exercise) {
             return [];
         }
-        return [...getCommonExerciseInvalidReasons(exercise, this.validationViewState()), ...getPlagiarismInvalidReasons(this.exerciseUpdatePlagiarismComponent())];
+        return [...getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()), ...getPlagiarismInvalidReasons(this.exerciseUpdatePlagiarismComponent())];
     });
 
     readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
@@ -178,7 +150,7 @@ export class TextExerciseUpdateComponent implements OnInit {
         if (!exercise) {
             return [];
         }
-        const viewState = this.validationViewState();
+        const viewState = this.editorMode.validationViewState();
         const isExamMode = viewState.isExamMode;
         return [
             { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
@@ -232,9 +204,7 @@ export class TextExerciseUpdateComponent implements OnInit {
                 }),
                 switchMap(() => this.activatedRoute.params),
                 tap((params) => {
-                    if (!this.isExamMode()) {
-                        this.exerciseCategories.set(this.textExercise.categories || []);
-                    } else {
+                    if (this.isExamMode()) {
                         this.exerciseState.update((exercise) => {
                             // Lock individual mode for exam exercises
                             exercise.mode = ExerciseMode.INDIVIDUAL;
@@ -281,15 +251,6 @@ export class TextExerciseUpdateComponent implements OnInit {
      */
     previousState() {
         this.navigationUtilService.navigateBackFromExerciseUpdate(this.textExercise);
-    }
-
-    /**
-     * Updates the exercise categories
-     * @param categories list of exercise categories
-     */
-    updateCategories(categories: ExerciseCategory[]) {
-        this.exerciseState.patch('categories', categories);
-        this.exerciseCategories.set(categories);
     }
 
     save() {

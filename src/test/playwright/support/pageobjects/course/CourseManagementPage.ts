@@ -332,6 +332,17 @@ export class CourseManagementPage {
         return this.page.locator('#test-course-title');
     }
 
+    /** Opens the detailed overview when an instructor first visits a new course. */
+    async showCourseOverview() {
+        const dismiss = this.page.getByTestId('preparation-dismiss');
+        const title = this.getCourseTitle();
+        await dismiss.or(title).first().waitFor({ state: 'visible' });
+        if (await dismiss.isVisible()) {
+            await dismiss.click();
+        }
+        await title.waitFor({ state: 'visible' });
+    }
+
     /**
      * Retrieves the locator for the course title.
      * @returns The locator for the course title.

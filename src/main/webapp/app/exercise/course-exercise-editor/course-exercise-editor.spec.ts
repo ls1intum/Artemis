@@ -12,7 +12,10 @@ describe('Course exercise editor preference', () => {
     const textExercise = signal(new TextExercise(undefined, undefined));
     const fileUploadExercise = signal(new FileUploadExercise(undefined, undefined));
     const exam = signal(false);
-    const editorFor = (exercise: typeof textExercise | typeof fileUploadExercise) => TestBed.runInInjectionContext(() => new CourseExerciseEditor(exercise, exam, () => false));
+    const editorFor = (exercise: typeof textExercise | typeof fileUploadExercise) =>
+        TestBed.runInInjectionContext(
+            () => new CourseExerciseEditor(exercise, exam, signal(undefined), signal({ valid: true, empty: false, invalidItems: [] }), signal([]), signal(undefined)),
+        );
 
     beforeEach(() => {
         TestBed.configureTestingModule({ providers: [{ provide: AccountService, useValue: { userIdentity: user } }] });

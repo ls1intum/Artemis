@@ -6,11 +6,15 @@ import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/cour
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { AlertService } from 'app/foundation/service/alert.service';
+import type { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
+import type { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
+import type { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
+import type { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { Signal, computed, inject, linkedSignal } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { AccountService } from 'app/core/auth/account.service';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
+import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
 import { COURSE_EXERCISE_EDITOR_MODE_KEY_PREFIX, LocalStorageService } from 'app/foundation/service/local-storage.service';
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
@@ -36,13 +40,23 @@ export class CourseExerciseEditor {
     /** Defer advanced controls until first use and keep their component-local edits across later switches. */
     readonly advancedOpened = linkedSignal<boolean, boolean>({ source: this.simple, computation: (simple, previous) => !simple || !!previous?.value });
 
+    private readonly titleChannel = computed(() => this.titleField()?.titleChannelNameComponent());
+
+    readonly validationViewState = computed<ExerciseValidationViewState>(() => ({
+        isExamMode: this.exam(),
+        minTitleLength: 3,
+        isTitleDisallowed: !!this.titleChannel()?.isTitleDisallowed(),
+        isChannelNameRequired: !!this.titleChannel()?.isChannelFieldDisplayed(),
+        timelineStatus: this.timeline(),
+    }));
+
     readonly activeSettings = computed(() => {
         if (!this.simple()) {
             return [];
         }
         const exercise = this.exercise();
         const settings: [unknown, string][] = [
-            [this.hasCustomChannel(), 'artemisApp.exercise.editor.customChannel'],
+            [this.titleChannel()?.hasCustomChannelName(), 'artemisApp.exercise.editor.customChannel'],
             [exercise.categories?.length, 'artemisApp.exercise.categories'],
             [exercise.difficulty, 'artemisApp.exercise.difficulty'],
             [exercise.mode === ExerciseMode.TEAM, 'artemisApp.exercise.modes.team'],
@@ -65,7 +79,10 @@ export class CourseExerciseEditor {
     constructor(
         private readonly exercise: Signal<CourseAssignment>,
         private readonly exam: Signal<boolean>,
-        private readonly hasCustomChannel: () => boolean,
+        private readonly titleField: Signal<ExerciseTitleChannelNameComponent | undefined>,
+        private readonly timeline: Signal<TimelineStatus>,
+        private readonly markdownEditors: Signal<readonly Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>[]>,
+        private readonly gradingDetails: Signal<Pick<GradingInstructionsDetailsComponent, 'prepareForSave'> | undefined>,
     ) {}
 
     /** Subscribe once to the target course's category suggestions when its picker is first opened. */
@@ -85,7 +102,14 @@ export class CourseExerciseEditor {
         });
     }
 
+    readonly switchEditMode = () => this.select(!this.simple());
+
+    /** Flush buffered input before changing which controls are visible. */
     select(simple: boolean) {
+        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
+        if (simple && this.gradingDetails()?.prepareForSave() === false) {
+            return;
+        }
         this.prefersSimple.set(simple);
         const key = this.preferenceKey();
         if (key) {

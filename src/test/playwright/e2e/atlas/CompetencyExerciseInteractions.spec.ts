@@ -29,6 +29,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
     test('Links exercise to single competency', async ({ page, courseManagementExercises, competencyManagement }) => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
 
         // Link competency
         await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
@@ -49,6 +50,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         // Link to first competency
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
         await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
@@ -81,6 +83,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         // Link exercise first
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
         await page.getByRole('checkbox', { name: competenciesData[0].title }).check();
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
