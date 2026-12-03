@@ -64,6 +64,33 @@ test.describe('Course onboarding wizard', { tag: '@fast' }, () => {
         });
     }
 
+    test('Back and Forward show the assignment saved at each preparation URL', async ({ page, textExerciseCreation }) => {
+        await page.goto(`/course-management/${course.id}`);
+        const titles = ['First assignment', 'Second assignment'];
+        const savedUrls: string[] = [];
+        const savedTitle = page.getByTestId('preparation-content').getByRole('link');
+        for (const title of titles) {
+            await page.getByTestId('preparation-create-exercise').click();
+            await page.locator('#create-text-exercise').click();
+            await textExerciseCreation.setTitle(title);
+            await textExerciseCreation.typeProblemStatement('Write a short answer.');
+            await textExerciseCreation.typeMaxPoints(10);
+            const response = await textExerciseCreation.create();
+            expect(response.ok()).toBe(true);
+            const saved = await response.json();
+            const url = `/course-management/${course.id}/onboarding?exercise=${saved.id}`;
+            await expect(page).toHaveURL(url);
+            await expect(savedTitle).toHaveText(title);
+            savedUrls.push(url);
+        }
+        await page.goBack();
+        await expect(page).toHaveURL(savedUrls[0]);
+        await expect(savedTitle).toHaveText(titles[0]);
+        await page.goForward();
+        await expect(page).toHaveURL(savedUrls[1]);
+        await expect(savedTitle).toHaveText(titles[1]);
+    });
+
     test('Shares a PDF through the lecture upload dialog and returns to the saved material', async ({ page }) => {
         await page.goto(`/course-management/${course.id}`);
         await page.getByTestId('preparation-share-materials').click();

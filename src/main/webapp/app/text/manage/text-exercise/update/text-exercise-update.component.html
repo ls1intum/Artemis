@@ -94,11 +94,7 @@
                     (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
                     [exampleSolutionPublicationDate]="textExercise.exampleSolutionPublicationDate"
                     (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
-                    [exampleSolutionPublicationDateErrorStringKey]="
-                        textExercise.exampleSolutionPublicationDate && !textExercise.exampleSolution
-                            ? 'artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution'
-                            : undefined
-                    "
+                    [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
                     [exercisePartOfExerciseGroup]="variantLock.locked()"
                     [isImport]="isImport()"
                     (timelineStatus)="timelineStatus.set($event)"

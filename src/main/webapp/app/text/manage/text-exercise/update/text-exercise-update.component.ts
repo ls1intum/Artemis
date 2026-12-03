@@ -12,11 +12,9 @@ import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { TextExerciseService } from '../service/text-exercise.service';
-import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
-import { switchMap, tap } from 'rxjs/operators';
-import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
+import { withLatestFrom } from 'rxjs';
 import { FormsModule, NgForm } from '@angular/forms';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
@@ -88,8 +86,6 @@ export class TextExerciseUpdateComponent implements OnInit {
     private readonly textExerciseService = inject(TextExerciseService);
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
-    private readonly exerciseGroupService = inject(ExerciseGroupService);
-    private readonly courseService = inject(CourseManagementService);
     private readonly eventManager = inject(EventManager);
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
     private readonly profileService = inject(ProfileService);
@@ -160,7 +156,7 @@ export class TextExerciseUpdateComponent implements OnInit {
                 ? [
                       {
                           title: 'artemisApp.exercise.sections.solution',
-                          valid: !exercise.exampleSolutionPublicationDate || !!exercise.exampleSolution || isExamMode,
+                          valid: !this.editorMode.solutionPublicationDateError(),
                           empty: !exercise.exampleSolution,
                       },
                   ]
@@ -189,56 +185,25 @@ export class TextExerciseUpdateComponent implements OnInit {
     ngOnInit() {
         scrollToTopOfPage();
 
-        // Get the textExercise
-        this.activatedRoute.data.subscribe(({ textExercise }) => {
+        this.activatedRoute.data.pipe(withLatestFrom(this.activatedRoute.url)).subscribe(([{ textExercise }, segments]) => {
+            this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
+            this.isImport.set(segments.some((segment) => segment.path === 'import'));
             this.textExercise = textExercise;
-
             this.backupExercise = deepClone(this.textExercise);
+            if (this.isExamMode()) {
+                this.exerciseState.update((exercise) => {
+                    exercise.mode = ExerciseMode.INDIVIDUAL;
+                    exercise.teamAssignmentConfig = undefined;
+                    exercise.teamMode = false;
+                    if (exercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
+                        exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
+                    }
+                });
+            }
+            if (this.isImport()) {
+                this.exerciseState.update(resetForImport);
+            }
         });
-
-        this.activatedRoute.url
-            .pipe(
-                tap((segments) => {
-                    this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
-                    this.isImport.set(segments.some((segment) => segment.path === 'import'));
-                }),
-                switchMap(() => this.activatedRoute.params),
-                tap((params) => {
-                    if (this.isExamMode()) {
-                        this.exerciseState.update((exercise) => {
-                            // Lock individual mode for exam exercises
-                            exercise.mode = ExerciseMode.INDIVIDUAL;
-                            exercise.teamAssignmentConfig = undefined;
-                            exercise.teamMode = false;
-                            // Exam exercises cannot be not included into the total score
-                            if (exercise.includedInOverallScore === IncludedInOverallScore.NOT_INCLUDED) {
-                                exercise.includedInOverallScore = IncludedInOverallScore.INCLUDED_COMPLETELY;
-                            }
-                        });
-                    }
-                    if (this.isImport()) {
-                        const courseId = params['courseId'];
-
-                        if (this.isExamMode()) {
-                            // The target exerciseId where we want to import into
-                            const exerciseGroupId = params['exerciseGroupId'];
-                            const examId = params['examId'];
-
-                            this.exerciseGroupService.find(courseId, examId, exerciseGroupId).subscribe((res) => this.exerciseState.patch('exerciseGroup', res.body!));
-                            // We reference exam exercises by their exercise group, not their course. Having both would lead to conflicts on the server
-                            this.exerciseState.patch('course', undefined);
-                        } else {
-                            // The target course where we want to import into
-                            this.courseService.findForManagement(courseId).subscribe((res) => this.exerciseState.patch('course', res.body!));
-                            // We reference normal exercises by their course, having both would lead to conflicts on the server
-                            this.exerciseState.patch('exerciseGroup', undefined);
-                        }
-
-                        this.exerciseState.update(resetForImport);
-                    }
-                }),
-            )
-            .subscribe();
 
         this.isPlagiarismEnabled.set(this.profileService.isModuleFeatureActive(MODULE_FEATURE_PLAGIARISM));
 
@@ -254,13 +219,7 @@ export class TextExerciseUpdateComponent implements OnInit {
     }
 
     save() {
-        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        // Flush text-mode Monaco before isSaving disables the child (editable becomes false). A
-        // rejected parse aborts the save: the model still holds the previous grading criteria.
-        if (this.gradingInstructionsDetails()?.prepareForSave() === false) {
-            if (this.editorMode.simple()) {
-                this.editorMode.select(false);
-            }
+        if (!this.editorMode.prepareForSave()) {
             return;
         }
         this.isSaving.set(true);

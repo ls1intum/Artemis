@@ -94,11 +94,7 @@
                     (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
                     [exampleSolutionPublicationDate]="fileUploadExercise().exampleSolutionPublicationDate"
                     (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
-                    [exampleSolutionPublicationDateErrorStringKey]="
-                        fileUploadExercise().exampleSolutionPublicationDate && !fileUploadExercise().exampleSolution
-                            ? 'artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution'
-                            : undefined
-                    "
+                    [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
                     [exercisePartOfExerciseGroup]="variantLock.locked()"
                     [isImport]="isImport()"
                     (timelineStatus)="timelineStatus.set($event)"
@@ -211,7 +207,7 @@
             }
             <input
                 required
-                minlength="2"
+                [pattern]="filePattern"
                 type="text"
                 tumAetUiInput
                 class="w-full"

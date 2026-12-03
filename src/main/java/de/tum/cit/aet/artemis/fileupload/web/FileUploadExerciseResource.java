@@ -321,17 +321,17 @@ public class FileUploadExerciseResource {
         }
         var filePattern = WHITESPACE_RUN.matcher(exercise.getFilePattern().toLowerCase(Locale.ROOT)).replaceAll("");
         var allowedFileEndings = filePattern.split(",");
-        var isValid = true;
+        if (allowedFileEndings.length == 0) {
+            return false;
+        }
         for (var allowedFileEnding : allowedFileEndings) {
-            isValid = isValid && FILE_ENDING_PATTERN.matcher(allowedFileEnding).matches();
+            if (!FILE_ENDING_PATTERN.matcher(allowedFileEnding).matches()) {
+                return false;
+            }
         }
 
-        if (isValid) {
-            // use the lowercase version without whitespaces
-            exercise.setFilePattern(filePattern);
-            return true;
-        }
-        return false;
+        exercise.setFilePattern(filePattern);
+        return true;
     }
 
     private void validateNewOrUpdatedFileUploadExercise(FileUploadExercise fileUploadExercise) throws BadRequestAlertException {

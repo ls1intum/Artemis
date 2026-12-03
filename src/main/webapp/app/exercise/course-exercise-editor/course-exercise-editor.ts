@@ -35,7 +35,13 @@ export class CourseExerciseEditor {
 
     readonly simple = computed(() => !this.exam() && this.prefersSimple());
     readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
-    readonly showSolution = showAdvancedField(this.simple, () => !!this.exercise().exampleSolutionPublicationDate && !this.exercise().exampleSolution);
+    readonly solutionPublicationDateError = computed(() => {
+        const exercise = this.exercise();
+        return !this.exam() && exercise.exampleSolutionPublicationDate && !exercise.exampleSolution
+            ? 'artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution'
+            : undefined;
+    });
+    readonly showSolution = showAdvancedField(this.simple, () => !!this.solutionPublicationDateError());
     readonly showBonus = showAdvancedField(this.simple, () => getBonusPointsInvalidReasons(this.exercise()).length > 0);
     /** Defer advanced controls until first use and keep their component-local edits across later switches. */
     readonly advancedOpened = linkedSignal<boolean, boolean>({ source: this.simple, computation: (simple, previous) => !simple || !!previous?.value });
@@ -103,6 +109,18 @@ export class CourseExerciseEditor {
     }
 
     readonly switchEditMode = () => this.select(!this.simple());
+
+    /** Validate the live editor contents before saving disables the editors and the timeline receives the new solution. */
+    prepareForSave(): boolean {
+        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
+        if (this.gradingDetails()?.prepareForSave() === false) {
+            if (this.simple()) {
+                this.select(false);
+            }
+            return false;
+        }
+        return !this.solutionPublicationDateError();
+    }
 
     /** Flush buffered input before changing which controls are visible. */
     select(simple: boolean) {

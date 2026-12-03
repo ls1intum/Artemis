@@ -123,6 +123,20 @@ export const courseManagementRoutes: Routes = [
                 canActivate: [UserRouteAccessService],
             },
             {
+                // The settings form needs a fresh course when it is reopened. Resolve it once outside the shared course group.
+                path: ':courseId/settings',
+                loadComponent: () => import('./update/course-update.component').then((m) => m.CourseUpdateComponent),
+                data: {
+                    authorities: IS_AT_LEAST_INSTRUCTOR,
+                    pageTitle: 'overview.settings',
+                    dontReuseOnParamChange: true,
+                },
+                resolve: {
+                    course: CourseManagementResolve,
+                },
+                canActivate: [UserRouteAccessService],
+            },
+            {
                 path: ':courseId/grading',
                 loadComponent: () => import('app/assessment/manage/grading/grading.component').then((m) => m.GradingComponent),
                 data: {
@@ -318,18 +332,6 @@ export const courseManagementRoutes: Routes = [
                             authorities: IS_AT_LEAST_TUTOR,
                             pageTitle: 'artemisApp.courseStatistics.statistics',
                             breadcrumbLabelVariable: '',
-                        },
-                        canActivate: [UserRouteAccessService],
-                    },
-                    {
-                        path: 'settings',
-                        loadComponent: () => import('./update/course-update.component').then((m) => m.CourseUpdateComponent),
-                        data: {
-                            authorities: IS_AT_LEAST_INSTRUCTOR,
-                            pageTitle: 'overview.settings',
-                        },
-                        resolve: {
-                            course: CourseManagementResolve,
                         },
                         canActivate: [UserRouteAccessService],
                     },
@@ -550,9 +552,6 @@ export const courseManagementRoutes: Routes = [
                             {
                                 path: '',
                                 loadComponent: () => import('app/communication/faq/faq.component').then((m) => m.FaqComponent),
-                                resolve: {
-                                    course: CourseManagementResolve,
-                                },
                                 data: {
                                     authorities: IS_AT_LEAST_TUTOR,
                                     pageTitle: 'artemisApp.faq.home.title',
@@ -562,9 +561,6 @@ export const courseManagementRoutes: Routes = [
                             {
                                 // Create a new path without a component defined to prevent the FAQ from being always rendered
                                 path: '',
-                                resolve: {
-                                    course: CourseManagementResolve,
-                                },
                                 children: [
                                     {
                                         path: 'new',

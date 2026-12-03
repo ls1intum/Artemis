@@ -8,7 +8,7 @@ import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Params } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AlertService, AlertType } from 'app/foundation/service/alert.service';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
@@ -16,13 +16,11 @@ import { PresentationScoreComponent } from 'app/exercise/presentation-score/pres
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
 import { FileUploadExerciseService } from '../services/file-upload-exercise.service';
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
-import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ArtemisNavigationUtilService } from 'app/foundation/util/navigation.utils';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
 
 import { scrollToTopOfPage } from 'app/foundation/util/utils';
 import { ExerciseGroupTimelineLockComponent } from 'app/course/manage/exercises/group-timeline-lock/exercise-group-timeline-lock.component';
@@ -52,7 +50,16 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 
 import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/points-input/points-input.component';
 
-const MIN_FILE_PATTERN_LENGTH = 2;
+// The server ignores ASCII whitespace and trailing commas. Each remaining entry has one to five letters or digits.
+const FILE_PATTERN_WHITESPACE = /[ \t\r\n\f\v]/g;
+const FILE_PATTERN_SPACE = `${FILE_PATTERN_WHITESPACE.source}*`;
+const FILE_EXTENSION = `(?:[a-zA-Z0-9]${FILE_PATTERN_SPACE}){1,5}`;
+const FILE_SEPARATOR = `,${FILE_PATTERN_SPACE}`;
+const FILE_PATTERN = new RegExp(`^${FILE_PATTERN_SPACE}${FILE_EXTENSION}(?:${FILE_SEPARATOR}${FILE_EXTENSION})*(?:${FILE_SEPARATOR})*$`);
+
+function normalizedExtension(extension: string): string {
+    return extension.replaceAll(FILE_PATTERN_WHITESPACE, '').toLowerCase();
+}
 
 @Component({
     selector: 'jhi-file-upload-exercise-update',
@@ -90,10 +97,8 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
     private readonly activatedRoute = inject(ActivatedRoute);
-    private readonly courseService = inject(CourseManagementService);
     private readonly alertService = inject(AlertService);
     private readonly navigationUtilService = inject(ArtemisNavigationUtilService);
-    private readonly exerciseGroupService = inject(ExerciseGroupService);
     private readonly calendarService = inject(CalendarService);
 
     protected readonly IncludedInOverallScore = IncludedInOverallScore;
@@ -114,14 +119,15 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     timelineStatus = signal<TimelineStatus>({ valid: true, empty: false, invalidItems: [] });
 
     protected readonly fileFormatPresets = ['pdf', 'docx', 'png', 'jpg', 'zip'];
-    readonly selectedFileFormats = computed(() => (this.fileUploadExercise().filePattern ?? '').split(',').map((extension) => extension.trim().toLowerCase()));
+    protected readonly filePattern = FILE_PATTERN.source;
+    readonly selectedFileFormats = computed(() => (this.fileUploadExercise().filePattern ?? '').split(',').map(normalizedExtension));
 
     toggleFileFormat(extension: string) {
         const current = (this.fileUploadExercise().filePattern ?? '')
             .split(',')
             .map((item) => item.trim())
             .filter(Boolean);
-        const next = this.selectedFileFormats().includes(extension) ? current.filter((item) => item.toLowerCase() !== extension) : [...current, extension];
+        const next = this.selectedFileFormats().includes(extension) ? current.filter((item) => normalizedExtension(item) !== extension) : [...current, extension];
         this.exerciseState.patch('filePattern', next.join(', '));
     }
 
@@ -138,7 +144,6 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     // Route signals
     private routeData = toSignal(this.activatedRoute.data);
     private routeUrl = toSignal(this.activatedRoute.url);
-    private routeParams = toSignal(this.activatedRoute.params);
 
     readonly editorMode = new CourseExerciseEditor(
         this.exerciseState.exercise,
@@ -155,8 +160,8 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         if (!filePattern) {
             return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.undefined', translateValues: {} }];
         }
-        if (filePattern.length < MIN_FILE_PATTERN_LENGTH) {
-            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.minlength', translateValues: { min: MIN_FILE_PATTERN_LENGTH } }];
+        if (!FILE_PATTERN.test(filePattern)) {
+            return [{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.invalid', translateValues: {} }];
         }
         return [];
     });
@@ -178,7 +183,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
                 ? [
                       {
                           title: 'artemisApp.exercise.sections.solution',
-                          valid: !exercise.exampleSolutionPublicationDate || !!exercise.exampleSolution || viewState.isExamMode,
+                          valid: !this.editorMode.solutionPublicationDateError(),
                           empty: !exercise.exampleSolution,
                       },
                   ]
@@ -192,38 +197,22 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     });
 
     constructor() {
-        // Effect to handle route data loading
         effect(() => {
-            const data = this.routeData();
-            if (data?.fileUploadExercise) {
-                this.exerciseState.set(data.fileUploadExercise);
-                this.backupExercise.set(deepClone(data.fileUploadExercise));
-            }
-        });
-
-        // Effect to handle URL segments
-        effect(() => {
+            const exercise = this.routeData()?.fileUploadExercise;
             const segments = this.routeUrl();
-            if (segments) {
-                this.isImport.set(segments.some((segment) => segment.path === 'import'));
-                this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
+            if (!exercise || !segments) {
+                return;
             }
-        });
-
-        // Effect to handle params (import/config)
-        effect(() => {
-            const params = this.routeParams();
-            // Runs again for a new exercise or a new mode. The exercise itself is read untracked below: both handlers write
-            // to it, every write notifies, and tracking it would run this again on every edit.
-            this.routeData();
-            this.isImport();
-            this.isExamMode();
-            if (params) {
-                untracked(() => {
-                    this.handleExerciseSettings();
-                    this.handleImport(params);
-                });
-            }
+            this.isImport.set(segments.some((segment) => segment.path === 'import'));
+            this.isExamMode.set(segments.some((segment) => segment.path === 'exercise-groups'));
+            this.exerciseState.set(exercise);
+            this.backupExercise.set(deepClone(exercise));
+            untracked(() => {
+                this.handleExerciseSettings();
+                if (this.isImport()) {
+                    this.exerciseState.update(resetForImport);
+                }
+            });
         });
     }
 
@@ -242,24 +231,6 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
         this.navigationUtilService.navigateBackFromExerciseUpdate(this.fileUploadExercise());
     }
 
-    private handleImport(params: Params) {
-        if (this.isImport()) {
-            if (this.isExamMode()) {
-                const exerciseGroupId = params['exerciseGroupId'];
-                const courseId = params['courseId'];
-                const examId = params['examId'];
-
-                this.exerciseGroupService.find(courseId, examId, exerciseGroupId).subscribe((res) => this.exerciseState.patch('exerciseGroup', res.body ?? undefined));
-                this.exerciseState.patch('course', undefined);
-            } else {
-                const targetCourseId = params['courseId'];
-                this.courseService.findForManagement(targetCourseId).subscribe((res) => this.exerciseState.patch('course', res.body ?? undefined));
-                this.exerciseState.patch('exerciseGroup', undefined);
-            }
-            this.exerciseState.update(resetForImport);
-        }
-    }
-
     private handleExerciseSettings() {
         if (this.isExamMode()) {
             this.exerciseState.update((exercise) => {
@@ -275,13 +246,7 @@ export class FileUploadExerciseUpdateComponent implements OnInit {
     }
 
     async save() {
-        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
-        // Flush text-mode Monaco before isSaving disables the child (editable becomes false). A
-        // rejected parse aborts the save: the model still holds the previous grading criteria.
-        if (this.gradingInstructionsDetails()?.prepareForSave() === false) {
-            if (this.editorMode.simple()) {
-                this.editorMode.select(false);
-            }
+        if (!this.editorMode.prepareForSave()) {
             return;
         }
         this.isSaving.set(true);

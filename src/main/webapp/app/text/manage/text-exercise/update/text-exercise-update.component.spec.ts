@@ -324,6 +324,33 @@ describe('TextExercise Management Update Component', () => {
     });
 
     describe('course editor modes', () => {
+        it('blocks saving a publication date when the final pending edit clears the example solution', async () => {
+            const exercise = createExistingExercise();
+            exercise.maxPoints = 10;
+            exercise.exampleSolution = 'Published solution';
+            exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+            routeData$.next({ textExercise: exercise });
+            fixture = TestBed.createComponent(TextExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.flushPendingTextChange.mockImplementationOnce(() => solution.markdownChange.emit(''));
+            const update = vi.spyOn(textExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.isDisabled()).toBe(false);
+            expect(footer.invalidReasons()).toEqual([]);
+            footer.save.emit();
+            await fixture.whenStable();
+
+            expect(exercise.exampleSolution).toBe('');
+            expect(update).not.toHaveBeenCalled();
+            expect(footer.isDisabled()).toBe(true);
+            expect(component.isSaving()).toBe(false);
+        });
+
         it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
@@ -530,10 +557,10 @@ describe('TextExercise Management Update Component', () => {
                 await fixture.whenStable();
 
                 let savingDuringFlush = false;
-                const prepareForSave = vi.fn(() => {
+                const prepareForSave = vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockImplementation(() => {
                     savingDuringFlush = component.isSaving();
+                    return true;
                 });
-                Object.defineProperty(component, 'gradingInstructionsDetails', { value: () => ({ prepareForSave }) });
                 vi.spyOn(textExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: exercise })));
 
                 component.save();
@@ -553,7 +580,7 @@ describe('TextExercise Management Update Component', () => {
                 fixture.detectChanges();
                 await fixture.whenStable();
 
-                Object.defineProperty(component, 'gradingInstructionsDetails', { value: () => ({ prepareForSave: () => false }) });
+                vi.spyOn(component.gradingInstructionsDetails()!, 'prepareForSave').mockReturnValue(false);
                 const update = vi.spyOn(textExerciseService, 'update');
 
                 component.save();
@@ -703,7 +730,8 @@ describe('TextExercise Management Update Component', () => {
             expect(timeline.exampleSolutionPublicationDate()).toBe(exercise.exampleSolutionPublicationDate);
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBe('artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution');
 
-            exercise.exampleSolution = 'Example solution';
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.markdownChange.emit('Example solution');
             fixture.detectChanges();
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
         });
@@ -821,7 +849,9 @@ describe('TextExercise Management Update Component', () => {
 
     describe('ngOnInit in import mode: Course to Exam', () => {
         it('should set isImport and isExamMode and remove all dates', async () => {
-            const exercise = createExercise(createCourse());
+            const target = new ExerciseGroup();
+            target.id = 7;
+            const exercise = createExercise(undefined, target);
             exercise.id = 1;
             exercise.releaseDate = dayjs();
             exercise.startDate = dayjs();
@@ -829,7 +859,7 @@ describe('TextExercise Management Update Component', () => {
             exercise.assessmentDueDate = dayjs();
             routeData$.next({ textExercise: exercise });
             routeUrl$.next([{ path: 'exercise-groups' }, { path: 'import' }] as UrlSegment[]);
-            routeParams$.next({ groupId: 1 });
+            routeParams$.next({ courseId: 1, examId: 2, exerciseGroupId: 7 });
 
             fixture = TestBed.createComponent(TextExerciseUpdateComponent);
             component = fixture.componentInstance;
@@ -839,6 +869,7 @@ describe('TextExercise Management Update Component', () => {
             expect(component.isImport()).toBe(true);
             expect(component.isExamMode()).toBe(true);
             expect(component.textExercise.course).toBeUndefined();
+            expect(component.textExercise.exerciseGroup).toBe(target);
             expect(component.textExercise.assessmentDueDate).toBeUndefined();
             expect(component.textExercise.releaseDate).toBeUndefined();
             expect(component.textExercise.startDate).toBeUndefined();

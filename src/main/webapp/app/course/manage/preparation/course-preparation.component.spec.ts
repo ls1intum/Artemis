@@ -3,10 +3,10 @@ import { By } from '@angular/platform-browser';
 import { HttpResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Navigation, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Navigation, ParamMap, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import dayjs from 'dayjs/esm';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODULE_FEATURE_LECTURE, MODULE_FEATURE_LTI } from 'app/app.constants';
 import { AccountService } from 'app/core/auth/account.service';
@@ -46,6 +46,7 @@ describe('Course preparation', () => {
     const lectureDetail = vi.fn<(id: number) => ReturnType<LectureService['findWithDetails']>>();
     const featureActive = vi.fn((feature: string) => feature === MODULE_FEATURE_LECTURE || feature === MODULE_FEATURE_LTI);
     let fixture: ComponentFixture<CoursePreparationComponent>;
+    let query: BehaviorSubject<ParamMap>;
 
     beforeEach(() => {
         localStorage.clear();
@@ -67,6 +68,9 @@ describe('Course preparation', () => {
     });
 
     async function render(current = course) {
+        const route = TestBed.inject(ActivatedRoute);
+        query = new BehaviorSubject(route.snapshot.queryParamMap);
+        vi.spyOn(route, 'queryParamMap', 'get').mockReturnValue(query.asObservable());
         fixture = TestBed.createComponent(CoursePreparationComponent);
         fixture.componentRef.setInput('course', current);
         await fixture.whenStable();
@@ -362,6 +366,60 @@ describe('Course preparation', () => {
         fixture.componentRef.setInput('course', { ...course, onlineCourse: true });
         component['item'].set({ link: [] });
         expect(component['visibilityText']()).toBe('artemisApp.course.preparation.releasedInArtemis');
+    });
+
+    it('uses the URL selection on Back and Forward without reloading the course catalog', async () => {
+        TestBed.inject(ActivatedRoute).snapshot.queryParams = { exercise: 8 };
+        listExercises.mockReturnValue(of([8, 9].map((id) => ({ id, type: ExerciseType.TEXT }))));
+        exerciseDetail.mockImplementation((id) => {
+            const exercise = new TextExercise(course, undefined);
+            exercise.title = 'Assignment ' + id;
+            return of(new HttpResponse({ body: exercise }));
+        });
+        await render();
+        for (const id of [9, 8, 9]) {
+            query.next(convertToParamMap({ exercise: id }));
+            await fixture.whenStable();
+            expect(element('preparation-content')?.textContent).toContain('Assignment ' + id);
+        }
+        expect(listExercises).toHaveBeenCalledOnce();
+        expect(listLectures).toHaveBeenCalledOnce();
+    });
+
+    it('updates both the PDF confirmation and the live release when history selects another unit in the same lecture', async () => {
+        TestBed.inject(ActivatedRoute).snapshot.queryParams = { lecture: 10, unit: 11 };
+        const released = new AttachmentVideoUnit();
+        released.id = 11;
+        released.attachment = { name: 'Published notes' };
+        const scheduled = new AttachmentVideoUnit();
+        scheduled.id = 12;
+        scheduled.attachment = { name: 'Future notes', releaseDate: dayjs().add(1, 'week') };
+        listLectures.mockReturnValue(of([{ id: 10 }]));
+        lectureDetail.mockReturnValue(of({ id: 10, lectureUnits: [released, scheduled] }));
+        const entryState = vi.spyOn(TestBed.inject(Location), 'getState');
+        entryState.mockReturnValue({ [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: { fileNames: ['Notes.pdf', 'Appendix.pdf'] } });
+        await render();
+        expect(element('preparation-content')?.textContent).toContain('Appendix.pdf');
+        entryState.mockReturnValue({});
+        query.next(convertToParamMap({ lecture: 10, unit: 12 }));
+        await fixture.whenStable();
+        expect(element('preparation-content')?.textContent).toContain('Future notes');
+        expect(element('preparation-content')?.textContent).toContain('artemisApp.course.preparation.scheduled');
+        expect(element('preparation-content')?.textContent).not.toContain('Appendix.pdf');
+        expect(listLectures).toHaveBeenCalledOnce();
+    });
+
+    it.each([{ exercise: 99 }, { lecture: 99 }, { lecture: 10, unit: 99 }])('reports a deleted explicit target %o without substituting unrelated material', async (params) => {
+        TestBed.inject(ActivatedRoute).snapshot.queryParams = params;
+        listExercises.mockReturnValue(of([{ id: 8, type: ExerciseType.TEXT }]));
+        listLectures.mockReturnValue(of([{ id: 10 }]));
+        lectureDetail.mockReturnValue(of({ id: 10, lectureUnits: [{ id: 22, name: 'Other material' }] } as Lecture));
+        vi.spyOn(TestBed.inject(Location), 'getState').mockReturnValue({ [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: { fileNames: ['Removed.pdf', 'Appendix.pdf'] } });
+        await render();
+        expect(element('preparation-content')).toBeNull();
+        expect(element('course-preparation')?.textContent).toContain('artemisApp.course.preparation.itemUnavailable');
+        expect(element('course-preparation')?.textContent).not.toContain('Removed.pdf');
+        expect(exerciseDetail).not.toHaveBeenCalled();
     });
 
     it('reports an unavailable LTI connection without promising a learning-platform link', async () => {

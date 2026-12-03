@@ -2,7 +2,7 @@
 id: file-upload-exercise
 title: File Upload Exercise
 sidebar_label: File Upload Exercise
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-03
 ---
 
 import Image, {ImageSize} from "../../../src/components/Image/Image";
@@ -58,9 +58,8 @@ The full form includes these sections:
 
 <Image src={createFormContent} alt="Problem and Solution sections of the file upload exercise form" size={ImageSize.large} caption="Problem and Solution" />
 
-**File Pattern** lists the extensions a student may upload, comma separated and without the dots, for example
-`png, pdf`. A submission whose extension is not on the list is refused, so the list has to cover every form the
-answer may legitimately take. New exercises accept PDF and PNG by default. Choose at least one extension.
+**File Pattern** lists the extensions students may upload. Enter one to five letters or digits per extension, without a dot.
+Separate multiple extensions with commas, for example `c, cpp`. New exercises accept PDF and PNG by default. Choose at least one extension.
 
 <Image src={createFormGrading} alt="Grading section of the file upload exercise form, with the File Pattern field" size={ImageSize.large} caption="Grading, where File Pattern sits" />
 

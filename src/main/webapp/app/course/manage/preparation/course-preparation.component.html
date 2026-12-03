@@ -68,6 +68,8 @@
                     <p class="m-0 text-sm" jhiTranslate="artemisApp.course.preparation.courseStarts" [translateValues]="{ date: course().startDate | artemisDate }"></p>
                 }
             </div>
+        } @else if (requestedItem()) {
+            <p class="mt-4 text-sm" role="status" jhiTranslate="artemisApp.course.preparation.itemUnavailable"></p>
         } @else if (!completedImport()) {
             <h3 class="mt-5 mb-2 text-base font-semibold" jhiTranslate="artemisApp.course.preparation.firstItem"></h3>
         }

@@ -70,7 +70,7 @@ import { NgForm } from '@angular/forms';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angular/router';
-import { BehaviorSubject, of, throwError } from 'rxjs';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
@@ -327,6 +327,33 @@ describe('FileUploadExerciseUpdateComponent', () => {
     });
 
     describe('course editor modes', () => {
+        it('blocks saving a publication date when the final pending edit clears the example solution', async () => {
+            const exercise = createExistingExercise();
+            exercise.maxPoints = 10;
+            exercise.exampleSolution = 'Published solution';
+            exercise.exampleSolutionPublicationDate = dayjs().add(1, 'day');
+            routeData$.next({ fileUploadExercise: exercise });
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.flushPendingTextChange.mockImplementationOnce(() => solution.markdownChange.emit(''));
+            const update = vi.spyOn(fileUploadExerciseService, 'update').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            const footer = fixture.debugElement.query(By.directive(FormFooterComponent)).componentInstance as FormFooterComponent;
+            expect(footer.isDisabled()).toBe(false);
+            expect(footer.invalidReasons()).toEqual([]);
+            footer.save.emit();
+            await fixture.whenStable();
+
+            expect(exercise.exampleSolution).toBe('');
+            expect(update).not.toHaveBeenCalled();
+            expect(footer.isDisabled()).toBe(true);
+            expect(component.isSaving()).toBe(false);
+        });
+
         it('keeps an invalid rubric accessible and blocks saving its last accepted value', async () => {
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
@@ -390,7 +417,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
         it('preserves custom extensions when changing presets and moving between Simple and Advanced', async () => {
             const exercise = createExistingExercise();
-            exercise.filePattern = 'svg, PDF';
+            exercise.filePattern = 'svg, P D F';
             routeData$.next({ fileUploadExercise: exercise });
             fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
             component = fixture.componentInstance;
@@ -405,7 +432,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(preset('pdf').getAttribute('aria-pressed')).toBe('true');
             preset('zip').click();
             await fixture.whenStable();
-            expect(input().value).toBe('svg, PDF, zip');
+            expect(input().value).toBe('svg, P D F, zip');
             preset('pdf').click();
             await fixture.whenStable();
             expect(exercise.filePattern).toBe('svg, zip');
@@ -498,7 +525,8 @@ describe('FileUploadExerciseUpdateComponent', () => {
             expect(timeline.exampleSolutionPublicationDate()).toBe(exercise.exampleSolutionPublicationDate);
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBe('artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution');
 
-            exercise.exampleSolution = 'Example solution';
+            const solution = fixture.debugElement.queryAll(By.directive(MockMarkdownEditorMonacoComponent))[1].componentInstance as MockMarkdownEditorMonacoComponent;
+            solution.markdownChange.emit('Example solution');
             fixture.detectChanges();
             expect(timeline.exampleSolutionPublicationDateErrorStringKey()).toBeUndefined();
         });
@@ -609,6 +637,20 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component.editorMode.switchEditMode();
             await fixture.whenStable();
             expect(courseService.findAllCategoriesOfCourse).toHaveBeenCalledOnce();
+        });
+
+        it('cancels the category request when leaving the editor', async () => {
+            const categories = new Subject<HttpResponse<string[]>>();
+            vi.spyOn(TestBed.inject(CourseManagementService), 'findAllCategoriesOfCourse').mockReturnValue(categories);
+            fixture = TestBed.createComponent(FileUploadExerciseUpdateComponent);
+            component = fixture.componentInstance;
+            component.editorMode.select(false);
+            fixture.detectChanges();
+            await fixture.whenStable();
+            expect(categories.observed).toBe(true);
+
+            fixture.destroy();
+            expect(categories.observed).toBe(false);
         });
 
         it('waits for the resolved course when the route has no course ID', async () => {
@@ -956,7 +998,9 @@ describe('FileUploadExerciseUpdateComponent', () => {
 
         it('should reset the imported exercise once, not again for every edit made afterwards', async () => {
             const courseService = TestBed.inject(CourseManagementService);
-            routeData$.next({ fileUploadExercise: createExistingExercise() });
+            const exercise = createExistingExercise();
+            exercise.dueDate = dayjs().add(3, 'days');
+            routeData$.next({ fileUploadExercise: exercise });
             routeUrl$.next([{ path: 'import' } as UrlSegment]);
             routeParams$.next({ courseId: 123 });
 
@@ -964,7 +1008,7 @@ describe('FileUploadExerciseUpdateComponent', () => {
             component = fixture.componentInstance;
             fixture.detectChanges();
             await fixture.whenStable();
-            expect(courseService.findForManagement).toHaveBeenCalledOnce();
+            expect(component.fileUploadExercise().dueDate).toBeUndefined();
 
             const dueDate = dayjs().add(1, 'day');
             fixture.debugElement.query(By.directive(ExerciseTimelineComponent)).componentInstance.dueDate.set(dueDate);
@@ -972,14 +1016,15 @@ describe('FileUploadExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            // Running the import handling again would have reset the dates and loaded the course once more.
             expect(component.fileUploadExercise().dueDate).toBe(dueDate);
-            expect(courseService.findForManagement).toHaveBeenCalledOnce();
+            expect(courseService.findForManagement).not.toHaveBeenCalled();
         });
 
-        it('should load exercise group when importing to exam', async () => {
-            const exerciseGroupService = TestBed.inject(ExerciseGroupService);
-            const exercise = createExistingExercise();
+        it('imports into the exam group already resolved for the route', async () => {
+            const target = new ExerciseGroup();
+            target.id = 789;
+            const exercise = createExercise(undefined, target);
+            exercise.id = 456;
             routeData$.next({ fileUploadExercise: exercise });
             routeUrl$.next([{ path: 'exercise-groups' } as UrlSegment, { path: 'import' } as UrlSegment]);
             routeParams$.next({ courseId: 123, examId: 456, exerciseGroupId: 789 });
@@ -989,7 +1034,10 @@ describe('FileUploadExerciseUpdateComponent', () => {
             fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(exerciseGroupService.find).toHaveBeenCalled();
+            const submit = vi.spyOn(fileUploadExerciseService, 'import').mockReturnValue(of(new HttpResponse({ body: exercise })));
+            await component.save();
+            expect(submit).toHaveBeenCalledWith(expect.objectContaining({ course: undefined, exerciseGroup: target }));
+            expect(TestBed.inject(ExerciseGroupService).find).not.toHaveBeenCalled();
         });
     });
 
@@ -1223,17 +1271,24 @@ describe('FileUploadExerciseUpdateComponent', () => {
         it('should follow the file pattern as it is typed, in the reasons and in the grading section it is entered in', async () => {
             await render(filledInExercise());
 
-            await typeInto('#field_filePattern', 'p');
-            expect(component.invalidReasons()).toEqual([{ translateKey: 'artemisApp.fileUploadExercise.form.filePattern.minlength', translateValues: { min: 2 } }]);
-            expect(sectionOf('grading')?.valid).toBe(false);
+            const form = fixture.debugElement.query(By.directive(NgForm)).injector.get(NgForm);
+            for (const invalid of ['.pdf', 'png, pdf!', 'abcdef', 'png,,pdf', ',png', ',,']) {
+                await typeInto('#field_filePattern', invalid);
+                expect(reasonKeys()).toEqual(['artemisApp.fileUploadExercise.form.filePattern.invalid']);
+                expect(form.controls.filePattern.invalid).toBe(true);
+                expect(sectionOf('grading')?.valid).toBe(false);
+            }
 
             await typeInto('#field_filePattern', '');
             expect(reasonKeys()).toEqual(['artemisApp.fileUploadExercise.form.filePattern.undefined']);
 
-            await typeInto('#field_filePattern', 'pdf');
-            expect(component.invalidReasons()).toEqual([]);
-            expect(sectionOf('grading')?.valid).toBe(true);
-            expect(component.fileUploadExercise().filePattern).toBe('pdf');
+            for (const valid of ['c', 'PDF, 7z', ' p d f , docx, ,', 'abc12']) {
+                await typeInto('#field_filePattern', valid);
+                expect(component.invalidReasons()).toEqual([]);
+                expect(form.controls.filePattern.valid).toBe(true);
+                expect(sectionOf('grading')?.valid).toBe(true);
+                expect(component.fileUploadExercise().filePattern).toBe(valid);
+            }
         });
 
         it('should follow the team config component when it changes the mode and the team size', async () => {

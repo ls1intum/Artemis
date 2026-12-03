@@ -38,9 +38,31 @@ test.describe('Import exercises', () => {
         test('Imports text exercise', { tag: '@fast' }, async ({ login, page, courseManagementExercises, textExerciseCreation, courseOverview, textExerciseEditor }) => {
             await login(instructor, `/course-management/${secondCourse.id}/exercises`);
             await courseManagementExercises.importTextExercise();
-            await courseManagementExercises.clickImportExercise(textExercise.id!);
+            const destination = new RegExp(`/api/course/courses/${secondCourse.id}/for-(?:instructor|tutor)$`);
+            const destinationRequests: string[] = [];
+            page.on('request', (request) => {
+                if (destination.test(request.url())) destinationRequests.push(request.url());
+            });
+            const source = new RegExp(`/api/text/text-exercises/${textExercise.id}(?:[?].*)?$`);
+            let releaseSource!: () => void;
+            const pending = new Promise<void>((resolve) => (releaseSource = resolve));
+            await page.route(
+                source,
+                async (route) => {
+                    await pending;
+                    await route.continue();
+                },
+                { times: 1 },
+            );
+            try {
+                await Promise.all([page.waitForRequest(source), courseManagementExercises.clickImportExercise(textExercise.id!)]);
+                await expect(page.locator('#save-entity')).toHaveCount(0);
+            } finally {
+                releaseSource();
+            }
 
             await textExerciseCreation.waitForFormToLoad();
+            expect(destinationRequests).toEqual([]);
             await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
             await expect(page.locator('#field_title')).toHaveValue(textExercise.title!);
             await expect(page.locator('#field_points')).toHaveValue(`${textExercise.maxPoints!}`);
@@ -50,6 +72,7 @@ test.describe('Import exercises', () => {
             await textExerciseCreation.setAssessmentDueDate(dayjs().add(2, 'days'));
 
             const importResponse = await textExerciseCreation.import();
+            expect(importResponse.request().postDataJSON().courseId).toBe(secondCourse.id);
             const exercise = await readResponseJson(importResponse);
             await login(studentOne, `/courses/${secondCourse.id}/exercises/${exercise.id}`);
             await courseOverview.startExercise(exercise.id!);

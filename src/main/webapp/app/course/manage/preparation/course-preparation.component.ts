@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { Component, computed, effect, inject, input, linkedSignal, output } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faBookOpen, faClipboardList, faFileImport, faFilePdf, faPen } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
@@ -43,6 +43,8 @@ interface CatalogSelection {
 
 interface PreparationImport extends CompletedCourseMaterialImport {
     before?: ContentCatalog;
+    /** The query entry where the import completed, until its canonical return URL is active. */
+    origin: ParamMap;
 }
 
 /** Carries the completed import across activation of the explicit guide. The URL keeps the selected item on refresh. */
@@ -129,11 +131,30 @@ export class CoursePreparationComponent {
         return false;
     });
 
-    private readonly importReturn = (this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.extras.info;
+    private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
     private catalogBeforeImport?: ContentCatalog;
-    protected readonly completedImport = linkedSignal<PreparationImport | undefined>(() => {
-        const id = this.courseId();
-        return this.importReturn instanceof PreparationImportReturn && this.importReturn.targetCourseId === id ? this.importReturn : undefined;
+    private readonly importRequest = linkedSignal<PreparationImport | undefined>(() => {
+        this.courseId();
+        return undefined;
+    });
+    protected readonly completedImport = computed(() => {
+        const query = this.query();
+        const request = this.importRequest();
+        if (request?.origin === query) return request;
+        const info = (this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation())?.extras.info;
+        if (
+            info instanceof PreparationImportReturn &&
+            info.targetCourseId === this.courseId() &&
+            (info.exerciseId ?? 0) === Number(query.get('exercise')) &&
+            (info.lectureId ?? 0) === Number(query.get('lecture')) &&
+            !query.has('unit')
+        )
+            return info;
+        return undefined;
+    });
+    protected readonly requestedItem = computed(() => {
+        const query = this.query();
+        return query.has('exercise') || query.has('lecture') || query.has('unit');
     });
     protected readonly importedSections = computed(() => {
         const completed = this.completedImport();
@@ -151,17 +172,16 @@ export class CoursePreparationComponent {
     protected readonly catalog = rxResource({
         params: () => {
             const id = this.eligibleCourseId();
-            return id ? { id, completed: this.completedImport() } : undefined;
+            return id ? { id, completed: this.importRequest() } : undefined;
         },
         stream: ({ params: { id, completed } }) =>
             forkJoin({
                 exercises: this.exercises.getTitlesForCourseForStaff(id),
                 lectures: this.lectureEnabled ? this.lectures.findAllByCourseIdForOverview(id) : of([]),
             }).pipe(
-                map((entries) => ({ entries, selection: this.selectContent(entries, completed) })),
-                tap(({ selection }) => {
-                    // A completed import supersedes a previous editor return. Reloading the URL must select the newly saved item too.
-                    if (completed) this.replaceImportedSelection(selection, completed.result);
+                tap((entries) => {
+                    // Rewrite the return URL once the refreshed catalog identifies what this import copied.
+                    if (completed && this.completedImport() === completed) this.replaceImportedSelection(this.selectContent(entries, completed), completed.result);
                 }),
             ),
     });
@@ -171,17 +191,13 @@ export class CoursePreparationComponent {
         // A management response from an older server lacks the content flag. Wait for its lightweight title projections.
         if (this.catalog.error()) return true;
         if (!this.catalog.hasValue()) return undefined;
-        const { entries } = this.catalog.value();
+        const entries = this.catalog.value();
         return !entries.exercises.length && !entries.lectures.length;
     });
 
     protected readonly item = rxResource({
-        params: () => (this.expanded() && this.catalog.hasValue() ? this.catalog.value() : undefined),
-        stream: ({
-            params: {
-                selection: { exercise, lecture, unitId },
-            },
-        }) => {
+        params: () => (this.expanded() && this.catalog.hasValue() ? this.selectContent(this.catalog.value(), this.completedImport()) : undefined),
+        stream: ({ params: { exercise, lecture, unitId } }) => {
             const base = ['/course-management', this.courseId()];
             if (exercise) {
                 return this.exercises.findForStaff(exercise.id).pipe(
@@ -199,8 +215,9 @@ export class CoursePreparationComponent {
             }
             if (!lecture) return of<PreparationItem | undefined>(undefined);
             return this.lectures.findWithDetails(lecture.id).pipe(
-                map((details): PreparationItem => {
-                    const unit = details.lectureUnits?.find((entry) => entry.id === unitId) ?? details.lectureUnits?.[0];
+                map((details): PreparationItem | undefined => {
+                    const unit = unitId === undefined ? details.lectureUnits?.[0] : details.lectureUnits?.find((entry) => entry.id === unitId);
+                    if (unitId !== undefined && !unit) return undefined;
                     const attachment = unit instanceof AttachmentVideoUnit ? unit.attachment : undefined;
                     const exercise = unit instanceof ExerciseUnit ? unit.exercise : undefined;
                     // Access to a PDF requires both its unit and its file to have been released. A lecture start is a calendar date, not a release gate.
@@ -213,7 +230,7 @@ export class CoursePreparationComponent {
                         releaseDate,
                         hidden: !releaseDate && unit?.visibleToStudents === false,
                         lectureWithoutUnits: !unit,
-                        uploadedFiles: this.uploadedFileNames(lecture.id),
+                        uploadedFiles: unitId !== undefined ? this.uploadedFileNames(lecture.id) : undefined,
                         variant: !!exercise?.exerciseVariantGroup,
                         link: [...base, 'lectures', lecture.id, 'edit'],
                     };
@@ -273,17 +290,17 @@ export class CoursePreparationComponent {
     }
 
     protected openImport(dialog: CourseMaterialImportDialogComponent): void {
-        this.catalogBeforeImport = this.catalog.hasValue() ? this.catalog.value().entries : undefined;
+        this.catalogBeforeImport = this.catalog.hasValue() ? this.catalog.value() : undefined;
         dialog.open();
     }
 
     protected onImport(completed: CompletedCourseMaterialImport): void {
         if (completed.targetCourseId !== this.courseId()) return;
         this.preference.set('open');
-        this.completedImport.set({ targetCourseId: completed.targetCourseId, result: completed.result, before: this.catalogBeforeImport });
+        this.importRequest.set({ targetCourseId: completed.targetCourseId, result: completed.result, before: this.catalogBeforeImport, origin: this.query() });
     }
 
-    private selectContent(entries: ContentCatalog, completed?: PreparationImport): CatalogSelection {
+    private selectContent(entries: ContentCatalog, completed?: PreparationImport | PreparationImportReturn): CatalogSelection {
         if (completed instanceof PreparationImportReturn) {
             return { exercise: entries.exercises.find((entry) => entry.id === completed.exerciseId), lecture: entries.lectures.find((entry) => entry.id === completed.lectureId) };
         }
@@ -292,28 +309,31 @@ export class CoursePreparationComponent {
             const exercise = firstImported(completed.before.exercises, entries.exercises, completed.result.exercisesImported);
             return exercise ? { exercise } : { lecture: firstImported(completed.before.lectures, entries.lectures, completed.result.lecturesImported) };
         }
-        const query = this.route.snapshot.queryParamMap;
-        const lecture = entries.lectures.find((entry) => entry.id === Number(query.get('lecture')));
-        if (lecture) return { lecture, unitId: Number(query.get('unit')) };
-        const exercise = entries.exercises.find((entry) => entry.id === Number(query.get('exercise'))) ?? entries.exercises.toSorted((a, b) => a.id - b.id)[0];
+        const query = this.query();
+        if (query.has('lecture')) {
+            return { lecture: entries.lectures.find((entry) => entry.id === Number(query.get('lecture'))), unitId: query.has('unit') ? Number(query.get('unit')) : undefined };
+        }
+        if (query.has('exercise')) return { exercise: entries.exercises.find((entry) => entry.id === Number(query.get('exercise'))) };
+        if (query.has('unit')) return {};
+        const exercise = entries.exercises.toSorted((a, b) => a.id - b.id)[0];
         return exercise ? { exercise } : { lecture: entries.lectures.toSorted((a, b) => a.id - b.id)[0] };
     }
 
     private replaceImportedSelection(selection: CatalogSelection, result: CourseMaterialImportResultDTO): void {
-        const query = this.route.snapshot.queryParamMap;
+        const query = this.query();
         const exercise = selection.exercise?.id;
         const lecture = selection.lecture?.id;
         const queryParams = { exercise, lecture, unit: undefined };
+        const info = new PreparationImportReturn(this.courseId(), result, exercise, lecture);
         if ((exercise || lecture) && !this.route.snapshot.data['openPreparation']) {
-            const info = new PreparationImportReturn(this.courseId(), result, exercise, lecture);
             void this.router.navigate(['/course-management', this.courseId(), 'onboarding'], { queryParams, replaceUrl: true, info });
         } else if (Number(query.get('exercise')) !== (exercise ?? 0) || Number(query.get('lecture')) !== (lecture ?? 0) || query.has('unit')) {
-            void this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'merge', queryParams, replaceUrl: true });
+            void this.router.navigate([], { relativeTo: this.route, queryParamsHandling: 'merge', queryParams, replaceUrl: true, info });
         }
     }
 
     private uploadedFileNames(lectureId: number): string[] | undefined {
-        if (this.completedImport() || Number(this.route.snapshot.queryParamMap.get('lecture')) !== lectureId) return undefined;
+        if (this.completedImport() || Number(this.query().get('lecture')) !== lectureId) return undefined;
         const state = this.location.getState() as { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]?: PdfUploadConfirmation } | undefined;
         const files = state?.[PDF_UPLOAD_CONFIRMATION_STATE_KEY]?.fileNames;
         return files && files.length > 1 ? files : undefined;

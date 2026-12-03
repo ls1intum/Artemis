@@ -211,6 +211,21 @@ describe('Course Management Update Component', () => {
     });
 
     describe('previousState', () => {
+        it('keeps canceled enrollment edits out of the resolved course used by the management shell', () => {
+            vi.spyOn(organizationService, 'getOrganizationsByCourse').mockReturnValue(of([]));
+            vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
+            comp.ngOnInit();
+            comp.changeOnlineCourse();
+            comp.changeEnrollmentEnabled();
+            expect(comp.course.onlineCourse).toBe(false);
+            expect(comp.course.enrollmentEnabled).toBe(false);
+
+            comp.previousState();
+
+            expect(course.onlineCourse).toBe(true);
+            expect(course.enrollmentEnabled).toBe(true);
+        });
+
         it('should fall back to the management page when editing an existing course', () => {
             const navigateBackSpy = vi.spyOn(navigationUtilService, 'navigateBackWithOptional').mockImplementation(() => undefined);
 
