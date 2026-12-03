@@ -95,6 +95,35 @@ const only = (process.env.DOCS_SCREENSHOT_ONLY ?? '')
     .map((id) => id.trim())
     .filter(Boolean);
 
+/** Runs in the browser. Element captures choose their own subject, including the navbar when a guide describes it. */
+function clipBelowNavbar({ clip, fullPage }: Pick<ManifestEntry, 'clip' | 'fullPage'>) {
+    const navbar = document.querySelector('jhi-navbar nav');
+    if (!navbar) {
+        return clip;
+    }
+    // Full-page clips use document coordinates. Measure the top bar at the document origin even for a sticky navbar.
+    if (fullPage) {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+    const navbarBottom = Math.ceil(navbar.getBoundingClientRect().bottom);
+    if (navbarBottom <= (clip?.y ?? 0)) {
+        return clip;
+    }
+    const { body, documentElement: root } = document;
+    // Like Playwright, include overflow from either the body or the root in a full-page capture.
+    const region = clip ?? {
+        x: 0,
+        y: 0,
+        width: fullPage ? Math.max(body.scrollWidth, root.scrollWidth, body.offsetWidth, root.offsetWidth, body.clientWidth, root.clientWidth) : window.innerWidth,
+        height: fullPage ? Math.max(body.scrollHeight, root.scrollHeight, body.offsetHeight, root.offsetHeight, body.clientHeight, root.clientHeight) : window.innerHeight,
+    };
+    const height = region.y + region.height - navbarBottom;
+    if (height <= 0) {
+        throw new Error('Screenshot ends inside the navbar. Use a selector to capture the navigation itself.');
+    }
+    return { x: region.x, y: navbarBottom, width: region.width, height };
+}
+
 /** Logs in through the API, which sets the same cookie as the login form and is much less fragile than typing into it. */
 async function login(page: Page, username: string): Promise<void> {
     await page.context().clearCookies();
@@ -262,7 +291,8 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
         } else if (entry.selector) {
             await page.locator(entry.selector).first().screenshot({ path: target, animations: 'disabled', mask });
         } else {
-            await page.screenshot({ path: target, fullPage: entry.fullPage ?? false, clip: entry.clip, animations: 'disabled', mask });
+            const clip = await page.evaluate(clipBelowNavbar, { clip: entry.clip, fullPage: entry.fullPage });
+            await page.screenshot({ path: target, fullPage: entry.fullPage ?? false, clip, animations: 'disabled', mask });
         }
         await context.close();
     });

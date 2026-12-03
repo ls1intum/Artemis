@@ -53,11 +53,13 @@ export class GradeStepApi {
      *
      * @param courseId
      * @param gradePercentage
+     * @param bonusPercentage
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getGradeStepByPercentageForCourse(courseId: number, gradePercentage: number, options?: import('./request-options').RequestOptions): Observable<Grade> {
+    getGradeStepByPercentageForCourse(courseId: number, gradePercentage: number, bonusPercentage?: number, options?: import('./request-options').RequestOptions): Observable<Grade> {
         const queryParams = new URLSearchParams();
         appendQueryParam(queryParams, 'gradePercentage', gradePercentage);
+        appendQueryParam(queryParams, 'bonusPercentage', bonusPercentage);
         const queryString = queryParams.toString();
         const url = `${this.basePath}/api/assessment/courses/${courseId}/grading-scale/match-grade-step${queryString ? `?${queryString}` : ''}`;
         return this.http.get<Grade>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });

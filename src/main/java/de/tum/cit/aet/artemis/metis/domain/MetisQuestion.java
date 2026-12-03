@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import org.jspecify.annotations.Nullable;
 
@@ -34,6 +35,15 @@ import de.tum.cit.aet.artemis.core.domain.Parent;
 @Entity
 @Table(name = "metis_question")
 public class MetisQuestion extends DomainObject {
+
+    /** The most characters of {@link #questionText}, which is the size of its column. */
+    public static final int MAX_QUESTION_TEXT_LENGTH = 2000;
+
+    /** The most characters of {@link #answerText}, which is the size of its column. A longer answer has to be cut before it is stored. */
+    public static final int MAX_ANSWER_TEXT_LENGTH = 5000;
+
+    /** The most characters of {@link #llmRationale}, which is the size of its column. */
+    public static final int MAX_RATIONALE_LENGTH = 4000;
 
     /** The check the question belongs to. A parent: the question has no meaning without it and cascades away with it. */
     @Column(name = "check_id", nullable = false)
@@ -71,8 +81,9 @@ public class MetisQuestion extends DomainObject {
     @Column(name = "focus_file_changed_lines")
     private Integer focusFileChangedLines;
 
-    /** The question as shown to the student. */
-    @Column(name = "question_text", nullable = false)
+    /** The question as shown to the student, up to {@value #MAX_QUESTION_TEXT_LENGTH} characters. */
+    @Size(max = MAX_QUESTION_TEXT_LENGTH)
+    @Column(name = "question_text", nullable = false, length = MAX_QUESTION_TEXT_LENGTH)
     private String questionText;
 
     /**
@@ -103,9 +114,10 @@ public class MetisQuestion extends DomainObject {
     @Column(name = "shown_at")
     private ZonedDateTime shownAt;
 
-    /** The student's answer, or null until the student has answered. */
+    /** The student's answer, up to {@value #MAX_ANSWER_TEXT_LENGTH} characters, or null until the student has answered. */
     @Nullable
-    @Column(name = "answer_text")
+    @Size(max = MAX_ANSWER_TEXT_LENGTH)
+    @Column(name = "answer_text", length = MAX_ANSWER_TEXT_LENGTH)
     private String answerText;
 
     /** When the student answered, or null until then. */
@@ -124,9 +136,10 @@ public class MetisQuestion extends DomainObject {
     @Column(name = "llm_score")
     private Integer llmScore;
 
-    /** The LLM's reasoning for its rating, or null until rated. */
+    /** The LLM's reasoning for its rating, up to {@value #MAX_RATIONALE_LENGTH} characters, or null until rated. */
     @Nullable
-    @Column(name = "llm_rationale")
+    @Size(max = MAX_RATIONALE_LENGTH)
+    @Column(name = "llm_rationale", length = MAX_RATIONALE_LENGTH)
     private String llmRationale;
 
     /** When the LLM rated the answer, or null until then. */

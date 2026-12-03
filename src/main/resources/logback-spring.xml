@@ -29,6 +29,9 @@
     <!-- Errors that a STOMP client causes itself (frames after the end of its session, duplicate subscriptions) are warnings, not errors of the server. -->
     <turboFilter class="de.tum.cit.aet.artemis.core.config.StompClientErrorLogFilter" />
 
+    <!-- A Git client that hangs up in the middle of a fetch or a push is no error of the server. -->
+    <turboFilter class="de.tum.cit.aet.artemis.core.config.GitClientAbortLogFilter" />
+
     <!-- Mail services report template failures safely; Thymeleaf's duplicate includes the original recipient-bearing cause. -->
     <turboFilter class="de.tum.cit.aet.artemis.core.config.MailTemplateErrorLogFilter" />
 
@@ -64,13 +67,7 @@
     <logger name="jakarta.management.remote" level="WARN"/>
     <logger name="jakarta.xml.bind" level="WARN"/>
     <logger name="jdk.event.security" level="INFO"/>
-    <logger name="com.hazelcast.cp" level="ERROR"/>
-    <logger name="com.hazelcast.core" level="WARN"/>
     <logger name="org.hibernate.boot.model.internal" level="ERROR"/>
-    <logger name="com.hazelcast" level="WARN"/>
-    <logger name="com.netflix" level="WARN"/>
-    <logger name="com.netflix.config.sources.URLConfigurationSource" level="ERROR"/>
-    <logger name="com.netflix.discovery" level="WARN"/>
     <logger name="com.ryantenney" level="WARN"/>
     <logger name="com.sun" level="WARN"/>
     <logger name="com.zaxxer" level="WARN"/>

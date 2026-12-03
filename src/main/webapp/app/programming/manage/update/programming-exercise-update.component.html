@@ -86,6 +86,8 @@
             />
             <hr class="mb-12" />
             <jhi-programming-exercise-grading
+                [scoreAccuracy]="scoreAccuracy"
+                [originalExercise]="isEdit ? backupExercise : undefined"
                 class="form-step"
                 [programmingExercise]="programmingExercise"
                 [programmingExerciseCreationConfig]="getProgrammingExerciseCreationConfig()"

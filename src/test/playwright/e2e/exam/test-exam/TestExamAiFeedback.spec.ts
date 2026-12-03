@@ -33,7 +33,7 @@ test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
         await login(admin);
         exam = await examAPIRequests.createExam({
             course,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             startDate: dayjs().subtract(1, 'day'),
             visibleDate: dayjs().subtract(2, 'days'),
             examMaxPoints: 10,
