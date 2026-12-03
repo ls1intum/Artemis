@@ -1270,7 +1270,7 @@ components:
         title: {type: string}
         examMode:
           type: string
-          enum: [REAL, TEST, TEST_WITH_SUPERVISED_SESSION]
+          enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
         publishResultsDate: {type: string, format: date-time}
         exampleSolutionPublicationDate: {type: string, format: date-time}
         numberOfCorrectionRoundsInExam: {type: integer, format: int32}
@@ -1765,7 +1765,7 @@ components:
         title: {type: string}
         examMode:
           type: string
-          enum: [REAL, TEST, TEST_WITH_SUPERVISED_SESSION]
+          enum: [REAL, PRACTICE, PRACTICE_WITH_SUPERVISED_SESSION]
         examWithAttendanceCheck: {type: boolean}
         visibleDate: {type: string, format: date-time}
         startDate: {type: string, format: date-time}

@@ -9,7 +9,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 
 /**
  * Shared response projection of a {@link StudentExam}, used by the management/test-run endpoints in
- * {@code StudentExamResource} (student-exams list, working-time update, test-exams-per-user, test-runs list,
+ * {@code StudentExamResource} (student-exams list, working-time update, practice-exams-per-user, test-runs list,
  * create-test-run, toggle-to-submitted/-unsubmitted).
  * <p>
  * {@code user} and {@code exam} are only populated by the factory methods that name them explicitly ({@link #withUser}

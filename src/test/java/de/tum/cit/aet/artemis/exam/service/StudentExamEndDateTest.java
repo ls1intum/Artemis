@@ -17,14 +17,14 @@ class StudentExamEndDateTest {
 
     @Test
     void testExamUsesStartedDateWithGracePeriod() {
-        var end = StudentExam.individualEndDateWithGracePeriod(ExamMode.TEST, null, EXAM_START, 30, STARTED, 3600);
+        var end = StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, EXAM_START, 30, STARTED, 3600);
 
         assertThat(end.toInstant()).isEqualTo(STARTED.plusSeconds(3630).toInstant());
     }
 
     @Test
     void testExamWithoutStartedDateHasNoEnd() {
-        assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.TEST, null, EXAM_START, 30, null, 3600)).isNull();
+        assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, EXAM_START, 30, null, 3600)).isNull();
     }
 
     @Test
@@ -45,9 +45,9 @@ class StudentExamEndDateTest {
     void supervisedSessionUsesExamStartDateAndPracticeAttemptsUseStartedDate() {
         var supervisedSessionEnd = EXAM_START.plusSeconds(3600);
 
-        var supervised = StudentExam.individualEndDateWithGracePeriod(ExamMode.TEST_WITH_SUPERVISED_SESSION, supervisedSessionEnd, EXAM_START, 30, EXAM_START.plusSeconds(60),
+        var supervised = StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, supervisedSessionEnd, EXAM_START, 30, EXAM_START.plusSeconds(60),
                 3600);
-        var practice = StudentExam.individualEndDateWithGracePeriod(ExamMode.TEST_WITH_SUPERVISED_SESSION, supervisedSessionEnd, EXAM_START, 30,
+        var practice = StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, supervisedSessionEnd, EXAM_START, 30,
                 supervisedSessionEnd.plusSeconds(60), 3600);
 
         assertThat(supervised.toInstant()).isEqualTo(EXAM_START.plusSeconds(3630).toInstant());

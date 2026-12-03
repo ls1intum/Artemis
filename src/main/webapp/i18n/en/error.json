@@ -195,6 +195,7 @@
         "buildOutsideTimeWindow": "Builds cannot be triggered outside of the build time window of this exercise.",
         "gradedParticipationMismatch": "The selected participation does not belong to this exercise.",
         "sharingInfoInvalid": "The sharing information of the request could not be validated. Please start the import again from the Sharing Platform.",
+        "callBackUrlInvalid": "The export could not be started because the return address of the request is not a valid web address.",
         "dueDateOver": {
             "noParticipationPossible": "The exercise due date is already over, you can no longer participate in this exercise.",
             "participationInPracticeMode": "The exercise due date is already over, a regular participation in the exercise is no longer possible. You can use the Practice Mode to solve the exercise.",
