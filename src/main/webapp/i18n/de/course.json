@@ -232,6 +232,7 @@
                 "noMainCourse": "Dieser Testkurs ist mit keinem Kurs verknüpft.",
                 "previousCourse": "Vorherige Durchführung dieses Kurses",
                 "previousCourseHint": "Die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import zuerst deren Inhalte an und hält die Durchführungen zusammen.",
+                "save": "Verknüpfung speichern",
                 "removeFromSeries": "Aus der Serie entfernen",
                 "saved": "Die verknüpften Kurse wurden gespeichert."
             },

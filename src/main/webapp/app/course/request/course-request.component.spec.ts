@@ -200,6 +200,22 @@ describe('CourseRequestComponent', () => {
         expect(component.previousCourseOptions()).toEqual([{ id: 7, label: 'Software Engineering (WS25/26)' }]);
     });
 
+    it('should not offer a test course as a previous course', () => {
+        courseSearchService.search.mockReturnValue(
+            of({
+                resultsOnPage: [
+                    { id: 7, title: 'Software Engineering', semester: 'WS25/26' },
+                    { id: 8, title: 'Test: Software Engineering', semester: 'WS25/26', testCourse: true },
+                ],
+                numberOfPages: 1,
+            }),
+        );
+
+        const reloaded = TestBed.createComponent(CourseRequestComponent).componentInstance;
+
+        expect(reloaded.previousCourseOptions().map((option) => option.id)).toEqual([7]);
+    });
+
     it('should submit the previous course of the request and forget it afterwards', () => {
         courseRequestService.create.mockReturnValue(of({} as CourseRequest));
         component.form.patchValue({

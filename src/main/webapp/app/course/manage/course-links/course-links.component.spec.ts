@@ -61,6 +61,15 @@ describe('CourseLinksComponent', () => {
         expect(component['selected']()).toBe(4);
     });
 
+    it('should not offer a test course as the previous course', () => {
+        courseSearchService.search.mockReturnValue(
+            of({ resultsOnPage: [...courses, { id: 9, title: 'Test: Databases', semester: 'WS25/26', testCourse: true }], numberOfPages: 1 }),
+        );
+        createComponent();
+
+        expect(component['options']().map((option) => option.id)).toEqual([4, 8]);
+    });
+
     it('should set the chosen previous course', () => {
         linksService.setPreviousCourse.mockReturnValue(of({ seriesId: 2, previousCourseId: 8 }));
         createComponent();
