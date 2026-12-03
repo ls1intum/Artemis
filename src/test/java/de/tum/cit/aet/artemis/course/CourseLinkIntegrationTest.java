@@ -191,6 +191,24 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         request.getSearchResult("/api/course/courses/for-import", HttpStatus.FORBIDDEN, CourseForImportDTO.class, search);
     }
 
+    /** The competency imports are open to editors, and they pass the course too. */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void getCoursesForImport_withCourseId_asEditorOfTheCourse_ranksTheCourses() throws Exception {
+        List<CourseForImportDTO> courses = searchCoursesForImport(course.getId());
+
+        assertThat(courses).extracting(CourseForImportDTO::id).contains(previous.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void getCoursesForImport_withCourseId_asTutorOfTheCourse_isForbidden() throws Exception {
+        var search = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch("Course"));
+        search.add("courseId", String.valueOf(course.getId()));
+
+        request.getSearchResult("/api/course/courses/for-import", HttpStatus.FORBIDDEN, CourseForImportDTO.class, search);
+    }
+
     private List<CourseForImportDTO> searchCoursesForImport(Long targetCourseId) throws Exception {
         var search = pageableSearchUtilService.searchMapping(pageableSearchUtilService.configureSearch("Course"));
         if (targetCourseId != null) {

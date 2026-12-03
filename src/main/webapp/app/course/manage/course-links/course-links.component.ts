@@ -40,6 +40,13 @@ export class CourseLinksComponent {
     /** The other courses of the user, the courses related to this one first. */
     protected readonly options = signal<PreviousCourseOption[]>([]);
 
+    /** The options of the select: the courses of the user, and the previous instance if the user has no role in it. */
+    protected readonly choices = computed(() => {
+        const current = this.selected();
+        const options = this.options();
+        return current !== null && !options.some((option) => option.id === current) ? [...options, { id: current, label: String(current) }] : options;
+    });
+
     /** The previous course chosen in the select. */
     protected readonly selected = signal<number | null>(null);
 
@@ -102,7 +109,12 @@ export class CourseLinksComponent {
                 this.links.set(links);
                 this.selected.set(links.previousCourseId ?? null);
                 this.isSaving.set(false);
-                this.alertService.success('artemisApp.course.links.saved');
+                if (previousCourseId !== null && links.previousCourseId !== previousCourseId) {
+                    // The previous instance is derived from the start dates, so the chosen course can lie further back in the same series
+                    this.alertService.warning('artemisApp.course.links.notDirectPrevious');
+                } else {
+                    this.alertService.success('artemisApp.course.links.saved');
+                }
             },
             // The server explains a refused link, for example that the courses are in different series, in the alert of the error key
             error: () => this.isSaving.set(false),

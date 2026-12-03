@@ -37,13 +37,13 @@
     </changeSet>
 
     <!-- A check sees one row only, so it cannot forbid that the main course is a test course itself: the course link service
-         validates that. -->
-    <changeSet id="20261203144748-03-check-course-test-course-link" author="krusche">
+         validates that. MySQL refuses a check on the auto-increment id and on columns that have a foreign key with a referential
+         action (errors 3818 and 3823), so only PostgreSQL, which production uses, gets the check. The service enforces the same rule. -->
+    <changeSet id="20261203144748-03-check-course-test-course-link" author="krusche" dbms="postgresql">
         <sql>ALTER TABLE course ADD CONSTRAINT CHECK_COURSE_TEST_COURSE_LINK
             CHECK (main_course_id IS NULL OR (test_course = TRUE AND series_id IS NULL AND main_course_id &lt;&gt; id));</sql>
         <rollback>
-            <sql dbms="postgresql">ALTER TABLE course DROP CONSTRAINT CHECK_COURSE_TEST_COURSE_LINK;</sql>
-            <sql dbms="mysql">ALTER TABLE course DROP CHECK CHECK_COURSE_TEST_COURSE_LINK;</sql>
+            <sql>ALTER TABLE course DROP CONSTRAINT CHECK_COURSE_TEST_COURSE_LINK;</sql>
         </rollback>
     </changeSet>
 

@@ -83,8 +83,9 @@ public class CourseLinkService {
      * @param course   the course that continues the previous one
      * @param previous the earlier instance
      * @throws BadRequestAlertException with the key {@code courseLinkSelf} for the same course, {@code courseLinkTestCourse} if
-     *                                      one of them is a test course, and {@code courseLinkDifferentSeries} if both are in
-     *                                      different series already
+     *                                      one of them is a test course, {@code courseLinkPreviousNotEarlier} if the previous course does
+     *                                      not start before the course, and {@code courseLinkDifferentSeries} if both are in different
+     *                                      series already
      */
     public void joinSeriesOf(Course course, Course previous) {
         if (course.getId().equals(previous.getId())) {
@@ -92,6 +93,10 @@ public class CourseLinkService {
         }
         if (course.isTestCourse() || previous.isTestCourse()) {
             throw new BadRequestAlertException("A test course is not an instance of a recurring course", ENTITY_NAME, "courseLinkTestCourse");
+        }
+        if (!previous.getStartDate().isBefore(course.getStartDate())) {
+            // The previous instance is derived from the start dates, so a course that does not start earlier would never be the previous one
+            throw new BadRequestAlertException("The previous course must start before the course", ENTITY_NAME, "courseLinkPreviousNotEarlier");
         }
         Long courseSeriesId = course.getSeriesId();
         Long previousSeriesId = previous.getSeriesId();

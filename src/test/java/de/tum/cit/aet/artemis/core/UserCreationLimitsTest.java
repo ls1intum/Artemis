@@ -98,7 +98,7 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
 
     private void createCourseRequest(String suffix) {
         var dto = new CourseRequestCreateDTO("Concurrent Request", "LIMIT" + user.getId() + suffix, "WS2026", ZonedDateTime.now(), ZonedDateTime.now().plusMonths(3), false, null,
-                "Request at the pending limit", false);
+                "Request at the pending limit", false, null);
         SecurityUtils.runAs(user, () -> courseRequestService.createCourseRequest(dto));
     }
 

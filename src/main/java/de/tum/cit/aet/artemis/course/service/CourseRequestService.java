@@ -262,7 +262,10 @@ public class CourseRequestService {
         validationCourse.setEndDate(updateDTO.endDate());
         CourseValidator.validateStartAndEndDate(validationCourse);
         validateAdditionalTestCourse(updateDTO, requestId);
-        validatePreviousCourse(updateDTO, userRepository.findByIdWithAuthoritiesElseThrow(courseRequest.getRequester().getId()));
+        // A previous course that was set before is not checked again: it may have been deleted since, and that must not keep an admin from fixing a typo.
+        if (updateDTO.testCourse() || !Objects.equals(updateDTO.previousCourseId(), courseRequest.getPreviousCourseId())) {
+            validatePreviousCourse(updateDTO, userRepository.findByIdWithAuthoritiesElseThrow(courseRequest.getRequester().getId()));
+        }
 
         courseRequest.setTitle(updateDTO.title());
         courseRequest.setShortName(updateDTO.shortName());
