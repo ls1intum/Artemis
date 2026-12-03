@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiBarChartComponent } from '@tumaet/ui-angular';
+import { TumAetUiBarChartComponent } from '@tumaet/ui-angular/chart';
 import { MockComponent, MockDirective, MockPipe, MockProvider } from 'ng-mocks';
 import { of, throwError } from 'rxjs';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

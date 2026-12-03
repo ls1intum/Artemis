@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
-import { TumAetUiBarChartComponent, TumAetUiChartDatumContext, TumAetUiChartTooltipConfig } from '@tumaet/ui-angular';
+import { TumAetUiBarChartComponent, TumAetUiChartDatumContext, TumAetUiChartTooltipConfig } from '@tumaet/ui-angular/chart';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import dayjs from 'dayjs/esm';
