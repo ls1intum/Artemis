@@ -547,8 +547,8 @@ describe('MonacoEditorActionIntegration', () => {
             standardEditor.setSelection(new monaco.Selection(1, 1, 1, 4));
             expect(dispatchPaste(standardEditor, url)).toBe(true);
             // The standard editor is hidden in diff mode and cannot take focus (jsdom, like a browser, refuses), so Monaco applies the
-            // paste to the focused modified editor. What matters here is that no link replaced the selected "see".
-            expect(standardEditor.getValue()).not.toContain('[see](');
+            // paste to the focused modified editor at its caret behind the link. The URL arrives as plain text, not as a second link.
+            expect(standardEditor.getValue()).toBe(`see the [docs](${url})${url} here`);
 
             // Leave diff mode before the fixture is destroyed, as the diff editor still holds the shared model.
             fixture.componentRef.setInput('mode', 'normal');
