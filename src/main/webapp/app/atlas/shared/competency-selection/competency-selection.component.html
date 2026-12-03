@@ -82,7 +82,7 @@
             }
             <div [style.height]="largeList() ? 'clamp(15rem, 50dvh, 23rem)' : null">
                 <tumaet-ui-table-layout [fill]="largeList()">
-                    <table #table tumAetUiTable size="small" id="competency-selector" [attr.aria-describedby]="pickerId + '-guide'" class="w-full table-fixed">
+                    <table #table tumAetUiTable size="small" id="competency-selector" [attr.aria-describedby]="pickerId + '-guide'" class="w-full min-w-[17rem] table-fixed">
                         <caption class="sr-only">
                             {{
                                 'artemisApp.competency.link.relevance' | artemisTranslate
@@ -91,7 +91,7 @@
                         <colgroup>
                             <col />
                             @for (option of relevanceOptions; track option.key) {
-                                <col class="w-[16%] @xl:w-20" />
+                                <col [class]="option.key === 'notLinked' || option.key === 'medium' ? 'w-14 @md:w-24' : 'w-10 @md:w-24'" />
                             }
                         </colgroup>
                         <thead>
@@ -100,7 +100,7 @@
                                 @for (option of relevanceOptions; track option.key) {
                                     <th scope="col" class="px-0.5! @md:px-2!">
                                         <span
-                                            class="flex flex-col items-center justify-center gap-0.5 py-1 text-center wrap-anywhere whitespace-normal @md:flex-row @md:gap-1"
+                                            class="flex flex-col items-center justify-center gap-0.5 py-1 text-center text-xs whitespace-normal @md:flex-row @md:gap-1 @md:text-sm"
                                             [style.color]="option.key === 'notLinked' ? null : option.color"
                                         >
                                             @if (option.bars.length) {
