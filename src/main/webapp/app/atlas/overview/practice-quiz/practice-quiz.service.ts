@@ -9,6 +9,11 @@ export class PracticeQuizService {
 
     private readonly resourceUrl = 'api/atlas/courses';
 
+    /** Check whether released, eligible questions are available to start a quiz. */
+    isPracticeReady(courseId: number): Observable<boolean> {
+        return this.http.get<boolean>(`${this.resourceUrl}/${courseId}/smart-quizzes/ready`);
+    }
+
     /**
      * Start a new practice quiz session for the given course.
      */

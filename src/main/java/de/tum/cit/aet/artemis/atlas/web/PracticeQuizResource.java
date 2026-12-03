@@ -24,10 +24,12 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionReviewDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSessionSummaryDTO;
 import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.service.practice.PracticeQuizService;
+import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastStudentInCourse;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggle;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
+import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
@@ -55,6 +57,19 @@ public class PracticeQuizResource {
         this.practiceQuizService = practiceQuizService;
         this.courseRepository = courseRepository;
         this.userRepository = userRepository;
+    }
+
+    /**
+     * Checks whether a new quiz can draw any released questions.
+     *
+     * @param courseId the ID of the course
+     * @return whether a student can start a new quiz with the questions currently released for practice
+     */
+    @GetMapping("courses/{courseId}/smart-quizzes/ready")
+    @UsageInteraction(FeatureInteraction.AUTOMATIC)
+    @EnforceAtLeastStudentInCourse
+    public ResponseEntity<Boolean> isPracticeReady(@PathVariable long courseId) {
+        return ResponseEntity.ok(practiceQuizService.hasPracticeQuestions(courseId));
     }
 
     /**
