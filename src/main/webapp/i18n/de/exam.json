@@ -438,7 +438,7 @@
             "startExercisesTooltip": "Klausuraufgaben für alle generierten individuellen Klausuren vorbereiten",
             "evaluateQuizExercises": "Quizzes auswerten",
             "assessUnsubmittedStudentExams": "Nicht eingereichte Klausuren bewerten",
-            "searchForStudents": "Suche nach Studierenden-Logins oder Namen (Komma getrennt)",
+            "searchForStudents": "Suche nach Studierenden-Logins, Namen oder Matrikelnummern (Komma getrennt)",
             "student": "Studierende:r",
             "workingTime": "Bearbeitungszeit",
             "started": "Gestartet",
@@ -832,7 +832,7 @@
                     "numberCommunicationPosts": "Beiträge im Klausurkanal",
                     "numberAnswerPosts": "Antworten im Klausurkanal",
                     "numberBuilds": "Build-Jobs",
-                    "numberStudentExamsOfGroup": "Klausuren von Studierenden, die Aufgaben dieser Gruppe enthalten"
+                    "numberStudentExamsOfGroup": "Individuelle Klausuren, aus denen eine Aufgabe dieser Gruppe entfernt wird"
                 }
             },
             "reset": {
@@ -998,8 +998,9 @@
             }
         },
         "studentExamDetail": {
+            "missingExercises": "Diese individuelle Klausur enthält {{ actual }} von {{ expected }} vorgesehenen Aufgaben.",
             "studentExam": "Studierenden Klausur",
-            "studentTestExam": "Studierenden Test Klausur",
+            "studentTestExam": "Studierenden Übungsklausur",
             "testRun": "Testlauf",
             "exercises": "Aufgaben",
             "overview": "Übersicht",
