@@ -286,6 +286,9 @@
 
     /* User-Management */
     --user-management-background-color: rgba(255, 255, 255, 0.02);
+    --competency-relevance-low: #72a8cd;
+    --competency-relevance-medium: #94c8ed;
+    --competency-relevance-high: #c2e6ff;
     --competency-rings-red-bg: rgba(231, 76, 60, 0.2);
     --competency-rings-green-bg: rgba(0, 188, 140, 0.2);
 

@@ -10,42 +10,28 @@ import type { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-ti
 import type { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import type { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import type { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { Signal, computed, inject, linkedSignal } from '@angular/core';
+import { Signal, computed, inject } from '@angular/core';
 import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
-import { AccountService } from 'app/core/auth/account.service';
+import { CourseExerciseEditorMode } from './course-exercise-editor-mode';
 import { Exercise, ExerciseMode, ExerciseType, IncludedInOverallScore } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseValidationViewState, getBonusPointsInvalidReasons, getModeSectionInvalidReasons } from 'app/exercise/util/exercise-validation.util';
-import { COURSE_EXERCISE_EDITOR_MODE_KEY_PREFIX, LocalStorageService } from 'app/foundation/service/local-storage.service';
 
 type CourseAssignment = Exercise & { exampleSolution?: string };
 
-/** View state for the course text and file upload editors. The persisted preference contains no exercise data. */
+/** View state for course assignment editors. The persisted preference contains no exercise data. */
 export class CourseExerciseEditor {
-    private readonly accountService = inject(AccountService);
-    private readonly storage = inject(LocalStorageService);
-
-    private readonly preferenceKey = computed(() => {
-        const login = this.accountService.userIdentity()?.login;
-        return login ? COURSE_EXERCISE_EDITOR_MODE_KEY_PREFIX + login : undefined;
-    });
-    private readonly prefersSimple = linkedSignal(() => {
-        const key = this.preferenceKey();
-        return !key || this.storage.retrieve<boolean>(key) !== false;
-    });
-
-    readonly simple = computed(() => !this.exam() && this.prefersSimple());
+    private readonly mode = new CourseExerciseEditorMode(() => this.exam());
+    readonly simple = this.mode.simple;
+    readonly advancedOpened = this.mode.advancedOpened;
     readonly showTeam = showAdvancedField(this.simple, () => getModeSectionInvalidReasons(this.exercise()).length > 0);
     readonly solutionPublicationDateError = computed(() => {
         const exercise = this.exercise();
-        return !this.exam() && exercise.exampleSolutionPublicationDate && !exercise.exampleSolution
+        return !this.exam() && exercise.exampleSolutionPublicationDate && !this.hasExampleSolution()
             ? 'artemisApp.exercise.exampleSolutionPublicationDateRequiresExampleSolution'
             : undefined;
     });
     readonly showSolution = showAdvancedField(this.simple, () => !!this.solutionPublicationDateError());
     readonly showBonus = showAdvancedField(this.simple, () => getBonusPointsInvalidReasons(this.exercise()).length > 0);
-    /** Defer advanced controls until first use and keep their component-local edits across later switches. */
-    readonly advancedOpened = linkedSignal<boolean, boolean>({ source: this.simple, computation: (simple, previous) => !simple || !!previous?.value });
-
     private readonly titleChannel = computed(() => this.titleField()?.titleChannelNameComponent());
 
     readonly validationViewState = computed<ExerciseValidationViewState>(() => ({
@@ -89,6 +75,7 @@ export class CourseExerciseEditor {
         private readonly timeline: Signal<TimelineStatus>,
         private readonly markdownEditors: Signal<readonly Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>[]>,
         private readonly gradingDetails: Signal<Pick<GradingInstructionsDetailsComponent, 'prepareForSave'> | undefined>,
+        private readonly hasExampleSolution: () => boolean = () => !!this.exercise().exampleSolution,
     ) {}
 
     /** Subscribe once to the target course's category suggestions when its picker is first opened. */
@@ -128,14 +115,6 @@ export class CourseExerciseEditor {
         if (simple && this.gradingDetails()?.prepareForSave() === false) {
             return;
         }
-        this.prefersSimple.set(simple);
-        const key = this.preferenceKey();
-        if (key) {
-            try {
-                this.storage.store(key, simple);
-            } catch {
-                // Storage can be blocked or full. The selected mode still applies to the open form.
-            }
-        }
+        this.mode.select(simple);
     }
 }

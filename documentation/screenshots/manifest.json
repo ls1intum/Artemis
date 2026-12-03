@@ -1216,7 +1216,7 @@
             "user": "instructor",
             "route": "/course-management/{courseId}/lectures/{lecture:Software Architecture}/unit-management/text-units/create",
             "waitFor": "text=Linked Competencies",
-            "steps": [{ "click": "#competency-selector label" }],
+            "steps": [{ "click": "[data-testid=competency-relevance-medium] input" }],
             "selector": "jhi-competency-selection fieldset",
             "source": ["src/main/webapp/app/atlas/shared/competency-selection", "src/main/webapp/app/lecture/manage/lecture-units", "src/main/webapp/i18n/en/competency.json"]
         },
@@ -1512,6 +1512,7 @@
                 "width": 1440,
                 "height": 3200
             },
+            "steps": [{ "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")" }],
             "selector": "h3:text-is(\"Grading\")",
             "until": "jhi-form-footer",
             "source": ["src/main/webapp/app/modeling"],
@@ -2051,6 +2052,7 @@
                 "height": 3200
             },
             "steps": [
+                { "click": "[data-testid=\"switch-edit-mode-button\"] button:has-text(\"Switch to advanced mode\")" },
                 {
                     "click": "text=\"Team\""
                 },

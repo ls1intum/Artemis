@@ -240,7 +240,7 @@
         ],
         "e2e/course/CourseMessageInteractions.spec.ts": ["communication", "course", "exam", "iris", "lecture"],
         "e2e/course/CourseNotificationLayout.spec.ts": ["communication", "core", "course", "exam", "iris", "lecture"],
-        "e2e/course/CourseOnboarding.spec.ts": ["communication", "course", "iris", "lecture"],
+        "e2e/course/CourseOnboarding.spec.ts": ["communication", "course", "exercise", "fileupload", "iris", "lecture", "text"],
         "e2e/course/CourseOverviewSingleLoad.spec.ts": [
             "account",
             "assessment",

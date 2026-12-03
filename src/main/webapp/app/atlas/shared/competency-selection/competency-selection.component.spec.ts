@@ -19,9 +19,7 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.service';
 import { MODULE_FEATURE_ATLAS } from 'app/app.constants';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
-import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
 import { TumAetUiPaginatorComponent } from '@tumaet/ui-angular/paginator';
-import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 
 describe('CompetencySelection', () => {
     let fixture: ComponentFixture<CompetencySelectionComponent>;
@@ -79,7 +77,7 @@ describe('CompetencySelection', () => {
         fixture.detectChanges();
 
         const selector = fixture.debugElement.nativeElement.querySelector('#competency-selector');
-        expect(component.selectedCompetencyLinks).toBeUndefined();
+        expect(component.selectedCompetencyLinks()).toBeUndefined();
         expect(getCourseSpy).toHaveBeenCalledOnce();
         expect(getAllForCourseSpy).not.toHaveBeenCalled();
         expect(component.competencyLinks()).toHaveLength(2);
@@ -103,7 +101,7 @@ describe('CompetencySelection', () => {
         }));
 
         const renderedIds = () =>
-            Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLInputElement>('#competency-selector input[type=checkbox]'), (input) => input.id);
+            Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('#competency-selector tbody tr[data-testid]'), (row) => row.dataset.testid);
         const paginator = () => fixture.debugElement.query(By.directive(TumAetUiPaginatorComponent))?.componentInstance as TumAetUiPaginatorComponent | undefined;
         function search(value: string) {
             const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-testid=competency-search]');
@@ -118,6 +116,21 @@ describe('CompetencySelection', () => {
             expect(renderedIds()).toHaveLength(10);
             expect(!!fixture.nativeElement.querySelector('[data-testid=competency-search]')).toBe(count > 10);
             expect(!!paginator()).toBe(count > 10);
+        });
+
+        it('changes the page size around the current first row and keeps the size control available', () => {
+            vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies });
+            fixture.detectChanges();
+            paginator()!.pageChange.emit(2);
+            fixture.detectChanges();
+            paginator()!.pageSizeChange.emit(20);
+            fixture.detectChanges();
+            expect(paginator()!.page()).toBe(1);
+            expect(renderedIds()).toEqual(['competency-21']);
+            paginator()!.pageSizeChange.emit(50);
+            fixture.detectChanges();
+            expect(paginator()!.page()).toBe(0);
+            expect(renderedIds()).toHaveLength(21);
         });
 
         it('combines full-list search, learning level and linked status without modifying the form', () => {
@@ -146,7 +159,7 @@ describe('CompetencySelection', () => {
             expect(renderedIds()).toEqual(['competency-20']);
             search('COMPETENCY 20');
             expect(renderedIds()).toEqual(['competency-20']);
-            expect(component.selectedCompetencyLinks?.[0].weight).toBe(1);
+            expect(component.selectedCompetencyLinks()?.[0].weight).toBe(1);
             expect(change).not.toHaveBeenCalled();
         });
 
@@ -160,12 +173,12 @@ describe('CompetencySelection', () => {
             paginator()!.pageChange.emit(1);
             fixture.detectChanges();
             expect(renderedIds()).toEqual(['competency-11']);
-            (fixture.nativeElement.querySelector('#competency-11') as HTMLInputElement).click();
+            (fixture.nativeElement.querySelector('[data-testid=competency-11] [data-testid=competency-relevance-notLinked] input') as HTMLInputElement).click();
             fixture.detectChanges();
             expect(renderedIds()).toHaveLength(10);
             expect(document.activeElement).toBe(fixture.nativeElement.querySelector('[data-testid=competency-search]'));
-            expect(component.selectedCompetencyLinks).toHaveLength(10);
-            expect(component.selectedCompetencyLinks?.every((link) => link.weight === 1)).toBe(true);
+            expect(component.selectedCompetencyLinks()).toHaveLength(10);
+            expect(component.selectedCompetencyLinks()?.every((link) => link.weight === 1)).toBe(true);
         });
 
         it('rechecks a partial cache before accepting or removing saved links', () => {
@@ -179,9 +192,9 @@ describe('CompetencySelection', () => {
             expect(request).toHaveBeenCalledExactlyOnceWith(1);
             loaded.next(new HttpResponse({ body: competencies }));
             fixture.detectChanges();
-            component.toggleCompetency(component.competencyLinks()![0]);
-            expect(component.selectedCompetencyLinks?.map((link) => link.competency?.id)).toEqual([21, 1]);
-            expect(component.selectedCompetencyLinks?.[0].weight).toBe(1);
+            component.setRelevance(component.competencyLinks()![0], 1);
+            expect(component.selectedCompetencyLinks()?.map((link) => link.competency?.id)).toEqual([21, 1]);
+            expect(component.selectedCompetencyLinks()?.[0].weight).toBe(1);
         });
 
         it('retains the saved weight when the form supplies links before cached competencies load', () => {
@@ -190,8 +203,8 @@ describe('CompetencySelection', () => {
             fixture.detectChanges();
             const link = component.competencyLinks()!.find((item) => item.competency?.id === 21)!;
             expect(link.weight).toBe(1);
-            component.updateLinkWeight(link, 0.25);
-            expect(component.selectedCompetencyLinks?.[0].weight).toBe(0.25);
+            component.setRelevance(link, 0.25);
+            expect(component.selectedCompetencyLinks()?.[0].weight).toBe(0.25);
         });
     });
 
@@ -240,8 +253,8 @@ describe('CompetencySelection', () => {
         fixture.detectChanges();
 
         component.writeValue([new CompetencyLearningObjectLink({ id: 1, title: 'other' } as Competency, 1)]);
-        expect(component.selectedCompetencyLinks).toHaveLength(1);
-        expect(component.selectedCompetencyLinks?.first()?.competency?.title).toBe('test');
+        expect(component.selectedCompetencyLinks()).toHaveLength(1);
+        expect(component.selectedCompetencyLinks()?.first()?.competency?.title).toBe('test');
     });
 
     it('should update link weight when value is written', () => {
@@ -255,9 +268,9 @@ describe('CompetencySelection', () => {
             new CompetencyLearningObjectLink({ id: 1, title: 'other' } as Competency, 0.5),
             new CompetencyLearningObjectLink({ id: 3, title: 'otherMore' } as Competency, 1),
         ]);
-        expect(component.selectedCompetencyLinks).toHaveLength(2);
-        expect(component.selectedCompetencyLinks?.first()?.weight).toBe(0.5);
-        expect(component.selectedCompetencyLinks?.last()?.weight).toBe(1);
+        expect(component.selectedCompetencyLinks()).toHaveLength(2);
+        expect(component.selectedCompetencyLinks()?.first()?.weight).toBe(0.5);
+        expect(component.selectedCompetencyLinks()?.last()?.weight).toBe(1);
     });
 
     it('should trigger change detection after loading competencies', () => {
@@ -273,31 +286,30 @@ describe('CompetencySelection', () => {
         vi.spyOn(courseStorageService, 'getCourse').mockReturnValue({ competencies: [competency1, competency2, competency3] });
 
         fixture.detectChanges();
-        expect(component.selectedCompetencyLinks).toBeUndefined();
+        expect(component.selectedCompetencyLinks()).toBeUndefined();
 
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency1, 1));
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency2, 1));
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency3, 1));
+        component.setRelevance(new CompetencyLearningObjectLink(competency1, 1), 1);
+        component.setRelevance(new CompetencyLearningObjectLink(competency2, 1), 1);
+        component.setRelevance(new CompetencyLearningObjectLink(competency3, 1), 1);
 
-        expect(component.selectedCompetencyLinks).toHaveLength(3);
-        expect(component.selectedCompetencyLinks).toContainEqual(new CompetencyLearningObjectLink(competency3, 1));
+        expect(component.selectedCompetencyLinks()).toHaveLength(3);
+        expect(component.selectedCompetencyLinks()).toContainEqual(new CompetencyLearningObjectLink(competency3, 1));
 
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency2, 1));
+        component.setRelevance(new CompetencyLearningObjectLink(competency2, 1), 'notLinked');
 
-        expect(component.selectedCompetencyLinks).toHaveLength(2);
-        expect(component.selectedCompetencyLinks).not.toContainEqual(new CompetencyLearningObjectLink(competency2, 1));
+        expect(component.selectedCompetencyLinks()).toHaveLength(2);
+        expect(component.selectedCompetencyLinks()).not.toContainEqual(new CompetencyLearningObjectLink(competency2, 1));
 
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency1, 1));
-        component.toggleCompetency(new CompetencyLearningObjectLink(competency3, 1));
+        component.setRelevance(new CompetencyLearningObjectLink(competency1, 1), 'notLinked');
+        component.setRelevance(new CompetencyLearningObjectLink(competency3, 1), 'notLinked');
 
-        expect(component.selectedCompetencyLinks).toBeUndefined();
+        expect(component.selectedCompetencyLinks()).toBeUndefined();
     });
 
     it('should register onchange', () => {
-        component.checkboxStates.set({});
         const registerSpy = vi.fn();
         component.registerOnChange(registerSpy);
-        component.toggleCompetency(new CompetencyLearningObjectLink({ id: 1 }, 1));
+        component.setRelevance(new CompetencyLearningObjectLink({ id: 1 }, 1), 1);
         expect(registerSpy).toHaveBeenCalled();
     });
 
@@ -325,22 +337,24 @@ describe('CompetencySelection', () => {
         component.writeValue([new CompetencyLearningObjectLink({ id: 1 }, 0.5)]);
         fixture.detectChanges();
         await fixture.whenStable();
-
-        expect(fixture.debugElement.query(By.directive(TumAetUiCheckboxComponent)).componentInstance.checked()).toBe(true);
-        const weightSelect = fixture.debugElement.query(By.directive(TumAetUiSelectComponent));
-        expect(weightSelect).not.toBeNull();
-        const checkbox = fixture.nativeElement.querySelector('input[type="checkbox"]') as HTMLInputElement;
-        checkbox.click();
         fixture.detectChanges();
-        expect(onChange).toHaveBeenCalledWith(undefined);
-        expect(onTouched).toHaveBeenCalled();
 
-        component.writeValue([new CompetencyLearningObjectLink({ id: 1 }, 0.5)]);
+        const radio = (key: string) => fixture.nativeElement.querySelector(`[data-testid=competency-relevance-${key}] input`) as HTMLInputElement;
+        expect(radio('medium').checked).toBe(true);
+        radio('high').click();
+        fixture.detectChanges();
+        expect(onChange).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ weight: 1 })]);
+        radio('notLinked').click();
+        fixture.detectChanges();
+        expect(onChange).toHaveBeenLastCalledWith(undefined);
+        expect(onTouched).toHaveBeenCalledTimes(2);
+
         component.setDisabledState?.(true);
         fixture.detectChanges();
         await fixture.whenStable();
-        expect(checkbox.disabled).toBe(true);
-        expect(fixture.debugElement.query(By.directive(TumAetUiSelectComponent)).componentInstance.disabled()).toBe(true);
+        fixture.detectChanges();
+        expect(radio('notLinked').disabled).toBe(true);
+        expect(radio('low').disabled).toBe(true);
     });
 
     describe('refreshWithLinks', () => {
@@ -379,10 +393,10 @@ describe('CompetencySelection', () => {
             component.refreshWithLinks([new CompetencyLearningObjectLink(competency1, 0.5), new CompetencyLearningObjectLink(createdCompetency, 1)]);
 
             expect(component.competencyLinks()).toHaveLength(3);
-            expect(component.selectedCompetencyLinks).toHaveLength(2);
-            expect(component.selectedCompetencyLinks?.first()?.weight).toBe(0.5);
-            expect(component.checkboxStates()).toEqual({ 1: true, 2: false, 3: true });
-            expect(onChangeSpy).toHaveBeenCalledWith(component.selectedCompetencyLinks);
+            expect(component.selectedCompetencyLinks()).toHaveLength(2);
+            expect(component.selectedCompetencyLinks()?.first()?.weight).toBe(0.5);
+
+            expect(onChangeSpy).toHaveBeenCalledWith(component.selectedCompetencyLinks());
         });
 
         it('should keep the AI provenance of refreshed links when the selection is edited afterwards', () => {
@@ -392,7 +406,7 @@ describe('CompetencySelection', () => {
 
             component.refreshWithLinks([new CompetencyLearningObjectLink(competency1, 0.5, true)]);
             const competency2Link = component.competencyLinks()!.find((link) => link.competency?.id === competency2.id)!;
-            component.toggleCompetency(competency2Link);
+            component.setRelevance(competency2Link, 1);
 
             const emittedLinks = emitSpy.mock.lastCall![0]!;
             expect(emittedLinks.find((link) => link.competency?.id === competency1.id)?.generatedByAi).toBe(true);
@@ -405,10 +419,10 @@ describe('CompetencySelection', () => {
 
             component.refreshWithLinks([new CompetencyLearningObjectLink(competency1, 0.5, true)]);
             const competency1Link = component.competencyLinks()!.find((link) => link.competency?.id === competency1.id)!;
-            component.toggleCompetency(competency1Link);
-            component.toggleCompetency(competency1Link);
+            component.setRelevance(competency1Link, 'notLinked');
+            component.setRelevance(competency1Link, 0.5);
 
-            expect(component.selectedCompetencyLinks?.first()?.generatedByAi).toBe(false);
+            expect(component.selectedCompetencyLinks()?.first()?.generatedByAi).toBe(false);
         });
 
         it('should apply links that arrived while loading without emitting valueChange (regression: infinite valueChange loop)', () => {
@@ -421,8 +435,8 @@ describe('CompetencySelection', () => {
             component.refreshWithLinks([new CompetencyLearningObjectLink(competency1, 0.5)]);
             competenciesLoaded.next(new HttpResponse({ body: [competency1, competency2] }));
 
-            expect(component.selectedCompetencyLinks).toHaveLength(1);
-            expect(component.checkboxStates()).toEqual({ 1: true, 2: false });
+            expect(component.selectedCompetencyLinks()).toHaveLength(1);
+
             expect(emitSpy).not.toHaveBeenCalled();
         });
     });
@@ -437,7 +451,7 @@ describe('CompetencySelection', () => {
 
             fixture.detectChanges();
 
-            component.toggleCompetency(new CompetencyLearningObjectLink(competency, 1));
+            component.setRelevance(new CompetencyLearningObjectLink(competency, 1), 1);
 
             expect(emitSpy).toHaveBeenCalled();
         });

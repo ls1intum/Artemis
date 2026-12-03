@@ -438,6 +438,9 @@
     --user-management-background-color: rgba(0, 0, 0, 0.02);
 
     /* Competency Rings */
+    --competency-relevance-low: #467394;
+    --competency-relevance-medium: #275c87;
+    --competency-relevance-high: #153f6b;
     --competency-rings-red: var(--red);
     --competency-rings-red-bg: rgba(220, 53, 69, 0.2);
     --competency-rings-green: var(--green);

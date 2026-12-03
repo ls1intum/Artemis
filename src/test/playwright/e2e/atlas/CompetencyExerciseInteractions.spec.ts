@@ -1,21 +1,11 @@
 import { test } from '../../support/fixtures';
 import { admin } from '../../support/users';
-import { Page, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
 import { SEED_COURSES } from '../../support/seedData';
 import { generateUUID } from '../../support/utils';
 
 const course = { id: SEED_COURSES.atlas1.id } as any;
-
-async function setCompetencyLinked(page: Page, title: string, linked: boolean) {
-    const search = page.getByTestId('competency-search');
-    const competency = page.getByRole('checkbox', { name: title, exact: true });
-    await expect(search.or(competency).first()).toBeVisible();
-    if (await search.isVisible()) {
-        await search.fill(title);
-    }
-    await competency.setChecked(linked);
-}
 
 test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
     let exercise: TextExercise;
@@ -42,7 +32,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
 
         // Link competency
-        await setCompetencyLinked(page, competenciesData[0].title, true);
+        await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
@@ -61,7 +51,7 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
-        await setCompetencyLinked(page, competenciesData[0].title, true);
+        await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
@@ -70,9 +60,9 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
 
         // Remove first competency
-        await setCompetencyLinked(page, competenciesData[0].title, false);
+        await competencyManagement.setRelevance(competenciesData[0].title, 'notLinked');
         // Add second competency
-        await setCompetencyLinked(page, competenciesData[1].title, true);
+        await competencyManagement.setRelevance(competenciesData[1].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
 
         // Verify first competency is unlinked and second is linked
@@ -89,19 +79,19 @@ test.describe('Competency Exercise Linking', { tag: '@fast' }, () => {
         await expect(page.getByRole('button', { name: 'Start exercise' })).toBeVisible();
     });
 
-    test('Removes competency from exercise when unlinking', async ({ page, courseManagementExercises }) => {
+    test('Removes competency from exercise when unlinking', async ({ page, courseManagementExercises, competencyManagement }) => {
         // Link exercise first
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
         await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode' }).click();
-        await setCompetencyLinked(page, competenciesData[0].title, true);
+        await competencyManagement.setRelevance(competenciesData[0].title, 'medium');
         await page.getByRole('button', { name: 'Save' }).click();
         await expect(page.getByText(competenciesData[0].title)).toBeVisible();
 
         // Unlink exercise
         await page.goto(`/course-management/${course.id}/exercises`);
         await courseManagementExercises.openExerciseEditForm(exercise.id!);
-        await setCompetencyLinked(page, competenciesData[0].title, false);
+        await competencyManagement.setRelevance(competenciesData[0].title, 'notLinked');
         await page.getByRole('button', { name: 'Save' }).click();
 
         await expect(page.getByText(competenciesData[0].title)).not.toBeVisible();

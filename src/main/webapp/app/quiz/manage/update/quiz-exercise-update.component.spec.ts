@@ -708,7 +708,11 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(prepareEntitySpy).toHaveBeenCalledWith(comp.quizExercise());
                 expect(comp.savedEntity).toEqual(new QuizExercise(undefined, undefined));
                 expect(comp.quizExercise().course).toEqual(course);
+                expect(courseServiceStub).not.toHaveBeenCalled();
+                comp.editorMode.select(false);
+                TestBed.tick();
                 expect(courseServiceStub).toHaveBeenCalledWith(course.id);
+                expect(comp.existingCategories()).toEqual(testExistingCategories);
             });
 
             it('should set entity to quiz exercise if quiz exercise defined', () => {
@@ -729,9 +733,11 @@ describe('QuizExerciseUpdateComponent', () => {
                 expect(comp.quizExercise().exerciseGroup).toEqual(comp.exerciseGroup);
             });
 
-            it('should call on error if course service fails', () => {
+            it('should report failure to load category suggestions in Advanced mode', () => {
                 courseServiceStub.mockReturnValue(throwError(() => ({ status: 404 })));
                 comp.init();
+                comp.editorMode.select(false);
+                TestBed.tick();
                 expect(alertServiceStub).toHaveBeenCalledOnce();
             });
 

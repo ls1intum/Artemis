@@ -1,4 +1,4 @@
-import { Component, ElementRef, OnInit, computed, forwardRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnInit, afterRenderEffect, computed, forwardRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -27,9 +27,16 @@ import { TranslateService } from '@ngx-translate/core';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_ATLAS } from 'app/app.constants';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons';
+import { TumAetUiRadioButtonComponent } from '@tumaet/ui-angular/radio-button';
+import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
+import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 
 type LevelFilter = CompetencyTaxonomy | 'all' | 'none';
+
+type Relevance = number | 'notLinked';
+let nextPickerId = 0;
 
 @Component({
     selector: 'jhi-competency-selection',
@@ -47,6 +54,9 @@ type LevelFilter = CompetencyTaxonomy | 'all' | 'none';
         TumAetUiInputDirective,
         TumAetUiPaginatorComponent,
         TumAetUiCheckboxComponent,
+        TumAetUiRadioButtonComponent,
+        TumAetUiTableDirective,
+        TumAetUiTableLayoutComponent,
         TumAetUiSelectComponent,
         TumAetUiTooltipDirective,
         FaIconComponent,
@@ -68,34 +78,32 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
     availableCount = output<number>();
 
     readonly disabled = signal(false);
-    // selected competencies
-    selectedCompetencyLinks?: CompetencyLearningObjectLink[];
-    // all course competencies
+    readonly selectedCompetencyLinks = signal<CompetencyLearningObjectLink[] | undefined>(undefined);
     readonly competencyLinks = signal<CompetencyLearningObjectLink[] | undefined>(undefined);
-
-    readonly checkboxStates = signal<Record<number, boolean>>({});
-    protected readonly pageSize = 10;
+    protected readonly linkedIds = computed(() => new Set(this.selectedCompetencyLinks()?.map((link) => link.competency?.id)));
+    protected readonly pickerId = 'competency-picker-' + nextPickerId++;
+    protected readonly pageSize = signal(10);
     protected readonly search = signal('');
     protected readonly level = signal<LevelFilter>('all');
     protected readonly linkedOnly = signal(false);
-    protected readonly largeList = computed(() => (this.competencyLinks()?.length ?? 0) > this.pageSize);
-    protected readonly linkedCount = computed(() => Object.values(this.checkboxStates()).filter(Boolean).length);
+    protected readonly largeList = computed(() => (this.competencyLinks()?.length ?? 0) > 10);
     private readonly languageChange = toSignal(this.translateService.onLangChange);
     private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('query');
     private cachedCourseId?: number;
     protected readonly levelOptions = computed(() => {
         this.languageChange();
         const present = new Set(this.competencyLinks()?.map((link) => link.competency?.taxonomy));
-        const options: { value: LevelFilter; label: string }[] = Object.values(CompetencyTaxonomy)
+        const options: { value: LevelFilter; label: string; icon: IconProp }[] = Object.values(CompetencyTaxonomy)
             .filter((level) => present.has(level))
             .map((value) => ({
                 value,
+                icon: getIcon(value),
                 label: this.translateService.instant('artemisApp.courseCompetency.taxonomies.' + value),
             }));
         if (present.has(undefined)) {
-            options.push({ value: 'none', label: this.translateService.instant('artemisApp.courseCompetency.taxonomies.none') });
+            options.push({ value: 'none', icon: getIcon(), label: this.translateService.instant('artemisApp.courseCompetency.taxonomies.none') });
         }
-        return [{ value: 'all', label: this.translateService.instant('artemisApp.competency.link.allLevels') }, ...options];
+        return [{ value: 'all', icon: faLayerGroup, label: this.translateService.instant('artemisApp.competency.link.allLevels') }, ...options];
     });
     protected readonly filteredLinks = computed(() => {
         const links = this.competencyLinks() ?? [];
@@ -105,22 +113,22 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
         const term = this.search().trim().toLowerCase();
         const level = this.level();
         const linkedOnly = this.linkedOnly();
-        const selected = this.checkboxStates();
+        const selected = this.linkedIds();
         return links.filter(
             ({ competency }) =>
                 competency?.id &&
-                (!linkedOnly || selected[competency.id]) &&
+                (!linkedOnly || selected.has(competency.id)) &&
                 (level === 'all' || (competency.taxonomy ?? 'none') === level) &&
                 (!term || competency.title?.toLowerCase().includes(term) || competency.description?.toLowerCase().includes(term)),
         );
     });
     protected readonly page = linkedSignal<number, number>({
-        source: () => Math.max(0, Math.ceil(this.filteredLinks().length / this.pageSize) - 1),
+        source: () => Math.max(0, Math.ceil(this.filteredLinks().length / this.pageSize()) - 1),
         computation: (lastPage, previous) => Math.min(previous?.value ?? 0, lastPage),
     });
     protected readonly visibleLinks = computed(() => {
-        const start = this.page() * this.pageSize;
-        return this.filteredLinks().slice(start, start + this.pageSize);
+        const start = this.page() * this.pageSize();
+        return this.filteredLinks().slice(start, start + this.pageSize());
     });
     protected clearFilters(): void {
         this.searchInput()?.nativeElement.focus();
@@ -138,19 +146,43 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
     _onChange = (_value: CompetencyLearningObjectLink[] | undefined) => {};
     private onTouched = () => {};
 
-    protected readonly HIGH_COMPETENCY_LINK_WEIGHT = HIGH_COMPETENCY_LINK_WEIGHT;
-    protected readonly MEDIUM_COMPETENCY_LINK_WEIGHT = MEDIUM_COMPETENCY_LINK_WEIGHT;
-    protected readonly LOW_COMPETENCY_LINK_WEIGHT = LOW_COMPETENCY_LINK_WEIGHT;
-    protected readonly LOW_COMPETENCY_LINK_WEIGHT_CUT_OFF = LOW_COMPETENCY_LINK_WEIGHT_CUT_OFF; // halfway between low and medium
-    protected readonly MEDIUM_COMPETENCY_LINK_WEIGHT_CUT_OFF = MEDIUM_COMPETENCY_LINK_WEIGHT_CUT_OFF;
-    // halfway between medium and high
+    protected readonly relevanceOptions = [
+        { key: 'notLinked', color: 'var(--tumaet-ui-muted-color)', value: 'notLinked' },
+        { key: 'low', color: 'var(--competency-relevance-low)', value: LOW_COMPETENCY_LINK_WEIGHT },
+        { key: 'medium', color: 'var(--competency-relevance-medium)', value: MEDIUM_COMPETENCY_LINK_WEIGHT },
+        { key: 'high', color: 'var(--competency-relevance-high)', value: HIGH_COMPETENCY_LINK_WEIGHT },
+    ] as const;
 
-    protected get weightOptions() {
-        return [
-            { value: LOW_COMPETENCY_LINK_WEIGHT, label: this.translateService.instant('artemisApp.competency.link.weightLabels.low') },
-            { value: MEDIUM_COMPETENCY_LINK_WEIGHT, label: this.translateService.instant('artemisApp.competency.link.weightLabels.medium') },
-            { value: HIGH_COMPETENCY_LINK_WEIGHT, label: this.translateService.instant('artemisApp.competency.link.weightLabels.high') },
-        ];
+    private readonly table = viewChild<ElementRef<HTMLTableElement>>('table');
+
+    constructor() {
+        afterRenderEffect(() => {
+            this.page();
+            this.pageSize();
+            this.search();
+            this.level();
+            this.linkedOnly();
+            const scrollBody = this.table()?.nativeElement.parentElement;
+            if (scrollBody) {
+                scrollBody.scrollTop = 0;
+            }
+        });
+    }
+
+    protected changePageSize(size: number): void {
+        const firstRow = this.page() * this.pageSize();
+        this.pageSize.set(size);
+        this.page.set(Math.floor(firstRow / size));
+    }
+
+    protected relevanceOf(link: CompetencyLearningObjectLink): Relevance {
+        if (!this.linkedIds().has(link.competency?.id)) {
+            return 'notLinked';
+        }
+        if (link.weight < LOW_COMPETENCY_LINK_WEIGHT_CUT_OFF) {
+            return LOW_COMPETENCY_LINK_WEIGHT;
+        }
+        return link.weight < MEDIUM_COMPETENCY_LINK_WEIGHT_CUT_OFF ? MEDIUM_COMPETENCY_LINK_WEIGHT : HIGH_COMPETENCY_LINK_WEIGHT;
     }
 
     ngOnInit(): void {
@@ -205,53 +237,44 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
             return new CompetencyLearningObjectLink(competency, MEDIUM_COMPETENCY_LINK_WEIGHT);
         });
         this.competencyLinks.set(competencyLinks);
-        if (this.selectedCompetencyLinks) {
+        const selected = this.selectedCompetencyLinks();
+        if (selected) {
             // A form can write its saved links before the cached course is initialized.
-            this.writeValue(this.selectedCompetencyLinks);
+            this.writeValue(selected);
+        }
+    }
+
+    setRelevance(link: CompetencyLearningObjectLink, relevance: Relevance): void {
+        const id = link.competency?.id;
+        if (!id || this.disabled() || this.relevanceOf(link) === relevance) {
+            return;
+        }
+
+        const selected = this.selectedCompetencyLinks() ?? [];
+        if (relevance === 'notLinked') {
+            if (this.linkedOnly()) {
+                this.searchInput()?.nativeElement.focus();
+            }
+            const remaining = selected.filter((item) => item.competency?.id !== id);
+            this.selectedCompetencyLinks.set(remaining.length ? remaining : undefined);
         } else {
-            this.checkboxStates.set({});
-        }
-    }
-
-    toggleCompetency(newValue: CompetencyLearningObjectLink) {
-        if (newValue.competency?.id) {
-            if (this.checkboxStates()[newValue.competency.id]) {
-                if (this.linkedOnly()) {
-                    this.searchInput()?.nativeElement.focus();
-                }
-                this.selectedCompetencyLinks = this.selectedCompetencyLinks?.filter((value) => value.competency?.id !== newValue.competency?.id);
-            } else {
-                // A competency ticked by hand is a manual link, even if an AI suggestion had selected it before.
-                newValue.generatedByAi = false;
-                this.selectedCompetencyLinks = [...(this.selectedCompetencyLinks ?? []), newValue];
+            const alreadyLinked = this.linkedIds().has(id);
+            if (!alreadyLinked) {
+                link.generatedByAi = false;
             }
-
-            const competencyId = newValue.competency.id;
-            this.checkboxStates.update((states) => cloneWith(states, { [competencyId]: !states[competencyId] }));
-
-            // make sure to do not send an empty list to server
-            if (!this.selectedCompetencyLinks?.length) {
-                this.selectedCompetencyLinks = undefined;
-            }
-
-            this.onTouched();
-            this._onChange(this.selectedCompetencyLinks);
-            this.valueChange.emit(this.selectedCompetencyLinks);
+            link.weight = relevance;
+            this.selectedCompetencyLinks.set(alreadyLinked ? [...selected] : [...selected, link]);
         }
-    }
-
-    updateLinkWeight(link: CompetencyLearningObjectLink, value: number) {
-        link.weight = value;
 
         this.onTouched();
-        this._onChange(this.selectedCompetencyLinks);
-        this.valueChange.emit(this.selectedCompetencyLinks);
+        this._onChange(this.selectedCompetencyLinks());
+        this.valueChange.emit(this.selectedCompetencyLinks());
     }
 
     writeValue(value?: CompetencyLearningObjectLink[]): void {
         const competencyLinks = this.competencyLinks();
         if (!competencyLinks) {
-            this.selectedCompetencyLinks = value ?? [];
+            this.selectedCompetencyLinks.set(value ?? []);
             return;
         }
         const availableIds = new Set(competencyLinks.map((link) => link.competency?.id));
@@ -260,13 +283,12 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
             // Reconcile against this course before exposing editable links.
             const courseId = this.cachedCourseId;
             this.cachedCourseId = undefined;
-            this.selectedCompetencyLinks = value;
+            this.selectedCompetencyLinks.set(value);
             this.competencyLinks.set(undefined);
             this.loadCourseCompetencies(courseId);
             return;
         }
         const selectedById = new Map(value?.map((link) => [link.competency?.id, link]));
-        const states: Record<number, boolean> = {};
         const selected: CompetencyLearningObjectLink[] = [];
         for (const link of competencyLinks) {
             const id = link.competency?.id;
@@ -274,7 +296,6 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
                 continue;
             }
             const saved = selectedById.get(id);
-            states[id] = !!saved;
             link.weight = saved?.weight ?? MEDIUM_COMPETENCY_LINK_WEIGHT;
             link.generatedByAi = saved?.generatedByAi ?? false;
             if (saved) {
@@ -282,13 +303,12 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
             }
         }
         // Keep the form and the visible rows on the same link objects, including after paging.
-        this.selectedCompetencyLinks = selected;
-        this.checkboxStates.set(states);
+        this.selectedCompetencyLinks.set(selected);
         this.competencyLinks.set([...competencyLinks]);
     }
 
     /**
-     * Merges new competencies from the given links into the available list and rebuilds selection/checkbox state.
+     * Merges new competencies from the given links into the available list and rebuilds the current selection.
      * This is a programmatic refresh, so it must not emit valueChange: the caller already knows the links, and
      * echoing them back to a parent that refreshes on valueChange loops forever.
      */
@@ -321,7 +341,7 @@ export class CompetencySelectionComponent implements OnInit, ControlValueAccesso
 
         // Notify the form control of the change to maintain ControlValueAccessor contract
         if (this._onChange) {
-            this._onChange(this.selectedCompetencyLinks);
+            this._onChange(this.selectedCompetencyLinks());
         }
     }
 

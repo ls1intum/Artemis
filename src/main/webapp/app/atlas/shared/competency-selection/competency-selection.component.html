@@ -5,12 +5,25 @@
         @if (description()) {
             <p class="mb-2 text-sm text-muted-color">{{ description() }}</p>
         }
+        <p class="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm" [id]="pickerId + '-guide'" data-testid="competency-relevance-guide">
+            <span>{{ 'artemisApp.competency.link.relevanceForMastery' | artemisTranslate }}</span>
+            @for (option of relevanceOptions; track option.key) {
+                @if (option.key !== 'notLinked') {
+                    <span
+                        ><strong [style.color]="option.color">{{ 'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate }}</strong> ·
+                        {{ 'artemisApp.competency.link.weightHints.' + option.key | artemisTranslate }}</span
+                    >
+                }
+            }
+        </p>
         <div class="@container min-w-0 rounded border border-(--border-color)">
             @if (largeList()) {
                 <div class="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-(--border-color) p-3">
-                    <tumaet-ui-form-field class="min-w-0 grow basis-52" [label]="'artemisApp.competency.link.search' | artemisTranslate">
+                    <label class="m-0 flex min-w-0 grow basis-52 flex-col gap-1 text-sm font-medium" [for]="pickerId + '-search'">
+                        <span>{{ 'artemisApp.competency.link.search' | artemisTranslate }}</span>
                         <input
                             #query
+                            [tumAetUiInputId]="pickerId + '-search'"
                             type="search"
                             tumAetUiInput
                             tumAetUiInputSize="small"
@@ -21,7 +34,7 @@
                             (input)="search.set(query.value); page.set(0)"
                             (keydown.enter)="$event.preventDefault()"
                         />
-                    </tumaet-ui-form-field>
+                    </label>
                     @if (levelOptions().length > 2) {
                         <tumaet-ui-form-field class="min-w-0 grow basis-36" [label]="'artemisApp.competency.link.level' | artemisTranslate">
                             <tumaet-ui-select
@@ -30,6 +43,7 @@
                                 size="small"
                                 [options]="levelOptions()"
                                 optionLabel="label"
+                                optionIcon="icon"
                                 optionValue="value"
                                 [ngModel]="level()"
                                 [ngModelOptions]="{ standalone: true }"
@@ -44,73 +58,109 @@
                             [ngModelOptions]="{ standalone: true }"
                             (ngModelChange)="linkedOnly.set($event); page.set(0)"
                         />
-                        {{ 'artemisApp.competency.link.linkedOnly' | artemisTranslate: { count: linkedCount() } }}
+                        {{ 'artemisApp.competency.link.linkedOnly' | artemisTranslate }}
                     </label>
                 </div>
             }
-            <div class="grid min-w-0 gap-x-6 gap-y-1 px-3 py-2 @2xl:grid-cols-2" id="competency-selector">
-                @for (competencyLink of visibleLinks(); track competencyLink.competency?.id) {
-                    @if (competencyLink.competency; as competency) {
-                        @if (competency.id) {
-                            <div class="min-w-0 py-1">
-                                <div class="flex items-center gap-2">
-                                    <tumaet-ui-checkbox
-                                        [inputId]="'competency-' + competency.id"
-                                        [ngModel]="checkboxStates()[competency.id]"
-                                        (ngModelChange)="toggleCompetency(competencyLink)"
-                                        [ngModelOptions]="{ standalone: true }"
-                                        [disabled]="disabled()"
-                                    />
-                                    <label for="competency-{{ competency.id }}" class="m-0 min-w-0 cursor-pointer wrap-anywhere">
-                                        <fa-icon [icon]="getIcon(competency.taxonomy)" [fixedWidth]="true" aria-hidden="true" />
-                                        <span>{{ competency.title }}</span>
-                                    </label>
-                                </div>
-                                @if (checkboxStates()[competency.id]) {
-                                    <div class="ms-6 mt-1 flex items-center gap-2 text-sm text-muted-color">
-                                        <span>{{ 'artemisApp.competency.link.relevance' | artemisTranslate }}</span>
-                                        <tumaet-ui-select
-                                            [ariaLabel]="'accessibility.competencyWeight' | artemisTranslate: { title: competency.title }"
-                                            [options]="weightOptions"
-                                            optionLabel="label"
-                                            optionValue="value"
-                                            size="small"
-                                            [disabled]="disabled()"
-                                            [ngModel]="
-                                                competencyLink.weight < LOW_COMPETENCY_LINK_WEIGHT_CUT_OFF
-                                                    ? LOW_COMPETENCY_LINK_WEIGHT
-                                                    : competencyLink.weight < MEDIUM_COMPETENCY_LINK_WEIGHT_CUT_OFF
-                                                      ? MEDIUM_COMPETENCY_LINK_WEIGHT
-                                                      : HIGH_COMPETENCY_LINK_WEIGHT
-                                            "
-                                            [ngModelOptions]="{ standalone: true }"
-                                            (ngModelChange)="updateLinkWeight(competencyLink, $event)"
-                                            [tumAetUiTooltip]="'artemisApp.competency.link.weightTooltip' | artemisTranslate"
-                                        />
-                                    </div>
+            <div [style.height]="largeList() ? 'clamp(15rem, 50dvh, 23rem)' : null">
+                <tumaet-ui-table-layout [fill]="largeList()">
+                    <table #table tumAetUiTable size="small" id="competency-selector" [attr.aria-describedby]="pickerId + '-guide'" class="w-full table-fixed">
+                        <caption class="sr-only">
+                            {{
+                                'artemisApp.competency.link.relevance' | artemisTranslate
+                            }}
+                        </caption>
+                        <colgroup>
+                            <col />
+                            @for (option of relevanceOptions; track option.key) {
+                                <col class="w-[16%] @xl:w-20" />
+                            }
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th scope="col">{{ 'global.menu.entities.competency' | artemisTranslate }}</th>
+                                @for (option of relevanceOptions; track option.key) {
+                                    <th scope="col" class="px-0.5! @md:px-2!">
+                                        <span class="block text-center wrap-anywhere whitespace-normal" [style.color]="option.key === 'notLinked' ? null : option.color">{{
+                                            'artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate
+                                        }}</span>
+                                    </th>
                                 }
-                            </div>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @for (link of visibleLinks(); track link.competency?.id) {
+                                @if (link.competency; as competency) {
+                                    <tr [attr.data-testid]="'competency-' + competency.id">
+                                        <th scope="row" class="ps-2 text-start font-normal">
+                                            <span class="flex items-center gap-2 whitespace-normal">
+                                                @let levelLabel = 'artemisApp.courseCompetency.taxonomies.' + (competency.taxonomy ?? 'none') | artemisTranslate;
+                                                <span
+                                                    tabindex="0"
+                                                    class="rounded-sm text-muted-color focus-visible:outline-2 focus-visible:outline-primary"
+                                                    [tumAetUiTooltip]="levelLabel"
+                                                >
+                                                    <fa-icon [icon]="getIcon(competency.taxonomy)" [fixedWidth]="true" aria-hidden="true" />
+                                                    <span class="sr-only">{{ levelLabel }}</span>
+                                                </span>
+                                                <span class="wrap-anywhere">{{ competency.title }}</span>
+                                            </span>
+                                        </th>
+                                        @for (option of relevanceOptions; track option.key) {
+                                            <td class="px-0.5! @md:px-2!">
+                                                <label class="m-0 flex min-h-6 cursor-pointer items-center justify-center">
+                                                    <tumaet-ui-radio-button
+                                                        [attr.data-testid]="'competency-relevance-' + option.key"
+                                                        [name]="pickerId + '-' + competency.id"
+                                                        [ariaLabel]="
+                                                            'accessibility.competencyWeight'
+                                                                | artemisTranslate
+                                                                    : {
+                                                                          title: competency.title,
+                                                                          relevance: ('artemisApp.competency.link.weightLabels.' + option.key | artemisTranslate),
+                                                                      }
+                                                        "
+                                                        [style.--tumaet-ui-primary-color]="option.color"
+                                                        [value]="option.value"
+                                                        [disabled]="disabled()"
+                                                        [checked]="relevanceOf(link) === option.value"
+                                                        (selected)="setRelevance(link, option.value)"
+                                                    />
+                                                </label>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            } @empty {
+                                <tr>
+                                    <td colspan="5">
+                                        <div class="flex flex-wrap items-center justify-center gap-2 py-2">
+                                            <span data-testid="competency-no-results" role="status">{{ 'artemisApp.competency.link.noMatches' | artemisTranslate }}</span>
+                                            <button type="button" tumAetUiButton variant="text" size="small" data-testid="competency-clear-filters" (click)="clearFilters()">
+                                                {{ 'artemisApp.competency.link.clearFilters' | artemisTranslate }}
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div tumAetUiTableFooter>
+                        @if (largeList()) {
+                            <tumaet-ui-paginator
+                                [ariaLabel]="'artemisApp.competency.link.pages' | artemisTranslate"
+                                [page]="page()"
+                                [pageSize]="pageSize()"
+                                compactPageSize
+                                [pageSizeOptions]="[10, 20, 50]"
+                                [totalRecords]="filteredLinks().length"
+                                (pageChange)="page.set($event)"
+                                (pageSizeChange)="changePageSize($event)"
+                            />
                         }
-                    }
-                } @empty {
-                    <div class="col-span-full flex flex-wrap items-center gap-2 py-2">
-                        <span data-testid="competency-no-results" role="status">{{ 'artemisApp.competency.link.noMatches' | artemisTranslate }}</span>
-                        <button type="button" tumAetUiButton variant="text" size="small" data-testid="competency-clear-filters" (click)="clearFilters()">
-                            {{ 'artemisApp.competency.link.clearFilters' | artemisTranslate }}
-                        </button>
                     </div>
-                }
+                </tumaet-ui-table-layout>
             </div>
-            @if (filteredLinks().length > pageSize) {
-                <tumaet-ui-paginator
-                    [ariaLabel]="'artemisApp.competency.link.pages' | artemisTranslate"
-                    [page]="page()"
-                    [pageSize]="pageSize"
-                    [totalRecords]="filteredLinks().length"
-                    [showRowsPerPage]="false"
-                    (pageChange)="page.set($event)"
-                />
-            }
         </div>
     </fieldset>
 }
