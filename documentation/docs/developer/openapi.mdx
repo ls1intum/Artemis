@@ -2,7 +2,7 @@
 id: openapi
 title: OpenAPI and API-driven Development
 sidebar_label: OpenAPI
-last_reviewed: 2026-11-08
+last_reviewed: 2026-11-30
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -10,7 +10,7 @@ import { CalloutVariant } from '../../src/components/Callout/Callout.types';
 
 We migrate the Artemis server to an API-driven development approach using OpenAPI specifications. This especially helps us with client generation to avoid subtle bugs that are often unnoticed in code reviews.
 
-Currently, the OpenAPI specs are generated for the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `quiz`, and `lecture` modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
+Currently, the OpenAPI specs are generated for the `aiworker`, `globalsearch`, `tutorialgroup`, `hyperion`, `calendar`, `quiz`, `athena`, `lecture`, and `assessment` modules. We only support API-driven development for endpoints that are DTO-only and do not return domain objects.
 
 <Callout variant={CalloutVariant.info}>
     If you want to make use of the OpenAPI specs, you need to ensure that the endpoint you are working on is a DTO-only endpoint. This means that the endpoint should not return or
@@ -47,13 +47,27 @@ This command:
 
 - Prunes the specs file to only include DTO-only endpoints
 - Generates the client files based on the OpenAPI spec
-- Post-processes generated files: removes unused imports and strips the numeric suffixes that duplicate operation ids leave in method names
+- Post-processes generated files: removes unused imports
 
 The generator returns the full `HttpResponse` for operations that declare a response header (`observeResponseHeaders`), so callers can read it.
 
 Every generated service method takes an optional last argument with an `HttpContext` and extra headers, for example `{ context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }` to show a failure in place instead of as an alert.
 
 The generated client files are stored in the `src/main/webapp/app/openapi` directory.
+
+## Method Names
+
+Each method of the generated client has the name of its Java handler method. The client has one class per controller (per tag), and
+`OpenAPIConfiguration` names every operation `<ApiClass>_<handlerMethod>`, for example `TutorialGroupFreePeriod_create`. The
+generator drops the prefix (`removeOperationIdPrefix`), so the method is `create` in `TutorialGroupFreePeriodApi`. Handlers of
+different controllers can share a name, because the prefix keeps their operation ids apart.
+
+Each controller needs an API class of its own: two controllers with the same class name or `@Tag` name would share one client class.
+A handler must not set a tag of its own, because the tag decides its API class.
+A handler name must also stand for one operation in its class. Overloads on different paths or HTTP methods, or a handler mapped to
+two paths, two HTTP methods or no HTTP method (springdoc documents such a handler for seven), would make springdoc number an id (`TutorialGroupFreePeriod_create_1`). Keep a legacy URL alias out
+with `springdoc.paths-to-exclude` in `gradle/openapi.gradle`. `OpenApiOperationIdArchitectureTest` fails on a shared API class
+and on such a clash in every pull request, and `pruneOpenApiSpec` fails on a numbered operation id when you regenerate.
 
 ## Quiz Specification Check
 

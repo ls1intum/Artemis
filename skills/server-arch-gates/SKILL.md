@@ -148,6 +148,13 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
 
+**Handler names in the generated client.** A generated client method takes the name of its Java handler method; operation ids are
+`<ApiClass>_<handlerMethod>`, so controllers may share handler names. Each controller needs its own class name and `@Tag` name, handlers set no tag of their own, and
+within one controller a handler name must stand for one operation: no overloads on different paths or HTTP methods, no mapping without an HTTP method, and keep a legacy URL alias out with `springdoc.paths-to-exclude`; otherwise springdoc numbers
+the operation id (`TutorialGroupFreePeriod_create_1`). Enforced by
+`OpenApiOperationIdArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, and by `pruneOpenApiSpec`
+on regeneration.
+
 ## Before adding a cache
 
 The default answer is not to. The bar is a measured performance gain that justifies the

@@ -130,8 +130,9 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
                     if (operation.isObject()) {
                         Set<String> references = new TreeSet<>();
                         collectSchemaReferences(operation, references);
-                        // springdoc names an operation after its handler method and appends _1, _2 to repeated names.
-                        String handler = operation.path("operationId").asString("").replaceAll("_\\d+$", "");
+                        // The operation id is <ApiClass>_<handlerMethod>, see OpenAPIConfiguration#apiClassOperationIdCustomizer.
+                        String operationId = operation.path("operationId").asString("");
+                        String handler = operationId.substring(operationId.indexOf('_') + 1);
                         documented.add(httpMethod.toUpperCase(Locale.ROOT) + " " + path.getKey() + " " + handler + " uses " + references);
                     }
                 }
