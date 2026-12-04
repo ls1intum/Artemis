@@ -46,7 +46,6 @@ Check each condition on every upgrade.
 | Two replacement resolvers in `src/main/java/de/tum/cit/aet/artemis/lti/config/CustomLti13Configurer.java`       | `spring-security-lti13` releases a version for the new Framework, its version in `build.gradle` is raised to that release, and `Lti13InitiationIntegrationTest` passes without the replacements |
 | Pins in `src/main/java/de/tum/cit/aet/artemis/core/config/ArtemisJacksonDefaults.java`                          | The comment on the pin is satisfied, `JacksonSerializationContractTest` has a case for the pin (add a missing one, for example for UTC dates) and passes without it, and the client is migrated |
 | `commons-codec` held back in `build.gradle`                                                                     | The condition next to it is met and `SAML2MetadataCompatibilityTest` passes                                                                                                                     |
-| `src/main/java/de/tum/cit/aet/artemis/core/config/EurekaClientConfiguration.java`, copied set-up code           | Keep it, but compare it with the new Spring Cloud Netflix release. A difference may show only across nodes                                                                                      |
 
 `src/main/resources/META-INF/spring.factories` registers further extension points. Check that each
 interface named there still exists and is still called.
@@ -82,7 +81,6 @@ Run these tests first. They cover problems that compiling does not show. Run the
 | `Lti13InitiationIntegrationTest`            | Moodle and other LTI logins                            |
 | `PasskeyIntegrationTest`                    | Passkey registration and login                         |
 | `LocalVCIntegrationTest`                    | Git access                                             |
-| `HazelcastDistributedDataTest`              | Distributed data                                       |
 | `RedissonDistributedDataTest`               | Distributed data on Redis and Valkey                   |
 | `SpringFactoriesRegistrationTest`           | A `spring.factories` entry that Spring stopped reading |
 | `SAML2MetadataCompatibilityTest`            | SAML2 identity provider metadata                       |
