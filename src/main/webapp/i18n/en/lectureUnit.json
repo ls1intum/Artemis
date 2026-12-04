@@ -65,7 +65,8 @@
                 "content": "Content",
                 "namePlaceHolder": "Give the text content a name",
                 "nameRequiredValidationError": "Name is required.",
-                "nameMaxLengthValidationError": "Name can be max 255 characters long."
+                "nameMaxLengthValidationError": "Name can be max 255 characters long.",
+                "contentMaxLengthValidationError": "Content must not exceed {{ max }} characters."
             },
             "editTextUnit": {
                 "title": "Edit Text Content"
