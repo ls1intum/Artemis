@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -20,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
 import de.tum.cit.aet.artemis.course.service.home.CourseHomeLearningService;
@@ -42,6 +44,9 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Autowired
     private CourseHomeLearningService learning;
+
+    @Autowired
+    private DatabaseConfiguration databaseConfiguration;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -130,6 +135,7 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void releaseAndDeadlineUseUtcWithNonUtcPostgresSession() {
+        assumeTrue(databaseConfiguration.isPostgreSql());
         var open = exercise(base.minusHours(1), base.plusHours(4));
         var scheduled = exercise(base.plusMinutes(30), base.plusHours(6));
 

@@ -30,6 +30,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildConfig;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.listener.MapEntryRemovedEvent;
@@ -73,11 +74,14 @@ class SharedQueueManagementServiceOrphanedJobsTest {
     @Mock
     private DistributedMap<String, BuildJobQueueItem> processingJobs;
 
+    @Mock
+    private DatabaseConfiguration databaseConfiguration;
+
     private SharedQueueManagementService sharedQueueManagementService;
 
     @BeforeEach
     void setUp() {
-        sharedQueueManagementService = new SharedQueueManagementService(buildJobRepository, profileService, distributedDataAccessService,
+        sharedQueueManagementService = new SharedQueueManagementService(databaseConfiguration, buildJobRepository, profileService, distributedDataAccessService,
                 Optional.of(localCIQueueWebsocketService));
         lenient().when(distributedDataAccessService.isConnectedToCluster()).thenReturn(true);
         lenient().when(distributedDataAccessService.getDistributedProcessingJobs()).thenReturn(processingJobs);

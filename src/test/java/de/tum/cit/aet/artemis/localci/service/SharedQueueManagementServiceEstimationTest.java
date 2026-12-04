@@ -37,6 +37,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.JobTimingInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.RepositoryInfo;
 import de.tum.cit.aet.artemis.buildagent.dto.ResultQueueItem;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.FinishedBuildJobPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.SearchTermPageableSearchDTO;
@@ -93,11 +94,14 @@ class SharedQueueManagementServiceEstimationTest {
     @Mock
     private DistributedMap<String, BuildAgentInformation> buildAgentInformation;
 
+    @Mock
+    private DatabaseConfiguration databaseConfiguration;
+
     private SharedQueueManagementService sharedQueueManagementService;
 
     @BeforeEach
     void setUp() {
-        sharedQueueManagementService = new SharedQueueManagementService(buildJobRepository, profileService, distributedDataAccessService,
+        sharedQueueManagementService = new SharedQueueManagementService(databaseConfiguration, buildJobRepository, profileService, distributedDataAccessService,
                 Optional.of(localCIQueueWebsocketService));
         lenient().when(distributedDataAccessService.getDistributedBuildJobQueue()).thenReturn(buildJobQueue);
     }

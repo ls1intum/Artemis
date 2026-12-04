@@ -89,14 +89,14 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
     @Test
     void testLastBuildDatesKeepNullImageAndDateGroups() {
-        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).isEmpty();
+        assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).isEmpty();
 
         var started = ZonedDateTime.parse("2026-01-01T12:00:00+05:30");
         buildJobRepository.saveAll(List.of(imageBuild("image1", started), imageBuild("image1", started.plusMinutes(1)), imageBuild("image1", null), imageBuild("image2", null),
                 imageBuild("", started), imageBuild(null, started.plusMinutes(2)), imageBuild(null, null)));
 
         queryInterceptor.startQueryCount();
-        var imageBuilds = buildJobRepository.findAllLastBuildDatesForDockerImages();
+        var imageBuilds = sharedQueueManagementService.findLastBuildDatesForDockerImages();
 
         assertThat(imageBuilds).extracting(DockerImageBuild::dockerImage, build -> build.lastBuildCompletionDate() == null ? null : build.lastBuildCompletionDate().toInstant())
                 .containsExactlyInAnyOrder(tuple("image1", started.plusMinutes(1).toInstant()), tuple("image2", null), tuple("", started.toInstant()),
@@ -118,11 +118,11 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         buildJobRepository.saveAll(IntStream.range(0, 1024).mapToObj(index -> imageBuild("image" + index, started)).toList());
         buildJobRepository.save(imageBuild(null, started));
 
-        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).hasSize(1025).extracting(DockerImageBuild::dockerImage).contains(null, "image1023");
+        assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).hasSize(1025).extracting(DockerImageBuild::dockerImage).contains(null, "image1023");
 
         buildJobRepository.saveAll(List.of(imageBuild("overflow", started), imageBuild("image0", started.plusMinutes(1))));
 
-        assertThat(buildJobRepository.findAllLastBuildDatesForDockerImages()).hasSize(1026)
+        assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).hasSize(1026)
                 .extracting(DockerImageBuild::dockerImage, build -> build.lastBuildCompletionDate().toInstant())
                 .contains(tuple(null, started.toInstant()), tuple("image0", started.plusMinutes(1).toInstant()), tuple("overflow", started.toInstant()));
     }

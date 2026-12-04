@@ -36,6 +36,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
+import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.FinishedBuildJobPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -66,6 +67,10 @@ public class SharedQueueManagementService {
             "buildSubmissionDate", "buildStartDate", "buildCompletionDate", "repositoryType", "repositoryName", "commitHash", "retryCount", "priority", "triggeredByPushTo",
             "buildStatus");
 
+    private static final int INDEXED_IMAGE_LIMIT = 1024;
+
+    private final DatabaseConfiguration databaseConfiguration;
+
     private final BuildJobRepository buildJobRepository;
 
     private final DistributedDataAccessService distributedDataAccessService;
@@ -78,8 +83,9 @@ public class SharedQueueManagementService {
 
     private int runningBuildJobCount;
 
-    public SharedQueueManagementService(BuildJobRepository buildJobRepository, ProfileService profileService, DistributedDataAccessService distributedDataAccessService,
-            Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService) {
+    public SharedQueueManagementService(DatabaseConfiguration databaseConfiguration, BuildJobRepository buildJobRepository, ProfileService profileService,
+            DistributedDataAccessService distributedDataAccessService, Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService) {
+        this.databaseConfiguration = databaseConfiguration;
         this.buildJobRepository = buildJobRepository;
         this.profileService = profileService;
         this.distributedDataAccessService = distributedDataAccessService;
@@ -137,7 +143,7 @@ public class SharedQueueManagementService {
         if (profileService.isSchedulingActive()) {
             var startDate = System.currentTimeMillis();
             distributedDataAccessService.getDistributedDockerImageCleanupInfo().clear();
-            Set<DockerImageBuild> lastBuildDatesForDockerImages = buildJobRepository.findAllLastBuildDatesForDockerImages();
+            Set<DockerImageBuild> lastBuildDatesForDockerImages = findLastBuildDatesForDockerImages();
             for (DockerImageBuild dockerImageBuild : lastBuildDatesForDockerImages) {
                 // Distributed maps do not allow null keys or values, so skip entries with null values
                 if (dockerImageBuild.dockerImage() != null && dockerImageBuild.lastBuildCompletionDate() != null) {
@@ -146,6 +152,12 @@ public class SharedQueueManagementService {
             }
             log.debug("pushDockerImageCleanupInfo took {}ms", System.currentTimeMillis() - startDate);
         }
+    }
+
+    Set<DockerImageBuild> findLastBuildDatesForDockerImages() {
+        // MySQL already uses a loose index scan for the grouped MAX.
+        return databaseConfiguration.isPostgreSql() ? buildJobRepository.findLastBuildDatesUsingImageIndex(INDEXED_IMAGE_LIMIT)
+                : buildJobRepository.findAllLastBuildDatesForDockerImages();
     }
 
     public void pauseBuildAgent(String agent) {

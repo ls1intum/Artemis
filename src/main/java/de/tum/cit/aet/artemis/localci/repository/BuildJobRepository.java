@@ -90,15 +90,55 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
         return findBy(Specification.allOf(specifications), query -> query.project(DomainObject_.ID).slice(pageable)).map(BuildJob::getId);
     }
 
-    @Query(value = """
+    @Query("""
             SELECT new de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild(
                 b.dockerImage,
                 MAX(b.buildStartDate)
             )
             FROM BuildJob b
             GROUP BY b.dockerImage
-            """, queryRewriter = LastBuildDatesQueryRewriter.class)
+            """)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
+
+    // The MIN and MAX lookups use idx_build_job_docker_image_build_start_date. The terminal null
+    // from MIN serves as the null-image group if those jobs exist. Ordering by both index columns
+    // with LIMIT 1 makes that group a bounded lookup even when many jobs have a null image.
+    // Probe once past the limit. A named image there selects the grouped fallback and skips the MAX lookups.
+    @Query("""
+            WITH images AS (
+                SELECT MIN(b.dockerImage) AS dockerImage, 1 AS imageNumber
+                FROM BuildJob b
+                UNION ALL
+                SELECT (SELECT MIN(b.dockerImage) FROM BuildJob b WHERE b.dockerImage > i.dockerImage) AS dockerImage,
+                    i.imageNumber + 1 AS imageNumber
+                FROM images i
+                WHERE i.dockerImage IS NOT NULL AND i.imageNumber <= :imageLimit
+            ),
+            overflow AS (
+                SELECT i.imageNumber AS imageNumber
+                FROM images i
+                WHERE i.imageNumber > :imageLimit AND i.dockerImage IS NOT NULL
+            )
+            SELECT new de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild(
+                i.dockerImage,
+                CASE WHEN i.dockerImage IS NULL
+                    THEN (SELECT b.buildStartDate FROM BuildJob b
+                          WHERE b.dockerImage IS NULL AND b.buildStartDate IS NOT NULL
+                          ORDER BY b.dockerImage DESC, b.buildStartDate DESC
+                          LIMIT 1)
+                    ELSE (SELECT MAX(b.buildStartDate) FROM BuildJob b WHERE b.dockerImage = i.dockerImage)
+                END
+            )
+            FROM images i
+            WHERE NOT EXISTS (SELECT 1 FROM overflow)
+                AND (i.dockerImage IS NOT NULL OR EXISTS (SELECT 1 FROM BuildJob b WHERE b.dockerImage IS NULL))
+            UNION ALL
+            SELECT new de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild(b.dockerImage, MAX(b.buildStartDate))
+            FROM BuildJob b
+            WHERE EXISTS (SELECT 1 FROM overflow)
+            GROUP BY b.dockerImage
+            """)
+    Set<DockerImageBuild> findLastBuildDatesUsingImageIndex(@Param("imageLimit") int imageLimit);
 
     @Query("""
             SELECT new de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob(
