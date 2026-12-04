@@ -66,8 +66,8 @@ class SshClientLabelsTest {
                 }
             }
         }
-        // Two OpenSSH products with 14 versions each, six PuTTY versions and one shared fallback.
-        assertThat(labels).hasSize(35).contains("other", "OpenSSH_9.6", "OpenSSH_for_Windows_9.6", "PuTTY_0.83");
+        // Two OpenSSH products with 17 versions each, six PuTTY versions and one shared fallback.
+        assertThat(labels).hasSize(41).contains("other", "OpenSSH_10.5", "OpenSSH_9.6", "OpenSSH_for_Windows_9.6", "PuTTY_0.83");
         assertThat(SshClientLabels.labelOf("SSH-2.0-OpenSSH_99.1")).isEqualTo("other");
         assertThat(SshClientLabels.labelOf("SSH-2.0-PuTTY_Release_0.999")).isEqualTo("other");
     }

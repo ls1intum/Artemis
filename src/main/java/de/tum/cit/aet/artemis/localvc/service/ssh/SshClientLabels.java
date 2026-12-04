@@ -31,7 +31,8 @@ final class SshClientLabels {
 
     private static final Pattern PUTTY = Pattern.compile("PuTTY_Release_(\\d{1,2})\\.(\\d{1,3})(?!\\d)");
 
-    private static final Set<String> OPENSSH_VERSIONS = Set.of("8.9", "9.0", "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "10.0", "10.1", "10.2");
+    private static final Set<String> OPENSSH_VERSIONS = Set.of("8.9", "9.0", "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "10.0", "10.1", "10.2", "10.3", "10.4",
+            "10.5");
 
     private static final Set<String> PUTTY_VERSIONS = Set.of("0.78", "0.79", "0.80", "0.81", "0.82", "0.83");
 
