@@ -30,6 +30,8 @@ docker compose --env-file .env -f deployment/docker/plantuml-local.yml up -d --b
 curl --fail http://127.0.0.1:8079/health
 ```
 
+The dedicated Hyperion AI worker also uses the renderer. The test-server AI worker Compose project starts a renderer on the worker host and connects both containers to its private `diagrams` network. For other deployments, set `ARTEMIS_PLANTUML_URL` to an address the worker can reach.
+
 An Artemis JVM uses `artemis.plantuml.url` with the default `http://localhost:8079`.
 The same arrangement works for one replica on each VM. Restart each JVM after changing its configuration.
 

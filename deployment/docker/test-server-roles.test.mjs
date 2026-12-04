@@ -149,11 +149,15 @@ test('topology detection uses complete active profile names and ignores trailing
 test('worker host mounts its own configuration and daemon', () => {
     const env = { AI_WORKER_DOCKER_GID: '1022', AI_WORKER_CONFIG: '/etc/worker.yml', AI_WORKER_DOCKER_SOCKET: '/run/worker/docker.sock' };
     const services = render('test-server-aiworker', env);
-    assert.deepEqual(Object.keys(services), ['artemis-app-aiworker']);
+    assert.deepEqual(Object.keys(services).sort(), ['artemis-app-aiworker', 'artemis-app-plantuml']);
     const worker = services['artemis-app-aiworker'];
     assert.equal(worker.image, 'ghcr.io/ls1intum/artemis-aiworker:' + tag);
     assert.equal(worker.environment.SPRING_PROFILES_ACTIVE, 'prod,aiworker');
     assert.equal(worker.healthcheck.disable, true);
+    assert.equal(worker.environment.ARTEMIS_PLANTUML_URL, 'http://plantuml:8080');
+    assert.equal(worker.depends_on['artemis-app-plantuml'].condition, 'service_healthy');
+    assert.equal(services['artemis-app-plantuml'].image, 'ghcr.io/ls1intum/artemis-plantuml:' + tag);
+    assert.ok(Object.hasOwn(worker.networks, 'diagrams'));
     assert.equal(worker.volumes.find(({ source }) => source === env.AI_WORKER_CONFIG).read_only, true);
     assert.equal(worker.volumes.find(({ target }) => target === '/var/run/docker.sock').source, env.AI_WORKER_DOCKER_SOCKET);
     assert.equal(worker.ports, undefined);
