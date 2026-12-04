@@ -18,11 +18,13 @@ import java.util.stream.Gatherers;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.function.IOFunction;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -35,6 +37,7 @@ import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter.ConversationFile;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
@@ -48,13 +51,20 @@ public class FileUploadService {
 
     private static final Logger log = LoggerFactory.getLogger(FileUploadService.class);
 
+    // Both file_upload.path and submission.file_path store a relative path in VARCHAR(255).
+    private static final int MAX_STORED_PATH_LENGTH = 255;
+
     private final FileUploadRepository fileUploadRepository;
 
     private final FileService fileService;
 
     private final TempFileUtilService tempFileUtilService;
 
-    public FileUploadService(FileUploadRepository fileUploadRepository, FileService fileService, TempFileUtilService tempFileUtilService) {
+    private final DistributedDataProvider distributedDataProvider;
+
+    public FileUploadService(FileUploadRepository fileUploadRepository, FileService fileService, TempFileUtilService tempFileUtilService,
+            DistributedDataProvider distributedDataProvider) {
+        this.distributedDataProvider = distributedDataProvider;
         this.fileUploadRepository = fileUploadRepository;
         this.fileService = fileService;
         this.tempFileUtilService = tempFileUtilService;
@@ -170,7 +180,7 @@ public class FileUploadService {
 
     private String saveQuizImage(MultipartFile file, Path directory) throws IOException {
         String originalFilename = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        return writeNamedUpload(file, originalFilename, directory, "dnd_image_", true).getFileName().toString();
+        return writeNamedUpload(originalFilename, directory, "dnd_image_", true, 255, path -> FileUtil.writeNewFileIfAbsent(file, path)).getFileName().toString();
     }
 
     /**
@@ -243,6 +253,9 @@ public class FileUploadService {
             filename = "file" + filename;
         }
         String clientPath = new PublicFileUrl.FileUploadSubmission(exerciseId, submissionId, filename).clientPath();
+        if (clientPath.length() > MAX_STORED_PATH_LENGTH) {
+            throw new BadRequestAlertException("Please shorten the filename.", "fileUploadSubmission", "uploadFilenameTooLong");
+        }
         Path target = new FileSystemLocation.FileUploadSubmission(exerciseId, submissionId, filename).path();
         Path submissionDirectory = FilePathConverter.buildFileUploadSubmissionPath(exerciseId, submissionId);
         Path staged = tempFileUtilService.createTempFile(submissionDirectory, ".submission-", ".tmp");
@@ -277,7 +290,7 @@ public class FileUploadService {
      */
     public URI saveMarkdownFile(MultipartFile file, boolean keepFilename) {
         String originalName = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        Path path = writeMarkdownFile(file, originalName, FilePathConverter.getMarkdownFilePath(), "Markdown_", keepFilename);
+        Path path = writeMarkdownFile(originalName, FilePathConverter.getMarkdownFilePath(), "Markdown_", keepFilename, 255, target -> publishMarkdownFileIfAbsent(file, target));
         return URI.create(ARTEMIS_FILE_PATH_PREFIX + "markdown/" + path.getFileName());
     }
 
@@ -303,7 +316,7 @@ public class FileUploadService {
 
         Path target = FileUtil.resolveWithinDirectoryElseThrow(FilePathConverter.getMarkdownFilePath(), filename);
         // Another exercise can already reference this name, including one imported concurrently.
-        if (!FileUtil.writeNewFileIfAbsent(() -> Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS), target) && (!Files.isRegularFile(target) || !Files.isReadable(target))) {
+        if (!publishMarkdownFileIfAbsent(() -> Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS), target) && (!Files.isRegularFile(target) || !Files.isReadable(target))) {
             throw new FileAlreadyExistsException(target.toString(), null, "Destination is not a readable regular file");
         }
     }
@@ -318,7 +331,13 @@ public class FileUploadService {
      */
     public URI saveConversationFile(MultipartFile file, long courseId, long conversationId) {
         String originalName = FileUtil.checkAndSanitizeFilename(file.getOriginalFilename());
-        Path path = writeMarkdownFile(file, originalName, FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId), "", true);
+        // The metadata preserves the original download name even when the URL needs a shorter storage name.
+        if (originalName.length() > 512) {
+            throw new BadRequestAlertException("Please shorten the filename.", "fileUpload", "uploadFilenameTooLong");
+        }
+        int filenameLimit = MAX_STORED_PATH_LENGTH - new ConversationFile(courseId, conversationId, "").publicPath().length();
+        Path path = writeMarkdownFile(originalName, FilePathConverter.getMarkdownFilePathForConversation(courseId, conversationId), "", true, filenameLimit,
+                target -> FileUtil.writeNewFileIfAbsent(file, target));
         String publicPath = new ConversationFile(courseId, conversationId, path.getFileName().toString()).publicPath();
         try {
             fileUploadRepository.save(new FileUpload(publicPath, originalName, conversationId, FileUploadEntityType.CONVERSATION));
@@ -335,27 +354,61 @@ public class FileUploadService {
         return URI.create(ARTEMIS_FILE_PATH_PREFIX + publicPath);
     }
 
-    private static Path writeMarkdownFile(MultipartFile file, String originalName, Path directory, String prefix, boolean keepFilename) {
+    private static Path writeMarkdownFile(String originalName, Path directory, String prefix, boolean keepFilename, int filenameLimit, IOFunction<Path, Boolean> writeIfAbsent) {
         FileUtil.validateExtension(originalName, true);
         try {
-            return writeNamedUpload(file, originalName, directory, prefix, keepFilename);
+            return writeNamedUpload(originalName, directory, prefix, keepFilename, filenameLimit, writeIfAbsent);
         }
         catch (IOException e) {
             throw new InternalServerErrorException("Could not create file", e);
         }
     }
 
-    private static Path writeNamedUpload(MultipartFile file, String originalName, Path directory, String prefix, boolean keepFilename) throws IOException {
+    private static Path writeNamedUpload(String originalName, Path directory, String prefix, boolean keepFilename, int filenameLimit, IOFunction<Path, Boolean> writeIfAbsent)
+            throws IOException {
         String filename = FileUtil.generateFilename(prefix, originalName, keepFilename);
+        if (filename.length() > filenameLimit) {
+            keepFilename = false;
+            filename = FileUtil.generateFilename(prefix, originalName, false);
+        }
         Path target = FileUtil.resolveWithinDirectoryElseThrow(directory, filename);
-        if (!FileUtil.writeNewFileIfAbsent(file, target)) {
+        if (!writeIfAbsent.apply(target)) {
             // Replace the 23-character timestamp on collision so even a name at the filesystem limit still fits.
             String uniqueFilename = keepFilename ? prefix + RandomStringUtils.secure().nextAlphanumeric(22) + "_" + originalName
                     : FileUtil.generateFilename(prefix, originalName, false);
             target = FileUtil.resolveWithinDirectoryElseThrow(directory, uniqueFilename);
-            FileUtil.writeNewFileElseThrow(file, target);
+            if (!writeIfAbsent.apply(target)) {
+                throw new FileAlreadyExistsException(target.toString());
+            }
         }
         return target;
+    }
+
+    private boolean publishMarkdownFileIfAbsent(InputStreamSource source, Path target) throws IOException {
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        // The staging directory keeps the ordinary file creation permissions while hiding incomplete bytes.
+        Path staging = tempFileUtilService.createTempDirectory(target.getParent(), ".upload-");
+        try {
+            Path stagedFile = staging.resolve("asset");
+            FileUtil.writeNewFileElseThrow(source, stagedFile);
+            // Files.move without REPLACE_EXISTING can check existence separately from the rename. Serialize that
+            // operation across nodes so a second complete upload cannot replace the first one.
+            var lock = distributedDataProvider.getLock("markdown-file-publication");
+            lock.lock();
+            try {
+                return FileUtil.publishIfAbsent(stagedFile, target);
+            }
+            finally {
+                lock.unlock();
+            }
+        }
+        finally {
+            if (!FileUtils.deleteQuietly(staging.toFile())) {
+                log.warn("Could not remove upload staging directory {}", staging);
+            }
+        }
     }
 
     /**

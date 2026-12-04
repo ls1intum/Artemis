@@ -578,7 +578,7 @@ public class FileUtil {
      * The point is that the target never exists half written: either the rename happened or it did not. Apache's
      * {@code FileUtils.moveFile} and {@code moveDirectory} cannot promise that, because they fall back to copying and
      * deleting when the rename fails, and a copy that fails part way leaves an incomplete target behind that the
-     * caller's cleanup does not cover. This is the one place in the code base that is allowed to call
+     * caller's cleanup does not cover. This utility is allowed to call
      * {@link Files#move}, which {@code ArchitectureTest.testFileWriteUsage} otherwise rejects.
      *
      * <p>
@@ -592,6 +592,25 @@ public class FileUtil {
      */
     public static void publishAtomically(Path temporaryPath, Path targetPath) throws IOException {
         Files.move(temporaryPath, targetPath, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /**
+     * Renames a complete staged file on the same file store without requesting replacement. The caller serializes competing publications because a provider may check for
+     * an existing destination separately from the rename. ATOMIC_MOVE would allow the provider to replace an existing destination.
+     *
+     * @param staged the completed file on the destination file store
+     * @param target the final path
+     * @return whether the file was published
+     * @throws IOException if the file could not be published
+     */
+    public static boolean publishIfAbsent(Path staged, Path target) throws IOException {
+        try {
+            Files.move(staged, target);
+            return true;
+        }
+        catch (FileAlreadyExistsException _) {
+            return false;
+        }
     }
 
     /**

@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.ProfileService;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.ZipFileService;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -79,7 +80,7 @@ class ProgrammingExerciseImportFromFileServiceTest {
 
     @BeforeEach
     void setUp() {
-        var fileUploadService = new FileUploadService(mock(FileUploadRepository.class), fileService, tempFileUtilService);
+        var fileUploadService = new FileUploadService(mock(FileUploadRepository.class), fileService, new TempFileUtilService(tempDir), new LocalDataProviderService());
         programmingExerciseImportFromFileService = new ProgrammingExerciseImportFromFileService(programmingExerciseCreationUpdateService, programmingExerciseValidationService,
                 new ZipFileService(fileService), staticCodeAnalysisService, programmingExerciseProjectNameService, programmingExerciseImportRepositoryService, fileService,
                 profileService, buildPlanRepository, tempFileUtilService, Optional.of(legacyBuildPlanConverterService), JsonObjectMapper.get(), fileUploadService);

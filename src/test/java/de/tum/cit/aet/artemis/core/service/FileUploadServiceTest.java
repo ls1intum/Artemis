@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService;
 import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 
@@ -62,7 +63,7 @@ class FileUploadServiceTest {
 
     @BeforeEach
     void setUp() {
-        fileUploadService = new FileUploadService(fileUploadRepository, fileService, new TempFileUtilService(directory));
+        fileUploadService = new FileUploadService(fileUploadRepository, fileService, new TempFileUtilService(directory), new LocalDataProviderService());
     }
 
     @Test
@@ -111,6 +112,20 @@ class FileUploadServiceTest {
             assertThat(directory.resolve(Path.of(uri).getFileName())).hasContent("content");
             verify(fileUploadRepository).save(argThat(upload -> upload.getPath().equals(path) && upload.getFilename().equals("my_image.png")
                     && upload.getEntityType() == FileUploadEntityType.CONVERSATION && upload.getEntityId().equals(22L)));
+        }
+    }
+
+    @Test
+    void longConversationAttachmentKeepsItsDownloadNameAndFitsTheStoredPath() throws IOException {
+        String name = "a".repeat(220) + ".pdf";
+        var attachment = new MockMultipartFile("file", name, "application/pdf", image.getBytes());
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(() -> FilePathConverter.getMarkdownFilePathForConversation(11, 22)).thenReturn(directory);
+            String path = fileUploadService.saveConversationFile(attachment, 11, 22).toString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
+
+            assertThat(path.length()).isLessThanOrEqualTo(255);
+            assertThat(directory.resolve(Path.of(path).getFileName())).hasContent("content");
+            verify(fileUploadRepository).save(argThat(upload -> upload.getPath().equals(path) && upload.getFilename().equals(name)));
         }
     }
 
@@ -203,6 +218,72 @@ class FileUploadServiceTest {
             assertThatThrownBy(() -> fileUploadService.saveMarkdownFile(file, true)).isInstanceOf(BadRequestAlertException.class);
             assertThat(directory).isEmptyDirectory();
             verifyNoInteractions(fileUploadRepository);
+        }
+    }
+
+    @Test
+    void concurrentArchiveRestoreKeepsItsImageWhenTheOtherUploadFails() throws IOException {
+        var instant = ZonedDateTime.parse("2026-11-29T17:30:00Z");
+        String filename = "Markdown_2026-11-29T17-30-00-000_diagram.png";
+        Path entry = directory.resolve(filename);
+        FileUtils.writeStringToFile(entry.toFile(), "archived image", StandardCharsets.UTF_8);
+        Path uploads = Files.createDirectory(directory.resolve("uploads"));
+        MultipartFile interrupted = mock(MultipartFile.class);
+        when(interrupted.getOriginalFilename()).thenReturn("diagram.png");
+        when(interrupted.getInputStream()).thenAnswer(_ -> {
+            // Interleave the archive import with the first upload before its stream finishes.
+            fileUploadService.restoreMarkdownFile(entry);
+            throw new IOException("Upload interrupted");
+        });
+        try (var locations = mockStatic(FilePathConverter.class); var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(uploads);
+            clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
+
+            assertThatThrownBy(() -> fileUploadService.saveMarkdownFile(interrupted, true)).isInstanceOf(InternalServerErrorException.class);
+            assertThat(uploads.resolve(filename)).hasContent("archived image");
+            try (var files = Files.list(uploads)) {
+                assertThat(files).containsExactly(uploads.resolve(filename));
+            }
+        }
+    }
+
+    @Test
+    void markdownUploadPicksANewNameWhenAnArchivePublishesItsTargetWhileItIsStaging() throws IOException {
+        var instant = ZonedDateTime.parse("2026-11-29T17:30:00Z");
+        String filename = "Markdown_2026-11-29T17-30-00-000_diagram.png";
+        Path entry = directory.resolve(filename);
+        FileUtils.writeStringToFile(entry.toFile(), "archived image", StandardCharsets.UTF_8);
+        Path uploads = Files.createDirectory(directory.resolve("uploads"));
+        MultipartFile pending = mock(MultipartFile.class);
+        when(pending.getOriginalFilename()).thenReturn("diagram.png");
+        when(pending.getInputStream()).thenAnswer(_ -> {
+            fileUploadService.restoreMarkdownFile(entry);
+            return image.getInputStream();
+        });
+        try (var locations = mockStatic(FilePathConverter.class); var clock = mockStatic(ZonedDateTime.class, CALLS_REAL_METHODS)) {
+            locations.when(FilePathConverter::getMarkdownFilePath).thenReturn(uploads);
+            clock.when(() -> ZonedDateTime.now(ZoneId.systemDefault())).thenReturn(instant);
+
+            var uploaded = fileUploadService.saveMarkdownFile(pending, true);
+            assertThat(uploads.resolve(Path.of(uploaded.getPath()).getFileName())).hasContent("content");
+            assertThat(uploads.resolve(filename)).hasContent("archived image");
+        }
+    }
+
+    @Test
+    void submissionPathMustFitItsDatabaseColumnBeforeTheFileIsWritten() throws IOException {
+        try (var locations = mockStatic(FilePathConverter.class)) {
+            locations.when(() -> FilePathConverter.buildFileUploadSubmissionPath(11L, 22L)).thenReturn(directory);
+            String prefix = "file-upload-exercises/11/submissions/22/";
+            String name = "a".repeat(255 - prefix.length() - 4) + ".pdf";
+            var accepted = new MockMultipartFile("file", name, "application/pdf", image.getBytes());
+            var rejected = new MockMultipartFile("file", "a" + name, "application/pdf", image.getBytes());
+
+            assertThat(fileUploadService.saveSubmissionFile(accepted, 11, 22, false)).isEqualTo(prefix + name);
+            assertThatThrownBy(() -> fileUploadService.saveSubmissionFile(rejected, 11, 22, true)).isInstanceOf(BadRequestAlertException.class);
+            try (var files = Files.list(directory)) {
+                assertThat(files).containsExactly(directory.resolve(name));
+            }
         }
     }
 
