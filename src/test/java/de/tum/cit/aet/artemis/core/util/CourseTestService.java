@@ -2135,14 +2135,18 @@ public class CourseTestService {
             assertThat(courseOnly.numberOfEditors()).as("Amount of editors is correct").isEqualTo(1);
             assertThat(courseOnly.numberOfInstructors()).as("Amount of instructors is correct").isEqualTo(1);
 
+            boolean isFirstCourse = courseOnly.id() == testCourses.getFirst().getId();
+            assertThat(courseOnly.hasTeachingMaterial()).isEqualTo(isFirstCourse);
+            assertThat(courseWithExercises.course().hasTeachingMaterial()).isNull();
+
             // Assert that course properties on courseWithExercises match those of courseOnly
             assertThat(courseWithExercises.course()).as("courseWithExercises same as courseOnly").usingRecursiveComparison()
-                    .ignoringFields("numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration").isEqualTo(courseOnly);
+                    .ignoringFields("hasTeachingMaterial", "numberOfStudents", "numberOfTeachingAssistants", "numberOfEditors", "numberOfInstructors", "courseConfiguration")
+                    .isEqualTo(courseOnly);
 
             // Verify presence of exercises in mock courses
             // - Course 1 has 5 exercises in total, 4 exercises with relevant participations
             // - Course 2 has 0 exercises in total, 0 exercises with relevant participations
-            boolean isFirstCourse = courseOnly.id() == testCourses.getFirst().getId();
             int numberOfExercises = isFirstCourse ? 5 : 0;
             if (numberOfExercises == 0) {
                 assertThat(courseWithExercises.exercises()).as("Course contains no exercises").isNullOrEmpty();

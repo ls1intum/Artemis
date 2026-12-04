@@ -171,18 +171,11 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.FORBIDDEN);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = { "", " ", ",", " , , " })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createFileUploadExerciseFails_AlmostEmptyFilePattern() throws Exception {
-        fileUploadExercise.setFilePattern(" ");
-        gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
-        request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void createFileUploadExerciseFails_EmptyFilePattern() throws Exception {
-        fileUploadExercise.setFilePattern("");
+    void createFileUploadExerciseFails_EmptyFilePattern(String pattern) throws Exception {
+        fileUploadExercise.setFilePattern(pattern);
         gradingCriteria = exerciseUtilService.addGradingInstructionsToExercise(fileUploadExercise);
         request.postWithResponseBody("/api/fileupload/file-upload-exercises", inputDTO(fileUploadExercise), FileUploadExercise.class, HttpStatus.BAD_REQUEST);
     }
@@ -1111,6 +1104,21 @@ class FileUploadExerciseIntegrationTest extends AbstractFileUploadIntegrationTes
         fileUploadExercise.setFilePattern(filePattern);
         request.postWithResponseBody("/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId(), inputDTO(fileUploadExercise),
                 FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void importFileUploadExerciseWithInvalidStoredPatternRequiresValidOverride() throws Exception {
+        fileUploadExercise.setFilePattern(",");
+        fileUploadExercise = fileUploadExerciseRepository.saveAndFlush(fileUploadExercise);
+        var importUrl = "/api/fileupload/file-upload-exercises/import?sourceId=" + fileUploadExercise.getId();
+        fileUploadExercise.setChannelName("import-c-source");
+        fileUploadExercise.setFilePattern(null);
+        request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.BAD_REQUEST);
+
+        fileUploadExercise.setFilePattern(" C ");
+        var imported = request.postWithResponseBody(importUrl, inputDTO(fileUploadExercise), FileUploadExerciseDTO.class, HttpStatus.CREATED);
+        assertThat(imported.filePattern()).isEqualTo("c");
     }
 
     @Test

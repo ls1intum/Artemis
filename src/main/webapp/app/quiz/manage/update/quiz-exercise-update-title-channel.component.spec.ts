@@ -6,11 +6,15 @@ import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { MockComponent, MockProvider } from 'ng-mocks';
-import { of } from 'rxjs';
+import { EMPTY, of } from 'rxjs';
+import { NgModel } from '@angular/forms';
 import { QuizExerciseUpdateComponent } from 'app/quiz/manage/update/quiz-exercise-update.component';
 import { QuizExercise, QuizMode } from 'app/quiz/shared/entities/quiz-exercise.model';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
 import { AnswerOption } from 'app/quiz/shared/entities/answer-option.model';
+import { QuizExerciseService } from 'app/quiz/manage/service/quiz-exercise.service';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { DifficultyLevel } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course, CourseInformationSharingConfiguration } from 'app/course/shared/entities/course.model';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
@@ -28,7 +32,7 @@ import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 
 /** Keeps the real title/channel controls and quiz template; only unrelated heavy children are replaced. */
-describe('QuizExerciseUpdateComponent title and channel validation', () => {
+describe('QuizExerciseUpdateComponent editor modes and title validation', () => {
     let fixture: ComponentFixture<QuizExerciseUpdateComponent>;
     let comp: QuizExerciseUpdateComponent;
     const course: Course = { id: 123, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.COMMUNICATION_AND_MESSAGING };
@@ -62,12 +66,19 @@ describe('QuizExerciseUpdateComponent title and channel validation', () => {
         await fixture.whenStable();
         fixture.detectChanges();
     };
-    const open = async (options: { communicationDisabled?: boolean; exam?: boolean } = {}) => {
+    const open = async (options: { communicationDisabled?: boolean; exam?: boolean; imported?: boolean; configured?: boolean } = {}) => {
         const exercise = createExercise(QuizMode.INDIVIDUAL);
         if (options.communicationDisabled) {
             exercise.course = { id: 123, courseInformationSharingConfiguration: CourseInformationSharingConfiguration.DISABLED };
         }
+        if (options.configured) {
+            exercise.difficulty = DifficultyLevel.HARD;
+            exercise.categories = [new ExerciseCategory('practice', '#237941')];
+            exercise.competencyLinks = [{ competency: { id: 41, title: 'Reason about data' }, weight: 1 }];
+            exercise.channelName = 'custom-quiz';
+        }
         comp.isExamMode.set(!!options.exam);
+        comp.isImport.set(!!options.imported);
         comp.course = exercise.course;
         comp.courseId.set(course.id);
         comp.quizExercise.set(exercise);
@@ -119,6 +130,82 @@ describe('QuizExerciseUpdateComponent title and channel validation', () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    const modeButton = () => fixture.nativeElement.querySelector('[data-testid="switch-edit-mode-button"] button') as HTMLButtonElement | null;
+    const changeMode = async () => {
+        expect(modeButton()).toBeTruthy();
+        modeButton()!.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+    };
+
+    it('should keep quiz timing and questions available in Simple and defer the competency picker until Advanced', async () => {
+        await open({ configured: true });
+        const quiz = comp.quizExercise();
+        const link = quiz.competencyLinks![0];
+        const questionEditor = comp.quizQuestionListEditComponent();
+
+        expect(modeButton()).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-category-selector')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#quiz-duration-minutes')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('#quizMode')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('#pick-releaseDate')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('[data-testid="active-advanced-settings"]').textContent).toContain('artemisApp.competency.link.title');
+        expect(controls().simpleMode()).toBe(true);
+        await type('field_title', 'Renamed quiz');
+        expect(quiz.channelName).toBe('custom-quiz');
+
+        await changeMode();
+        const competencyPicker = fixture.nativeElement.querySelector('#competencies');
+        comp.courseCompetenciesCount.set(1);
+        fixture.detectChanges();
+        expect(competencyPicker).toBeTruthy();
+        expect(competencyPicker.closest('[hidden]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('jhi-category-selector')).toBeTruthy();
+        const linked = [link, { competency: { id: 42, title: 'Choose a design' }, weight: 0.25 }];
+        fixture.debugElement.query(By.css('#competencies')).injector.get(NgModel).viewToModelUpdate(linked);
+
+        await changeMode();
+        expect(fixture.nativeElement.querySelector('#competencies')).toBe(competencyPicker);
+        expect(competencyPicker.closest('[hidden]')).toBeTruthy();
+        expect(comp.quizQuestionListEditComponent()).toBe(questionEditor);
+        expect(quiz.competencyLinks![0]).toBe(link);
+        const update = vi.spyOn(TestBed.inject(QuizExerciseService), 'update').mockReturnValue(EMPTY);
+        questionEditor.fileMap = new Map();
+        comp.save();
+        expect(update).toHaveBeenCalledWith(
+            456,
+            expect.objectContaining({
+                channelName: 'custom-quiz',
+                difficulty: DifficultyLevel.HARD,
+                categories: [new ExerciseCategory('practice', '#237941')],
+                competencyLinks: linked,
+            }),
+            new Map(),
+            undefined,
+        );
+    });
+
+    it('should keep import settings available when switching modes', async () => {
+        await open({ configured: true, imported: true });
+        expect(comp.quizExercise().channelName).toBe('custom-quiz');
+        expect(comp.quizExercise().difficulty).toBe(DifficultyLevel.HARD);
+        await changeMode();
+        expect(comp.quizExercise().categories?.[0].category).toBe('practice');
+        expect(comp.quizExercise().channelName).toBe('custom-quiz');
+    });
+
+    it('should keep exam quizzes on the full exam form', async () => {
+        await open({ exam: true });
+        expect(modeButton()).toBeNull();
+        expect(controls().simpleMode()).toBe(false);
+        expect(fixture.nativeElement.querySelector('#competencies')).toBeNull();
+        expect(fixture.nativeElement.querySelector('#quizMode')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[jhiTranslate="artemisApp.exercise.difficulty"]')).toBeTruthy();
+        expect(comp.quizQuestionListEditComponent()).toBeTruthy();
     });
 
     it('should block a duplicate title immediately when existing titles arrive, and unblock a unique title', async () => {

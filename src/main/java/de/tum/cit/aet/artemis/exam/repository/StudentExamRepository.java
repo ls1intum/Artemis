@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.exam.domain.ExerciseGroup;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import de.tum.cit.aet.artemis.exam.dto.ExamConductionCountsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamStudentDTO;
+import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamExerciseStartDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamSubmissionGateDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO;
@@ -256,6 +257,23 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             	AND se.testRun = TRUE
             """)
     List<StudentExam> findAllTestRunsByExamId(@Param("examId") Long examId);
+
+    /**
+     * Lists test runs with their owners' display information in a single query.
+     *
+     * @param examId the exam whose test runs to list
+     * @return the test runs with their optional owners
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamDTO(
+                se.id, se.workingTime, se.started, se.startedDate, se.submitted, se.submissionDate,
+                owner.id, owner.login, owner.firstName, owner.lastName)
+            FROM StudentExam se
+                LEFT JOIN se.user owner
+            WHERE se.exam.id = :examId
+                AND se.testRun = TRUE
+            """)
+    List<StudentExamDTO> findTestRunSummariesByExamId(@Param("examId") long examId);
 
     @Query("""
             SELECT COUNT(se)

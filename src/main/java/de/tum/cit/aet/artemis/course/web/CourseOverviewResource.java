@@ -381,7 +381,9 @@ public class CourseOverviewResource {
         OnlineCourseConfiguration onlineConfiguration = null;
         TutorialGroupsConfiguration tutorialConfiguration = null;
         boolean presentationAssessmentsEnabled = false;
+        Boolean hasTeachingMaterial = null;
         if (projection == CourseProjection.INSTRUCTOR) {
+            hasTeachingMaterial = courseRepository.hasTeachingMaterial(courseId);
             courseAthenaConfigRepository.attachTo(course);
             courseConfigurationRepository.attachTo(course);
             presentationAssessmentsEnabled = course.getPresentationAssessmentsEnabled();
@@ -394,7 +396,7 @@ public class CourseOverviewResource {
             tutorialConfiguration = tutorialGroupApi.flatMap(api -> api.findConfigurationByCourseId(courseId)).orElse(null);
             userRepository.setUserCountsForCourse(course);
         }
-        return CourseManagementDTO.of(course, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled);
+        return CourseManagementDTO.of(course, onlineConfiguration, tutorialConfiguration, presentationAssessmentsEnabled, hasTeachingMaterial);
     }
 
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
