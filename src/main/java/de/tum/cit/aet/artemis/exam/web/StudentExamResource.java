@@ -536,9 +536,7 @@ public class StudentExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        List<StudentExam> testRuns = studentExamRepository.findAllTestRunsByExamId(examId);
-        List<StudentExamDTO> testRunDTOs = testRuns.stream().map(StudentExamDTO::withUser).toList();
-        return ResponseEntity.ok(testRunDTOs);
+        return ResponseEntity.ok(studentExamRepository.findTestRunSummariesByExamId(examId));
     }
 
     /**
