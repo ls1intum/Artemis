@@ -18,7 +18,7 @@ public record ExamLiveEventHistoryRow(@Nullable ExamLiveEvent event, ExamMode ex
         if (activeWorkingTime == null) {
             return null;
         }
-        var supervisedEnd = examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION ? Exam.supervisedSessionEndDate(examStart, examWorkingTime) : null;
+        var supervisedEnd = examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION ? Exam.supervisedSessionEndDate(examStart, examWorkingTime) : null;
         return StudentExam.individualEndDate(examMode, supervisedEnd, examStart, startedDate, activeWorkingTime);
     }
 }

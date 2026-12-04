@@ -454,10 +454,10 @@ describe('ExamParticipationLiveEventsService', () => {
         { scenario: 'already ended on the server', ended: true, prompt: false },
         { scenario: 'individual real exam time elapsed', workingMinutes: 55, prompt: false },
         { scenario: 'personal extension beyond the regular end', prompt: true },
-        { scenario: 'ongoing test exam attempt', examMode: ExamMode.TEST, workingMinutes: 20, prompt: true },
-        { scenario: 'expired test exam attempt', examMode: ExamMode.TEST, workingMinutes: 5, prompt: false },
-        { scenario: 'expired supervised attempt', examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION, startedMinutesAgo: 40, workingMinutes: 55, prompt: false },
-        { scenario: 'practice attempt after a supervised session', examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION, workingMinutes: 20, prompt: true },
+        { scenario: 'ongoing practice exam attempt', examMode: ExamMode.PRACTICE, workingMinutes: 20, prompt: true },
+        { scenario: 'expired practice exam attempt', examMode: ExamMode.PRACTICE, workingMinutes: 5, prompt: false },
+        { scenario: 'expired supervised attempt', examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, startedMinutesAgo: 40, workingMinutes: 55, prompt: false },
+        { scenario: 'practice attempt after a supervised session', examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, workingMinutes: 20, prompt: true },
     ])('keeps working time changes in history and prompts only while relevant: $scenario', (scenario) => {
         const startDate = dayjs().subtract(1, 'hour');
         const studentExam = {
@@ -556,7 +556,7 @@ describe('ExamParticipationLiveEventsService', () => {
         vi.useFakeTimers();
         try {
             const start = dayjs();
-            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.TEST, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
             const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
             const headers = { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': start.add(5400, 'seconds').toISOString() };
             const extension = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 5400, createdDate: start };
@@ -580,7 +580,7 @@ describe('ExamParticipationLiveEventsService', () => {
         vi.useFakeTimers();
         try {
             const start = dayjs();
-            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.TEST, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
+            const attempt = { id: 42, workingTime: 1800, exam: { id: 24, examMode: ExamMode.PRACTICE, startDate: start.subtract(1, 'hour'), course: { id: 12 } } };
             const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
             const attemptHeaders = { 'X-Artemis-Student-Exam-Id': '42' };
             currentlyLoadedStudentExamSubject.next(attempt);
@@ -651,7 +651,13 @@ describe('ExamParticipationLiveEventsService', () => {
 
     it('discards history belonging to another attempt of the same practice exam', () => {
         const startDate = dayjs().subtract(5, 'minutes');
-        currentlyLoadedStudentExamSubject.next({ id: 42, started: true, startedDate: startDate, workingTime: 3600, exam: { id: 24, course: { id: 12 }, examMode: ExamMode.TEST } });
+        currentlyLoadedStudentExamSubject.next({
+            id: 42,
+            started: true,
+            startedDate: startDate,
+            workingTime: 3600,
+            exam: { id: 24, course: { id: 12 }, examMode: ExamMode.PRACTICE },
+        });
         const timer = vi.fn();
         const history = vi.fn();
         service.observeNewEventsAsSystem([ExamLiveEventType.WORKING_TIME_UPDATE]).subscribe(timer);
@@ -828,7 +834,7 @@ describe('ExamParticipationLiveEventsService', () => {
         const checkedIn = opens.subtract(3, 'minutes');
         const earlyChangeTime = opens.subtract(2, 'minutes');
         const clock = vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(earlyChangeTime);
-        const exam = { id: 24, course: { id: 12 }, startDate: opens, examMode: ExamMode.TEST };
+        const exam = { id: 24, course: { id: 12 }, startDate: opens, examMode: ExamMode.PRACTICE };
         currentlyLoadedStudentExamSubject.next({ id: 42, exam, started: true, startedDate: checkedIn, workingTime: 1800 });
         const socket = '/topic/exam-participation/studentExam/42/events';
         const early = { id: 52, eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 1800, newWorkingTime: 2700, createdDate: earlyChangeTime };
@@ -856,7 +862,7 @@ describe('ExamParticipationLiveEventsService', () => {
     });
 
     it('clears the previous attempt history immediately on a direct attempt switch', () => {
-        const exam = { id: 24, course: { id: 12 }, startDate: dayjs(), examMode: ExamMode.TEST };
+        const exam = { id: 24, course: { id: 12 }, startDate: dayjs(), examMode: ExamMode.PRACTICE };
         currentlyLoadedStudentExamSubject.next({ id: 42, exam });
         const history = vi.fn();
         service.observeAllEvents().subscribe(history);
