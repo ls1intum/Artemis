@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.Advisor;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.AnnotationAwareOrderComparator;
@@ -87,8 +89,9 @@ class RuntimeAnnotationAdvisorTest {
 
     private ProxyFactory factory(Object target) {
         ProxyFactory factory = new ProxyFactory(target);
-        factory.addAdvisor(new EnforceRoleInCourseAspect(() -> authorization));
-        factory.addAdvisor(new FeatureToggleAspect(() -> features));
+        List<Advisor> advisors = new ArrayList<>(List.of(new EnforceRoleInCourseAspect(() -> authorization), new FeatureToggleAspect(() -> features)));
+        AnnotationAwareOrderComparator.sort(advisors);
+        advisors.forEach(factory::addAdvisor);
         return factory;
     }
 
@@ -121,6 +124,9 @@ class RuntimeAnnotationAdvisorTest {
 
         when(features.isFeatureEnabled(Feature.Science)).thenReturn(false);
         assertThatThrownBy(() -> proxy.combined(11)).isInstanceOf(AccessForbiddenException.class);
+        verify(authorization, never()).checkIsAtLeastRoleInCourseElseThrow(Role.INSTRUCTOR, 11);
+
+        when(features.isFeatureEnabled(Feature.Science)).thenReturn(true);
         assertThatThrownBy(proxy::missingId).isInstanceOf(IllegalArgumentException.class);
     }
 
