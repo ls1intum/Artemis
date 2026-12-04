@@ -179,7 +179,7 @@ describe('ExamStudentsComponent', () => {
             expect(component.isTestExam()).toBe(false);
         });
 
-        it('isTestExam should be true when examMode is TEST', () => {
+        it('isTestExam should be true when examMode is PRACTICE', () => {
             fixture.detectChanges();
             component.exam.set({ ...examWithCourse, examMode: ExamMode.PRACTICE });
             expect(component.isTestExam()).toBe(true);
