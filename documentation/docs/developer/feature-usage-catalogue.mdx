@@ -22,7 +22,7 @@ system, and neither of the last two counts as use. The interaction follows from 
 `@UsageInteraction` overrides it; every override is listed at the end. See
 [Feature Usage Analysis](/developer/feature-usage) for how the tracking works.
 
-Currently 20 product areas, 153 features, 1208 REST endpoints in 30 modules, and 76 interaction overrides.
+Currently 20 product areas, 153 features, 1211 REST endpoints in 30 modules, and 77 interaction overrides.
 
 ## Courses
 
@@ -420,7 +420,7 @@ Also recorded outside REST by `LocalVCUsageTrackingService`.
 
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
-| atlas | `PracticeQuizResource` | 2 | 4 | 0 | 0 |
+| atlas | `PracticeQuizResource` | 2 | 4 | 1 | 0 |
 | quiz | `QuizSubmissionResource` | 1 | 0 | 0 | 0 |
 
 ### Quiz training
@@ -1129,7 +1129,7 @@ Also recorded outside REST by `AthenaFeedbackSuggestionsService`.
 | Module | Resource | Actions | Views | Automatic | System |
 |--------|----------|--------:|------:|----------:|-------:|
 | hyperion | `HyperionQuizQuestionGenerationResource` | 3 | 0 | 0 | 0 |
-| hyperion | `HyperionQuizQuestionPoolResource` | 8 | 1 | 5 | 0 |
+| hyperion | `HyperionQuizQuestionPoolResource` | 10 | 1 | 5 | 0 |
 
 ### AI grading criteria
 
@@ -1530,6 +1530,7 @@ The endpoints whose calls do not count the way their HTTP verb suggests, grouped
 * `GET api/admin/organizations/{organizationId}/title` (`ORGANIZATIONS`)
 * `GET api/admin/websocket/nodes` (`MONITORING`)
 * `GET api/atlas/course-competencies/{competencyId}/title` (`COMPETENCY_PROGRESS`)
+* `GET api/atlas/courses/{courseId}/smart-quizzes/ready` (`QUIZ_PRACTICE`)
 * `GET api/atlas/science/courses/{courseId}/consent` (`SCIENCE`)
 * `GET api/communication/courses/{courseId}/unread-messages` (`CONVERSATION_ORGANIZATION`)
 * `GET api/core/files/courses/{courseId}/conversations/{conversationId}/{filename}` (`MESSAGING`)

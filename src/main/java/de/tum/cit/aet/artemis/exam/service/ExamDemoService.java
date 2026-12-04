@@ -150,7 +150,7 @@ public class ExamDemoService {
         ZonedDateTime now = ZonedDateTime.now();
         Exam exam = new Exam();
         exam.setTitle(TEST_EXAM_TITLE);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setVisibleDate(now.minusWeeks(2));
         exam.setStartDate(now.minusWeeks(1));
         exam.setEndDate(now.plusYears(1));

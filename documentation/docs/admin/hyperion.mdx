@@ -2,7 +2,7 @@
 id: hyperion
 title: Hyperion Service
 sidebar_label: Hyperion Setup
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-02
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -183,9 +183,13 @@ When you omit the setting, Artemis reuses the toggle value saved in Redis or Val
 Smart Quizzes starts off. The Local provider starts with an empty store on every restart.
 
 Administrators can switch **Smart Quizzes** on or off under **Administration → Configuration → Features** while
-Artemis is running. Turning it off removes the course sidebar link, blocks access to the pool, and prevents new
-manual and scheduled builds. Builds already underway can finish. Stored questions and course settings are
-available again when the switch is turned back on.
+Artemis is running. Switching it on makes the course management tab available to editors and instructors. Student
+practice starts off in every course, including courses with existing pools or overnight builds. Instructors open access
+under **Course management → Smart Quizzes → Enable student practice**.
+
+Switching off the platform feature closes access to both the pool and student practice and prevents new manual and
+scheduled builds. Builds already underway can finish. Switching it back on restores each course's saved access and
+generation settings, question pool and saved attempts.
 
 ```yaml
 artemis:
