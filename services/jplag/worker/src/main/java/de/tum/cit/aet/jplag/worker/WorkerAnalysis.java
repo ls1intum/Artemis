@@ -1,6 +1,7 @@
 package de.tum.cit.aet.jplag.worker;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.jplag.AnalysisRejectedException;
 import de.tum.cit.aet.jplag.AnalysisResult;
 import de.tum.cit.aet.jplag.JobOptions;
 import de.tum.cit.aet.jplag.SourceArchive;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 public final class WorkerAnalysis {
@@ -102,8 +104,22 @@ public final class WorkerAnalysis {
                 }
             }
             else {
-                mapper.writeValue(stream, toAnalysis(result, language instanceof NaturalLanguage));
+                writeResult(stream, toAnalysis(result, language instanceof NaturalLanguage));
             }
+        }
+    }
+
+    static void writeResult(OutputStream output, AnalysisResult result) throws AnalysisRejectedException {
+        try {
+            mapper.writeValue(output, result);
+        }
+        catch (JacksonException e) {
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof AnalysisRejectedException rejected) {
+                    throw rejected;
+                }
+            }
+            throw e;
         }
     }
 

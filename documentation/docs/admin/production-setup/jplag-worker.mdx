@@ -2,7 +2,7 @@
 id: jplag-worker
 title: Deploying the JPlag Worker
 sidebar_label: JPlag Worker
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-04
 ---
 
 Artemis uses a Java worker to compare text and programming submissions, run continuous plagiarism checks and generate native JPlag reports. Each core node sends the submissions to Apache ActiveMQ Artemis and waits for its own result. Workers connect outbound to the broker. A worker on VM 3 can therefore process a request from VM 2 without either VM exposing an HTTP endpoint for JPlag.
@@ -15,7 +15,7 @@ The standard Artemis Compose stacks include one worker and a persistent broker. 
 docker compose --env-file .env -f deployment/docker/jplag-local.yml up -d --build --wait
 ```
 
-This publishes the broker on the loopback interface at port 61616. For production, set a strong broker username and password before the initial deployment and restrict network access to the core and worker hosts. Set `BROKER_USER` and `BROKER_PASSWORD` in Compose. The broker stores these credentials when it creates its instance. To rotate a password, update the account in the running broker’s identity store using its user management command or your configured identity provider. Update the matching secrets for core nodes, workers and the websocket relay, then recreate the affected clients and verify that they reconnect. Verify that a new connection using the previous password is rejected. Keep the existing broker data volume so queued jobs survive rotation.
+This publishes the broker on the loopback interface at port 61616. For production, set a strong broker username and password before the initial deployment and restrict network access to the core and worker hosts. Set `BROKER_USER` and `BROKER_PASSWORD` in Compose. The reference Compose broker creates its instance from these variables on startup. To rotate the account, update the Compose credentials and matching secrets for core nodes, workers and the websocket relay. Recreate the broker with its existing data volume, then recreate the affected clients and verify that they reconnect. Verify that a new connection using the old password is rejected after the broker restarts. For an externally managed broker, rotate the account in its persistent identity store or identity provider.
 
 ## Multiple VMs
 

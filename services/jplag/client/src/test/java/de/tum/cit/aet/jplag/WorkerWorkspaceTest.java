@@ -8,14 +8,40 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class WorkerWorkspaceTest {
 
     @TempDir
     Path root;
+
+    @Test
+    @EnabledOnOs({ OS.LINUX, OS.MAC })
+    void canAcceptWorkWithAnUnreclaimableStaleDirectory() throws Exception {
+        Path stale;
+        try (var first = WorkerWorkspace.open(root)) {
+            stale = Files.createTempDirectory(first.directory(), "jplag-worker-");
+            Files.writeString(stale.resolve("partial"), "old job");
+            Files.setPosixFilePermissions(stale, PosixFilePermissions.fromString("r-x------"));
+        }
+        try {
+            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(stale));
+            try (var next = WorkerWorkspace.open(root)) {
+                assertTrue(Files.exists(stale));
+                Files.delete(Files.createTempDirectory(next.directory(), "jplag-worker-"));
+            }
+        }
+        finally {
+            if (Files.exists(stale)) {
+                Files.setPosixFilePermissions(stale, PosixFilePermissions.fromString("rwx------"));
+            }
+        }
+    }
 
     @Test
     void onlyReclaimsAbandonedJobsAfterAcquiringTheWorkerLock() throws Exception {

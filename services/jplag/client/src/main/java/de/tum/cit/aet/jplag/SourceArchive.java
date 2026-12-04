@@ -30,6 +30,12 @@ public final class SourceArchive {
     private static final int MAX_ENTRIES = 50_000;
     private static final int MAX_DEPTH = 64;
 
+    static final class DeadlineExceededException extends IOException {
+        DeadlineExceededException(String message) {
+            super(message);
+        }
+    }
+
     private SourceArchive() {
     }
 
@@ -149,7 +155,7 @@ public final class SourceArchive {
             throw new InterruptedIOException("Interrupted preparing JPlag sources");
         }
         if (System.currentTimeMillis() >= expiration) {
-            throw new IOException("Timed out preparing JPlag sources");
+            throw new DeadlineExceededException("Timed out preparing JPlag sources");
         }
     }
 

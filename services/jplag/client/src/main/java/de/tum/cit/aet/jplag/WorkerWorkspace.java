@@ -47,10 +47,17 @@ public final class WorkerWorkspace implements AutoCloseable {
             try (var entries = Files.newDirectoryStream(directory)) {
                 for (var entry : entries) {
                     if (JOB_DIRECTORY.matcher(entry.getFileName().toString()).matches() && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-                        SourceArchive.deleteTree(entry);
+                        try {
+                            SourceArchive.deleteTree(entry);
+                        }
+                        catch (IOException e) {
+                            System.getLogger(WorkerWorkspace.class.getName()).log(System.Logger.Level.WARNING, "Could not reclaim stale JPlag directory " + entry, e);
+                        }
                     }
                 }
             }
+            // Verify that new jobs can still be created even if a stale directory could not be reclaimed.
+            Files.delete(Files.createTempDirectory(directory, "jplag-worker-"));
             owners.add(directory);
             return new WorkerWorkspace(directory, lock);
         }
@@ -76,8 +83,12 @@ public final class WorkerWorkspace implements AutoCloseable {
         else {
             synchronized (WorkerWorkspace.class) {
                 if (lock.channel().isOpen()) {
-                    lock.channel().close();
-                    owners.remove(directory);
+                    try {
+                        lock.channel().close();
+                    }
+                    finally {
+                        owners.remove(directory);
+                    }
                 }
             }
         }
