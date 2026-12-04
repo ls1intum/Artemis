@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Lazy;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 @Lazy(false)
 @Service
 @Profile(PROFILE_BUILDAGENT)
+@ConditionalOnExpression("${artemis.continuous-integration.gradle-prewarm.pool-size:0} > 0")
 @ConditionalOnProperty(prefix = "artemis.continuous-integration", name = "build-runner", havingValue = "docker", matchIfMissing = true)
 public class GradleContainerPoolService {
 

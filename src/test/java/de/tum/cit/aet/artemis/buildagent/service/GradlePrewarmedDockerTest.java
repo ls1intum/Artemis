@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
@@ -61,7 +62,7 @@ class GradlePrewarmedDockerTest {
         var jobs = mock(BuildJobManagementService.class);
         var queue = mock(SharedQueueProcessingService.class);
         var pool = new GradleContainerPoolService(configuration, containers, () -> jobs, () -> queue, 1, image, prefix);
-        var runner = new DockerBuildJobRunner(configuration, containers, mock(BuildAgentDockerService.class), logs, pool, prefix);
+        var runner = new DockerBuildJobRunner(configuration, containers, mock(BuildAgentDockerService.class), logs, Optional.of(pool), prefix);
         var repositories = gradingRepositories();
         try {
             pool.maintain(Instant.now());

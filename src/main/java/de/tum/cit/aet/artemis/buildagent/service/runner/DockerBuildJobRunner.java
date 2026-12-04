@@ -7,6 +7,7 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_BUILDAGENT;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.ZonedDateTime;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 
 import org.slf4j.Logger;
@@ -54,12 +55,12 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
     private final BuildLogsMap buildLogsMap;
 
-    private final GradleContainerPoolService gradleContainerPool;
+    private final Optional<GradleContainerPoolService> gradleContainerPool;
 
     private final String buildContainerPrefix;
 
     public DockerBuildJobRunner(BuildAgentConfiguration buildAgentConfiguration, BuildJobContainerService buildJobContainerService, BuildAgentDockerService buildAgentDockerService,
-            BuildLogsMap buildLogsMap, GradleContainerPoolService gradleContainerPool,
+            BuildLogsMap buildLogsMap, Optional<GradleContainerPoolService> gradleContainerPool,
             @Value("${artemis.continuous-integration.build-container-prefix:local-ci-}") String buildContainerPrefix) {
         this.buildAgentConfiguration = buildAgentConfiguration;
         this.buildJobContainerService = buildJobContainerService;
@@ -104,7 +105,9 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
             BuildConfig buildConfig = buildJob.buildConfig();
             DockerRunConfig runConfig = buildConfig.dockerRunConfig() != null ? buildConfig.dockerRunConfig() : new DockerRunConfig(null, null, 0, 0, 0);
-            containerId = gradleContainerPool.claim(buildConfig, containerName, preparedBuildJob.auxiliaryRepositories().isEmpty() ? preparedBuildJob.testRepository() : null);
+            containerId = gradleContainerPool
+                    .map(pool -> pool.claim(buildConfig, containerName, preparedBuildJob.auxiliaryRepositories().isEmpty() ? preparedBuildJob.testRepository() : null))
+                    .orElse(null);
             boolean prewarmed = containerId != null;
             if (prewarmed) {
                 append(buildJob.id(), "Using a prewarmed Gradle container");
@@ -185,7 +188,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
 
     @Override
     public void releaseIdleResources() {
-        gradleContainerPool.drain();
+        gradleContainerPool.ifPresent(GradleContainerPoolService::drain);
     }
 
     private void stopContainer(String containerName, String containerId) {
@@ -193,7 +196,7 @@ public class DockerBuildJobRunner implements BuildJobRunner {
             buildJobContainerService.stopContainer(containerName);
         }
         finally {
-            gradleContainerPool.release(containerId);
+            gradleContainerPool.ifPresent(pool -> pool.release(containerId));
         }
     }
 

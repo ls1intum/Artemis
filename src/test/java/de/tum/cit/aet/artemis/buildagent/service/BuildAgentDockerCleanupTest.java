@@ -18,6 +18,7 @@ import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class BuildAgentDockerCleanupTest {
 
     private final GradleContainerPoolService pool = mock(GradleContainerPoolService.class);
 
-    private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, distributed, containers, mock(TaskScheduler.class), pool);
+    private final BuildAgentDockerService service = new BuildAgentDockerService(configuration, distributed, containers, mock(TaskScheduler.class), Optional.of(pool));
 
     @BeforeEach
     void setUp() {
