@@ -1,6 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
-import static de.tum.cit.aet.artemis.core.util.FileUtil.publishAtomically;
+import static de.tum.cit.aet.artemis.core.service.TempFileUtilService.publishAtomically;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardOpenOption.READ;
 

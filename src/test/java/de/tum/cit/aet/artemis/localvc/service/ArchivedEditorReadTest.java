@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
@@ -138,7 +139,7 @@ class ArchivedEditorReadTest {
             }
             assertThat(editor).isEmptyDirectory();
             Files.delete(editor);
-            de.tum.cit.aet.artemis.core.util.FileUtil.publishAtomically(original, editor);
+            TempFileUtilService.publishAtomically(original, editor);
             try (var git = Git.open(editor.toFile())) {
                 var published = git.getRepository().resolve("HEAD");
                 try (var view = gitService.openEditorRead(uri, forbidCheckout)) {

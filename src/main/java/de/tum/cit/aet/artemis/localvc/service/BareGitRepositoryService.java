@@ -52,7 +52,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
@@ -396,7 +396,7 @@ public class BareGitRepositoryService extends AbstractGitService {
             }
             try (var ignored = LocalVCRepositoryStorageService.admit(targetPath)) {
                 if (!LocalVCRepositoryStorageService.archived(targetPath)) {
-                    FileUtil.publishAtomically(buildPath, targetPath);
+                    TempFileUtilService.publishAtomically(buildPath, targetPath);
                 }
             }
             catch (FileSystemException renameFailed) {

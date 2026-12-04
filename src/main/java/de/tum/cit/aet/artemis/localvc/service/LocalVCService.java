@@ -28,7 +28,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import de.tum.cit.aet.artemis.core.util.FileUtil;
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.localvc.service.vcs.AbstractVersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -169,7 +169,7 @@ public class LocalVCService extends AbstractVersionControlService {
                 if (Files.readAttributes(repositoryPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
                     verifyEmptyLiveRepository(repositoryPath);
                 }
-                FileUtil.publishAtomically(repositoryPath, quarantinePath);
+                TempFileUtilService.publishAtomically(repositoryPath, quarantinePath);
             }
         }
         catch (NoSuchFileException alreadyTakenByAnotherRequest) {
