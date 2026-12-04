@@ -1084,30 +1084,24 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFindAllTestRunsForExam() throws Exception {
-        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var instructor1 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var instructor2 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor2");
-        var examVisibleDate = ZonedDateTime.now().minusMinutes(5);
-        var examStartDate = ZonedDateTime.now().plusMinutes(4);
-        var examEndDate = ZonedDateTime.now().plusMinutes(3);
-        // --> 2 min = 120s working time
+        var instructor3 = userUtilService.addInstructorToCourse(TEST_PREFIX + "instructor3", course1);
+        var submittedRun = examUtilService.generateTestRunForInstructor(exam2, instructor1, List.of());
+        submittedRun.setWorkingTime(3600);
+        submittedRun.setStartedAndStartDate(ZonedDateTime.parse("2026-01-15T09:00:00Z"));
+        submittedRun.setSubmitted(true);
+        submittedRun.setSubmissionDate(ZonedDateTime.parse("2026-01-15T09:45:00Z"));
 
-        course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
-        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
-        examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor, exam.getExerciseGroups());
-        examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor2, exam.getExerciseGroups());
+        var runs = studentExamRepository.saveAll(List.of(submittedRun, examUtilService.generateTestRunForInstructor(exam2, instructor2, List.of()),
+                examUtilService.generateTestRunForInstructor(exam2, instructor3, List.of()), ExamFactory.generateExamTestRun(exam2)));
+        studentExamRepository.save(examUtilService.generateTestRunForInstructor(exam1, instructor1, List.of()));
 
-        // measured baseline is 8 queries (auth + access checks including the user_course_role membership check + findAllTestRunsByExamId);
-        // guards against an accidental N+1 regression (e.g. touching a lazy association per element) creeping into the DTO factory
+        // The request budget includes authorization and response headers, regardless of how many instructors have test runs.
         List<StudentExamDTO> response = assertThatDb(
-                () -> request.getList("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs", HttpStatus.OK, StudentExamDTO.class))
+                () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/test-runs", HttpStatus.OK, StudentExamDTO.class))
                 .hasBeenCalledAtMostTimes(8);
-        assertThat(response).hasSize(2);
-        // the template reads user.name/user.id (see StudentExamDTO#withUser); the nested exam is intentionally omitted
-        assertThat(response).allSatisfy(dto -> {
-            assertThat(dto.user()).isNotNull();
-            assertThat(dto.exam()).isNull();
-        });
+        assertThat(response).containsExactlyInAnyOrderElementsOf(runs.stream().map(StudentExamDTO::withUser).toList());
     }
 
     @Test
