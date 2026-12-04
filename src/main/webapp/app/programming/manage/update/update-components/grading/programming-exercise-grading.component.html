@@ -8,7 +8,7 @@
                 <jhi-included-in-overall-score-picker
                     [includedInOverallScore]="programmingExercise().includedInOverallScore"
                     (includedInOverallScoreChange)="onIncludedInOverallScoreChange($event)"
-                    [allowNotIncluded]="true"
+                    [allowNotIncluded]="!programmingExerciseCreationConfig().isExamMode"
                 />
             </div>
         </div>
@@ -132,6 +132,7 @@
             <jhi-programming-exercise-timeline
                 id="timeline"
                 [isExamMode]="programmingExerciseCreationConfig().isExamMode"
+                [canChangeTestCaseVisibility]="programmingExerciseCreationConfig().isImportFromExistingExercise"
                 [complaintsInCourseEnabled]="programmingExerciseValue.course?.complaintsEnabled ?? false"
                 [exampleSolutionPublicationDateSet]="exampleSolutionPublicationDateSet"
                 [isInputDisplayedAccordingToCurrentOfSimpleOrAdvancedModeRecord]="isEditFieldDisplayedRecord()"
