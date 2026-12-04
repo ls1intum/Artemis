@@ -285,9 +285,13 @@ public class GradleContainerPoolService {
         }
     }
 
-    /** Called with the queue paused and the Docker client still open. Waits for any preparation and all queued disposals to finish. */
+    /** Called with the queue paused and the Docker client still open. Allow up to 30 seconds for queued Docker cleanup before completing the pause. */
     public void drain() {
-        CompletableFuture<Void> drained;
+        drain(Duration.ofSeconds(30));
+    }
+
+    void drain(Duration timeout) {
+        CompletableFuture<Boolean> drained;
         synchronized (this) {
             if (size == 0 || worker.isShutdown()) {
                 return;
@@ -297,10 +301,11 @@ public class GradleContainerPoolService {
                 String id = ready.pollFirstEntry().getKey();
                 worker.execute(() -> discard(id));
             }
-            drained = CompletableFuture.runAsync(() -> {
-            }, worker);
+            drained = CompletableFuture.supplyAsync(() -> true, worker);
         }
-        drained.join();
+        if (!drained.completeOnTimeout(false, timeout.toMillis(), TimeUnit.MILLISECONDS).join()) {
+            log.warn("Timed out draining idle Gradle containers. Pending disposals may finish later and remaining containers are eligible for orphan cleanup.");
+        }
     }
 
     @PreDestroy
