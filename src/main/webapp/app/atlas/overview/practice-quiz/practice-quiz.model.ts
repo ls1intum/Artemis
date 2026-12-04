@@ -9,7 +9,7 @@ export interface PracticeSessionDTO {
     id: number;
     courseId: number;
     startTime: string;
-    questions: QuizQuestionWithoutSolution[];
+    questions?: QuizQuestionWithoutSolution[];
 }
 
 export interface SubmittedAnswerFromLiveClientDTO {
