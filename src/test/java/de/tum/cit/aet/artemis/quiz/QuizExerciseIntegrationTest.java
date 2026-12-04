@@ -88,6 +88,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchab
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.domain.DropLocation;
@@ -1162,6 +1163,43 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
         dndQuestion.getDragItems().getFirst().setPictureFilePath("invalid/path.jpg");
 
         reevalQuizExerciseWithFiles(quizExercise, quizExercise.getId(), List.of(), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reevaluationReplacesAnUploadedPictureAndCorrectsItsDropLocation() throws Exception {
+        QuizExercise quiz = createQuizOnServer(ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), QuizMode.SYNCHRONIZED);
+        DragAndDropQuestion question = (DragAndDropQuestion) quiz.getQuizQuestions().stream().filter(DragAndDropQuestion.class::isInstance).findFirst().orElseThrow();
+        DragItem picture = question.getDragItems().get(1);
+        Path oldPicture = new FileSystemLocation.DragItem(picture.getPictureFilePath()).path();
+        assertThat(oldPicture).isRegularFile();
+        DragAndDropMapping oldMapping = question.getCorrectMappings().stream().filter(mapping -> mapping.getDragItem().getId().equals(picture.getId())).findFirst().orElseThrow();
+        DropLocation oldLocation = oldMapping.getDropLocation();
+        DropLocation correctedLocation = question.getDropLocations().getFirst();
+        DropLocation removedLocation = question.getDropLocations().getLast();
+        oldLocation.setInvalid(true);
+        question.removeDropLocation(removedLocation);
+        question.removeCorrectMapping(oldMapping);
+        question.addCorrectMapping(new DragAndDropMapping().dragItem(picture).dropLocation(correctedLocation));
+        question.setScoringType(ScoringType.PROPORTIONAL_WITHOUT_PENALTY);
+        byte[] bytes = { 1, 2, 3 };
+        var replacement = new MockMultipartFile("files", "corrected.png", MediaType.IMAGE_PNG_VALUE, bytes);
+        picture.setPictureFilePath(replacement.getOriginalFilename());
+
+        reevalQuizExerciseWithFiles(quiz, quiz.getId(), List.of(replacement), OK);
+
+        QuizExercise savedQuiz = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quiz.getId());
+        DragAndDropQuestion saved = (DragAndDropQuestion) savedQuiz.getQuizQuestions().stream().filter(q -> q.getId().equals(question.getId())).findFirst().orElseThrow();
+        assertThat(saved.getScoringType()).isEqualTo(ScoringType.PROPORTIONAL_WITHOUT_PENALTY);
+        assertThat(saved.getDropLocations()).extracting(DropLocation::getId).doesNotContain(removedLocation.getId());
+        assertThat(saved.getDropLocations()).filteredOn(location -> location.getId().equals(oldLocation.getId())).singleElement().matches(DropLocation::isInvalid);
+        assertThat(saved.getCorrectMappings()).filteredOn(mapping -> mapping.getDragItem().getId().equals(picture.getId())).singleElement().satisfies(mapping -> {
+            assertThat(mapping.getDropLocation().getId()).isEqualTo(correctedLocation.getId());
+            String filename = mapping.getDragItem().getPictureFilePath();
+            assertThat(filename).endsWith("_corrected.png").doesNotContain("/");
+            assertThat(new FileSystemLocation.DragItem(filename).path()).hasBinaryContent(bytes);
+        });
+        assertThat(oldPicture).doesNotExist();
     }
 
     @Test

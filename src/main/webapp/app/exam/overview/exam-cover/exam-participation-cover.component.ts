@@ -70,6 +70,7 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     readonly submitInProgress = input(false);
     readonly attendanceChecked = input(false);
     readonly testRunStartTime = input<dayjs.Dayjs>();
+    readonly conductionLoaded = output<{ snapshot: StudentExam; coverAtRequest: StudentExam }>();
     readonly onExamStarted = output<StudentExam>();
     readonly onExamEnded = output<StudentExam>();
     readonly onExamContinueAfterHandInEarly = output<void>();
@@ -192,12 +193,11 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     /**
      * check if exam already started
      */
-    hasStarted(): boolean {
+    hasStarted(startDate = this.exam()?.startDate): boolean {
         if (this.testRun()) {
             return true;
         }
-        const exam = this.exam();
-        return exam?.startDate ? exam.startDate.isBefore(this.serverDateService.now()) : false;
+        return !!startDate?.isBefore(this.serverDateService.now());
     }
 
     /**
@@ -210,12 +210,18 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
             this.onExamStarted.emit(studentExam);
         } else {
             this.isFetching.set(true);
+            const coverAtRequest = this.studentExam();
+            let receivedStartDate: dayjs.Dayjs | undefined;
             this.loadExamSubscription = this.examParticipationService
                 .loadStudentExamWithExercisesForConduction(
                     this.exam().course!.id!,
                     this.exam().id!,
                     this.studentExam().id!,
                     this.accountService.isAtLeastInstructorInCourse(this.exam().course) ? 'instructor-owner' : 'student',
+                    (snapshot) => {
+                        receivedStartDate = snapshot.exam?.startDate;
+                        this.conductionLoaded.emit({ snapshot, coverAtRequest });
+                    },
                 )
                 .subscribe((studentExam: StudentExam | undefined) => {
                     // Always clear the loading state so the start action recovers even when the load falls back to
@@ -225,7 +231,8 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
                         return;
                     }
                     this.examParticipationService.saveStudentExamToLocalStorage(this.exam().course!.id!, this.exam().id!, studentExam);
-                    if (this.hasStarted()) {
+                    // A postponed start can arrive in this response before Angular refreshes the cover input.
+                    if (this.hasStarted() && this.hasStarted(receivedStartDate)) {
                         this.onExamStarted.emit(studentExam);
                     } else {
                         this.waitingForExamStart.set(true);

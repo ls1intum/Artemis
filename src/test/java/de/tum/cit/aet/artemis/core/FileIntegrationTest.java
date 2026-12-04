@@ -59,9 +59,14 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.communication.service.conversation.ConversationService;
 import de.tum.cit.aet.artemis.communication.util.ConversationUtilService;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.connector.IrisRequestMockProvider;
+import de.tum.cit.aet.artemis.core.domain.FileUpload;
+import de.tum.cit.aet.artemis.core.domain.FileUploadEntityType;
+import de.tum.cit.aet.artemis.core.repository.FileUploadRepository;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadScheduleService;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
@@ -140,6 +145,15 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Autowired
     private ConversationUtilService conversationUtilService;
+
+    @Autowired
+    private ConversationService conversationService;
+
+    @Autowired
+    private FileUploadRepository fileUploadRepository;
+
+    @Autowired
+    private FileUploadScheduleService fileUploadScheduleService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -981,6 +995,76 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         var fileResponse = mockMvc.perform(get(responsePath)).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(fileResponse.getHeader(HttpHeaders.CACHE_CONTROL)).contains("private").doesNotContain("public");
         assertThat(fileResponse.getHeaders(HttpHeaders.VARY)).anySatisfy(value -> assertThat(value).containsIgnoringCase("Cookie"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void orphanCleanupUsesTheConversationUploadUriAfterTheConversationIsDeleted() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        var conversation = conversationUtilService.createGroupChat(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        var file = new MockMultipartFile("file", "notes.pdf", "application/pdf", new byte[] { 1, 2, 3 });
+        var upload = mockMvc.perform(multipart("/api/core/files/courses/{courseId}/conversations/{conversationId}", course.getId(), conversation.getId()).file(file))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String publicPath = objectMapper.readTree(upload.getContentAsString()).get("path").asString().substring(ARTEMIS_FILE_PATH_PREFIX.length());
+        var tracked = fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath)).orElseThrow();
+        assertThat(tracked.getFilename()).isEqualTo("notes.pdf");
+        assertThat(tracked.getEntityId()).isEqualTo(conversation.getId());
+        Path storedFile = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId()).resolve(Path.of(publicPath).getFileName());
+        assertThat(storedFile).hasBinaryContent(file.getBytes());
+
+        conversationService.deleteConversation(conversation.getId());
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+
+        assertThat(storedFile).doesNotExist();
+        assertThat(fileUploadRepository.findConversationUpload(conversation.getId(), List.of(publicPath))).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void cleanupPreservesAnActiveConversationsFileWhenAnOrphanRowNamesIt() throws Exception {
+        var course = courseUtilService.createEnrolledCourse(TEST_PREFIX);
+        var conversation = conversationUtilService.createGroupChat(course, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        // On an exact second the historical timestamp could include part of the local UTC offset.
+        String filename = "Markdown_2025-05-10T12-10-34+02-_test.png";
+        String path = "courses/" + course.getId() + "/conversations/" + conversation.getId() + "/" + filename;
+        var current = fileUploadRepository.save(new FileUpload("/api/files/" + path, "original.png", conversation.getId(), FileUploadEntityType.CONVERSATION));
+        var orphan = fileUploadRepository.save(new FileUpload(path, "orphan.png", Long.MAX_VALUE, FileUploadEntityType.CONVERSATION));
+        var unassigned = fileUploadRepository.save(expiredConversationUpload(ARTEMIS_FILE_PATH_PREFIX + path, "unassigned.png"));
+        Path directory = FilePathConverter.getMarkdownFilePathForConversation(course.getId(), conversation.getId());
+        Files.createDirectories(directory);
+        byte[] content = { 1, 2, 3 };
+        Path file = directory.resolve(filename);
+        FileUtils.writeByteArrayToFile(file.toFile(), content);
+
+        var response = mockMvc.perform(get(ARTEMIS_FILE_PATH_PREFIX + path)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentAsByteArray()).isEqualTo(content);
+        assertThat(response.getHeader(HttpHeaders.CONTENT_DISPOSITION)).contains("original.png");
+
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+        assertThat(fileUploadRepository.existsById(orphan.getId())).isFalse();
+        assertThat(fileUploadRepository.existsById(unassigned.getId())).isTrue();
+        var expired = fileUploadRepository.save(expiredConversationUpload(path.replace(filename, "expired.png"), "expired.png"));
+        Path expiredFile = directory.resolve("expired.png");
+        FileUtils.writeByteArrayToFile(expiredFile.toFile(), content);
+        fileUploadScheduleService.cleanupNullEntityFileUploads();
+
+        assertThat(fileUploadRepository.existsById(unassigned.getId())).isFalse();
+        assertThat(fileUploadRepository.existsById(expired.getId())).isFalse();
+        assertThat(expiredFile).doesNotExist();
+        assertThat(fileUploadRepository.existsById(current.getId())).isTrue();
+        assertThat(file).hasBinaryContent(content);
+
+        conversationService.deleteConversation(conversation.getId());
+        fileUploadScheduleService.cleanupOrphanedFileUploads();
+        assertThat(file).doesNotExist();
+    }
+
+    private static FileUpload expiredConversationUpload(String path, String filename) {
+        var createdAt = ZonedDateTime.now().minusDays(FileUploadScheduleService.DAYS_UNTIL_NULL_ENTITY_FILES_ARE_DELETED + 1);
+        try (var clock = Mockito.mockStatic(ZonedDateTime.class, Mockito.CALLS_REAL_METHODS)) {
+            clock.when(ZonedDateTime::now).thenReturn(createdAt);
+            return new FileUpload(path, filename, null, FileUploadEntityType.CONVERSATION);
+        }
     }
 
     @Test

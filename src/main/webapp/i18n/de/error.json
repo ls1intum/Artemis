@@ -74,6 +74,7 @@
         "emptyLegalDocument": "Das Impressum oder die Datenschutzerklärung darf nicht leer sein.",
         "studentNotFound": "Studierende:r konnte in diesem Kurs nicht gefunden werden.",
         "cantSaveFile": "Die hochgeladene Datei {{ fileName }} konnte nicht gespeichert werden.",
+        "uploadFilenameTooLong": "Der Dateiname ist zu lang. Kürze ihn und lade die Datei erneut hoch.",
         "emptyFile": "Die hochgeladene Datei {{ fileName }} ist leer. Bitte überprüfe die Datei und versuche es erneut.",
         "invalidPdf": "Die hochgeladene PDF-Datei ist ungültig oder beschädigt. Bitte lade eine gültige PDF-Datei hoch.",
         "externalSubmissionBeforeDueDate": "Externe Einreichungen können nur nach der Einreichungsfrist erstellt werden.",
