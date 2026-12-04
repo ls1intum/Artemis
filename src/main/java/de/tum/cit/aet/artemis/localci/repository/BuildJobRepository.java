@@ -103,15 +103,26 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     // The next three queries walk idx_build_job_docker_image_build_start_date one image at a time. Neither PostgreSQL nor MySQL
     // skips ahead to the next distinct value in a grouped scan on its own, but both answer a MIN above a value and a MAX for one value
     // with a single index probe, however many build jobs there are.
-    @Query("SELECT MIN(b.dockerImage) FROM BuildJob b")
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            """)
     @Nullable
     String findFirstDockerImage();
 
-    @Query("SELECT MIN(b.dockerImage) FROM BuildJob b WHERE b.dockerImage > :dockerImage")
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            WHERE b.dockerImage > :dockerImage
+            """)
     @Nullable
     String findNextDockerImage(@Param("dockerImage") String dockerImage);
 
-    @Query("SELECT MAX(b.buildStartDate) FROM BuildJob b WHERE b.dockerImage = :dockerImage")
+    @Query("""
+            SELECT MAX(b.buildStartDate)
+            FROM BuildJob b
+            WHERE b.dockerImage = :dockerImage
+            """)
     @Nullable
     ZonedDateTime findLastBuildStartDate(@Param("dockerImage") String dockerImage);
 
