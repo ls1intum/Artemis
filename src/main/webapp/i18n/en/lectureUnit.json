@@ -97,6 +97,7 @@
                 "sourcePlaceHolder": "Enter an URL to an external online resource",
                 "sourceRequiredValidationError": "Link is required",
                 "sourceURLValidationError": "Not a valid URL",
+                "sourceMaxLengthValidationError": "Link must not exceed 2048 characters.",
                 "urlHelperPlaceholder": "Name and description will be loaded from the metadata of the link",
                 "urlHelperKeepHint": "An empty name or description is filled in from the metadata of the link."
             },
