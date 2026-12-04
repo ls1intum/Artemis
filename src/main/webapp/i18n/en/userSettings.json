@@ -192,7 +192,12 @@
                 "expiryDate": "Expiry Date"
             },
             "personalVcsAccessTokenNudge": {
-                "title": "Personal VCS Access Token"
+                "title": "Please Revoke your Personal VCS Token",
+                "stillUsing": "You are still using a personal VCS token.",
+                "deprecation": "It is deprecated, and support will end soon. Use Git tokens instead, no additional setup required: Artemis will create one automatically next time you clone a repository with the token method.",
+                "remindLater": "Remind Me Later",
+                "goToSettings": "Go to Settings",
+                "revokeToken": "Revoke Token"
             },
             "passkeySettingsPage": {
                 "infoText": "Passkeys offer a modern, secure, and convenient alternative to passwords. They protect your account from phishing, credential theft, and password reuse.",
