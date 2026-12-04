@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.atlas.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -25,6 +26,7 @@ import de.tum.cit.aet.artemis.core.domain.CourseRole;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
@@ -34,11 +36,17 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
+import de.tum.cit.aet.artemis.lecture.domain.Attachment;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.lecture.domain.Slide;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
+import de.tum.cit.aet.artemis.lecture.repository.AttachmentRepository;
 import de.tum.cit.aet.artemis.lecture.repository.LectureUnitRepository;
+import de.tum.cit.aet.artemis.lecture.test_repository.SlideTestRepository;
 import de.tum.cit.aet.artemis.lecture.util.LectureUtilService;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.EntityIdRefDTO;
 import de.tum.cit.aet.artemis.quiz.dto.submittedanswer.MultipleChoiceSubmittedAnswerFromLiveClientDTO;
@@ -53,6 +61,9 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     private QuizQuestionPoolItemRepository quizQuestionPoolItemRepository;
 
     @Autowired
+    private HyperionCourseSettingsRepository settingsRepository;
+
+    @Autowired
     private FeatureToggleService featureToggleService;
 
     @Autowired
@@ -64,9 +75,17 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     @Autowired
     private LectureUnitRepository lectureUnitRepository;
 
+    @Autowired
+    private AttachmentRepository attachmentRepository;
+
+    @Autowired
+    private SlideTestRepository slideRepository;
+
     private Course course;
 
     private QuizQuestionPoolItem poolItem1;
+
+    private QuizQuestionPoolItem poolItem2;
 
     private QuizQuestionPoolItem poolItemUnreleased;
 
@@ -86,7 +105,7 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
         // Create practice-eligible questions in the AI question pool
         poolItem1 = createPoolItem(0, "Item 1 Title", "Item 1 Text", competency.getId(), lectureUnit.getId());
-        createPoolItem(1, "Item 2 Title", "Item 2 Text", competency.getId(), lectureUnit.getId());
+        poolItem2 = createPoolItem(1, "Item 2 Title", "Item 2 Text", competency.getId(), lectureUnit.getId());
 
         // Create an unreleased lecture unit with a pool item to test that future-dated units are excluded
         TextUnit unreleasedUnit = lectureUtilService.createTextUnit(lecture);
@@ -147,7 +166,162 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void courseOptInControlsEveryPracticeEndpointAndPreservesSessions() throws Exception {
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+        assertThat(availableTabs().smartQuizzes()).isFalse();
+        request.post(practice + "/start", null, HttpStatus.FORBIDDEN);
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        assertThat(availableTabs().smartQuizzes()).isTrue();
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        PracticeSessionDTO active = request.postWithResponseBody(practice + "/start", null, PracticeSessionDTO.class, HttpStatus.OK);
+        String session = practice + "/sessions/" + active.id();
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), false);
+        assertThat(availableTabs().smartQuizzes()).isFalse();
+        request.get(practice + "/ready", HttpStatus.FORBIDDEN, Boolean.class);
+        request.post(practice + "/start", null, HttpStatus.FORBIDDEN);
+        request.get(practice + "/current", HttpStatus.FORBIDDEN, PracticeSessionDTO.class);
+        request.get(practice + "/sessions", HttpStatus.FORBIDDEN, PracticeSessionSummaryDTO[].class);
+        request.get(session, HttpStatus.FORBIDDEN, PracticeSessionReviewDTO.class);
+        request.get(session + "/resume", HttpStatus.FORBIDDEN, PracticeSessionDTO.class);
+        request.post(session + "/submit", new PracticeSubmissionDTO(List.of()), HttpStatus.FORBIDDEN);
+
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        assertThat(request.get(session + "/resume", HttpStatus.OK, PracticeSessionDTO.class).id()).isEqualTo(active.id());
+        assertThat(request.get(practice + "/sessions", HttpStatus.OK, PracticeSessionSummaryDTO[].class)).singleElement()
+                .satisfies(summary -> assertThat(summary.completed()).isFalse());
+
+        lectureUnit.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        lectureUnitRepository.save(lectureUnit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+    }
+
+    private CourseAvailableTabsDTO availableTabs() throws Exception {
+        return request.get("/api/course/courses/" + course.getId() + "/available-tabs", HttpStatus.OK, CourseAvailableTabsDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void questionsWaitForBothTheUnitAndItsAttachmentToBeReleased() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        ZonedDateTime future = ZonedDateTime.now().plusDays(1);
+        lectureUnit.setReleaseDate(future);
+        lectureUnitRepository.save(lectureUnit);
+        AttachmentVideoUnit unit = lectureUtilService.createAttachmentVideoUnit(lectureUnit.getLecture(), false);
+        unit.setReleaseDate(null);
+        lectureUnitRepository.save(unit);
+        unit.getAttachment().setReleaseDate(future);
+        attachmentRepository.save(unit.getAttachment());
+        QuizQuestionPoolItem item = createPoolItem(3, "From an attachment", "Text", competency.getId(), unit.getId());
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+        request.post(practice + "/start", null, HttpStatus.BAD_REQUEST);
+
+        // The file download also checks both dates when a unit has its own release date.
+        ZonedDateTime past = ZonedDateTime.now().minusDays(1);
+        unit.setReleaseDate(past);
+        lectureUnitRepository.save(unit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+
+        unit.getAttachment().setReleaseDate(past);
+        attachmentRepository.save(unit.getAttachment());
+        unit.setReleaseDate(future);
+        lectureUnitRepository.save(unit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+
+        unit.setReleaseDate(null);
+        lectureUnitRepository.save(unit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        PracticeSessionDTO active = request.postWithResponseBody(practice + "/start", null, PracticeSessionDTO.class, HttpStatus.OK);
+        assertThat(active.questions()).extracting(PracticeQuestionDTO::id).containsExactly(item.getId());
+    }
+
+    @Test
+    void practiceWithholdsTheOriginalPdfWhenStudentsReceiveADifferentFileOrTheDeckIsBeingReplaced() {
+        AttachmentVideoUnit unit = lectureUtilService.createAttachmentVideoUnit(lectureUnit.getLecture(), false);
+        Attachment attachment = unit.getAttachment();
+        QuizQuestionPoolItem item = createPoolItem(3, "From a deck", "Text", competency.getId(), unit.getId());
+        List<Long> itemIds = List.of(item.getId());
+        Slide slide = addSlide(unit, 1);
+
+        // API clients can upload a separate student PDF without marking individual slides hidden.
+        String studentPdf = "student.pdf";
+        assertThat(attachmentRepository.updateStudentVersionIfUnchangedSince(attachment.getId(), studentPdf, attachment.getVersion(), attachment.getSha256Hash(), null)).isOne();
+        assertThat(quizQuestionPoolItemRepository.findVisiblePracticeItemsById(course.getId(), itemIds)).isEmpty();
+        assertThat(attachmentRepository.clearStudentVersionOfFileIfUnchanged(attachment.getId(), studentPdf, attachment.getVersion(), attachment.getSha256Hash())).isOne();
+        assertThat(quizQuestionPoolItemRepository.findVisiblePracticeItemsById(course.getId(), itemIds)).hasSize(1);
+
+        // The student download also withholds the original while slide visibility still refers to an earlier file.
+        slide.setAttachmentRevision(attachment.getVersion(), "previous-hash");
+        slideRepository.save(slide);
+        assertThat(quizQuestionPoolItemRepository.findVisiblePracticeItemsById(course.getId(), itemIds)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void hidingOneSlideWithholdsTheDeckFromNewActiveAndCompletedSessions() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
+        AttachmentVideoUnit unit = lectureUtilService.createAttachmentVideoUnit(lectureUnit.getLecture(), false);
+        QuizQuestionPoolItem item = createPoolItem(3, "From a deck", "Text", competency.getId(), unit.getId());
+        Slide slide = addSlide(unit, 1);
+        addSlide(unit, 2);
+        assertThat(quizQuestionPoolItemRepository.findAllPracticeEligibleCandidatesByCourseId(course.getId())).extracting(QuizQuestionPoolCandidateDTO::id)
+                .containsExactlyInAnyOrder(poolItem1.getId(), poolItem2.getId(), item.getId());
+
+        String practice = "/api/atlas/courses/" + course.getId() + "/smart-quizzes";
+        PracticeSessionDTO first = request.postWithResponseBody(practice + "/start", null, PracticeSessionDTO.class, HttpStatus.OK);
+        String completedSession = practice + "/sessions/" + first.id();
+        PracticeSubmissionDTO submission = new PracticeSubmissionDTO(List.of());
+        PracticeSessionReviewDTO completed = request.postWithResponseBody(completedSession + "/submit", submission, PracticeSessionReviewDTO.class, HttpStatus.OK);
+        assertThat(completed.questions()).extracting(q -> q.question().id()).containsExactlyInAnyOrder(poolItem1.getId(), poolItem2.getId(), item.getId());
+        PracticeSessionDTO active = request.postWithResponseBody(practice + "/start", null, PracticeSessionDTO.class, HttpStatus.OK);
+        String activeSession = practice + "/sessions/" + active.id();
+
+        slide.setHidden(ZonedDateTime.now().plusDays(1));
+        slideRepository.save(slide);
+        PracticeSessionDTO resumed = request.get(activeSession + "/resume", HttpStatus.OK, PracticeSessionDTO.class);
+        assertThat(resumed.questions()).extracting(PracticeQuestionDTO::id).containsExactlyInAnyOrder(poolItem1.getId(), poolItem2.getId());
+        PracticeSessionReviewDTO submitted = request.postWithResponseBody(activeSession + "/submit", submission, PracticeSessionReviewDTO.class, HttpStatus.OK);
+        assertThat(submitted.questions()).extracting(q -> q.question().id()).containsExactlyInAnyOrder(poolItem1.getId(), poolItem2.getId());
+        assertThat(submitted.maxPoints()).isEqualTo(2.0);
+        assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).extracting(q -> q.question().id())
+                .containsExactlyInAnyOrder(poolItem1.getId(), poolItem2.getId());
+
+        lectureUnit.setReleaseDate(ZonedDateTime.now().plusDays(1));
+        lectureUnitRepository.save(lectureUnit);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+        request.post(practice + "/start", null, HttpStatus.BAD_REQUEST);
+
+        // Superseded pages are absent from the current deck; their old visibility no longer applies.
+        slide.setSuperseded(true);
+        slideRepository.save(slide);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isTrue();
+        // A visible, retained question can still be reviewed after it no longer qualifies for new quizzes.
+        item.setMaterialChanged(true);
+        quizQuestionPoolItemRepository.save(item);
+        assertThat(request.get(practice + "/ready", HttpStatus.OK, Boolean.class)).isFalse();
+        assertThat(request.get(completedSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).extracting(q -> q.question().id()).containsExactly(item.getId());
+        // The deck question withheld at submission never counted towards the second attempt.
+        lectureUnit.setReleaseDate(null);
+        lectureUnitRepository.save(lectureUnit);
+        assertThat(request.get(activeSession, HttpStatus.OK, PracticeSessionReviewDTO.class).questions()).isEqualTo(submitted.questions());
+    }
+
+    private Slide addSlide(AttachmentVideoUnit unit, int slideNumber) {
+        Slide slide = new Slide();
+        slide.setSlideNumber(slideNumber);
+        slide.setSlideImagePath("practice-quiz-slide-" + slideNumber + ".png");
+        slide.setAttachmentVideoUnit(unit);
+        slide.setAttachmentRevision(unit.getAttachment().getVersion(), unit.getAttachment().getSha256Hash());
+        return slideRepository.save(slide);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testStartAndSubmitPracticeQuizFlow() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         // 1. Start practice session
         PracticeSessionDTO sessionDTO = request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, PracticeSessionDTO.class,
                 HttpStatus.OK);
@@ -177,6 +351,9 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         request.get("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId, HttpStatus.BAD_REQUEST, PracticeSessionReviewDTO.class);
 
         // 4. Submit answers
+        var malformedAnswer = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItem1.getId()), Collections.singleton(null));
+        request.post("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId + "/submit", new PracticeSubmissionDTO(List.of(malformedAnswer)),
+                HttpStatus.BAD_REQUEST);
         SubmittedAnswerFromLiveClientDTO answerDTO = new MultipleChoiceSubmittedAnswerFromLiveClientDTO(new EntityIdRefDTO(poolItem1.getId()), Set.of(new EntityIdRefDTO(0L)));
         PracticeSubmissionDTO submission = new PracticeSubmissionDTO(List.of(answerDTO));
 
@@ -213,13 +390,16 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testEndpointsBlockWhenFeatureToggleDisabled() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         featureToggleService.disableFeature(Feature.SmartQuizzes);
+        assertThat(availableTabs().smartQuizzes()).isFalse();
         request.post("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testCrossCourseSessionAccessBlocked() throws Exception {
+        settingsRepository.updateStudentPracticeEnabled(course.getId(), true);
         PracticeSessionDTO sessionDTO = request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/start", null, PracticeSessionDTO.class,
                 HttpStatus.OK);
         // 1. Not enrolled in other course -> 403 Forbidden
@@ -230,6 +410,7 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         Course enrolledOtherCourse = courseUtilService.createCourse();
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
         userUtilService.enrollUserInCourse(student, enrolledOtherCourse, CourseRole.STUDENT);
+        settingsRepository.updateStudentPracticeEnabled(enrolledOtherCourse.getId(), true);
         request.get("/api/atlas/courses/" + enrolledOtherCourse.getId() + "/smart-quizzes/sessions/" + sessionDTO.id(), HttpStatus.NOT_FOUND, PracticeSessionReviewDTO.class);
     }
 }

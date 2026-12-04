@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.hyperion.dto;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
@@ -14,7 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @Schema(description = "Hyperion settings of one course")
 public record HyperionCourseSettingsDTO(
-        @Schema(description = "Whether the quiz question pool is generated automatically for new lecture material", requiredMode = Schema.RequiredMode.REQUIRED) boolean poolGenerationEnabled,
+        @Schema(description = "Whether to generate the pool overnight. Omit on update to keep the current preference.") @Nullable Boolean poolGenerationEnabled,
         @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_LECTURE_UNIT) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_LECTURE_UNIT) @Schema(description = "Single-choice questions the pool holds per lecture unit and competency", requiredMode = Schema.RequiredMode.REQUIRED) int singleChoiceQuestionsPerLectureUnit,
         @Schema(description = "Whether the pool also holds multiple-choice questions", requiredMode = Schema.RequiredMode.REQUIRED) boolean multipleChoiceEnabled,
         @Min(HyperionCourseSettings.MIN_QUESTIONS_PER_LECTURE_UNIT) @Max(HyperionCourseSettings.MAX_QUESTIONS_PER_LECTURE_UNIT) @Schema(description = "Multiple-choice questions the pool holds per lecture unit and competency while they are enabled", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceQuestionsPerLectureUnit,
@@ -22,28 +24,32 @@ public record HyperionCourseSettingsDTO(
         @Min(HyperionCourseSettings.MIN_CORRECT_OPTIONS) @Max(HyperionCourseSettings.MAX_CORRECT_OPTIONS) @Schema(description = "The most answer options a multiple-choice question marks correct; not below the fewest", requiredMode = Schema.RequiredMode.REQUIRED) int multipleChoiceMaxCorrectOptions,
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the easy difficulty, in percent", requiredMode = Schema.RequiredMode.REQUIRED) int easyPercent,
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the medium difficulty, in percent", requiredMode = Schema.RequiredMode.REQUIRED) int mediumPercent,
-        @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the hard difficulty, in percent; the three shares add up to 100", requiredMode = Schema.RequiredMode.REQUIRED) int hardPercent) {
+        @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the hard difficulty, in percent; the three shares add up to 100", requiredMode = Schema.RequiredMode.REQUIRED) int hardPercent,
+        @Schema(description = "Whether students may use Smart Quizzes in this course. Absent from generation snapshots.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean studentPracticeEnabled) {
 
     /**
-     * Converts the persisted settings to their DTO.
+     * Converts the persisted settings to their DTO. A running build only records generation settings.
      *
-     * @param settings the persisted settings
+     * @param settings               the persisted settings
+     * @param studentPracticeEnabled the current course opt-in, or null for a build snapshot
      * @return the DTO
      */
-    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings) {
+    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings, @Nullable Boolean studentPracticeEnabled) {
         return new HyperionCourseSettingsDTO(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerLectureUnit(), settings.multipleChoiceEnabled(),
                 settings.multipleChoiceQuestionsPerLectureUnit(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(), settings.easyPercent(),
-                settings.mediumPercent(), settings.hardPercent());
+                settings.mediumPercent(), settings.hardPercent(), studentPracticeEnabled);
     }
 
     /**
      * Converts this DTO to the settings to persist.
      *
+     * @param current the stored settings, retaining their overnight preference when the request omitted it
      * @return the settings
      */
-    public HyperionCourseSettings toSettings() {
-        return new HyperionCourseSettings(poolGenerationEnabled, singleChoiceQuestionsPerLectureUnit, multipleChoiceEnabled, multipleChoiceQuestionsPerLectureUnit,
-                multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent, hardPercent);
+    public HyperionCourseSettings toSettings(HyperionCourseSettings current) {
+        return new HyperionCourseSettings(poolGenerationEnabled != null ? poolGenerationEnabled : current.poolGenerationEnabled(), singleChoiceQuestionsPerLectureUnit,
+                multipleChoiceEnabled, multipleChoiceQuestionsPerLectureUnit, multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent,
+                hardPercent);
     }
 
     /**
