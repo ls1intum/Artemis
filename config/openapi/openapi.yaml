@@ -626,6 +626,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/student-practice:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateStudentPracticeAccess
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+        required: true
+      responses:
+        '204': {description: No Content}
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -684,6 +700,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/overnight-generation:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateOvernightGeneration
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+        required: true
+      responses:
+        '204': {description: No Content}
   /api/hyperion/courses/{courseId}/quiz-question-pool/lecture-units/{lectureUnitId}/relevance:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -9688,12 +9720,18 @@ components:
           type: string
           default: after-quiz-end
           enum: [after-quiz-end]
+    QuizQuestionPoolToggle:
+      type: object
+      properties:
+        enabled: {type: boolean, description: Whether to enable this setting for the
+            course}
+      required: [enabled]
     HyperionCourseSettings:
       type: object
       description: Hyperion settings of one course
       properties:
-        poolGenerationEnabled: {type: boolean, description: Whether the quiz question
-            pool is generated automatically for new lecture material}
+        poolGenerationEnabled: {type: boolean, description: Whether to generate the
+            pool overnight. Omit on update to keep the current preference.}
         singleChoiceQuestionsPerLectureUnit: {type: integer, format: int32, description: Single-choice
             questions the pool holds per lecture unit and competency, maximum: 60,
           minimum: 1}
@@ -9717,9 +9755,10 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        studentPracticeEnabled: {type: boolean, description: Whether students may
+            use Smart Quizzes in this course. Absent from generation snapshots., readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
-        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerLectureUnit, poolGenerationEnabled,
-        singleChoiceQuestionsPerLectureUnit]
+        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerLectureUnit, singleChoiceQuestionsPerLectureUnit]
     QuizQuestionPoolBuildStart:
       type: object
       description: Outcome of a request to build a course's quiz question pool

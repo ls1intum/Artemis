@@ -198,7 +198,7 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         examB.setExamMode(ExamMode.REAL);
         examB.setChannelName("examB");
         Exam createdExamB = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", examB, Exam.class, HttpStatus.CREATED);
-        createdExamB.setExamMode(ExamMode.TEST);
+        createdExamB.setExamMode(ExamMode.PRACTICE);
         createdExamB.setNumberOfCorrectionRoundsInExam(0);
         request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", createdExamB, Exam.class, HttpStatus.CONFLICT);
     }
@@ -208,7 +208,7 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
     void testDeleteStudentForTestExam_badRequest() throws Exception {
         // Create an exam with registered students
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 1);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(exam);
 
         // Remove student1 from the exam
