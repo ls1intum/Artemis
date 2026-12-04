@@ -13,7 +13,7 @@
                 "collapse": "Einstellungsmenü einklappen",
                 "expand": "Einstellungsmenü ausklappen"
             },
-            "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
+            "personalVcsTokenSettings": "Persönliches VCS-Token (veraltet)",
             "gitTokenOverview": {
                 "title": "Git-Tokens",
                 "learnMore": "Erfahre mehr über Git-Tokens",
@@ -183,7 +183,7 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "infoText": "Der persönliche VCS-Token ist eine veraltete Authentifizierungsmethode für den Zugriff auf Repositories von Programmieraufgaben. Er funktioniert noch bis zu seinem Ablauf, aber du kannst keinen neuen mehr erstellen. Verwende stattdessen Git-Tokens. Eine Übersicht aller deiner Git-Tokens findest du weiter oben auf dieser Seite.",
+                "infoText": "Der persönliche VCS-Token ist eine veraltete Authentifizierungsmethode für den Zugriff auf Repositories von Programmieraufgaben. Wir haben diese Tokens wegen ihres weitreichenden Zugriffs als veraltet eingestuft. Schon ein einzelner Token, der in falsche Hände gerät, gewährt Zugriff auf alle deine Repositories von Programmieraufgaben. Bestehende persönliche VCS-Tokens bleiben bis zu ihrem Ablauf gültig. Neue persönliche VCS-Tokens können nicht mehr erstellt werden. Verwende stattdessen Git-Tokens. Eine Übersicht aller deiner Git-Tokens findest du weiter oben auf dieser Seite.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
                 "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",

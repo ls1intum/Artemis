@@ -13,7 +13,7 @@
                 "collapse": "Collapse settings menu",
                 "expand": "Expand settings menu"
             },
-            "vcsAccessTokenSettings": "Personal VCS Token (deprecated)",
+            "personalVcsTokenSettings": "Personal VCS Token (deprecated)",
             "gitTokenOverview": {
                 "title": "Git Tokens",
                 "learnMore": "Learn more about Git Tokens",
@@ -183,7 +183,7 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "infoText": "The personal VCS token is a deprecated authentication method for accessing programming exercise repositories. It still works until it expires, but you can no longer create a new one. Use Git tokens instead. You can find an overview of all your Git tokens further up on this page.",
+                "infoText": "The personal VCS token is a deprecated authentication method for accessing programming exercise repositories. We deprecated these tokens because their broad access scope creates an unnecessary risk. A single leaked token grants access to all your programming exercise repositories. Existing personal VCS tokens remain valid until they expire. Creating new personal VCS tokens is no longer supported. Use Git tokens instead. You can find an overview of all your Git tokens further up on this page.",
                 "deleteVcsAccessTokenQuestion": "Do you really want to delete your version control system access token? You will not be able to authenticate to local repositories cloned with this token any more.",
                 "noTokenSet": "You have no personal VCS access token.",
                 "deleteFailure": "Deleting the VCS access token failed",
