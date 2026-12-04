@@ -1,0 +1,11 @@
+/** Statistic displayed by the course and exercise doughnut charts. */
+export enum DoughnutChartType {
+    ASSESSMENT = 'ASSESSMENT',
+    COMPLAINTS = 'COMPLAINTS',
+    FEEDBACK = 'FEEDBACK',
+    AVERAGE_COURSE_SCORE = 'AVERAGE_COURSE_SCORE',
+    AVERAGE_EXERCISE_SCORE = 'AVERAGE_EXERCISE_SCORE',
+    PARTICIPATIONS = 'PARTICIPATIONS',
+    QUESTIONS = 'QUESTIONS',
+    CURRENT_LLM_COST = 'LLM_COST',
+}
