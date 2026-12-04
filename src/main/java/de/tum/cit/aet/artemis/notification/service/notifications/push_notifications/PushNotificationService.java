@@ -50,6 +50,8 @@ public abstract class PushNotificationService {
 
     private static final SecureRandom random = new SecureRandom();
 
+    private static final int RELAY_MAX_ATTEMPTS = 4;
+
     protected final JsonMapper mapper = JsonObjectMapper.get();
 
     private static final Logger log = LoggerFactory.getLogger(PushNotificationService.class);
@@ -87,7 +89,7 @@ public abstract class PushNotificationService {
      * @param relayServerBaseUrl the url where Hermes is hosted
      */
     void sendRelayRequest(String body, String relayServerBaseUrl) {
-        RetryTemplate template = RetryTemplate.builder().exponentialBackoff(1000, 4, 60L * 1000).retryOn(RestClientException.class).maxAttempts(4).build();
+        RetryTemplate template = RetryTemplate.builder().exponentialBackoff(1000, 4, 60L * 1000).retryOn(RestClientException.class).maxAttempts(RELAY_MAX_ATTEMPTS).build();
 
         try {
             template.execute((RetryCallback<Void, RestClientException>) context -> {
@@ -97,7 +99,8 @@ public abstract class PushNotificationService {
             });
         }
         catch (RestClientException e) {
-            log.error("Could not send {} notifications", getDeviceType().toString());
+            // The message names the cause (connection error or status of the relay) without the notification, which is in the request body
+            log.error("Could not send {} notifications to the relay server after {} attempts: {}", getDeviceType(), RELAY_MAX_ATTEMPTS, e.getMessage());
         }
     }
 

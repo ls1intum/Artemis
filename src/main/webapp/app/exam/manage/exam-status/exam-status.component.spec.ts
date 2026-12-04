@@ -49,7 +49,7 @@ describe('ExamStatusComponent', () => {
         testExam.startDate = startDate;
         testExam.endDate = dayjs().add(endDateOffset, offsetType);
         testExam.examMaxPoints = 10;
-        testExam.examMode = ExamMode.TEST;
+        testExam.examMode = ExamMode.PRACTICE;
         fixture.componentRef.setInput('exam', testExam);
         fixture.componentRef.setInput('course', {} as Course);
     };

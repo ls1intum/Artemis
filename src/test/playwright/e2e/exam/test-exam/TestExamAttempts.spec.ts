@@ -34,7 +34,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         await login(admin);
         exam = await examAPIRequests.createExam({
             course,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             startDate: dayjs().subtract(1, 'day'),
             visibleDate: dayjs().subtract(2, 'days'),
             examMaxPoints: 10,
@@ -92,7 +92,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         await login(admin);
         exam = await examAPIRequests.createExam({
             course,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             startDate: dayjs().subtract(1, 'day'),
             visibleDate: dayjs().subtract(2, 'days'),
             examMaxPoints: 10,
@@ -119,7 +119,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         await login(admin);
         exam = await examAPIRequests.createExam({
             course,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             startDate: dayjs().subtract(2, 'days'),
             visibleDate: dayjs().subtract(3, 'days'),
             endDate: dayjs().subtract(1, 'hour'),
