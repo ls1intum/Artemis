@@ -8,10 +8,11 @@
          then gave each of the two rows another seat. Only one row per student and exam is kept, and the unique constraint prevents further ones.
          Rows with student_id NULL are not affected, because NULL values are never equal to each other in a unique constraint. -->
 
-    <!-- Keeps one row per student and exam: the row that holds attendance data (the student arrived, was checked or signed), because deleting it would
-         lose the attendance, then a row with a planned room or seat, and otherwise the oldest row. The kept rows keep their own seat, so students that
-         were registered twice keep a seat that no other student has, because a seat distribution gives every row another seat. The ranking is a window
-         function in a derived table, which MySQL materializes, so the DELETE may read the table it deletes from. -->
+    <!-- Keeps one row per student and exam, the one that holds the most attendance data, because deleting it would lose the attendance: first a signed row
+         or one with all four identity checks, then a row with some checks or an actual room or seat, then a row with only a pre-uploaded student photo,
+         then a row with a planned room or seat, and otherwise the oldest row. The kept rows keep their own seat, so students that were registered twice keep
+         a seat that no other student has, because a seat distribution gives every row another seat. The ranking is a window function in a derived table,
+         which MySQL materializes, so the DELETE may read the table it deletes from. -->
     <changeSet id="20261204145202-1-delete-duplicate-exam-users" author="krusche">
         <sql>
             DELETE FROM exam_user
@@ -21,11 +22,16 @@
                     SELECT id,
                            ROW_NUMBER() OVER (
                                PARTITION BY exam_id, student_id
-                               ORDER BY CASE WHEN actual_room IS NOT NULL OR actual_seat IS NOT NULL
-                                                  OR signing_image_path IS NOT NULL OR student_image_path IS NOT NULL
+                               ORDER BY CASE WHEN signing_image_path IS NOT NULL
+                                                  OR (did_check_image = TRUE AND did_check_name = TRUE
+                                                      AND did_check_login = TRUE AND did_check_registration_number = TRUE)
+                                             THEN 0
+                                             WHEN actual_room IS NOT NULL OR actual_seat IS NOT NULL
                                                   OR did_check_image = TRUE OR did_check_name = TRUE
                                                   OR did_check_login = TRUE OR did_check_registration_number = TRUE
-                                             THEN 0 ELSE 1 END,
+                                             THEN 1
+                                             WHEN student_image_path IS NOT NULL THEN 2
+                                             ELSE 3 END,
                                         CASE WHEN planned_room IS NOT NULL OR planned_seat IS NOT NULL THEN 0 ELSE 1 END,
                                         id
                            ) AS row_rank

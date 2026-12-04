@@ -281,7 +281,11 @@ public class ExamRegistrationService {
                 registeredExamUser = createExamUser(exam, currentUser);
             }
             catch (DataIntegrityViolationException e) {
-                // A second request of the same user, for example a double click, registered the user first. The user is registered, which is what this method ensures.
+                // A second request of the same user, for example a double click, may have registered the user first. Only then the user is registered, which is what this
+                // method ensures. Any other violation, for example an exam that was deleted in the meantime, is an error.
+                if (examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId()).isEmpty()) {
+                    throw e;
+                }
                 log.debug("User {} was registered for the practice exam with id {} by a request at the same time", currentUser.getLogin(), exam.getId());
                 return;
             }
