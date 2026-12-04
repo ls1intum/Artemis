@@ -1,6 +1,5 @@
 package de.tum.cit.aet.artemis.exam.web;
 
-import java.nio.file.Path;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
@@ -37,7 +36,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
@@ -49,9 +47,8 @@ import de.tum.cit.aet.artemis.core.security.annotations.ManualConfig;
 import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.core.web.util.PaginationUtil;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
@@ -90,14 +87,17 @@ public class ExamUserResource {
 
     private final AuditEventRepository auditEventRepository;
 
+    private final FileUploadService fileUploadService;
+
     public ExamUserResource(ExamUserService examUserService, UserRepository userRepository, FileService fileService, ExamAccessService examAccessService,
-            ExamUserRepository examUserRepository, AuditEventRepository auditEventRepository) {
+            ExamUserRepository examUserRepository, AuditEventRepository auditEventRepository, FileUploadService fileUploadService) {
         this.userRepository = userRepository;
         this.fileService = fileService;
         this.examUserRepository = examUserRepository;
         this.examAccessService = examAccessService;
         this.examUserService = examUserService;
         this.auditEventRepository = auditEventRepository;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -127,9 +127,7 @@ public class ExamUserResource {
 
         if (signatureFile != null) {
             String oldPathString = examUser.getSigningImagePath();
-            Path basePath = FilePathConverter.getExamUserSignatureFilePath();
-            Path savePath = FileUtil.saveFile(signatureFile, basePath, FilePathType.EXAM_USER_SIGNATURE, false);
-            examUser.setSigningImagePath(savePath.getFileName().toString());
+            examUser.setSigningImagePath(fileUploadService.saveExamUserSignature(signatureFile));
 
             if (oldPathString != null) {
                 // Only delete old file if saving the new one succeeded
