@@ -1000,7 +1000,7 @@
         "studentExamDetail": {
             "missingExercises": "Diese individuelle Klausur enthält {{ actual }} von {{ expected }} vorgesehenen Aufgaben.",
             "studentExam": "Studierenden Klausur",
-            "studentTestExam": "Studierenden Test Klausur",
+            "studentTestExam": "Studierenden Übungsklausur",
             "testRun": "Testlauf",
             "exercises": "Aufgaben",
             "overview": "Übersicht",

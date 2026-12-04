@@ -453,7 +453,7 @@ public class ExamUtilService {
      */
     public Exam addTestExamWithSupervisedSession(Course course) {
         Exam exam = ExamFactory.generateTestExam(course);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(ZonedDateTime.now().minusMinutes(5));
         exam.setWorkingTime(6000); // 100 minutes working time
         return examRepository.save(exam);
