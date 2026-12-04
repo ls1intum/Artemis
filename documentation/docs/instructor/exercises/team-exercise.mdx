@@ -2,7 +2,7 @@
 id: team-exercise
 title: Team Exercise
 sidebar_label: Team Exercise
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-04
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -50,7 +50,8 @@ its members, and the three things you can do to the set as a whole.
 
 **Create team** opens a dialog asking for the team's **Name**, its **Short Name** and its **Students**, searched
 for by login or name. A **Tutor** can be given as well; a team without one is still a team, but the tutor is who
-**Own teams** filters the list down to.
+**Own teams** filters the list down to and who can start the team's assessment, see
+[Assess a Team Exercise](#assess-a-team-exercise).
 
 The short name identifies the team across the course, so a team of the same people on another exercise reached
 through **Import teams** keeps it.
@@ -91,6 +92,26 @@ the course the team takes part in with what it has handed in for each. Students,
 same page.
 
 <Image src={teamOverviewPage} alt="Team page with the members and the exercises the team takes part in" size={ImageSize.large} caption="A team's page" />
+
+## Assess a Team Exercise
+
+Every submission of a team exercise belongs to a team, so an assessment is started from the team's page and not from
+the queue of the exercise dashboard. The dashboard of a team exercise therefore has no **Start new assessment** button
+that picks the next submission. Instead, it shows a note that says so, with **Open the teams of this exercise** to take
+you to the teams page. A tutor sees the note once they have finished the training for the exercise, an instructor sees it right away.
+
+On the teams page:
+
+- A tutor sees a note above the table and an **Assess** button on every team they are the **Tutor** of. Use the
+  **Own teams** filter to list only those teams.
+- An instructor sees **Assess** on every team and no note, because instructors can assess any team.
+- **Assess** and the short name of a team both open the team's page.
+
+On the team's page, the **Assessment** column shows **Start new assessment**, **Continue assessment** or
+**Open assessment** for each exercise the team takes part in. The button stays disabled until the team has submitted
+and, if the exercise has a due date, until that date has passed. Instructors can assess a text, modeling or file upload
+exercise before its due date. Only the team's tutor and instructors get the column, so another tutor can open the page
+but cannot start an assessment from it.
 
 ## What Students See
 
