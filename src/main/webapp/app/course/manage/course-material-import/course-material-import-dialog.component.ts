@@ -16,7 +16,13 @@ import { TranslateService } from '@ngx-translate/core';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { getCurrentLocaleSignal, onError } from 'app/foundation/util/global.utils';
 import { CourseMaterialImportService } from './course-material-import.service';
-import { CourseMaterialImportOptions, CourseMaterialImportOptionsDTO, createDefaultImportOptions } from './course-material-import.model';
+import {
+    CompletedCourseMaterialImport,
+    CourseMaterialImportOptions,
+    CourseMaterialImportOptionsDTO,
+    createDefaultImportOptions,
+    importedCourseSections,
+} from './course-material-import.model';
 import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
@@ -57,8 +63,7 @@ export class CourseMaterialImportDialogComponent {
     // Input for target course ID
     readonly targetCourseId = input.required<number>();
 
-    // Output event when import is started
-    readonly importStarted = output<CourseMaterialImportOptionsDTO>();
+    readonly importCompleted = output<CompletedCourseMaterialImport>();
 
     // Dialog visibility state
     readonly show = signal<boolean>(false);
@@ -271,15 +276,18 @@ export class CourseMaterialImportDialogComponent {
 
         const options: CourseMaterialImportOptionsDTO = cloneWith(this.getImportOptions(), { sourceCourseId: course.id });
 
+        const targetCourseId = this.targetCourseId();
         try {
             this.isImporting.set(true);
-            const result = await lastValueFrom(this.importService.importMaterial(this.targetCourseId(), options));
-            this.importStarted.emit(options);
+            const result = await lastValueFrom(this.importService.importMaterial(targetCourseId, options));
+            this.importCompleted.emit({ targetCourseId, result });
             if (result.errors?.length) {
                 // The server imports what it can and reports each failed item, so a partial import must not read as a success.
                 this.alertService.warning('artemisApp.course.import.partialSuccess', { errors: result.errors.join('; ') });
-            } else {
+            } else if (importedCourseSections(result).length) {
                 this.alertService.success('artemisApp.course.import.success');
+            } else {
+                this.alertService.info('artemisApp.course.import.noneImported');
             }
             this.close();
         } catch (error) {

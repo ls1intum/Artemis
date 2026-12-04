@@ -65,6 +65,7 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
             await navigationBar.openCourseManagement();
             await courseManagement.openExercisesOfCourse(course.id!);
             await courseManagementExercises.createTextExercise();
+            await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
 
             // Fill out text exercise form
             const exerciseTitle = 'text exercise' + generateUUID();
@@ -176,6 +177,10 @@ test.describe('Text exercise management', { tag: '@slow' }, () => {
                 await usePageLanguage(page, language);
                 await page.goto(`/course-management/${course.id}/text-exercises/${exercise.id}/edit`);
                 await expect(page.locator('html')).toHaveAttribute('lang', language);
+                await page
+                    .getByTestId('switch-edit-mode-button')
+                    .getByRole('button', { name: language === 'en' ? 'Switch to advanced mode' : 'Zum erweiterten Modus wechseln', exact: true })
+                    .click();
                 const showControl = language === 'en' ? 'Show Continuous Plagiarism Control' : 'Zeige Kontinuierliche Plagiatskontrolle';
                 await page.getByRole('button', { name: showControl, exact: true }).click();
                 await page
