@@ -3,15 +3,25 @@
 # a worker-only Compose env file. Do not source or log the input or its values.
 set -Eeuo pipefail
 source_file=${1:?Usage: prepare-test-server-agent.sh /path/to/artemis.env}
+# Read the literal profile list without sourcing the rest of the environment.
+active_profiles() {
+    awk '
+        /^[[:space:]]*SPRING_PROFILES_ACTIVE[[:space:]]*[:=]/ {
+            sub(/^[^:=]*[:=][[:space:]]*/, "")
+            sub(/[[:space:]]+#.*/, "")
+            gsub(/["\047[:space:]]/, "")
+            print
+        }
+    ' "$@"
+}
 if [[ "${2:-}" == --detect-topology ]]; then
     # The external role renders this setting in the common env file for Jenkins,
     # LocalCI and other core-only installations. Do not print any setting values.
-    topology=$(awk '
-        /^SPRING_PROFILES_ACTIVE[[:space:]]*[:=]/ {
-            if ($0 ~ /(^|[^a-z])(localci|buildagent)([^a-z]|$)/) print "localci"
-            else if ($0 ~ /(^|[^a-z])core([^a-z]|$)/) print "core"
-        }
-    ' "$source_file")
+    topology=$(active_profiles "$source_file" | awk '
+        /(^|,)(localci|buildagent)(,|$)/ { print "localci"; next }
+        /(^|,)core(,|$)/ { print "core"; next }
+        { print "unknown" }
+    ')
     case "$topology" in
         localci) ;;
         core) echo core; exit 0 ;;
@@ -26,7 +36,7 @@ awk '
     /^[A-Z][A-Z0-9_]*[[:space:]]*[:=]/ {
         key=$0
         sub(/[[:space:]]*[:=].*$/, "", key)
-        if (key ~ /^ARTEMIS_CONTINUOUSINTEGRATION_(ALLOWPRIVILEGEESCALATION|CONTAINERSTORAGELIMIT|SPECIFYCONCURRENTBUILDS|CONCURRENTBUILDSIZE|IMAGEARCHITECTURE|PROXIES_(USESYSTEMPROXY|DEFAULT_(HTTPPROXY|HTTPSPROXY|NOPROXY))|IMAGECLEANUP_(ENABLED|EXPIRYDAYS|CLEANUPSCHEDULETIME)|CONTAINERCLEANUP_(EXPIRYMINUTES|CLEANUPSCHEDULEMINUTES)|CONTAINERFLAGSLIMIT_(MAXCPUCOUNT|MAXMEMORY|MAXMEMORYSWAP|ALLOWEDCUSTOMNETWORKS))$/ ||
+        if (key ~ /^ARTEMIS_CONTINUOUSINTEGRATION_(ALLOWPRIVILEGEESCALATION|CONTAINERSTORAGELIMIT|SPECIFYCONCURRENTBUILDS|CONCURRENTBUILDSIZE|BUILDTIMEOUTSECONDS_MAX|IMAGEARCHITECTURE|PROXIES_(USESYSTEMPROXY|DEFAULT_(HTTPPROXY|HTTPSPROXY|NOPROXY))|IMAGECLEANUP_(ENABLED|EXPIRYDAYS|CLEANUPSCHEDULETIME)|CONTAINERCLEANUP_(EXPIRYMINUTES|CLEANUPSCHEDULEMINUTES)|CONTAINERFLAGSLIMIT_(MAXCPUCOUNT|MAXMEMORY|MAXMEMORYSWAP|ALLOWEDCUSTOMNETWORKS))$/ ||
             key ~ /^ARTEMIS_VERSIONCONTROL_(BUILDAGENTUSESSH|SSHTEMPLATECLONEURL|SSHHOSTKEYVERIFICATION|BUILDAGENTCLONETIMEOUTSECONDS)$/ ||
             key ~ /^ARTEMIS_(GIT_(NAME|EMAIL)|PROGRAMMING_MAVENCENTRALMIRRORURL)$/) print
     }
@@ -39,22 +49,16 @@ write_core_profiles() {
     local output=$1 fallback=$2
     shift 2
     temporary=$(mktemp "$output.XXXXXXXX")
-    awk -v fallback="$fallback" '
-        /^[[:space:]]*SPRING_PROFILES_ACTIVE[[:space:]]*[:=]/ {
-            profiles = $0
-            sub(/^[^:=]*[:=][[:space:]]*/, "", profiles)
-            sub(/[[:space:]]+#.*/, "", profiles)
-            gsub(/["\047[:space:]]/, "", profiles)
-        }
+    active_profiles "$@" | awk -v fallback="$fallback" '
         END {
-            n = split(profiles, parts, ",")
+            n = split($0, parts, ",")
             for (i = 1; i <= n; i++) {
                 if (parts[i] == "" || parts[i] == "buildagent" || parts[i] == "aiworker") continue
                 core = core (core ? "," : "") parts[i]
             }
             print "SPRING_PROFILES_ACTIVE=" (core ? core : fallback)
         }
-    ' "$@" > "$temporary"
+    ' > "$temporary"
     mv -f -- "$temporary" "$output"
 }
 primary_profiles=prod,core,localvc,localci,scheduling,docker

@@ -43,9 +43,10 @@ test('test servers render role-specific images and profiles with Ansible overrid
             const localci = kind !== 'jenkins';
             const multi = kind === 'multi-node';
             const profiles = localci ? 'prod,core,localci,localvc,scheduling,athena,buildagent,docker' : 'prod,core,jenkins,localvc,docker';
+            const databaseUrl = `jdbc:${db}://configured-db/installation`;
             writeFileSync(
                 env.ARTEMIS_ENV_FILE,
-                `SPRING_PROFILES_ACTIVE: '${profiles}'\nSPRING_DATASOURCE_PASSWORD='fixture-db-secret'\nARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION='false'\nARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT='12G'\nARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='3'\nARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED='true'\nARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY='http://runner-proxy:3128'\n`,
+                `SPRING_PROFILES_ACTIVE: '${profiles}'\nSPRING_DATASOURCE_USERNAME='fixture-user'\nSPRING_DATASOURCE_URL='${databaseUrl}'\nSPRING_DATASOURCE_PASSWORD='fixture-db-secret'\nARTEMIS_CONTINUOUSINTEGRATION_BUILDTIMEOUTSECONDS_MAX='600'\nARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION='false'\nARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT='12G'\nARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='3'\nARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED='true'\nARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY='http://runner-proxy:3128'\n`,
             );
             const topology = execFileSync('bash', [join(directory, 'prepare-test-server-agent.sh'), env.ARTEMIS_ENV_FILE, '--detect-topology'], { encoding: 'utf8' });
             assert.equal(topology.trim(), localci ? 'localci' : 'core');
@@ -59,6 +60,8 @@ test('test servers render role-specific images and profiles with Ansible overrid
             assert.equal(Boolean(agent), localci);
             for (const [serviceName, core] of cores) {
                 assert.equal(core.build.args.ARTEMIS_ROLE, 'core');
+                assert.equal(core.environment.SPRING_DATASOURCE_USERNAME, 'fixture-user');
+                assert.equal(core.environment.SPRING_DATASOURCE_URL, databaseUrl);
                 assert.equal(core.environment.SPRING_DATASOURCE_PASSWORD, 'fixture-db-secret');
                 assert(!core.environment.SPRING_PROFILES_ACTIVE.split(',').includes('buildagent'));
                 assert(!core.volumes.some(({ target }) => target.includes('docker.sock')));
@@ -93,6 +96,7 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert.equal(agent.build.args.ARTEMIS_ROLE, 'buildagent');
                 assert.equal(agent.environment.SPRING_PROFILES_ACTIVE, 'prod,buildagent');
                 assert.equal(agent.environment.SPRING_DATASOURCE_PASSWORD, undefined);
+                assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_BUILDTIMEOUTSECONDS_MAX, '600');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION, 'false');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT, '12G');
                 assert.equal(agent.environment.ARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE, '3');
@@ -106,6 +110,39 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert(agent.healthcheck.test.join(' ').includes('/management/health/readiness'));
             }
         }
+    }
+});
+
+test('shipped PostgreSQL test servers use the database account created by Compose', () => {
+    for (const stack of ['test-server-postgresql', 'test-server-postgresql-localci', 'test-server-multi-node-postgresql-localci']) {
+        const services = render(stack, {
+            ARTEMIS_E2E_JWT_SECRET: 'compose-render-fixture',
+            ARTEMIS_ENV_FILE: '',
+            ARTEMIS_NODE_1_ENV_FILE: '',
+            ARTEMIS_NODE_2_ENV_FILE: '',
+            DATABASE_ENV_FILE: '',
+        });
+        const cores = Object.values(services).filter((service) => service.image === 'ghcr.io/ls1intum/artemis-core:' + tag);
+        assert.equal(cores.length, stack.includes('multi-node') ? 2 : 1);
+        for (const { environment } of cores) {
+            assert.equal(environment.SPRING_DATASOURCE_USERNAME, services.postgres.environment.POSTGRES_USER, stack);
+            assert.match(environment.SPRING_DATASOURCE_URL, /^jdbc:postgresql:/);
+        }
+    }
+});
+
+test('topology detection uses complete active profile names and ignores trailing comments', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'artemis-topology-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, 'artemis.env');
+    for (const [assignment, expected] of [
+        ['=prod,core,jenkins,docker # localci disabled', 'core'],
+        ['="prod,core,localci-disabled,test-buildagent"', 'core'],
+        [": 'prod, core, localci' # agent separate", 'localci'],
+        ['=prod,buildagent', 'localci'],
+    ]) {
+        writeFileSync(file, 'SPRING_PROFILES_ACTIVE' + assignment + '\n');
+        assert.equal(execFileSync('bash', [join(directory, 'prepare-test-server-agent.sh'), file, '--detect-topology'], { encoding: 'utf8' }).trim(), expected);
     }
 });
 
