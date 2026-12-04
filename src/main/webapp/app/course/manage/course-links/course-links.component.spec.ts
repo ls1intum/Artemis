@@ -235,6 +235,61 @@ describe('CourseLinksComponent', () => {
         }
     });
 
+    it('should search the same text again for the next course after a search for the earlier course was cancelled', () => {
+        vi.useFakeTimers();
+        try {
+            createComponent();
+            courseSearchService.search.mockReturnValueOnce(new Subject());
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+            fixture.componentRef.setInput('courseId', 6);
+            fixture.detectChanges();
+            courseSearchService.search.mockClear();
+
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(courseSearchService.search).toHaveBeenCalledWith(expect.objectContaining({ searchTerm: 'algo' }), { courseId: 6 });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should not offer to save before the links are read, so the late read cannot undo the save', () => {
+        const slowLinks = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.getLinks.mockReturnValue(slowLinks);
+        createComponent();
+        component['selected'].set(8);
+
+        expect(component['canSave']()).toBe(false);
+
+        slowLinks.next({ seriesId: 2, previousCourseId: 4 });
+        slowLinks.complete();
+        component['selected'].set(8);
+
+        expect(component['canSave']()).toBe(true);
+    });
+
+    it('should ignore the answer of a save for an earlier course when the course changes', () => {
+        const slowSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValue(slowSave);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        // the user moves on to another course while the save of the first one is still running
+        linksService.getLinks.mockReturnValue(of({ previousCourseId: 9 }));
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+
+        slowSave.next({ seriesId: 2, previousCourseId: 8 });
+        slowSave.complete();
+
+        expect(component['links']()).toEqual({ previousCourseId: 9 });
+        expect(component['selected']()).toBe(9);
+        expect(component['isSaving']()).toBe(false);
+        expect(alertService.success).not.toHaveBeenCalled();
+    });
+
     it('should keep the way out of the series reachable when the course is turned into a test course', () => {
         linksService.getLinks.mockReturnValue(of({ seriesId: 2 }));
         linksService.setPreviousCourse.mockReturnValue(of({}));
