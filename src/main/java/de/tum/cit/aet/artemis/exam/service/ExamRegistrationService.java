@@ -143,10 +143,8 @@ public class ExamRegistrationService {
 
         record ResolvedStudent(User student, String room, String seat) {
         }
-        // Keyed by user id so a request (or an imported CSV) that lists the same user more than once yields exactly one
-        // ExamUser. exam_user has no unique constraint on (exam_id, student_id), so duplicates would otherwise be persisted
-        // and later break findByExamIdAndUserId, which returns an Optional. Insertion order is preserved for stable logging.
-        // Per field, the last non-blank value wins, which is how the previous row-by-row implementation behaved.
+        // A CSV can list a student more than once. Merge the room and seat before writing the unique registration:
+        // the last non-blank value wins for each field. Insertion order keeps the audit log stable.
         Map<Long, ResolvedStudent> resolvedStudentsByUserId = new LinkedHashMap<>();
         for (var examUserDto : examUserDTOs) {
             // Resolve the user WITHOUT enrolling them in the course yet, so that rejected staff leave no side effect

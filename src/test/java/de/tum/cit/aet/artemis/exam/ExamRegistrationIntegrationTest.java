@@ -285,9 +285,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRegisterUsersInExam_duplicateRowsForSameUserCreateSingleExamUser() throws Exception {
-        // exam_user has no unique constraint on (exam_id, student_id), so a request (or an imported CSV) listing the same
-        // user twice must be deduplicated in the service: two rows would both be persisted and then break
-        // findByExamIdAndUserId, which returns an Optional.
+        // A repeated CSV row must update the student's registration without violating the database constraint.
         Exam exam = examUtilService.addExam(course1);
         examUtilService.addExamChannel(exam, "duplicate-rows-channel");
         String login = OTHER_PREFIX + "student1";
