@@ -94,9 +94,9 @@ const exam = {
     course,
 } as Exam;
 
-const testExam = {
+const practiceExam = {
     id: 2,
-    title: 'TestExam for Testing',
+    title: 'PracticeExam for Testing',
     visibleDate,
     startDate,
     endDate,
@@ -152,9 +152,9 @@ const studentExam = {
     exercises,
 } as StudentExam;
 
-const studentExamForTestExam = {
+const studentExamForPracticeExam = {
     id: 2,
-    exam: testExam,
+    exam: practiceExam,
     user,
     exercises,
 } as StudentExam;
@@ -303,18 +303,18 @@ describe('ExamResultSummaryComponent', () => {
     });
 
     it('should load the grade overview for a submitted test exam without a publication date', () => {
-        const submittedTestExam = { ...studentExamForTestExam, submitted: true };
-        fixture.componentRef.setInput('studentExam', submittedTestExam);
+        const submittedPracticeExam = { ...studentExamForPracticeExam, submitted: true };
+        fixture.componentRef.setInput('studentExam', submittedPracticeExam);
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo }));
         fixture.detectChanges();
-        expect(owner).toHaveBeenCalledWith(1, testExam.id, submittedTestExam.id);
+        expect(owner).toHaveBeenCalledWith(1, practiceExam.id, submittedPracticeExam.id);
         expect(component.studentExamGradeInfoDTO()).toBeDefined();
     });
 
     it.each([0, 500, 503])('recovers an initial owner grade request with status %s into pending polling', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, overallPointsAchieved: 16 } };
             const load = vi
@@ -371,7 +371,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([401, 403])('does not retry an initial owner request with permanent status %s', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(60000);
@@ -386,13 +386,13 @@ describe('ExamResultSummaryComponent', () => {
     it.each(['attempt change', 'destroy'])('cancels an initial owner retry timer on %s', async (cancellation) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
             fixture.detectChanges();
             if (cancellation === 'destroy') {
                 fixture.destroy();
             } else {
-                fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+                fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
                 fixture.detectChanges();
             }
             await vi.advanceTimersByTimeAsync(60000);
@@ -407,7 +407,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each(['attempt change', 'destroy'])('unsubscribes an in-flight initial owner retry on %s', async (cancellation) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const retryRequest = new Subject<StudentExamWithGradeDTO>();
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -419,7 +419,7 @@ describe('ExamResultSummaryComponent', () => {
             if (cancellation === 'destroy') {
                 fixture.destroy();
             } else {
-                fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+                fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
                 fixture.detectChanges();
             }
             expect(retryRequest.observed).toBe(false);
@@ -435,7 +435,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('refreshes pending automatic results and stops after completion', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, overallPointsAchieved: 16 } };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValueOnce(of(pending)).mockReturnValue(of(completed));
@@ -450,7 +450,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('backs off while automatic results stay pending', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(pending));
         fixture.detectChanges();
@@ -463,9 +463,9 @@ describe('ExamResultSummaryComponent', () => {
         vi.useRealTimers();
     });
 
-    it.each([true, false])('refreshes a pending bonus source and stops after completion (test exam: %s)', async (testExam) => {
+    it.each([true, false])('refreshes a pending bonus source and stops after completion (test exam: %s)', async (practiceExam) => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', testExam ? { ...studentExamForTestExam, submitted: true } : studentExam);
+        fixture.componentRef.setInput('studentExam', practiceExam ? { ...studentExamForPracticeExam, submitted: true } : studentExam);
         const pending = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, gradeWithBonus: { pending: true } } };
         const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, gradeWithBonus: { pending: false, finalGrade: '1.0' } } };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValueOnce(of(pending)).mockReturnValue(of(completed));
@@ -480,7 +480,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('does not poll a completed zero-point bonus source', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(
             of({
                 ...gradeInfo,
@@ -496,7 +496,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('recovers from a failed pending-result refresh', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const completed = { ...gradeInfo, pendingExerciseIds: [] };
         const load = vi
@@ -516,7 +516,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([400, 401, 403, 404, 409])('stops pending owner refreshes after a permanent HTTP %s response', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -536,7 +536,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([401, 403])('stops pending instructor refreshes after HTTP %s without querying owner grades', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             fixture.componentRef.setInput('instructorView', true);
             fixture.componentRef.setInput('managementGradeInfo', { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] });
             const load = vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
@@ -554,7 +554,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([0, 500, 503])('recovers pending owner grades after transient HTTP %s', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -576,7 +576,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('refreshes supplied pending management grades through the instructor API', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         fixture.componentRef.setInput('instructorView', true);
         fixture.componentRef.setInput('managementGradeInfo', { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] });
         vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of(new HttpResponse({ body: { ...gradeInfo, pendingExerciseIds: [] } })));
@@ -590,10 +590,10 @@ describe('ExamResultSummaryComponent', () => {
 
     it('does not apply an old attempt refresh after the summary input changes', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] }));
         fixture.detectChanges();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
         fixture.detectChanges();
         expect(component.studentExamGradeInfoDTO()).toBeUndefined();
         await vi.advanceTimersByTimeAsync(4000);
@@ -603,7 +603,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('cancels pending-result polling when the summary is destroyed', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] }));
         fixture.detectChanges();
         fixture.destroy();
@@ -697,7 +697,7 @@ describe('ExamResultSummaryComponent', () => {
     });
 
     it('should not request grades while a test exam is still being conducted', () => {
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: false });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: false });
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary');
         fixture.detectChanges();
         expect(owner).not.toHaveBeenCalled();
@@ -785,24 +785,24 @@ describe('ExamResultSummaryComponent', () => {
         expect(plagiarismServiceSpy).toHaveBeenCalledWith(courseId, [1, 2, 3, 4]);
     });
 
-    it('should correctly identify a TestExam', () => {
-        fixture.componentRef.setInput('studentExam', studentExamForTestExam);
+    it('should correctly identify a PracticeExam', () => {
+        fixture.componentRef.setInput('studentExam', studentExamForPracticeExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(false);
-        expect(component.testExamConduction()).toBe(true);
+        expect(component.practiceExamConduction()).toBe(true);
 
-        studentExamForTestExam.submitted = true;
-        fixture.componentRef.setInput('studentExam', studentExamForTestExam);
+        studentExamForPracticeExam.submitted = true;
+        fixture.componentRef.setInput('studentExam', studentExamForPracticeExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(false);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
     });
 
     it('should correctly identify a RealExam', () => {
         fixture.componentRef.setInput('studentExam', studentExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(true);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
         expect(component.isTestRun()).toBe(false);
         expect(component.testRunConduction).toBe(false);
 
@@ -810,7 +810,7 @@ describe('ExamResultSummaryComponent', () => {
         fixture.componentRef.setInput('studentExam', studentExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(true);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
         expect(component.isTestRun()).toBe(false);
         expect(component.testRunConduction).toBe(false);
     });
@@ -820,12 +820,12 @@ describe('ExamResultSummaryComponent', () => {
         component.testRunConduction = true;
         expect(component.resultsArePublished).toBe(false);
 
-        component.testExamConduction.set(true);
+        component.practiceExamConduction.set(true);
         component.testRunConduction = false;
         expect(component.resultsArePublished).toBe(false);
 
         component.isTestRun.set(true);
-        component.testExamConduction.set(false);
+        component.practiceExamConduction.set(false);
         expect(component.resultsArePublished).toBe(true);
 
         component.isRealExam.set(false);

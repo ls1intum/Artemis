@@ -237,10 +237,10 @@ export class ExamParticipationService {
     }
 
     /**
-     * Loads {@link StudentExamDTO} objects linked to a test exam per user and per course from server and stores them in the service.
+     * Loads {@link StudentExamDTO} objects linked to a practice exam per user and per course from server and stores them in the service.
      * @param courseId the id of the course we are interested
      */
-    public loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
+    public loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
         const url = `api/exam/courses/${courseId}/practice-exams-per-user`;
         return this.httpClient.get<StudentExamDTO[]>(url, { observe: 'response' }).pipe(
             map((studentExam: HttpResponse<StudentExamDTO[]>) => this.processListOfStudentExamsFromServer(studentExam)),
@@ -286,7 +286,7 @@ export class ExamParticipationService {
     }
 
     /**
-     * Requests Athena AI feedback for all text and modeling exercises in the given submitted test exam.
+     * Requests Athena AI feedback for all text and modeling exercises in the given submitted practice exam.
      *
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
@@ -299,7 +299,7 @@ export class ExamParticipationService {
     }
 
     /**
-     * Fetches how many Athena AI feedback requests the current user has used for this test exam and the configured cap.
+     * Fetches how many Athena AI feedback requests the current user has used for this practice exam and the configured cap.
      *
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam

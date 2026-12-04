@@ -261,17 +261,17 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     private Exam exam2;
 
-    private Exam testExam1;
+    private Exam practiceExam1;
 
-    private Exam testExam2;
+    private Exam practiceExam2;
 
     private Exam testRunExam;
 
     private StudentExam studentExam1;
 
-    private StudentExam studentExamForTestExam1;
+    private StudentExam studentExamForPracticeExam1;
 
-    private StudentExam studentExamForTestExam2;
+    private StudentExam studentExamForPracticeExam2;
 
     private final List<LocalVCTestRepository> studentRepos = new ArrayList<>();
 
@@ -304,19 +304,19 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         studentExamRepository.save(studentExam1);
         examUtilService.addStudentExam(exam2);
 
-        testExam1 = examUtilService.addActiveTestExamWithRegisteredUserWithoutStudentExam(course1, student1);
-        studentExamForTestExam1 = examUtilService.addStudentExamForTestExam(testExam1, student1);
+        practiceExam1 = examUtilService.addActivePracticeExamWithRegisteredUserWithoutStudentExam(course1, student1);
+        studentExamForPracticeExam1 = examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        testExam2 = examUtilService.addTestExamWithRegisteredUser(course1, student1);
-        testExam2.setVisibleDate(ZonedDateTime.now().minusHours(3));
-        testExam2.setStartDate(ZonedDateTime.now().minusHours(2));
-        testExam2.setEndDate(ZonedDateTime.now().minusHours(1));
-        testExam2 = examRepository.save(testExam2);
-        testExam2 = examUtilService.addTextModelingProgrammingExercisesToExam(testExam2, false, true);
-        studentExamForTestExam2 = examUtilService.addStudentExamForTestExam(testExam2, student1);
-        studentExamForTestExam2.setSubmitted(true);
-        studentExamForTestExam2.setSubmissionDate(ZonedDateTime.now().minusMinutes(65));
-        studentExamRepository.save(studentExamForTestExam2);
+        practiceExam2 = examUtilService.addPracticeExamWithRegisteredUser(course1, student1);
+        practiceExam2.setVisibleDate(ZonedDateTime.now().minusHours(3));
+        practiceExam2.setStartDate(ZonedDateTime.now().minusHours(2));
+        practiceExam2.setEndDate(ZonedDateTime.now().minusHours(1));
+        practiceExam2 = examRepository.save(practiceExam2);
+        practiceExam2 = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam2, false, true);
+        studentExamForPracticeExam2 = examUtilService.addStudentExamForPracticeExam(practiceExam2, student1);
+        studentExamForPracticeExam2.setSubmitted(true);
+        studentExamForPracticeExam2.setSubmissionDate(ZonedDateTime.now().minusMinutes(65));
+        studentExamRepository.save(studentExamForPracticeExam2);
 
         userUtilService.createAndSaveUser(OTHER_STUDENT);
         studentRepos.clear();
@@ -651,55 +651,56 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testStartExercises_testExam() throws Exception {
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/start-exercises", null, HttpStatus.BAD_REQUEST, null);
+    void testStartExercises_practiceExam() throws Exception {
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/start-exercises", null, HttpStatus.BAD_REQUEST,
+                null);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testStartExercises_testExamWithSupervisedSession_noDuplicateParticipations() throws Exception {
-        Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
-        testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
-        testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
-        testExamWithSupervisedSession.setWorkingTime(3600);
-        testExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
-        testExamWithSupervisedSession.setExamMaxPoints(19);
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+    void testStartExercises_practiceExamWithSupervisedSession_noDuplicateParticipations() throws Exception {
+        Exam practiceExamWithSupervisedSession = examUtilService.addPracticeExam(course1);
+        practiceExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession, false, true);
+        practiceExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
+        practiceExamWithSupervisedSession.setWorkingTime(3600);
+        practiceExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
+        practiceExamWithSupervisedSession.setExamMaxPoints(19);
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Register student to exam
         var examUser = new de.tum.cit.aet.artemis.exam.domain.ExamUser();
         examUser.setUser(student1);
-        examUser.setExam(testExamWithSupervisedSession);
+        examUser.setExam(practiceExamWithSupervisedSession);
         examUserRepository.save(examUser);
 
         // Generate student exams
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
                 HttpStatus.OK, null);
 
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Start exercises for the supervised session exam for the first time
-        int firstGenerated = de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil.prepareExerciseStart(request, testExamWithSupervisedSession, course1);
-        assertThat(firstGenerated).isEqualTo(testExamWithSupervisedSession.getExerciseGroups().size());
+        int firstGenerated = de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil.prepareExerciseStart(request, practiceExamWithSupervisedSession, course1);
+        assertThat(firstGenerated).isEqualTo(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
-        var studentExam = studentExamRepository.findByExamIdAndUserId(testExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
+        var studentExam = studentExamRepository.findByExamIdAndUserId(practiceExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-        assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(testExamWithSupervisedSession.getExerciseGroups().size());
+        assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
         Long participationId = studentExamWithParticipations.getStudentParticipations().get(0).getId();
         Optional<Boolean> submitted = studentExamRepository.isSubmitted(participationId);
         assertThat(submitted).isPresent();
 
         // Start exercises for the supervised session exam a second time, this should reuse participations
-        int secondGenerated = de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil.prepareExerciseStart(request, testExamWithSupervisedSession, course1);
+        int secondGenerated = de.tum.cit.aet.artemis.exam.util.ExamPrepareExercisesTestUtil.prepareExerciseStart(request, practiceExamWithSupervisedSession, course1);
         assertThat(secondGenerated).isZero();
 
         // Verify that the participations were not lost
         var studentExamWithParticipationsAfterSecondRun = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-        assertThat(studentExamWithParticipationsAfterSecondRun.getStudentParticipations()).hasSize(testExamWithSupervisedSession.getExerciseGroups().size());
+        assertThat(studentExamWithParticipationsAfterSecondRun.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
         Optional<Boolean> submittedAfterSecondRun = studentExamRepository.isSubmitted(participationId);
         assertThat(submittedAfterSecondRun).isPresent();
@@ -766,7 +767,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForConduction_testExam() throws Exception {
+    void testGetStudentExamForConduction_practiceExam() throws Exception {
         var examVisibleDate = ZonedDateTime.now().minusMinutes(5);
         var examStartDate = ZonedDateTime.now().plusMinutes(4);
         var examEndDate = ZonedDateTime.now().plusMinutes(3);
@@ -795,44 +796,44 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // TODO: test the conduction / submission of the test exams, in particular that the summary includes all submissions
 
-        deleteExamWithInstructor(testExam1);
+        deleteExamWithInstructor(practiceExam1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExamForConduction_preparedSupervisedSessionExam_noDuplicateParticipations() throws Exception {
-        Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
-        testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
-        testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
-        testExamWithSupervisedSession.setWorkingTime(3600);
-        testExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
-        testExamWithSupervisedSession.setExamMaxPoints(19);
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        Exam practiceExamWithSupervisedSession = examUtilService.addPracticeExam(course1);
+        practiceExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession, false, true);
+        practiceExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
+        practiceExamWithSupervisedSession.setWorkingTime(3600);
+        practiceExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
+        practiceExamWithSupervisedSession.setExamMaxPoints(19);
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Register student to exam
         var examUser = new ExamUser();
         examUser.setUser(student1);
-        examUser.setExam(testExamWithSupervisedSession);
+        examUser.setExam(practiceExamWithSupervisedSession);
         examUserRepository.save(examUser);
 
         // Generate student exams
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
                 HttpStatus.OK, null);
 
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Prepare the supervised session exam (this creates participations)
-        int generated = ExamPrepareExercisesTestUtil.prepareExerciseStart(request, testExamWithSupervisedSession, course1);
-        assertThat(generated).isEqualTo(testExamWithSupervisedSession.getExerciseGroups().size());
+        int generated = ExamPrepareExercisesTestUtil.prepareExerciseStart(request, practiceExamWithSupervisedSession, course1);
+        assertThat(generated).isEqualTo(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
         // Fast-forward time to cross into practice phase (now >= supervisedSessionEndDate)
-        testExamWithSupervisedSession.setWorkingTime(60); // 1 minute working time -> supervised session ended 9 mins ago
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        practiceExamWithSupervisedSession.setWorkingTime(60); // 1 minute working time -> supervised session ended 9 mins ago
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
-        var studentExam = studentExamRepository.findByExamIdAndUserId(testExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
+        var studentExam = studentExamRepository.findByExamIdAndUserId(practiceExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
 
         // Switch to student user
         userUtilService.changeUser(TEST_PREFIX + "student1");
@@ -840,8 +841,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // Cross into practice: conduction is called
         var response = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class, headers);
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction",
+                HttpStatus.OK, StudentExam.class, headers);
 
         // Assert that the student exam is started and we don't have duplicate participations (1 per exercise)
         assertThat(response.isStarted()).isTrue();
@@ -861,41 +862,42 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // Validate in DB
         var studentExamWithParticipations = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
-        assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(testExamWithSupervisedSession.getExerciseGroups().size());
+        assertThat(studentExamWithParticipations.getStudentParticipations()).hasSize(practiceExamWithSupervisedSession.getExerciseGroups().size());
 
-        deleteExamWithInstructor(testExamWithSupervisedSession);
+        deleteExamWithInstructor(practiceExamWithSupervisedSession);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGetStudentExamForConduction_unpreparedSupervisedSession_linksParticipationsAndSurvivesReload() throws Exception {
-        Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
-        testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
-        testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
-        testExamWithSupervisedSession.setWorkingTime(3600);
-        testExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(3));
-        testExamWithSupervisedSession.setExamMaxPoints(19);
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        Exam practiceExamWithSupervisedSession = examUtilService.addPracticeExam(course1);
+        practiceExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession, false, true);
+        practiceExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
+        practiceExamWithSupervisedSession.setWorkingTime(3600);
+        practiceExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(3));
+        practiceExamWithSupervisedSession.setExamMaxPoints(19);
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         var examUser = new ExamUser();
         examUser.setUser(student1);
-        examUser.setExam(testExamWithSupervisedSession);
+        examUser.setExam(practiceExamWithSupervisedSession);
         examUserRepository.save(examUser);
 
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/generate-missing-student-exams", null,
                 HttpStatus.OK, null);
 
         // The supervised session is running, but the exercises were never prepared in bulk
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
-        var studentExam = studentExamRepository.findByExamIdAndUserId(testExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
+        var studentExam = studentExamRepository.findByExamIdAndUserId(practiceExamWithSupervisedSession.getId(), student1.getId()).orElseThrow();
         assertThat(studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId()).getStudentParticipations()).isEmpty();
 
         userUtilService.changeUser(TEST_PREFIX + "student1");
         final HttpHeaders headers = getHttpHeadersForExamSession();
-        String conductionUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId() + "/conduction";
+        String conductionUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExam.getId()
+                + "/conduction";
 
         var response = request.get(conductionUrl, HttpStatus.OK, StudentExam.class, headers);
         assertThat(response.isStarted()).isTrue();
@@ -912,7 +914,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 .extracting(participation -> participation.getId())
                 .containsExactlyInAnyOrderElementsOf(linkedAfterStart.stream().map(participation -> participation.getId()).toList());
 
-        deleteExamWithInstructor(testExamWithSupervisedSession);
+        deleteExamWithInstructor(practiceExamWithSupervisedSession);
     }
 
     private void assertOneParticipationPerExercise(StudentExam response) {
@@ -1047,7 +1049,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @ParameterizedTest
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     @ValueSource(booleans = { true, false })
-    void testGetTestRunForConduction(boolean isTestExam) throws Exception {
+    void testGetTestRunForConduction(boolean isPracticeExam) throws Exception {
         var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var examVisibleDate = ZonedDateTime.now().minusMinutes(5);
         var examStartDate = ZonedDateTime.now().plusMinutes(4);
@@ -1057,7 +1059,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
 
-        exam2.setExamMode(isTestExam ? ExamMode.PRACTICE : ExamMode.REAL);
+        exam2.setExamMode(isPracticeExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam2 = examRepository.save(exam2);
 
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
@@ -1431,22 +1433,22 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateWorkingTimeTestExamDoesNotCarrySchedule() throws Exception {
+    void testUpdateWorkingTimePracticeExamDoesNotCarrySchedule() throws Exception {
         // For a test exam the exam start/end dates are only the availability window, not the student's conduction window
         // (which is derived from their individual startedDate). A working time update must therefore NOT carry them, so
         // the client keeps recomputing the timer from the student's startedDate rather than the wrong exam start (#13071).
         int newWorkingTime = 180 * 60;
-        testExam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
-        testExam1.setStartDate(ZonedDateTime.now().minusMinutes(1));
-        testExam1.setEndDate(ZonedDateTime.now().plusHours(1));
-        testExam1 = examRepository.save(testExam1);
+        practiceExam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
+        practiceExam1.setStartDate(ZonedDateTime.now().minusMinutes(1));
+        practiceExam1.setEndDate(ZonedDateTime.now().plusHours(1));
+        practiceExam1 = examRepository.save(practiceExam1);
 
         StudentExamDTO result = request.patchWithResponseBody(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/working-time", newWorkingTime,
-                StudentExamDTO.class, HttpStatus.OK);
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/working-time",
+                newWorkingTime, StudentExamDTO.class, HttpStatus.OK);
         assertThat(result.workingTime()).isEqualTo(newWorkingTime);
 
-        var capturedEvent = (WorkingTimeUpdateEventDTO) captureExamLiveEventForId(studentExamForTestExam1.getId(), false);
+        var capturedEvent = (WorkingTimeUpdateEventDTO) captureExamLiveEventForId(studentExamForPracticeExam1.getId(), false);
         assertThat(capturedEvent.newWorkingTime()).isEqualTo(newWorkingTime);
         // Even though the (test) exam has start/end dates set above, the schedule must be omitted for test exams.
         assertThat(capturedEvent.newStartDate()).isNull();
@@ -1468,7 +1470,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamAnnouncementSent() throws Exception {
+    void practiceExamAnnouncementSent() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1486,7 +1488,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamAnnouncementHistory() throws Exception {
+    void practiceExamAnnouncementHistory() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().minusHours(3));
         examRepository.save(exam1);
         String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/announcements";
@@ -1505,13 +1507,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamAnnouncementHistoryRejectsStudents() throws Exception {
+    void practiceExamAnnouncementHistoryRejectsStudents() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/announcements", HttpStatus.FORBIDDEN, List.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamsCanNotBeSentBeforeVisibleDate() throws Exception {
+    void practiceExamsCanNotBeSentBeforeVisibleDate() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().plusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1522,7 +1524,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testExamAttendanceCheck() throws Exception {
+    void practiceExamAttendanceCheck() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1539,7 +1541,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testExamAttendanceCheckRejectsTooLongMessage() throws Exception {
+    void practiceExamAttendanceCheckRejectsTooLongMessage() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1551,7 +1553,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testExamsCanNotBeSentBeforeVisibleDateForAttendance() throws Exception {
+    void practiceExamsCanNotBeSentBeforeVisibleDateForAttendance() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().plusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1563,7 +1565,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamAttendanceCheckForbidden() throws Exception {
+    void practiceExamAttendanceCheckForbidden() throws Exception {
         exam1.setVisibleDate(ZonedDateTime.now().minusMinutes(1));
         exam1 = examRepository.save(exam1);
 
@@ -1667,20 +1669,21 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testSubmitStudentExam_testExamTriggersBuilds() throws Exception {
-        ExamFactory.generateExerciseGroup(true, testExam1);
-        testExam1 = examRepository.save(testExam1);
-        ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(testExam1, 0);
+    void testSubmitStudentExam_practiceExamTriggersBuilds() throws Exception {
+        ExamFactory.generateExerciseGroup(true, practiceExam1);
+        practiceExam1 = examRepository.save(practiceExam1);
+        ProgrammingExercise programmingExercise = programmingExerciseUtilService.addProgrammingExerciseToExam(practiceExam1, 0);
 
-        studentExamForTestExam1.addExercise(programmingExercise);
-        studentExamForTestExam1 = studentExamRepository.save(studentExamForTestExam1);
+        studentExamForPracticeExam1.addExercise(programmingExercise);
+        studentExamForPracticeExam1 = studentExamRepository.save(studentExamForPracticeExam1);
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         ProgrammingSubmission submission = new ProgrammingSubmission();
         programmingExerciseUtilService.addProgrammingSubmission(programmingExercise, submission, TEST_PREFIX + "student1");
 
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/submit", studentExamForTestExam1, HttpStatus.OK, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/submit", studentExamForPracticeExam1,
+                HttpStatus.OK, null);
 
-        StudentExam submittedStudentExam = studentExamRepository.findById(studentExamForTestExam1.getId()).orElseThrow();
+        StudentExam submittedStudentExam = studentExamRepository.findById(studentExamForPracticeExam1.getId()).orElseThrow();
         assertThat(submittedStudentExam.isSubmitted()).isTrue();
 
         verify(programmingTriggerService, timeout(60000)).triggerBuildForParticipations(List.of(participation));
@@ -2792,13 +2795,13 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     /**
      * Regression for the reconstructed-participation merge. {@link de.tum.cit.aet.artemis.exam.service.StudentExamSubmitMapper}
-     * hands {@code ExamQuizService.evaluateQuizParticipationsForTestRunAndTestExam} a participation carrying only the
+     * hands {@code ExamQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam} a participation carrying only the
      * fields the submit path needs (id, participant, exercise, testRun, INITIALIZED). Saving that id-bearing partial
      * entity merges it over the persisted row and wipes every column it does not carry.
      * <p>
      * The assertions re-read the row from the database after the hand-in has completed, so they see the persisted
      * columns rather than the warm in-memory object that would hide the clobber. {@code attempt} is the field that
-     * tells repeated test-exam attempts apart; test exams reach this same code path.
+     * tells repeated practice-exam attempts apart; test exams reach this same code path.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -2830,7 +2833,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(afterSubmit.getInitializationDate().toInstant()).isEqualTo(initializationDate.toInstant());
         assertThat(afterSubmit.getIndividualDueDate()).as("individualDueDate must survive the hand-in").isNotNull();
         assertThat(afterSubmit.getIndividualDueDate().toInstant()).isEqualTo(individualDueDate.toInstant());
-        assertThat(afterSubmit.getAttempt()).as("attempt must survive the hand-in, it numbers repeated test-exam attempts").isEqualTo(3);
+        assertThat(afterSubmit.getAttempt()).as("attempt must survive the hand-in, it numbers repeated practice-exam attempts").isEqualTo(3);
         assertThat(afterSubmit.getPresentationScore()).as("presentationScore must survive the hand-in").isEqualTo(7.0);
         assertThat(afterSubmit.getInitializationState()).as("a FINISHED participation must not regress to INITIALIZED").isEqualTo(InitializationState.FINISHED);
     }
@@ -2839,7 +2842,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
      * Submit-path counterpart to {@link StudentExamProjectionNullExerciseTest}, which pins only that the RESPONSE
      * projections drop null exercises. {@code StudentExam.exercises} is an {@code @OrderColumn} list, so a hole in
      * {@code exercise_order} materializes as a null element, and a null passes every {@code instanceof} filter on the
-     * submit path. {@code ExamQuizService.evaluateQuizParticipationsForTestRunAndTestExam} runs after the exam was
+     * submit path. {@code ExamQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam} runs after the exam was
      * already marked submitted and outside the caller's try/catch, so dereferencing the gap answered the hand-in with
      * a 500 on an exam the student can no longer resubmit.
      * <p>
@@ -3955,10 +3958,10 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testTestExamTestRunConductionDoesNotCreateAdditionalParticipations() throws Exception {
-        Exam testExam = examUtilService.addTestExam(course1);
-        testExam = examUtilService.addTextModelingProgrammingExercisesToExam(testExam, false, true);
-        StudentExam testRun = createTestRun(testExam);
+    void testPracticeExamTestRunConductionDoesNotCreateAdditionalParticipations() throws Exception {
+        Exam practiceExam = examUtilService.addPracticeExam(course1);
+        practiceExam = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExam, false, true);
+        StudentExam testRun = createTestRun(practiceExam);
         User instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
 
         Set<Long> participationIdsBeforeConduction = testRun.getExercises().stream()
@@ -3971,7 +3974,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                         .as("the test run participation of exercise %s", exercise.getId()).isPresent());
 
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        var conduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
+        var conduction = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/test-runs/" + testRun.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
 
         Set<Long> participationIdsAfterConduction = testRun.getExercises().stream()
@@ -4084,7 +4087,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // invoke a second time to test the else case in this method
         SecurityUtils.setAuthorizationObject();
         Instant beforeCompletionDateRepair = Instant.now();
-        examQuizService.evaluateQuizParticipationsForTestRunAndTestExam(testRunResponse);
+        examQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam(testRunResponse);
         Instant afterCompletionDateRepair = Instant.now();
 
         // make sure that the existing result is repaired and no second result is created
@@ -4272,53 +4275,54 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         assertThat(studentExam.getSubmissionDate()).isNull();
     }
 
-    // StudentExamResource - getStudentExamForTestExamForConduction
+    // StudentExamResource - getStudentExamForPracticeExamForConduction
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_NoStudentExamFound() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND, StudentExam.class);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_NoExamAccess() throws Exception {
-        StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
+    void testGetStudentExamForPracticeExamForConduction_NoStudentExamFound() throws Exception {
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_NotVisible() throws Exception {
-        Exam exam = examUtilService.addTestExam(course1);
+    void testGetStudentExamForPracticeExamForConduction_NoExamAccess() throws Exception {
+        StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
+                StudentExam.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetStudentExamForPracticeExamForConduction_NotVisible() throws Exception {
+        Exam exam = examUtilService.addPracticeExam(course1);
         exam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
         examRepository.save(exam);
-        StudentExam studentExam = examUtilService.addStudentExamForTestExam(exam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(exam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_UserIdMismatch() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/conduction",
+    void testGetStudentExamForPracticeExamForConduction_UserIdMismatch() throws Exception {
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction",
                 HttpStatus.FORBIDDEN, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_realExam() throws Exception {
+    void testGetStudentExamForPracticeExamForConduction_realExam() throws Exception {
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForConduction_success() throws Exception {
+    void testGetStudentExamForPracticeExamForConduction_success() throws Exception {
         StudentExam studentExamReceived = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/conduction", HttpStatus.OK,
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
-        assertThat(studentExamReceived).isEqualTo(studentExamForTestExam1);
+        assertThat(studentExamReceived).isEqualTo(studentExamForPracticeExam1);
     }
 
     // StudentExamResource - getStudentExamsForCoursePerUser
@@ -4326,24 +4330,24 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamsForCoursePerUser_NoCourseAccess() throws Exception {
-        examUtilService.addStudentExamForTestExam(testExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
         request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success() throws Exception {
-        examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        examUtilService.addStudentExamForPracticeExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExamListReceived).hasSizeGreaterThanOrEqualTo(2);
-        assertThat(studentExamListReceived).extracting(StudentExamDTO::id).contains(studentExamForTestExam1.getId(), studentExamForTestExam2.getId());
-        // the client reads exam.id/.course.id (setAccessRightsForCourse) and exam.workingTime/.testExam (working-time display)
-        StudentExamDTO dtoForTestExam1 = studentExamListReceived.stream().filter(dto -> dto.id() == studentExamForTestExam1.getId()).findFirst().orElseThrow();
-        StudentExamDTO dtoForTestExam2 = studentExamListReceived.stream().filter(dto -> dto.id() == studentExamForTestExam2.getId()).findFirst().orElseThrow();
-        assertThat(dtoForTestExam1.exam()).isNotNull();
-        assertThat(dtoForTestExam1.exam().id()).isEqualTo(testExam1.getId());
-        assertThat(dtoForTestExam2.exam()).isNotNull();
-        assertThat(dtoForTestExam2.exam().id()).isEqualTo(testExam2.getId());
+        assertThat(studentExamListReceived).extracting(StudentExamDTO::id).contains(studentExamForPracticeExam1.getId(), studentExamForPracticeExam2.getId());
+        // the client reads exam.id/.course.id (setAccessRightsForCourse) and exam.workingTime/.practiceExam (working-time display)
+        StudentExamDTO dtoForPracticeExam1 = studentExamListReceived.stream().filter(dto -> dto.id() == studentExamForPracticeExam1.getId()).findFirst().orElseThrow();
+        StudentExamDTO dtoForPracticeExam2 = studentExamListReceived.stream().filter(dto -> dto.id() == studentExamForPracticeExam2.getId()).findFirst().orElseThrow();
+        assertThat(dtoForPracticeExam1.exam()).isNotNull();
+        assertThat(dtoForPracticeExam1.exam().id()).isEqualTo(practiceExam1.getId());
+        assertThat(dtoForPracticeExam2.exam()).isNotNull();
+        assertThat(dtoForPracticeExam2.exam().id()).isEqualTo(practiceExam2.getId());
         assertThat(studentExamListReceived).allSatisfy(dto -> {
             assertThat(dto.exam()).isNotNull();
             assertThat(!dto.exam().examMode().isReal()).isTrue();
@@ -4365,57 +4369,57 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_deprecatedPathStillWorks() throws Exception {
-        examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        examUtilService.addStudentExamForPracticeExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
         List<StudentExamDTO> viaNewPath = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         List<StudentExamDTO> viaDeprecatedPath = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(viaDeprecatedPath).isNotEmpty().extracting(StudentExamDTO::id).containsExactlyInAnyOrderElementsOf(viaNewPath.stream().map(StudentExamDTO::id).toList());
     }
 
-    // StudentExamResource - getStudentExamForTestExamForSummary
+    // StudentExamResource - getStudentExamForPracticeExamForSummary
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForSummary_NoStudentExamFound() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + 5555L + "/summary", HttpStatus.NOT_FOUND, StudentExam.class);
+    void testGetStudentExamForPracticeExamForSummary_NoStudentExamFound() throws Exception {
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/summary", HttpStatus.NOT_FOUND, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
-    void testGetStudentExamForTestExamForSummary_NoCourseAccess() throws Exception {
-        StudentExam studentExam = examUtilService.addStudentExamForTestExam(testExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExam.getId() + "/summary", HttpStatus.FORBIDDEN,
+    void testGetStudentExamForPracticeExamForSummary_NoCourseAccess() throws Exception {
+        StudentExam studentExam = examUtilService.addStudentExamForPracticeExam(practiceExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam.getId() + "/summary", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
-    void testGetStudentExamForTestExamForSummary_NoExamAccess() throws Exception {
-        Exam exam99 = examUtilService.addTestExam(course1);
-        StudentExam studentExam99 = examUtilService.addStudentExamForTestExam(exam99, userUtilService.getUserByLogin(OTHER_STUDENT));
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExam99.getId() + "/summary", HttpStatus.FORBIDDEN,
+    void testGetStudentExamForPracticeExamForSummary_NoExamAccess() throws Exception {
+        Exam exam99 = examUtilService.addPracticeExam(course1);
+        StudentExam studentExam99 = examUtilService.addStudentExamForPracticeExam(exam99, userUtilService.getUserByLogin(OTHER_STUDENT));
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam99.getId() + "/summary", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForSummary_NotVisible() throws Exception {
-        Exam exam = examUtilService.addTestExam(course1);
+    void testGetStudentExamForPracticeExamForSummary_NotVisible() throws Exception {
+        Exam exam = examUtilService.addPracticeExam(course1);
         exam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
         examRepository.save(exam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForTestExam2.getId() + "/summary", HttpStatus.FORBIDDEN,
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
-    void testGetStudentExamForTestExamForSummary_UserIdMismatch() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam2.getId() + "/summary", HttpStatus.FORBIDDEN,
-                StudentExam.class);
+    void testGetStudentExamForPracticeExamForSummary_UserIdMismatch() throws Exception {
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary",
+                HttpStatus.FORBIDDEN, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForSummary_realExam() throws Exception {
+    void testGetStudentExamForPracticeExamForSummary_realExam() throws Exception {
         studentExam1.setSubmitted(true);
         studentExamRepository.save(studentExam1);
         request.get("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/" + studentExam1.getId() + "/summary", HttpStatus.OK, StudentExam.class);
@@ -4423,31 +4427,32 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForSummary_success() throws Exception {
+    void testGetStudentExamForPracticeExamForSummary_success() throws Exception {
         StudentExam studentExamReceived = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExam2.getId() + "/student-exams/" + studentExamForTestExam2.getId() + "/summary", HttpStatus.OK,
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam2.getId() + "/student-exams/" + studentExamForPracticeExam2.getId() + "/summary", HttpStatus.OK,
                 StudentExam.class);
-        assertThat(studentExamReceived).isEqualTo(studentExamForTestExam2);
+        assertThat(studentExamReceived).isEqualTo(studentExamForPracticeExam2);
     }
 
     // StudentExamRessource - GetStudentExamForConduction
     @Test
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamForConduction_notRegisteredInCourse() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_studentExamNotExistent() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + 5555L + "/conduction", HttpStatus.NOT_FOUND,
+                StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_examIdNotMatching() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.CONFLICT,
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + 2 + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.CONFLICT,
                 StudentExam.class);
     }
 
@@ -4462,45 +4467,45 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_successful() throws Exception {
         StudentExam studentExamRetrieved = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/conduction", HttpStatus.OK,
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/" + studentExamForPracticeExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
-        assertThat(studentExamRetrieved).isEqualTo(studentExamForTestExam1);
+        assertThat(studentExamRetrieved).isEqualTo(studentExamForPracticeExam1);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamForConduction_notVisible() throws Exception {
-        Exam testExam = examUtilService.addTestExam(course1);
-        testExam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
-        testExam = examRepository.save(testExam);
-        StudentExam studentExam = examUtilService.addStudentExamWithUser(testExam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        Exam practiceExam = examUtilService.addPracticeExam(course1);
+        practiceExam.setVisibleDate(ZonedDateTime.now().plusMinutes(60));
+        practiceExam = examRepository.save(practiceExam);
+        StudentExam studentExam = examUtilService.addStudentExamWithUser(practiceExam, userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/student-exams/" + studentExam.getId() + "/conduction", HttpStatus.FORBIDDEN,
                 StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testConductionOfTestExam_successful() throws Exception {
-        Exam testExamWithExercises = examUtilService.addTestExam(course1);
-        testExamWithExercises = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithExercises, false, true);
-        testExamWithExercises.setExamMaxPoints(19);
-        testExamWithExercises.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithExercises.setStartDate(ZonedDateTime.now().minusMinutes(30));
-        testExamWithExercises.setWorkingTime(6000);
+    void testConductionOfPracticeExam_successful() throws Exception {
+        Exam practiceExamWithExercises = examUtilService.addPracticeExam(course1);
+        practiceExamWithExercises = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithExercises, false, true);
+        practiceExamWithExercises.setExamMaxPoints(19);
+        practiceExamWithExercises.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithExercises.setStartDate(ZonedDateTime.now().minusMinutes(30));
+        practiceExamWithExercises.setWorkingTime(6000);
         var examUser5 = new ExamUser();
-        examUser5.setExam(testExamWithExercises);
+        examUser5.setExam(practiceExamWithExercises);
         examUser5.setUser(student1);
         examUser5 = examUserRepository.save(examUser5);
-        testExamWithExercises.addExamUser(examUser5);
-        testExamWithExercises = examRepository.save(testExamWithExercises);
+        practiceExamWithExercises.addExamUser(examUser5);
+        practiceExamWithExercises = examRepository.save(practiceExamWithExercises);
 
         // Step 1: Call /start
-        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
+        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
                 StudentExam.class);
 
         assertThat(studentExamForStart.getUser()).isEqualTo(student1);
-        assertThat(studentExamForStart.getExam().getId()).isEqualTo(testExamWithExercises.getId());
+        assertThat(studentExamForStart.getExam().getId()).isEqualTo(practiceExamWithExercises.getId());
         assertThat(studentExamForStart.isStarted()).isNull();
         assertThat(studentExamForStart.isSubmitted()).isFalse();
         assertThat(studentExamForStart.getStartedDate()).isNull();
@@ -4509,12 +4514,12 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // Step 2: Call /conduction to get the exam with exercises and started date set
         StudentExam studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction", HttpStatus.OK,
-                StudentExam.class);
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
+                HttpStatus.OK, StudentExam.class);
 
         assertThat(studentExamForConduction.getId()).isEqualTo(studentExamForStart.getId());
         assertThat(studentExamForConduction.getUser()).isEqualTo(student1);
-        assertThat(studentExamForConduction.getExam().getId()).isEqualTo(testExamWithExercises.getId());
+        assertThat(studentExamForConduction.getExam().getId()).isEqualTo(practiceExamWithExercises.getId());
         assertThat(studentExamForConduction.isStarted()).isTrue();
         assertThat(studentExamForConduction.isSubmitted()).isFalse();
         // Acceptance range, startedDate is to be set to now()
@@ -4543,24 +4548,25 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testConductionOfTestExam_secondAttemptReusesExercises() throws Exception {
-        Exam testExamWithExercises = examUtilService.addTestExam(course1);
-        testExamWithExercises = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithExercises, false, true);
-        testExamWithExercises.setExamMaxPoints(19);
-        testExamWithExercises.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithExercises.setStartDate(ZonedDateTime.now().minusMinutes(30));
-        testExamWithExercises.setWorkingTime(6000);
+    void testConductionOfPracticeExam_secondAttemptReusesExercises() throws Exception {
+        Exam practiceExamWithExercises = examUtilService.addPracticeExam(course1);
+        practiceExamWithExercises = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithExercises, false, true);
+        practiceExamWithExercises.setExamMaxPoints(19);
+        practiceExamWithExercises.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithExercises.setStartDate(ZonedDateTime.now().minusMinutes(30));
+        practiceExamWithExercises.setWorkingTime(6000);
         var examUser = new ExamUser();
-        examUser.setExam(testExamWithExercises);
+        examUser.setExam(practiceExamWithExercises);
         examUser.setUser(student1);
         examUserRepository.save(examUser);
-        testExamWithExercises.addExamUser(examUser);
-        testExamWithExercises = examRepository.save(testExamWithExercises);
+        practiceExamWithExercises.addExamUser(examUser);
+        practiceExamWithExercises = examRepository.save(practiceExamWithExercises);
 
-        StudentExam studentExam1 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
+        StudentExam studentExam1 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
                 StudentExam.class);
-        studentExam1 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/student-exams/" + studentExam1.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+        studentExam1 = request.get(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExam1.getId() + "/conduction", HttpStatus.OK,
+                StudentExam.class);
 
         // Explicitly restore the user to fix the test security context because the previous call mutated it
         // when startExercises -> setUpExerciseParticipationsAndSubmissions invoked SecurityUtils.setAuthorizationObject()
@@ -4570,13 +4576,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         body.put("id", studentExam1.getId());
         body.set("exercises", objectMapper.createArrayNode());
 
-        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/student-exams/submit", body, HttpStatus.OK);
+        request.postWithoutResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/submit", body, HttpStatus.OK);
 
-        StudentExam studentExam2 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
+        StudentExam studentExam2 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/own-student-exam", HttpStatus.OK,
                 StudentExam.class);
         assertThat(studentExam2.getId()).isNotEqualTo(studentExam1.getId());
-        studentExam2 = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithExercises.getId() + "/student-exams/" + studentExam2.getId() + "/conduction",
-                HttpStatus.OK, StudentExam.class);
+        studentExam2 = request.get(
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithExercises.getId() + "/student-exams/" + studentExam2.getId() + "/conduction", HttpStatus.OK,
+                StudentExam.class);
 
         assertThat(studentExam2.getExercises()).hasSize(3);
         long participationsCount = studentExam2.getExercises().stream().flatMap(exercise -> exercise.getStudentParticipations().stream()).count();
@@ -4591,56 +4598,56 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testConductionOfTestExamWithSupervisedSessionUsesFixedSupervisedSessionEndDate() throws Exception {
-        Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
-        testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
-        testExamWithSupervisedSession.setExamMaxPoints(19);
-        testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
-        testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
-        testExamWithSupervisedSession.setWorkingTime(3600);
-        testExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+    void testConductionOfPracticeExamWithSupervisedSessionUsesFixedSupervisedSessionEndDate() throws Exception {
+        Exam practiceExamWithSupervisedSession = examUtilService.addPracticeExam(course1);
+        practiceExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(practiceExamWithSupervisedSession, false, true);
+        practiceExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        practiceExamWithSupervisedSession.setExamMaxPoints(19);
+        practiceExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
+        practiceExamWithSupervisedSession.setWorkingTime(3600);
+        practiceExamWithSupervisedSession.setEndDate(ZonedDateTime.now().plusHours(2));
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Register student to exam
         var examUser = new ExamUser();
         examUser.setUser(student1);
-        examUser.setExam(testExamWithSupervisedSession);
+        examUser.setExam(practiceExamWithSupervisedSession);
         examUserRepository.save(examUser);
-        testExamWithSupervisedSession.addExamUser(examUser);
-        testExamWithSupervisedSession = examRepository.save(testExamWithSupervisedSession);
+        practiceExamWithSupervisedSession.addExamUser(examUser);
+        practiceExamWithSupervisedSession = examRepository.save(practiceExamWithSupervisedSession);
 
         // Add pre-generated student exam for the active supervised session
-        examUtilService.addStudentExamForTestExam(testExamWithSupervisedSession, student1);
+        examUtilService.addStudentExamForPracticeExam(practiceExamWithSupervisedSession, student1);
 
-        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/own-student-exam",
+        StudentExam studentExamForStart = request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/own-student-exam",
                 HttpStatus.OK, StudentExam.class);
 
         StudentExam studentExamForConduction = request.get(
-                "/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
+                "/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession.getId() + "/student-exams/" + studentExamForStart.getId() + "/conduction",
                 HttpStatus.OK, StudentExam.class);
 
-        assertThat(studentExamForConduction.getWorkingTime()).isEqualTo(testExamWithSupervisedSession.getWorkingTime());
+        assertThat(studentExamForConduction.getWorkingTime()).isEqualTo(practiceExamWithSupervisedSession.getWorkingTime());
         assertThat(studentExamForConduction.getIndividualEndDate())
-                .isCloseTo(testExamWithSupervisedSession.getStartDate().plusSeconds(testExamWithSupervisedSession.getWorkingTime()), within(10, ChronoUnit.SECONDS));
+                .isCloseTo(practiceExamWithSupervisedSession.getStartDate().plusSeconds(practiceExamWithSupervisedSession.getWorkingTime()), within(10, ChronoUnit.SECONDS));
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testConductionOfTestExamWithSupervisedSessionPracticeAttemptBoundary() {
-        Exam testExamWithSupervisedSession = new Exam();
-        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+    void testConductionOfPracticeExamWithSupervisedSessionPracticeAttemptBoundary() {
+        Exam practiceExamWithSupervisedSession = new Exam();
+        practiceExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         ZonedDateTime startDate = ZonedDateTime.now().minusMinutes(10);
-        testExamWithSupervisedSession.setStartDate(startDate);
+        practiceExamWithSupervisedSession.setStartDate(startDate);
         int workingTime = 3600;
-        testExamWithSupervisedSession.setWorkingTime(workingTime);
+        practiceExamWithSupervisedSession.setWorkingTime(workingTime);
 
         // Supervised session end date is startDate + workingTime
-        ZonedDateTime supervisedSessionEndDate = testExamWithSupervisedSession.getSupervisedSessionEndDate();
+        ZonedDateTime supervisedSessionEndDate = practiceExamWithSupervisedSession.getSupervisedSessionEndDate();
 
         // 1. Started exactly at supervisedSessionEndDate
         StudentExam studentExamAtBoundary = new StudentExam();
-        studentExamAtBoundary.setExam(testExamWithSupervisedSession);
+        studentExamAtBoundary.setExam(practiceExamWithSupervisedSession);
         studentExamAtBoundary.setWorkingTime(workingTime);
         studentExamAtBoundary.setStartedAndStartDate(supervisedSessionEndDate);
 
@@ -4648,7 +4655,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // 2. Started strictly after supervisedSessionEndDate
         StudentExam studentExamAfterBoundary = new StudentExam();
-        studentExamAfterBoundary.setExam(testExamWithSupervisedSession);
+        studentExamAfterBoundary.setExam(practiceExamWithSupervisedSession);
         studentExamAfterBoundary.setWorkingTime(workingTime);
         ZonedDateTime afterSupervisedSessionEndDate = supervisedSessionEndDate.plusSeconds(1);
         studentExamAfterBoundary.setStartedAndStartDate(afterSupervisedSessionEndDate);
@@ -4657,7 +4664,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
         // 3. Started strictly before supervisedSessionEndDate
         StudentExam studentExamBeforeBoundary = new StudentExam();
-        studentExamBeforeBoundary.setExam(testExamWithSupervisedSession);
+        studentExamBeforeBoundary.setExam(practiceExamWithSupervisedSession);
         studentExamBeforeBoundary.setWorkingTime(workingTime);
         ZonedDateTime beforeSupervisedSessionEndDate = supervisedSessionEndDate.minusSeconds(1);
         studentExamBeforeBoundary.setStartedAndStartDate(beforeSupervisedSessionEndDate);

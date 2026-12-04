@@ -37,7 +37,7 @@ export class ExamBarComponent {
 
     criticalTime = dayjs.duration(5, 'minutes');
     criticalTimeEndView = dayjs.duration(30, 'seconds');
-    readonly testExam = computed(() => !isRealExam(this.exam()));
+    readonly practiceExam = computed(() => !isRealExam(this.exam()));
     readonly isTestRun = computed(() => this.studentExam()?.testRun ?? false);
     readonly examTitle = computed(() => this.exam()?.title ?? '');
     readonly exercises = computed<Exercise[]>(() => this.studentExam()?.exercises ?? []);

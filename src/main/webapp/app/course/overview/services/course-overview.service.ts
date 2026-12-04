@@ -583,7 +583,7 @@ export class CourseOverviewService {
             attainablePoints: exam.examMaxPoints ?? 0,
             size: 'L',
             isAttempt: false,
-            testExam: !isRealExam(exam),
+            practiceExam: !isRealExam(exam),
             attempts: options?.numberOfAttempts ?? 0,
         };
     }
@@ -591,9 +591,9 @@ export class CourseOverviewService {
     mapAttemptToSidebarCardElement(attempt: StudentExamOrDTO, index: number): SidebarCardElement {
         return {
             title: attempt.exam!.title ?? '',
-            id: attempt.exam!.id + '/test-exam/' + attempt.id,
+            id: attempt.exam!.id + '/practice-exam/' + attempt.id,
             icon: faGraduationCap,
-            subtitleLeft: this.translate.instant('artemisApp.courseOverview.sidebar.testExamAttempt') + ' ' + index,
+            subtitleLeft: this.translate.instant('artemisApp.courseOverview.sidebar.practiceExamAttempt') + ' ' + index,
             submissionDate: attempt.submissionDate,
             usedWorkingTime: this.calculateUsedWorkingTime(attempt),
             size: 'L',

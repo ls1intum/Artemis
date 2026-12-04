@@ -337,7 +337,7 @@ describe('ExamParticipationComponent', () => {
         expect(navigateSpy).toHaveBeenCalledWith(['course-management', 1, 'exams', 2, 'test-runs', 3, 'summary']);
     });
 
-    it('should load new testExam if studentExam id is start', () => {
+    it('should load new practiceExam if studentExam id is start', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
         studentExam.exam.examMode = ExamMode.PRACTICE;
@@ -351,7 +351,7 @@ describe('ExamParticipationComponent', () => {
         expect(comp.exam()).toEqual(studentExam.exam);
     });
 
-    it('should load existing testExam if studentExam id is start', () => {
+    it('should load existing practiceExam if studentExam id is start', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
         studentExam.exam.examMode = ExamMode.PRACTICE;
@@ -372,7 +372,7 @@ describe('ExamParticipationComponent', () => {
         expect(loadStudentExamWithExercisesForSummary).not.toHaveBeenCalled();
     });
 
-    it('should load existing testExam for summary if studentExam id is defined', () => {
+    it('should load existing practiceExam for summary if studentExam id is defined', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
         studentExam.exam.examMode = ExamMode.PRACTICE;
@@ -412,9 +412,9 @@ describe('ExamParticipationComponent', () => {
         comp.ngOnInit();
 
         expect(getOwnStudentExamSpy).not.toHaveBeenCalled();
-        expect(comp.testExam()).toBe(true);
+        expect(comp.practiceExam()).toBe(true);
         expect(comp.loadingExam()).toBe(false);
-        expect(comp.noStudentExamMessageKey()).toBe('artemisApp.examParticipation.testExamConcluded');
+        expect(comp.noStudentExamMessageKey()).toBe('artemisApp.examParticipation.practiceExamConcluded');
     });
 
     it('should not request a new student exam when the submitted supervised session attempt is clicked through the actual test exam', () => {
@@ -438,9 +438,9 @@ describe('ExamParticipationComponent', () => {
         comp.ngOnInit();
 
         expect(getOwnStudentExamSpy).not.toHaveBeenCalled();
-        expect(comp.testExam()).toBe(true);
+        expect(comp.practiceExam()).toBe(true);
         expect(comp.loadingExam()).toBe(false);
-        expect(comp.noStudentExamMessageKey()).toBe('artemisApp.examParticipation.testExamAttemptUsedPracticeOpens');
+        expect(comp.noStudentExamMessageKey()).toBe('artemisApp.examParticipation.practiceExamAttemptUsedPracticeOpens');
     });
 
     it('should request a new student exam for an active practice exam with a supervised session without existing attempts', () => {
@@ -605,7 +605,7 @@ describe('ExamParticipationComponent', () => {
      *                        there resets whatever the previously displayed exam left behind, exactly as a real
      *                        navigation does, so state arranged before it would be dropped again.
      */
-    const testExamStarted = (studentExam: StudentExam, prepareForStart?: () => void) => {
+    const practiceExamStarted = (studentExam: StudentExam, prepareForStart?: () => void) => {
         const exerciseWithParticipation = (type: 'programming' | 'modeling', withSubmission: boolean) => {
             let exercise = new ProgrammingExercise(new Course(), undefined);
             if (type === 'modeling') {
@@ -670,7 +670,7 @@ describe('ExamParticipationComponent', () => {
         const studentExam = new StudentExam();
         studentExam.workingTime = 100;
         studentExam.testRun = true;
-        testExamStarted(studentExam, () => {
+        practiceExamStarted(studentExam, () => {
             comp.testStartTime.set(dayjs().subtract(1000, 'seconds'));
             comp.exam.set(new Exam());
         });
@@ -682,7 +682,7 @@ describe('ExamParticipationComponent', () => {
         exam.examMode = ExamMode.PRACTICE;
         studentExam.exam = exam;
         studentExam.workingTime = 100;
-        testExamStarted(studentExam, () => {
+        practiceExamStarted(studentExam, () => {
             comp.testStartTime.set(dayjs().subtract(1000, 'seconds'));
             comp.exam.set(exam);
         });
@@ -698,7 +698,7 @@ describe('ExamParticipationComponent', () => {
         studentExam.startedDate = dayjs();
         studentExam.workingTime = 3600;
 
-        testExamStarted(studentExam, () => {
+        practiceExamStarted(studentExam, () => {
             comp.exam.set(exam);
         });
 
@@ -715,7 +715,7 @@ describe('ExamParticipationComponent', () => {
         studentExam.startedDate = dayjs();
         studentExam.workingTime = 3600;
 
-        testExamStarted(studentExam, () => {
+        practiceExamStarted(studentExam, () => {
             comp.exam.set(exam);
         });
 
@@ -729,7 +729,7 @@ describe('ExamParticipationComponent', () => {
         const workingTime = 1000;
         const studentExam = new StudentExam();
         studentExam.workingTime = workingTime;
-        testExamStarted(studentExam, () => {
+        practiceExamStarted(studentExam, () => {
             comp.exam.set(new Exam());
             comp.exam().startDate = dayjs(startDate);
         });
@@ -944,7 +944,7 @@ describe('ExamParticipationComponent', () => {
         });
 
         it('should keep the exam dates untouched when the event carries no schedule, e.g. a test exam (issue #13071)', () => {
-            // A test-exam working time update omits the schedule (the exam dates are only its availability window). The
+            // A practice-exam working time update omits the schedule (the exam dates are only its availability window). The
             // exam's own dates must be preserved and the end date derived from the student's start captured on subscription.
             const originalStartDate = dayjs('2022-02-21T22:00:00+01:00');
             const originalEndDate = originalStartDate.add(2, 'hours');
@@ -2058,7 +2058,7 @@ describe('ExamParticipationComponent', () => {
         vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(studentExamWithExercises));
         comp.ngOnInit();
 
-        comp.testExam.set(false);
+        comp.practiceExam.set(false);
         comp.loadAndDisplaySummary();
 
         expect(examLayoutStub).toHaveBeenCalledOnce();
@@ -2121,7 +2121,7 @@ describe('ExamParticipationComponent', () => {
         vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(studentExamWithExercises));
         comp.ngOnInit();
 
-        comp.testExam.set(true);
+        comp.practiceExam.set(true);
         comp.loadAndDisplaySummary();
 
         expect(examLayoutStub).not.toHaveBeenCalledOnce();
@@ -2309,7 +2309,7 @@ describe('ExamParticipationComponent', () => {
             setRouteStudentExamId(activatedRoute, undefined);
             params.next({ courseId: '1', examId: '7' });
 
-            expect(comp.testExam()).toBe(false);
+            expect(comp.practiceExam()).toBe(false);
             expect(comp.studentExamId()).toBeUndefined();
             expect(comp.summaryLoadFailed()).toBe(false);
             comp.retryLoadSummary();
@@ -2353,12 +2353,12 @@ describe('ExamParticipationComponent', () => {
             const activatedRoute = TestBed.inject(ActivatedRoute);
             setRouteStudentExamId(activatedRoute, '3');
             activatedRoute.params = of({ courseId: '1', examId: '2' });
-            const submittedTestExam = new StudentExam();
-            submittedTestExam.id = 3;
-            submittedTestExam.submitted = true;
-            submittedTestExam.exam = new Exam();
-            submittedTestExam.exam.examMode = ExamMode.PRACTICE;
-            const summarySpy = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(submittedTestExam));
+            const submittedPracticeExam = new StudentExam();
+            submittedPracticeExam.id = 3;
+            submittedPracticeExam.submitted = true;
+            submittedPracticeExam.exam = new Exam();
+            submittedPracticeExam.exam.examMode = ExamMode.PRACTICE;
+            const summarySpy = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(submittedPracticeExam));
 
             comp.ngOnInit();
 
@@ -2534,7 +2534,7 @@ describe('ExamParticipationComponent', () => {
         vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(studentExam));
         examParticipationService.currentlyLoadedStudentExam = new Subject<StudentExam>();
         comp.ngOnInit();
-        comp.testExam.set(true);
+        comp.practiceExam.set(true);
         comp.courseId.set(1);
         comp.examId.set(2);
         comp.studentExamId.set(3);
@@ -2807,7 +2807,7 @@ describe('ExamParticipationComponent', () => {
         expect(comp.studentFailedToSubmit).toBe(true);
     });
 
-    it('should get whether student failed to submit a TestExam', () => {
+    it('should get whether student failed to submit a PracticeExam', () => {
         comp.studentExam.set(new StudentExam());
         comp.testRunId.set(0);
         comp.exam().examMode = ExamMode.PRACTICE;

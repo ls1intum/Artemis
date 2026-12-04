@@ -259,14 +259,14 @@ public class ExamRegistrationService {
     }
 
     /**
-     * Checks if the current User is registered for the test exam, otherwise the User is registered to the test exam.
+     * Checks if the current User is registered for the practice exam, otherwise the User is registered to the practice exam.
      * The calling user must be registered in the respective course
      *
      * @param course      the course containing the exam
      * @param examId      the examId for which we want to register a student
      * @param currentUser the user to be registered in the exam
      */
-    public void checkRegistrationOrRegisterStudentToTestExam(Course course, long examId, User currentUser) {
+    public void checkRegistrationOrRegisterStudentToPracticeExam(Course course, long examId, User currentUser) {
         Exam exam = examRepository.findByIdWithExamUsersElseThrow(examId);
 
         if (exam.getExamMode().isReal()) {
@@ -280,14 +280,14 @@ public class ExamRegistrationService {
             registeredExamUser = createExamUser(exam, currentUser);
         }
 
-        // We only need to update the registered exam users, if the user is not yet registered for the test exam
+        // We only need to update the registered exam users, if the user is not yet registered for the practice exam
         if (registeredExamUser != null && !exam.getExamUsers().contains(registeredExamUser)) {
             exam.addExamUser(registeredExamUser);
             examRepository.save(exam);
 
-            AuditEvent auditEvent = new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "TestExam=" + exam.getTitle());
+            AuditEvent auditEvent = new AuditEvent(currentUser.getLogin(), Constants.ADD_USER_TO_EXAM, "PracticeExam=" + exam.getTitle());
             auditEventRepository.add(auditEvent);
-            log.info("User {} has self-registered to the test exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
+            log.info("User {} has self-registered to the practice exam {} with id {}", currentUser.getLogin(), exam.getTitle(), exam.getId());
         }
     }
 

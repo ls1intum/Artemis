@@ -534,7 +534,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
     /**
      * The student's newest participation in an exercise, as far as saving a submission needs it.
      * <p>
-     * A test exam can be taken more than once, so the caller asks for the first row of a descending order rather than
+     * A practice exam can be taken more than once, so the caller asks for the first row of a descending order rather than
      * matching a maximum in a subquery. Ordering by id as well breaks a tie between two attempts that share an
      * initialization date, which the greatest id resolves the same way a MAX would.
      *
@@ -1433,7 +1433,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                 AND e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                 AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2) OR s.id IS NULL)
             """)
-    List<StudentParticipation> findTestExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(
+    List<StudentParticipation> findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(
             @Param("studentExamId") long studentExamId);
 
     @Query("""
@@ -1448,7 +1448,8 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
                     AND e.examMode <> de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
                     AND (s.id = (SELECT MAX(s2.id) FROM p.submissions s2) OR s.id IS NULL)
             """)
-    List<StudentParticipation> findTestExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(@Param("studentExamId") long studentExamId);
+    List<StudentParticipation> findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(
+            @Param("studentExamId") long studentExamId);
 
     @Query("""
             SELECT DISTINCT p
@@ -1703,7 +1704,7 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
 
     /**
      * Get all participations for the given studentExam and exercises combined with their latest submissions with result.
-     * Distinguishes between real exams, test exams and test runs and only loads the respective participations
+     * Distinguishes between real exams, practice exams and test runs and only loads the respective participations
      *
      * @param studentExam  studentExam with exercises loaded
      * @param withAssessor (only for non-test runs) if assessor should be loaded with the result
@@ -1716,10 +1717,10 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
 
         if (!studentExam.getExamMode().isReal()) {
             if (withAssessor) {
-                return findTestExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(studentExam.getId());
+                return findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultAndAssessorIgnoreTestRuns(studentExam.getId());
             }
             else {
-                return findTestExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getId());
+                return findPracticeExamParticipationsByStudentIdAndIndividualExercisesWithEagerLatestSubmissionResultIgnoreTestRuns(studentExam.getId());
             }
         }
         else {

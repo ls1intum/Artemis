@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
 
     /**
-     * Counts the real exams of the given courses for the public usage dashboard. Test exams (the practice format for students) and exams whose title starts
+     * Counts the real exams of the given courses for the public usage dashboard. Practice exams (the practice format for students) and exams whose title starts
      * with "test" or "mock", in any letter case, are demos or trials of instructors and not real exams.
      *
      * @param courseIds the courses
@@ -129,7 +129,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<Exam> findByCourseIdWithExerciseGroupsAndExercises(@Param("courseId") long courseId);
 
     /**
-     * Find all exams for a given course that are already visible to the user (either registered, at least tutor or the exam is a test exam)
+     * Find all exams for a given course that are already visible to the user (either registered, at least tutor or the exam is a practice exam)
      *
      * @param courseId the course for which the exams should be retrieved
      * @param userId   the id of the user requesting the exams

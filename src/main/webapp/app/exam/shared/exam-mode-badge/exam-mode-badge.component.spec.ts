@@ -29,7 +29,7 @@ describe('ExamModeBadgeComponent', () => {
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
         expect(tag).not.toBeNull();
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.testExam');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.practiceExam');
         const icon = fixture.debugElement.query(By.css('fa-icon'));
         expect(icon).not.toBeNull();
         expect(icon.componentInstance.icon()).toBe(faVial);
@@ -41,7 +41,7 @@ describe('ExamModeBadgeComponent', () => {
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
         expect(tag).not.toBeNull();
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.realExam');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.realExam');
         const icon = fixture.debugElement.query(By.css('fa-icon'));
         expect(icon).not.toBeNull();
         expect(icon.componentInstance.icon()).toBe(faGraduationCap);
@@ -51,7 +51,7 @@ describe('ExamModeBadgeComponent', () => {
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
-        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.testExam.testExamWithSupervisedSession');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.examManagement.practiceExam.practiceExamWithSupervisedSession');
         expect(fixture.debugElement.query(By.css('fa-icon')).componentInstance.icon()).toBe(faFlaskVial);
     });
 });

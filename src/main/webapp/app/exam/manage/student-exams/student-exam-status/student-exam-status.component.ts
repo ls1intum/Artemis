@@ -16,7 +16,7 @@ import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 })
 export class StudentExamStatusComponent {
     hasStudentsWithoutExam = input.required<boolean>();
-    isTestExam = input.required<boolean>();
+    isPracticeExam = input.required<boolean>();
 
     protected readonly faInfoCircle = faInfoCircle;
     protected readonly faExclamationTriangle = faExclamationTriangle;

@@ -45,7 +45,7 @@ export class ExamRequestAiFeedbackButtonComponent {
 
     readonly courseId = input.required<number>();
     readonly studentExam = input.required<StudentExam>();
-    readonly testExamConduction = input<boolean>(false);
+    readonly practiceExamConduction = input<boolean>(false);
 
     protected readonly faRobot = faRobot;
     protected readonly faSpinner = faSpinner;
@@ -69,7 +69,7 @@ export class ExamRequestAiFeedbackButtonComponent {
     });
 
     // Test runs are the instructor's own rehearsal of a real exam and get the same formative feedback as a student's
-    // test exam attempt, so both kinds of attempt show the button. A test run summary is also reachable for the test
+    // practice exam attempt, so both kinds of attempt show the button. A test run summary is also reachable for the test
     // runs of other instructors, where the server rejects the request, so those do not show the button.
     readonly isVisible = computed(() => {
         const exam = this.studentExam();
@@ -77,8 +77,8 @@ export class ExamRequestAiFeedbackButtonComponent {
         if (isTestRun && exam?.user?.id !== this.accountService.userIdentity()?.id) {
             return false;
         }
-        const isTestExamOrTestRun = !isRealExam(exam.exam) || isTestRun;
-        return isTestExamOrTestRun && this.athenaEnabled() && !!exam.submitted && !this.testExamConduction() && this.hasAthenaFeedbackSupportedExercise();
+        const isPracticeExamOrTestRun = !isRealExam(exam.exam) || isTestRun;
+        return isPracticeExamOrTestRun && this.athenaEnabled() && !!exam.submitted && !this.practiceExamConduction() && this.hasAthenaFeedbackSupportedExercise();
     });
 
     private readonly eligibleExerciseIds = computed(() => {

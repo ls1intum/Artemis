@@ -974,10 +974,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getDataForTextEditor_testExam() throws Exception {
+    void getDataForTextEditor_practiceExam() throws Exception {
         var student = TEST_PREFIX + "student1";
         // create exam
-        Exam exam = examUtilService.addTestExamWithExerciseGroup(course, true);
+        Exam exam = examUtilService.addPracticeExamWithExerciseGroup(course, true);
         exam.setStartDate(now().minusHours(2));
         exam.setEndDate(now().minusHours(1));
         exam.setVisibleDate(now().minusHours(3));

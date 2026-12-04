@@ -570,8 +570,8 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
         }
         DueDateStat[] correctionRoundsDataStats = new DueDateStat[numberOfCorrectionRounds];
 
-        boolean testExamNumberOfCorrectionRounds = numberOfCorrectionRounds == 0;
-        if (testExamNumberOfCorrectionRounds) {
+        boolean practiceExamNumberOfCorrectionRounds = numberOfCorrectionRounds == 0;
+        if (practiceExamNumberOfCorrectionRounds) {
             return correctionRoundsDataStats;
         }
 
@@ -605,7 +605,7 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     default DueDateStat[] convertDatabaseResponseToDueDateStats(List<Long> countList, int numberOfCorrectionRounds) {
         DueDateStat[] correctionRoundsDataStats = new DueDateStat[numberOfCorrectionRounds];
 
-        // numberOfCorrectionRounds can be 0 for test exams
+        // numberOfCorrectionRounds can be 0 for practice exams
         if (numberOfCorrectionRounds == 0) {
             return correctionRoundsDataStats;
         }

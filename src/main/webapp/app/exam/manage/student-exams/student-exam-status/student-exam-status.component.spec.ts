@@ -27,21 +27,21 @@ describe('StudentExamStatusComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it('should display test exam status when isTestExam is true', () => {
-        fixture.componentRef.setInput('isTestExam', true);
+    it('should display test exam status when isPracticeExam is true', () => {
+        fixture.componentRef.setInput('isPracticeExam', true);
         fixture.componentRef.setInput('hasStudentsWithoutExam', false);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('tumaet-ui-tag'));
         expect(tag).not.toBeNull();
-        expect(tag.nativeElement.textContent).toContain('artemisApp.studentExams.studentExamStatusTestExam');
+        expect(tag.nativeElement.textContent).toContain('artemisApp.studentExams.studentExamStatusPracticeExam');
         expect(tag.nativeElement.querySelector('[data-severity]').getAttribute('data-severity')).toBe('info');
         const icon = fixture.debugElement.query(By.css('svg[data-icon="circle-info"]'));
         expect(icon).not.toBeNull();
     });
 
     it('should display warning status when not test exam and hasStudentsWithoutExam is true', () => {
-        fixture.componentRef.setInput('isTestExam', false);
+        fixture.componentRef.setInput('isPracticeExam', false);
         fixture.componentRef.setInput('hasStudentsWithoutExam', true);
         fixture.detectChanges();
 
@@ -54,7 +54,7 @@ describe('StudentExamStatusComponent', () => {
     });
 
     it('should display success status when not test exam and hasStudentsWithoutExam is false', () => {
-        fixture.componentRef.setInput('isTestExam', false);
+        fixture.componentRef.setInput('isPracticeExam', false);
         fixture.componentRef.setInput('hasStudentsWithoutExam', false);
         fixture.detectChanges();
 

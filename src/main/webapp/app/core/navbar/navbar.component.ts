@@ -589,7 +589,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
             case 'mc-question-statistic':
             case 'dnd-question-statistic':
             case 'sa-question-statistic':
-            case 'test-exam':
+            case 'practice-exam':
             case 'participate':
             case 'overview':
                 break;

@@ -1258,7 +1258,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testEvaluateTestExamQuizIsRejected() throws Exception {
+    void testEvaluatePracticeExamQuizIsRejected() throws Exception {
         var quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
         var quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, ZonedDateTime.now().minusHours(3));
         var submission = participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student1");
@@ -1276,7 +1276,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testGetExamQuizReportsWhetherItCanBeEvaluated() throws Exception {
         var endedExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
         var runningExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1));
-        var endedTestExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
+        var endedPracticeExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
         var endedCourseQuiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
                 QuizMode.SYNCHRONIZED);
         var runningCourseQuiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1),
@@ -1284,7 +1284,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         assertThat(canBeEvaluated(endedExamQuiz)).as("exam over").isTrue();
         assertThat(canBeEvaluated(runningExamQuiz)).as("exam still running").isFalse();
-        assertThat(canBeEvaluated(endedTestExamQuiz)).as("test exam").isFalse();
+        assertThat(canBeEvaluated(endedPracticeExamQuiz)).as("test exam").isFalse();
         assertThat(canBeEvaluated(endedCourseQuiz)).as("course quiz over").isTrue();
         assertThat(canBeEvaluated(runningCourseQuiz)).as("course quiz still running").isFalse();
     }

@@ -46,7 +46,7 @@ export class ExamTimelineComponent {
 
     protected readonly faCircleInfo = faCircleInfo;
 
-    readonly testExam = input(false);
+    readonly practiceExam = input(false);
     readonly visibleDate = model<Dayjs | undefined>();
     readonly startDate = model<Dayjs | undefined>();
     readonly endDate = model<Dayjs | undefined>();
@@ -68,7 +68,7 @@ export class ExamTimelineComponent {
     });
 
     readonly timelineItems = computed<ExamTimelineItem[]>(() => {
-        const testExamKeyPart = this.testExam() ? '.testExam' : '';
+        const practiceExamKeyPart = this.practiceExam() ? '.practiceExam' : '';
         return [
             {
                 key: 'visibleDate',
@@ -79,13 +79,13 @@ export class ExamTimelineComponent {
             },
             {
                 key: 'startDate',
-                labelStringKey: `artemisApp.examManagement${testExamKeyPart}.startDate`,
+                labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.startDate`,
                 date: this.startDate,
                 setDate: (date) => this.startDate.set(date),
             },
             {
                 key: 'endDate',
-                labelStringKey: `artemisApp.examManagement${testExamKeyPart}.endDate`,
+                labelStringKey: `artemisApp.examManagement${practiceExamKeyPart}.endDate`,
                 date: this.endDate,
                 setDate: (date) => this.endDate.set(date),
             },

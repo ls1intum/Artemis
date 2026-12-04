@@ -1482,13 +1482,13 @@ public class CourseTestService {
             userUtilService.enrollUserInCourse(customUser, courses[i], customUserRoles[i]);
             Exam examRegistered = ExamFactory.generateExam(courses[i]);
             Exam examUnregistered = ExamFactory.generateExam(courses[i]);
-            Exam testExam = ExamFactory.generateTestExam(courses[i]);
+            Exam practiceExam = ExamFactory.generatePracticeExam(courses[i]);
             if (i == 0) {
                 examRegistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
                 examUnregistered.setVisibleDate(ZonedDateTime.now().plusHours(1));
-                testExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
+                practiceExam.setVisibleDate(ZonedDateTime.now().plusHours(1));
             }
-            examRepo.saveAll(List.of(examRegistered, examUnregistered, testExam));
+            examRepo.saveAll(List.of(examRegistered, examUnregistered, practiceExam));
 
             if (i < 2) {
                 ExamUser registeredCustomUser = new ExamUser();
