@@ -375,7 +375,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateStudentExamsForSupervisedSessionExam() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 2);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
 
         generateStudentExams(exam);
 
@@ -401,7 +401,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testGenerateMissingStudentExamsForSupervisedSessionExam() throws Exception {
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 1);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
 
         generateStudentExams(exam);
 
@@ -715,7 +715,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_rejectsInvalidWorkingTime(boolean testExam, int delta) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
         exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
@@ -743,7 +743,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_acceptsWorkingTimeBounds(boolean testExam, int workingTime, int extendedWorkingTime) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
         exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
@@ -772,7 +772,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_validatesProjectedStudentWorkingTime(boolean testExam, int studentWorkingTime, boolean representable) throws Exception {
         Exam exam = examUtilService.addExam(course1);
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setStartDate(exam.getStartDate().truncatedTo(ChronoUnit.SECONDS));
         exam.setWorkingTime(3000);
         exam.setEndDate(exam.getStartDate().plusSeconds(testExam ? 6600 : 3000));
@@ -965,7 +965,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     void testCreateExam_failsWithWorkingTimeTooHigh() throws Exception {
         // Test with a test exam where workingTime is directly validated
         Exam exam = ExamFactory.generateExam(course1, "examWorkingTimeTest");
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setNumberOfCorrectionRoundsInExam(0);
         exam.setWorkingTime(2592001); // Max allowed is 2592000 seconds (30 days)
 
@@ -1264,7 +1264,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testUpdateExamWorkingTime_testWithSupervisedSession_failsWithWorkingTimeTooLow() throws Exception {
         Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExam = examRepository.save(testExam);
 
         int workingTimeChange = -3000;
@@ -1274,7 +1274,7 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
     private Exam saveSupervisedSessionExam(ZonedDateTime start, ZonedDateTime end) {
         Exam exam = ExamFactory.generateTestExam(course1);
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setVisibleDate(start.minusMinutes(5));
         exam.setStartDate(start);
         exam.setEndDate(end);
@@ -1772,12 +1772,12 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
 
         // Add a TEST exam. Test exams are visible to all students in the course.
         Exam testExam = examUtilService.addExam(course);
-        testExam.setExamMode(ExamMode.TEST);
+        testExam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(testExam);
 
-        // Add a TEST_WITH_SUPERVISED_SESSION exam. Test exams are visible to all students in the course.
+        // Add a PRACTICE_WITH_SUPERVISED_SESSION exam. Test exams are visible to all students in the course.
         Exam supervisedSessionExam = examUtilService.addExam(course);
-        supervisedSessionExam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
         var exams = request.getSet("/api/exam/courses/" + course.getId() + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
@@ -1788,21 +1788,21 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(returnedExam.examMode()).isEqualTo(ExamMode.REAL);
 
         ExamForOverviewDTO returnedTestExam = exams.stream().filter(e -> e.id() == testExam.getId()).findFirst().orElseThrow();
-        assertThat(returnedTestExam.examMode()).isEqualTo(ExamMode.TEST);
+        assertThat(returnedTestExam.examMode()).isEqualTo(ExamMode.PRACTICE);
 
         ExamForOverviewDTO returnedSupervisedSessionExam = exams.stream().filter(e -> e.id() == supervisedSessionExam.getId()).findFirst().orElseThrow();
-        assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        assertThat(returnedSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
     }
 
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void testGetCurrentAndUpcomingExams() throws Exception {
-        // Create TEST and TEST_WITH_SUPERVISED_SESSION exams to verify all three modes render properly in the admin overview.
+        // Create TEST and PRACTICE_WITH_SUPERVISED_SESSION exams to verify all three modes render properly in the admin overview.
         Exam testExam = examUtilService.addExam(course1);
-        testExam.setExamMode(ExamMode.TEST);
+        testExam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(testExam);
         Exam supervisedSessionExam = examUtilService.addExam(course1);
-        supervisedSessionExam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        supervisedSessionExam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(supervisedSessionExam);
 
         // Two queries: one resolving the authenticated admin against the database, which @EnforceAdmin does on every
@@ -1832,9 +1832,9 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(createdExam.startDate()).isNotNull();
 
         UpcomingExamDTO createdTestExam = exams.stream().filter(exam -> exam.id().equals(testExam.getId())).findFirst().orElseThrow();
-        assertThat(createdTestExam.examMode()).isEqualTo(ExamMode.TEST);
+        assertThat(createdTestExam.examMode()).isEqualTo(ExamMode.PRACTICE);
         UpcomingExamDTO createdSupervisedSessionExam = exams.stream().filter(exam -> exam.id().equals(supervisedSessionExam.getId())).findFirst().orElseThrow();
-        assertThat(createdSupervisedSessionExam.examMode()).isEqualTo(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        assertThat(createdSupervisedSessionExam.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
     }
 
     @Test

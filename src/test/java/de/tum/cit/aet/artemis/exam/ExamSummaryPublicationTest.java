@@ -68,7 +68,7 @@ class ExamSummaryPublicationTest {
     @Test
     void isExamSummaryPublished_testExam_neverGated() {
         Exam testExam = examWith(FUTURE, null);
-        testExam.setExamMode(ExamMode.TEST);
+        testExam.setExamMode(ExamMode.PRACTICE);
 
         assertThat(testExam.isExamSummaryPublished()).isTrue();
     }

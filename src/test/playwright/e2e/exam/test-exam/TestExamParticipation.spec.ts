@@ -29,7 +29,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             const examConfig = {
                 course,
                 title: examTitle,
-                examMode: ExamMode.TEST,
+                examMode: ExamMode.PRACTICE,
                 startDate: dayjs().subtract(1, 'day'),
                 visibleDate: dayjs().subtract(2, 'days'),
                 examMaxPoints: 20,
@@ -119,7 +119,7 @@ test.describe('Test exam participation', { tag: '@slow' }, () => {
             const examConfig = {
                 course,
                 title: examTitle,
-                examMode: ExamMode.TEST,
+                examMode: ExamMode.PRACTICE,
                 startDate: dayjs().subtract(1, 'day'),
                 visibleDate: dayjs().subtract(2, 'days'),
                 examMaxPoints: 10,

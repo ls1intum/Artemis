@@ -45,7 +45,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
     const course = { id: 1, accuracyOfScores: 2, athenaFormativeFeedbackEnabled: true } as Course;
 
     const exam = { id: 1, title: 'ExamForTesting', examMode: ExamMode.REAL, course } as Exam;
-    const testExam = { id: 2, title: 'TestExam for Testing', examMode: ExamMode.TEST, course } as Exam;
+    const testExam = { id: 2, title: 'TestExam for Testing', examMode: ExamMode.PRACTICE, course } as Exam;
     const exerciseGroup = { exam, title: 'exercise group' } as ExerciseGroup;
 
     const textSubmission = { id: 1, submitted: true } as TextSubmission;
