@@ -56,6 +56,7 @@ export class ProgrammingExerciseLanguageComponent implements AfterViewChecked, A
      * changes the exercise in place, which would not make this section render the online IDE settings.
      */
     readonly allowOnlineIde = input(false);
+    readonly isImport = input(false);
 
     /** The entries of the language select, labelled in the current language. */
     readonly languageOptions = computed(() => {

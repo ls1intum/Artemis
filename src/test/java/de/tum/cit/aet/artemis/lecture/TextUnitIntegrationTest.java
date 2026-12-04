@@ -38,6 +38,8 @@ class TextUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
 
     private static final String OTHER_PREFIX = TEST_PREFIX + "other";
 
+    private static final int CONTENT_MAX_LENGTH = 100_000;
+
     @Autowired
     private LectureTestRepository lectureRepository;
 
@@ -120,6 +122,25 @@ class TextUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void createTextUnit_contentAtMaxLength_shouldCreateTextUnit() throws Exception {
+        textUnit.setContent("a".repeat(CONTENT_MAX_LENGTH));
+
+        var persistedTextUnit = request.postWithResponseBody("/api/lecture/lectures/" + lecture.getId() + "/text-units", TextUnitDTO.of(textUnit), TextUnitDTO.class,
+                HttpStatus.CREATED);
+
+        assertThat(persistedTextUnit.content()).hasSize(CONTENT_MAX_LENGTH);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void createTextUnit_contentTooLong_shouldReturnBadRequest() throws Exception {
+        textUnit.setContent("a".repeat(CONTENT_MAX_LENGTH + 1));
+
+        request.postWithResponseBody("/api/lecture/lectures/" + lecture.getId() + "/text-units", TextUnitDTO.of(textUnit), TextUnitDTO.class, HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     @WithMockUser(username = OTHER_PREFIX + "editor42", roles = "USER")
     void createTextUnit_EditorNotInCourse_shouldReturnForbidden() throws Exception {
         request.postWithResponseBody("/api/lecture/lectures/" + this.lecture.getId() + "/text-units", TextUnitDTO.of(textUnit), TextUnitDTO.class, HttpStatus.FORBIDDEN);
@@ -139,6 +160,29 @@ class TextUnitIntegrationTest extends AbstractSpringIntegrationIndependentBatchT
         assertThat(updatedTextUnit.name()).isEqualTo(textUnit.getName());
         assertThat(updatedTextUnit.content()).isEqualTo("Changed");
         verify(competencyProgressApi, timeout(1000).times(1)).updateProgressForUpdatedLearningObjectAsyncWithOriginalCompetencyIds(eq(Set.of(competency.getId())), eq(textUnit));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void updateTextUnit_contentAtMaxLength_shouldUpdateTextUnit() throws Exception {
+        persistTextUnitWithLecture();
+        textUnit.setContent("a".repeat(CONTENT_MAX_LENGTH));
+
+        var updatedTextUnit = request.putWithResponseBody("/api/lecture/lectures/" + lecture.getId() + "/text-units", TextUnitDTO.of(textUnit), TextUnitDTO.class, HttpStatus.OK);
+
+        assertThat(updatedTextUnit.content()).hasSize(CONTENT_MAX_LENGTH);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void updateTextUnit_contentTooLong_shouldReturnBadRequest() throws Exception {
+        persistTextUnitWithLecture();
+        textUnit.setContent("a".repeat(CONTENT_MAX_LENGTH + 1));
+
+        request.putWithResponseBody("/api/lecture/lectures/" + lecture.getId() + "/text-units", TextUnitDTO.of(textUnit), TextUnitDTO.class, HttpStatus.BAD_REQUEST);
+
+        var unchanged = request.get("/api/lecture/lectures/" + lecture.getId() + "/text-units/" + textUnit.getId(), HttpStatus.OK, TextUnitDTO.class);
+        assertThat(unchanged.content()).isEqualTo("This is a Test");
     }
 
     @Test
