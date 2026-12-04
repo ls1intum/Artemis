@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { WritableSignal, signal } from '@angular/core';
 import { AccountService } from 'app/core/auth/account.service';
 import { of, throwError } from 'rxjs';
 import { User } from 'app/account/user/user.model';
@@ -14,7 +15,7 @@ describe('PersonalVcsTokenSettingsComponent', () => {
     let comp: PersonalVcsTokenSettingsComponent;
 
     let accountServiceMock: {
-        getAuthenticationState: ReturnType<typeof vi.fn>;
+        userIdentity: WritableSignal<User | undefined>;
         deleteUserVcsAccessToken: ReturnType<typeof vi.fn>;
     };
     const alertServiceMock = { error: vi.fn(), addAlert: vi.fn(), success: vi.fn() };
@@ -23,7 +24,7 @@ describe('PersonalVcsTokenSettingsComponent', () => {
     beforeEach(async () => {
         vi.clearAllMocks();
         accountServiceMock = {
-            getAuthenticationState: vi.fn(),
+            userIdentity: signal<User | undefined>(undefined),
             deleteUserVcsAccessToken: vi.fn(),
         };
 
@@ -39,7 +40,7 @@ describe('PersonalVcsTokenSettingsComponent', () => {
         comp = fixture.componentInstance;
         TestBed.inject(TranslateService).use('en');
 
-        accountServiceMock.getAuthenticationState.mockReturnValue(of({ id: 1, vcsAccessTokenExpiryDate: expiryDate } as User));
+        accountServiceMock.userIdentity.set({ id: 1, vcsAccessTokenExpiryDate: expiryDate } as User);
         accountServiceMock.deleteUserVcsAccessToken.mockReturnValue(of(undefined));
     });
 
@@ -66,7 +67,7 @@ describe('PersonalVcsTokenSettingsComponent', () => {
     });
 
     it('shows an expired personal token so it can still be revoked', () => {
-        accountServiceMock.getAuthenticationState.mockReturnValue(of({ id: 1, vcsAccessTokenExpiryDate: '2001-01-01T12:00:00Z' } as User));
+        accountServiceMock.userIdentity.set({ id: 1, vcsAccessTokenExpiryDate: '2001-01-01T12:00:00Z' } as User);
         const element = render();
 
         expect(comp.hasPersonalToken()).toBe(true);
@@ -74,7 +75,7 @@ describe('PersonalVcsTokenSettingsComponent', () => {
     });
 
     it('shows an empty table without actions when no personal token exists', () => {
-        accountServiceMock.getAuthenticationState.mockReturnValue(of({ id: 1 } as User));
+        accountServiceMock.userIdentity.set({ id: 1 } as User);
         const element = render();
 
         expect(comp.hasPersonalToken()).toBe(false);
@@ -94,6 +95,11 @@ describe('PersonalVcsTokenSettingsComponent', () => {
 
     it('revokes a personal token and hides it afterwards', () => {
         const element = render();
+
+        accountServiceMock.deleteUserVcsAccessToken.mockImplementation(() => {
+            accountServiceMock.userIdentity.set({ ...accountServiceMock.userIdentity(), vcsAccessTokenExpiryDate: undefined } as User);
+            return of(undefined);
+        });
 
         comp.deleteVcsAccessToken();
         fixture.detectChanges();
@@ -116,10 +122,10 @@ describe('PersonalVcsTokenSettingsComponent', () => {
         expect(comp.hasPersonalToken()).toBe(true);
     });
 
-    it('hides the token when the credentials page reports it revoked', () => {
+    it('hides the token once the account service clears the expiry date', () => {
         render();
 
-        comp.clearRevokedToken();
+        accountServiceMock.userIdentity.set({ ...accountServiceMock.userIdentity(), vcsAccessTokenExpiryDate: undefined } as User);
 
         expect(comp.hasPersonalToken()).toBe(false);
     });

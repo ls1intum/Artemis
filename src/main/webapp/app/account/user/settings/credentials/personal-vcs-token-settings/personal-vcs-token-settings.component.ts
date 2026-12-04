@@ -1,7 +1,5 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { User } from 'app/account/user/user.model';
+import { Component, computed, inject } from '@angular/core';
 import { AccountService } from 'app/core/auth/account.service';
-import { Subscription, tap } from 'rxjs';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
@@ -31,52 +29,24 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
         ArtemisTranslatePipe,
     ],
 })
-export class PersonalVcsTokenSettingsComponent implements OnInit, OnDestroy {
+export class PersonalVcsTokenSettingsComponent {
     private accountService = inject(AccountService);
     private alertService = inject(AlertService);
 
     protected readonly faTrash = faTrash;
 
-    // `equal: () => false` so re-setting the same reference emits after the token fields are cleared in place.
-    readonly currentUser = signal<User | undefined>(undefined, { equal: () => false });
+    readonly currentUser = this.accountService.userIdentity;
     /** The server only sends the expiry date of the personal token, which is set exactly when the user still has one (even an expired one). */
     readonly hasPersonalToken = computed(() => !!this.currentUser()?.vcsAccessTokenExpiryDate);
-
-    private authStateSubscription!: Subscription; // assigned in ngOnInit(), before ngOnDestroy() unsubscribes
-
-    ngOnInit() {
-        this.authStateSubscription = this.accountService
-            .getAuthenticationState()
-            .pipe(
-                tap((user: User | undefined) => {
-                    this.currentUser.set(user);
-                    return user;
-                }),
-            )
-            .subscribe();
-    }
-
-    ngOnDestroy(): void {
-        this.authStateSubscription.unsubscribe();
-    }
 
     deleteVcsAccessToken() {
         this.accountService.deleteUserVcsAccessToken().subscribe({
             next: () => {
-                this.clearRevokedToken();
                 this.alertService.success('artemisApp.userSettings.vcsAccessTokensSettingsPage.deleteSuccess');
             },
             error: () => {
                 this.alertService.error('artemisApp.userSettings.vcsAccessTokensSettingsPage.deleteFailure');
             },
         });
-    }
-
-    clearRevokedToken(): void {
-        const current = this.currentUser();
-        if (current) {
-            current.vcsAccessTokenExpiryDate = undefined;
-            this.currentUser.set(current);
-        }
     }
 }

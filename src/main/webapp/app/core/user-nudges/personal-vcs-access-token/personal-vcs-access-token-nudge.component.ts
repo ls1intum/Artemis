@@ -6,7 +6,6 @@ import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { UserNudgeCoordinatorService } from 'app/core/user-nudges/user-nudge-coordinator.service';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
@@ -42,7 +41,6 @@ export class PersonalVcsAccessTokenNudgeComponent {
         if (this.revoking()) {
             return;
         }
-        const userId = this.accountService.userIdentity()?.id;
         this.revoking.set(true);
         this.accountService
             .deleteUserVcsAccessToken()
@@ -52,11 +50,7 @@ export class PersonalVcsAccessTokenNudgeComponent {
             )
             .subscribe({
                 next: () => {
-                    const user = this.accountService.userIdentity();
                     this.dismiss();
-                    if (user && user.id === userId) {
-                        this.accountService.authenticate(cloneWith(user, { vcsAccessTokenExpiryDate: undefined }));
-                    }
                     this.alertService.success('artemisApp.userSettings.vcsAccessTokensSettingsPage.deleteSuccess');
                 },
                 error: (error) => {

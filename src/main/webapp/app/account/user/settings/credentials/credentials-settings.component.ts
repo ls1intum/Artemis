@@ -9,6 +9,7 @@ import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials
 import { PersonalVcsTokenSettingsComponent } from 'app/account/user/settings/credentials/personal-vcs-token-settings/personal-vcs-token-settings.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
+import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
 @Component({
     selector: 'jhi-credentials-settings',
@@ -27,7 +28,6 @@ export class CredentialsSettingsComponent {
     private readonly profileService = inject(ProfileService);
     private readonly passkeySettings = viewChild(PasskeySettingsComponent);
     private readonly sshSettings = viewChild(SshUserSettingsComponent);
-    private readonly personalVcsTokenSettings = viewChild(PersonalVcsTokenSettingsComponent);
     private readonly gitTokenOverview = viewChild(GitTokenOverviewComponent);
 
     readonly isPasskeyAvailable = this.profileService.isModuleFeatureActive(MODULE_FEATURE_PASSKEY);
@@ -41,7 +41,10 @@ export class CredentialsSettingsComponent {
             this.sshSettings()?.refreshSshKeys();
         }
         if (choice.gitTokens) {
-            this.personalVcsTokenSettings()?.clearRevokedToken();
+            const user = this.accountService.userIdentity();
+            if (user) {
+                this.accountService.authenticate(cloneWith(user, { vcsAccessTokenExpiryDate: undefined }));
+            }
             this.gitTokenOverview()?.loadTokens();
         }
     }

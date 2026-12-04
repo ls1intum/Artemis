@@ -33,11 +33,15 @@ class MockCredentialRevocationSettingsComponent {}
 
 describe('CredentialsSettingsComponent', () => {
     let fixture: ComponentFixture<CredentialsSettingsComponent>;
-    let accountService: { userIdentity: WritableSignal<User | undefined>; mayCreateAgentTokens: ReturnType<typeof vi.fn> };
+    let accountService: { userIdentity: WritableSignal<User | undefined>; mayCreateAgentTokens: ReturnType<typeof vi.fn>; authenticate: ReturnType<typeof vi.fn> };
     let profileService: { isModuleFeatureActive: ReturnType<typeof vi.fn> };
 
     beforeEach(async () => {
-        accountService = { userIdentity: signal<User | undefined>(undefined), mayCreateAgentTokens: vi.fn().mockReturnValue(false) };
+        accountService = {
+            userIdentity: signal<User | undefined>(undefined),
+            mayCreateAgentTokens: vi.fn().mockReturnValue(false),
+            authenticate: vi.fn(),
+        };
         profileService = { isModuleFeatureActive: vi.fn().mockReturnValue(false) };
 
         await TestBed.configureTestingModule({
@@ -111,15 +115,14 @@ describe('CredentialsSettingsComponent', () => {
     });
 
     it('refreshes only the credential lists affected by bulk revocation', () => {
+        accountService.userIdentity.set({ id: 1, vcsAccessTokenExpiryDate: '2030-01-01T12:00:00Z' } as User);
         createComponent();
         const reloadRegisteredPasskeys = vi.fn();
         const refreshSshKeys = vi.fn();
-        const clearRevokedToken = vi.fn();
         const loadTokens = vi.fn();
         Object.defineProperties(fixture.componentInstance, {
             passkeySettings: { value: () => ({ reloadRegisteredPasskeys }) },
             sshSettings: { value: () => ({ refreshSshKeys }) },
-            personalVcsTokenSettings: { value: () => ({ clearRevokedToken }) },
             gitTokenOverview: { value: () => ({ loadTokens }) },
         });
 
@@ -127,7 +130,7 @@ describe('CredentialsSettingsComponent', () => {
 
         expect(reloadRegisteredPasskeys).toHaveBeenCalledOnce();
         expect(refreshSshKeys).not.toHaveBeenCalled();
-        expect(clearRevokedToken).toHaveBeenCalledOnce();
+        expect(accountService.authenticate).toHaveBeenCalledWith(expect.objectContaining({ vcsAccessTokenExpiryDate: undefined }));
         expect(loadTokens).toHaveBeenCalledOnce();
     });
 });
