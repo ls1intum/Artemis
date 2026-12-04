@@ -667,7 +667,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testStartExercises_testExamWithSupervisedSession_noDuplicateParticipations() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -779,7 +779,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var examEndDate = ZonedDateTime.now().plusMinutes(3);
         var exam = examUtilService.addExam(course1, examVisibleDate, examStartDate, examEndDate);
         exam = examUtilService.addExerciseGroupsAndExercisesToExam(exam, true);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         var examUser5 = new ExamUser();
         examUser5.setExam(exam);
         examUser5.setUser(student1);
@@ -810,7 +810,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_preparedSupervisedSessionExam_noDuplicateParticipations() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -878,7 +878,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_unpreparedSupervisedSession_linksParticipationsAndSurvivesReload() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -1064,7 +1064,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
 
-        exam2.setExamMode(isTestExam ? ExamMode.TEST : ExamMode.REAL);
+        exam2.setExamMode(isTestExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam2 = examRepository.save(exam2);
 
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
@@ -4442,14 +4442,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamsForCoursePerUser_NoCourseAccess() throws Exception {
         examUtilService.addStudentExamForTestExam(testExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
-        request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
+        request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success() throws Exception {
         examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
-        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExamListReceived).hasSizeGreaterThanOrEqualTo(2);
         assertThat(studentExamListReceived).extracting(StudentExamDTO::id).contains(studentExamForTestExam1.getId(), studentExamForTestExam2.getId());
         // the client reads exam.id/.course.id (setAccessRightsForCourse) and exam.workingTime/.testExam (working-time display)
@@ -4473,8 +4473,17 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success_noStudentExams() throws Exception {
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course2.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course2.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExamListReceived).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetStudentExamsForCoursePerUser_deprecatedPathStillWorks() throws Exception {
+        examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        List<StudentExamDTO> viaNewPath = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> viaDeprecatedPath = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        assertThat(viaDeprecatedPath).isNotEmpty().extracting(StudentExamDTO::id).containsExactlyInAnyOrderElementsOf(viaNewPath.stream().map(StudentExamDTO::id).toList());
     }
 
     // StudentExamResource - getStudentExamForTestExamForSummary
@@ -4700,7 +4709,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testConductionOfTestExamWithSupervisedSessionUsesFixedSupervisedSessionEndDate() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setExamMaxPoints(19);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
@@ -4735,7 +4744,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testConductionOfTestExamWithSupervisedSessionPracticeAttemptBoundary() {
         Exam testExamWithSupervisedSession = new Exam();
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         ZonedDateTime startDate = ZonedDateTime.now().minusMinutes(10);
         testExamWithSupervisedSession.setStartDate(startDate);
         int workingTime = 3600;

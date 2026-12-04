@@ -374,14 +374,15 @@ public class StudentExamResource {
     }
 
     /**
-     * GET /courses/{courseId}/test-exams-per-user
-     * Retrieves all StudentExams for test exams of one Course for the current user
+     * GET /courses/{courseId}/practice-exams-per-user
+     * Retrieves all StudentExams for practice exams of one Course for the current user.
+     * The path {@code courses/{courseId}/test-exams-per-user} is the deprecated name of this endpoint. It still works and will be removed in a later release.
      *
      * @param courseId the course to which the student exam belongs to
-     * @return all StudentExams (each including its nested exam and course) for test exam for the specified course and user
+     * @return all StudentExams (each including its nested exam and course) for practice exams for the specified course and user
      */
     @FeatureUsage(UserFeature.EXAM_TEST_EXAMS)
-    @GetMapping("courses/{courseId}/test-exams-per-user")
+    @GetMapping({ "courses/{courseId}/practice-exams-per-user", "courses/{courseId}/test-exams-per-user" })
     @EnforceAtLeastStudent
     public ResponseEntity<List<StudentExamDTO>> getStudentExamsForCoursePerUser(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();

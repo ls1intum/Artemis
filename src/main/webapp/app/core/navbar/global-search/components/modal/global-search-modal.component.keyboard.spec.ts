@@ -46,6 +46,11 @@ describe('GlobalSearchModalComponent keyboard integration', () => {
             get() {
                 const style = originalStyleDescriptor.get!.call(this) as CSSStyleDeclaration;
                 return new Proxy(style, {
+                    // jsdom checks that its accessors and methods run on the style object itself, not on this proxy.
+                    get(target, prop) {
+                        const value = Reflect.get(target, prop, target);
+                        return typeof value === 'function' ? value.bind(target) : value;
+                    },
                     set(target, prop, value) {
                         if (typeof prop === 'string' && prop.startsWith('--')) {
                             target.setProperty(prop, String(value));

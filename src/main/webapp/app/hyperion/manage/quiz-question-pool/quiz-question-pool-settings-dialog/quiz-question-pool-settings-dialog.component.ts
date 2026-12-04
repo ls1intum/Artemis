@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model, output, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -21,7 +21,7 @@ const MAX_CORRECT_OPTIONS = 4;
 
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice count per lecture unit, the optional
- * multiple-choice count with its range of correct options, the difficulty mix and the overnight builds. Edits stay in the dialog's
+ * multiple-choice count with its range of correct options, and the difficulty mix. Edits stay in the dialog's
  * draft until it emits them to save.
  */
 @Component({
@@ -46,7 +46,7 @@ export class QuizQuestionPoolSettingsDialogComponent {
     /** The settings as edited in the dialog; starts from the stored settings each time the dialog opens. */
     readonly draft = linkedSignal<PoolSettings>(() => {
         this.visible();
-        return deepClone(this.settings());
+        return deepClone(untracked(this.settings));
     });
 
     /** The difficulty shares added up; the draft is valid only when this is 100. */
@@ -69,10 +69,6 @@ export class QuizQuestionPoolSettingsDialogComponent {
             this.correctOptionRangeOrdered()
         );
     });
-
-    setPoolGenerationEnabled(enabled: boolean): void {
-        this.change({ poolGenerationEnabled: enabled });
-    }
 
     setSingleChoiceQuestionsPerLectureUnit(questions: number | undefined): void {
         this.change({ singleChoiceQuestionsPerLectureUnit: questions ?? 0 });

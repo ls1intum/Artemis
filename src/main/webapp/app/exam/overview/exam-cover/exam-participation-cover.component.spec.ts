@@ -282,7 +282,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExam = new Exam();
         testExam.course = course;
         testExam.id = 123;
-        testExam.examMode = ExamMode.TEST;
+        testExam.examMode = ExamMode.PRACTICE;
         testExam.startDate = dayjs().subtract(1, 'days');
         fixture.componentRef.setInput('exam', testExam);
 
@@ -297,7 +297,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExamFuture = new Exam();
         testExamFuture.course = course;
         testExamFuture.id = 123;
-        testExamFuture.examMode = ExamMode.TEST;
+        testExamFuture.examMode = ExamMode.PRACTICE;
         testExamFuture.startDate = startDate1.add(2, 'hours');
         fixture.componentRef.setInput('exam', testExamFuture);
         vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now1);
@@ -311,7 +311,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExamNoStart = new Exam();
         testExamNoStart.course = course;
         testExamNoStart.id = 123;
-        testExamNoStart.examMode = ExamMode.TEST;
+        testExamNoStart.examMode = ExamMode.PRACTICE;
         testExamNoStart.startDate = undefined;
         fixture.componentRef.setInput('exam', testExamNoStart);
         component.startExam();
