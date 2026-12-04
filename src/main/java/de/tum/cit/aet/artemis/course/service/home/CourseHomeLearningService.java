@@ -56,13 +56,12 @@ public class CourseHomeLearningService {
         var now = ZonedDateTime.ofInstant(asOf, ZoneOffset.UTC);
         var baseline = ZonedDateTime.ofInstant(since, ZoneOffset.UTC);
         var counts = exercises.countForHome(courseId, user.getId(), now, now.plusHours(72));
-        var one = PageRequest.of(0, 1);
         List<CourseHomeLearningDTO.CandidateDTO> candidates = new ArrayList<>();
-        add(candidates, exercises.findDeadline(courseId, user.getId(), now, now.plusHours(72), one), CourseHomeWelcomeCase.DEADLINE_SOON);
-        add(candidates, exercises.findInProgress(courseId, user.getId(), now, one), CourseHomeWelcomeCase.IN_PROGRESS);
-        add(candidates, exercises.findFeedback(courseId, user.getId(), now, baseline, one), CourseHomeWelcomeCase.NEW_FEEDBACK);
-        add(candidates, exercises.findNewAction(courseId, user.getId(), now, baseline, one), CourseHomeWelcomeCase.NEW_EXERCISE);
-        add(candidates, exercises.findAvailableAction(courseId, user.getId(), now, one), CourseHomeWelcomeCase.CAUGHT_UP);
+        add(candidates, exercises.findDeadline(courseId, user.getId(), now, now.plusHours(72)), CourseHomeWelcomeCase.DEADLINE_SOON);
+        add(candidates, exercises.findInProgress(courseId, user.getId(), now), CourseHomeWelcomeCase.IN_PROGRESS);
+        add(candidates, exercises.findFeedback(courseId, user.getId(), now, baseline, PageRequest.of(0, 1)), CourseHomeWelcomeCase.NEW_FEEDBACK);
+        add(candidates, exercises.findNewAction(courseId, user.getId(), now, baseline), CourseHomeWelcomeCase.NEW_EXERCISE);
+        add(candidates, exercises.findAvailableAction(courseId, user.getId(), now), CourseHomeWelcomeCase.CAUGHT_UP);
         var updates = exercises.findUpdates(courseId, user.getId(), now, baseline, PageRequest.of(0, 3)).stream().map(row -> item(row, CourseHomeWelcomeCase.NEW_EXERCISE))
                 .toList();
         var changes = exercises.findChanges(courseId, user.getId(), now, now.plusHours(72));

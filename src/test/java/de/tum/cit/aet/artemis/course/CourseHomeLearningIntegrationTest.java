@@ -120,6 +120,23 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
+    void countsSubmittedWorkInTheOpenClosedDueWindow() {
+        var release = base.minusDays(1);
+        var alreadyDue = exercise(release, base);
+        var lastDue = exercise(release, base.plusHours(72));
+        exercise(release, base.plusHours(72).plusSeconds(1));
+        exercise(release, null);
+        submit(alreadyDue, student, true);
+        submit(lastDue, student, true);
+
+        var progress = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant()).progress();
+        assertThat(progress.releasedExercises()).isEqualTo(4);
+        assertThat(progress.submittedExercises()).isEqualTo(2);
+        assertThat(progress.currentlyDueExercises()).isOne();
+        assertThat(progress.currentlyDueSubmitted()).isOne();
+    }
+
+    @Test
     void teamSubmissionBelongsToItsMembersAndUnassignedTeamsDoNotCount() {
         var assigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
         var unassigned = textExercises.createTeamTextExercise(course, base.minusDays(1), base.plusDays(2), base.plusDays(4));
@@ -129,6 +146,33 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
         assertThat(result.progress().releasedExercises()).isEqualTo(1);
         assertThat(result.progress().submittedExercises()).isEqualTo(1);
         assertThat(result.candidates()).noneMatch(c -> c.item().target().id() == unassigned.getId());
+    }
+
+    @Test
+    void deadlineSelectsOneEligibleExerciseAndBreaksTiesById() {
+        var release = base.minusDays(1);
+        var due = base.plusHours(72);
+        submit(exercise(release, base.plusHours(1)), student, true);
+        exercise(release, base);
+        exercise(release, due.plusSeconds(1));
+        var first = exercise(release, due);
+        exercise(release, due);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), release.toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.welcomeCase() == CourseHomeWelcomeCase.DEADLINE_SOON).singleElement().satisfies(candidate -> {
+            assertThat(candidate.item().target().id()).isEqualTo(first.getId());
+            assertThat(candidate.item().dueAt()).isEqualTo(due.toInstant());
+        });
+    }
+
+    @Test
+    void undatedOpenWorkRemainsAvailableAndInProgressWithoutADeadline() {
+        var open = exercise(base.minusDays(1), null);
+        participation(open, student);
+
+        var snapshot = learning.load(course.getId(), student, base.toInstant(), base.minusDays(7).toInstant());
+        assertThat(snapshot.candidates()).filteredOn(candidate -> candidate.item().target().id() == open.getId()).extracting(candidate -> candidate.welcomeCase())
+                .contains(CourseHomeWelcomeCase.CAUGHT_UP, CourseHomeWelcomeCase.IN_PROGRESS).doesNotContain(CourseHomeWelcomeCase.DEADLINE_SOON);
     }
 
     @Test
