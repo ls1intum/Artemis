@@ -1,6 +1,6 @@
 import { Component, OnInit, input, signal } from '@angular/core';
 import { ExerciseManagementStatisticsDto } from 'app/exercise/statistics/exercise-management-statistics-dto';
-import { DoughnutChartType } from 'app/course/manage/detail/course-detail.component';
+import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
 import { Exercise, ExerciseType, getCourseFromExercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { Course, isCommunicationEnabled } from 'app/course/shared/entities/course.model';
 import { DoughnutChartComponent } from '../doughnut-chart/doughnut-chart.component';

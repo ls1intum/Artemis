@@ -111,7 +111,8 @@ export class ProgrammingExerciseInformationComponent implements AfterViewInit, O
         {
             field: 'name',
             headerKey: 'artemisApp.programmingExercise.auxiliaryRepository.repositoryName',
-            templateRef: this.auxRepoNameTemplate(),
+            // The archive importer finds each repository's files by its exported name.
+            templateRef: this.isImport() ? undefined : this.auxRepoNameTemplate(),
         },
         {
             field: 'checkoutDirectory',
