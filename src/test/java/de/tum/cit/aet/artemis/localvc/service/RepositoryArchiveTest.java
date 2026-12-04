@@ -262,9 +262,9 @@ class RepositoryArchiveTest {
         var main = new RefSpec("refs/heads/main:refs/heads/main");
         ObjectId accepted;
         try (var source = Git.init().setDirectory(temp.resolve("writer").toFile()).setInitialBranch("main").call()) {
-            source.commit().setAllowEmpty(true).setMessage("First").setAuthor("Author", "author@example.org").call();
+            GitService.commit(source).setAllowEmpty(true).setMessage("First").setAuthor("Author", "author@example.org").call();
             source.push().setRemote(live.toUri().toString()).setRefSpecs(main).call();
-            accepted = source.commit().setAllowEmpty(true).setMessage("Accepted during staging").setAuthor("Author", "author@example.org").call().getId();
+            accepted = GitService.commit(source).setAllowEmpty(true).setMessage("Accepted during staging").setAuthor("Author", "author@example.org").call().getId();
             // The final on-disk state also looks correct after a successful rollback. Observe publication itself to cover a crash before rollback.
             try (var publication = Mockito.mockStatic(TempFileUtilService.class, Mockito.CALLS_REAL_METHODS)) {
                 assertThatThrownBy(() -> RepositoryArchive.archive(live, () -> true, () -> {
