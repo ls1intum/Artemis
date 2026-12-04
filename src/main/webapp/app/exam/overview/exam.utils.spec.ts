@@ -61,7 +61,7 @@ describe('ExamUtils', () => {
 
         it('should return explicit working time for TEST exam', () => {
             const exam = {
-                examMode: ExamMode.TEST,
+                examMode: ExamMode.PRACTICE,
                 startDate: dayjs().add(1, 'hour'),
                 endDate: dayjs().add(3, 'hours'),
                 workingTime: 1800, // Should use explicit working time
@@ -69,9 +69,9 @@ describe('ExamUtils', () => {
             expect(examWorkingTime(exam)).toBe(1800);
         });
 
-        it('should return explicit working time for TEST_WITH_SUPERVISED_SESSION exam', () => {
+        it('should return explicit working time for PRACTICE_WITH_SUPERVISED_SESSION exam', () => {
             const exam = {
-                examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION,
+                examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION,
                 startDate: dayjs().add(1, 'hour'),
                 endDate: dayjs().add(4, 'hours'),
                 workingTime: 3600, // Should use explicit working time
@@ -88,7 +88,7 @@ describe('ExamUtils', () => {
         });
 
         it('should always be true for test exams regardless of the summary publication date', () => {
-            const exam = { examMode: ExamMode.TEST, examSummaryPublicationDate: dayjs().add(5, 'days') } as Exam;
+            const exam = { examMode: ExamMode.PRACTICE, examSummaryPublicationDate: dayjs().add(5, 'days') } as Exam;
 
             expect(isExamSummaryPublished(false, exam, artemisServerDateService)).toBe(true);
         });

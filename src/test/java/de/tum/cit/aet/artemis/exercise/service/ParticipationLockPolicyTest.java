@@ -49,7 +49,7 @@ class ParticipationLockPolicyTest {
         when(exercise.isExamExercise()).thenReturn(true);
         when(exercise.isTestExamExercise()).thenReturn(true);
         assertThat(service.isLocked(participation, exercise)).isFalse();
-        var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, 78L, null, ExamMode.TEST, null, null, null);
+        var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, 78L, null, ExamMode.PRACTICE, null, null, null);
         assertThat(service.isLocked(participation, projection)).isFalse();
         verify(api, times(2)).isSubmitted(12L);
         verify(exercise, never()).getExam();
