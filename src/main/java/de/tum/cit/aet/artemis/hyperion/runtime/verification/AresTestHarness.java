@@ -13,7 +13,7 @@ public final class AresTestHarness {
     /** Every harness file of both build tools; a file the exercise's tool does not use is simply absent. */
     public static final List<String> PATHS = List.of("build.gradle", "gradle/AresReservedPackages.gradle", "pom.xml", "SecurityPolicy.yaml");
 
-    private static final Pattern ARES_2_DEPENDENCY = Pattern.compile("(?m)^\\s*testImplementation\\s+['\"]de\\.tum\\.cit\\.ase:ares:");
+    private static final Pattern ARES_2_DEPENDENCY = Pattern.compile("(?m)^\\s*(?:implementation|testImplementation)\\s+['\"]de\\.tum\\.cit\\.ase:ares:");
 
     private static final Pattern ARES_2_MAVEN_DEPENDENCY = Pattern.compile("<groupId>\\s*de\\.tum\\.cit\\.ase\\s*</groupId>\\s*<artifactId>\\s*ares\\s*</artifactId>");
 

@@ -29,6 +29,7 @@
             [testRunStartTime]="testStartTime()"
             [isSidebarCollapsed]="isSidebarCollapsed()"
             (toggleSidebar)="toggleSidebar()"
+            (conductionLoaded)="conductionExamLoaded($event.snapshot, $event.coverAtRequest)"
             (onExamStarted)="examStarted($event)"
         />
     }
