@@ -186,9 +186,53 @@ describe('CourseLinksComponent', () => {
         fixture.detectChanges();
 
         slowLinks.next({ seriesId: 2, previousCourseId: 4 });
+        // forkJoin only emits once its sources complete, so without the cancellation the late response would be applied now
+        slowLinks.complete();
 
         expect(component['selected']()).toBe(8);
         expect(component['links']()).toEqual({ previousCourseId: 8 });
+    });
+
+    it('should ignore the answer of a search for an earlier course when the course changes', () => {
+        vi.useFakeTimers();
+        try {
+            createComponent();
+            const slowSearch = new Subject<{ resultsOnPage: object[]; numberOfPages: number }>();
+            courseSearchService.search.mockReturnValueOnce(slowSearch);
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+            // the user moves on to another course while the search for the first one is still running
+            fixture.componentRef.setInput('courseId', 6);
+            fixture.detectChanges();
+            const optionsOfNewCourse = component['options']().map((option) => option.id);
+
+            slowSearch.next({ resultsOnPage: [{ id: 12, title: 'Algorithms', semester: 'WS24/25' }], numberOfPages: 1 });
+            slowSearch.complete();
+
+            expect(component['options']().map((option) => option.id)).toEqual(optionsOfNewCourse);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should not replace the result of a search with the initial options when the links load slowly', () => {
+        vi.useFakeTimers();
+        try {
+            const slowLinks = new Subject<{ seriesId: number; previousCourseId: number }>();
+            linksService.getLinks.mockReturnValue(slowLinks);
+            createComponent();
+            courseSearchService.search.mockReturnValue(of({ resultsOnPage: [{ id: 12, title: 'Algorithms', semester: 'WS24/25' }], numberOfPages: 1 }));
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            slowLinks.next({ seriesId: 2, previousCourseId: 4 });
+            slowLinks.complete();
+
+            expect(component['options']().map((option) => option.id)).toEqual([12]);
+            expect(component['selected']()).toBe(4);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('should keep the way out of the series reachable when the course is turned into a test course', () => {

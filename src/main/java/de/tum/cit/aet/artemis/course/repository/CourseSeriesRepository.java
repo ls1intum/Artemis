@@ -28,6 +28,11 @@ import de.tum.cit.aet.artemis.course.domain.CourseSeries;
 @Repository
 public interface CourseSeriesRepository extends ArtemisJpaRepository<CourseSeries, Long> {
 
+    /** The outcome of {@link #joinSeries(long, long, String)}. */
+    enum SeriesJoin {
+        JOINED, DIFFERENT_SERIES, TEST_COURSE
+    }
+
     @Transactional // ok because of update
     @Modifying
     @Query("""
@@ -74,6 +79,14 @@ public interface CourseSeriesRepository extends ArtemisJpaRepository<CourseSerie
             """)
     Optional<Long> findSeriesIdOfCourse(@Param("courseId") long courseId);
 
+    @Query("""
+            SELECT COUNT(c) > 0
+            FROM Course c
+            WHERE c.id IN :courseIds
+                AND c.testCourse = TRUE
+            """)
+    boolean existsTestCourseAmong(@Param("courseIds") Collection<Long> courseIds);
+
     /**
      * Puts a course into the series of its previous course, creating the series if neither course has one. Both courses are locked first and their series are read
      * afterwards, so two links that involve the same course cannot both see it without a series and create two series.
@@ -81,15 +94,20 @@ public interface CourseSeriesRepository extends ArtemisJpaRepository<CourseSerie
      * @param courseId      the course that continues the previous one
      * @param previousId    the earlier instance
      * @param previousTitle the title of a new series, which is the title of the earlier instance
-     * @return false if both courses are in different series already, in which case nothing was changed
+     * @return {@link SeriesJoin#DIFFERENT_SERIES} if both courses are in different series already and {@link SeriesJoin#TEST_COURSE} if one of them turned into a test course
+     *         after the caller checked it, in which case nothing was changed
      */
     @Transactional // ok because the courses are locked, read and assigned together
-    default boolean joinSeries(long courseId, long previousId, String previousTitle) {
+    default SeriesJoin joinSeries(long courseId, long previousId, String previousTitle) {
         lockCoursesInOrder(List.of(courseId, previousId));
+        // The caller checked the flags before this transaction, so a concurrent update may have turned a course into a test course since
+        if (existsTestCourseAmong(List.of(courseId, previousId))) {
+            return SeriesJoin.TEST_COURSE;
+        }
         Long courseSeriesId = findSeriesIdOfCourse(courseId).orElse(null);
         Long previousSeriesId = findSeriesIdOfCourse(previousId).orElse(null);
         if (courseSeriesId != null && previousSeriesId != null) {
-            return courseSeriesId.equals(previousSeriesId);
+            return courseSeriesId.equals(previousSeriesId) ? SeriesJoin.JOINED : SeriesJoin.DIFFERENT_SERIES;
         }
         if (previousSeriesId != null) {
             assignCourses(previousSeriesId, List.of(courseId));
@@ -101,6 +119,6 @@ public interface CourseSeriesRepository extends ArtemisJpaRepository<CourseSerie
             long seriesId = save(new CourseSeries(previousTitle)).getId();
             assignCourses(seriesId, List.of(courseId, previousId));
         }
-        return true;
+        return SeriesJoin.JOINED;
     }
 }
