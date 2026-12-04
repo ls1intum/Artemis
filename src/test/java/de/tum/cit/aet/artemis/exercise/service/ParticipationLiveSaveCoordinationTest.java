@@ -195,7 +195,7 @@ class ParticipationLiveSaveCoordinationTest {
         exercise.generateAndSetProjectKey();
         var participation = participation(exercise, "examstudent");
         var source = new LocalVCRepositoryUri("https://artemis.example.org/git/TEST/test-template.git");
-        var destination = new LocalVCRepositoryUri("https://artemis.example.org/git/TEST/practice-examstudent.git");
+        var destination = new LocalVCRepositoryUri("https://artemis.example.org/git/TEST/test-examstudent.git");
         when(uriService.getRepositorySlugFromRepositoryUri(source)).thenReturn("test-template");
         when(participations.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(vcs.copyRepositoryWithoutHistory(anyString(), anyString(), anyString(), anyString(), anyString(), anyInt(), any())).thenReturn(destination);
