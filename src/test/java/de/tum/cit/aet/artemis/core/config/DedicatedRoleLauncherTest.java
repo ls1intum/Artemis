@@ -69,6 +69,7 @@ class DedicatedRoleLauncherTest {
                 servletContext.addInitParameter("spring.profiles.active", profiles);
                 servletContext.addInitParameter("artemis.distributed-data.provider", provider);
                 servletContext.addInitParameter("spring.config.name", "launcher-test");
+                servletContext.addInitParameter("spring.main.banner-mode", "off");
                 var initializer = launcherClass.asSubclass(WebApplicationInitializer.class).getConstructor().newInstance();
                 SpringApplication.withHook(DedicatedRoleLauncherTest::stopBeforeRefresh, () -> {
                     initializer.onStartup(servletContext);

@@ -1016,6 +1016,8 @@ checkstyleMain {
 }
 checkstyleTest {
     source fileTree('src/aiworkerTest/java'), fileTree('src/buildagentTest/java')
+}
+tasks.withType(Checkstyle).matching { it.name.endsWith('Test') }.configureEach {
     configFile = file("config/checkstyle/checkstyle-test.xml")
 }
 
