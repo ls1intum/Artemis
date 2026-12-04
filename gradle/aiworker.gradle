@@ -15,6 +15,8 @@ def base = 'de/tum/cit/aet/artemis/'
     'aiworker/service/messaging/**',
     'aiworker/service/sandbox/**',
     'core/config/ArtemisJacksonDefaults.java',
+    'core/config/CoreOrHyperionWorkerEnabled.java',
+    'core/config/PlantUmlConfiguration.java',
     'core/config/RawJsonStringDeserializer.java',
     'core/config/SpringAIAutoConfigurationFilter.java',
     'core/config/StrictIntegerDeserializer.java',
@@ -23,6 +25,9 @@ def base = 'de/tum/cit/aet/artemis/'
     'core/config/TaskSchedulingConfiguration.java',
     'core/config/llm/**',
     'core/exception/LlmResponseException.java',
+    'core/service/PlantUmlClientService.java',
+    'core/service/connectors/ConnectorHealth.java',
+    'core/service/connectors/PlantUmlHealthIndicator.java',
     'core/service/llm/**',
     'core/util/JsonObjectMapper.java',
     'hyperion/protocol/**',
@@ -52,7 +57,7 @@ def workerLibraries = [
     'spring-ai-bom', 'spring-ai-client-chat',
     'spring-boot-starter-actuator', 'spring-boot-starter-opentelemetry',
     'jackson-dataformat-xml', 'jackson-dataformat-yaml', 'opentelemetry-exporter-otlp',
-    'docker-java-core', 'docker-java-transport-zerodep', 'jtokkit', 'org.eclipse.jgit', 'qdox', 'plantuml-mit-light',
+    'docker-java-core', 'docker-java-transport-zerodep', 'jtokkit', 'org.eclipse.jgit', 'qdox',
     'commons-compress', 'commons-lang3', 'commons-io'
 ]
 configurations.implementation.dependencies.withType(ExternalModuleDependency).all { dependency ->
