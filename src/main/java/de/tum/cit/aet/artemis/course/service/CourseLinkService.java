@@ -96,8 +96,13 @@ public class CourseLinkService {
             // The previous instance is derived from the start dates, so a course that does not start earlier would never be the previous one
             throw new BadRequestAlertException("The previous course must start before the course", ENTITY_NAME, "courseLinkPreviousNotEarlier");
         }
-        if (!courseSeriesRepository.joinSeries(course.getId(), previous.getId(), previous.getTitle())) {
-            throw new BadRequestAlertException("The courses belong to different series. Remove one of them from its series first.", ENTITY_NAME, "courseLinkDifferentSeries");
+        switch (courseSeriesRepository.joinSeries(course.getId(), previous.getId(), previous.getTitle())) {
+            case DIFFERENT_SERIES ->
+                throw new BadRequestAlertException("The courses belong to different series. Remove one of them from its series first.", ENTITY_NAME, "courseLinkDifferentSeries");
+            case TEST_COURSE -> throw new BadRequestAlertException("A test course is not an instance of a recurring course", ENTITY_NAME, "courseLinkTestCourse");
+            case JOINED -> {
+                // nothing more to do
+            }
         }
     }
 

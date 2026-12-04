@@ -81,7 +81,7 @@ export class CourseRequestComponent {
                 switchMap((searchTerm) => this.searchPreviousCourses(searchTerm).pipe(catchError(() => EMPTY))),
                 takeUntilDestroyed(),
             )
-            .subscribe((options) => this.setPreviousCourseOptions(options));
+            .subscribe(({ options }) => this.setPreviousCourseOptions(options));
         this.form.controls.semester.valueChanges.pipe(takeUntilDestroyed()).subscribe((semester) => {
             this.applySemesterDateRange(semester ?? undefined);
         });
@@ -91,8 +91,9 @@ export class CourseRequestComponent {
         this.searchPreviousCourses('')
             .pipe(takeUntilDestroyed())
             .subscribe({
-                next: (options) => {
-                    this.previousCourseSearchable.set(options.length > 0);
+                next: ({ options, courseCount }) => {
+                    // The server pages before the test courses are left out, so a first page of test courses only must not hide the choice
+                    this.previousCourseSearchable.set(courseCount > 0);
                     this.setPreviousCourseOptions(options);
                 },
                 // The previous course is optional: without the list the form simply does not offer the choice
@@ -104,8 +105,9 @@ export class CourseRequestComponent {
      * Searches the courses the user can continue, the most recent semesters first.
      *
      * @param searchTerm the text to find in the course titles, empty for the first courses
+     * @return the courses the requested course can continue, and how many courses the server listed before the test courses were left out
      */
-    private searchPreviousCourses(searchTerm: string): Observable<PreviousCourseOption[]> {
+    private searchPreviousCourses(searchTerm: string): Observable<{ options: PreviousCourseOption[]; courseCount: number }> {
         const page: SearchTermPageableSearch = {
             searchTerm,
             page: 1,
@@ -113,7 +115,7 @@ export class CourseRequestComponent {
             sortedColumn: 'SEMESTER',
             sortingOrder: SortingOrder.DESCENDING,
         };
-        return this.courseSearchService.search(page).pipe(map((result) => toPreviousCourseOptions(result.resultsOnPage)));
+        return this.courseSearchService.search(page).pipe(map((result) => ({ options: toPreviousCourseOptions(result.resultsOnPage), courseCount: result.resultsOnPage.length })));
     }
 
     /**

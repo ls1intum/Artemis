@@ -68,7 +68,8 @@ export class TumAetUiSelectComponent extends OptionControl implements ControlVal
     readonly filter = input(false, { transform: booleanAttribute });
 
     /**
-     * The text of the search field, trimmed, whenever it changes, and an empty string when the panel closes. For option sets too long to
+     * The text of the search field, trimmed, whenever it changes, and an empty string when the panel closes with text in the search field
+     * (a panel that closes with an empty search field emits nothing, since the consumer has no search to reset). For option sets too long to
      * hand over at once: the consumer searches on its server and replaces `options`, while the filter keeps narrowing what it was given.
      */
     readonly filterChange = output<string>();

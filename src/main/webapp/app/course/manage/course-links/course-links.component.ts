@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, distinctUntilChanged, forkJoin, map, switchMap } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, distinctUntilChanged, forkJoin, map, switchMap, takeUntil } from 'rxjs';
 import { PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
@@ -58,6 +58,12 @@ export class CourseLinksComponent {
 
     private readonly searchTerms = new Subject<string>();
 
+    /** Emits when the course changes, so a search for the earlier course cannot replace the options of the current one. */
+    private readonly courseChanged = new Subject<void>();
+
+    /** Whether a typed search has answered since the course was loaded, so the initial options do not replace its result. */
+    private searchedSinceLoad = false;
+
     /** The labels of every course seen so far, so a course keeps its name when a search no longer lists it. */
     private readonly knownLabels = new Map<number, string>();
 
@@ -76,10 +82,18 @@ export class CourseLinksComponent {
                 debounceTime(COURSE_SEARCH_DEBOUNCE_MS),
                 distinctUntilChanged(),
                 // A failed search keeps the options that are shown
-                switchMap((searchTerm) => this.searchCourses(this.courseId(), searchTerm).pipe(catchError(() => EMPTY))),
+                switchMap((searchTerm) =>
+                    this.searchCourses(this.courseId(), searchTerm).pipe(
+                        takeUntil(this.courseChanged),
+                        catchError(() => EMPTY),
+                    ),
+                ),
                 takeUntilDestroyed(),
             )
-            .subscribe((options) => this.setOptions(options));
+            .subscribe((options) => {
+                this.searchedSinceLoad = true;
+                this.setOptions(options);
+            });
     }
 
     /**
@@ -94,11 +108,16 @@ export class CourseLinksComponent {
     private load(courseId: number): void {
         // The settings stay open when the user moves to another course, so a slow response of the earlier course must not overwrite the current one
         this.loadSubscription?.unsubscribe();
+        this.courseChanged.next();
+        this.searchedSinceLoad = false;
         this.loadSubscription = forkJoin({ links: this.linksService.getLinks(courseId), options: this.searchCourses(courseId, '') })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: ({ links, options }) => {
-                    this.setOptions(options);
+                    // A search that finished while the links were loading shows what the user asked for, which the initial options must not replace
+                    if (!this.searchedSinceLoad) {
+                        this.setOptions(options);
+                    }
                     this.links.set(links);
                     this.selected.set(links.previousCourseId ?? null);
                 },

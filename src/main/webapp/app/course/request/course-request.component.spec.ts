@@ -265,6 +265,18 @@ describe('CourseRequestComponent', () => {
         expect(component.previousCourseSearchable()).toBe(true);
     });
 
+    it('should keep offering the choice when the first page lists only test courses', () => {
+        // the server pages before the test courses are left out, so a regular course may be on a later page and be found by typing
+        courseSearchService.search.mockReturnValue(
+            of({ resultsOnPage: [{ id: 8, title: 'Test: Software Engineering', semester: 'WS25/26', testCourse: true }], numberOfPages: 2 }),
+        );
+
+        const reloaded = TestBed.createComponent(CourseRequestComponent).componentInstance;
+
+        expect(reloaded.previousCourseOptions()).toEqual([]);
+        expect(reloaded.previousCourseSearchable()).toBe(true);
+    });
+
     it('should not offer the choice to a user without courses', () => {
         courseSearchService.search.mockReturnValue(of({ resultsOnPage: [], numberOfPages: 0 }));
 
