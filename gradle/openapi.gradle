@@ -1,4 +1,11 @@
+    import javax.inject.Inject
+    import org.gradle.process.ExecOperations
     import org.yaml.snakeyaml.Yaml
+
+    interface OpenApiExecOperations {
+        @Inject
+        ExecOperations getExecOperations()
+    }
 
 
     buildscript {
@@ -29,24 +36,40 @@
     def openApiDatabaseContainer = "artemis-openapi-database-${openApiDatabasePort}".toString()
     def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
 
+    def openApiExec = objects.newInstance(OpenApiExecOperations).execOperations
+    def openApiDatabaseId = new ByteArrayOutputStream()
+
     tasks.register('startOpenApiDatabase', Exec) {
         group = "openapi"
         description = "Starts the throwaway PostgreSQL database that the OpenAPI documentation server uses."
-        commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "${openApiDatabasePort}:5432".toString(),
-            "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
+            "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        standardOutput = openApiDatabaseId
         doLast {
-            // pg_isready succeeds once the temporary initialisation server has restarted as the real one, after about ten attempts at most.
-            for (int attempt = 0; attempt < 60; attempt++) {
-                def ready = exec {
-                    commandLine "docker", "exec", openApiDatabaseContainer, "pg_isready", "--username", "artemis", "--dbname", "artemis"
-                    ignoreExitValue = true
+            def id = openApiDatabaseId.toString().trim()
+            boolean ready = false
+            try {
+                for (int attempt = 0; attempt < 60; attempt++) {
+                    // The temporary initialization server only listens on its Unix socket.
+                    def probe = openApiExec.exec {
+                        commandLine "docker", "exec", id, "pg_isready", "--host", "127.0.0.1", "--username", "artemis", "--dbname", "artemis"
+                        ignoreExitValue = true
+                    }
+                    if (probe.exitValue == 0) {
+                        ready = true
+                        return
+                    }
+                    sleep(1000)
                 }
-                if (ready.exitValue == 0) {
-                    return
+                throw new GradleException("The OpenAPI database did not become ready within 60 seconds.")
+            } finally {
+                if (!ready) {
+                    openApiExec.exec {
+                        commandLine "docker", "rm", "--force", id
+                        ignoreExitValue = true
+                    }
                 }
-                sleep(1000)
             }
-            throw new GradleException("The OpenAPI database did not become ready within 60 seconds.")
         }
     }
 
@@ -111,12 +134,6 @@
                 "-Dspringdoc.api-docs.enabled=true",
                 "-Dspringdoc.pre-loading-enabled=true",
                 "-Dspring.main.lazy-initialization=true",
-                // Liquibase is disabled and ddl-auto=create lets Hibernate materialise the schema
-                // directly from JPA entities into the throwaway PostgreSQL database. This is intentional: the
-                // Spring context only needs to start far enough for springdoc to introspect
-                // controllers — no real persistence happens here.
-                "-Dspring.liquibase.enabled=false",
-                "-Dspring.jpa.hibernate.ddl-auto=create",
                 "-Dspring.main.banner-mode=off"
             ]
 
@@ -465,7 +482,7 @@
 
 
 
-    // The task starts the documentation server itself, so the database has to be up before it runs.
+    // Springdoc 2.x launches the server inside the generation task after its dependencies complete.
     tasks.named('generateOpenApiDocs') {
         dependsOn 'startOpenApiDatabase'
         finalizedBy 'stopOpenApiDatabase'
