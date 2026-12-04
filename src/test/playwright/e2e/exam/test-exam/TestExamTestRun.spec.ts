@@ -25,7 +25,7 @@ test.describe('Test exam test run', { tag: '@slow' }, () => {
         const examConfig = {
             course,
             title: examTitle,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             examMaxPoints: 40,
             numberOfExercisesInExam: 4,
         };

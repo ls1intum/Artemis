@@ -49,12 +49,12 @@ class GitRepositoryAccessCourseResolutionIntegrationTest extends AbstractProgram
     @Test
     void accessProjectionPreservesSupervisedSessionExamMode() {
         Exam exam = examExercise.getExerciseGroup().getExam();
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         examRepository.save(exam);
 
         GitRepositoryAccessDTO projection = programmingExerciseRepository.findAccessProjectionByProjectKey(examExercise.getProjectKey()).getFirst();
 
-        assertThat(projection.examMode()).isEqualTo(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        assertThat(projection.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         assertThat(projection.examMode()).isEqualTo(GitRepositoryAccessDTO.of(examExercise).examMode());
         assertThat(projection.isTestExamExercise()).isTrue();
     }
