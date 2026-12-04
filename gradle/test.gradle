@@ -37,8 +37,7 @@ tasks.withType(Test).configureEach {
     // Force UTC timezone for the test JVM. PostgreSQL's TIMESTAMP WITHOUT TIME ZONE columns
     // in @SecondaryTable mappings can shift values by the JVM timezone offset during Hibernate
     // round-trips. Combined with hibernate.jdbc.time_zone=UTC and the PostgreSQL session
-    // timezone (SET TIME ZONE 'UTC'), this ensures consistent timestamp handling across H2
-    // and PostgreSQL.
+    // timezone (SET TIME ZONE 'UTC'), this ensures consistent timestamp handling.
     jvmArgs += "-Duser.timezone=UTC"
 
     // Pass weaviate server version to integration tests
@@ -67,7 +66,7 @@ tasks.withType(Test).configureEach {
     // Forward Gradle command-line -D properties to the test JVM for database type selection.
     // Default: PostgreSQL via Testcontainers (Docker required). The default is set in
     // src/test/resources/config/application.yml (zonky.test.database.type: POSTGRES).
-    // Override: -Dzonky.test.database.type=H2 for in-process H2 (no Docker), or =MYSQL for MySQL.
+    // Override: -Dzonky.test.database.type=MYSQL for MySQL.
     def dbType = System.getProperty('zonky.test.database.type')
     if (dbType) {
         systemProperty 'zonky.test.database.type', dbType
@@ -77,10 +76,6 @@ tasks.withType(Test).configureEach {
             case 'MYSQL':
                 systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.MySQLDialect'
                 systemProperty 'spring.jpa.database', 'MYSQL'
-                break
-            case 'H2':
-                systemProperty 'spring.jpa.database-platform', 'org.hibernate.dialect.H2Dialect'
-                systemProperty 'spring.jpa.database', 'h2'
                 break
             // PostgreSQL is the default from application.yml, no override needed
         }
@@ -236,8 +231,7 @@ test {
 // TestDataSourcePoolConfig, and PostgreSQL tmpfs is configured by PostgresTmpfsContainerCustomizer.
 //
 // Note: The default 'test' task already uses PostgreSQL (configured in application.yml).
-// These convenience tasks are equivalent but explicit. To use H2 instead:
-//   ./gradlew test -x webapp -Dzonky.test.database.type=H2
+// These convenience tasks are equivalent but explicit.
 // REMOVE_IN_ARTEMIS_11 (MySQL): remove the testMysql task
 ['Mysql': ['MYSQL', 'org.hibernate.dialect.MySQLDialect', 'MYSQL'],
  'Postgres': ['POSTGRES', 'org.hibernate.dialect.PostgreSQLDialect', 'POSTGRESQL']].each { name, config ->

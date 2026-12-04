@@ -2014,7 +2014,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // This is to ensure the fix for https://github.com/ls1intum/Artemis/issues/4962 is not removed. Please ensure that problem is not occurring
         // if you remove or change this verification. This test uses a spy because the error was caused by and EntityNotFound exception related to MySQL
-        // however the intergration tests use H2 in-memory database so same code did not produce the same error.
+        // however the integration tests do not run on MySQL by default so the same code did not produce the same error.
         verify(textBlockService, times(irrelevantCallCount + 3)).findAllBySubmissionId(textSubmission.getId());
 
         Set<TextBlock> textBlocks = textBlockRepository.findAllBySubmissionId(submissionId(textSubmissionWithoutAssessment));

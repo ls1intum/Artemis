@@ -23,6 +23,40 @@
     def openApiServerPort = project.findProperty("openApiServerPort") ?: "8080"
     def openApiSshPort = project.findProperty("openApiSshPort") ?: "7921"
 
+    // The throwaway server needs a database to start. Docker runs a PostgreSQL container for the length of the task and removes
+    // it afterwards. Override the host port with -PopenApiDatabasePort=<port> when 55432 is taken.
+    def openApiDatabasePort = project.findProperty("openApiDatabasePort") ?: "55432"
+    def openApiDatabaseContainer = "artemis-openapi-database-${openApiDatabasePort}".toString()
+    def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
+
+    tasks.register('startOpenApiDatabase', Exec) {
+        group = "openapi"
+        description = "Starts the throwaway PostgreSQL database that the OpenAPI documentation server uses."
+        commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "${openApiDatabasePort}:5432".toString(),
+            "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        doLast {
+            // pg_isready succeeds once the temporary initialisation server has restarted as the real one, after about ten attempts at most.
+            for (int attempt = 0; attempt < 60; attempt++) {
+                def ready = exec {
+                    commandLine "docker", "exec", openApiDatabaseContainer, "pg_isready", "--username", "artemis", "--dbname", "artemis"
+                    ignoreExitValue = true
+                }
+                if (ready.exitValue == 0) {
+                    return
+                }
+                sleep(1000)
+            }
+            throw new GradleException("The OpenAPI database did not become ready within 60 seconds.")
+        }
+    }
+
+    tasks.register('stopOpenApiDatabase', Exec) {
+        group = "openapi"
+        description = "Removes the throwaway PostgreSQL database of the OpenAPI documentation server."
+        commandLine "docker", "rm", "--force", openApiDatabaseContainer
+        ignoreExitValue = true
+    }
+
     // Two specifications come from the same server, one per run. ./gradlew generateOpenApiDocs writes the application
     // specification, which feeds the generated Angular client. ./gradlew generateOpenApiDocs -PopenApiGroup=agent writes the
     // agent specification, which lists only the endpoints a personal access token can call (see
@@ -78,7 +112,7 @@
                 "-Dspringdoc.pre-loading-enabled=true",
                 "-Dspring.main.lazy-initialization=true",
                 // Liquibase is disabled and ddl-auto=create lets Hibernate materialise the schema
-                // directly from JPA entities into the in-memory H2 DB. This is intentional: the
+                // directly from JPA entities into the throwaway PostgreSQL database. This is intentional: the
                 // Spring context only needs to start far enough for springdoc to introspect
                 // controllers — no real persistence happens here.
                 "-Dspring.liquibase.enabled=false",
@@ -93,10 +127,9 @@
                 "--artemis.user-management.use-external=false",
                 "--artemis.iris.url=http://iris.fake",
                 "--artemis.iris.secret-token=token",
-                "--spring.jpa.database=h2",
-                "--spring.datasource.url=jdbc:h2:mem:mydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
-                "--spring.datasource.username=sa",
-                "--spring.datasource.password=",
+                "--spring.datasource.url=jdbc:postgresql://localhost:${openApiDatabasePort}/artemis".toString(),
+                "--spring.datasource.username=artemis",
+                "--spring.datasource.password=artemis",
                 "--artemis.version-control.local-vcs-repo-path=${localVcsPath}"
             ])
         }
@@ -432,6 +465,11 @@
 
 
 
+    // The task starts the documentation server itself, so the database has to be up before it runs.
+    tasks.named('generateOpenApiDocs') {
+        dependsOn 'startOpenApiDatabase'
+        finalizedBy 'stopOpenApiDatabase'
+    }
     tasks.named('openApiGenerate') {
         finalizedBy 'postProcessTsFiles'
     }
