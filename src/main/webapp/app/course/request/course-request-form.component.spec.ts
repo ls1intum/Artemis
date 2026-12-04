@@ -330,6 +330,25 @@ describe('CourseRequestFormComponent', () => {
             expect(previousCourse()).not.toBeNull();
         });
 
+        it('should keep the choice visible while a search on the server finds no course', () => {
+            fixture.componentRef.setInput('previousCourseSearchable', true);
+            fixture.componentRef.setInput('previousCourseOptions', []);
+            fixture.detectChanges();
+
+            expect(previousCourse()).not.toBeNull();
+        });
+
+        it('should pass the text typed into the select on to the parent', () => {
+            const searches: string[] = [];
+            component.previousCourseSearch.subscribe((searchTerm) => searches.push(searchTerm));
+            fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
+            fixture.detectChanges();
+
+            fixture.debugElement.query(By.css('[data-testid="previous-course"] tumaet-ui-select')).componentInstance.filterChange.emit('soft');
+
+            expect(searches).toEqual(['soft']);
+        });
+
         it('should not offer the choice for a request that is a test course', () => {
             fixture.componentRef.setInput('previousCourseOptions', [{ id: 7, label: 'Software Engineering (WS24/25)' }]);
             form.get('testCourse')!.setValue(true);

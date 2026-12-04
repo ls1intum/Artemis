@@ -570,7 +570,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      *
      * @param partialTitle     title search term
      * @param userId           the id of the user
-     * @param targetCourseId   the course the material is imported into, which is ranked last
+     * @param targetCourseId   the course the material is imported into, which is left out, or null if it is not known
      * @param previousCourseId the previous instance of the target course
      * @param seriesId         the series of the target course
      * @param mainCourseId     the main course of the target course if it is a test course
@@ -581,6 +581,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
+                AND c.id <> COALESCE(:targetCourseId, 0L)
                 AND EXISTS (
                     SELECT ucr FROM UserCourseRole ucr
                     WHERE ucr.course.id = c.id AND ucr.user.id = :userId
@@ -589,7 +590,6 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                 )
             ORDER BY
                 CASE
-                    WHEN c.id = :targetCourseId THEN 3
                     WHEN c.id = :previousCourseId THEN 0
                     WHEN c.seriesId = :seriesId THEN 1
                     WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
@@ -599,6 +599,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT COUNT(c)
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
+                AND c.id <> COALESCE(:targetCourseId, 0L)
                 AND EXISTS (
                     SELECT ucr FROM UserCourseRole ucr
                     WHERE ucr.course.id = c.id AND ucr.user.id = :userId
@@ -615,7 +616,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
      * a course that has no such relation.
      *
      * @param partialTitle     the text to look for in the title
-     * @param targetCourseId   the course the material is imported into, which is ranked last
+     * @param targetCourseId   the course the material is imported into, which is left out, or null if it is not known
      * @param previousCourseId the previous instance of the target course
      * @param seriesId         the series of the target course
      * @param mainCourseId     the main course of the target course if it is a test course
@@ -626,9 +627,9 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT c
             FROM Course c
             WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+                AND c.id <> COALESCE(:targetCourseId, 0L)
             ORDER BY
                 CASE
-                    WHEN c.id = :targetCourseId THEN 3
                     WHEN c.id = :previousCourseId THEN 0
                     WHEN c.seriesId = :seriesId THEN 1
                     WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
@@ -638,6 +639,7 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             SELECT COUNT(c)
             FROM Course c
             WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+                AND c.id <> COALESCE(:targetCourseId, 0L)
             """)
     Page<Course> findByTitleRankedForImport(@Param("partialTitle") String partialTitle, @Param("targetCourseId") Long targetCourseId,
             @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);

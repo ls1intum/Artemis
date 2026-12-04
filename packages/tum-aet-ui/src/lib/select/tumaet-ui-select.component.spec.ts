@@ -398,6 +398,18 @@ describe('TumAetUiSelectComponent', () => {
             expect(optionElements().map((option) => option.textContent?.trim())).toEqual(['Bravo']);
         });
 
+        it('reports the typed query through filterChange and an empty query when the panel closes', () => {
+            const queries: string[] = [];
+            component.filterChange.subscribe((query) => queries.push(query));
+            openPanel();
+
+            type(' ra ');
+            triggerButton().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            fixture.detectChanges();
+
+            expect(queries).toEqual(['ra', '']);
+        });
+
         it('searches the named fields instead of the label when filterBy is given', () => {
             fixture.componentRef.setInput('filterBy', 'value');
             fixture.detectChanges();

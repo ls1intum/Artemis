@@ -234,6 +234,7 @@
                 "previousCourseHint": "Die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import zuerst deren Inhalte an und hält die Durchführungen zusammen.",
                 "save": "Verknüpfung speichern",
                 "removeFromSeries": "Aus der Serie entfernen",
+                "inSeriesAsTestCourse": "Dieser Kurs gehört zu einer Serie, ein Testkurs kann das nicht. Entferne ihn aus der Serie, bevor du speicherst.",
                 "notDirectPrevious": "Diese Kurse gehören zur selben Serie. Die vorherige Durchführung ergibt sich aus den Startdaten, daher wird der gezeigte Kurs als vorherige Durchführung geführt.",
                 "saved": "Die verknüpften Kurse wurden gespeichert."
             },

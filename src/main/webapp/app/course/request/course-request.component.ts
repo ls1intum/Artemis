@@ -2,12 +2,12 @@ import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, Observable, Subject, catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs';
 import { faPaperPlane } from '@fortawesome/free-solid-svg-icons';
 
 import { CourseRequestService } from 'app/course/request/course-request.service';
 import { CourseRequestFormComponent } from 'app/course/request/course-request-form.component';
-import { BaseCourseRequest, COURSE_REQUEST_ALERTED_ERROR_KEYS, PreviousCourseOption, toPreviousCourseOption } from 'app/course/request/course-request.model';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { BaseCourseRequest, COURSE_REQUEST_ALERTED_ERROR_KEYS, PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SearchTermPageableSearch, SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -18,8 +18,11 @@ import { onError } from 'app/foundation/util/global.utils';
 import { ButtonComponent, ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { SHORT_NAME_PATTERN } from 'app/foundation/constants/input.constants';
 
-/** How many of the courses of the user are offered as the previous course. The select can be filtered, so a long list stays usable. */
+/** How many courses the search offers as the previous course at once. Typing in the select searches the courses of the user on the server. */
 const PREVIOUS_COURSE_OPTION_LIMIT = 100;
+
+/** How long the select waits after a keystroke before it searches. */
+const PREVIOUS_COURSE_SEARCH_DEBOUNCE_MS = 300;
 
 @Component({
     selector: 'jhi-course-request',
@@ -60,34 +63,78 @@ export class CourseRequestComponent {
     /** The courses the user can continue with the requested course: those the user is at least an editor of. */
     readonly previousCourseOptions = signal<PreviousCourseOption[]>([]);
 
+    /** Whether the user has courses to continue, so the choice stays visible while a search finds none. */
+    readonly previousCourseSearchable = signal(false);
+
+    private readonly previousCourseSearchTerms = new Subject<string>();
+
+    /** Every option seen so far, so the chosen course keeps its label when a search no longer lists it. */
+    private readonly knownPreviousCourseOptions = new Map<number, PreviousCourseOption>();
+
     constructor() {
         this.loadPreviousCourseOptions();
+        this.previousCourseSearchTerms
+            .pipe(
+                debounceTime(PREVIOUS_COURSE_SEARCH_DEBOUNCE_MS),
+                distinctUntilChanged(),
+                // A failed search keeps the options that are shown
+                switchMap((searchTerm) => this.searchPreviousCourses(searchTerm).pipe(catchError(() => EMPTY))),
+                takeUntilDestroyed(),
+            )
+            .subscribe((options) => this.setPreviousCourseOptions(options));
         this.form.controls.semester.valueChanges.pipe(takeUntilDestroyed()).subscribe((semester) => {
             this.applySemesterDateRange(semester ?? undefined);
         });
     }
 
     private loadPreviousCourseOptions(): void {
-        const firstPage: SearchTermPageableSearch = {
-            searchTerm: '',
+        this.searchPreviousCourses('')
+            .pipe(takeUntilDestroyed())
+            .subscribe({
+                next: (options) => {
+                    this.previousCourseSearchable.set(options.length > 0);
+                    this.setPreviousCourseOptions(options);
+                },
+                // The previous course is optional: without the list the form simply does not offer the choice
+                error: () => this.previousCourseOptions.set([]),
+            });
+    }
+
+    /**
+     * Searches the courses the user can continue, the most recent semesters first.
+     *
+     * @param searchTerm the text to find in the course titles, empty for the first courses
+     */
+    private searchPreviousCourses(searchTerm: string): Observable<PreviousCourseOption[]> {
+        const page: SearchTermPageableSearch = {
+            searchTerm,
             page: 1,
             pageSize: PREVIOUS_COURSE_OPTION_LIMIT,
             sortedColumn: 'SEMESTER',
             sortingOrder: SortingOrder.DESCENDING,
         };
-        this.courseSearchService
-            .search(firstPage)
-            .pipe(takeUntilDestroyed())
-            .subscribe({
-                next: (result) =>
-                    this.previousCourseOptions.set(
-                        (result.resultsOnPage ?? [])
-                            .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && !course.testCourse)
-                            .map(toPreviousCourseOption),
-                    ),
-                // The previous course is optional: without the list the form simply does not offer the choice
-                error: () => this.previousCourseOptions.set([]),
-            });
+        return this.courseSearchService.search(page).pipe(map((result) => toPreviousCourseOptions(result.resultsOnPage)));
+    }
+
+    /**
+     * Offers the options, and the chosen course too if the options do not list it.
+     *
+     * @param options the options found
+     */
+    private setPreviousCourseOptions(options: PreviousCourseOption[]): void {
+        options.forEach((option) => this.knownPreviousCourseOptions.set(option.id, option));
+        const chosen = this.form.controls.previousCourseId.value;
+        const chosenOption = chosen !== null ? this.knownPreviousCourseOptions.get(chosen) : undefined;
+        this.previousCourseOptions.set(chosenOption && !options.some((option) => option.id === chosenOption.id) ? [...options, chosenOption] : options);
+    }
+
+    /**
+     * Searches the courses of the user for the text typed into the select.
+     *
+     * @param searchTerm the text typed into the search field
+     */
+    protected onPreviousCourseSearch(searchTerm: string): void {
+        this.previousCourseSearchTerms.next(searchTerm);
     }
 
     /**

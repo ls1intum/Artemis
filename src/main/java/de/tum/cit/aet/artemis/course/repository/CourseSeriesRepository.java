@@ -3,9 +3,14 @@ package de.tum.cit.aet.artemis.course.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+import jakarta.persistence.LockModeType;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -48,17 +53,54 @@ public interface CourseSeriesRepository extends ArtemisJpaRepository<CourseSerie
     void deleteIfWithoutCourses(@Param("seriesId") long seriesId);
 
     /**
-     * Creates a series and puts the given courses into it, in one transaction so that no series without members is left
-     * behind when assigning the courses fails.
+     * Locks the given course rows, in the order of their ids so that two transactions locking the same courses cannot wait for each other.
      *
-     * @param title     the title of the series
-     * @param courseIds the courses that are the first members
-     * @return the id of the new series
+     * @param courseIds the courses to lock
+     * @return the ids of the locked courses
      */
-    @Transactional // ok because the series and its first members must be stored together
-    default long createSeriesFor(String title, Collection<Long> courseIds) {
-        CourseSeries series = save(new CourseSeries(title));
-        assignCourses(series.getId(), courseIds);
-        return series.getId();
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c.id
+            FROM Course c
+            WHERE c.id IN :courseIds
+            ORDER BY c.id
+            """)
+    List<Long> lockCoursesInOrder(@Param("courseIds") Collection<Long> courseIds);
+
+    @Query("""
+            SELECT c.seriesId
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Long> findSeriesIdOfCourse(@Param("courseId") long courseId);
+
+    /**
+     * Puts a course into the series of its previous course, creating the series if neither course has one. Both courses are locked first and their series are read
+     * afterwards, so two links that involve the same course cannot both see it without a series and create two series.
+     *
+     * @param courseId      the course that continues the previous one
+     * @param previousId    the earlier instance
+     * @param previousTitle the title of a new series, which is the title of the earlier instance
+     * @return false if both courses are in different series already, in which case nothing was changed
+     */
+    @Transactional // ok because the courses are locked, read and assigned together
+    default boolean joinSeries(long courseId, long previousId, String previousTitle) {
+        lockCoursesInOrder(List.of(courseId, previousId));
+        Long courseSeriesId = findSeriesIdOfCourse(courseId).orElse(null);
+        Long previousSeriesId = findSeriesIdOfCourse(previousId).orElse(null);
+        if (courseSeriesId != null && previousSeriesId != null) {
+            return courseSeriesId.equals(previousSeriesId);
+        }
+        if (previousSeriesId != null) {
+            assignCourses(previousSeriesId, List.of(courseId));
+        }
+        else if (courseSeriesId != null) {
+            assignCourses(courseSeriesId, List.of(previousId));
+        }
+        else {
+            long seriesId = save(new CourseSeries(previousTitle)).getId();
+            assignCourses(seriesId, List.of(courseId, previousId));
+        }
+        return true;
     }
 }

@@ -19,7 +19,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,14 +44,11 @@ import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
 import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.course.domain.Course;
-import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseManagementDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseUpdateDTO;
-import de.tum.cit.aet.artemis.course.dto.SetPreviousCourseDTO;
 import de.tum.cit.aet.artemis.course.repository.CourseAthenaConfigRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseConfigurationRepository;
 import de.tum.cit.aet.artemis.course.repository.CourseRepository;
-import de.tum.cit.aet.artemis.course.service.CourseLinkService;
 import de.tum.cit.aet.artemis.course.service.CourseValidator;
 import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.CourseSearchableEntityDTO;
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
@@ -94,8 +90,6 @@ public class CourseUpdateResource {
 
     private final Optional<CourseAutoOrchestrationApi> autoOrchestrationApi;
 
-    private final CourseLinkService courseLinkService;
-
     private final CourseRepository courseRepository;
 
     private final CourseConfigurationRepository courseConfigurationRepository;
@@ -110,9 +104,7 @@ public class CourseUpdateResource {
             Optional<TutorialGroupChannelManagementApi> tutorialGroupChannelManagementApi, Optional<LearningPathApi> learningPathApi,
             ConductAgreementService conductAgreementService, Optional<LearnerProfileApi> learnerProfileApi, Optional<CourseAutoOrchestrationApi> autoOrchestrationApi,
             CourseRepository courseRepository, CourseConfigurationRepository courseConfigurationRepository, CourseAthenaConfigRepository courseAthenaConfigRepository,
-            UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi,
-            CourseLinkService courseLinkService) {
-        this.courseLinkService = courseLinkService;
+            UserRepository userRepository, Optional<SearchableEntityWeaviateService> searchableEntityWeaviateService, Optional<TutorialGroupApi> tutorialGroupApi) {
         this.ltiApi = ltiApi;
         this.tutorialGroupApi = tutorialGroupApi;
         this.authCheckService = authCheckService;
@@ -202,7 +194,11 @@ public class CourseUpdateResource {
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-        courseLinkService.applyTestCourseChange(existingCourse, oldTestCourse);
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse, !oldTestCourse && existingCourse.isTestCourse() && courseRepository.existsByMainCourseId(courseId));
+        if (oldTestCourse && !existingCourse.isTestCourse()) {
+            // A course that is no test course any more has no main course
+            existingCourse.setMainCourseId(null);
+        }
 
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
@@ -284,42 +280,6 @@ public class CourseUpdateResource {
         OnlineCourseConfiguration onlineConfiguration = ltiApi.flatMap(api -> api.findOnlineCourseConfiguration(courseId)).orElse(null);
         TutorialGroupsConfiguration tutorialConfiguration = tutorialGroupApi.flatMap(api -> api.findConfigurationByCourseId(courseId)).orElse(null);
         return ResponseEntity.ok(CourseManagementDTO.of(result, onlineConfiguration, tutorialConfiguration));
-    }
-
-    /**
-     * GET /courses/:courseId/links : The links of a course to its series, its main course and its previous instance.
-     *
-     * @param courseId the id of the course
-     * @return the ResponseEntity with status 200 (OK) and the links
-     */
-    @GetMapping("courses/{courseId}/links")
-    @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<CourseLinksDTO> getCourseLinks(@PathVariable long courseId) {
-        log.debug("REST request to get the links of Course : {}", courseId);
-        return ResponseEntity.ok(courseLinkService.getLinks(courseRepository.findByIdElseThrow(courseId)));
-    }
-
-    /**
-     * PUT /courses/:courseId/previous-course : Makes the course an instance of the same recurring course as another course, or
-     * takes it out of its series.
-     *
-     * @param courseId the id of the course that continues the previous course
-     * @param newLinks the previous course, null to remove the course from its series
-     * @return the ResponseEntity with status 200 (OK) and the links after the change
-     */
-    @PutMapping("courses/{courseId}/previous-course")
-    @EnforceAtLeastInstructorInCourse
-    public ResponseEntity<CourseLinksDTO> setPreviousCourse(@PathVariable long courseId, @RequestBody SetPreviousCourseDTO newLinks) {
-        log.debug("REST request to set the previous course of Course : {}", courseId);
-        Course course = courseRepository.findByIdElseThrow(courseId);
-        if (newLinks.previousCourseId() == null) {
-            courseLinkService.removeFromSeries(course);
-        }
-        else {
-            Course previous = courseRepository.findByIdElseThrow(newLinks.previousCourseId());
-            courseLinkService.setPreviousCourse(course, previous, userRepository.getUserWithAuthorities());
-        }
-        return ResponseEntity.ok(courseLinkService.getLinks(courseRepository.findByIdElseThrow(courseId)));
     }
 
     /**

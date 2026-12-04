@@ -180,7 +180,7 @@ export class CourseMaterialImportDialogComponent {
     }
 
     /**
-     * Loads courses for selection, excluding the target course.
+     * Loads courses for selection. The server leaves out the target course and ranks the related courses first.
      */
     async loadCourses(): Promise<void> {
         try {
@@ -194,14 +194,9 @@ export class CourseMaterialImportDialogComponent {
             };
             const result = await lastValueFrom(this.courseSearchService.search(searchState, { courseId: this.targetCourseId() }));
 
-            // Filter out the target course
-            const filteredCourses = result.resultsOnPage?.filter((course) => course.id !== this.targetCourseId()) ?? [];
-            this.courses.set(filteredCourses);
-
-            // Calculate total records (excluding target course if on this page)
-            const targetOnPage = result.resultsOnPage?.some((course) => course.id === this.targetCourseId()) ?? false;
-            const adjustedTotal = targetOnPage ? (result.numberOfPages ?? 1) * this.rows() - 1 : (result.numberOfPages ?? 1) * this.rows();
-            this.totalRecords.set(adjustedTotal);
+            // The server leaves the target course out, so no page is left empty by removing it here
+            this.courses.set(result.resultsOnPage ?? []);
+            this.totalRecords.set((result.numberOfPages ?? 1) * this.rows());
         } catch (error) {
             onError(this.alertService, error);
         } finally {

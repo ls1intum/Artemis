@@ -185,22 +185,6 @@ describe('CourseMaterialImportDialogComponent', () => {
             expect(component.relationLabelKey({ id: 1 })).toBeUndefined();
         });
 
-        it('should filter out target course from results', async () => {
-            const coursesWithTarget = [...mockCourses, { id: 999, title: 'Target Course', shortName: 'TC', semester: 'WS2024' }];
-            vi.spyOn(courseSearchService, 'search').mockReturnValue(
-                of({
-                    resultsOnPage: coursesWithTarget,
-                    numberOfPages: 1,
-                }),
-            );
-
-            component.open();
-            await component.loadCourses();
-
-            expect(component.courses()).toHaveLength(3);
-            expect(component.courses().find((c) => c.id === 999)).toBeUndefined();
-        });
-
         it('should handle error when loading courses', async () => {
             // Use status 403 since status 500 intentionally doesn't show alerts
             vi.spyOn(courseSearchService, 'search').mockReturnValue(throwError(() => ({ status: 403 })));

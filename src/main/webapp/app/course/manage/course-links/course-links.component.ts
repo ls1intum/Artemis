@@ -1,11 +1,11 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { forkJoin } from 'rxjs';
-import { PreviousCourseOption, toPreviousCourseOption } from 'app/course/request/course-request.model';
-import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
+import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, distinctUntilChanged, forkJoin, map, switchMap } from 'rxjs';
+import { PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -13,8 +13,11 @@ import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseLinks } from './course-links.model';
 import { CourseLinksService } from './course-links.service';
 
-/** How many of the courses of the user are offered. The select can be filtered, so a long list stays usable. */
+/** How many courses are offered at once. Typing in the select searches the courses of the user on the server. */
 const COURSE_OPTION_LIMIT = 100;
+
+/** How long the select waits after a keystroke before it searches. */
+const COURSE_SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * Shows how a course is linked to other courses and lets an instructor change it: the previous instance of a recurring
@@ -29,6 +32,7 @@ export class CourseLinksComponent {
     private readonly linksService = inject(CourseLinksService);
     private readonly courseSearchService = inject(CourseForImportDTOPagingService);
     private readonly alertService = inject(AlertService);
+    private readonly destroyRef = inject(DestroyRef);
 
     readonly courseId = input.required<number>();
 
@@ -44,13 +48,20 @@ export class CourseLinksComponent {
     protected readonly choices = computed(() => {
         const current = this.selected();
         const options = this.options();
-        return current !== null && !options.some((option) => option.id === current) ? [...options, { id: current, label: String(current) }] : options;
+        return current !== null && !options.some((option) => option.id === current) ? [...options, { id: current, label: this.labelOf(current) }] : options;
     });
 
     /** The previous course chosen in the select. */
     protected readonly selected = signal<number | null>(null);
 
     protected readonly isSaving = signal(false);
+
+    private readonly searchTerms = new Subject<string>();
+
+    /** The labels of every course seen so far, so a course keeps its name when a search no longer lists it. */
+    private readonly knownLabels = new Map<number, string>();
+
+    private loadSubscription?: Subscription;
 
     /** A change can be saved when a course other than the current previous instance is chosen. */
     protected readonly canSave = computed(() => this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
@@ -60,23 +71,56 @@ export class CourseLinksComponent {
             const courseId = this.courseId();
             untracked(() => this.load(courseId));
         });
+        this.searchTerms
+            .pipe(
+                debounceTime(COURSE_SEARCH_DEBOUNCE_MS),
+                distinctUntilChanged(),
+                // A failed search keeps the options that are shown
+                switchMap((searchTerm) => this.searchCourses(this.courseId(), searchTerm).pipe(catchError(() => EMPTY))),
+                takeUntilDestroyed(),
+            )
+            .subscribe((options) => this.setOptions(options));
+    }
+
+    /**
+     * Searches the courses of the user for the text typed into the select.
+     *
+     * @param searchTerm the text typed into the search field
+     */
+    protected onSearch(searchTerm: string): void {
+        this.searchTerms.next(searchTerm);
     }
 
     private load(courseId: number): void {
-        const firstPage = { searchTerm: '', page: 1, pageSize: COURSE_OPTION_LIMIT, sortedColumn: 'TITLE', sortingOrder: SortingOrder.ASCENDING };
-        forkJoin({ links: this.linksService.getLinks(courseId), courses: this.courseSearchService.search(firstPage, { courseId }) }).subscribe({
-            next: ({ links, courses }) => {
-                this.links.set(links);
-                this.selected.set(links.previousCourseId ?? null);
-                this.options.set(
-                    (courses.resultsOnPage ?? [])
-                        .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && course.id !== courseId && !course.testCourse)
-                        .map(toPreviousCourseOption),
-                );
-            },
-            // The links are an addition to the settings, so a failure to load them does not get in the way of the rest of the form
-            error: () => this.links.set({}),
-        });
+        // The settings stay open when the user moves to another course, so a slow response of the earlier course must not overwrite the current one
+        this.loadSubscription?.unsubscribe();
+        this.loadSubscription = forkJoin({ links: this.linksService.getLinks(courseId), options: this.searchCourses(courseId, '') })
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: ({ links, options }) => {
+                    this.setOptions(options);
+                    this.links.set(links);
+                    this.selected.set(links.previousCourseId ?? null);
+                },
+                // The links are an addition to the settings, so a failure to load them does not get in the way of the rest of the form
+                error: () => this.links.set({}),
+            });
+    }
+
+    /**
+     * Searches the courses of the user other than this one, the courses related to this one first.
+     *
+     * @param courseId   this course
+     * @param searchTerm the text to find in the course titles, empty for the first courses
+     */
+    private searchCourses(courseId: number, searchTerm: string): Observable<PreviousCourseOption[]> {
+        const page = { searchTerm, page: 1, pageSize: COURSE_OPTION_LIMIT, sortedColumn: 'TITLE', sortingOrder: SortingOrder.ASCENDING };
+        return this.courseSearchService.search(page, { courseId }).pipe(map((result) => toPreviousCourseOptions(result.resultsOnPage, courseId)));
+    }
+
+    private setOptions(options: PreviousCourseOption[]): void {
+        options.forEach((option) => this.knownLabels.set(option.id, option.label));
+        this.options.set(options);
     }
 
     /**
@@ -85,7 +129,7 @@ export class CourseLinksComponent {
      * @param courseId the course
      */
     protected labelOf(courseId: number): string {
-        return this.options().find((option) => option.id === courseId)?.label ?? String(courseId);
+        return this.knownLabels.get(courseId) ?? String(courseId);
     }
 
     /** Makes this course an instance of the same recurring course as the chosen one. */

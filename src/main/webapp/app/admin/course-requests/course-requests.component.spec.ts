@@ -544,6 +544,7 @@ describe('CourseRequestsComponent', () => {
             'courseRequestTestCourseTitleTooLong',
             'courseRequestTestCourseWithPreviousCourse',
             'courseRequestPreviousCourseIsTestCourse',
+            'courseRequestPreviousCourseNotEarlier',
         ])('should leave the message for %s to the alert service', (errorKey) => {
             const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
             mockCourseRequestService.updateRequest.mockReturnValue(throwError(() => errorResponse));
@@ -817,6 +818,7 @@ describe('CourseRequestsComponent', () => {
             'courseRequestTestCourseTitleTooLong',
             'courseRequestTestCourseWithPreviousCourse',
             'courseRequestPreviousCourseIsTestCourse',
+            'courseRequestPreviousCourseNotEarlier',
         ])('should leave the message for %s to the alert service', (errorKey) => {
             const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testTC' } }, status: 400 });
             mockCourseRequestService.acceptRequest.mockReturnValue(throwError(() => errorResponse));
