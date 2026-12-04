@@ -11,7 +11,7 @@ description: Set up or troubleshoot a local Artemis server and client developmen
 | ------ | ---------------- | --------------------------------------------------------------------- |
 | JDK    | 25               | Pinned by the Gradle toolchain                                        |
 | Node   | 26.13.1 or newer | Pinned in `gradle.properties` and `package.json`                      |
-| pnpm   | 12.18.0          | Pinned by the `packageManager` field; activate with `corepack enable` |
+| pnpm   | 12.25.1          | Pinned by the `packageManager` field; activate with `corepack enable` |
 | Docker | current          | Required for the database and for server tests                        |
 
 Run `npm install --global corepack` and `corepack enable` once (Node 25 and later no longer bundle
@@ -117,10 +117,6 @@ values such as `Admin`, `Your University` or `<name>` are rejected), or set `inf
 
 **"Unable to determine Dialect".** The Spring profile set does not include a database profile, or
 an `autoconfigure.exclude` is replacing rather than merging the expected exclusions.
-
-**The server logs "Started ArtemisApp" but then shuts down.** A Spring Boot and Spring Cloud version
-mismatch does exactly this. The two are coupled: a Boot minor bump needs the matching Cloud release
-train. Both are pinned in `gradle.properties`.
 
 **Aggregate health reports DEGRADED.** An optional external system (Athena, Pyris, Hermes, Apollon,
 Weaviate, the sharing platform, the Hyperion workers) is not reachable or not configured. This is not

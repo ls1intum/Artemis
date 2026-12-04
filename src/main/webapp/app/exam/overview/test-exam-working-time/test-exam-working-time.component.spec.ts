@@ -28,7 +28,7 @@ describe('TestExamWorkingTimeComponent', () => {
                 exam.startDate = currentDate.subtract(4, 'hour');
                 exam.endDate = currentDate;
                 exam.workingTime = 3 * 3600;
-                exam.examMode = ExamMode.TEST;
+                exam.examMode = ExamMode.PRACTICE;
 
                 studentExam = new StudentExam();
                 studentExam.exam = exam;

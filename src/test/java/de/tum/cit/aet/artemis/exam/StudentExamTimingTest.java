@@ -17,7 +17,7 @@ class StudentExamTimingTest {
     @Test
     void supervisedSessionAndPracticeUseTheSameTimingInEntityAndProjection() {
         Exam exam = new Exam();
-        exam.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        exam.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         exam.setStartDate(start);
         exam.setWorkingTime(3600);
         exam.setGracePeriod(60);
@@ -33,8 +33,8 @@ class StudentExamTimingTest {
 
     @Test
     void unstartedTestExamHasNoIndividualEndDate() {
-        assertThat(StudentExam.individualEndDate(ExamMode.TEST, null, start, null, 3600)).isNull();
-        assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.TEST, null, start, 60, null, 3600)).isNull();
+        assertThat(StudentExam.individualEndDate(ExamMode.PRACTICE, null, start, null, 3600)).isNull();
+        assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, start, 60, null, 3600)).isNull();
     }
 
     @Test

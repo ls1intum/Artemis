@@ -22,10 +22,10 @@ describe('ProgressBarComponent', () => {
     });
 
     it.each([
-        { percentage: 0, severity: 'danger', contrast: 'danger', clipPath: 'inset(0 100% 0 0)' },
-        { percentage: 49, severity: 'danger', contrast: 'danger', clipPath: 'inset(0 51% 0 0)' },
-        { percentage: 99, severity: 'warn', contrast: 'warning', clipPath: 'inset(0 1% 0 0)' },
-        { percentage: 100, severity: 'success', contrast: 'success', clipPath: 'inset(0 0% 0 0)' },
+        { percentage: 0, severity: 'danger', contrast: 'danger', clipPath: 'inset(0px 100% 0px 0px)' },
+        { percentage: 49, severity: 'danger', contrast: 'danger', clipPath: 'inset(0px 51% 0px 0px)' },
+        { percentage: 99, severity: 'warn', contrast: 'warning', clipPath: 'inset(0px 1% 0px 0px)' },
+        { percentage: 100, severity: 'success', contrast: 'success', clipPath: 'inset(0px 0% 0px 0px)' },
     ])('keeps the label readable on both track segments at $percentage percent', ({ percentage, severity, contrast, clipPath }) => {
         fixture.componentRef.setInput('percentage', percentage);
         fixture.componentRef.setInput('numerator', percentage);
