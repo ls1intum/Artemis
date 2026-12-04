@@ -782,7 +782,7 @@ public class LocalVCServletService {
         }
         catch (EntityNotFoundException e) {
             // If the repository was not found, this could mean it is an auxiliary repository (which do not have participations)
-            if (auxiliaryRepositoryService.hasRepositoryUri(exerciseId, localVCRepositoryUri.toString())) {
+            if (auxiliaryRepositoryService.hasRepositoryUri(exerciseId, localVCRepositoryUri)) {
                 return programmingExerciseParticipationService.findSolutionParticipationByProgrammingExerciseId(exerciseId);
             }
             throw new LocalVCInternalException("No participation found for repository with repository type or username " + repositoryTypeOrUserName + " in exercise " + exerciseId,
@@ -823,7 +823,6 @@ public class LocalVCServletService {
     private boolean checkAccessToStaffRepository(GitRepositoryAccessDTO exercise, String repositoryTypeOrUserName, RepositoryActionType repositoryActionType, User user,
             LocalVCRepositoryUri requested) throws LocalVCForbiddenException {
 
-        String uri = requested.toString();
         long courseId = exercise.courseId();
 
         if (requested.isBaseRepositoryOf(exercise)) {
@@ -841,7 +840,7 @@ public class LocalVCServletService {
 
         // For auxiliary repositories, only check if the user is at least TA (avoids unnecessary DB query for students)
         boolean isAtLeastTA = authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user);
-        boolean isAuxiliaryRepo = isAtLeastTA && auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), uri);
+        boolean isAuxiliaryRepo = isAtLeastTA && auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), requested);
 
         if (!isAuxiliaryRepo) {
             // Not a staff-only repository — proceed with student participation checks

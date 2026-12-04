@@ -3,7 +3,6 @@ package de.tum.cit.aet.artemis.programming.repository;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
 import java.util.List;
-import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
@@ -14,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 
 /**
  * Spring Data repository for the AuxiliaryRepository entity.
@@ -23,8 +23,8 @@ import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 @Repository
 public interface AuxiliaryRepositoryRepository extends ArtemisJpaRepository<AuxiliaryRepository, Long> {
 
-    @Query("SELECT a.id FROM AuxiliaryRepository a WHERE a.exercise.id = :exerciseId AND a.repositoryUri = :uri")
-    Optional<Long> findIdByExerciseIdAndRepositoryUri(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
+    @Query("SELECT new de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO(a.id, a.repositoryUri) FROM AuxiliaryRepository a WHERE a.exercise.id = :exerciseId")
+    List<AuxiliaryRepositoryLocationDTO> findLocationsByExerciseId(@Param("exerciseId") long exerciseId);
 
     List<AuxiliaryRepository> findByExerciseId(Long exerciseId);
 

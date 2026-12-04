@@ -19,10 +19,12 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 import de.tum.cit.aet.artemis.programming.exception.ProgrammingExerciseErrorKeys;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
 
@@ -224,7 +226,7 @@ public class AuxiliaryRepositoryService {
      * @param uri        the canonical repository URI
      * @return whether the repository is registered
      */
-    public boolean hasRepositoryUri(long exerciseId, String uri) {
+    public boolean hasRepositoryUri(long exerciseId, LocalVCRepositoryUri uri) {
         return findIdByRepositoryUri(exerciseId, uri).isPresent();
     }
 
@@ -235,7 +237,8 @@ public class AuxiliaryRepositoryService {
      * @param uri        the registered repository URI
      * @return the matching auxiliary repository ID, if present
      */
-    public Optional<Long> findIdByRepositoryUri(long exerciseId, String uri) {
-        return auxiliaryRepositoryRepository.findIdByExerciseIdAndRepositoryUri(exerciseId, uri);
+    public Optional<Long> findIdByRepositoryUri(long exerciseId, LocalVCRepositoryUri uri) {
+        return auxiliaryRepositoryRepository.findLocationsByExerciseId(exerciseId).stream().filter(location -> uri.matchesRegisteredRepository(location.uri()))
+                .map(AuxiliaryRepositoryLocationDTO::id).findFirst();
     }
 }

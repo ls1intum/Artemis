@@ -42,7 +42,7 @@ class ExamProgrammingDeadlineTest {
     void laterTestExamAttemptCannotExtendTheEarlierRepository() {
         var exam = new Exam();
         exam.setId(4L);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         var start = NOW.minusHours(3);
         exam.setStartDate(start.minusDays(2));
         var earlier = new ProgrammingExerciseStudentParticipation();
@@ -87,7 +87,7 @@ class ExamProgrammingDeadlineTest {
     void testExamWithMissingOrIncompleteAttemptRemainsClosed() {
         var exam = new Exam();
         exam.setId(4L);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setStartDate(NOW.minusDays(1));
         var submission = new ProgrammingExerciseStudentParticipation();
         submission.setId(9L);
@@ -103,7 +103,7 @@ class ExamProgrammingDeadlineTest {
     void aStartedTestExamWithoutAWorkingTimeCannotReopenTheRepository() {
         var exam = new Exam();
         exam.setId(4L);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         var submission = new ProgrammingExerciseStudentParticipation();
         submission.setId(8L);
         when(attempts.findWorkingPeriodForParticipation(4L, 8L)).thenReturn(Optional.of(new StudentExamWorkingPeriodDTO(false, false, true, NOW, null)));
@@ -116,7 +116,7 @@ class ExamProgrammingDeadlineTest {
     void instructorTestRunDoesNotNeedAStudentExamAttemptToWrite() {
         var exam = new Exam();
         exam.setId(4L);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         var instructor = new User();
         instructor.setId(3L);
         var submission = new ProgrammingExerciseStudentParticipation();

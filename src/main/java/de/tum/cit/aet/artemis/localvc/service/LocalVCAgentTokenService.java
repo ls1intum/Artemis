@@ -133,7 +133,7 @@ public class LocalVCAgentTokenService {
         // The name that the URI yields leaves out a "practice-" marker and digits after the project key, which would let the repository of a student whose login is
         // "tests" pass for the tests repository. The slug has to be exactly the project key and the name.
         if (!repositoryUri.isSlugCanonical()
-                || !(repositoryUri.isBaseRepositoryOf(exercise) || auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), repositoryUri.toString()))) {
+                || !(repositoryUri.isBaseRepositoryOf(exercise) || auxiliaryRepositoryService.hasRepositoryUri(exercise.exerciseId(), repositoryUri))) {
             throw new LocalVCForbiddenException(
                     "A personal access token opens only the template, solution, tests and auxiliary repositories of an exercise, not those of students.");
         }

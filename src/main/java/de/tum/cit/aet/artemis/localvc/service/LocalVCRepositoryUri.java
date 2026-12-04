@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -348,10 +349,24 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
         if (registered == null) {
             return isSlugCanonical();
         }
+        return matchesRegisteredRepository(registered);
+    }
+
+    /**
+     * Compares the exact storage path of a registered repository across changes to the installation URL.
+     *
+     * @param registered the repository URI stored with the exercise
+     * @return whether the registered URI and this request identify the same project and repository slug
+     */
+    public boolean matchesRegisteredRepository(@Nullable String registered) {
+        if (registered == null) {
+            return false;
+        }
+        validateStorageComponents();
+        String suffix = buildUri(URI.create(""), projectKey, repositorySlug).getRawPath();
         try {
-            // The host and application context can change without moving the project or repository on the LocalVC volume.
             String registeredPath = URI.create(registered).getRawPath();
-            return registeredPath != null && registeredPath.endsWith("/git/" + folderNameForRepositoryUri() + ".git");
+            return uri.getRawPath().endsWith(suffix) && registeredPath != null && registeredPath.endsWith(suffix);
         }
         catch (IllegalArgumentException ignored) {
             return false;

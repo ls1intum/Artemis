@@ -278,7 +278,7 @@ public class LocalVCPushProcessingService {
             return;
         }
         Long triggeringAuxiliaryRepositoryId = repositoryType == RepositoryType.AUXILIARY
-                ? auxiliaryRepositoryService.findIdByRepositoryUri(exercise.getId(), repositoryUri.toString()).orElse(null)
+                ? auxiliaryRepositoryService.findIdByRepositoryUri(exercise.getId(), repositoryUri).orElse(null)
                 : null;
         if (hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false) && !exercise.isExamExercise()) {
             exerciseVersionService.createExerciseVersionSynchronously(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);
@@ -401,7 +401,7 @@ public class LocalVCPushProcessingService {
 
     private RepositoryType getRepositoryType(LocalVCRepositoryUri uri, long exerciseId) {
         RepositoryType type = getRepositoryTypeWithoutAuxiliary(uri);
-        if (type == RepositoryType.USER && auxiliaryRepositoryService.hasRepositoryUri(exerciseId, uri.toString())) {
+        if (type == RepositoryType.USER && auxiliaryRepositoryService.hasRepositoryUri(exerciseId, uri)) {
             return RepositoryType.AUXILIARY;
         }
         return type;

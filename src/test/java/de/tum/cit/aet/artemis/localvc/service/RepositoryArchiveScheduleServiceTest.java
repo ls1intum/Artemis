@@ -89,7 +89,7 @@ class RepositoryArchiveScheduleServiceTest {
 
     @Test
     void testExamResolvesTheExactAttemptAndDefersMissingOrIndeterminateWorkingPeriods() {
-        var exam = exam(ExamMode.TEST_WITH_SUPERVISED_SESSION, false);
+        var exam = exam(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION, false);
         when(inventory.findAttemptTimes(72, 9)).thenReturn(new ArchiveExamTimesDTO(false, null, null), new ArchiveExamTimesDTO(false, 3600, null),
                 new ArchiveExamTimesDTO(true, 3600, NOW.minusDays(16)));
         assertThat(eligibility.eligible(List.of(exam), "ABC", NOW)).isFalse();

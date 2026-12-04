@@ -755,22 +755,23 @@ public class GitService extends AbstractGitService {
      */
     public void replaceWorkingCopyContent(LocalVCRepositoryUri repoUri, WorkingCopyReplacement replacement) throws GitAPIException, IOException {
         Path localPath = getLocalPathOfRepo(repoClonePath, repoUri);
-        try (var ignored = workingCopyLocks.acquire(localPath)) {
-            Path scratch = tempFileUtilService.createTempDirectory("editor-reset-");
-            try (var staged = checkoutRepositoryLocked(repoUri, repoUri, scratch.resolve("repository"), false, defaultBranch, true, false)) {
+        Path scratch = tempFileUtilService.createTempDirectory("editor-reset-");
+        Path stagingPath = scratch.resolve("repository");
+        try (var ignored = workingCopyLocks.acquire(localPath, stagingPath)) {
+            try (var staged = checkoutRepositoryLocked(repoUri, repoUri, stagingPath, false, defaultBranch, true, false)) {
                 // Publication can still be denied. Keep the editor's tracked and untracked drafts until it succeeds.
                 replacement.replace(staged);
-            }
-            finally {
-                if (!FileUtils.deleteQuietly(scratch.toFile())) {
-                    log.warn("Could not remove reset workspace {}", scratch);
-                }
             }
             try (var repository = checkoutRepositoryLocked(repoUri, repoUri, localPath, false, defaultBranch, true, false)) {
                 resetToOriginHeadOrThrow(repository);
                 try (var git = new Git(repository)) {
                     git.clean().setCleanDirectories(true).setIgnore(false).call();
                 }
+            }
+        }
+        finally {
+            if (!FileUtils.deleteQuietly(scratch.toFile())) {
+                log.warn("Could not remove reset workspace {}", scratch);
             }
         }
     }

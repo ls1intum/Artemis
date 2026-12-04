@@ -76,7 +76,7 @@ class LocalVCAgentTokenServiceTest {
 
     @Test
     void anAuxiliaryRepositoryIsOpenedAndTheRepositoryOfAStudentIsNot() {
-        when(auxiliaryRepositoryService.hasRepositoryUri(EXERCISE_ID, uri("proj-extras").toString())).thenReturn(true);
+        when(auxiliaryRepositoryService.hasRepositoryUri(EXERCISE_ID, uri("proj-extras"))).thenReturn(true);
 
         assertThatCode(() -> service.authorize(token, owner, exercise(null), uri("proj-extras"), RepositoryActionType.WRITE)).doesNotThrowAnyException();
         assertThatExceptionOfType(LocalVCForbiddenException.class)
