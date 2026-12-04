@@ -4,7 +4,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.locks.StampedLock;
 
 import org.jspecify.annotations.Nullable;
@@ -36,22 +37,11 @@ final class RepositoryStorageLocks implements AutoCloseable {
     static final Lease UNGUARDED = () -> {
     };
 
-    // Keys are relative to the volume so two registered aliases use the same stripes.
-    private final StampedLock[] projects = stripes(256);
+    // A project key has one component and a repository key has two. Volume aliases share the same keys.
+    // Entries exist only while leased. All changes to the map and its lock stamps use this manager's monitor.
+    private final Map<Path, StampedLock> active = new HashMap<>();
 
-    private final StampedLock[] repositories = stripes(4096);
-
-    private volatile boolean closed;
-
-    private static StampedLock[] stripes(int size) {
-        var locks = new StampedLock[size];
-        Arrays.setAll(locks, ignored -> new StampedLock());
-        return locks;
-    }
-
-    private StampedLock projectLock(Path project) {
-        return projects[Math.floorMod(project.getFileName().hashCode(), projects.length)];
-    }
+    private boolean closed;
 
     Lease admit(Path repo) throws IOException {
         return require(tryAdmit(repo), repo);
@@ -71,10 +61,8 @@ final class RepositoryStorageLocks implements AutoCloseable {
         return require(tryTransition(repo), repo);
     }
 
-    Lease deleteProject(Path project) throws IOException {
-        var lock = projectLock(project);
-        long stamp = tryProjectLock(lock, false);
-        return require(stamp == 0 ? null : new Pin(lock, stamp, UNGUARDED), project);
+    synchronized Lease deleteProject(Path project) throws IOException {
+        return require(tryPin(project.getFileName(), false, UNGUARDED), project);
     }
 
     private static Lease require(@Nullable Lease lease, Path path) throws BusyException {
@@ -84,78 +72,74 @@ final class RepositoryStorageLocks implements AutoCloseable {
         return lease;
     }
 
-    private @Nullable Lease tryAcquire(Path repo, boolean shared) throws IOException {
-        var project = projectLock(repo.getParent());
-        long projectStamp = tryProjectLock(project, true);
-        if (projectStamp == 0) {
+    private synchronized @Nullable Lease tryAcquire(Path repo, boolean shared) throws IOException {
+        Path key = repo.subpath(repo.getNameCount() - 2, repo.getNameCount());
+        Lease project = tryPin(key.getParent(), true, UNGUARDED);
+        if (project == null) {
             return null;
         }
-        var key = repo.subpath(repo.getNameCount() - 2, repo.getNameCount());
-        var lock = repositories[Math.floorMod(key.hashCode(), repositories.length)];
-        long stamp = shared ? lock.tryReadLock() : lock.tryWriteLock();
-        if (stamp == 0) {
-            project.unlockRead(projectStamp);
-            return null;
+        Lease pin = tryPin(key, shared, project);
+        if (pin == null) {
+            project.close();
         }
-        return new Pin(lock, stamp, () -> project.unlockRead(projectStamp));
+        return pin;
     }
 
-    private long tryProjectLock(StampedLock lock, boolean shared) throws IOException {
-        long stamp = shared ? lock.tryReadLock() : lock.tryWriteLock();
-        // Checking after acquisition ensures shutdown either sees the stamp or prevents this admission.
+    private @Nullable Lease tryPin(Path key, boolean shared, Lease parent) throws IOException {
         if (closed) {
-            if (stamp != 0) {
-                lock.unlock(stamp);
-            }
             throw new IOException("Repository storage is closed");
         }
-        return stamp;
+        var lock = active.computeIfAbsent(key, ignored -> new StampedLock());
+        long stamp = shared ? lock.tryReadLock() : lock.tryWriteLock();
+        return stamp == 0 ? null : new Pin(key, lock, stamp, parent);
     }
 
-    private static final class Pin implements Lease {
+    private final class Pin implements Lease {
+
+        private final Path key;
 
         private final StampedLock lock;
 
         private long stamp;
 
-        private final Lease project;
+        private final Lease parent;
 
-        private Pin(StampedLock lock, long stamp, Lease project) {
+        private Pin(Path key, StampedLock lock, long stamp, Lease parent) {
+            this.key = key;
             this.lock = lock;
             this.stamp = stamp;
-            this.project = project;
+            this.parent = parent;
         }
 
         @Override
-        public synchronized void downgrade() {
-            if (StampedLock.isWriteLockStamp(stamp)) {
-                stamp = lock.tryConvertToReadLock(stamp);
+        public void downgrade() {
+            synchronized (RepositoryStorageLocks.this) {
+                if (StampedLock.isWriteLockStamp(stamp)) {
+                    stamp = lock.tryConvertToReadLock(stamp);
+                }
             }
         }
 
         @Override
-        public synchronized void close() {
-            if (stamp != 0) {
-                lock.unlock(stamp);
-                stamp = 0;
-                project.close();
+        public void close() {
+            synchronized (RepositoryStorageLocks.this) {
+                if (stamp != 0) {
+                    lock.unlock(stamp);
+                    stamp = 0;
+                    if (!lock.isReadLocked() && !lock.isWriteLocked()) {
+                        active.remove(key);
+                    }
+                    parent.close();
+                }
             }
         }
     }
 
     @Override
     public synchronized void close() throws IOException {
-        if (closed) {
-            return;
+        if (!active.isEmpty()) {
+            throw new BusyException("Repository storage still has open handles");
         }
         closed = true;
-        for (var project : projects) {
-            long stamp = project.tryWriteLock();
-            if (stamp == 0) {
-                closed = false;
-                throw new BusyException("Repository storage still has open handles");
-            }
-            project.unlockWrite(stamp);
-        }
     }
 }

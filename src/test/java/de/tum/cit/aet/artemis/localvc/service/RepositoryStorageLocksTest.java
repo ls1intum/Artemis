@@ -127,6 +127,18 @@ class RepositoryStorageLocksTest {
     }
 
     @Test
+    void unrelatedProjectsAndRepositoriesCanTransitionEvenWhenTheirNamesHashToTheSameValue(@TempDir Path root) throws Exception {
+        try (var locks = new RepositoryStorageLocks();
+                var project = locks.deleteProject(root.resolve("Aa"));
+                var first = locks.transition(root.resolve("BB/Aa.git"));
+                var second = locks.transition(root.resolve("BB/BB.git"))) {
+            assertThat(locks.tryAdmit(root.resolve("Aa/student.git"))).isNull();
+            assertThat(locks.tryAdmit(root.resolve("BB/Aa.git"))).isNull();
+            assertThat(locks.tryAdmit(root.resolve("BB/BB.git"))).isNull();
+        }
+    }
+
+    @Test
     void transitionDowngradesAndHandsOffItsReadLease(@TempDir Path root) throws Exception {
         var repo = root.resolve("course/student.git");
         try (var locks = new RepositoryStorageLocks(); var workers = Executors.newVirtualThreadPerTaskExecutor(); var writer = locks.transition(repo)) {
