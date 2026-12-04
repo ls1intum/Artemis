@@ -5,12 +5,12 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -25,13 +25,13 @@ public class PlantUmlConfiguration {
     /**
      * Builds the client used by both the core server and the generation worker. The read timeout includes the renderer’s eight-second execution budget.
      *
-     * @param builder the application’s configured HTTP client builder
-     * @param url     base URL of the PlantUML service
+     * @param builder     the application’s configured HTTP client builder
+     * @param environment configuration containing the base URL of the PlantUML service
      * @return the renderer HTTP client
      */
     @Bean
-    public static RestClient plantUmlRestClient(RestClient.Builder builder, @Value("${artemis.plantuml.url}") String url) {
-        return builder.requestFactory(requestFactory(Duration.ofSeconds(2), Duration.ofSeconds(10))).baseUrl(url).build();
+    public static RestClient plantUmlRestClient(RestClient.Builder builder, Environment environment) {
+        return builder.requestFactory(requestFactory(Duration.ofSeconds(2), Duration.ofSeconds(10))).baseUrl(environment.getRequiredProperty("artemis.plantuml.url")).build();
     }
 
     /**
