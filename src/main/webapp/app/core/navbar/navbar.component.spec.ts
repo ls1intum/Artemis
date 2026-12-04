@@ -189,7 +189,24 @@ describe('NavbarComponent', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
+    });
+
+    it.each([
+        { name: 'on 24 December with seasonal features', date: new Date(2026, 11, 24, 0, 0), enabled: true, expected: 'public/images/logo-christmas.svg' },
+        { name: 'on 26 December with seasonal features', date: new Date(2026, 11, 26, 23, 59), enabled: true, expected: 'public/images/logo-christmas.svg' },
+        { name: 'on 23 December with seasonal features', date: new Date(2026, 11, 23, 23, 59), enabled: true, expected: 'public/images/logo.svg' },
+        { name: 'on 27 December with seasonal features', date: new Date(2026, 11, 27, 0, 0), enabled: true, expected: 'public/images/logo.svg' },
+        { name: 'on 25 December without seasonal features', date: new Date(2026, 11, 25, 12, 0), enabled: false, expected: 'public/images/logo.svg' },
+    ])('shows the matching logo $name', ({ date, enabled, expected }) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(date);
+        vi.spyOn(TestBed.inject(ProfileService), 'isSeasonalFeaturesEnabled').mockReturnValue(enabled);
+
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('.jh-brand img').getAttribute('src')).toBe(expected);
     });
 
     it('keeps course enrollment reachable through mobile account navigation', () => {
