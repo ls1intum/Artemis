@@ -825,6 +825,26 @@ tasks.withType(Test).configureEach {
         systemProperty "artemis.test.structuralOracleGraderJar", configurations.structuralOracleGrader.singleFile.absolutePath
     }
 }
+
+// Precompute HQL metadata for production archives. Use -PqueryIndex for focused release-equivalence tests.
+// Hibernate still validates each rendered query during repository initialization.
+def queryGenerator = file("supporting_scripts/build/GenerateQueryIndex.java")
+def queryClasses = tasks.named("compileJava", JavaCompile).flatMap { it.destinationDirectory }
+def queryIndex = layout.buildDirectory.file("generated/query-index/static-queries.csv")
+def generateQueryIndex = tasks.register("generateQueryIndex", JavaExec) {
+    classpath = files(queryClasses) + configurations.runtimeClasspath
+    mainClass = queryGenerator.absolutePath
+    inputs.file(queryGenerator).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(queryIndex)
+    args queryClasses.get().asFile, queryIndex.get().asFile
+}
+if (project.hasProperty("prod") || project.hasProperty("queryIndex")) {
+    tasks.named("processResources") {
+        from(generateQueryIndex) { into "META-INF/artemis" }
+    }
+    tasks.withType(Test).configureEach { systemProperty "artemis.test.queryIndex", "true" }
+}
+
 apply from: "gradle/openapi.gradle"
 
 dependencyManagement {
