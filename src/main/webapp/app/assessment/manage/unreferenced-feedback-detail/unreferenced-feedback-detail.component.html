@@ -1,5 +1,8 @@
-<div class="unreferenced-feedback-detail" (drop)="updateFeedbackOnDrop($event)" (dragover)="$event.preventDefault()">
+<div class="unreferenced-feedback-detail">
+    <!-- The drop is bound on the card itself: a listener on its host marks the card for change detection, so the dropped link shows at once. -->
     <jhi-unified-feedback
+        (drop)="updateFeedbackOnDrop($event)"
+        (dragover)="$event.preventDefault()"
         [editable]="true"
         [readOnly]="readOnly()"
         [feedback]="feedback()"
@@ -10,6 +13,7 @@
         (feedbackTitleChange)="emitChanges()"
         (feedbackDetailChange)="emitChanges()"
         (feedbackCreditsChange)="emitChanges()"
+        (gradingInstructionUnlinked)="emitChanges()"
         (onDelete)="delete()"
     />
     <jhi-grading-instruction-usage-warning
