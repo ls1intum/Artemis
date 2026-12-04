@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-04
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -440,6 +440,30 @@ The objects of a rejected push are discarded immediately. A server restart can l
 `incoming-*` directories inside bare repositories. On nodes with the `scheduling` and `localvc`
 profiles, the cleanup job removes directories older than one day at 04:15 server time.
 
+
+### Which clients connect and with which key exchange
+
+The SSH server offers post-quantum key exchanges, which protect the recorded traffic of a session against a later quantum computer, next to classical ones. A client uses a post-quantum exchange only if its software supports one, which OpenSSH does from version 9.0. Before you decide to require them, you can see which clients would be shut out.
+
+Every LocalVC node counts the sessions that complete the key exchange in the Micrometer counter `artemis.ssh.sessions`, with three tags:
+
+| Tag | Content |
+|-----|---------|
+| `client` | The client software, reduced to a short label: `OpenSSH_<major>.<minor>` (for example `OpenSSH_9.6`), `OpenSSH_for_Windows_<major>.<minor>`, `PuTTY_<major>.<minor>`, `Apache-MINA` (this includes the build agents), `libssh`, `libssh2`, `SSHJ`, `JSch`, `Go`, `Paramiko`, `Dropbear`, `other` or `unknown` |
+| `kex` | The key exchange that the client and the server agreed on, for example `mlkem768x25519-sha256` or `curve25519-sha256` |
+| `postquantum` | `true` if that key exchange is a post-quantum one, otherwise `false` |
+
+A session whose negotiation fails, usually because the client and the server share no algorithm, is counted by `artemis.ssh.negotiation.failures` instead, with the tags `client` and `offersPostQuantum` (whether the client offered a post-quantum key exchange at all). Such a client never reaches a counted session, so this is where a client shows up that a restriction to post-quantum exchanges shuts out.
+
+Neither counter records a user, a repository or an address. The client label is derived from the identification string that the client sends, but only the product and its major and minor version are kept, so a client cannot create more series than there are labels. The counters count sessions, not users: a user who clones ten repositories counts ten times, and the build agents count too. A node counts from its start, so add up the nodes and use `increase()` over the period you are interested in.
+
+The metrics are available on the Prometheus endpoint under the names `artemis_ssh_sessions_total` and `artemis_ssh_negotiation_failures_total`. The clients that still use a classical exchange, by software, over the last 30 days:
+
+```
+sum by (client) (increase(artemis_ssh_sessions_total{postquantum="false"}[30d]))
+```
+
+Compare the result with the total of all sessions of the same clients. Look first at `OpenSSH_8.9` and older, at `OpenSSH_for_Windows_*`, and at the products for which you do not know whether they support a post-quantum exchange, such as `libssh2`, `JSch` and `other`.
 
 ### Generate Key Pairs
 

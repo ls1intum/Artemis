@@ -28,6 +28,7 @@ import org.springframework.context.annotation.Profile;
 import de.tum.cit.aet.artemis.localvc.service.GitPublickeyAuthenticatorService;
 import de.tum.cit.aet.artemis.localvc.service.SshGitCommandFactoryService;
 import de.tum.cit.aet.artemis.localvc.service.SshGitLocationResolverService;
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Configuration of the SSH server for Local Version Control (LocalVC).
@@ -75,12 +76,15 @@ public class SshConfiguration {
 
     private final ProxyProtocolAcceptor proxyProtocolAcceptor;
 
+    private final MeterRegistry meterRegistry;
+
     public SshConfiguration(GitPublickeyAuthenticatorService gitPublickeyAuthenticatorService, SshGitCommandFactoryService sshGitCommandFactoryService,
-            SshGitLocationResolverService sshGitLocationResolverService, ProxyProtocolAcceptor proxyProtocolAcceptor) {
+            SshGitLocationResolverService sshGitLocationResolverService, ProxyProtocolAcceptor proxyProtocolAcceptor, MeterRegistry meterRegistry) {
         this.gitPublickeyAuthenticatorService = gitPublickeyAuthenticatorService;
         this.sshGitCommandFactoryService = sshGitCommandFactoryService;
         this.sshGitLocationResolverService = sshGitLocationResolverService;
         this.proxyProtocolAcceptor = proxyProtocolAcceptor;
+        this.meterRegistry = meterRegistry;
     }
 
     /**
@@ -123,6 +127,8 @@ public class SshConfiguration {
         if (maxSessionsPerAddress > 0) {
             sshd.addSessionListener(new SshSessionLimiter(maxSessionsPerAddress));
         }
+        // Counts the key exchange and the client software of every session, to see who would be shut out by a server that accepts only post-quantum key exchanges
+        sshd.addSessionListener(new SshSessionMetrics(meterRegistry));
         sshd.setPublickeyAuthenticator(gitPublickeyAuthenticatorService);
         // Recovers the real client address when a load balancer forwards this port at the TCP level. Installed
         // unconditionally: without configured proxy protocol sources it only removes headers, so that a proxy with
