@@ -290,6 +290,51 @@ describe('CourseLinksComponent', () => {
         expect(alertService.success).not.toHaveBeenCalled();
     });
 
+    it('should not offer the choice of the earlier course when the links of the next course fail to load', () => {
+        createComponent();
+        component['selected'].set(8);
+        linksService.getLinks.mockReturnValue(throwError(() => ({ status: 500 })));
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+
+        expect(component['selected']()).toBeNull();
+        expect(component['links']()).toEqual({});
+        expect(component['canSave']()).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="remove-from-series"]')).toBeNull();
+    });
+
+    it('should keep the links that were read when the search for the first options fails', () => {
+        courseSearchService.search.mockReturnValue(throwError(() => ({ status: 500 })));
+        createComponent();
+
+        expect(component['links']()).toEqual({ seriesId: 2, previousCourseId: 4 });
+        expect(component['selected']()).toBe(4);
+        expect(component['loaded']()).toBe(true);
+    });
+
+    it('should ignore the answer of a save from an earlier visit of the same course', () => {
+        const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        const secondSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValueOnce(firstSave).mockReturnValueOnce(secondSave);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        // the user visits another course and comes back before the first save has answered
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        component['selected'].set(9);
+        component['save']();
+
+        firstSave.next({ seriesId: 2, previousCourseId: 8 });
+
+        // neither the choice of the current visit nor its busy state is touched by the answer of the first save
+        expect(component['selected']()).toBe(9);
+        expect(component['isSaving']()).toBe(true);
+        expect(alertService.success).not.toHaveBeenCalled();
+    });
+
     it('should keep the way out of the series reachable when the course is turned into a test course', () => {
         linksService.getLinks.mockReturnValue(of({ seriesId: 2 }));
         linksService.setPreviousCourse.mockReturnValue(of({}));

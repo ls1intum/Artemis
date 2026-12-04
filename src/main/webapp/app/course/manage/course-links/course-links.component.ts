@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
-import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, distinctUntilChanged, forkJoin, map, switchMap, takeUntil } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, catchError, debounceTime, distinctUntilChanged, forkJoin, map, of, switchMap, takeUntil } from 'rxjs';
 import { PreviousCourseOption, toPreviousCourseOptions } from 'app/course/request/course-request.model';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
 import { SortingOrder } from 'app/foundation/pagination/pageable-table';
@@ -72,6 +72,9 @@ export class CourseLinksComponent {
 
     private loadSubscription?: Subscription;
 
+    /** Counts the loads, so the answer of a save that started before the course was loaded again is ignored. */
+    private loadGeneration = 0;
+
     /** A change can be saved when a course other than the current previous instance is chosen. */
     protected readonly canSave = computed(() => this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
 
@@ -116,25 +119,30 @@ export class CourseLinksComponent {
         this.courseChanged.next();
         this.searchedSinceLoad = false;
         this.loaded.set(false);
+        this.loadGeneration++;
+        // Nothing of the earlier course is kept, so a failed load cannot offer its choice or its way out of the series for this course
+        this.links.set({});
+        this.selected.set(null);
+        this.options.set([]);
         // A save of the earlier course ignores its answer from now on, so it no longer keeps the buttons busy
         this.isSaving.set(false);
-        this.loadSubscription = forkJoin({ links: this.linksService.getLinks(courseId), options: this.searchCourses(courseId, '') })
+        // A failed search for the first options does not discard the links that were read
+        const initialOptions = this.searchCourses(courseId, '').pipe(catchError(() => of(null)));
+        this.loadSubscription = forkJoin({ links: this.linksService.getLinks(courseId), options: initialOptions })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: ({ links, options }) => {
                     // A search that finished while the links were loading shows what the user asked for, which the initial options must not replace
-                    if (!this.searchedSinceLoad) {
+                    if (options && !this.searchedSinceLoad) {
                         this.setOptions(options);
                     }
                     this.links.set(links);
                     this.selected.set(links.previousCourseId ?? null);
                     this.loaded.set(true);
                 },
-                // The links are an addition to the settings, so a failure to load them does not get in the way of the rest of the form
-                error: () => {
-                    this.links.set({});
-                    this.loaded.set(true);
-                },
+                // The links are an addition to the settings, so a failure to load them does not get in the way of the rest of the form.
+                // Nothing can be changed without knowing the current links, so saving stays unavailable.
+                error: () => this.links.set({}),
             });
     }
 
@@ -178,12 +186,12 @@ export class CourseLinksComponent {
     }
 
     private change(previousCourseId: number | null): void {
-        const courseId = this.courseId();
+        const generation = this.loadGeneration;
         this.isSaving.set(true);
-        this.linksService.setPreviousCourse(courseId, previousCourseId).subscribe({
+        this.linksService.setPreviousCourse(this.courseId(), previousCourseId).subscribe({
             next: (links) => {
-                if (this.courseId() !== courseId) {
-                    // The user moved on to another course, so the answer must not change what is shown for it. The change itself is saved.
+                if (this.loadGeneration !== generation) {
+                    // The course was loaded again since, so the answer must not change what is shown now. The change itself is saved.
                     return;
                 }
                 this.links.set(links);
@@ -198,7 +206,7 @@ export class CourseLinksComponent {
             },
             // The server explains a refused link, for example that the courses are in different series, in the alert of the error key
             error: () => {
-                if (this.courseId() === courseId) {
+                if (this.loadGeneration === generation) {
                     this.isSaving.set(false);
                 }
             },
