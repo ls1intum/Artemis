@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
@@ -55,6 +56,7 @@ import de.tum.cit.aet.artemis.exam.dto.examevent.ExamAttendanceCheckEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.ExamLiveEventBaseDTO;
 import de.tum.cit.aet.artemis.exam.dto.submit.SubmitStudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.summary.StudentExamForSummaryDTO;
+import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow;
 import de.tum.cit.aet.artemis.exam.repository.ExamLiveEventRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamRepository;
 import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
@@ -372,14 +374,15 @@ public class StudentExamResource {
     }
 
     /**
-     * GET /courses/{courseId}/test-exams-per-user
-     * Retrieves all StudentExams for test exams of one Course for the current user
+     * GET /courses/{courseId}/practice-exams-per-user
+     * Retrieves all StudentExams for practice exams of one Course for the current user.
+     * The path {@code courses/{courseId}/test-exams-per-user} is the deprecated name of this endpoint. It still works and will be removed in a later release.
      *
      * @param courseId the course to which the student exam belongs to
-     * @return all StudentExams (each including its nested exam and course) for test exam for the specified course and user
+     * @return all StudentExams (each including its nested exam and course) for practice exams for the specified course and user
      */
     @FeatureUsage(UserFeature.EXAM_TEST_EXAMS)
-    @GetMapping("courses/{courseId}/test-exams-per-user")
+    @GetMapping({ "courses/{courseId}/practice-exams-per-user", "courses/{courseId}/test-exams-per-user" })
     @EnforceAtLeastStudent
     public ResponseEntity<List<StudentExamDTO>> getStudentExamsForCoursePerUser(@PathVariable Long courseId) {
         User user = userRepository.getUserWithAuthorities();
@@ -479,32 +482,43 @@ public class StudentExamResource {
     /**
      * GET /courses/{courseId}/exams/{examId}/student-exams/live-events : Get all exam live events for the student exam of the requesting student.
      * This will include all global events for the exam and all events for the specific student exam.
+     * The X-Artemis-Student-Exam-Id header identifies the attempt. For a started, unsubmitted attempt with a known deadline,
+     * X-Artemis-Individual-End gives its individual end instant, excluding the grace period.
      *
-     * @param courseId the id of the course
-     * @param examId   the id of the exam
+     * @param courseId      the id of the course
+     * @param examId        the id of the exam
+     * @param studentExamId the attempt to read, or omit to read the requesting student's latest attempt
      * @return the list of exam live events
      */
     @FeatureUsage(UserFeature.EXAM_TAKE)
     @GetMapping("courses/{courseId}/exams/{examId}/student-exams/live-events")
     @EnforceAtLeastStudent
-    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId) {
+    public ResponseEntity<List<ExamLiveEventBaseDTO>> getExamLiveEvents(@PathVariable Long courseId, @PathVariable Long examId,
+            @RequestParam(required = false) Long studentExamId) {
         long start = System.currentTimeMillis();
         User currentUser = userRepository.getUserWithAuthorities();
         log.debug("REST request to get the exam live events for exam {} by user {}", examId, currentUser.getLogin());
 
-        StudentExam studentExam = studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId());
+        StudentExam studentExam = studentExamId == null ? studentExamRepository.findOneByExamIdAndUserIdElseThrow(examId, currentUser.getId())
+                : studentExamRepository.findByIdElseThrow(studentExamId);
+        studentExamAccessService.checkStudentExamAccessElseThrow(courseId, examId, studentExam, currentUser);
 
         if (studentExam.isTestRun()) {
             throw new BadRequestAlertException("Test runs do not have live events", ENTITY_NAME, "testRunNoLiveEvents");
         }
 
-        studentExamAccessService.checkCourseAndExamAccessElseThrow(courseId, examId, currentUser, studentExam.isTestRun(), false);
-
-        List<ExamLiveEventBaseDTO> examLiveEvents = examLiveEventRepository.findAllByStudentExamIdOrGlobalByExamId(examId, studentExam.getId()).stream().map(ExamLiveEvent::asDTO)
-                .toList();
-
+        var history = examLiveEventRepository.findHistoryWithTiming(studentExam.getId());
+        if (history.isEmpty()) {
+            throw new EntityNotFoundException("StudentExam", studentExam.getId());
+        }
+        var examLiveEvents = history.stream().map(ExamLiveEventHistoryRow::event).filter(Objects::nonNull).map(ExamLiveEvent::asDTO).toList();
+        var response = ResponseEntity.ok().header("X-Artemis-Student-Exam-Id", studentExam.getId().toString());
+        var deadline = history.getFirst().individualEndDate();
+        if (deadline != null) {
+            response.header("X-Artemis-Individual-End", deadline.toInstant().toString());
+        }
         log.debug("getExamLiveEvents done in {}ms for user {}", System.currentTimeMillis() - start, currentUser.getLogin());
-        return ResponseEntity.ok(examLiveEvents);
+        return response.body(examLiveEvents);
     }
 
     /**
@@ -522,9 +536,7 @@ public class StudentExamResource {
 
         examAccessService.checkCourseAndExamAccessForInstructorElseThrow(courseId, examId);
 
-        List<StudentExam> testRuns = studentExamRepository.findAllTestRunsByExamId(examId);
-        List<StudentExamDTO> testRunDTOs = testRuns.stream().map(StudentExamDTO::withUser).toList();
-        return ResponseEntity.ok(testRunDTOs);
+        return ResponseEntity.ok(studentExamRepository.findTestRunSummariesByExamId(examId));
     }
 
     /**

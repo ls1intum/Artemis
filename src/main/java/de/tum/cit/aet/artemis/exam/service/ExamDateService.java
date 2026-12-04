@@ -211,7 +211,7 @@ public class ExamDateService {
      * @throws BadRequestAlertException if the start date changes after the conduction of the supervised session opened
      */
     public void checkSupervisedSessionStartChangeAllowedElseThrow(ExamMode examMode, ZonedDateTime originalStartDate, ZonedDateTime newStartDate, ZonedDateTime now) {
-        if (examMode != ExamMode.TEST_WITH_SUPERVISED_SESSION || originalStartDate == null || newStartDate == null
+        if (examMode != ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || originalStartDate == null || newStartDate == null
                 || ExamDateUtil.truncatedComparator().compare(originalStartDate, newStartDate) == 0) {
             return;
         }
@@ -238,7 +238,7 @@ public class ExamDateService {
      */
     public void checkSupervisedSessionEndChangeAllowedElseThrow(long examId, ExamMode examMode, ZonedDateTime originalSupervisedSessionEnd, ZonedDateTime newSupervisedSessionEnd,
             ZonedDateTime now) {
-        if (examMode != ExamMode.TEST_WITH_SUPERVISED_SESSION || originalSupervisedSessionEnd == null || newSupervisedSessionEnd == null
+        if (examMode != ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || originalSupervisedSessionEnd == null || newSupervisedSessionEnd == null
                 || ExamDateUtil.truncatedComparator().compare(originalSupervisedSessionEnd, newSupervisedSessionEnd) == 0) {
             return;
         }

@@ -106,7 +106,26 @@ describe('ExamParticipationCoverComponent', () => {
         vi.spyOn(accountService, 'isAtLeastInstructorInCourse').mockReturnValue(true);
         const load = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockReturnValue(of(studentExam));
         component.startExam();
-        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner');
+        expect(load).toHaveBeenCalledWith(course.id, exam.id, studentExam.id, 'instructor-owner', expect.any(Function));
+    });
+
+    it('waits when the conduction response postpones a start that the cover already considers past', () => {
+        const now = dayjs();
+        exam.startDate = now.subtract(1, 'minute');
+        const postponed = { id: studentExam.id, exam: { ...exam, startDate: now.add(2, 'minutes') } } as StudentExam;
+        vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now);
+        vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForConduction').mockImplementation((courseId, examId, studentExamId, purpose, onServerLoad) => {
+            onServerLoad!(postponed);
+            return of(postponed);
+        });
+        const loaded = vi.spyOn(component.conductionLoaded, 'emit');
+        const started = vi.spyOn(component.onExamStarted, 'emit');
+
+        component.startExam();
+
+        expect(loaded).toHaveBeenCalledExactlyOnceWith({ snapshot: postponed, coverAtRequest: studentExam });
+        expect(component.waitingForExamStart()).toBe(true);
+        expect(started).not.toHaveBeenCalled();
     });
 
     it('should initialize accountName when identity resolves', async () => {
@@ -263,7 +282,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExam = new Exam();
         testExam.course = course;
         testExam.id = 123;
-        testExam.examMode = ExamMode.TEST;
+        testExam.examMode = ExamMode.PRACTICE;
         testExam.startDate = dayjs().subtract(1, 'days');
         fixture.componentRef.setInput('exam', testExam);
 
@@ -278,7 +297,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExamFuture = new Exam();
         testExamFuture.course = course;
         testExamFuture.id = 123;
-        testExamFuture.examMode = ExamMode.TEST;
+        testExamFuture.examMode = ExamMode.PRACTICE;
         testExamFuture.startDate = startDate1.add(2, 'hours');
         fixture.componentRef.setInput('exam', testExamFuture);
         vi.spyOn(artemisServerDateService, 'now').mockReturnValue(now1);
@@ -292,7 +311,7 @@ describe('ExamParticipationCoverComponent', () => {
         const testExamNoStart = new Exam();
         testExamNoStart.course = course;
         testExamNoStart.id = 123;
-        testExamNoStart.examMode = ExamMode.TEST;
+        testExamNoStart.examMode = ExamMode.PRACTICE;
         testExamNoStart.startDate = undefined;
         fixture.componentRef.setInput('exam', testExamNoStart);
         component.startExam();
