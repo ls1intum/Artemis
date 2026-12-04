@@ -398,7 +398,7 @@ public class FileUploadService {
             var lock = distributedDataProvider.getLock("markdown-file-publication");
             lock.lock();
             try {
-                return FileUtil.publishIfAbsent(stagedFile, target);
+                return TempFileUtilService.publishIfAbsent(stagedFile, target);
             }
             finally {
                 lock.unlock();

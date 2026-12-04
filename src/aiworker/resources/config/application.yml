@@ -1,0 +1,7 @@
+artemis:
+    version: '#project.version#'
+spring:
+    application:
+        name: Artemis
+    main:
+        keep-alive: true
