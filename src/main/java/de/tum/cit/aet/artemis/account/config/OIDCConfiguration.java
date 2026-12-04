@@ -21,6 +21,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -34,7 +35,9 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizationRequestRepository;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationFailureHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationSuccessHandler;
+import de.tum.cit.aet.artemis.account.security.OIDCRateLimitFilter;
 import de.tum.cit.aet.artemis.account.security.OIDCService;
+import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 
@@ -65,6 +68,8 @@ public class OIDCConfiguration {
 
     private final DistributedOIDCAuthorizationRequestRepository authorizationRequestRepository;
 
+    private final RateLimitService rateLimitService;
+
     private final Environment environment;
 
     @Value("${spring.security.oauth2.client.registration.oidc.client-id:mock-id}")
@@ -93,11 +98,12 @@ public class OIDCConfiguration {
 
     public OIDCConfiguration(OIDCService oidcService, OIDCAuthenticationSuccessHandler oidcAuthenticationSuccessHandler,
             OIDCAuthenticationFailureHandler oidcAuthenticationFailureHandler, DistributedOIDCAuthorizationRequestRepository authorizationRequestRepository,
-            Environment environment) {
+            RateLimitService rateLimitService, Environment environment) {
         this.oidcService = oidcService;
         this.oidcAuthenticationSuccessHandler = oidcAuthenticationSuccessHandler;
         this.oidcAuthenticationFailureHandler = oidcAuthenticationFailureHandler;
         this.authorizationRequestRepository = authorizationRequestRepository;
+        this.rateLimitService = rateLimitService;
         this.environment = environment;
     }
 
@@ -195,6 +201,8 @@ public class OIDCConfiguration {
                 });
             }
         });
+
+        OIDCRateLimitFilter oidcRateLimitFilter = new OIDCRateLimitFilter(rateLimitService);
         // @formatter:off
         http
             // /oauth2/authorization/tum-login - user starts the authentication
@@ -207,6 +215,7 @@ public class OIDCConfiguration {
             .authorizeHttpRequests(auth -> auth
                 .anyRequest().authenticated()
             )
+            .addFilterBefore(oidcRateLimitFilter, OAuth2AuthorizationRequestRedirectFilter.class)
 
             // Activate Spring Security OAuth2 Login
             .oauth2Login(oauth2 -> oauth2

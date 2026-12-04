@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.account.repository.oidc.DistributedOIDCAuthorizati
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationFailureHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCAuthenticationSuccessHandler;
 import de.tum.cit.aet.artemis.account.security.OIDCService;
+import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 
@@ -95,6 +96,11 @@ class OIDCConfigurationTest {
         @Bean
         FeatureToggleService featureToggleService() {
             return Mockito.mock(FeatureToggleService.class);
+        }
+
+        @Bean
+        RateLimitService rateLimitService() {
+            return Mockito.mock(RateLimitService.class);
         }
     }
 
