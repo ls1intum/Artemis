@@ -256,9 +256,9 @@ repositories that are checked out for the online editor, course icons, etc.
   If two instances serve requests for the same repository, the second one may not see the pack file that the first one
   wrote seconds ago. A push right after another push is then rejected with `Missing delta base`: the Git client reports
   an error, but the next attempt succeeds. Route all requests of one repository to the same instance, as described in
-  [nginx configuration](#nginx-configuration). SSH connections cannot be routed by repository, because the proxy only
-  forwards the encrypted stream. For these, and in addition to the routing for HTTPS, you can shorten the time that the
-  clients cache, for example with the mount options `lookupcache=positive` and a lower `acdirmax`. Test the options on
+  [nginx configuration](#nginx-configuration). HTTPS failover can send a request to a node that still has stale directory entries. SSH connections
+  can also reach different nodes because the proxy forwards an encrypted stream. For both cases you can shorten the
+  NFS client cache lifetime, for example with the mount options `lookupcache=positive` and a lower `acdirmax`. Test the options on
   your installation, because they increase the load on the NFS server.
 </Callout>
 
@@ -313,9 +313,8 @@ location /git/ {
 }
 ```
 
-Use `http://artemis_git` for any other location that matches Git requests, for example one for `info/refs`. Every request
-of one repository then reaches the same instance, so a push never depends on another instance having seen the files of
-the previous push yet. The directive `consistent` keeps most repositories on their instance when you add or remove an
+Use `http://artemis_git` for any other location that matches Git requests, for example one for `info/refs`. While that instance stays available, successive pushes to a repository use its local view of the shared files.
+If nginx switches upstreams during failover, the next push can still encounter a stale NFS directory entry. The directive `consistent` keeps most repositories on their instance when you add or remove an
 instance. The file `deployment/docker/nginx/artemis-nginx.conf` of the repository contains this configuration.
 
 
