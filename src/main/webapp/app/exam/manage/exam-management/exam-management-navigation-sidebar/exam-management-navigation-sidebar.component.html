@@ -25,7 +25,7 @@
                                     ' (' +
                                     ((isRealExam(exam)
                                         ? 'artemisApp.examManagement.testExam.realExam'
-                                        : exam.examMode === 'TEST_WITH_SUPERVISED_SESSION'
+                                        : exam.examMode === 'PRACTICE_WITH_SUPERVISED_SESSION'
                                           ? 'artemisApp.examManagement.testExam.testExamWithSupervisedSession'
                                           : 'artemisApp.examManagement.testExam.testExam'
                                     ) | artemisTranslate) +
@@ -36,7 +36,7 @@
                                 <div tumAetUiPanelHeader class="flex items-center gap-2 min-w-0 mr-2 flex-1 cursor-pointer select-none">
                                     @if (isRealExam(exam)) {
                                         <fa-icon [icon]="faGraduationCap" [tumAetUiTooltip]="'artemisApp.examManagement.testExam.realExam' | artemisTranslate" />
-                                    } @else if (exam.examMode === ExamMode.TEST) {
+                                    } @else if (exam.examMode === ExamMode.PRACTICE) {
                                         <fa-icon [icon]="faVial" [tumAetUiTooltip]="'artemisApp.examManagement.testExam.testExam' | artemisTranslate" />
                                     } @else {
                                         <fa-icon [icon]="faFlaskVial" [tumAetUiTooltip]="'artemisApp.examManagement.testExam.testExamWithSupervisedSession' | artemisTranslate" />
