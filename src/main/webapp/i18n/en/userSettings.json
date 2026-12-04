@@ -16,13 +16,14 @@
             "vcsAccessTokenSettings": "Personal VCS Token (deprecated)",
             "gitTokenOverview": {
                 "title": "Git Tokens",
-                "description": "An overview of the Git Tokens you can use to clone repositories over HTTPS. Each token is limited to a single repository. Revoking a token disables it immediately; a new token is created automatically the next time you open that repository's clone dialog.",
+                "learnMore": "Learn more about Git Tokens",
+                "description": "An overview of the Git Tokens you can use to clone programming exercise repositories over HTTPS. Each token is limited to a single repository. Revoking a token disables it immediately; a new token is created automatically the next time you open that repository's clone dialog.",
                 "table": {
                     "course": "Course",
                     "exercise": "Exercise",
                     "type": "Type",
                     "repository": "Repository",
-                    "empty": "No Git Tokens yet."
+                    "empty": "You have no Git tokens."
                 },
                 "type": {
                     "student": "Student",
@@ -56,7 +57,7 @@
                 "lastUsed": "Last used",
                 "neverUsed": "Never",
                 "actions": "Actions",
-                "noTokens": "No agent tokens have been created.",
+                "noTokens": "You have no agent tokens.",
                 "add": "Add",
                 "addFirstToken": "Add First",
                 "createTokenTitle": "Create a new Agent Token",
@@ -132,9 +133,9 @@
                 "sshKeyDisplayedInformation": "This is your currently configured SSH key:",
                 "key": "Key",
                 "addFirstKey": "Add First",
-                "noKeysHaveBeenAdded": "No SSH keys have been added.",
-                "whatToUseSSHForInfo": "Use SSH Keys to connect simply and securely to repositories.",
-                "learnMore": "Learn more about SSH Keys",
+                "noKeysHaveBeenAdded": "You have no SSH keys.",
+                "whatToUseSSHForInfo": "Use SSH Keys to connect simply and securely to programming exercise repositories. Each key pair allows access to all your programming exercise repositories. Revoking a public key immediately disables access through its private key.",
+                "learnMore": "Learn more about SSH",
                 "alreadyHaveKey": "Already have a key? Copy your key to the clipboard:",
                 "keysTablePageTitle": "SSH Keys",
                 "keys": "Keys",
@@ -154,7 +155,7 @@
                 "noServerFingerprints": "No server fingerprints available.",
                 "loadServerFingerprintsFailure": "Failed to load server fingerprints. Please refresh the page.",
                 "sshFingerprints": "SSH Server Fingerprints",
-                "fingerprintsLearnMore": "Learn more about fingerprints",
+                "fingerprintsLearnMore": "Learn more about Fingerprints",
                 "dialog": {
                     "displayName": "Name",
                     "viewTitle": "SSH Key Details",
@@ -163,6 +164,7 @@
                     "expiredOn": "Expired On",
                     "addTitle": "Add new SSH Key",
                     "publicKey": "Public Key",
+                    "copyPublicKey": "Copy key with default path:",
                     "name": "Custom Name",
                     "nameFallback": "Defaults to the key comment, or a generated name like Key 1",
                     "expiryDate": "Expiry Date"
@@ -181,18 +183,21 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "infoText": "The personal VCS access token is deprecated. It still works until it expires, but you can no longer create a new one. Use git tokens instead: the clone dialog of a repository creates a token for that single repository, and the overview of all your git tokens is shown further up on this page.",
+                "infoText": "The personal VCS token is a deprecated authentication method for accessing programming exercise repositories. It still works until it expires, but you can no longer create a new one. Use Git tokens instead. You can find an overview of all your Git tokens further up on this page.",
                 "deleteVcsAccessTokenQuestion": "Do you really want to delete your version control system access token? You will not be able to authenticate to local repositories cloned with this token any more.",
-                "noTokenSet": "You do not have a personal VCS access token, so there is nothing to revoke.",
+                "noTokenSet": "You have no personal VCS access token.",
                 "deleteFailure": "Deleting the VCS access token failed",
                 "deleteSuccess": "Successfully deleted the VCS access token",
                 "vcsAccessToken": "Token",
                 "expiryDate": "Expiry Date"
             },
+            "personalVcsAccessTokenNudge": {
+                "title": "Personal VCS Access Token"
+            },
             "passkeySettingsPage": {
                 "infoText": "Passkeys offer a modern, secure, and convenient alternative to passwords. They protect your account from phishing, credential theft, and password reuse.",
                 "learnMore": "Learn more about passkeys.",
-                "noneRegistered": "No passkeys have been added.",
+                "noneRegistered": "You have no passkeys.",
                 "addFirstPasskey": "Add First",
                 "deletePasskeyQuestion": "Do you really want to delete your passkey for passwordless authentication with Artemis?",
                 "noPasskeyRegistered": "You have not registered any passkeys with Artemis yet.",

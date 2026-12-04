@@ -4,6 +4,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { Subscription, tap } from 'rxjs';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -17,11 +18,20 @@ import { DeleteButtonDirective } from 'app/shared-ui/delete-dialog/directive/del
  * New personal tokens cannot be created any more; student and staff git tokens replace them.
  */
 @Component({
-    selector: 'jhi-vcs-access-tokens-settings',
-    templateUrl: './vcs-access-tokens-settings.component.html',
-    imports: [TranslateDirective, FaIconComponent, DeleteButtonDirective, TumAetUiButtonDirective, TumAetUiTableDirective, ArtemisDatePipe, ArtemisTranslatePipe],
+    selector: 'jhi-personal-vcs-token-settings',
+    templateUrl: './personal-vcs-token-settings.component.html',
+    imports: [
+        TranslateDirective,
+        FaIconComponent,
+        DeleteButtonDirective,
+        TumAetUiButtonDirective,
+        TumAetUiEmptyStateComponent,
+        TumAetUiTableDirective,
+        ArtemisDatePipe,
+        ArtemisTranslatePipe,
+    ],
 })
-export class VcsAccessTokensSettingsComponent implements OnInit, OnDestroy {
+export class PersonalVcsTokenSettingsComponent implements OnInit, OnDestroy {
     private accountService = inject(AccountService);
     private alertService = inject(AlertService);
 

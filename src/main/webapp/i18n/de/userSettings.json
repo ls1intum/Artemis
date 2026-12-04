@@ -16,13 +16,14 @@
             "vcsAccessTokenSettings": "Persönliches VCS-Token (veraltet)",
             "gitTokenOverview": {
                 "title": "Git-Tokens",
-                "description": "Eine Übersicht der Git-Tokens, mit denen du Repositories über HTTPS klonen kannst. Jeder Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert ihn sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neuer erstellt.",
+                "learnMore": "Erfahre mehr über Git-Tokens",
+                "description": "Eine Übersicht der Git-Tokens, mit denen du Repositories von Programmieraufgaben über HTTPS klonen kannst. Jeder Token ist auf ein einzelnes Repository beschränkt. Das Widerrufen eines Tokens deaktiviert ihn sofort; beim nächsten Öffnen des Klon-Dialogs dieses Repositories wird automatisch ein neuer erstellt.",
                 "table": {
                     "course": "Kurs",
                     "exercise": "Aufgabe",
                     "type": "Typ",
                     "repository": "Repository",
-                    "empty": "Noch keine Git-Tokens."
+                    "empty": "Du hast keine Git-Tokens."
                 },
                 "type": {
                     "student": "Studierende",
@@ -56,7 +57,7 @@
                 "lastUsed": "Zuletzt verwendet",
                 "neverUsed": "Nie",
                 "actions": "Aktionen",
-                "noTokens": "Es wurden noch keine Agenten-Token erstellt.",
+                "noTokens": "Du hast keine Agenten-Token.",
                 "add": "Hinzufügen",
                 "addFirstToken": "Erstes hinzufügen",
                 "createTokenTitle": "Neues Agenten-Token erstellen",
@@ -132,9 +133,9 @@
                 "sshKeyDisplayedInformation": "Das ist dein aktuell konfigurierter SSH-Schlüssel:",
                 "key": "Schlüssel",
                 "addFirstKey": "Ersten hinzufügen",
-                "noKeysHaveBeenAdded": "Es wurden noch keine SSH-Schlüssel hinzugefügt.",
-                "whatToUseSSHForInfo": "Verwende SSH-Schlüssel, um einfach und sicher eine Verbindung zu Repositories herzustellen.",
-                "learnMore": "Erfahre mehr über SSH-Schlüssel",
+                "noKeysHaveBeenAdded": "Du hast keine SSH-Schlüssel.",
+                "whatToUseSSHForInfo": "Verwende SSH-Schlüssel, um einfach und sicher auf die Repositories von Programmieraufgaben zuzugreifen. Mit jedem Schlüsselpaar kannst du auf alle deine Repositories von Programmieraufgaben zugreifen. Wenn du einen öffentlichen Schlüssel widerrufst, ist der Zugriff mit dem zugehörigen privaten Schlüssel sofort gesperrt.",
+                "learnMore": "Erfahre mehr über SSH",
                 "alreadyHaveKey": "Du hast bereits einen Schlüssel? Kopiere deinen Schlüssel in die Zwischenablage:",
                 "keysTablePageTitle": "SSH-Schlüssel",
                 "keys": "Schlüssel",
@@ -163,6 +164,7 @@
                     "expiredOn": "Abgelaufen am",
                     "addTitle": "Neuen SSH-Schlüssel hinzufügen",
                     "publicKey": "Öffentlicher Schlüssel",
+                    "copyPublicKey": "Schlüssel vom Standardpfad kopieren:",
                     "name": "Eigener Name",
                     "nameFallback": "Standardmäßig der Schlüsselkommentar, sonst ein Name wie Key 1",
                     "expiryDate": "Ablaufdatum"
@@ -181,18 +183,21 @@
                 }
             },
             "vcsAccessTokensSettingsPage": {
-                "infoText": "Der persönliche VCS-Zugriffstoken ist veraltet. Er funktioniert noch bis zu seinem Ablauf, aber du kannst keinen neuen mehr erstellen. Verwende stattdessen Git-Tokens: Der Klon-Dialog eines Repositories erstellt einen Token für genau dieses Repository, und die Übersicht aller deiner Git-Tokens findest du weiter oben auf dieser Seite.",
+                "infoText": "Der persönliche VCS-Token ist eine veraltete Authentifizierungsmethode für den Zugriff auf Repositories von Programmieraufgaben. Er funktioniert noch bis zu seinem Ablauf, aber du kannst keinen neuen mehr erstellen. Verwende stattdessen Git-Tokens. Eine Übersicht aller deiner Git-Tokens findest du weiter oben auf dieser Seite.",
                 "deleteVcsAccessTokenQuestion": "Möchtest du dein Zugriffstoken für das Versionskontrollsystem wirklich löschen? Du kannst dich nicht mehr bei lokalen Repositories authentifizieren, die mit diesem Token geklont wurden.",
-                "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken, es gibt also nichts zu widerrufen.",
+                "noTokenSet": "Du hast kein persönliches VCS-Zugriffstoken.",
                 "deleteFailure": "Das Löschen des VCS-Zugriffstokens ist fehlgeschlagen",
                 "deleteSuccess": "Das VCS-Zugriffstoken wurde erfolgreich gelöscht",
                 "vcsAccessToken": "Token",
                 "expiryDate": "Ablaufdatum"
             },
+            "personalVcsAccessTokenNudge": {
+                "title": "Persönlicher VCS-Zugriffstoken"
+            },
             "passkeySettingsPage": {
                 "infoText": "Passkeys bieten eine moderne, sichere und bequeme Alternative zu Passwörtern. Sie schützen dein Konto vor Phishing, Diebstahl von Zugangsdaten und der Wiederverwendung von Passwörtern.",
                 "learnMore": "Erfahre mehr über Passkeys.",
-                "noneRegistered": "Es wurden noch keine Passkeys hinzugefügt.",
+                "noneRegistered": "Du hast keine Passkeys.",
                 "addFirstPasskey": "Ersten hinzufügen",
                 "deletePasskeyQuestion": "Möchtest du deinen Passkey für passwortlose Authentifikation mit Artemis wirklich löschen?",
                 "noPasskeyRegistered": "Du hast bisher keine Passkeys bei Artemis registriert.",

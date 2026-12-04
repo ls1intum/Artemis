@@ -7,11 +7,11 @@ import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.
 import { TranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { provideHttpClient } from '@angular/common/http';
-import { VcsAccessTokensSettingsComponent } from 'app/account/user/settings/credentials/vcs-access-tokens-settings/vcs-access-tokens-settings.component';
+import { PersonalVcsTokenSettingsComponent } from 'app/account/user/settings/credentials/personal-vcs-token-settings/personal-vcs-token-settings.component';
 
-describe('VcsAccessTokensSettingsComponent', () => {
-    let fixture: ComponentFixture<VcsAccessTokensSettingsComponent>;
-    let comp: VcsAccessTokensSettingsComponent;
+describe('PersonalVcsTokenSettingsComponent', () => {
+    let fixture: ComponentFixture<PersonalVcsTokenSettingsComponent>;
+    let comp: PersonalVcsTokenSettingsComponent;
 
     let accountServiceMock: {
         getAuthenticationState: ReturnType<typeof vi.fn>;
@@ -35,7 +35,7 @@ describe('VcsAccessTokensSettingsComponent', () => {
                 provideHttpClient(),
             ],
         }).compileComponents();
-        fixture = TestBed.createComponent(VcsAccessTokensSettingsComponent);
+        fixture = TestBed.createComponent(PersonalVcsTokenSettingsComponent);
         comp = fixture.componentInstance;
         TestBed.inject(TranslateService).use('en');
 

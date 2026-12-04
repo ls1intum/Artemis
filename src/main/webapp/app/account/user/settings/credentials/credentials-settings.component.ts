@@ -1,4 +1,4 @@
-import { Component, computed, inject, viewChild } from '@angular/core';
+import { Component, inject, viewChild } from '@angular/core';
 import { CredentialRevocationChoice } from 'app/account/password/password.service';
 import { MODULE_FEATURE_AGENT_ACCESS, MODULE_FEATURE_PASSKEY } from 'app/app.constants';
 import { AgentTokenSettingsComponent } from 'app/account/user/settings/credentials/agent-token-settings/agent-token-settings.component';
@@ -6,7 +6,7 @@ import { CredentialRevocationSettingsComponent } from 'app/account/user/settings
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
 import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.component';
-import { VcsAccessTokensSettingsComponent } from 'app/account/user/settings/credentials/vcs-access-tokens-settings/vcs-access-tokens-settings.component';
+import { PersonalVcsTokenSettingsComponent } from 'app/account/user/settings/credentials/personal-vcs-token-settings/personal-vcs-token-settings.component';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 
@@ -16,7 +16,7 @@ import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service
     imports: [
         PasskeySettingsComponent,
         SshUserSettingsComponent,
-        VcsAccessTokensSettingsComponent,
+        PersonalVcsTokenSettingsComponent,
         GitTokenOverviewComponent,
         AgentTokenSettingsComponent,
         CredentialRevocationSettingsComponent,
@@ -27,12 +27,10 @@ export class CredentialsSettingsComponent {
     private readonly profileService = inject(ProfileService);
     private readonly passkeySettings = viewChild(PasskeySettingsComponent);
     private readonly sshSettings = viewChild(SshUserSettingsComponent);
-    private readonly vcsAccessTokenSettings = viewChild(VcsAccessTokensSettingsComponent);
+    private readonly personalVcsTokenSettings = viewChild(PersonalVcsTokenSettingsComponent);
     private readonly gitTokenOverview = viewChild(GitTokenOverviewComponent);
 
     readonly isPasskeyAvailable = this.profileService.isModuleFeatureActive(MODULE_FEATURE_PASSKEY);
-    /** The personal VCS access token is deprecated and cannot be created any more, so the section exists for whoever still holds one and may need to revoke it. */
-    readonly isVcsTokenAvailable = computed(() => !!this.accountService.userIdentity()?.vcsAccessTokenExpiryDate);
     readonly areAgentTokensAvailable = () => this.profileService.isModuleFeatureActive(MODULE_FEATURE_AGENT_ACCESS) && this.accountService.mayCreateAgentTokens();
 
     onCredentialsRevoked(choice: CredentialRevocationChoice): void {
@@ -43,7 +41,7 @@ export class CredentialsSettingsComponent {
             this.sshSettings()?.refreshSshKeys();
         }
         if (choice.gitTokens) {
-            this.vcsAccessTokenSettings()?.clearRevokedToken();
+            this.personalVcsTokenSettings()?.clearRevokedToken();
             this.gitTokenOverview()?.loadTokens();
         }
     }

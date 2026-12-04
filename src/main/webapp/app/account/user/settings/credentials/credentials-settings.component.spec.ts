@@ -7,7 +7,7 @@ import { CredentialRevocationSettingsComponent } from 'app/account/user/settings
 import { PasskeySettingsComponent } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings.component';
 import { SshUserSettingsComponent } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.component';
 import { GitTokenOverviewComponent } from 'app/account/user/settings/credentials/git-token-overview/git-token-overview.component';
-import { VcsAccessTokensSettingsComponent } from 'app/account/user/settings/credentials/vcs-access-tokens-settings/vcs-access-tokens-settings.component';
+import { PersonalVcsTokenSettingsComponent } from 'app/account/user/settings/credentials/personal-vcs-token-settings/personal-vcs-token-settings.component';
 import { User } from 'app/account/user/user.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
@@ -19,8 +19,8 @@ class MockPasskeySettingsComponent {}
 @Component({ selector: 'jhi-ssh-user-settings', template: '' })
 class MockSshUserSettingsComponent {}
 
-@Component({ selector: 'jhi-vcs-access-tokens-settings', template: '' })
-class MockVcsAccessTokensSettingsComponent {}
+@Component({ selector: 'jhi-personal-vcs-token-settings', template: '' })
+class MockPersonalVcsTokenSettingsComponent {}
 
 @Component({ selector: 'jhi-git-token-overview', template: '' })
 class MockGitTokenOverviewComponent {}
@@ -52,7 +52,7 @@ describe('CredentialsSettingsComponent', () => {
                     imports: [
                         PasskeySettingsComponent,
                         SshUserSettingsComponent,
-                        VcsAccessTokensSettingsComponent,
+                        PersonalVcsTokenSettingsComponent,
                         GitTokenOverviewComponent,
                         AgentTokenSettingsComponent,
                         CredentialRevocationSettingsComponent,
@@ -62,7 +62,7 @@ describe('CredentialsSettingsComponent', () => {
                     imports: [
                         MockPasskeySettingsComponent,
                         MockSshUserSettingsComponent,
-                        MockVcsAccessTokensSettingsComponent,
+                        MockPersonalVcsTokenSettingsComponent,
                         MockGitTokenOverviewComponent,
                         MockAgentTokenSettingsComponent,
                         MockCredentialRevocationSettingsComponent,
@@ -77,19 +77,19 @@ describe('CredentialsSettingsComponent', () => {
         fixture.detectChanges();
     };
 
-    it('always renders SSH, Access Tokens, and credential revocation', () => {
+    it('always renders SSH, Access Tokens, VCS Token, and credential revocation', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-ssh-user-settings')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-git-token-overview')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('jhi-personal-vcs-token-settings')).toBeTruthy();
         expect(fixture.nativeElement.querySelector('jhi-credential-revocation-settings')).toBeTruthy();
     });
 
-    it('does not instantiate Passkeys, VCS Token, or Agent Access when unavailable', () => {
+    it('does not instantiate Passkeys or Agent Access when unavailable', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-passkey-settings')).toBeFalsy();
-        expect(fixture.nativeElement.querySelector('jhi-vcs-access-tokens-settings')).toBeFalsy();
         expect(fixture.nativeElement.querySelector('jhi-agent-token-settings')).toBeFalsy();
     });
 
@@ -99,22 +99,6 @@ describe('CredentialsSettingsComponent', () => {
         createComponent();
 
         expect(fixture.nativeElement.querySelector('jhi-passkey-settings')).toBeTruthy();
-    });
-
-    it('renders the personal VCS token for whoever still holds one, whatever their role, so that it can be revoked', () => {
-        accountService.userIdentity.set({ vcsAccessTokenExpiryDate: '2027-01-01T00:00:00Z' } as User);
-
-        createComponent();
-
-        expect(fixture.nativeElement.querySelector('jhi-vcs-access-tokens-settings')).toBeTruthy();
-    });
-
-    it('does not render the personal VCS token for a user without one', () => {
-        accountService.userIdentity.set({} as User);
-
-        createComponent();
-
-        expect(fixture.nativeElement.querySelector('jhi-vcs-access-tokens-settings')).toBeFalsy();
     });
 
     it('renders Agent Access when the module is enabled and the user may create agent tokens', () => {
@@ -135,7 +119,7 @@ describe('CredentialsSettingsComponent', () => {
         Object.defineProperties(fixture.componentInstance, {
             passkeySettings: { value: () => ({ reloadRegisteredPasskeys }) },
             sshSettings: { value: () => ({ refreshSshKeys }) },
-            vcsAccessTokenSettings: { value: () => ({ clearRevokedToken }) },
+            personalVcsTokenSettings: { value: () => ({ clearRevokedToken }) },
             gitTokenOverview: { value: () => ({ loadTokens }) },
         });
 

@@ -12,6 +12,7 @@ import dayjs from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { AlertService } from 'app/foundation/service/alert.service';
+import { getOS } from 'app/foundation/util/os-detector.util';
 import { finalize } from 'rxjs';
 import { SshService } from '../ssh.service';
 
@@ -41,6 +42,7 @@ export class CreateSshKeyDialogComponent {
     protected readonly faCircleInfo = faCircleInfo;
     protected readonly earliestExpiryDay = dayjs().add(1, 'day').startOf('day');
     protected readonly maxLabelLength = 50;
+    protected readonly copyPublicKeyCommand = this.getCopyPublicKeyCommand();
 
     protected readonly isSaving = signal(false);
     protected readonly canSave = computed(() => this.computeCanSave());
@@ -88,6 +90,21 @@ export class CreateSshKeyDialogComponent {
                     }
                 },
             });
+    }
+
+    private getCopyPublicKeyCommand(): string | undefined {
+        switch (getOS()) {
+            case 'Windows':
+                return 'Get-Content ~/.ssh/id_ed25519.pub | Set-Clipboard';
+            case 'MacOS':
+                return 'pbcopy < ~/.ssh/id_ed25519.pub';
+            case 'Linux':
+                return 'xclip -selection clipboard < ~/.ssh/id_ed25519.pub';
+            case 'Android':
+                return 'termux-clipboard-set < ~/.ssh/id_ed25519.pub';
+            default:
+                return undefined;
+        }
     }
 
     private computeCanSave(): boolean {
