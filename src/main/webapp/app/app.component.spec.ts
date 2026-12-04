@@ -31,7 +31,7 @@ import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service'
 import { LLMSelectionLoadErrorComponent } from 'app/logos/llm-selection-load-error.component';
 import { Alert, AlertService } from 'app/foundation/service/alert.service';
 import { WINDOW_INJECTOR_TOKEN } from 'app/core/interceptor/artemis-version.interceptor';
-import { LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
+import { LLMSelectionDecision, LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { AccountService } from 'app/core/auth/account.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { User } from 'app/account/user/user.model';
@@ -160,6 +160,27 @@ describe('AppComponent', () => {
             // The defer blocks are driven by hand, so that the test can put the block of the popup into the state of a failed download.
             TestBed.resetTestingModule();
             await createAppComponent(DeferBlockBehavior.Manual);
+        });
+
+        it('dismisses the previous session request when signing out before the popup loads', async () => {
+            const account = TestBed.inject(AccountService);
+            const modal = TestBed.inject(LLMSelectionModalService);
+            account.authenticate({ id: 1, login: 'first' } as User);
+            fixture.detectChanges();
+            const previousAnswer = modal.open();
+            fixture.detectChanges();
+
+            account.authenticate(undefined);
+            fixture.detectChanges();
+            expect(modal.isOpen()).toBe(false);
+            expect(await previousAnswer).toBe(LLM_MODAL_DISMISSED);
+
+            account.authenticate({ id: 2, login: 'second' } as User);
+            fixture.detectChanges();
+            expect(modal.pendingRequest()).toBeUndefined();
+            const newAnswer = modal.open();
+            modal.emitChoice(LLMSelectionDecision.LOCAL_AI);
+            expect(await newAnswer).toBe(LLMSelectionDecision.LOCAL_AI);
         });
 
         it('should answer the request as dismissed and offer a reload, instead of leaving the caller waiting', async () => {

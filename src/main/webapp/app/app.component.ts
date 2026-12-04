@@ -17,6 +17,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { ClientErrorHandler } from 'app/core/error-reporting/client-error.handler';
 import { LLMSelectionModalComponent } from 'app/logos/llm-selection-popup.component';
+import { LLM_MODAL_DISMISSED } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { LLMSelectionModalService } from 'app/logos/llm-selection-popup.service';
 import { LLMSelectionLoadErrorComponent } from 'app/logos/llm-selection-load-error.component';
 import { GlobalSearchModalComponent } from 'app/core/navbar/global-search/components/modal/global-search-modal.component';
@@ -94,6 +95,9 @@ export class AppComponent implements OnInit, OnDestroy {
         effect(() => {
             if (this.isAuthenticated()) {
                 this.browserFingerprintService.startWhenIdle();
+            } else if (this.isLlmSelectionModalOpen()) {
+                // Signing out can destroy the deferred view before the popup has even loaded.
+                this.llmSelectionModalService.emitChoice(LLM_MODAL_DISMISSED);
             }
         });
     }
