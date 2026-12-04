@@ -100,7 +100,7 @@ const testExam = {
     visibleDate,
     startDate,
     endDate,
-    examMode: ExamMode.TEST,
+    examMode: ExamMode.PRACTICE,
     course,
 } as Exam;
 

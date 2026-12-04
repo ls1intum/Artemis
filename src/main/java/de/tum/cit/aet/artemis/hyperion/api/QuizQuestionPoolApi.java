@@ -14,6 +14,7 @@ import de.tum.cit.aet.artemis.core.api.AbstractApi;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
+import de.tum.cit.aet.artemis.hyperion.repository.HyperionCourseSettingsRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 
 /**
@@ -27,8 +28,19 @@ public class QuizQuestionPoolApi implements AbstractApi {
 
     private final QuizQuestionPoolItemRepository itemRepository;
 
-    public QuizQuestionPoolApi(QuizQuestionPoolItemRepository itemRepository) {
+    private final HyperionCourseSettingsRepository settingsRepository;
+
+    public QuizQuestionPoolApi(QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsRepository settingsRepository) {
         this.itemRepository = itemRepository;
+        this.settingsRepository = settingsRepository;
+    }
+
+    /**
+     * @param courseId the ID of the course
+     * @return whether its instructors have enabled student practice
+     */
+    public boolean isStudentPracticeEnabled(long courseId) {
+        return settingsRepository.existsByCourseIdAndStudentPracticeEnabledTrue(courseId);
     }
 
     /**
@@ -43,12 +55,27 @@ public class QuizQuestionPoolApi implements AbstractApi {
     }
 
     /**
-     * Batch-loads full pool items with question data for the specified IDs.
+     * Checks eligibility without loading individual questions.
      *
-     * @param itemIds the IDs of the items to load
-     * @return the list of loaded pool items
+     * @param courseId the ID of the course
+     * @return whether any question is currently eligible for student practice
      */
-    public List<QuizQuestionPoolItem> findAllById(Collection<Long> itemIds) {
-        return itemRepository.findAllById(itemIds);
+    public boolean hasPracticeEligibleQuestions(long courseId) {
+        return itemRepository.hasPracticeEligibleQuestions(courseId);
+    }
+
+    /**
+     * Loads the questions a student may still see in an allocated practice session.
+     *
+     * @param courseId  the ID of the course
+     * @param itemIds   the IDs of the allocated questions
+     * @param completed whether the questions have already been graded
+     * @return the visible items for a completed session, or the currently eligible items for an open one
+     */
+    public List<QuizQuestionPoolItem> findPracticeSessionItems(long courseId, Collection<Long> itemIds, boolean completed) {
+        if (completed) {
+            return itemRepository.findVisiblePracticeItemsById(courseId, itemIds);
+        }
+        return itemRepository.findPracticeEligibleItemsById(courseId, itemIds);
     }
 }

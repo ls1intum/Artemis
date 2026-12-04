@@ -262,7 +262,7 @@ describe('CoursesComponent', () => {
             visibleDate: visibleDate1.subtract(10, 'minutes'),
             course: courseEmpty,
             workingTime: 3600,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
         };
         const course6 = { id: 3, exams: [testExam1], exercises: [exercise1] };
         const courseForDashboard1 = { course: course1 } as CourseForDashboardDTO;

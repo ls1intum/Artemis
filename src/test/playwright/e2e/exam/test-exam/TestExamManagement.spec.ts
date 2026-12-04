@@ -21,7 +21,7 @@ test.describe('Test Exam management', { tag: '@fast' }, () => {
 
     test.beforeEach('Create exam', async ({ login, examAPIRequests }) => {
         await login(admin);
-        exam = await examAPIRequests.createExam({ course, title: examTitle, examMode: ExamMode.TEST });
+        exam = await examAPIRequests.createExam({ course, title: examTitle, examMode: ExamMode.PRACTICE });
     });
 
     test.describe('Manage Group', () => {

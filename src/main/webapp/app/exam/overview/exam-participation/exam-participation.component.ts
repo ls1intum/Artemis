@@ -314,7 +314,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         }
 
         const supervisedSessionEndDate = testExamSupervisedSessionEndDate(exam);
-        if (exam?.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || !supervisedSessionEndDate || !now.isBefore(supervisedSessionEndDate)) {
+        if (exam?.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || !supervisedSessionEndDate || !now.isBefore(supervisedSessionEndDate)) {
             return false;
         }
 
@@ -1387,7 +1387,7 @@ export class ExamParticipationComponent implements OnInit, OnDestroy, ComponentC
         const exam = this.exam();
         const studentExam = this.studentExam();
         const actualExam = exam ?? studentExam.exam;
-        if (!actualExam || actualExam.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || studentExam.testRun) {
+        if (!actualExam || actualExam.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || studentExam.testRun) {
             return false;
         }
         const startedDate = customStartDate ?? studentExam.startedDate;
