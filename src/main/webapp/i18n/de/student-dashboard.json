@@ -104,6 +104,14 @@
                 "recents": "Kürzliches",
                 "weekRange": "{{ start }} - {{ end }}"
             },
+            "practiceQuiz": {
+                "historyUnavailable": "Deine bisherigen Quiz konnten nicht geladen werden. Lade die Seite neu, um es erneut zu versuchen.",
+                "accessUnavailable": "Übungsquizze sind für dich in diesem Kurs nicht mehr verfügbar.",
+                "readinessUnavailable": "Die Verfügbarkeit der Übungsfragen konnte nicht geprüft werden.",
+                "waitingTitle": "Noch keine Übungsfragen verfügbar",
+                "waitingDescription": "Schau wieder vorbei, sobald Fragen aus deinen Kursmaterialien zum Üben bereitstehen.",
+                "noPastQuizzes": "Du hast bisher keine Übungsquizze bearbeitet."
+            },
             "menu": {
                 "exercises": "Aufgaben",
                 "textExercise": "Textaufgabe",

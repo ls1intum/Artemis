@@ -88,7 +88,7 @@ public class ExamFactory {
     public static Exam generateExam(Course course, ZonedDateTime visibleDate, ZonedDateTime startDate, ZonedDateTime endDate, boolean testExam, String channelName) {
         Exam exam = new Exam();
         exam.setTitle((testExam ? "Test" : "Real") + " exam 1");
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam.setVisibleDate(visibleDate);
         exam.setStartDate(startDate);
         exam.setEndDate(endDate);
