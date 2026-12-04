@@ -123,14 +123,14 @@ export function isExamSummaryPublished(isTestRun: boolean, exam: Exam | undefine
 
 /**
  * Checks if the given exam is acting as a test exam.
- * This is the case if the exam mode is TEST, or if the exam mode is TEST_WITH_SUPERVISED_SESSION and its
+ * This is the case if the exam mode is TEST, or if the exam mode is PRACTICE_WITH_SUPERVISED_SESSION and its
  * supervised session has already ended (i.e. the exam has entered the practice phase).
  *
  * @param exam The exam to check, which might be undefined.
  * @returns True if the exam acts as a test exam, false otherwise.
  */
 export function isActingAsTestExam(exam?: Exam) {
-    return exam?.examMode === ExamMode.TEST || isAfterSupervisedSession(exam);
+    return exam?.examMode === ExamMode.PRACTICE || isAfterSupervisedSession(exam);
 }
 
 function isAfterSupervisedSession(exam?: Exam): boolean {
@@ -148,7 +148,7 @@ function isAfterSupervisedSession(exam?: Exam): boolean {
  * @returns The supervised session end date as a Dayjs object, or undefined if it cannot be calculated.
  */
 export function testExamSupervisedSessionEndDate(exam?: Exam): dayjs.Dayjs | undefined {
-    if (!(exam?.examMode === ExamMode.TEST_WITH_SUPERVISED_SESSION) || !exam?.startDate || exam.workingTime === undefined) {
+    if (!(exam?.examMode === ExamMode.PRACTICE_WITH_SUPERVISED_SESSION) || !exam?.startDate || exam.workingTime === undefined) {
         return undefined;
     }
     return dayjs(exam.startDate).add(exam.workingTime, 'seconds');
