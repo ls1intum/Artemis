@@ -57,6 +57,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupsConfiguration;
  * @param learningPathsEnabled                           whether learning paths are enabled
  * @param presentationAssessmentsEnabled                 whether presentation assessments are enabled
  * @param trainingEnabled                                whether training mode is enabled
+ * @param hasTeachingMaterial                            whether the course already contains teaching material, when requested for an instructor
  * @param numberOfStudents                               the optional student count
  * @param numberOfTeachingAssistants                     the optional teaching-assistant count
  * @param numberOfEditors                                the optional editor count
@@ -75,9 +76,10 @@ public record CourseManagementDTO(long id, String title, String shortName, @Null
         @Nullable Integer maxComplaints, @Nullable Integer maxTeamComplaints, int maxComplaintTimeDays, int maxRequestMoreFeedbackTimeDays, int maxComplaintTextLimit,
         int maxComplaintResponseTextLimit, @Nullable Integer presentationScore, @Nullable Integer maxPoints, @Nullable Integer accuracyOfScores, boolean complaintsEnabled,
         boolean requestMoreFeedbackEnabled, boolean athenaGradingFeedbackEnabled, boolean athenaFormativeFeedbackEnabled, boolean learningPathsEnabled,
-        boolean presentationAssessmentsEnabled, boolean trainingEnabled, @Nullable Long numberOfStudents, @Nullable Long numberOfTeachingAssistants, @Nullable Long numberOfEditors,
-        @Nullable Long numberOfInstructors, @Nullable OnlineCourseConfigurationResponseDTO onlineCourseConfiguration,
-        @Nullable TutorialGroupsConfigurationResponseDTO tutorialGroupsConfiguration, @Nullable CourseConfigurationResponseDTO courseConfiguration) {
+        boolean presentationAssessmentsEnabled, boolean trainingEnabled, @Nullable Boolean hasTeachingMaterial, @Nullable Long numberOfStudents,
+        @Nullable Long numberOfTeachingAssistants, @Nullable Long numberOfEditors, @Nullable Long numberOfInstructors,
+        @Nullable OnlineCourseConfigurationResponseDTO onlineCourseConfiguration, @Nullable TutorialGroupsConfigurationResponseDTO tutorialGroupsConfiguration,
+        @Nullable CourseConfigurationResponseDTO courseConfiguration) {
 
     /**
      * Maps a course without traversing any collection or uninitialized configuration association, and without the online
@@ -100,7 +102,7 @@ public record CourseManagementDTO(long id, String title, String shortName, @Null
      * @return the course management response
      */
     public static CourseManagementDTO of(Course course, @Nullable OnlineCourseConfiguration onlineConfiguration, @Nullable TutorialGroupsConfiguration tutorialConfiguration) {
-        return of(course, onlineConfiguration, tutorialConfiguration, course.getPresentationAssessmentsEnabled());
+        return of(course, onlineConfiguration, tutorialConfiguration, course.getPresentationAssessmentsEnabled(), null);
     }
 
     /**
@@ -111,10 +113,11 @@ public record CourseManagementDTO(long id, String title, String shortName, @Null
      * @param onlineConfiguration            the online course configuration, or null when the course has none or the user may not see it
      * @param tutorialConfiguration          the tutorial groups configuration, or null when the course has none or the user may not see it
      * @param presentationAssessmentsEnabled whether presentation assessments are enabled in the course
+     * @param hasTeachingMaterial            whether the course already contains teaching material, or null outside the instructor projection
      * @return the course management response
      */
     public static CourseManagementDTO of(Course course, @Nullable OnlineCourseConfiguration onlineConfiguration, @Nullable TutorialGroupsConfiguration tutorialConfiguration,
-            boolean presentationAssessmentsEnabled) {
+            boolean presentationAssessmentsEnabled, @Nullable Boolean hasTeachingMaterial) {
         CourseConfiguration configuration = course.getCourseConfiguration();
         return new CourseManagementDTO(course.getId(), course.getTitle(), course.getShortName(), course.getDescription(), course.getSemester(), course.getStartDate(),
                 course.getEndDate(), course.getEnrollmentStartDate(), course.getEnrollmentEndDate(), course.getUnenrollmentEndDate(), course.isTestCourse(), course.getLanguage(),
@@ -124,8 +127,8 @@ public record CourseManagementDTO(long id, String title, String shortName, @Null
                 course.getMaxTeamComplaints(), course.getMaxComplaintTimeDays(), course.getMaxRequestMoreFeedbackTimeDays(), course.getMaxComplaintTextLimit(),
                 course.getMaxComplaintResponseTextLimit(), course.getPresentationScore(), course.getMaxPoints(), course.getAccuracyOfScores(), course.getComplaintsEnabled(),
                 course.getRequestMoreFeedbackEnabled(), course.isAthenaGradingFeedbackEnabled(), course.isAthenaFormativeFeedbackEnabled(), course.getLearningPathsEnabled(),
-                presentationAssessmentsEnabled, course.isTrainingEnabled(), course.getNumberOfStudents(), course.getNumberOfTeachingAssistants(), course.getNumberOfEditors(),
-                course.getNumberOfInstructors(), onlineConfiguration != null ? OnlineCourseConfigurationResponseDTO.of(onlineConfiguration) : null,
+                presentationAssessmentsEnabled, course.isTrainingEnabled(), hasTeachingMaterial, course.getNumberOfStudents(), course.getNumberOfTeachingAssistants(),
+                course.getNumberOfEditors(), course.getNumberOfInstructors(), onlineConfiguration != null ? OnlineCourseConfigurationResponseDTO.of(onlineConfiguration) : null,
                 tutorialConfiguration != null ? TutorialGroupsConfigurationResponseDTO.of(tutorialConfiguration) : null,
                 configuration == null ? null : CourseConfigurationResponseDTO.of(configuration));
     }
