@@ -13,7 +13,7 @@
         "rangeMinimum": "Minimum selected value",
         "rangeMaximum": "Maximum selected value",
         "presentationScore": "Presentation score (%)",
-        "competencyWeight": "Relevance for the competency",
+        "competencyWeight": "{{ relevance }} for {{ title }}",
         "message": "Message",
         "importRegistrations": "Upload tutorial group registrations",
         "editComment": "Edit review comment",

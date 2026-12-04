@@ -50,7 +50,7 @@ export function getModeSectionInvalidReasons(exercise: Exercise): ValidationReas
 export function getGradingSectionInvalidReasons(exercise: Exercise, viewState: ExerciseValidationViewState): ValidationReason[] {
     const reasons: ValidationReason[] = [];
     validatePoints(exercise, reasons);
-    validateBonusPoints(exercise, reasons);
+    reasons.push(...getBonusPointsInvalidReasons(exercise));
     if (!viewState.isExamMode) {
         validateExampleSolutionPublicationDate(exercise, reasons);
         reasons.push(...getTimelineInvalidReasons(viewState.timelineStatus));
@@ -138,9 +138,10 @@ function validatePoints(exercise: Exercise, reasons: ValidationReason[]): void {
 }
 
 /** Every form hides the input and resets the value to 0 on save unless the score includes it, so a stale value is not the user's to fix. */
-function validateBonusPoints(exercise: Exercise, reasons: ValidationReason[]): void {
+export function getBonusPointsInvalidReasons(exercise: Exercise): ValidationReason[] {
+    const reasons: ValidationReason[] = [];
     if (exercise.includedInOverallScore !== IncludedInOverallScore.INCLUDED_COMPLETELY) {
-        return;
+        return reasons;
     }
 
     const bonusPoints = exercise.bonusPoints;
@@ -151,6 +152,7 @@ function validateBonusPoints(exercise: Exercise, reasons: ValidationReason[]): v
     } else if (bonusPoints > MAX_BONUS_POINTS) {
         reasons.push({ translateKey: 'artemisApp.exercise.form.bonusPoints.customMax', translateValues: {} });
     }
+    return reasons;
 }
 
 /** Derived from the dates rather than read off the flag {@link ExerciseService.validateDate} sets, so that it cannot lag behind them. */
