@@ -195,11 +195,6 @@ public class CourseUpdateResource {
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
         CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse, !oldTestCourse && existingCourse.isTestCourse() && courseRepository.existsByMainCourseId(courseId));
-        if (oldTestCourse && !existingCourse.isTestCourse()) {
-            // A course that is no test course any more has no main course
-            existingCourse.setMainCourseId(null);
-        }
-
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -233,7 +228,7 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.saveKeepingSeries(existingCourse);
+        Course result = courseRepository.saveKeepingSeries(existingCourse, oldTestCourse);
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
