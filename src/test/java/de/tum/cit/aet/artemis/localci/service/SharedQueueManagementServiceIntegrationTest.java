@@ -9,10 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.IntStream;
 
-import jakarta.persistence.EntityManagerFactory;
-
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
@@ -34,9 +30,6 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
 
     @Autowired
     private ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     /**
      * The scheduled push clears the shared "dockerImageCleanupInfo" map before it refills it from the database. A test that fills the same map itself (for example
@@ -88,7 +81,7 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
     }
 
     @Test
-    void testLastBuildDatesKeepNullImageAndDateGroups() {
+    void testLastBuildDatesWalkTheImageIndexAndSkipJobsWithoutImage() {
         assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).isEmpty();
 
         var started = ZonedDateTime.parse("2026-01-01T12:00:00+05:30");
@@ -99,17 +92,10 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         var imageBuilds = sharedQueueManagementService.findLastBuildDatesForDockerImages();
 
         assertThat(imageBuilds).extracting(DockerImageBuild::dockerImage, build -> build.lastBuildCompletionDate() == null ? null : build.lastBuildCompletionDate().toInstant())
-                .containsExactlyInAnyOrder(tuple("image1", started.plusMinutes(1).toInstant()), tuple("image2", null), tuple("", started.toInstant()),
-                        tuple(null, started.plusMinutes(2).toInstant()));
-        var dialect = entityManagerFactory.unwrap(SessionFactoryImplementor.class).getJdbcServices().getDialect();
-        assertThat(queryInterceptor.getStatements()).singleElement().satisfies(sql -> {
-            if (dialect instanceof PostgreSQLDialect) {
-                assertThat(sql.toLowerCase(Locale.ROOT)).contains("with recursive");
-            }
-            else {
-                assertThat(sql.toLowerCase(Locale.ROOT)).contains("group by");
-            }
-        });
+                .containsExactlyInAnyOrder(tuple("image1", started.plusMinutes(1).toInstant()), tuple("image2", null), tuple("", started.toInstant()));
+        // One probe for the first image, then the last start date and the next image for each of the three images.
+        assertThat(queryInterceptor.getQueryCount()).isEqualTo(1 + 2 * 3);
+        assertThat(queryInterceptor.getStatements()).noneMatch(sql -> sql.toLowerCase(Locale.ROOT).contains("group by"));
     }
 
     @Test
@@ -118,8 +104,10 @@ class SharedQueueManagementServiceIntegrationTest extends AbstractProgrammingInt
         buildJobRepository.saveAll(IntStream.range(0, 1024).mapToObj(index -> imageBuild("image" + index, started)).toList());
         buildJobRepository.save(imageBuild(null, started));
 
-        assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).hasSize(1025).extracting(DockerImageBuild::dockerImage).contains(null, "image1023");
+        assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).hasSize(1024).extracting(DockerImageBuild::dockerImage).doesNotContainNull()
+                .contains("image1023");
 
+        // A named image beyond the limit selects the grouped query, which also reports the group without an image.
         buildJobRepository.saveAll(List.of(imageBuild("overflow", started), imageBuild("image0", started.plusMinutes(1))));
 
         assertThat(sharedQueueManagementService.findLastBuildDatesForDockerImages()).hasSize(1026)

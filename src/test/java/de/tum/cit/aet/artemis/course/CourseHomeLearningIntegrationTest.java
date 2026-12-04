@@ -21,7 +21,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import de.tum.cit.aet.artemis.account.domain.User;
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.domain.CourseHomeWelcomeCase;
 import de.tum.cit.aet.artemis.course.service.home.CourseHomeLearningService;
@@ -44,9 +43,6 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Autowired
     private CourseHomeLearningService learning;
-
-    @Autowired
-    private DatabaseConfiguration databaseConfiguration;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -135,7 +131,8 @@ class CourseHomeLearningIntegrationTest extends AbstractSpringIntegrationIndepen
 
     @Test
     void releaseAndDeadlineUseUtcWithNonUtcPostgresSession() {
-        assumeTrue(databaseConfiguration.isPostgreSql());
+        // SET LOCAL TIME ZONE is PostgreSQL syntax; MySQL support is deprecated and its run skips this case.
+        assumeTrue(String.valueOf(jdbcTemplate.queryForObject("SELECT version()", String.class)).contains("PostgreSQL"));
         var open = exercise(base.minusHours(1), base.plusHours(4));
         var scheduled = exercise(base.plusMinutes(30), base.plusHours(6));
 

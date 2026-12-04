@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,7 +37,6 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.DockerImageBuild;
 import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
 import de.tum.cit.aet.artemis.core.dto.pageablesearch.FinishedBuildJobPageableSearchDTO;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -69,8 +69,6 @@ public class SharedQueueManagementService {
 
     private static final int INDEXED_IMAGE_LIMIT = 1024;
 
-    private final DatabaseConfiguration databaseConfiguration;
-
     private final BuildJobRepository buildJobRepository;
 
     private final DistributedDataAccessService distributedDataAccessService;
@@ -83,9 +81,8 @@ public class SharedQueueManagementService {
 
     private int runningBuildJobCount;
 
-    public SharedQueueManagementService(DatabaseConfiguration databaseConfiguration, BuildJobRepository buildJobRepository, ProfileService profileService,
-            DistributedDataAccessService distributedDataAccessService, Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService) {
-        this.databaseConfiguration = databaseConfiguration;
+    public SharedQueueManagementService(BuildJobRepository buildJobRepository, ProfileService profileService, DistributedDataAccessService distributedDataAccessService,
+            Optional<LocalCIQueueWebsocketService> localCIQueueWebsocketService) {
         this.buildJobRepository = buildJobRepository;
         this.profileService = profileService;
         this.distributedDataAccessService = distributedDataAccessService;
@@ -154,10 +151,24 @@ public class SharedQueueManagementService {
         }
     }
 
+    /**
+     * Finds the last build start date of every named docker image by probing the image index once per image, so the cost depends on the number of images rather than
+     * on the number of build jobs. More images than {@link #INDEXED_IMAGE_LIMIT} fall back to one grouped query, which reads every build job.
+     * Build jobs without an image are left out, because nothing could be cleaned up for them.
+     *
+     * @return the last build start date per image, which is null for an image whose build jobs never started
+     */
     Set<DockerImageBuild> findLastBuildDatesForDockerImages() {
-        // MySQL already uses a loose index scan for the grouped MAX.
-        return databaseConfiguration.isPostgreSql() ? buildJobRepository.findLastBuildDatesUsingImageIndex(INDEXED_IMAGE_LIMIT)
-                : buildJobRepository.findAllLastBuildDatesForDockerImages();
+        Set<DockerImageBuild> lastBuildDates = new HashSet<>();
+        String dockerImage = buildJobRepository.findFirstDockerImage();
+        while (dockerImage != null) {
+            if (lastBuildDates.size() == INDEXED_IMAGE_LIMIT) {
+                return buildJobRepository.findAllLastBuildDatesForDockerImages();
+            }
+            lastBuildDates.add(new DockerImageBuild(dockerImage, buildJobRepository.findLastBuildStartDate(dockerImage)));
+            dockerImage = buildJobRepository.findNextDockerImage(dockerImage);
+        }
+        return lastBuildDates;
     }
 
     public void pauseBuildAgent(String agent) {

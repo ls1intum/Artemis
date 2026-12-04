@@ -2,21 +2,13 @@ package de.tum.cit.aet.artemis.core.config;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.sql.Connection;
-import java.sql.SQLException;
-
-import javax.sql.DataSource;
-
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
-import org.springframework.util.function.SingletonSupplier;
 
 import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 
@@ -35,26 +27,6 @@ import de.tum.cit.aet.artemis.core.repository.base.RepositoryImpl;
 @EnableJpaAuditing(auditorAwareRef = "springSecurityAuditorAware")
 @EnableTransactionManagement
 public class DatabaseConfiguration {
-
-    private final SingletonSupplier<String> databaseProduct;
-
-    public DatabaseConfiguration(ObjectProvider<DataSource> dataSource) {
-        this.databaseProduct = SingletonSupplier.of(() -> identifyDatabase(dataSource.getObject()));
-    }
-
-    /** @return whether the first connection identified PostgreSQL as the database product */
-    public boolean isPostgreSql() {
-        return "PostgreSQL".equals(databaseProduct.obtain());
-    }
-
-    private static String identifyDatabase(DataSource dataSource) {
-        try (Connection connection = dataSource.getConnection()) {
-            return connection.getMetaData().getDatabaseProductName();
-        }
-        catch (SQLException e) {
-            throw new DataAccessResourceFailureException("Cannot identify the database product", e);
-        }
-    }
 
     /** Spring Data looks up this concrete type when creating each repository factory. */
     @Bean
