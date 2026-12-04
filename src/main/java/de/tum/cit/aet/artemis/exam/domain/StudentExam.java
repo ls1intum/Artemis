@@ -283,8 +283,8 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return the ZonedDateTime that marks the exam end for this student (excluding grace period), or null for test exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDate(Exam exam, ZonedDateTime startedDate, int workingTime) {
-        return individualEndDate(exam.getExamMode(), exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null, exam.getStartDate(),
-                startedDate, workingTime);
+        return individualEndDate(exam.getExamMode(), exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
+                exam.getStartDate(), startedDate, workingTime);
     }
 
     /**
@@ -300,7 +300,7 @@ public class StudentExam extends AbstractAuditingEntity {
      */
     public static ZonedDateTime individualEndDate(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime examStartDate, ZonedDateTime startedDate,
             int workingTime) {
-        if (examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
+        if (examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
             if (startedDate == null) {
                 return null;
             }
@@ -329,7 +329,7 @@ public class StudentExam extends AbstractAuditingEntity {
      * @return the ZonedDateTime that marks the exam end for this student including the grace period, or null for test exams with undefined startedDate
      */
     public static ZonedDateTime individualEndDateWithGracePeriod(Exam exam, ZonedDateTime startedDate, int workingTime) {
-        return individualEndDateWithGracePeriod(exam.getExamMode(), exam.getExamMode() == ExamMode.TEST_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
+        return individualEndDateWithGracePeriod(exam.getExamMode(), exam.getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION ? exam.getSupervisedSessionEndDate() : null,
                 exam.getStartDate(), exam.getGracePeriod(), startedDate, workingTime);
     }
 
@@ -348,7 +348,7 @@ public class StudentExam extends AbstractAuditingEntity {
     public static ZonedDateTime individualEndDateWithGracePeriod(ExamMode examMode, ZonedDateTime supervisedSessionEndDate, ZonedDateTime examStartDate, Integer gracePeriod,
             ZonedDateTime startedDate, int workingTime) {
         int gracePeriodInSeconds = Objects.requireNonNullElse(gracePeriod, 0);
-        if (examMode == ExamMode.TEST || examMode == ExamMode.TEST_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
+        if (examMode == ExamMode.PRACTICE || examMode == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && startedDate != null && !startedDate.isBefore(supervisedSessionEndDate)) {
             if (startedDate == null) {
                 return null;
             }
