@@ -150,6 +150,7 @@
                 "tutorialGroups": "Übungsgruppen",
                 "faqs": "FAQs",
                 "success": "Kursmaterial erfolgreich importiert",
+                "noneImported": "Es wurden keine Kursinhalte übernommen.",
                 "partialSuccess": "Kursmaterial wurde importiert, aber einige Elemente sind fehlgeschlagen: {{ errors }}",
                 "noOptionsSelected": "Bitte wähle mindestens eine Option zum Importieren aus"
             },
@@ -493,6 +494,43 @@
             "quickActions": {
                 "title": "Schnellaktionen",
                 "description": "Kursinhalte und Teilnehmende auf einen Blick verwalten."
+            },
+            "preparation": {
+                "title": "Erste Lehrveranstaltung vorbereiten",
+                "dismiss": "Zur Kursübersicht",
+                "share": "PDFs hochladen",
+                "create": "Aufgabe oder Quiz erstellen",
+                "reuse": "Kursinhalte importieren",
+                "settings": "Kurseinstellungen",
+                "wizard": "Einrichtungsassistent",
+                "loading": "Kursinhalte werden geladen …",
+                "loadError": "Die Kursinhalte konnten nicht geladen werden.",
+                "retry": "Erneut versuchen",
+                "noUnits": "Diese Vorlesung enthält noch kein Material. Öffne sie, um Inhalte hinzuzufügen.",
+                "scheduled": "Freigabe am {{ date }}.",
+                "released": "Für eingeschriebene Studierende freigegeben.",
+                "releasedInArtemis": "In Artemis freigegeben.",
+                "releasedVariant": "In der Variantengruppe freigegeben. Studierende können diese Variante auswählen.",
+                "releasedLti": "In Artemis freigegeben. Teile den Startlink in deiner Lernplattform.",
+                "hidden": "Für Studierende verborgen.",
+                "courseStarts": "Der Kurs erscheint ab {{ date }} auf der Kursübersicht der Studierenden.",
+                "importedMaterial": "Übernommene Kursinhalte",
+                "itemUnavailable": "Dieser Inhalt ist nicht mehr verfügbar.",
+                "uploadedPdfs": "Hochgeladene PDFs",
+                "checkAccess": "Zugang für Studierende",
+                "manageStudents": "Studierende verwalten",
+                "checkLti": "LTI-Einstellungen prüfen",
+                "registrationLink": "Einschreibelink für Studierende",
+                "checkEnrollment": "Einschreibeeinstellungen",
+                "access": {
+                    "staff": "Das Kursteam schreibt Studierende ein.",
+                    "lti": "Studierende öffnen den Kurs über Links in deiner Lernplattform.",
+                    "ltiUnconfigured": "Verbinde eine Lernplattform, um LTI-Startlinks zu teilen.",
+                    "ltiUnavailable": "LTI ist nicht verfügbar. Kontaktiere die Artemis-Administration oder wähle eine andere Einschreibeoption.",
+                    "selfOpen": "Berechtigte Studierende können sich selbst einschreiben.",
+                    "selfScheduled": "Die Selbsteinschreibung beginnt am {{ start }}.",
+                    "selfClosed": "Die Selbsteinschreibung endete am {{ end }}."
+                }
             },
             "onboarding": {
                 "title": "Kurs-Einrichtungsassistent",
