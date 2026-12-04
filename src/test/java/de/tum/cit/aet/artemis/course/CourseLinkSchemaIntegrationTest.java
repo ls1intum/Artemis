@@ -2,11 +2,13 @@ package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
 import java.time.ZonedDateTime;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
@@ -21,6 +23,12 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
     private static final ZonedDateTime FIXED_START = ZonedDateTime.parse("2026-01-01T00:00:00Z");
 
+    /**
+     * The check constraint exists on PostgreSQL only, because MySQL refuses it. {@code CourseLinkService} enforces the same rules for every database.
+     */
+    @Value("${zonky.test.database.type:POSTGRES}")
+    private String databaseType;
+
     @Autowired
     private CourseTestRepository courseRepository;
 
@@ -29,6 +37,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
     @Test
     void saveCourse_withMainCourseAndNotTestCourse_isRejectedByDatabase() {
+        assumeCheckConstraintExists();
         Course mainCourse = createCourse("a", false);
         Course course = createCourse("b", false);
         course.setMainCourseId(mainCourse.getId());
@@ -38,6 +47,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
     @Test
     void saveCourse_withMainCourseAndSeries_isRejectedByDatabase() {
+        assumeCheckConstraintExists();
         Course mainCourse = createCourse("c", false);
         CourseSeries series = courseSeriesRepository.save(new CourseSeries("Series"));
         Course testCourse = createCourse("d", true);
@@ -49,6 +59,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
     @Test
     void saveCourse_withMainCourseEqualToItself_isRejectedByDatabase() {
+        assumeCheckConstraintExists();
         Course testCourse = createCourse("e", true);
         testCourse.setMainCourseId(testCourse.getId());
 
@@ -92,6 +103,10 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
         assertThat(courseRepository.findPreviousInstance(series.getId(), current.getStartDate(), current.getId())).map(Course::getId).contains(previous.getId());
         assertThat(courseRepository.findPreviousInstance(series.getId(), oldest.getStartDate(), oldest.getId())).isEmpty();
+    }
+
+    private void assumeCheckConstraintExists() {
+        assumeThat(databaseType).as("the check constraint exists on PostgreSQL only").isEqualToIgnoringCase("POSTGRES");
     }
 
     private Course createCourseInSeries(String suffix, CourseSeries series, ZonedDateTime startDate) {

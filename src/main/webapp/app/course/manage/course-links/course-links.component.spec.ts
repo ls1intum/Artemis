@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { CourseForImportDTOPagingService } from 'app/course/shared/services/course-for-import-dto-paging-service';
@@ -141,6 +141,73 @@ describe('CourseLinksComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="main-course-link"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="previous-course-choice"]')).toBeNull();
         expect(component['labelOf'](4)).toBe('Software Engineering (WS25/26)');
+    });
+
+    it('should search the courses on the server when text is typed into the select', () => {
+        vi.useFakeTimers();
+        try {
+            createComponent();
+            courseSearchService.search.mockReturnValue(of({ resultsOnPage: [{ id: 12, title: 'Algorithms', semester: 'WS24/25' }], numberOfPages: 1 }));
+
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(courseSearchService.search).toHaveBeenLastCalledWith(expect.objectContaining({ searchTerm: 'algo' }), { courseId: 5 });
+            expect(component['options']().map((option) => option.id)).toEqual([12]);
+            // the previous instance stays chosen and keeps its name although the search no longer lists it
+            expect(component['choices']().find((option) => option.id === 4)?.label).toBe('Software Engineering (WS25/26)');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should keep the options that are shown when a search fails', () => {
+        vi.useFakeTimers();
+        try {
+            createComponent();
+            courseSearchService.search.mockReturnValue(throwError(() => ({ status: 500 })));
+
+            component['onSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(component['options']().map((option) => option.id)).toEqual([4, 8]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should ignore the response of an earlier course when the course changes', () => {
+        const slowLinks = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.getLinks.mockReturnValueOnce(slowLinks);
+        createComponent();
+        // the user moves on to another course while the first one is still loading
+        linksService.getLinks.mockReturnValue(of({ previousCourseId: 8 }));
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+
+        slowLinks.next({ seriesId: 2, previousCourseId: 4 });
+
+        expect(component['selected']()).toBe(8);
+        expect(component['links']()).toEqual({ previousCourseId: 8 });
+    });
+
+    it('should keep the way out of the series reachable when the course is turned into a test course', () => {
+        linksService.getLinks.mockReturnValue(of({ seriesId: 2 }));
+        linksService.setPreviousCourse.mockReturnValue(of({}));
+        createComponent(true);
+
+        const remove = fixture.nativeElement.querySelector('[data-testid="remove-from-series"]');
+        expect(remove).not.toBeNull();
+        remove.click();
+
+        expect(linksService.setPreviousCourse).toHaveBeenCalledWith(5, null);
+    });
+
+    it('should not offer to leave a series to a test course that is in none', () => {
+        linksService.getLinks.mockReturnValue(of({ mainCourseId: 4 }));
+        createComponent(true);
+
+        expect(fixture.nativeElement.querySelector('[data-testid="remove-from-series"]')).toBeNull();
     });
 
     it('should name a course by its id when it is not among the courses of the user', () => {

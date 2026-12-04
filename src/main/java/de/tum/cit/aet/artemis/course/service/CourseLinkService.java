@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.course.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.util.List;
-
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -98,21 +96,8 @@ public class CourseLinkService {
             // The previous instance is derived from the start dates, so a course that does not start earlier would never be the previous one
             throw new BadRequestAlertException("The previous course must start before the course", ENTITY_NAME, "courseLinkPreviousNotEarlier");
         }
-        Long courseSeriesId = course.getSeriesId();
-        Long previousSeriesId = previous.getSeriesId();
-        if (courseSeriesId != null && previousSeriesId != null) {
-            if (!courseSeriesId.equals(previousSeriesId)) {
-                throw new BadRequestAlertException("The courses belong to different series. Remove one of them from its series first.", ENTITY_NAME, "courseLinkDifferentSeries");
-            }
-        }
-        else if (previousSeriesId != null) {
-            courseRepository.updateSeriesId(course.getId(), previousSeriesId);
-        }
-        else if (courseSeriesId != null) {
-            courseRepository.updateSeriesId(previous.getId(), courseSeriesId);
-        }
-        else {
-            courseSeriesRepository.createSeriesFor(previous.getTitle(), List.of(course.getId(), previous.getId()));
+        if (!courseSeriesRepository.joinSeries(course.getId(), previous.getId(), previous.getTitle())) {
+            throw new BadRequestAlertException("The courses belong to different series. Remove one of them from its series first.", ENTITY_NAME, "courseLinkDifferentSeries");
         }
     }
 
@@ -138,33 +123,6 @@ public class CourseLinkService {
     public void deleteSeriesIfWithoutCourses(Long seriesId) {
         if (seriesId != null) {
             courseSeriesRepository.deleteIfWithoutCourses(seriesId);
-        }
-    }
-
-    /**
-     * Keeps the links consistent when a course update turns the test course flag on or off. Call it after the update was
-     * applied to the entity and before it is saved.
-     * <ul>
-     * <li>A course that has test courses cannot become a test course, because a test course is never the main course of another one.</li>
-     * <li>A course in a series cannot become a test course, because test courses are in no series.</li>
-     * <li>A test course that stops being one no longer has a main course.</li>
-     * </ul>
-     *
-     * @param course        the updated course
-     * @param wasTestCourse whether the course was a test course before the update
-     * @throws BadRequestAlertException with the key {@code courseLinkHasTestCourses} or {@code courseLinkInSeries}
-     */
-    public void applyTestCourseChange(Course course, boolean wasTestCourse) {
-        if (!wasTestCourse && course.isTestCourse()) {
-            if (courseRepository.existsByMainCourseId(course.getId())) {
-                throw new BadRequestAlertException("A course that has test courses cannot become a test course itself", ENTITY_NAME, "courseLinkHasTestCourses");
-            }
-            if (course.getSeriesId() != null) {
-                throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", ENTITY_NAME, "courseLinkInSeries");
-            }
-        }
-        else if (wasTestCourse && !course.isTestCourse()) {
-            course.setMainCourseId(null);
         }
     }
 

@@ -132,6 +132,7 @@
                     optionValue="id"
                     [showClear]="true"
                     [filter]="true"
+                    (filterChange)="previousCourseSearch.emit($event)"
                     formControlName="previousCourseId"
                 />
             </tumaet-ui-form-field>

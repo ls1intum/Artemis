@@ -50,6 +50,12 @@ export class CourseRequestFormComponent {
     /** The courses that can be named as the previous instance of the requested course. The choice is only offered when there are some. */
     previousCourseOptions = input<PreviousCourseOption[]>([]);
 
+    /** Whether the options are the result of a search on the server: an empty result then is a search without a match, and the choice stays visible. */
+    previousCourseSearchable = input<boolean>(false);
+
+    /** The text typed into the search field of the previous course select, for a parent that searches the courses on the server. */
+    previousCourseSearch = output<string>();
+
     /** Emitted when the form values change */
     formChange = output<void>();
 
@@ -69,7 +75,7 @@ export class CourseRequestFormComponent {
     });
 
     /** The choice is not offered for a test course, which is not an instance of a recurring course, nor when there is nothing to choose. */
-    protected readonly showPreviousCourse = computed(() => !this.isTestCourse() && this.previousCourseChoices().length > 0);
+    protected readonly showPreviousCourse = computed(() => !this.isTestCourse() && (this.previousCourseChoices().length > 0 || this.previousCourseSearchable()));
 
     /** The value the grade-relevant control holds, i.e. the choice for a regular course. It is kept while the course is marked as a test course. */
     private readonly gradeRelevantChoice = signal(true);

@@ -1,4 +1,5 @@
 import dayjs from 'dayjs/esm';
+import { CourseForImportDTO } from 'app/course/shared/entities/course.model';
 
 export enum CourseRequestStatus {
     PENDING = 'PENDING',
@@ -99,6 +100,19 @@ export function toPreviousCourseOption(course: { id: number; title?: string; sem
 }
 
 /**
+ * Turns the courses of a search result into the options of the previous course select. Test courses are left out, because a test course
+ * is not an instance of a recurring course.
+ *
+ * @param courses the courses, as the server lists them
+ * @param excludedCourseId a course that is not offered, e.g. the course whose previous instance is chosen
+ */
+export function toPreviousCourseOptions(courses: CourseForImportDTO[] | undefined, excludedCourseId?: number): PreviousCourseOption[] {
+    return (courses ?? [])
+        .filter((course): course is CourseForImportDTO & { id: number } => course.id !== undefined && course.id !== excludedCourseId && !course.testCourse)
+        .map(toPreviousCourseOption);
+}
+
+/**
  * The error keys of the server that the alert service already explains, so the components add no generic message to them.
  */
 export const COURSE_REQUEST_ALERTED_ERROR_KEYS: readonly string[] = [
@@ -106,4 +120,5 @@ export const COURSE_REQUEST_ALERTED_ERROR_KEYS: readonly string[] = [
     'courseRequestTestCourseTitleTooLong',
     'courseRequestTestCourseWithPreviousCourse',
     'courseRequestPreviousCourseIsTestCourse',
+    'courseRequestPreviousCourseNotEarlier',
 ];

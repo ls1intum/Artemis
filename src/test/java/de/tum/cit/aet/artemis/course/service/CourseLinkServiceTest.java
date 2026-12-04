@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.ZonedDateTime;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,6 +126,31 @@ class CourseLinkServiceTest extends AbstractSpringIntegrationIndependentTest {
     }
 
     @Test
+    void joinSeriesOf_concurrentlyWithTheSamePreviousCourse_putsAllCoursesIntoOneSeries() {
+        for (int round = 0; round < 5; round++) {
+            Course previous = createCourse("Previous " + round, false, FIXED_START.minusYears(1));
+            Course first = createCourse("First " + round, false, FIXED_START);
+            Course second = createCourse("Second " + round, false, FIXED_START.plusYears(1));
+            CountDownLatch start = new CountDownLatch(1);
+
+            CompletableFuture<Void> firstLink = CompletableFuture.runAsync(() -> {
+                awaitStart(start);
+                courseLinkService.joinSeriesOf(first, previous);
+            });
+            CompletableFuture<Void> secondLink = CompletableFuture.runAsync(() -> {
+                awaitStart(start);
+                courseLinkService.joinSeriesOf(second, previous);
+            });
+            start.countDown();
+            CompletableFuture.allOf(firstLink, secondLink).join();
+
+            Long seriesId = courseRepository.findByIdElseThrow(previous.getId()).getSeriesId();
+            assertThat(seriesId).isNotNull();
+            assertThat(courseRepository.findAllBySeriesId(seriesId)).extracting(Course::getId).containsExactlyInAnyOrder(previous.getId(), first.getId(), second.getId());
+        }
+    }
+
+    @Test
     void removeFromSeries_ofLastMember_deletesSeries() {
         Course previous = createCourse("Previous", false, FIXED_START.minusYears(1));
         Course course = createCourse("Current", false, FIXED_START);
@@ -179,6 +206,16 @@ class CourseLinkServiceTest extends AbstractSpringIntegrationIndependentTest {
         assertThat(links.seriesId()).isNotNull();
         assertThat(links.mainCourseId()).isNull();
         assertThat(courseLinkService.getLinks(courseRepository.findByIdElseThrow(previous.getId())).previousCourseId()).isNull();
+    }
+
+    private static void awaitStart(CountDownLatch start) {
+        try {
+            start.await();
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private Course createCourse(String title, boolean testCourse, ZonedDateTime startDate) {

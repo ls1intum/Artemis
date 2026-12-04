@@ -216,6 +216,63 @@ describe('CourseRequestComponent', () => {
         expect(reloaded.previousCourseOptions().map((option) => option.id)).toEqual([7]);
     });
 
+    it('should search the courses of the user on the server when text is typed into the select', () => {
+        vi.useFakeTimers();
+        try {
+            courseSearchService.search.mockReturnValue(of({ resultsOnPage: [{ id: 12, title: 'Algorithms', semester: 'WS24/25' }], numberOfPages: 1 }));
+
+            component['onPreviousCourseSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(courseSearchService.search).toHaveBeenLastCalledWith(expect.objectContaining({ searchTerm: 'algo' }));
+            expect(component.previousCourseOptions()).toEqual([{ id: 12, label: 'Algorithms (WS24/25)' }]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should keep the chosen previous course and its name when a search no longer lists it', () => {
+        vi.useFakeTimers();
+        try {
+            component.form.patchValue({ previousCourseId: 7 });
+            courseSearchService.search.mockReturnValue(of({ resultsOnPage: [{ id: 12, title: 'Algorithms', semester: 'WS24/25' }], numberOfPages: 1 }));
+
+            component['onPreviousCourseSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(component.previousCourseOptions().map((option) => option.id)).toEqual([12, 7]);
+            expect(component.previousCourseOptions()[1].label).toBe('Software Engineering (WS25/26)');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should keep the options that are shown when a search fails', () => {
+        vi.useFakeTimers();
+        try {
+            courseSearchService.search.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+            component['onPreviousCourseSearch']('algo');
+            vi.advanceTimersByTime(300);
+
+            expect(component.previousCourseOptions().map((option) => option.id)).toEqual([7]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('should keep offering the choice while a search finds no course', () => {
+        expect(component.previousCourseSearchable()).toBe(true);
+    });
+
+    it('should not offer the choice to a user without courses', () => {
+        courseSearchService.search.mockReturnValue(of({ resultsOnPage: [], numberOfPages: 0 }));
+
+        const reloaded = TestBed.createComponent(CourseRequestComponent).componentInstance;
+
+        expect(reloaded.previousCourseSearchable()).toBe(false);
+    });
+
     it('should submit the previous course of the request and forget it afterwards', () => {
         courseRequestService.create.mockReturnValue(of({} as CourseRequest));
         component.form.patchValue({
@@ -293,6 +350,7 @@ describe('CourseRequestComponent', () => {
         'courseRequestTestCourseTitleTooLong',
         'courseRequestTestCourseWithPreviousCourse',
         'courseRequestPreviousCourseIsTestCourse',
+        'courseRequestPreviousCourseNotEarlier',
     ])('should leave the message for %s to the alert service', (errorKey) => {
         const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testNC' } }, status: 400 });
         courseRequestService.create.mockReturnValue(throwError(() => errorResponse));

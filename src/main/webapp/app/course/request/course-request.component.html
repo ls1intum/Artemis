@@ -11,6 +11,8 @@
                     [dateRangeInvalid]="dateRangeInvalid()"
                     [showReasonPlaceholder]="true"
                     [previousCourseOptions]="previousCourseOptions()"
+                    [previousCourseSearchable]="previousCourseSearchable()"
+                    (previousCourseSearch)="onPreviousCourseSearch($event)"
                 />
 
                 <div class="flex justify-end">

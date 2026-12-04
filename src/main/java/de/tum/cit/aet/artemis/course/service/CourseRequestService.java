@@ -266,6 +266,10 @@ public class CourseRequestService {
         if (updateDTO.testCourse() || !Objects.equals(updateDTO.previousCourseId(), courseRequest.getPreviousCourseId())) {
             validatePreviousCourse(updateDTO, userRepository.findByIdWithAuthoritiesElseThrow(courseRequest.getRequester().getId()));
         }
+        else if (updateDTO.previousCourseId() != null && !updateDTO.startDate().equals(courseRequest.getStartDate())) {
+            // The start date moved: the unchanged previous course must still start earlier, unless it was deleted since
+            courseRepository.findById(updateDTO.previousCourseId()).ifPresent(previousCourse -> validatePreviousCourseStartsEarlier(previousCourse, updateDTO));
+        }
 
         courseRequest.setTitle(updateDTO.title());
         courseRequest.setShortName(updateDTO.shortName());
@@ -316,7 +320,7 @@ public class CourseRequestService {
      *
      * @param requestData the request data to check
      * @param requester   the user the request is made for, with the authorities loaded
-     * @throws BadRequestAlertException if the request is a test course, or the previous course is one
+     * @throws BadRequestAlertException if the request is a test course, or the previous course is one or does not start before the requested course
      * @throws AccessForbiddenException if the requester is no editor of the previous course
      */
     private void validatePreviousCourse(CourseRequestCreateDTO requestData, User requester) {
@@ -334,6 +338,17 @@ public class CourseRequestService {
         if (previousCourse.isTestCourse()) {
             throw new BadRequestAlertException("A test course cannot be the previous course", CourseRequest.ENTITY_NAME, "courseRequestPreviousCourseIsTestCourse");
         }
+        validatePreviousCourseStartsEarlier(previousCourse, requestData);
+    }
+
+    /**
+     * Checks that the previous course starts before the requested course. The link is derived from the start dates, so accepting the request could not link the
+     * courses otherwise.
+     */
+    private static void validatePreviousCourseStartsEarlier(Course previousCourse, CourseRequestCreateDTO requestData) {
+        if (!previousCourse.getStartDate().isBefore(requestData.startDate())) {
+            throw new BadRequestAlertException("The previous course must start before the requested course", CourseRequest.ENTITY_NAME, "courseRequestPreviousCourseNotEarlier");
+        }
     }
 
     /**
@@ -349,7 +364,8 @@ public class CourseRequestService {
                 try {
                     courseLinkService.joinSeriesOf(createdCourse, previousCourse.get());
                 }
-                catch (BadRequestAlertException e) {
+                catch (RuntimeException e) {
+                    // The courses are stored already, so the request is accepted without the link instead of staying pending and blocking the next attempt
                     log.warn("The course {} created for request {} cannot continue course {}: {}", createdCourse.getId(), courseRequest.getId(), previousCourseId, e.getMessage());
                 }
             }
@@ -358,7 +374,13 @@ public class CourseRequestService {
             }
         }
         if (additionalTestCourse != null) {
-            courseLinkService.setMainCourse(additionalTestCourse, createdCourse);
+            try {
+                courseLinkService.setMainCourse(additionalTestCourse, createdCourse);
+            }
+            catch (RuntimeException e) {
+                log.warn("The test course {} created for request {} cannot be linked to course {}: {}", additionalTestCourse.getId(), courseRequest.getId(), createdCourse.getId(),
+                        e.getMessage());
+            }
         }
     }
 

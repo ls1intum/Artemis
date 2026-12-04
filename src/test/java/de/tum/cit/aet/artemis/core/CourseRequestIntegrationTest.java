@@ -1219,6 +1219,20 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "pcinstructor1", roles = "USER")
+    void createCourseRequest_withPreviousCourseThatDoesNotStartEarlier_isRejected() throws Exception {
+        Course previous = createPreviousCourse();
+        previous.setStartDate(FIXED_START);
+        courseRepository.save(previous);
+        userUtilService.enrollPrefixedUsersInCourse(previous, TEST_PREFIX + "pc");
+
+        request.postWithResponseBody("/api/course/course-requests", newCreateDTOWithPreviousCourse("PRVLATE", previous.getId(), false), CourseRequestDTO.class,
+                HttpStatus.BAD_REQUEST);
+
+        assertThat(courseRequestRepository.findOneByShortNameIgnoreCase("PRVLATE")).isEmpty();
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "admin", roles = "ADMIN")
     void acceptCourseRequest_withPreviousCourse_joinsSeries() throws Exception {
         Course previous = createPreviousCourse();
@@ -1278,6 +1292,8 @@ class CourseRequestIntegrationTest extends AbstractSpringIntegrationIndependentT
     private Course createPreviousCourse() {
         userUtilService.addUsers(TEST_PREFIX + "pc", 0, 0, 0, 1);
         Course previous = courseUtilService.createCourse();
+        previous.setStartDate(FIXED_START.minusYears(1));
+        previous = courseRepository.save(previous);
         // The roles are written last: saving a course that was read before would remove them again.
         userUtilService.enrollPrefixedUsersInCourse(previous, TEST_PREFIX + "pc");
         return previous;
