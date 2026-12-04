@@ -119,6 +119,7 @@ export class CourseRequestsComponent implements OnInit {
         endDate: [undefined as dayjs.Dayjs | undefined, [Validators.required]],
         testCourse: [false],
         gradeRelevant: [true],
+        additionalTestCourse: [false],
         reason: ['', [Validators.required]],
     });
     /** Whether edit date range is invalid */
@@ -209,6 +210,11 @@ export class CourseRequestsComponent implements OnInit {
             return;
         }
 
+        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+            // The alert service already explains the problem with the additional test course, so no generic message is added
+            return;
+        }
+
         onError(this.alertService, error);
     }
 
@@ -275,6 +281,7 @@ export class CourseRequestsComponent implements OnInit {
             testCourse: request.testCourse ?? false,
             // The control holds the choice for a regular course; the form shows a test course as not grade-relevant on its own
             gradeRelevant: request.testCourse ? true : (request.gradeRelevant ?? true),
+            additionalTestCourse: request.additionalTestCourse ?? false,
             reason: request.reason,
         });
         this.editModalVisible.set(true);
@@ -305,6 +312,8 @@ export class CourseRequestsComponent implements OnInit {
             testCourse,
             // A test course is never grade relevant, whatever the (disabled) control still holds
             gradeRelevant: !testCourse && (this.editForm.get('gradeRelevant')!.value ?? true),
+            // A test course cannot ask for another one, whatever the (hidden) control still holds
+            additionalTestCourse: !testCourse && (this.editForm.get('additionalTestCourse')!.value ?? false),
             reason: this.editForm.get('reason')!.value!,
         };
 
@@ -343,6 +352,11 @@ export class CourseRequestsComponent implements OnInit {
             if (suggestedShortName) {
                 this.editForm.patchValue({ shortName: suggestedShortName });
             }
+            return;
+        }
+
+        if (errorKey === 'courseRequestTestCourseShortNameExists' || errorKey === 'courseRequestTestCourseTitleTooLong') {
+            // The alert service already explains the problem with the additional test course, so no generic message is added
             return;
         }
 

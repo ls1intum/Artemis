@@ -33,6 +33,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     const progress: PoolProgress = { running: false, total: 10, toGenerate: 0, toJudge: 0, judged: 9, accepted: 7, rejected: 2, failed: 1, modelConfigured: true };
     const settings: PoolSettings = {
+        studentPracticeEnabled: false,
         poolGenerationEnabled: false,
         singleChoiceQuestionsPerLectureUnit: 12,
         multipleChoiceEnabled: false,
@@ -286,8 +287,83 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.isInstructor()).toBe(false);
         expect(component.canReview()).toBe(true);
+        component.refresh();
         expect(poolService.getSettings).not.toHaveBeenCalled();
         expect(component.settings()).toBeUndefined();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-course-access"]')).toBeNull();
+    });
+
+    it('should enable student practice without starting a build or scheduling one, and confirm before disabling', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        const build = vi.spyOn(poolService, 'startBuild');
+        const confirmation = fixture.debugElement.injector.get(TumAetUiConfirmationService);
+        const toggle = fixture.nativeElement.querySelector('[data-testid="pool-student-practice-toggle"]') as HTMLButtonElement;
+
+        toggle.click();
+        fixture.detectChanges();
+        expect(access).toHaveBeenCalledWith(1, true);
+        expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true });
+        expect(confirmation.request(undefined)).toBeUndefined();
+
+        toggle.click();
+        expect(access).toHaveBeenCalledTimes(1);
+        confirmation.close(undefined);
+        expect(component.settings()?.studentPracticeEnabled).toBe(true);
+        toggle.click();
+        confirmation.request(undefined)!.accept();
+
+        expect(access).toHaveBeenLastCalledWith(1, false);
+        expect(component.settings()).toEqual(settings);
+        expect(overnight).not.toHaveBeenCalled();
+        expect(build).not.toHaveBeenCalled();
+    });
+
+    it('should schedule overnight generation with practice off and restore the switch when a change fails', async () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const schedule = vi
+            .spyOn(poolService, 'updateOvernightGeneration')
+            .mockReturnValueOnce(of(undefined))
+            .mockReturnValueOnce(throwError(() => new Error('failed')));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
+        const alert = vi.spyOn(alertService, 'error');
+        const toggle = fixture.nativeElement.querySelector('#pool-generation-enabled') as HTMLInputElement;
+        await fixture.whenStable();
+
+        toggle.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(schedule).toHaveBeenCalledWith(1, true);
+        expect(component.settings()).toEqual({ ...settings, poolGenerationEnabled: true });
+        expect(toggle.checked).toBe(true);
+        expect(toggle.disabled).toBe(false);
+        toggle.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(schedule).toHaveBeenLastCalledWith(1, false);
+        expect(toggle.checked).toBe(true);
+        expect(component.settings()?.poolGenerationEnabled).toBe(true);
+        expect(alert).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.settings.saveFailed');
+        expect(access).not.toHaveBeenCalled();
+    });
+
+    it('should keep course changes independent from a pending practice update', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        const pending = new Subject<void>();
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        params.next({ courseId: '1' });
+        component.toggleStudentPractice();
+        component.toggleStudentPractice();
+        expect(access).toHaveBeenCalledOnce();
+        expect(component.isSavingSettings()).toBe(true);
+
+        params.next({ courseId: '2' });
+        pending.next();
+        expect(component.isSavingSettings()).toBe(false);
+        expect(component.settings()?.studentPracticeEnabled).toBe(false);
     });
 
     it('should group questions by competency and lecture unit and filter by the selected competency', () => {
@@ -1215,7 +1291,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.runningBuildSettings()).toEqual(buildSettings);
         expect(component.runningBuildFacts().map((fact) => fact.values['count'])).toEqual([10, 5, 12, undefined]);
-        expect(component.settingsFacts().map((fact) => fact.changed)).toEqual([false, true, true, false, false]);
+        expect(component.settingsFacts().map((fact) => fact.changed)).toEqual([false, true, true, false]);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-build-settings-summary"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelectorAll('[data-testid="pool-settings-summary"] [data-changed]')).toHaveLength(2);
 
@@ -1607,6 +1683,54 @@ describe('QuizQuestionPoolComponent', () => {
         expect(errorSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.reviewFailed');
         expect(component.questions().find((q) => q.id === 1)?.reviewState).toBe('PENDING');
         expect(component.busyQuestionIds().has(1)).toBe(false);
+    });
+
+    it('should retry a failed initial instructor settings request and show externally changed course options on refresh', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        const external = { ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true };
+        vi.mocked(poolService.getSettings)
+            .mockReturnValueOnce(throwError(() => new Error('failed')))
+            .mockReturnValueOnce(of(external));
+        params.next({ courseId: '1' });
+        expect(component.settings()).toBeUndefined();
+
+        component.refresh();
+        fixture.detectChanges();
+
+        expect(component.settings()).toEqual(external);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-course-access"]')).not.toBeNull();
+    });
+
+    it('should ignore late settings reads after another refresh, an access update, or a generation form save', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const slow = new Subject<PoolSettings>();
+        const external = { ...settings, poolGenerationEnabled: true };
+        vi.mocked(poolService.getSettings).mockReturnValueOnce(slow).mockReturnValueOnce(of(external)).mockReturnValue(slow);
+        component.refresh();
+        component.refresh();
+        slow.next(settings);
+        expect(component.settings()).toEqual(external);
+
+        const pending = new Subject<void>();
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        component.toggleStudentPractice();
+        const externalGeneration = { ...external, singleChoiceQuestionsPerLectureUnit: 6 };
+        vi.mocked(poolService.getSettings).mockReturnValueOnce(of(externalGeneration));
+        component.refresh();
+        component.refresh();
+        pending.next();
+        pending.complete();
+        slow.next(settings);
+        const enabled = { ...externalGeneration, studentPracticeEnabled: true };
+        expect(component.settings()).toEqual(enabled);
+
+        component.refresh();
+        const generation = { ...enabled, singleChoiceQuestionsPerLectureUnit: 30 };
+        vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(generation));
+        component.saveSettings(generation);
+        slow.next(settings);
+        expect(component.settings()).toEqual(generation);
     });
 
     it('should reload progress and questions on refresh', () => {

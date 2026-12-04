@@ -69,6 +69,7 @@ describe('GlobalSearchModalComponent', () => {
         learningPaths: false,
         communication: false,
         training: false,
+        smartQuizzes: false,
     };
     const mockCourseManagementService = { getCourseAvailableTabs: vi.fn(() => of(noTabs)) };
 

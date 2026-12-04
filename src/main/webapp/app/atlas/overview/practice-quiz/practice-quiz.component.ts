@@ -1,7 +1,8 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { EMPTY, Observable, Subscription, catchError, finalize, forkJoin, of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
 import { faHistory } from '@fortawesome/free-solid-svg-icons/faHistory';
@@ -61,14 +62,16 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
     // 2. Component inputs & signals
     readonly activeCourseId = signal<number | undefined>(undefined);
 
-    readonly state = signal<'OVERVIEW' | 'QUIZ' | 'REVIEW'>('OVERVIEW');
+    readonly state = signal<'OVERVIEW' | 'QUIZ' | 'REVIEW' | 'UNAVAILABLE'>('OVERVIEW');
     readonly isLoading = signal<boolean>(false);
     readonly isSubmitting = signal<boolean>(false);
     readonly errorMessage = signal<string | null>(null);
 
     readonly currentSession = signal<PracticeSessionDTO | null>(null);
     readonly reviewSession = signal<PracticeSessionReviewDTO | null>(null);
-    readonly pastSessions = signal<PracticeSessionSummaryDTO[]>([]);
+    readonly pastSessions = signal<PracticeSessionSummaryDTO[] | undefined>(undefined);
+    readonly practiceReady = signal<boolean | undefined>(undefined);
+    readonly checkingReadiness = signal(false);
 
     // Questions and selections for active QUIZ mode
     readonly activeQuestions = signal<MultipleChoiceQuestion[]>([]);
@@ -101,6 +104,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                     this.cancelCourseRequests();
                     this.resetView();
                     this.pastSessions.set([]);
+                    this.practiceReady.set(undefined);
                     this.errorMessage.set(null);
                 }
                 this.activeCourseId.set(id);
@@ -121,6 +125,28 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.isSubmitting.set(false);
     }
 
+    /** A course or platform switch can revoke access while any practice request is in flight. */
+    private guardPracticeAccess<T>(request: Observable<T>): Observable<T> {
+        return request.pipe(
+            catchError((error: HttpErrorResponse) => {
+                if (error.status !== 403) {
+                    return throwError(() => error);
+                }
+                this.cancelCourseRequests();
+                this.resetView();
+                this.pastSessions.set([]);
+                this.practiceReady.set(undefined);
+                this.state.set('UNAVAILABLE');
+                return EMPTY;
+            }),
+        );
+    }
+
+    /** A temporary failure in one part of the overview leaves the other available. A 403 closes both. */
+    private overviewResult<T>(request: Observable<T>): Observable<T | undefined> {
+        return request.pipe(catchError((error: HttpErrorResponse) => (error.status === 403 ? throwError(() => error) : of(undefined))));
+    }
+
     /**
      * Loads past sessions and checks if an unfinished session is currently active.
      */
@@ -135,34 +161,44 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
 
         // Check for an active session in progress first
         this.courseRequests.add(
-            this.practiceQuizService.getCurrentSession(cId).subscribe({
-                next: (session) => {
-                    if (session && session.questions && session.questions.length > 0) {
-                        this.setupQuizSession(session);
-                        this.isLoading.set(false);
-                    } else {
-                        this.loadPastSessions(cId);
-                    }
-                },
+            this.guardPracticeAccess(this.practiceQuizService.getCurrentSession(cId)).subscribe({
+                next: (session) => this.showSessionOrOverview(cId, session),
                 error: () => {
-                    this.loadPastSessions(cId);
+                    this.loadOverviewDetails(cId);
                 },
             }),
         );
     }
 
-    private loadPastSessions(cId: number): void {
+    private loadOverviewDetails(cId: number): void {
+        // This refresh supersedes a readiness check started from the overview or review.
+        this.cancelCourseRequests();
+        this.isLoading.set(true);
+        this.practiceReady.set(undefined);
+        const overview = forkJoin({
+            sessions: this.overviewResult(this.practiceQuizService.getPastSessions(cId)),
+            ready: this.overviewResult(this.practiceQuizService.isPracticeReady(cId)),
+        });
         this.courseRequests.add(
-            this.practiceQuizService.getPastSessions(cId).subscribe({
-                next: (sessions) => {
-                    this.pastSessions.set(sessions);
-                    this.isLoading.set(false);
-                },
-                error: (err) => {
-                    this.isLoading.set(false);
-                    this.errorMessage.set(this.readableError(err, 'Failed to load past sessions.'));
-                },
+            this.guardPracticeAccess(overview).subscribe(({ sessions, ready }) => {
+                this.pastSessions.set(sessions);
+                this.practiceReady.set(ready);
+                this.isLoading.set(false);
             }),
+        );
+    }
+
+    checkReadiness(): void {
+        const courseId = this.activeCourseId();
+        if (!courseId || this.practiceReady() !== undefined || this.checkingReadiness() || (this.state() === 'OVERVIEW' && this.isLoading())) {
+            return;
+        }
+        this.checkingReadiness.set(true);
+        const readiness = this.overviewResult(this.practiceQuizService.isPracticeReady(courseId));
+        this.courseRequests.add(
+            this.guardPracticeAccess(readiness)
+                .pipe(finalize(() => this.checkingReadiness.set(false)))
+                .subscribe((ready) => this.practiceReady.set(ready)),
         );
     }
 
@@ -171,7 +207,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
      */
     startNewQuiz(): void {
         const cId = this.activeCourseId();
-        if (!cId || this.isLoading()) {
+        if (!cId || this.isLoading() || !this.practiceReady()) {
             return;
         }
 
@@ -179,14 +215,17 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.practiceQuizService.startSession(cId).subscribe({
-                next: (session) => {
-                    this.setupQuizSession(session);
-                    this.isLoading.set(false);
-                },
+            this.guardPracticeAccess(this.practiceQuizService.startSession(cId)).subscribe({
+                next: (session) => this.showSessionOrOverview(cId, session),
                 error: (err) => {
                     this.isLoading.set(false);
-                    const msg = this.readableError(err, 'No quiz questions available for practice in this course yet.');
+                    if (err?.error?.message === 'error.noQuestionsAvailable') {
+                        // The last eligible question may have been withdrawn after the overview loaded.
+                        this.practiceReady.set(false);
+                        this.backToOverview();
+                        return;
+                    }
+                    const msg = this.readableError(err, 'Failed to start the practice quiz.');
                     this.alertService.error(msg);
                     this.errorMessage.set(msg);
                 },
@@ -207,11 +246,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.practiceQuizService.resumeSession(cId, sessionId).subscribe({
-                next: (session) => {
-                    this.setupQuizSession(session);
-                    this.isLoading.set(false);
-                },
+            this.guardPracticeAccess(this.practiceQuizService.resumeSession(cId, sessionId)).subscribe({
+                next: (session) => this.showSessionOrOverview(cId, session),
                 error: (err) => {
                     this.isLoading.set(false);
                     const msg = this.readableError(err, 'Failed to resume the practice session.');
@@ -220,6 +256,17 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
                 },
             }),
         );
+    }
+
+    private showSessionOrOverview(courseId: number, session: PracticeSessionDTO | null): void {
+        if (session?.questions?.length) {
+            this.setupQuizSession(session);
+            this.isLoading.set(false);
+        } else {
+            // An empty attempt can coexist with other eligible questions in the course.
+            this.resetView();
+            this.loadOverviewDetails(courseId);
+        }
     }
 
     setupQuizSession(session: PracticeSessionDTO): void {
@@ -297,7 +344,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         const submission: PracticeSubmissionDTO = { answers };
 
         this.courseRequests.add(
-            this.practiceQuizService.submitSession(cId, session.id, submission).subscribe({
+            this.guardPracticeAccess(this.practiceQuizService.submitSession(cId, session.id, submission)).subscribe({
                 next: (review) => {
                     this.setupReview(review);
                     this.currentSession.set(null);
@@ -319,7 +366,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
      */
     openReview(sessionId: number): void {
         const cId = this.activeCourseId();
-        if (!cId) {
+        if (!cId || this.isLoading()) {
             return;
         }
 
@@ -327,7 +374,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.errorMessage.set(null);
 
         this.courseRequests.add(
-            this.practiceQuizService.getSessionReview(cId, sessionId).subscribe({
+            this.guardPracticeAccess(this.practiceQuizService.getSessionReview(cId, sessionId)).subscribe({
                 next: (review) => {
                     this.setupReview(review);
                     this.isLoading.set(false);
@@ -393,6 +440,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.reviewSelectedAnswerOptions.set(selections);
         this.questionScores.set(scores);
         this.state.set('REVIEW');
+        // Resuming directly into a session skips the overview's readiness check.
+        this.checkReadiness();
     }
 
     /**
@@ -406,8 +455,7 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.resetView();
         const cId = this.activeCourseId();
         if (cId) {
-            this.isLoading.set(true);
-            this.loadPastSessions(cId);
+            this.loadOverviewDetails(cId);
         }
     }
 
@@ -420,6 +468,8 @@ export class PracticeQuizComponent implements OnInit, OnDestroy {
         this.activeQuestions.set([]);
         this.selectedAnswerOptions.set({});
         this.reviewQuestions.set([]);
+        this.reviewSelectedAnswerOptions.set({});
+        this.questionScores.set({});
         this.reviewSubmittedResult.set(undefined);
     }
 

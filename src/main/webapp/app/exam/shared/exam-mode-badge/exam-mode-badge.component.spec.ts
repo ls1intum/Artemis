@@ -26,7 +26,7 @@ describe('ExamModeBadgeComponent', () => {
     });
 
     it('should display the test exam badge', () => {
-        fixture.componentRef.setInput('examMode', ExamMode.TEST);
+        fixture.componentRef.setInput('examMode', ExamMode.PRACTICE);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
@@ -49,7 +49,7 @@ describe('ExamModeBadgeComponent', () => {
         expect(icon.componentInstance.icon()).toBe(faGraduationCap);
     });
     it('should display the supervised session label with the supervised session icon', () => {
-        fixture.componentRef.setInput('examMode', ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        fixture.componentRef.setInput('examMode', ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         fixture.detectChanges();
 
         const tag = fixture.debugElement.query(By.css('[data-testid="exam-mode-tag"]'));
