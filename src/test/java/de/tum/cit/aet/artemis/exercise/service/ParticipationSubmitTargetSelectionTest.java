@@ -212,7 +212,7 @@ class ParticipationSubmitTargetSelectionTest {
 
     private void exam(boolean testExam) {
         var exam = new Exam();
-        exam.setExamMode(testExam ? ExamMode.TEST : ExamMode.REAL);
+        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
         var group = new ExerciseGroup();
         group.setExam(exam);
         exercise.setExerciseGroup(group);
