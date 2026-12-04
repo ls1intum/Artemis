@@ -151,6 +151,15 @@ describe('ChecklistPanelComponent', () => {
         expect(component.analysisResult()).toBeDefined();
     });
 
+    it('hides competency suggestions while keeping the quality checklist available in Simple mode', () => {
+        fixture.componentRef.setInput('showCompetencies', false);
+        component.analysisResult.set(mockResponse);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid=checklist-section-competencies]').hidden).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid=checklist-section-quality]').hidden).toBe(false);
+    });
+
     describe('Category chips', () => {
         it('colors a known category in any case and falls back to the neutral color', () => {
             expect(component.getCategoryColorClass('CLARITY')).toBe('bg-(--primary) text-white');
@@ -583,6 +592,9 @@ describe('ChecklistPanelComponent', () => {
         });
 
         it('should clear linked and created competency titles when full analyze completes', () => {
+            fixture.componentRef.setInput('showCompetencies', false);
+            const saved = new CompetencyExerciseLink({ id: 1, title: 'Loops' } as Competency, component.exercise(), HIGH_COMPETENCY_LINK_WEIGHT);
+            fixture.componentRef.setInput('competencyLinks', [saved]);
             component.linkedCompetencyTitles.set(new Set(['loops']));
             component.createdCompetencyTitles.set(new Set(['recursion']));
             vi.spyOn(apiService, 'analyzeChecklist').mockReturnValue(of(mockResponse) as any);
@@ -592,7 +604,8 @@ describe('ChecklistPanelComponent', () => {
 
             expect(component.linkedCompetencyTitles().size).toBe(0);
             expect(component.createdCompetencyTitles().size).toBe(0);
-            expect(emitSpy).toHaveBeenCalledWith([]);
+            expect(emitSpy).not.toHaveBeenCalled();
+            expect(component.competencyLinks()).toEqual([saved]);
         });
 
         it('should accumulate stale sections across multiple actions', () => {
@@ -669,7 +682,7 @@ describe('ChecklistPanelComponent', () => {
 
             expect(component.linkedCompetencyTitles().size).toBe(0);
             expect(component.createdCompetencyTitles().size).toBe(0);
-            expect(emitSpy).toHaveBeenCalledWith([]);
+            expect(emitSpy).not.toHaveBeenCalled();
         });
 
         it('should NOT emit competencyLinksChange when non-competencies section is reanalyzed', () => {
