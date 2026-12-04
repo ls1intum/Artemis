@@ -170,6 +170,8 @@ export class ExamParticipationLiveEventsService {
             }
             this.studentExam = studentExam;
             const supersedesPendingHistory = this.activeHistoryRequestVersion === this.historyRequestVersion;
+            const promptId = this.latestWorkingTimePromptId;
+            const hasUnacknowledgedPrompt = promptId !== undefined && !this.lastAcknowledgedEventStatus?.acknowledgedEvents[promptId]?.user;
             this.historyRequestVersion++;
             this.pendingTimerReconciliation = undefined;
             this.historyDeadline = undefined;
@@ -178,13 +180,13 @@ export class ExamParticipationLiveEventsService {
             // The UI now has the freshly loaded timer. A replay must not reinstall an earlier event over it.
             this.timerUpdateApplies = false;
             if (studentExam?.id === this.studentExamId) {
-                // A practice cover has no timer subscriber. A live change can still be waiting for its first
-                // delivery when the start response arrives. Confirm it before the running timer replays it.
+                // The exam bar replaces the cover. Recheck a pending prompt or timer change against this attempt before replaying it.
                 const update = this.latestTimerUpdate;
                 if (
                     studentExam?.started &&
                     !studentExam.submitted &&
                     (supersedesPendingHistory ||
+                        hasUnacknowledgedPrompt ||
                         (update && update.newWorkingTime !== studentExam.workingTime && !this.lastAcknowledgedEventStatus?.acknowledgedEvents[update.id]?.system)) &&
                     !this.fetchEventsTimeoutHandle
                 ) {
@@ -466,21 +468,25 @@ export class ExamParticipationLiveEventsService {
                 fetchedEvents.forEach((event) => this.convertEventDatesFromServer(event));
                 // The history endpoint orders events by descending ID.
                 const latest = fetchedEvents.find((event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE);
-                if (version === this.historyRequestVersion && responseStudentExamId !== null) {
-                    const deadline = response.headers.get('X-Artemis-Individual-End');
-                    this.historyDeadline = deadline ? dayjs(deadline) : null;
-                    if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
-                        this.latestWorkingTimeChange = latest && this.historyDeadline && this.historyConfirmsUpdate(latest, this.historyDeadline) ? latest : undefined;
-                        // A later schedule-only update sets the deadline, but only an actual duration change needs acknowledgment.
-                        const realChange = fetchedEvents.find(
-                            (event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && !this.isScheduleOnlyWorkingTimeUpdate(event),
-                        );
-                        this.latestWorkingTimePromptId = realChange && realChange.newWorkingTime === this.latestWorkingTimeChange?.newWorkingTime ? realChange.id : undefined;
+                if (version === this.historyRequestVersion) {
+                    if (responseStudentExamId !== null) {
+                        const deadline = response.headers.get('X-Artemis-Individual-End');
+                        this.historyDeadline = deadline ? dayjs(deadline) : null;
+                        if (!this.historyDeadline || !this.latestWorkingTimeChange || (latest && latest.id >= this.latestWorkingTimeChange.id)) {
+                            this.latestWorkingTimeChange = latest && this.historyDeadline && this.historyConfirmsUpdate(latest, this.historyDeadline) ? latest : undefined;
+                            this.latestWorkingTimePromptId = this.findWorkingTimePromptId(fetchedEvents, this.latestWorkingTimeChange?.newWorkingTime);
+                        }
+                    } else if (this.historyDeadline === undefined && !this.latestWorkingTimeChange) {
+                        // Older servers omit the deadline. Only use history that agrees with the loaded attempt and has not been overtaken by a socket event.
+                        const matchesAttempt = latest && !this.studentExam?.ended && latest.newWorkingTime === this.studentExam?.workingTime;
+                        this.latestWorkingTimePromptId =
+                            matchesAttempt && (!this.latestTimerUpdate || latest.id >= this.latestTimerUpdate.id)
+                                ? this.findWorkingTimePromptId(fetchedEvents, latest.newWorkingTime)
+                                : undefined;
                     }
-                }
-
-                if (version === this.historyRequestVersion && latest) {
-                    this.reconcileTimerUpdate(latest, responseStudentExamId === null ? undefined : this.historyDeadline);
+                    if (latest) {
+                        this.reconcileTimerUpdate(latest, responseStudentExamId === null ? undefined : this.historyDeadline);
+                    }
                 }
 
                 // Build a set of IDs already present in the in-memory array (from WebSocket delivery)
@@ -633,14 +639,12 @@ export class ExamParticipationLiveEventsService {
         return event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && (event as WorkingTimeUpdateEvent).oldWorkingTime === (event as WorkingTimeUpdateEvent).newWorkingTime;
     }
 
-    /** Whether the student can still use a working time change, including a personal extension beyond the regular exam end. */
-    private isWorkingTimeRelevant(event: ExamLiveEvent): boolean {
-        const update = this.latestWorkingTimeChange;
-        // When a change reopens the attempt, only that change needs acknowledging. Earlier events stay in history.
-        if ((this.studentExam?.ended || !this.isWritingWindowOpen()) && event.id !== this.latestWorkingTimePromptId) {
-            return false;
-        }
-        return this.isWritingWindowOpen(update, event.createdDate);
+    private findWorkingTimePromptId(events: ExamLiveEvent[], workingTime: number | undefined): number | undefined {
+        // History is newest first. Schedule-only updates can confirm the timer but never need acknowledgment.
+        const change = events.find(
+            (event): event is WorkingTimeUpdateEvent => event.eventType === ExamLiveEventType.WORKING_TIME_UPDATE && !this.isScheduleOnlyWorkingTimeUpdate(event),
+        );
+        return change && change.newWorkingTime === workingTime ? change.id : undefined;
     }
 
     private reconcileTimerUpdate(latest: WorkingTimeUpdateEvent, deadline: dayjs.Dayjs | null | undefined): void {
@@ -733,7 +737,9 @@ export class ExamParticipationLiveEventsService {
                     !(event.eventType === ExamLiveEventType.PROBLEM_STATEMENT_UPDATE && event.createdDate.isBefore(resolveExamStartDate())) &&
                     // Suppress schedule-only working time updates (working time unchanged); they only drive the countdown
                     !this.isScheduleOnlyWorkingTimeUpdate(event) &&
-                    (event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE || this.isWorkingTimeRelevant(event)),
+                    // Reloading a reopened attempt must not turn a superseded change back into a prompt.
+                    (event.eventType !== ExamLiveEventType.WORKING_TIME_UPDATE ||
+                        (event.id === this.latestWorkingTimePromptId && this.isWritingWindowOpen(this.latestWorkingTimeChange, event.createdDate))),
             ),
             tap((event: ExamLiveEvent) => this.setEventAcknowledgeTimestamps(event)),
             distinct((event) => event.id),

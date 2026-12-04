@@ -531,6 +531,57 @@ describe('ExamParticipationLiveEventsService', () => {
         expect(overlayEvents.mock.calls.map(([event]) => event.id)).toEqual([52]);
     });
 
+    it.each([
+        { acknowledged: false, legacy: false },
+        { acknowledged: true, legacy: false },
+        { acknowledged: false, legacy: true },
+        { acknowledged: true, legacy: true },
+    ])('keeps superseded changes in history on reload (acknowledged: $acknowledged, legacy: $legacy)', ({ acknowledged, legacy }) => {
+        const now = dayjs();
+        const startDate = now.subtract(10, 'minutes');
+        const reduction = { id: 51, createdDate: startDate.add(2, 'minutes'), eventType: ExamLiveEventType.WORKING_TIME_UPDATE, oldWorkingTime: 5400, newWorkingTime: 60 };
+        const earlierExtension = { ...reduction, id: 50, createdDate: startDate, oldWorkingTime: 1800, newWorkingTime: 5400 };
+        const extension = { ...reduction, id: 52, createdDate: now.subtract(1, 'minute'), oldWorkingTime: 60, newWorkingTime: 5400 };
+        if (acknowledged) {
+            vi.mocked(mockLocalStorageService.retrieve).mockReturnValue(
+                JSON.stringify({ 42: { lastChange: now.unix(), acknowledgedEvents: { 52: { user: now.unix(), system: 0 } } } }),
+            );
+        }
+        const attempt = { id: 42, started: true, ended: false, workingTime: 5400, exam: { id: 24, course: { id: 12 }, startDate } };
+        // Reloading after the extension returns an active attempt with the full 90 minutes.
+        currentlyLoadedStudentExamSubject.next(attempt);
+        const prompts = vi.fn();
+        const history = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(prompts);
+        service.observeAllEvents().subscribe(history);
+        clearTimeout(service['fetchEventsTimeoutHandle']);
+        service['fetchEventsTimeoutHandle'] = undefined;
+        // A request from before the reload can return the earlier 90-minute grant first.
+        service['fetchPreviousExamEvents']();
+        const url = '/api/exam/courses/12/exams/24/student-exams/live-events?studentExamId=42';
+        const stale = httpMock.expectOne(url);
+        currentlyLoadedStudentExamSubject.next(attempt);
+        const headers: Record<string, string> = legacy ? {} : { 'X-Artemis-Student-Exam-Id': '42', 'X-Artemis-Individual-End': startDate.add(5400, 'seconds').toISOString() };
+        stale.flush([earlierExtension], { headers });
+        expect(prompts).not.toHaveBeenCalled();
+        httpMock.expectOne(url).flush([extension, reduction, earlierExtension], { headers });
+        expect(history.mock.lastCall?.[0].map((event: ExamLiveEvent) => event.id)).toEqual([52, 51, 50]);
+        expect(prompts.mock.calls.map(([event]) => event.id)).toEqual(acknowledged ? [] : [52]);
+
+        // The cover and exam bar subscribe separately. Keep the current grant available until the student acknowledges it.
+        currentlyLoadedStudentExamSubject.next(attempt);
+        const examBarPrompts = vi.fn();
+        service.observeNewEventsAsUser([], startDate).subscribe(examBarPrompts);
+        if (acknowledged) {
+            httpMock.expectNone(url);
+        } else {
+            httpMock.expectOne(url).flush([extension, reduction, earlierExtension], { headers });
+        }
+        service['replayEvents']();
+        expect(examBarPrompts.mock.calls.map(([event]) => event.id)).toEqual(acknowledged ? [] : [52]);
+        service.reset();
+    });
+
     it.each([1800, 5400])('reconciles an in-flight extension with a newer socket duration of %i seconds', (duration) => {
         const now = dayjs();
         vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(now);
