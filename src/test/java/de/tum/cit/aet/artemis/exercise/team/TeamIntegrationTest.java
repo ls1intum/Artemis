@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -444,7 +446,14 @@ class TeamIntegrationTest extends AbstractSpringIntegrationIndependentBatchTest 
     void testGetTeam() throws Exception {
         Team team = teamUtilService.addTeamForExercise(exercise, tutor);
 
-        TeamResponseDTO serverTeam = assertThatDb(() -> request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class)).hasBeenCalledAtMostTimes(6);
+        queryInterceptor.startQueryCount();
+        TeamResponseDTO serverTeam = request.get(resourceUrl() + "/" + team.getId(), HttpStatus.OK, TeamResponseDTO.class);
+        // The CSP response header may refresh the cached LTI platform origins once during this request.
+        List<String> statements = queryInterceptor.getStatements();
+        Predicate<String> loadsLtiPlatforms = Pattern.compile("^select [\\w., ]+ from lti_platform_configuration \\w+$").asMatchPredicate();
+        assertThat(statements).filteredOn(loadsLtiPlatforms).as("LTI platform cache refreshes").hasSizeLessThanOrEqualTo(1);
+        assertThat(statements).filteredOn(loadsLtiPlatforms.negate()).as("queries for the team request").hasSizeLessThanOrEqualTo(6);
+
         assertThat(serverTeam.name()).as("Team name was fetched correctly").isEqualTo(team.getName());
         assertThat(serverTeam.shortName()).as("Team short name was fetched correctly").isEqualTo(team.getShortName());
         assertThat(loginsOf(serverTeam)).as("Team students were fetched correctly").containsExactlyInAnyOrderElementsOf(loginsOf(team.getStudents()));
