@@ -1,8 +1,9 @@
 import { Component, computed, inject, input, viewChild } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ButtonSize, ButtonType } from 'app/shared-ui/components/buttons/button/button.component';
 import { Course } from 'app/course/shared/entities/course.model';
-import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
+import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiPopoverComponent } from '@tumaet/ui-angular/popover';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -38,6 +39,9 @@ interface ExerciseModalRow {
 export class AddExercisePopoverComponent {
     private readonly profileService = inject(ProfileService);
 
+    private readonly featureToggles = inject(FeatureToggleService);
+    private readonly programmingEnabled = toSignal(this.featureToggles.getFeatureToggleActive(FeatureToggle.ProgrammingExercises), { initialValue: false });
+
     protected readonly ButtonType = ButtonType;
     protected readonly ButtonSize = ButtonSize;
     protected readonly FeatureToggle = FeatureToggle;
@@ -71,6 +75,8 @@ export class AddExercisePopoverComponent {
     protected readonly exerciseTypes = computed(() => {
         return this.allExerciseTypes.filter((exerciseType) => {
             switch (exerciseType.type) {
+                case ExerciseType.PROGRAMMING:
+                    return this.programmingEnabled();
                 case ExerciseType.TEXT:
                     return this.profileService.isModuleFeatureActive(MODULE_FEATURE_TEXT);
                 case ExerciseType.MODELING:
@@ -84,6 +90,7 @@ export class AddExercisePopoverComponent {
     });
 
     course = input.required<Course>();
+    readonly fromPreparation = input(false);
 
     addExercisePopover = viewChild<TumAetUiPopoverComponent>('addExercisePopover');
 
