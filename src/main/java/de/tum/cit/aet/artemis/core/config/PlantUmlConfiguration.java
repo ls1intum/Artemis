@@ -18,7 +18,7 @@ import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.connectors.PlantUmlHealthIndicator;
 
 @Lazy
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @Conditional(CoreOrHyperionWorkerEnabled.class)
 public class PlantUmlConfiguration {
 
@@ -30,7 +30,7 @@ public class PlantUmlConfiguration {
      * @return the renderer HTTP client
      */
     @Bean
-    public RestClient plantUmlRestClient(RestClient.Builder builder, @Value("${artemis.plantuml.url}") String url) {
+    public static RestClient plantUmlRestClient(RestClient.Builder builder, @Value("${artemis.plantuml.url}") String url) {
         return builder.requestFactory(requestFactory(Duration.ofSeconds(2), Duration.ofSeconds(10))).baseUrl(url).build();
     }
 
@@ -42,7 +42,7 @@ public class PlantUmlConfiguration {
      */
     @Bean
     @Profile(PROFILE_CORE)
-    public PlantUmlHealthIndicator plantumlHealthIndicator(@Qualifier("plantUmlRestClient") RestClient client) {
+    public static PlantUmlHealthIndicator plantumlHealthIndicator(@Qualifier("plantUmlRestClient") RestClient client) {
         var probe = client.mutate().requestFactory(requestFactory(Duration.ofSeconds(1), Duration.ofSeconds(1))).build();
         return new PlantUmlHealthIndicator(new PlantUmlClientService(probe));
     }
