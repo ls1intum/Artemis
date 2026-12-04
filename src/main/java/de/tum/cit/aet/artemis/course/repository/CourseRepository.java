@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.LockModeType;
+
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -19,6 +21,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -30,6 +33,7 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -120,6 +124,41 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             applyRequestedConfigurations(course, saved.getId());
         }
         return saved;
+    }
+
+    /**
+     * Locks the row of a course until the end of the transaction, the same lock {@link CourseSeriesRepository#lockCoursesInOrder(Collection)} takes before a course joins a
+     * series.
+     *
+     * @param courseId the course to lock
+     * @return the id of the locked course, empty if there is no such course
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c.id
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Long> lockCourseById(@Param("courseId") long courseId);
+
+    /**
+     * Stores the settings of a course without losing a link to a series that was made after the course was read. The series is written only by the statements
+     * that link courses, never from the course that is read for the settings form, so the course is locked like a join locks it, the series it has now is read, and that one is
+     * stored. A course that turned into a test course in the meantime is not stored while it is in a series, because a test course is in no series.
+     *
+     * @param course the course with the new settings
+     * @return the stored course
+     * @throws BadRequestAlertException if the course is a test course and is in a series by now
+     */
+    @Transactional // ok because the course is locked, its series read and the settings stored together
+    default Course saveKeepingSeries(Course course) {
+        lockCourseById(course.getId());
+        Long currentSeriesId = findSeriesIdByCourseId(course.getId()).orElse(null);
+        if (course.isTestCourse() && currentSeriesId != null) {
+            throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", Course.ENTITY_NAME, "courseLinkInSeries");
+        }
+        course.setSeriesId(currentSeriesId);
+        return save(course);
     }
 
     /**

@@ -335,6 +335,50 @@ describe('CourseLinksComponent', () => {
         expect(alertService.success).not.toHaveBeenCalled();
     });
 
+    it('should read the links again when the answer of a save arrives after the course was loaded again', () => {
+        const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValue(firstSave);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        // the user visits another course and comes back, and the second load reads the links before the save was stored
+        linksService.getLinks.mockReturnValueOnce(of({ previousCourseId: 9 })).mockReturnValueOnce(of({ seriesId: 2, previousCourseId: 4 }));
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('courseId', 5);
+        fixture.detectChanges();
+        expect(component['links']()).toEqual({ seriesId: 2, previousCourseId: 4 });
+        linksService.getLinks.mockClear();
+        linksService.getLinks.mockReturnValueOnce(of({ seriesId: 2, previousCourseId: 8 }));
+
+        firstSave.next({ seriesId: 2, previousCourseId: 8 });
+
+        expect(linksService.getLinks).toHaveBeenCalledTimes(1);
+        expect(linksService.getLinks).toHaveBeenCalledWith(5);
+        expect(component['links']()).toEqual({ seriesId: 2, previousCourseId: 8 });
+        expect(component['selected']()).toBe(8);
+        // the answer itself does not touch the busy state of this visit and shows no message
+        expect(component['isSaving']()).toBe(false);
+        expect(alertService.success).not.toHaveBeenCalled();
+    });
+
+    it('should not read the links again when the answer of a save arrives while another course is shown', () => {
+        const firstSave = new Subject<{ seriesId: number; previousCourseId: number }>();
+        linksService.setPreviousCourse.mockReturnValue(firstSave);
+        createComponent();
+        component['selected'].set(8);
+        component['save']();
+        linksService.getLinks.mockReturnValue(of({ previousCourseId: 9 }));
+        fixture.componentRef.setInput('courseId', 6);
+        fixture.detectChanges();
+        linksService.getLinks.mockClear();
+
+        firstSave.next({ seriesId: 2, previousCourseId: 8 });
+
+        expect(linksService.getLinks).not.toHaveBeenCalled();
+        expect(component['links']()).toEqual({ previousCourseId: 9 });
+    });
+
     it('should keep the way out of the series reachable when the course is turned into a test course', () => {
         linksService.getLinks.mockReturnValue(of({ seriesId: 2 }));
         linksService.setPreviousCourse.mockReturnValue(of({}));
