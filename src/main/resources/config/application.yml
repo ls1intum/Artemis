@@ -415,6 +415,8 @@ info:
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
     # The host of Artemis itself is always allowed. Empty (the default) allows every host.
     allowedImageHosts: ''
+    # Enables seasonal decorations in the client, for example the Christmas logo in the navbar from 24 to 26 December.
+    seasonalFeaturesEnabled: false
 
 # ===================================================================
 # JHipster specific properties
