@@ -91,6 +91,18 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
 
+    /**
+     * What the pasted key calls for before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse; this only
+     * tells the user earlier and in more detail. Only the first word is read, because that names the algorithm.
+     */
+    get keyHint(): 'rsa' | 'postQuantum' | undefined {
+        const algorithm = this.displayedSshKey.trim().split(/\s+/, 1)[0];
+        if (algorithm.startsWith('ssh-rsa')) {
+            return 'rsa';
+        }
+        return algorithm.includes('mldsa') ? 'postQuantum' : undefined;
+    }
+
     ngOnInit() {
         this.setMessageBasedOnOS(getOS());
         this.currentDate.set(dayjs());

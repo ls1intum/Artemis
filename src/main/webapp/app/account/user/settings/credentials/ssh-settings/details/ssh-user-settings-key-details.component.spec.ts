@@ -128,6 +128,54 @@ describe('SshUserSettingsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
+    describe('key hint', () => {
+        beforeEach(() => {
+            comp.ngOnInit();
+        });
+
+        it('should always advise on the key type and warn about an RSA or post-quantum key as soon as it is pasted', async () => {
+            const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+            // Typed like a user does: the component is OnPush, so only an event from its own template marks it for a check.
+            const paste = async (key: string) => {
+                const field: HTMLTextAreaElement = query('sshKeyField');
+                field.value = key;
+                field.dispatchEvent(new Event('input'));
+                await fixture.whenStable();
+                fixture.detectChanges();
+            };
+            fixture.detectChanges();
+            expect(query('sshKeyTypeAdvice')).not.toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(query('sshPostQuantumKeyHint')).toBeNull();
+
+            await paste('ssh-rsa AAAA user@host');
+            expect(query('sshRsaKeyHint')).not.toBeNull();
+            expect(query('sshPostQuantumKeyHint')).toBeNull();
+
+            await paste('ssh-mldsa44-ed25519 AAAA user@host');
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(query('sshPostQuantumKeyHint')).not.toBeNull();
+
+            await paste(mockKey);
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(query('sshPostQuantumKeyHint')).toBeNull();
+        });
+
+        it.each([
+            ['ssh-rsa AAAAB3NzaC1yc2E user@host', 'rsa'],
+            ['ssh-rsa-cert-v01@openssh.com AAAA user@host', 'rsa'],
+            ['  ssh-rsa AAAA', 'rsa'],
+            ['ssh-mldsa44-ed25519 AAAA user@host', 'postQuantum'],
+            ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 user@host', undefined],
+            ['ecdsa-sha2-nistp256 AAAA', undefined],
+            ['', undefined],
+        ])('should hint for the key %s: %s', (key, expected) => {
+            comp.displayedSshKey = key;
+
+            expect(comp.keyHint).toBe(expected);
+        });
+    });
+
     describe('expiry date', () => {
         beforeEach(() => {
             comp.ngOnInit();
