@@ -16,6 +16,7 @@ import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.SystemUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
@@ -27,7 +28,9 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mockito;
 
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import io.github.classgraph.ClassGraph;
 
 class RepositoryArchiveTest {
@@ -248,6 +251,38 @@ class RepositoryArchiveTest {
         assertThat(RepositoryArchive.archive(live, () -> true, () -> null)).isFalse();
         assertThat(live.resolve("HEAD")).isRegularFile();
         assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+    }
+
+    @Test
+    void neverPublishesAStaleArchiveWhenAPushCompletesBeforeExclusiveAdmission() throws Exception {
+        var live = temp.resolve("pushed.git");
+        Git.init().setBare(true).setDirectory(live.toFile()).call().close();
+        var staged = temp.resolve("pushed.git.archive-staging/repository.zip");
+        var zip = RepositoryArchive.zipPath(live);
+        var main = new RefSpec("refs/heads/main:refs/heads/main");
+        ObjectId accepted;
+        try (var source = Git.init().setDirectory(temp.resolve("writer").toFile()).setInitialBranch("main").call()) {
+            source.commit().setAllowEmpty(true).setMessage("First").setAuthor("Author", "author@example.org").call();
+            source.push().setRemote(live.toUri().toString()).setRefSpecs(main).call();
+            accepted = source.commit().setAllowEmpty(true).setMessage("Accepted during staging").setAuthor("Author", "author@example.org").call().getId();
+            // The final on-disk state also looks correct after a successful rollback. Observe publication itself to cover a crash before rollback.
+            try (var publication = Mockito.mockStatic(TempFileUtilService.class, Mockito.CALLS_REAL_METHODS)) {
+                assertThatThrownBy(() -> RepositoryArchive.archive(live, () -> true, () -> {
+                    try {
+                        source.push().setRemote(live.toUri().toString()).setRefSpecs(main).call();
+                    }
+                    catch (GitAPIException e) {
+                        throw new IOException(e);
+                    }
+                    return RepositoryStorageLocks.UNGUARDED;
+                })).isInstanceOf(IOException.class);
+                publication.verify(() -> TempFileUtilService.publishAtomically(staged, zip), Mockito.never());
+            }
+        }
+        try (var reopened = Git.open(live.toFile())) {
+            assertThat(reopened.getRepository().resolve("refs/heads/main")).isEqualTo(accepted);
+        }
+        assertThat(zip).doesNotExist();
     }
 
     @Test

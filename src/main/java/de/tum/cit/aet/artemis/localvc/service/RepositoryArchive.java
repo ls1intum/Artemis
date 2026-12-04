@@ -101,18 +101,11 @@ public final class RepositoryArchive {
                     if (lease == null) {
                         return false;
                     }
+                    // A push may have completed while the ZIP was staged. Readers must never see that older generation, even if the process stops after either rename.
+                    contents.verifyTree(live, guard);
                     publishAtomically(staged, zip);
                     force(live.getParent());
                     publishAtomically(live, original);
-                    // Never discard a write completed during staging. The saved directory is the actual tree we are retiring.
-                    try {
-                        contents.verifyTree(original, guard);
-                    }
-                    catch (IOException | RuntimeException e) {
-                        publishAtomically(original, live);
-                        Files.delete(zip);
-                        throw e;
-                    }
                 }
             }
             PathUtils.deleteDirectory(original);
