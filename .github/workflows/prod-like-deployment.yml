@@ -223,12 +223,9 @@ jobs:
             -e "artemis_update_playbook=$(realpath -- "$ANSIBLE_PLAYBOOK_PATH")" \
             -e "artemis_cluster=$cluster" -e "ansible_user=$DEPLOYMENT_USER" "${source_args[@]}"
 
-      # The ansible role itself already waits for node 1 individually (management/info, up to
-      # 10 minutes) before restarting the other nodes, so ansible-playbook failing already
-      # catches a node that never comes back up. This check is complementary, not redundant:
-      # it goes through the real public/load-balanced URL (all nodes, through nginx) rather than
-      # a single node's actuator endpoint, and /management/health runs deeper checks (DB, disk
-      # space, etc.) than /management/info's static build metadata.
+      # The collection waits for the primary node's readiness endpoint before restarting the other
+      # nodes. Also check the public URL through nginx to exercise the load balancer and application
+      # health contributors after the cluster rollout.
       # DEGRADED (HTTP 200) means that only an optional external system such as Athena, Pyris or Hermes is not available while the
       # core works, so it counts as healthy here. DOWN (HTTP 503) of a critical component still fails the check.
       - name: Verify deployment health

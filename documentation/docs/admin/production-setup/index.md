@@ -67,9 +67,11 @@ The test-server Compose files use the core image for HTTP and Git. LocalCI stack
 `artemis-app-buildagent` with its own workspace and generated SSH key. Only the agent
 mounts the grading Docker socket. The core nodes and agent connect to the same Valkey
 service. Set its password through `REDIS_PASSWORD`. Set `NGINX_PUBLIC_HOSTNAME` to the test server's public DNS name so
-agent SSH clones go through nginx inside the application network. The test-server workflow copies the supported runner limits, proxy, image cleanup and Git settings
-from Ansible's rendered environment into a worker-only file before switching images.
-If you invoke the external helper yourself, run this on the test host after rendering the configuration:
+agent SSH clones go through nginx inside the application network. The collection provisions a worker-only environment file with the runner limits, proxy, image cleanup and Git settings.
+Each LocalCI core reads its own Spring profiles with the worker profiles removed. The test-server workflow refreshes these files
+before switching images. To prepare them manually after changing the common or per-node environment, run the following command
+on the test host. Set `ARTEMIS_NODE_1_ENV_FILE` and `ARTEMIS_NODE_2_ENV_FILE` if their paths differ from
+`node1.env` and `node2.env` alongside the common file.
 
 ```bash
 deployment/docker/prepare-test-server-agent.sh "$ARTEMIS_ENV_FILE"

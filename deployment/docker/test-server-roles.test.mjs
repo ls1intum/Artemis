@@ -29,17 +29,20 @@ test('test servers render role-specific images and profiles with Ansible overrid
         REDIS_PASSWORD: 'fixture-password',
         DOCKER_GROUP_ID: '1009',
     };
-    for (const nodeFile of [env.ARTEMIS_NODE_1_ENV_FILE, env.ARTEMIS_NODE_2_ENV_FILE]) {
+    for (const [file, profiles] of [
+        [env.ARTEMIS_NODE_1_ENV_FILE, 'prod,buildagent,core,localvc,localci,scheduling,athena,docker'],
+        [env.ARTEMIS_NODE_2_ENV_FILE, 'prod,core,localvc,localci,sharing,buildagent,docker'],
+    ]) {
         writeFileSync(
-            nodeFile,
-            "SPRING_PROFILES_ACTIVE='prod,buildagent,core,localvc,localci,docker'\nARTEMIS_DISTRIBUTEDDATA_PROVIDER=local\nSPRING_DATA_REDIS_PASSWORD=stale\nSPRING_DATA_REDIS_CLIENTNAME=duplicate\n",
+            file,
+            `SPRING_PROFILES_ACTIVE='${profiles}'\nARTEMIS_DISTRIBUTEDDATA_PROVIDER=local\nSPRING_DATA_REDIS_PASSWORD=stale\nSPRING_DATA_REDIS_CLIENTNAME=duplicate\n`,
         );
     }
     for (const db of ['postgresql', 'mysql']) {
         for (const kind of ['jenkins', 'localci', 'multi-node']) {
             const localci = kind !== 'jenkins';
             const multi = kind === 'multi-node';
-            const profiles = localci ? 'prod,core,localci,localvc,buildagent,docker' : 'prod,core,jenkins,localvc,docker';
+            const profiles = localci ? 'prod,core,localci,localvc,scheduling,athena,buildagent,docker' : 'prod,core,jenkins,localvc,docker';
             writeFileSync(
                 env.ARTEMIS_ENV_FILE,
                 `SPRING_PROFILES_ACTIVE: '${profiles}'\nSPRING_DATASOURCE_PASSWORD='fixture-db-secret'\nARTEMIS_CONTINUOUSINTEGRATION_ALLOWPRIVILEGEESCALATION='false'\nARTEMIS_CONTINUOUSINTEGRATION_CONTAINERSTORAGELIMIT='12G'\nARTEMIS_CONTINUOUSINTEGRATION_CONCURRENTBUILDSIZE='3'\nARTEMIS_CONTINUOUSINTEGRATION_IMAGECLEANUP_ENABLED='true'\nARTEMIS_CONTINUOUSINTEGRATION_PROXIES_DEFAULT_HTTPSPROXY='http://runner-proxy:3128'\n`,
@@ -62,6 +65,12 @@ test('test servers render role-specific images and profiles with Ansible overrid
                 assert(core.healthcheck.test.join(' ').includes('/management/health/readiness'));
                 assert(services.nginx.depends_on[serviceName]);
                 if (localci) {
+                    const expected = multi
+                        ? serviceName.endsWith('1')
+                            ? 'prod,core,localvc,localci,scheduling,athena,docker'
+                            : 'prod,core,localvc,localci,sharing,docker'
+                        : 'prod,core,localci,localvc,scheduling,athena,docker';
+                    assert.equal(core.environment.SPRING_PROFILES_ACTIVE, expected);
                     assert.equal(core.environment.ARTEMIS_VERSIONCONTROL_BUILDAGENTUSESSH, 'true');
                     assert.equal(core.depends_on.redis.condition, 'service_healthy');
                 }

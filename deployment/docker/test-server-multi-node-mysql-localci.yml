@@ -19,7 +19,6 @@ services:
             activemq-broker:
                 condition: service_healthy
         environment:
-            SPRING_PROFILES_ACTIVE: prod,core,localvc,localci,scheduling,docker
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
@@ -27,6 +26,7 @@ services:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_1_ENV_FILE:-./artemis/config/node1.env}
+            - ${ARTEMIS_NODE_1_ENV_FILE:-./artemis/config/test-server-node1}.core.env
         volumes:
             - ${ARTEMIS_VOLUME_MOUNT:-./.docker-data/artemis-data}:/opt/artemis/data
             - ${ARTEMIS_LEGAL_MOUNT:-./.docker-data/artemis-legal}:/opt/artemis/legal
@@ -47,7 +47,6 @@ services:
             artemis-app-node-1:
                 condition: service_healthy
         environment:
-            SPRING_PROFILES_ACTIVE: prod,core,localvc,localci,docker
             ARTEMIS_VERSIONCONTROL_SSHPROXYPROTOCOL_TRUSTEDSOURCES: "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16"
             SPRING_JPA_DATABASE: MYSQL
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-2
@@ -55,6 +54,7 @@ services:
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod-multinode.env}
             - ${ARTEMIS_NODE_2_ENV_FILE:-./artemis/config/node2.env}
+            - ${ARTEMIS_NODE_2_ENV_FILE:-./artemis/config/test-server-node2}.core.env
         volumes:
             - ${ARTEMIS_VOLUME_MOUNT:-./.docker-data/artemis-data}:/opt/artemis/data
             - ${ARTEMIS_LEGAL_MOUNT:-./.docker-data/artemis-legal}:/opt/artemis/legal

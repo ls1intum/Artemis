@@ -39,8 +39,11 @@ test('a deployment uses the publication format and Dockerfile of the requested G
     assert.equal(sameTestServerConfiguration(moved, dedicated, dir), false);
     writeFileSync(join(dir, 'build.gradle'), 'version = "10.9"\n');
     assert.equal(sameTestServerConfiguration(dedicated, commit(), dir), true);
+    writeFileSync(join(dir, 'deployment/docker/prepare-test-server-agent.sh'), '#!/bin/sh\n');
+    const projectionChanged = commit();
+    assert.equal(sameTestServerConfiguration(dedicated, projectionChanged, dir), false);
     writeFileSync(join(dir, 'deployment/docker/broker.yml'), 'services: {}\n');
-    assert.equal(sameTestServerConfiguration(dedicated, commit(), dir), false);
+    assert.equal(sameTestServerConfiguration(projectionChanged, commit(), dir), false);
     // A branch with the new Compose files but an old Dockerfile cannot publish a mislabeled image.
     writeFileSync(join(dir, 'deployment/docker/artemis/Dockerfile'), 'FROM busybox\n');
     assert.throws(() => deployImages(commit(), dir), /Incomplete test-server topology/);

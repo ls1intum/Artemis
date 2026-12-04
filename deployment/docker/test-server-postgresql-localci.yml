@@ -15,13 +15,13 @@ services:
             postgres:
                 condition: service_healthy
         environment:
-            SPRING_PROFILES_ACTIVE: prod,core,localvc,localci,scheduling,docker
             SPRING_DATA_REDIS_CLIENTNAME: artemis-node-1
         env_file:
             - ./artemis/config/postgres.env
             - ./artemis/config/test-server-localci.env
             - ${ARTEMIS_ENV_FILE:-./artemis/config/prod.env}
             - ./artemis/config/prod-singlenode.env
+            - ${ARTEMIS_ENV_FILE:-./artemis/config/test-server-node1}.core.env
         volumes:
             - ${ARTEMIS_VOLUME_MOUNT:-./.docker-data/artemis-data}:/opt/artemis/data
             - ${ARTEMIS_LEGAL_MOUNT:-./.docker-data/artemis-legal}:/opt/artemis/legal

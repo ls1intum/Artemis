@@ -32,4 +32,37 @@ awk '
     }
 ' "$source_file" > "$temporary"
 mv -f -- "$temporary" "$target"
+# The installed collection renders the common file and node1.env / node2.env
+# into the same directory. Keep each node's optional profiles and their order.
+# Compose reads these one-line overrides last, after the original settings.
+write_core_profiles() {
+    local output=$1 fallback=$2
+    shift 2
+    temporary=$(mktemp "$output.XXXXXXXX")
+    awk -v fallback="$fallback" '
+        /^[[:space:]]*SPRING_PROFILES_ACTIVE[[:space:]]*[:=]/ {
+            profiles = $0
+            sub(/^[^:=]*[:=][[:space:]]*/, "", profiles)
+            sub(/[[:space:]]+#.*/, "", profiles)
+            gsub(/["\047[:space:]]/, "", profiles)
+        }
+        END {
+            n = split(profiles, parts, ",")
+            for (i = 1; i <= n; i++) {
+                if (parts[i] == "" || parts[i] == "buildagent" || parts[i] == "aiworker") continue
+                core = core (core ? "," : "") parts[i]
+            }
+            print "SPRING_PROFILES_ACTIVE=" (core ? core : fallback)
+        }
+    ' "$@" > "$temporary"
+    mv -f -- "$temporary" "$output"
+}
+primary_profiles=prod,core,localvc,localci,scheduling,docker
+secondary_profiles=prod,core,localvc,localci,docker
+write_core_profiles "$source_file.core.env" "$primary_profiles" "$source_file"
+directory=$(dirname -- "$source_file")
+primary=${ARTEMIS_NODE_1_ENV_FILE:-$directory/node1.env}
+secondary=${ARTEMIS_NODE_2_ENV_FILE:-$directory/node2.env}
+if [[ -f "$primary" ]]; then write_core_profiles "$primary.core.env" "$primary_profiles" "$source_file" "$primary"; fi
+if [[ -f "$secondary" ]]; then write_core_profiles "$secondary.core.env" "$secondary_profiles" "$source_file" "$secondary"; fi
 if [[ "${2:-}" == --detect-topology ]]; then echo localci; fi
