@@ -83,7 +83,7 @@ export class OnlineUnitFormComponent extends LectureUnitReleaseDateFormDirective
         name: [undefined, [Validators.required, Validators.maxLength(255)]],
         description: [undefined, [Validators.maxLength(1000)]],
         releaseDate: [undefined],
-        source: [undefined, [Validators.required, this.urlValidator]],
+        source: [undefined, [Validators.required, Validators.maxLength(2048), this.urlValidator]],
         competencyLinks: [undefined as CompetencyLectureUnitLink[] | undefined],
     });
 

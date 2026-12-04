@@ -142,12 +142,13 @@ public class FeatureToggleService {
     }
 
     /**
-     * Applies an explicit Smart Quizzes startup value to the shared toggle and notifies clients if it changed.
+     * Applies an explicit startup value to a shared toggle and notifies clients if it changed.
      *
+     * @param feature the feature with a configured startup value
      * @param enabled the configured value
      */
-    public void applySmartQuizzesStartupValue(boolean enabled) {
-        if (getFeaturesMap().replace(Feature.SmartQuizzes, !enabled, enabled)) {
+    public void applyStartupValue(Feature feature, boolean enabled) {
+        if (getFeaturesMap().replace(feature, !enabled, enabled)) {
             sendUpdate();
         }
     }
