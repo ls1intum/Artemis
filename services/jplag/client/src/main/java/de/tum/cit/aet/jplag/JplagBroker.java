@@ -14,11 +14,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.apache.activemq.artemis.api.core.ActiveMQException;
+import org.apache.activemq.artemis.api.core.ActiveMQExceptionType;
 import org.apache.activemq.artemis.api.core.ActiveMQInterruptedException;
+import org.apache.activemq.artemis.api.core.ActiveMQLargeMessageException;
 import org.apache.activemq.artemis.api.core.ActiveMQQueueExistsException;
 import org.apache.activemq.artemis.api.core.QueueConfiguration;
 import org.apache.activemq.artemis.api.core.RoutingType;
@@ -34,21 +37,32 @@ import org.apache.activemq.artemis.core.remoting.impl.netty.TransportConstants;
 public final class JplagBroker implements AutoCloseable {
 
     private static final String JOBS = "artemis.jplag.jobs.v1";
+
     private static final String RESULTS = "artemis.jplag.results.v1";
+
     private static final int VERSION = 1;
+
     private static final int MAX_DELIVERIES = 3;
+
     private static final System.Logger LOG = System.getLogger(JplagBroker.class.getName());
 
     private final String url;
+
     private final String username;
+
     private final String password;
+
     private final long timeoutMillis;
+
     private final Path workDirectory;
+
     private final Set<ServerLocator> connections = new HashSet<>();
+
     private volatile boolean closed;
 
     @FunctionalInterface
     public interface Handler {
+
         /** Write a single JSON result or native report ZIP before the deadline. */
         void execute(JobOptions options, Path sources, Path resultFile, Duration remaining) throws Exception;
     }
@@ -78,7 +92,7 @@ public final class JplagBroker implements AutoCloseable {
         }
         Path archive = Files.createTempFile(parent, ".jplag-request-", ".zip");
         try {
-            SourceArchive.pack(sources, archive, expiration);
+            SourceArchive.pack(sources, archive, expiration, options.language());
             withSession(expiration, false, session -> {
                 var request = message(session, id, expiration);
                 request.putStringProperty("language", options.language());
@@ -130,13 +144,28 @@ public final class JplagBroker implements AutoCloseable {
         // The reply session owns this consumer and closes it after the transfer.
         var consumer = session.createConsumer(RESULTS, "JMSCorrelationID = '" + id + "'");
         session.start();
-        ClientMessage result = null;
-        while (result == null) {
-            checkInterrupted();
-            result = consumer.receive(Math.min(1_000, remaining(expiration)));
-            if (result == null && consumer.isClosed()) {
-                throw new ConnectionFailure("JPlag result consumer disconnected", null);
+        // A timed CORE receive can fall back to an unbounded forced delivery while the TCP connection remains open.
+        // The reply session is closed by withSession, including when its caller stops waiting.
+        var delivery = new FutureTask<ClientMessage>(() -> consumer.receive());
+        Thread.startVirtualThread(delivery);
+        ClientMessage result;
+        try {
+            result = delivery.get(remaining(expiration), TimeUnit.MILLISECONDS);
+        }
+        catch (TimeoutException e) {
+            throw new SourceArchive.DeadlineExceededException("Timed out waiting for JPlag");
+        }
+        catch (ExecutionException e) {
+            if (e.getCause() instanceof ActiveMQException failure) {
+                throw failure;
             }
+            throw new IOException("Could not receive JPlag result", e.getCause());
+        }
+        finally {
+            delivery.cancel(true);
+        }
+        if (result == null) {
+            throw new ConnectionFailure("JPlag result consumer disconnected", null);
         }
         String status = supportsVersion(result) ? result.getStringProperty("status") : null;
         IOException failure = switch (Objects.toString(status, "")) {
@@ -303,18 +332,31 @@ public final class JplagBroker implements AutoCloseable {
         }
     }
 
-    private static void download(ClientMessage message, Path file, long expiration) throws ActiveMQException, IOException {
+    static void download(ClientMessage message, Path file, long expiration) throws ActiveMQException, IOException {
         SourceArchive.requireSize(Integer.toUnsignedLong(message.getBodySize()), SourceArchive.MAX_BYTES);
         try (var output = SourceArchive.boundedFile(file)) {
-            message.setOutputStream(output);
-            if (!message.waitOutputStreamCompletion(remaining(expiration))) {
-                throw new SourceArchive.DeadlineExceededException("Timed out downloading JPlag message");
+            try {
+                message.setOutputStream(output);
+                if (message.waitOutputStreamCompletion(remaining(expiration))) {
+                    return;
+                }
             }
+            catch (ActiveMQException e) {
+                if (e.getType() == ActiveMQExceptionType.LARGE_MESSAGE_ERROR_BODY && e.getCause() instanceof IOException localFailure) {
+                    throw localFailure;
+                }
+                // CORE 2.57 reports its body timeout as AMQ219028. Disconnects and interrupted streams must remain eligible for redelivery.
+                if (!(e instanceof ActiveMQLargeMessageException) || e.getMessage() == null || !e.getMessage().startsWith("AMQ219028") || System.currentTimeMillis() < expiration) {
+                    throw e;
+                }
+            }
+            throw new SourceArchive.DeadlineExceededException("Timed out downloading JPlag message");
         }
     }
 
     @FunctionalInterface
     private interface SessionAction {
+
         void run(ClientSession session) throws ActiveMQException, IOException, InterruptedException;
     }
 
@@ -424,6 +466,7 @@ public final class JplagBroker implements AutoCloseable {
     }
 
     private static final class ConnectionFailure extends IOException {
+
         ConnectionFailure(String message, Throwable cause) {
             super(message, cause);
         }

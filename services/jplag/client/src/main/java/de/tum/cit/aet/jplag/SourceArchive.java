@@ -16,21 +16,26 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.List;
+import java.util.Locale;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
-import java.util.zip.CheckedInputStream;
-import java.util.zip.CRC32;
 import java.util.zip.ZipOutputStream;
 
 /** The v1 request body is a UTF-8 ZIP containing only ordinary files and directories. */
 public final class SourceArchive {
 
     static final long MAX_BYTES = 512L * 1024 * 1024;
+
     private static final int MAX_ENTRIES = 50_000;
+
     private static final int MAX_DEPTH = 64;
 
     static final class DeadlineExceededException extends IOException {
+
         DeadlineExceededException(String message) {
             super(message);
         }
@@ -39,14 +44,16 @@ public final class SourceArchive {
     private SourceArchive() {
     }
 
-    static void pack(Path sources, Path archive, long expiration) throws IOException {
+    static void pack(Path sources, Path archive, long expiration, String language) throws IOException {
         if (!Files.isDirectory(sources, LinkOption.NOFOLLOW_LINKS)) {
             throw new AnalysisRejectedException("The submission root must be a directory");
         }
         byte[] buffer = new byte[64 * 1024];
         try (var zip = new ZipOutputStream(boundedFile(archive))) {
             Files.walkFileTree(sources, new SimpleFileVisitor<>() {
+
                 private int entries;
+
                 private long bytes;
 
                 private void add(Path path, boolean directory) throws IOException {
@@ -71,7 +78,9 @@ public final class SourceArchive {
                         if (dir.getFileName().toString().equalsIgnoreCase(".git")) {
                             return FileVisitResult.SKIP_SUBTREE;
                         }
-                        add(dir, true);
+                        if (!sources.relativize(dir).toString().replace(File.separatorChar, '/').contains("\\")) {
+                            add(dir, true);
+                        }
                     }
                     return FileVisitResult.CONTINUE;
                 }
@@ -79,6 +88,10 @@ public final class SourceArchive {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                     if (attributes.isRegularFile() && !file.getFileName().toString().equalsIgnoreCase(".git")) {
+                        String relative = sources.relativize(file).toString().replace(File.separatorChar, '/');
+                        if (relative.contains("\\") && !readsFile(language, file.getFileName().toString())) {
+                            return FileVisitResult.CONTINUE;
+                        }
                         requireSize(attributes.size(), MAX_BYTES - bytes);
                         add(file, false);
                     }
@@ -86,6 +99,28 @@ public final class SourceArchive {
                 }
             });
         }
+    }
+
+    // Keep the suffixes used for otherwise unrepresentable source paths in sync with the pinned worker languages.
+    // Unknown languages conservatively retain every file for validation. Ordinary paths always round-trip unchanged.
+    static boolean readsFile(String language, String fileName) {
+        List<String> suffixes = switch (language) {
+            case "C", "C_PLUS_PLUS" -> List.of(".cpp", ".cxx", ".c++", ".c", ".cc", ".h", ".hpp", ".hh", ".hxx");
+            case "C_SHARP" -> List.of(".cs");
+            case "GO" -> List.of(".go");
+            case "JAVA" -> List.of(".java");
+            case "JAVASCRIPT" -> List.of(".js");
+            case "KOTLIN" -> List.of(".kt");
+            case "PYTHON" -> List.of(".py");
+            case "R" -> List.of(".r");
+            case "RUST" -> List.of(".rs");
+            case "SWIFT" -> List.of(".swift");
+            case "TYPESCRIPT" -> List.of(".ts", ".js");
+            case "TEXT" -> List.of(".txt", ".asc", ".tex", ".md", ".rtf", ".csv", ".wiki", ".json", ".yaml", ".yml", ".xml");
+            case null, default -> List.of();
+        };
+        String normalized = fileName.toLowerCase(Locale.ROOT);
+        return suffixes.isEmpty() || suffixes.stream().anyMatch(normalized::endsWith);
     }
 
     static void unpack(Path archive, Path sources, long expiration) throws IOException {
@@ -179,6 +214,7 @@ public final class SourceArchive {
     /** Opens a file with the shared request and result size limit enforced on every write. */
     public static OutputStream boundedFile(Path file) throws IOException {
         return new FilterOutputStream(Files.newOutputStream(file)) {
+
             private long bytes;
 
             @Override
@@ -198,6 +234,7 @@ public final class SourceArchive {
 
     static void deleteTree(Path root) throws IOException {
         Files.walkFileTree(root, new SimpleFileVisitor<>() {
+
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
                 Files.delete(file);

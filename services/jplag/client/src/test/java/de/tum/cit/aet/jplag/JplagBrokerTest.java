@@ -3,12 +3,15 @@ package de.tum.cit.aet.jplag;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -26,13 +29,22 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.activemq.artemis.api.core.ActiveMQException;
+import org.apache.activemq.artemis.api.core.ActiveMQExceptionType;
 import org.apache.activemq.artemis.api.core.SimpleString;
+import org.apache.activemq.artemis.core.client.ActiveMQClientMessageBundle;
+import org.apache.activemq.artemis.core.client.impl.ClientConsumerImpl;
+import org.apache.activemq.artemis.core.client.impl.ClientMessageImpl;
 import org.apache.activemq.artemis.core.config.impl.ConfigurationImpl;
 import org.apache.activemq.artemis.core.config.impl.SecurityConfiguration;
+import org.apache.activemq.artemis.core.protocol.core.impl.wireformat.SessionReceiveMessage;
 import org.apache.activemq.artemis.core.security.Role;
 import org.apache.activemq.artemis.core.server.ActiveMQServer;
 import org.apache.activemq.artemis.core.server.ActiveMQServers;
 import org.apache.activemq.artemis.core.server.JournalType;
+import org.apache.activemq.artemis.core.server.MessageReference;
+import org.apache.activemq.artemis.core.server.ServerConsumer;
+import org.apache.activemq.artemis.core.server.plugin.ActiveMQServerPlugin;
 import org.apache.activemq.artemis.core.settings.impl.AddressFullMessagePolicy;
 import org.apache.activemq.artemis.core.settings.impl.AddressSettings;
 import org.apache.activemq.artemis.spi.core.security.ActiveMQSecurityManagerImpl;
@@ -46,14 +58,20 @@ import org.junit.jupiter.api.io.TempDir;
 class JplagBrokerTest {
 
     private static final JobOptions OPTIONS = new JobOptions("text", 37.5, null, false);
+
     private static final String SOURCE = "student-A/Submission 2026-11-29T09-21-45+0100 Ä.txt";
 
     @TempDir
     Path temp;
+
     private final ExecutorService tasks = Executors.newVirtualThreadPerTaskExecutor();
+
     private ActiveMQServer server;
+
     private int port;
+
     private JplagBroker broker;
+
     private JplagBroker worker;
 
     @BeforeEach
@@ -182,13 +200,26 @@ class JplagBrokerTest {
         worker.close();
         var scratch = Files.writeString(temp.resolve("scratch"), "not a directory");
         worker = new JplagBroker("tcp://127.0.0.1:" + port, "worker", "fixture", Duration.ofSeconds(30), scratch);
-        JplagBroker.Handler unexpected = (options, sources, result, remaining) -> { throw new AssertionError("Analysis cannot start without scratch"); };
+        JplagBroker.Handler unexpected = (options, sources, result, remaining) -> {
+            throw new AssertionError("Analysis cannot start without scratch");
+        };
+        var deliveries = new AtomicInteger();
+        server.registerBrokerPlugin(new ActiveMQServerPlugin() {
+
+            @Override
+            public void beforeDeliver(ServerConsumer consumer, MessageReference reference) {
+                if ("artemis.jplag.jobs.v1".equals(reference.getQueue().getName().toString())) {
+                    deliveries.incrementAndGet();
+                }
+            }
+        });
         work(unexpected);
         work(unexpected);
         work(unexpected);
         var sources = sources("preparation", new byte[] { 0 });
         var failure = assertThrows(IOException.class, () -> broker.submit(OPTIONS, sources, temp.resolve("output")));
         assertEquals("JPlag worker could not complete this job", failure.getMessage());
+        assertEquals(3, deliveries.get());
     }
 
     @Test
@@ -223,10 +254,10 @@ class JplagBrokerTest {
             }
         });
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        // Interrupt the blocking CORE receive, which consumes the JVM interrupt before throwing its own exception.
+        // Interrupt the caller after publication, while it is waiting for its correlated response.
         boolean receiving = false;
         while (System.nanoTime() < deadline) {
-            receiving = Arrays.stream(caller.getStackTrace()).anyMatch(frame -> frame.getMethodName().equals("receive"));
+            receiving = Arrays.stream(caller.getStackTrace()).anyMatch(frame -> frame.getMethodName().equals("receiveResult"));
             if (receiving) {
                 break;
             }
@@ -267,10 +298,13 @@ class JplagBrokerTest {
 
     @Test
     void expiresUnclaimedJobsWithinTheConfiguredWait() throws Exception {
+        // A connected broker can omit the forced-delivery response that CORE requests after a timed receive.
+        server.getRemotingService().addOutgoingInterceptor(
+                (packet, connection) -> !(packet instanceof SessionReceiveMessage response) || !response.getMessage().containsProperty(ClientConsumerImpl.FORCED_DELIVERY_MESSAGE));
         try (var shortWait = new JplagBroker("tcp://127.0.0.1:" + port, "core", "fixture", Duration.ofSeconds(2))) {
             var sources = sources("timeout", new byte[] { 0 });
             var output = temp.resolve("missing");
-            var error = assertThrows(IOException.class, () -> shortWait.submit(OPTIONS, sources, output));
+            var error = tasks.submit(() -> assertThrows(IOException.class, () -> shortWait.submit(OPTIONS, sources, output))).get(5, TimeUnit.SECONDS);
             assertEquals("Timed out waiting for JPlag", error.getMessage());
             assertFalse(Files.exists(output));
             var queue = server.locateQueue(SimpleString.of("artemis.jplag.jobs.v1"));
@@ -287,6 +321,41 @@ class JplagBrokerTest {
             assertEquals(1, queue.getMessagesExpired());
             assertEquals(0, queue.getMessageCount());
         }
+    }
+
+    @Test
+    void preservesLocalOutputFailureAndDistinguishesAStreamTimeoutFromBrokerFailure() throws Exception {
+        var local = new IOException("local disk full");
+        var wrapped = new ActiveMQException(ActiveMQExceptionType.LARGE_MESSAGE_ERROR_BODY, "body write failed", local);
+        var timeout = ActiveMQClientMessageBundle.BUNDLE.timeoutOnLargeMessage();
+        var disconnected = ActiveMQClientMessageBundle.BUNDLE.largeMessageLostSession();
+        assertSame(local, downloadFailure(wrapped, false));
+        assertInstanceOf(SourceArchive.DeadlineExceededException.class, downloadFailure(timeout, true));
+        assertSame(disconnected, downloadFailure(disconnected, true));
+    }
+
+    private Exception downloadFailure(ActiveMQException failure, boolean expire) {
+        var message = new ClientMessageImpl() {
+
+            @Override
+            public int getBodySize() {
+                return 0;
+            }
+
+            @Override
+            public ClientMessageImpl setOutputStream(OutputStream output) {
+                return this;
+            }
+
+            @Override
+            public boolean waitOutputStreamCompletion(long timeout) throws ActiveMQException {
+                if (expire) {
+                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(timeout + 10));
+                }
+                throw failure;
+            }
+        };
+        return assertThrows(Exception.class, () -> JplagBroker.download(message, temp.resolve("download"), System.currentTimeMillis() + 100));
     }
 
     private Path sources(String name, byte[] data) throws IOException {

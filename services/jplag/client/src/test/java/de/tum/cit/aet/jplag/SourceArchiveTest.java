@@ -2,18 +2,20 @@ package de.tum.cit.aet.jplag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-
 import static org.junit.jupiter.api.Assumptions.abort;
 
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class SourceArchiveTest {
@@ -31,10 +33,27 @@ class SourceArchiveTest {
             abort("Symbolic links unavailable: " + e);
         }
         var archive = temp.resolve("request.zip");
-        SourceArchive.pack(sources, archive, Long.MAX_VALUE);
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
         try (var zip = new ZipFile(archive.toFile())) {
             assertEquals(0, zip.size());
         }
+    }
+
+    @Test
+    @EnabledOnOs({ OS.LINUX, OS.MAC })
+    void ignoresUnrepresentablePathsOnlyWhenTheLanguageIgnoresTheirFiles() throws Exception {
+        var sources = Files.createDirectory(temp.resolve("sources"));
+        Files.writeString(sources.resolve("Main.java"), "class Main {}");
+        Files.writeString(sources.resolve("notes\\old.txt"), "notes");
+        var nested = Files.createDirectory(sources.resolve("unused\\dir"));
+        Files.writeString(nested.resolve("notes.txt"), "notes");
+        var archive = temp.resolve("request.zip");
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
+        try (var zip = new ZipFile(archive.toFile())) {
+            assertEquals(List.of("Main.java"), zip.stream().map(ZipEntry::getName).toList());
+        }
+        Files.writeString(nested.resolve("Student.JAVA"), "class Student {}");
+        assertThrows(AnalysisRejectedException.class, () -> SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA"));
     }
 
     @Test
@@ -42,7 +61,7 @@ class SourceArchiveTest {
         var sources = Files.createDirectory(temp.resolve("sources"));
         Files.writeString(sources.resolve("submission"), "input");
         var archive = temp.resolve("request.zip");
-        SourceArchive.pack(sources, archive, Long.MAX_VALUE);
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
         assertThrows(SourceArchive.DeadlineExceededException.class, () -> SourceArchive.unpack(archive, temp.resolve("unpacked"), 0));
     }
 
@@ -51,7 +70,7 @@ class SourceArchiveTest {
         var sources = Files.createDirectory(temp.resolve("sources"));
         Files.writeString(sources.resolve("submission.txt"), "A student submission");
         var archive = temp.resolve("request.zip");
-        SourceArchive.pack(sources, archive, Long.MAX_VALUE);
+        SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA");
         try (var file = new RandomAccessFile(archive.toFile(), "rw")) {
             file.setLength(file.length() - 10);
         }
@@ -65,7 +84,7 @@ class SourceArchiveTest {
             sparse.setLength(512L * 1024 * 1024 + 1);
         }
         var archive = temp.resolve("request.zip");
-        var error = assertThrows(AnalysisRejectedException.class, () -> SourceArchive.pack(sources, archive, Long.MAX_VALUE));
+        var error = assertThrows(AnalysisRejectedException.class, () -> SourceArchive.pack(sources, archive, Long.MAX_VALUE, "JAVA"));
         try (var zip = new ZipFile(archive.toFile())) {
             // The streaming fallback has already opened an entry by the time it discovers the size limit.
             assertEquals(0, zip.size());
