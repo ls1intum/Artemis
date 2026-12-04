@@ -221,6 +221,28 @@ class GradleContainerPoolServiceTest {
     }
 
     @Test
+    void pauseCanFinishWhileDockerIsStillDisposingOfAnIdleContainer() throws InterruptedException {
+        var stopping = new CountDownLatch(1);
+        var allowStop = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            stopping.countDown();
+            allowStop.await();
+            return null;
+        }).when(containers).stopUnresponsiveContainer("first");
+        pool.maintain(Instant.now());
+        var drained = CompletableFuture.runAsync(() -> pool.drain(Duration.ofMillis(100)));
+        try {
+            assertThat(stopping.await(5, TimeUnit.SECONDS)).isTrue();
+            drained.orTimeout(5, TimeUnit.SECONDS).join();
+            assertThat(pool.protectsFromCleanup("first", "/ci-gradle-prewarm-first", Instant.EPOCH)).isFalse();
+            assertThat(pool.claim(gradleJob(), "ci-job", TEST_REPOSITORY)).isNull();
+        }
+        finally {
+            allowStop.countDown();
+        }
+    }
+
+    @Test
     void shutdownDiscardsAContainerReturnedAfterInterruption() throws InterruptedException {
         var started = new CountDownLatch(1);
         var interrupted = new CountDownLatch(1);
