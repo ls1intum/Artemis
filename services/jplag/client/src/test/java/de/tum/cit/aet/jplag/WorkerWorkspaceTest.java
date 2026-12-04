@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -30,7 +31,7 @@ class WorkerWorkspaceTest {
             Files.setPosixFilePermissions(stale, PosixFilePermissions.fromString("r-x------"));
         }
         try {
-            org.junit.jupiter.api.Assumptions.assumeFalse(Files.isWritable(stale));
+            Assumptions.assumeFalse(Files.isWritable(stale));
             try (var next = WorkerWorkspace.open(root)) {
                 assertTrue(Files.exists(stale));
                 Files.delete(Files.createTempDirectory(next.directory(), "jplag-worker-"));
@@ -47,13 +48,10 @@ class WorkerWorkspaceTest {
     void onlyReclaimsAbandonedJobsAfterAcquiringTheWorkerLock() throws Exception {
         Path stale;
         Path unrelated;
-        Path symlink;
-        var outside = Files.writeString(root.resolve("keep"), "unrelated");
         try (var first = WorkerWorkspace.open(root)) {
             stale = Files.createTempDirectory(first.directory(), "jplag-worker-");
             Files.writeString(stale.resolve("submission"), "partial job");
             unrelated = Files.createDirectory(first.directory().resolve("other-service"));
-            symlink = Files.createSymbolicLink(first.directory().resolve("jplag-worker-123"), outside);
             assertThrows(IOException.class, () -> WorkerWorkspace.open(root));
             assertTrue(Files.exists(stale.resolve("submission")));
         }
@@ -61,7 +59,24 @@ class WorkerWorkspaceTest {
             assertEquals(stale.getParent(), next.directory());
             assertFalse(Files.exists(stale));
             assertTrue(Files.exists(unrelated));
-            assertTrue(Files.isSymbolicLink(symlink));
+        }
+    }
+
+    @Test
+    void leavesSymbolicLinksAndTheirTargetsAlone() throws Exception {
+        var outside = Files.writeString(root.resolve("keep"), "unrelated");
+        Path symlink;
+        try (var first = WorkerWorkspace.open(root)) {
+            try {
+                symlink = Files.createSymbolicLink(first.directory().resolve("jplag-worker-123"), outside);
+            }
+            catch (IOException | UnsupportedOperationException e) {
+                Assumptions.abort("Symbolic links unavailable: " + e);
+                return;
+            }
+        }
+        try (var next = WorkerWorkspace.open(root)) {
+            assertTrue(Files.isSymbolicLink(next.directory().resolve(symlink.getFileName())));
             assertEquals("unrelated", Files.readString(outside));
         }
     }
