@@ -427,6 +427,31 @@ describe('ExamResultSummaryComponent', () => {
             expect(printStub).not.toHaveBeenCalled();
         });
 
+        it('waits for the other modeling example solution when the summary import fails', async () => {
+            vi.useFakeTimers();
+            try {
+                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+                loadModelingSummary().mockRejectedValue(new Error('offline'));
+                fixture.componentRef.setInput('studentExam', { ...studentExam, exercises: [...exercises, { ...modelingExercise, id: 5 }] });
+                fixture.detectChanges();
+                component.exerciseInfos.update((infos) => ({ ...infos, 5: { ...infos[5], displayExampleSolution: true } as ResultSummaryExerciseInfo }));
+                const solution = document.createElement('jhi-example-solution');
+                solution.setAttribute('data-modeling', '');
+                solution.setAttribute('aria-busy', 'true');
+                fixture.nativeElement.appendChild(solution);
+
+                const printing = component.printPDF();
+                await vi.advanceTimersByTimeAsync(100);
+                expect(printStub).not.toHaveBeenCalled();
+                solution.setAttribute('aria-busy', 'false');
+                await vi.advanceTimersByTimeAsync(50);
+                await printing;
+                expect(printStub).toHaveBeenCalledOnce();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
         it('still prints when the modeling summary cannot be loaded', async () => {
             const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
             loadModelingSummary().mockRejectedValue(new Error('offline'));

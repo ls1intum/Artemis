@@ -293,7 +293,9 @@ export class QuizQuestionListEditComponent {
                 data: { courseId: this.courseId() },
             });
         } catch {
-            this.alertService.error('artemisApp.modelingEditor.loadFailed');
+            if (!this.destroyed) {
+                this.alertService.error('artemisApp.modelingEditor.loadFailed');
+            }
             return;
         } finally {
             this.importDialogLoading = false;

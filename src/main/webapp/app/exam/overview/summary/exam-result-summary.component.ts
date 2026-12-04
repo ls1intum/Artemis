@@ -407,12 +407,13 @@ export class ExamResultSummaryComponent implements OnInit {
         const limit = new Promise<'timeout'>((resolve) => {
             limitTimer = setTimeout(() => resolve('timeout'), MODELING_SUMMARY_WAIT_LIMIT_MS);
         });
+        let summaryLoadFailed = false;
         try {
             if (modelingExercises.some(showsSubmission) && (await Promise.race([this.loadModelingSummary(), limit])) === 'timeout') {
                 return; // print what is there
             }
         } catch {
-            return; // print what is there
+            summaryLoadFailed = true;
         } finally {
             clearTimeout(limitTimer);
         }
@@ -420,7 +421,7 @@ export class ExamResultSummaryComponent implements OnInit {
         while (Date.now() < deadline) {
             const renderedSummaries = root.querySelectorAll('jhi-modeling-exam-summary').length;
             const busySubmissions = root.querySelectorAll('jhi-modeling-submission[aria-busy="true"]').length;
-            const expectedSummaries = modelingExercises.filter(showsSubmission).length;
+            const expectedSummaries = summaryLoadFailed ? 0 : modelingExercises.filter(showsSubmission).length;
             const expectedSolutions = modelingExercises.filter((exercise) => this.exerciseInfos()[exercise.id!]?.displayExampleSolution).length;
             const readySolutions = root.querySelectorAll('jhi-example-solution[data-modeling][aria-busy="false"]').length;
             if (renderedSummaries >= expectedSummaries && busySubmissions === 0 && readySolutions >= expectedSolutions) {

@@ -118,6 +118,17 @@ describe('QuizQuestionListEditComponent', () => {
             expect(openSpy).not.toHaveBeenCalled();
         });
 
+        it('does not show a load error after the quiz editor was destroyed', async () => {
+            const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
+            vi.spyOn(component as unknown as { loadImportDialog: () => Promise<unknown> }, 'loadImportDialog').mockRejectedValue(new Error('offline'));
+
+            const importing = component.importApollonDragAndDropQuestion();
+            fixture.destroy();
+            await importing;
+
+            expect(alertSpy).not.toHaveBeenCalled();
+        });
+
         it('shows an error and can be used again when the dialog cannot be loaded', async () => {
             const alertSpy = vi.spyOn(TestBed.inject(AlertService), 'error');
             const openSpy = vi.spyOn(TestBed.inject(TumAetUiDialogService), 'open').mockReturnValue(undefined as never);
