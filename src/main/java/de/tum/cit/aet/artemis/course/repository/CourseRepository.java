@@ -22,6 +22,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import de.tum.cit.aet.artemis.account.domain.Organization;
@@ -80,8 +81,23 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     /**
+     * Stores new courses that belong together, so that either all of them exist afterwards or none of them. This is the one
+     * exception to the rule of {@link #saveWithDefaultConfigurations(Course)} that each statement commits on its own: when the
+     * insert of a later course fails, for example because its short name was taken in the meantime, the earlier courses must
+     * not stay behind, as the next attempt would then be refused because of their short names. The transaction covers only the
+     * storing of the courses; what the caller does afterwards, such as creating the default channels, is not part of it.
+     *
+     * @param courses the new courses to store, each with its configurations
+     * @return the stored courses in the order of the given courses
+     */
+    @Transactional // ok because the courses must be stored together
+    default List<Course> saveAllWithDefaultConfigurations(List<Course> courses) {
+        return courses.stream().map(this::saveWithDefaultConfigurations).toList();
+    }
+
+    /**
      * Answers in one query whether a course has lectures, competencies, tutorial groups, accepted FAQs, quiz questions
-     * available for practice, and an exam already visible to the user.
+     * available for practice, an exam already visible to the user, and student Smart Quizzes enabled.
      * <p>
      * These six used to be six separate round trips, one per feature module, issued on every course entry to build the
      * sidebar. The schema is shared regardless of which modules are enabled, so a single course-side query can answer
@@ -120,7 +136,8 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                             OR EXISTS (SELECT 1 FROM ExamUser eu WHERE eu.exam = e AND eu.user.id = :userId)
                             OR EXISTS (SELECT 1 FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = :courseId AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT, de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR))
                         )
-                ) THEN TRUE ELSE FALSE END
+                ) THEN TRUE ELSE FALSE END,
+                CASE WHEN EXISTS (SELECT 1 FROM HyperionCourseSettingsEntity h WHERE h.courseId = :courseId AND h.studentPracticeEnabled = TRUE) THEN TRUE ELSE FALSE END
             )
             FROM Course c
             WHERE c.id = :courseId

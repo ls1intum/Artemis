@@ -98,7 +98,7 @@ export class CourseExamsComponent implements SidebarView {
     readonly canRenderSelectedExam = computed(() => {
         const selectedExamId = Number(this.childParams()['examId']);
         const selectedExam = this.exams()?.find((exam) => exam.id === selectedExamId);
-        return selectedExam?.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || this.testStudentExamsLoaded();
+        return selectedExam?.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || this.testStudentExamsLoaded();
     });
 
     readonly DEFAULT_COLLAPSE_STATE = DEFAULT_COLLAPSE_STATE;

@@ -17,7 +17,7 @@ export class CourseOverviewGuard implements CanActivate {
      * mounts. The tabs come from {@link CourseAvailableTabsService}, which scopes them to one navigation: the guard and
      * the container that follows it share a single lightweight request, and the next tab selection asks again. On a load
      * error (e.g. 403 for an unregistered user) activation is allowed; the container's loadCourse then handles it
-     * (course registration redirect / alert).
+     * (course registration redirect / alert). Smart Quizzes waits for a confirmed opt-in and redirects home on error.
      *
      * @return true if the client is allowed to access the route, a redirect to Home if the tab is unavailable,
      * and false if the route carries no course id or path
@@ -35,7 +35,7 @@ export class CourseOverviewGuard implements CanActivate {
         }
         return this.courseAvailableTabsService.loadIfNeeded(courseId).pipe(
             map((tabs) => this.decideAccess(courseId, tabs, path)),
-            catchError(() => of(true)),
+            catchError(() => of(path === CourseOverviewRoutePath.SMART_QUIZZES ? this.router.createUrlTree([`/courses/${courseId}/home`]) : true)),
         );
     }
 
@@ -80,7 +80,7 @@ export class CourseOverviewGuard implements CanActivate {
                 hasAccess = tabs.training;
                 break;
             case CourseOverviewRoutePath.SMART_QUIZZES:
-                hasAccess = true;
+                hasAccess = tabs.smartQuizzes;
                 break;
             default:
                 hasAccess = false;
