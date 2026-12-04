@@ -2,15 +2,20 @@ package de.tum.cit.aet.artemis.localci.repository;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Locale;
 
+import javax.sql.DataSource;
+
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.QueryRewriter;
 import org.springframework.stereotype.Component;
-
-import de.tum.cit.aet.artemis.core.config.DatabaseConfiguration;
+import org.springframework.util.function.SingletonSupplier;
 
 @Profile(PROFILE_CORE)
 @Lazy
@@ -58,15 +63,24 @@ public class LastBuildDatesQueryRewriter implements QueryRewriter {
             GROUP BY b.dockerImage
             """, INDEXED_IMAGE_LIMIT);
 
-    private final DatabaseConfiguration databaseConfiguration;
+    private final SingletonSupplier<Boolean> postgreSql;
 
-    public LastBuildDatesQueryRewriter(DatabaseConfiguration databaseConfiguration) {
-        this.databaseConfiguration = databaseConfiguration;
+    public LastBuildDatesQueryRewriter(ObjectProvider<DataSource> dataSource) {
+        this.postgreSql = SingletonSupplier.of(() -> isPostgreSql(dataSource.getObject()));
     }
 
     @Override
     public String rewrite(String query, Sort sort) {
         // MySQL can already use a loose index scan for the grouped MAX.
-        return databaseConfiguration.dialect().isPostgreSql() ? POSTGRESQL_QUERY : query;
+        return Boolean.TRUE.equals(postgreSql.obtain()) ? POSTGRESQL_QUERY : query;
+    }
+
+    private static boolean isPostgreSql(DataSource dataSource) {
+        try (Connection connection = dataSource.getConnection()) {
+            return "PostgreSQL".equals(connection.getMetaData().getDatabaseProductName());
+        }
+        catch (SQLException e) {
+            throw new DataAccessResourceFailureException("Cannot identify the database product", e);
+        }
     }
 }

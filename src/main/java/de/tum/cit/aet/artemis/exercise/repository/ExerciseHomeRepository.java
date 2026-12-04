@@ -79,7 +79,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
      * <p>
      * Submission status includes other exercises in a visible variant group, whether or not those exercises are themselves
      * visible. Student and team ownership use separate indexed lookups. The distinct projections keep the reused CTEs
-     * materialized on MySQL, which omits the materialization hint. H2 uses {@link ExerciseHomeH2Repository}.
+     * materialized on MySQL, which omits the materialization hint.
      *
      * @param courseId         the course to summarize
      * @param userId           the student to summarize it for
