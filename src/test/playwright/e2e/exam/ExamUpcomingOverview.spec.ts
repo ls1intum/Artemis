@@ -50,7 +50,7 @@ test.describe('Exam upcoming overview', { tag: '@slow' }, () => {
         const testExam = await examAPIRequests.createExam({
             course,
             title: `Test exam ${uid}`,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             visibleDate: dayjs(),
             startDate: dayjs().add(2, 'days'),
             endDate: dayjs().add(5, 'days'),
