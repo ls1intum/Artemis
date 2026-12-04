@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.localvc.service.ssh;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashSet;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,11 +58,17 @@ class SshClientLabelsTest {
 
     @Test
     void theLabelsOfAllClientsStayInASmallClosedSet() {
-        // OpenSSH and PuTTY carry a version of at most two digits each, so even a client that tries every version creates a bounded number of labels.
         var labels = new HashSet<String>();
-        for (int major = 0; major < 1000; major++) {
-            labels.add(SshClientLabels.labelOf("SSH-2.0-OpenSSH_" + major + ".1"));
+        for (String product : List.of("OpenSSH_", "OpenSSH_for_Windows_", "PuTTY_Release_")) {
+            for (int major : new int[] { 0, 8, 9, 10, 11, 99 }) {
+                for (int minor = 0; minor <= 100; minor++) {
+                    labels.add(SshClientLabels.labelOf("SSH-2.0-" + product + major + "." + minor));
+                }
+            }
         }
-        assertThat(labels).hasSizeLessThanOrEqualTo(101);
+        // Two OpenSSH products with 14 versions each, six PuTTY versions and one shared fallback.
+        assertThat(labels).hasSize(35).contains("other", "OpenSSH_9.6", "OpenSSH_for_Windows_9.6", "PuTTY_0.83");
+        assertThat(SshClientLabels.labelOf("SSH-2.0-OpenSSH_99.1")).isEqualTo("other");
+        assertThat(SshClientLabels.labelOf("SSH-2.0-PuTTY_Release_0.999")).isEqualTo("other");
     }
 }

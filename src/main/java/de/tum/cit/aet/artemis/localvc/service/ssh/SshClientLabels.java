@@ -1,14 +1,14 @@
 package de.tum.cit.aet.artemis.localvc.service.ssh;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Reduces what an SSH client announces about itself to a short label from a closed set, so that it can be used as a metric tag. The identification string is chosen by the
- * client, so it is never used as it is: a hostile client could otherwise create any number of metric series. Only the product and, for the products that matter for key
- * exchange support, the major and minor version are kept. A version with more digits than any release has is not a version and counts as another product. Everything else, such as
- * distribution suffixes, patch levels and comments, is dropped.
+ * client. Only explicitly listed versions of OpenSSH and PuTTY receive a version label. Other known products have one label each.
+ * Distribution suffixes, patch levels and comments are dropped.
  */
 final class SshClientLabels {
 
@@ -30,6 +30,10 @@ final class SshClientLabels {
     private static final Pattern OPENSSH_FOR_WINDOWS = Pattern.compile("OpenSSH_for_Windows_(\\d{1,2})\\.(\\d{1,2})(?!\\d)");
 
     private static final Pattern PUTTY = Pattern.compile("PuTTY_Release_(\\d{1,2})\\.(\\d{1,3})(?!\\d)");
+
+    private static final Set<String> OPENSSH_VERSIONS = Set.of("8.9", "9.0", "9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "10.0", "10.1", "10.2");
+
+    private static final Set<String> PUTTY_VERSIONS = Set.of("0.78", "0.79", "0.80", "0.81", "0.82", "0.83");
 
     /** A product and the start of the software version that announces it. The first match wins, so a prefix must come before every prefix that it starts with. */
     private record Product(String prefix, String label) {
@@ -58,15 +62,15 @@ final class SshClientLabels {
         String software = clientVersion.substring(PROTOCOL_PREFIX.length(), space >= 0 && space < end ? space : end);
         Matcher openSsh = OPENSSH.matcher(software);
         if (openSsh.lookingAt()) {
-            return "OpenSSH_" + Integer.parseInt(openSsh.group(1)) + "." + Integer.parseInt(openSsh.group(2));
+            return versionLabel("OpenSSH", openSsh, OPENSSH_VERSIONS);
         }
         Matcher openSshForWindows = OPENSSH_FOR_WINDOWS.matcher(software);
         if (openSshForWindows.lookingAt()) {
-            return "OpenSSH_for_Windows_" + Integer.parseInt(openSshForWindows.group(1)) + "." + Integer.parseInt(openSshForWindows.group(2));
+            return versionLabel("OpenSSH_for_Windows", openSshForWindows, OPENSSH_VERSIONS);
         }
         Matcher putty = PUTTY.matcher(software);
         if (putty.lookingAt()) {
-            return "PuTTY_" + Integer.parseInt(putty.group(1)) + "." + Integer.parseInt(putty.group(2));
+            return versionLabel("PuTTY", putty, PUTTY_VERSIONS);
         }
         if ("Go".equals(software)) {
             return "Go";
@@ -77,5 +81,10 @@ final class SshClientLabels {
             }
         }
         return OTHER;
+    }
+
+    private static String versionLabel(String product, Matcher matcher, Set<String> allowedVersions) {
+        String version = Integer.parseInt(matcher.group(1)) + "." + Integer.parseInt(matcher.group(2));
+        return allowedVersions.contains(version) ? product + "_" + version : OTHER;
     }
 }

@@ -463,7 +463,9 @@ The metrics are available on the Prometheus endpoint under the names `artemis_ss
 sum by (client) (increase(artemis_ssh_sessions_total{postquantum="false"}[30d]))
 ```
 
-Compare the result with the total of all sessions of the same clients. Look first at `OpenSSH_8.9` and older, at `OpenSSH_for_Windows_*`, and at the products for which you do not know whether they support a post-quantum exchange, such as `libssh2`, `JSch` and `other`.
+Version-specific labels cover OpenSSH and Windows OpenSSH 8.9, 9.0–9.9 and 10.0–10.2, and PuTTY 0.78–0.83. Other versions of those products count as `other`.
+
+Compare the result with the total of all sessions of the same clients. Look first at `OpenSSH_8.9`, at `OpenSSH_for_Windows_*`, and at the products for which you do not know whether they support a post-quantum exchange, such as `libssh2`, `JSch` and `other`.
 
 ### Generate Key Pairs
 
