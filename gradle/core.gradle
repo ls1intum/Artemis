@@ -4,6 +4,8 @@ sourceSets {
     core {
         java {
             srcDir "src/main/java"
+            // Servlet containers discover every initializer. CoreApp also handles servlet startup in this distribution.
+            exclude "**/core/ApplicationWebXml.java"
             exclude "**/buildagent/BuildAgentConfiguration.java", "**/buildagent/config/**", "**/buildagent/service/**"
             // Exercise configuration uses the shared static-analysis categories. Report parsing runs on the agent.
             exclude "**/localci/service/scaparser/**/*Parser.java", "**/localci/service/scaparser/strategy/ParserPolicy.java"

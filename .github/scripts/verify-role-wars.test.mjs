@@ -64,7 +64,7 @@ test('core carries the same optional static query index as the universal executa
     function makeWar(role, index) {
         const names =
             role === 'universal'
-                ? [pkg + 'buildagent/service/BuildJobExecutionService.class', pkg + 'hyperion/service/worker/HyperionWorkloadService.class']
+                ? [pkg + 'core/ApplicationWebXml.class', pkg + 'buildagent/service/BuildJobExecutionService.class', pkg + 'hyperion/service/worker/HyperionWorkloadService.class']
                 : [pkg + 'CoreApp.class', classes + 'prompts/hyperion/variants/plan_quiz.st', pkg + 'core/service/llm/OpenAiResponsesChatModel.class'];
         const entries = Object.fromEntries([...common, ...names].map((name) => [name, strToU8('fixture')]));
         if (role === 'universal') entries[classes + 'padding'] = new Uint8Array(1024);

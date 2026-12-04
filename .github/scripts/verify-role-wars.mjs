@@ -23,10 +23,11 @@ const workerExclusions = [
 ];
 
 const roles = {
-    universal: { required: [client, agent, ai], forbidden: [], budget: Infinity, client: true },
+    universal: { required: [client, agent, ai, app + 'core/ApplicationWebXml.class'], forbidden: [], budget: Infinity, client: true },
     core: {
         required: [app + 'CoreApp.class', client, classes + 'prompts/hyperion/variants/plan_quiz.st', responsesModel],
         forbidden: [
+            app + 'core/ApplicationWebXml.class',
             app + 'buildagent/service/',
             app + 'localci/service/scaparser/ReportParser',
             app + 'hyperion/service/worker/',
