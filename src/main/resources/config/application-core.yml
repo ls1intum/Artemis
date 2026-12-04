@@ -56,6 +56,11 @@ artemis:
             # relying-party-id: ""  # Optional: override the WebAuthn Relying Party ID (defaults to the hostname from server.url). Needed when a reverse proxy serves a different hostname.
             # additional-allowed-origins: []  # Optional: extra origins allowed for WebAuthn passkey authentication, e.g. when a reverse proxy serves a different URL than server.url.
 spring:
+    data:
+        redis:
+            repositories:
+                # Artemis stores entities through JPA and uses Redis through the distributed data provider.
+                enabled: false
     liquibase:
         enabled: true
     autoconfigure:
