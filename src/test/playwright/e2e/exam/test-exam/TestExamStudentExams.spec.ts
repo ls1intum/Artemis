@@ -29,7 +29,7 @@ test.describe('Test Exam - student exams', { tag: '@slow' }, () => {
         const examConfig = {
             course,
             title: examTitle,
-            examMode: ExamMode.TEST,
+            examMode: ExamMode.PRACTICE,
             startDate: dayjs().subtract(1, 'day'),
             visibleDate: dayjs().subtract(2, 'days'),
             workingTime: 120,
