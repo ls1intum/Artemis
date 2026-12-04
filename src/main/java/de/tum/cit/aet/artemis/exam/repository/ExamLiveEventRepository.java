@@ -31,20 +31,23 @@ public interface ExamLiveEventRepository extends ArtemisJpaRepository<ExamLiveEv
     long countByExamId(@Param("examId") long examId);
 
     /**
-     * Find all events for the given student exam plus all global events for the exam in reverse creation order.
+     * Reads the personal deadline inputs and all applicable events in one statement, newest event first.
+     * The left join preserves the deadline even when the attempt has no events.
      *
-     * @param examId        the id of the exam
-     * @param studentExamId the id of the student exam
-     * @return a list of events
+     * @param studentExamId the id of the authorized student attempt
+     * @return the history rows, or an empty list if the attempt no longer exists
      */
     @Query("""
-            SELECT DISTINCT event
-            FROM ExamLiveEvent event
-            WHERE event.studentExamId = :studentExamId
-                OR (event.studentExamId IS NULL AND event.examId = :examId)
+            SELECT new de.tum.cit.aet.artemis.exam.repository.ExamLiveEventHistoryRow(
+                event, exam.examMode, exam.startDate, exam.workingTime, attempt.startedDate,
+                CASE WHEN attempt.started = TRUE AND attempt.submitted IS NOT TRUE THEN attempt.workingTime ELSE NULL END)
+            FROM StudentExam attempt
+            JOIN attempt.exam exam
+            LEFT JOIN ExamLiveEvent event ON event.examId = exam.id AND (event.studentExamId = attempt.id OR event.studentExamId IS NULL)
+            WHERE attempt.id = :studentExamId
             ORDER BY event.id DESC
             """)
-    List<ExamLiveEvent> findAllByStudentExamIdOrGlobalByExamId(@Param("examId") Long examId, @Param("studentExamId") Long studentExamId);
+    List<ExamLiveEventHistoryRow> findHistoryWithTiming(@Param("studentExamId") long studentExamId);
 
     /**
      * Returns only exam-wide announcements, newest first, including announcements from past exams.
