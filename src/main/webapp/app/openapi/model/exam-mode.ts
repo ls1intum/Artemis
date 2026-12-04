@@ -9,12 +9,12 @@
  */
 
 
-export type ExamMode = 'REAL' | 'TEST' | 'TEST_WITH_SUPERVISED_SESSION';
+export type ExamMode = 'REAL' | 'PRACTICE' | 'PRACTICE_WITH_SUPERVISED_SESSION';
 
 export const ExamMode = {
     Real: 'REAL' as const,
-    Test: 'TEST' as const,
-    TestWithSupervisedSession: 'TEST_WITH_SUPERVISED_SESSION' as const,
+    Practice: 'PRACTICE' as const,
+    PracticeWithSupervisedSession: 'PRACTICE_WITH_SUPERVISED_SESSION' as const,
 } as const;
 
-export const ExamModeValues = ['REAL', 'TEST', 'TEST_WITH_SUPERVISED_SESSION'] as const;
+export const ExamModeValues = ['REAL', 'PRACTICE', 'PRACTICE_WITH_SUPERVISED_SESSION'] as const;
