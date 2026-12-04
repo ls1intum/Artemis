@@ -39,6 +39,36 @@ describe('TitleChannelNameComponent', () => {
         expect(channelNameInput.nativeElement.value).toBe(component.channelName());
     });
 
+    it('keeps a custom channel when an instructor edits the title in simple mode', async () => {
+        await fixture.whenStable();
+        fixture.componentRef.setInput('simpleMode', true);
+        fixture.componentRef.setInput('title', 'First assignment');
+        fixture.componentRef.setInput('channelName', 'writing-help');
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('#field_channel_name').closest('[hidden]')).not.toBeNull();
+        component.updateTitle('Revised assignment');
+        expect(component.channelName()).toBe('writing-help');
+
+        fixture.componentRef.setInput('simpleMode', false);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('#field_channel_name').closest('[hidden]')).toBeNull();
+    });
+
+    it('lets an instructor finish correcting an empty channel name in simple mode', async () => {
+        await fixture.whenStable();
+        fixture.componentRef.setInput('title', 'First assignment');
+        fixture.componentRef.setInput('channelName', '');
+        fixture.componentRef.setInput('simpleMode', true);
+        fixture.detectChanges();
+        const channelInput = fixture.nativeElement.querySelector('#field_channel_name') as HTMLInputElement;
+        expect(channelInput.closest('[hidden]')).toBeNull();
+
+        component.formatChannelName('w');
+        fixture.detectChanges();
+        expect(channelInput.closest('[hidden]')).toBeNull();
+    });
+
     it('should give keyboard-focusable help icons localized accessible names', async () => {
         fixture.componentRef.setInput('titleHelpIconText', 'review.titleHelp');
         fixture.componentRef.setInput('channelNameHelpIconText', 'review.channelHelp');

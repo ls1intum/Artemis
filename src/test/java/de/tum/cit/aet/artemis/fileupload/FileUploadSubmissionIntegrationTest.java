@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -93,7 +94,7 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3")
     void submitFileUploadSubmission() throws Exception {
-        submitFile("file.png", false);
+        submitFile("file.png", "file.png", MediaType.IMAGE_PNG);
     }
 
     @Test
@@ -111,35 +112,48 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3")
     void submitFileUploadSubmissionWithShortName() throws Exception {
-        submitFile(".png", false);
+        submitFile(".png", "file.png", MediaType.IMAGE_PNG);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student3")
     void submitFileUploadSubmissionWithDoubleBackslash() throws Exception {
-        submitFile("file\\file.png", false);
+        submitFile("file\\file.png", "file.png", MediaType.IMAGE_PNG);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = { "file.png", "renamed.png" })
     @WithMockUser(username = TEST_PREFIX + "student3")
-    void submitFileUploadSubmissionDifferentFile() throws Exception {
-        submitFile("file2.png", true);
-    }
+    void replaceFileOnExistingSubmission(String filename) throws Exception {
+        long exerciseId = releasedFileUploadExercise.getId();
+        var first = performInitialSubmission(exerciseId, submittedFileUploadSubmission, "file.png");
+        request.performMvcRequest(get(ARTEMIS_FILE_PATH_PREFIX + first.filePath())).andExpect(status().isOk()).andExpect(content().bytes(validFile.getBytes()));
 
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "student3")
-    void submitFileUploadSubmissionTwiceSameFile() throws Exception {
-        submitFile("file.png", false);
-        submitFile("file.png", false);
+        var replacement = new MockMultipartFile("file", filename, "image/png", new byte[] { 1, 2, 3 });
+        var input = new FileUploadSubmissionInputDTO(first.id(), true, exerciseId);
+        var updated = request.postWithMultipartFile("/api/fileupload/exercises/" + exerciseId + "/file-upload-submissions", input, "submission", replacement,
+                FileUploadSubmissionDTO.class, HttpStatus.OK);
 
-        // TODO: upload a real file from the file system twice with the same and with different names and test both works correctly
+        assertThat(updated.id()).isEqualTo(first.id());
+        assertThat(updated.filePath()).isEqualTo(new PublicFileUrl.FileUploadSubmission(exerciseId, first.id(), filename).clientPath());
+        request.performMvcRequest(get(ARTEMIS_FILE_PATH_PREFIX + updated.filePath())).andExpect(status().isOk()).andExpect(content().bytes(replacement.getBytes()));
+        if (!updated.filePath().equals(first.filePath())) {
+            Path oldFile = FilePathConverter.buildFileUploadSubmissionPath(exerciseId, first.id()).resolve("file.png");
+            assertThat(oldFile).doesNotExist();
+
+            var restored = new MockMultipartFile("file", "file.png", "image/png", new byte[] { 4, 5, 6 });
+            var restoredSubmission = request.postWithMultipartFile("/api/fileupload/exercises/" + exerciseId + "/file-upload-submissions", input, "submission", restored,
+                    FileUploadSubmissionDTO.class, HttpStatus.OK);
+            assertThat(restoredSubmission.filePath()).isEqualTo(first.filePath());
+            request.performMvcRequest(get(ARTEMIS_FILE_PATH_PREFIX + first.filePath())).andExpect(status().isOk()).andExpect(content().bytes(restored.getBytes()));
+        }
     }
 
     @Test
     @WithMockUser(TEST_PREFIX + "student3")
     void submitFileSpecialExtensions() throws Exception {
         fileUploadExerciseUtilService.updateFilePattern(releasedFileUploadExercise.getId(), "ipynb");
-        submitFile("test.ipynb", false, MediaType.APPLICATION_OCTET_STREAM);
+        submitFile("test.ipynb", "test.ipynb", MediaType.APPLICATION_OCTET_STREAM);
     }
 
     @Test
@@ -149,37 +163,13 @@ class FileUploadSubmissionIntegrationTest extends AbstractFileUploadIntegrationT
         // to tolerate the duplicate rather than reject an upload that the pattern allows.
         fileUploadExerciseUtilService.updateFilePattern(releasedFileUploadExercise.getId(), "png,png");
 
-        submitFile("file.png", false);
+        submitFile("file.png", "file.png", MediaType.IMAGE_PNG);
     }
 
-    private void submitFile(String filename, boolean differentFilePath) throws Exception {
-        submitFile(filename, differentFilePath, MediaType.IMAGE_PNG);
-    }
-
-    private void submitFile(String filename, boolean differentFilePath, MediaType expectedMediaType) throws Exception {
+    private void submitFile(String filename, String expectedFilename, MediaType expectedMediaType) throws Exception {
         FileUploadSubmission submission = ParticipationFactory.generateFileUploadSubmission(false);
-
-        if (differentFilePath) {
-            submission.setFilePath("file-upload-exercises/1/submissions/1/file1.png");
-        }
         FileUploadSubmissionDTO returnedSubmission = performInitialSubmission(releasedFileUploadExercise.getId(), submission, filename);
-
-        Path actualFilePath;
-
-        if (differentFilePath) {
-            actualFilePath = FilePathConverter.buildFileUploadSubmissionPath(releasedFileUploadExercise.getId(), returnedSubmission.id()).resolve(filename);
-        }
-        else {
-            if (filename.length() < 5) {
-                actualFilePath = FilePathConverter.buildFileUploadSubmissionPath(releasedFileUploadExercise.getId(), returnedSubmission.id()).resolve(Path.of("file" + filename));
-            }
-            else if (filename.contains("\\")) {
-                actualFilePath = FilePathConverter.buildFileUploadSubmissionPath(releasedFileUploadExercise.getId(), returnedSubmission.id()).resolve("file.png");
-            }
-            else {
-                actualFilePath = FilePathConverter.buildFileUploadSubmissionPath(releasedFileUploadExercise.getId(), returnedSubmission.id()).resolve(filename);
-            }
-        }
+        Path actualFilePath = FilePathConverter.buildFileUploadSubmissionPath(releasedFileUploadExercise.getId(), returnedSubmission.id()).resolve(expectedFilename);
 
         String publicFilePath = new PublicFileUrl.FileUploadSubmission(releasedFileUploadExercise.getId(), returnedSubmission.id(), actualFilePath.getFileName().toString())
                 .clientPath();
