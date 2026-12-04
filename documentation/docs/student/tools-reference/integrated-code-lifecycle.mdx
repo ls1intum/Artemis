@@ -175,10 +175,16 @@ If you already have a key — `~/.ssh/id_ed25519.pub` on macOS and Linux, `%USER
 Windows — use it. Artemis does not accept RSA keys, so use an Ed25519 key (`ssh-keygen -t ed25519`). One key can
 serve any number of sites and repositories.
 
-Ed25519 is the strongest key type Artemis accepts today. Hybrid post-quantum keys, which OpenSSH offers as
-`ssh-mldsa44-ed25519` from version 10.6, would be better in principle, but Artemis cannot accept them yet. The
-connection itself is already protected: with OpenSSH 9.0 or newer, the key exchange is post-quantum hybrid without any
-setting. Run `ssh -V` to see your version.
+**Is this safe against quantum computers?** The connection is, the key itself is not yet. Two things are protected
+differently:
+
+- **The connection** is encrypted with a method that resists quantum computers, as long as your OpenSSH is version
+  9.0 or newer. You do not have to set anything. Run `ssh -V` to see your version.
+- **The key** is an Ed25519 key, and quantum computers could break that type one day. Keys that resist them exist
+  (OpenSSH offers `ssh-mldsa44-ed25519` from version 10.6), but Artemis cannot use them yet. Ed25519 is the best
+  choice you have for now. Artemis will say so here when that changes, and you then add a new key.
+
+If you would rather not depend on SSH keys at all, clone over HTTPS with a repository access token instead.
 
 To create one, run `ssh-keygen` in a terminal, or in Git Bash on Windows:
 
