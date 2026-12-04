@@ -4,6 +4,7 @@ import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { DOWN_ARROW, END } from '@angular/cdk/keycodes';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
+import { faBook } from '@fortawesome/free-solid-svg-icons';
 import { vi } from 'vitest';
 import { TumAetUiSelectComponent } from './tumaet-ui-select.component';
 
@@ -105,6 +106,29 @@ describe('TumAetUiSelectComponent', () => {
     it('reflects an externally written value as the matching option label (CVA writeValue)', () => {
         component.writeValue('b');
         fixture.detectChanges();
+        expect(labelText()).toBe('Bravo');
+    });
+
+    it('shows the configured decorative icon beside its option and the selected label', () => {
+        fixture.componentRef.setInput('options', [{ ...OPTIONS[0], glyph: faBook }, OPTIONS[1]]);
+        fixture.componentRef.setInput('optionIcon', 'glyph');
+        fixture.detectChanges();
+
+        const iconSelector = 'fa-icon[aria-hidden="true"] svg[data-icon="book"]';
+        expect(triggerButton().querySelector('fa-icon')).toBeNull();
+        openPanel();
+        const [withIcon, withoutIcon] = optionElements();
+        expect(withIcon.querySelector(iconSelector)).not.toBeNull();
+        expect(withoutIcon.querySelector('fa-icon')).toBeNull();
+
+        withIcon.click();
+        fixture.detectChanges();
+        expect(triggerButton().querySelector(iconSelector)).not.toBeNull();
+        expect(labelText()).toBe('Alpha');
+
+        component.writeValue('b');
+        fixture.detectChanges();
+        expect(triggerButton().querySelector('fa-icon')).toBeNull();
         expect(labelText()).toBe('Bravo');
     });
 

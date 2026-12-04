@@ -177,6 +177,23 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     }
 
     /**
+     * Checks for existing teaching material, including unpublished items, without loading course collections.
+     *
+     * @param courseId the course to inspect
+     * @return whether the instructor has already added teaching material
+     */
+    @Query("""
+            SELECT CASE WHEN EXISTS (SELECT 1 FROM Exercise e WHERE e.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Lecture l WHERE l.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Exam exam WHERE exam.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM CourseCompetency cc WHERE cc.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM TutorialGroup tg WHERE tg.course.id = :courseId)
+                OR EXISTS (SELECT 1 FROM Faq f WHERE f.course.id = :courseId)
+                THEN TRUE ELSE FALSE END
+            """)
+    boolean hasTeachingMaterial(@Param("courseId") long courseId);
+
+    /**
      * Answers in one query whether a course has lectures, competencies, tutorial groups, accepted FAQs, quiz questions
      * available for practice, an exam already visible to the user, and student Smart Quizzes enabled.
      * <p>
