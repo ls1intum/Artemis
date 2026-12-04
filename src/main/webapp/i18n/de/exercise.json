@@ -5,6 +5,11 @@
                 "title": "Übungen",
                 "createLabel": "Übung erstellen"
             },
+            "editor": {
+                "activeSettings": "Aktive erweiterte Einstellungen",
+                "customChannel": "Eigener Kanalname",
+                "textSubmission": "Studierende geben ihre Antwort als Text in Artemis ein."
+            },
             "sections": {
                 "general": "Allgemein",
                 "mode": "Modus",
