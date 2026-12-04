@@ -223,7 +223,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: `${courseId}/competency-management`,
                 icon: faBullseye,
-                iconColor: '#10b981',
+                iconColor: 'var(--competency-icon-color)',
                 title: 'Competency Management',
                 translation: 'artemisApp.courseOverview.menu.competencies',
                 hidden: false,
@@ -236,7 +236,7 @@ describe('CourseSidebarItemService', () => {
             expect(item).toEqual({
                 routerLink: 'competencies',
                 icon: faBullseye,
-                iconColor: '#10b981',
+                iconColor: 'var(--competency-icon-color)',
                 title: 'Competencies',
                 translation: 'artemisApp.courseOverview.menu.competencies',
                 hidden: false,

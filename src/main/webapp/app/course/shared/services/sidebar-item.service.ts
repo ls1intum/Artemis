@@ -166,7 +166,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/competency-management` : 'competency-management',
             icon: faBullseye,
-            iconColor: '#10b981',
+            iconColor: 'var(--competency-icon-color)',
             title: 'Competency Management',
             translation: 'artemisApp.courseOverview.menu.competencies',
             hidden: false,
@@ -176,7 +176,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: 'competencies',
             icon: faBullseye,
-            iconColor: '#10b981',
+            iconColor: 'var(--competency-icon-color)',
             title: 'Competencies',
             translation: 'artemisApp.courseOverview.menu.competencies',
             hidden: false,

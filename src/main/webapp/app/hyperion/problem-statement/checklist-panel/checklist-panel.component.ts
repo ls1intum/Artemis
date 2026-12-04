@@ -113,6 +113,7 @@ export class ChecklistPanelComponent {
     problemStatement = input.required<string>();
     /** Current declared difficulty of the exercise, passed as a primitive so the panel reacts even when the exercise object is mutated in-place. */
     declaredDifficulty = input<string | undefined>(undefined);
+    readonly showCompetencies = input(true);
     /** Authoritative list of competency links for this exercise, kept in sync by the parent. */
     competencyLinks = input<CompetencyExerciseLink[]>([]);
 
@@ -276,11 +277,10 @@ export class ChecklistPanelComponent {
                     this.analysisResult.set(res);
                     this.isLoading.set(false);
                     this.staleSections.set(new Set());
-                    // New analysis results invalidate previous linking state
+                    // Clear suggestion badges and selections for the new analysis. Exercise links survive reanalysis.
                     this.linkedCompetencyTitles.set(new Set());
                     this.createdCompetencyTitles.set(new Set());
                     this.selectedCompetencyIndices.set(new Set());
-                    this.competencyLinksChange.emit([]);
                 },
                 error: () => {
                     this.alertService.error('artemisApp.programmingExercise.instructorChecklist.actions.error');
@@ -530,7 +530,6 @@ export class ChecklistPanelComponent {
                         this.linkedCompetencyTitles.set(new Set());
                         this.createdCompetencyTitles.set(new Set());
                         this.selectedCompetencyIndices.set(new Set());
-                        this.competencyLinksChange.emit([]);
                     }
                     this.updateSet(this.staleSections, section, 'delete');
                     this.updateSet(this.sectionLoading, section, 'delete');

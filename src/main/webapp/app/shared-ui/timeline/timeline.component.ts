@@ -5,6 +5,7 @@ import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { Dayjs } from 'dayjs/esm';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
+import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { TranslateService } from '@ngx-translate/core';
 
@@ -15,6 +16,8 @@ export interface TimelineItem {
     warningStringKey?: Signal<string | undefined>;
     errorStringKey?: Signal<string | undefined>;
     disabled?: boolean;
+    /** Keep this date in the ordering checks but collapse its row while the timeline is valid. */
+    collapsed?: boolean;
 }
 
 export interface InvalidTimelineItem {
@@ -32,6 +35,7 @@ export interface TimelineStatus {
 type InternalTimelineItem = TimelineItem & {
     isInputRequiredButUndefined: boolean;
     hasInvalidDateOrder: boolean;
+    conflictsWithCollapsedDate: boolean;
     isInvalidInput: boolean;
     isDisabled: boolean;
     /** Whether the field is painted as an error. A missing required date only counts once the field was left. */
@@ -58,6 +62,11 @@ export class TimelineComponent {
 
     timelineItems = input.required<TimelineItem[]>();
     internalTimelineItems = computed<InternalTimelineItem[]>(() => this.computeInternalTimelineItems());
+    private readonly hasCollapsedDates = computed(() => this.timelineItems().some((item) => item.collapsed));
+    protected readonly showAllDates = showAdvancedField(this.hasCollapsedDates, () =>
+        this.internalTimelineItems().some((item) => item.conflictsWithCollapsedDate || (item.collapsed && this.determineInvalidReasonKey(item) !== undefined)),
+    );
+    private readonly invalidItems = computed(() => this.getInvalidTimelineItems());
     timelineStatus = computed<TimelineStatus>(() => this.computeExerciseTimelineStatus());
     timelineStatusChange = output<TimelineStatus>();
 
@@ -96,12 +105,11 @@ export class TimelineComponent {
         return this.timelineItems().map((item, index, items) => {
             this.currentLocale();
             const date = item.date();
-            const hasInvalidDateOrder =
-                date !== undefined &&
-                items.slice(0, index).some((previousItem) => {
-                    const previousDate = previousItem.date();
-                    return previousDate !== undefined && !date.isAfter(previousDate);
-                });
+            const conflictingDates = items.slice(0, index).filter((previousItem) => {
+                const previousDate = previousItem.date();
+                return date !== undefined && previousDate !== undefined && !date.isAfter(previousDate);
+            });
+            const hasInvalidDateOrder = conflictingDates.length > 0;
             const isInputRequiredButUndefined = item.kind === 'required' && date === undefined;
             const isInvalidInput = invalidInputKeys.has(item.labelStringKey);
             const isDisabled = item.disabled ?? false;
@@ -128,8 +136,10 @@ export class TimelineComponent {
                 kind: item.kind,
                 labelStringKey: item.labelStringKey,
                 date: item.date,
+                collapsed: item.collapsed,
                 isInputRequiredButUndefined,
                 hasInvalidDateOrder,
+                conflictsWithCollapsedDate: conflictingDates.some((previousItem) => previousItem.collapsed),
                 isInvalidInput,
                 isDisabled,
                 isInvalid,
@@ -142,9 +152,8 @@ export class TimelineComponent {
         });
     }
 
-    private computeExerciseTimelineStatus(): TimelineStatus {
-        const items = this.internalTimelineItems();
-        const invalidItems = items.flatMap((item) => {
+    private getInvalidTimelineItems(): InvalidTimelineItem[] {
+        return this.internalTimelineItems().flatMap((item) => {
             const reasonKey = this.determineInvalidReasonKey(item);
             // Explicitly undefined, not falsy: an item whose errorStringKey resolves to an empty string still counts
             // as an external error and is still painted as one, so dropping it here would report the timeline valid
@@ -154,11 +163,16 @@ export class TimelineComponent {
             }
             return [{ labelStringKey: item.labelStringKey, reasonKey, dateName: this.translateService.instant(item.labelStringKey) }];
         });
+    }
+
+    private computeExerciseTimelineStatus(): TimelineStatus {
+        const invalidItems = this.invalidItems();
+        const showAllDates = this.showAllDates();
         return {
             // Derived from the reasons rather than enumerated separately, so validity and the explanation of it cannot
             // drift apart. determineInvalidReasonKey covers exactly the flags develop gates validity on.
             valid: invalidItems.length === 0,
-            empty: items.some((item) => item.date() === undefined),
+            empty: this.internalTimelineItems().some((item) => (!item.collapsed || showAllDates) && item.date() === undefined),
             invalidItems,
         };
     }

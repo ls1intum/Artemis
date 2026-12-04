@@ -9,6 +9,7 @@ import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCi
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { TumAetUiInputDirective } from '@tumaet/ui-angular/input';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { showAdvancedField } from 'app/shared-ui/form/advanced-field-visibility';
 import { generateUuid } from 'app/foundation/util/crypto.utils';
 
 @Component({
@@ -38,6 +39,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     channelNameValidationMessage = input<string>();
     initChannelName = input<boolean>(true);
     hideChannelName = input<boolean>();
+    simpleMode = input(false);
+    readonly showChannelDetails = showAdvancedField(this.simpleMode, () => !!this.title() && !this.channelName());
     isEditFieldDisplayedRecord = input<Record<ProgrammingExerciseInputField, boolean>>();
     alreadyUsedTitles = input<Set<string>>(new Set());
     /** Renders a * next to the title and channel-name labels. Opt-in so lectures and exams are unaffected. */
@@ -74,6 +77,8 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
         return !this.hideChannelName() && (!this.isEditFieldDisplayedRecord() || this.isEditFieldDisplayedRecord()?.channelName);
     });
 
+    readonly hasCustomChannelName = computed(() => this.isChannelFieldDisplayed() && !!this.channelName() && this.channelName() !== this.channelNameFromTitle());
+
     constructor() {
         effect(() => {
             this.isEditFieldDisplayedRecord(); // triggers effect on change
@@ -97,6 +102,9 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
             // Defer updating the channel name into the next change detection cycle to avoid the
             // "NG0100: Expression has changed after it was checked" error
             setTimeout(() => {
+                if (this.simpleMode() && this.channelName()) {
+                    return;
+                }
                 this.updateChannelName();
             });
         }
@@ -122,12 +130,21 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
     }
 
     updateTitle(newTitle: string) {
+        // The channel field is collapsed in Simple mode. A title edit should only change a name
+        // that still follows the title, leaving the instructor's custom channel untouched.
+        const keepChannelName = this.simpleMode() && this.hasCustomChannelName();
         this.title.set(newTitle);
-        this.updateChannelName();
+        if (!keepChannelName) {
+            this.updateChannelName();
+        }
     }
 
     updateChannelName() {
-        this.formatChannelName((this.channelNamePrefix() ?? '') + (this.title() ?? ''), false, !!this.title());
+        this.channelName.set(this.channelNameFromTitle());
+    }
+
+    private channelNameFromTitle(): string {
+        return this.normalizeChannelName((this.channelNamePrefix() ?? '') + (this.title() ?? ''), false, !!this.title());
     }
 
     /**
@@ -139,6 +156,10 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
      * @return {void} This method does not return a value but emits the formatted channel name.
      */
     formatChannelName(newName: string, allowDuplicateHyphens: boolean = true, removeTrailingHyphens: boolean = false): void {
+        this.channelName.set(this.normalizeChannelName(newName, allowDuplicateHyphens, removeTrailingHyphens));
+    }
+
+    private normalizeChannelName(newName: string, allowDuplicateHyphens: boolean, removeTrailingHyphens: boolean): string {
         const REMOVE_SPECIAL_CHARACTERS_ALLOW_HYPHENS = /[^a-z0-9-]+/g;
         const REMOVE_SPECIAL_CHARACTERS_NO_HYPHENS = /[^a-z0-9]+/g;
         const TRAILING_HYPHENS = /-$/;
@@ -147,6 +168,6 @@ export class TitleChannelNameComponent implements AfterViewInit, OnDestroy, OnIn
         const nameWithoutSpecialCharacters = newName.toLowerCase().replaceAll(removeSpecialCharactersRegEx, '-');
         const formattedName = removeTrailingHyphens ? nameWithoutSpecialCharacters.replace(TRAILING_HYPHENS, '') : nameWithoutSpecialCharacters;
 
-        this.channelName.set(formattedName.slice(0, 30));
+        return formattedName.slice(0, 30);
     }
 }
