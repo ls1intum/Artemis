@@ -63,6 +63,14 @@ import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 import { CourseStorageService } from 'app/course/manage/services/course-storage.service';
 import { HyperionActivityTrayComponent } from 'app/hyperion/activity-tray/hyperion-activity-tray.component';
 
+const DEFAULT_LOGO_PATH = 'public/images/logo.svg';
+const CHRISTMAS_LOGO_PATH = 'public/images/logo-christmas.svg';
+
+/** Whether the date falls on 24, 25 or 26 December in the browser's time zone. */
+function isChristmas(date: Date): boolean {
+    return date.getMonth() === 11 && date.getDate() >= 24 && date.getDate() <= 26;
+}
+
 @Component({
     selector: 'jhi-navbar',
     templateUrl: './navbar.component.html',
@@ -137,6 +145,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
 
     readonly inProduction = signal<boolean>(undefined!);
     readonly testServer = signal<boolean>(undefined!);
+    readonly logoPath = signal(DEFAULT_LOGO_PATH);
     readonly isNavbarCollapsed = signal<boolean>(undefined!);
     readonly gitCommitId = signal<string>(undefined!);
     readonly gitBranchName = signal<string>(undefined!);
@@ -224,6 +233,7 @@ export class NavbarComponent implements OnInit, OnDestroy {
         const profileInfo = this.profileService.getProfileInfo();
         this.inProduction.set(this.profileService.isProduction());
         this.testServer.set(this.profileService.isTestServer());
+        this.logoPath.set(this.profileService.isSeasonalFeaturesEnabled() && isChristmas(new Date()) ? CHRISTMAS_LOGO_PATH : DEFAULT_LOGO_PATH);
         this.gitCommitId.set(profileInfo.git.commit.id.abbrev);
         this.gitBranchName.set(profileInfo.git.branch);
         this.gitTimestamp.set(new Date(profileInfo.git.commit.time).toUTCString());
