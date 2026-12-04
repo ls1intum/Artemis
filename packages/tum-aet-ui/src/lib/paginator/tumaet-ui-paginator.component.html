@@ -23,7 +23,7 @@
 
         <div class="tumaet:flex tumaet:shrink-0 tumaet:items-center tumaet:gap-0.5">
             @if (showRowsPerPage()) {
-                <label class="tumaet:me-2 tumaet:hidden tumaet:items-center tumaet:gap-1.5 tumaet:@xl:flex">
+                <label class="tumaet:me-2 tumaet:items-center tumaet:gap-1.5" [class]="compactPageSize() ? 'tumaet:flex' : 'tumaet:hidden tumaet:@xl:flex'">
                     <span class="tumaet:hidden tumaet:@2xl:inline">{{ 'tumAetUi.paginator.rowsPerPage' | tumAetUiTranslate }}</span>
                     <span class="tumaet:relative tumaet:inline-flex tumaet:items-center">
                         <select

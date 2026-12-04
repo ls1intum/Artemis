@@ -1,6 +1,6 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { roundValueSpecifiedByCourseSettings } from 'app/foundation/util/utils';
-import { DoughnutChartType } from './course-detail.component';
+import { DoughnutChartType } from 'app/shared-ui/chart/doughnut-chart-type';
 import { Router, RouterLink } from '@angular/router';
 import { Course } from 'app/course/shared/entities/course.model';
 import { faSpinner } from '@fortawesome/free-solid-svg-icons';
