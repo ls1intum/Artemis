@@ -3,7 +3,10 @@ import { Component, computed, effect, inject, input, linkedSignal, output } from
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faBookOpen, faClipboardList, faFileImport, faFilePdf } from '@fortawesome/free-solid-svg-icons';
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen';
+import { faClipboardList } from '@fortawesome/free-solid-svg-icons/faClipboardList';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFilePdf } from '@fortawesome/free-solid-svg-icons/faFilePdf';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Dayjs } from 'dayjs/esm';
 import { forkJoin, map, of, tap, timer } from 'rxjs';
