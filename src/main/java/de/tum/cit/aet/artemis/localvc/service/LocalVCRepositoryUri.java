@@ -11,7 +11,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
-import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 
 /**
  * Represents a URI for a local version control (VC) repository. This class extends {@link VcsRepositoryUri} by adding specific properties
@@ -336,12 +335,12 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
     }
 
     /** Match the registered base repository; legacy exercises without a stored address use their canonical slug. */
-    boolean isBaseRepositoryOf(GitRepositoryAccessDTO exercise) {
+    boolean isBaseRepositoryOf(@Nullable String templateUri, @Nullable String solutionUri, @Nullable String testUri) {
         String registered;
         switch (repositoryTypeOrUserName) {
-            case "exercise" -> registered = exercise.templateRepositoryUri();
-            case "solution" -> registered = exercise.solutionRepositoryUri();
-            case "tests" -> registered = exercise.testRepositoryUri();
+            case "exercise" -> registered = templateUri;
+            case "solution" -> registered = solutionUri;
+            case "tests" -> registered = testUri;
             default -> {
                 return false;
             }

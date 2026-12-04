@@ -825,7 +825,7 @@ public class LocalVCServletService {
 
         long courseId = exercise.courseId();
 
-        if (requested.isBaseRepositoryOf(exercise)) {
+        if (requested.isBaseRepositoryOf(exercise.templateRepositoryUri(), exercise.solutionRepositoryUri(), exercise.testRepositoryUri())) {
             // For WRITE operations, check editor permission first (avoids a second role check later)
             if (repositoryActionType == RepositoryActionType.WRITE) {
                 if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {

@@ -26,9 +26,11 @@ class RepositoryUriTest {
         var uri = new LocalVCRepositoryUri("https://new.example/git/ABC/abc-solution.git");
         var scope = new GitRepositoryAccessDTO(1L, 2L, null, null, null, null, null, null, null, null, null, null, null, "https://old.example/old-context/git/ABC/abc-solution.git",
                 null);
-        assertThat(uri.isBaseRepositoryOf(scope)).isTrue();
-        assertThat(new LocalVCRepositoryUri("https://new.example/git/ABC/abc-solution2.git").isBaseRepositoryOf(scope)).isFalse();
-        assertThat(new LocalVCRepositoryUri("https://new.example/git/abc/abc-solution.git").isBaseRepositoryOf(scope)).isFalse();
+        assertThat(uri.isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(), scope.testRepositoryUri())).isTrue();
+        assertThat(new LocalVCRepositoryUri("https://new.example/git/ABC/abc-solution2.git").isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(),
+                scope.testRepositoryUri())).isFalse();
+        assertThat(new LocalVCRepositoryUri("https://new.example/git/abc/abc-solution.git").isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(),
+                scope.testRepositoryUri())).isFalse();
     }
 
     @Test
