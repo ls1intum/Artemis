@@ -135,7 +135,7 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
         Exam exam = demoExamWithExercises();
         ZonedDateTime now = ZonedDateTime.now();
 
-        assertThat(exam.getExamMode()).as("students start the exam themselves, as often as they like").isEqualTo(ExamMode.TEST);
+        assertThat(exam.getExamMode()).as("students start the exam themselves, as often as they like").isEqualTo(ExamMode.PRACTICE);
         assertThat(exam.isVisibleToStudents()).as("the exam is visible").isTrue();
         assertThat(exam.isStarted()).as("the exam has started").isTrue();
         assertThat(exam.getEndDate().toInstant()).as("the exam ends a year after seeding").isCloseTo(now.plusYears(1).toInstant(), within(1, ChronoUnit.DAYS));
@@ -246,7 +246,7 @@ class DemoExamSeedingIntegrationTest extends AbstractSpringIntegrationIndependen
         assertThat(tabs.exams()).as("the course shows its exams to the demo student").isTrue();
         Set<ExamForOverviewDTO> exams = request.getSet("/api/exam/courses/" + courseId + "/exams-for-overview", HttpStatus.OK, ExamForOverviewDTO.class);
         assertThat(exams).as("the demo student finds the test exam among the exams of the course").extracting(ExamForOverviewDTO::id, ExamForOverviewDTO::examMode)
-                .contains(tuple(exam.getId(), ExamMode.TEST));
+                .contains(tuple(exam.getId(), ExamMode.PRACTICE));
 
         // The requests of the exam page of the client: opening the exam generates the attempt of the student, starting it sets up their participations.
         StudentExam attempt = request.get(examUrl + "/own-student-exam", HttpStatus.OK, StudentExam.class);

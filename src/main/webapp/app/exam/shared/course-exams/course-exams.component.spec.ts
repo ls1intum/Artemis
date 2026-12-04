@@ -78,24 +78,24 @@ describe('CourseExamsComponent', () => {
         id: 11,
         visibleDate: dayjs().subtract(1, 'days'),
         startDate: dayjs().subtract(30, 'minutes'),
-        examMode: ExamMode.TEST,
+        examMode: ExamMode.PRACTICE,
     } as Exam;
 
     const visibleTestExam2 = {
         id: 12,
         visibleDate: dayjs().subtract(4, 'days'),
         startDate: dayjs().subtract(1, 'days'),
-        examMode: ExamMode.TEST,
+        examMode: ExamMode.PRACTICE,
     } as Exam;
 
     const notVisibleTestExam = {
         id: 13,
         visibleDate: dayjs().add(2, 'days'),
         startDate: dayjs().add(1, 'days'),
-        examMode: ExamMode.TEST,
+        examMode: ExamMode.PRACTICE,
     } as Exam;
 
-    // The test-exams-per-user endpoint returns StudentExamDTO, whose nested `exam` is the slimmed
+    // The practice-exams-per-user endpoint returns StudentExamDTO, whose nested `exam` is the slimmed
     const toExamForStudentExamDTO = (exam: Exam) => ({ id: exam.id!, title: exam.title, examMode: exam.examMode ?? ExamMode.REAL, workingTime: exam.workingTime ?? 0 });
 
     const studentExamForExam3AndSubmitted: StudentExamDTO = {
@@ -272,7 +272,7 @@ describe('CourseExamsComponent', () => {
     });
 
     it('should gate the outlet for a supervised session exam that is selected by a later navigation', () => {
-        const supervisedSessionExam = { ...visibleTestExam1, id: 77, examMode: ExamMode.TEST_WITH_SUPERVISED_SESSION } as ExamForOverview;
+        const supervisedSessionExam = { ...visibleTestExam1, id: 77, examMode: ExamMode.PRACTICE_WITH_SUPERVISED_SESSION } as ExamForOverview;
         vi.spyOn(courseOverviewTabDataService, 'loadExamsIfNeeded').mockReturnValue(of([supervisedSessionExam]));
         const route = TestBed.inject(ActivatedRoute) as any;
         route.firstChild = undefined;
@@ -367,9 +367,9 @@ describe('CourseExamsComponent', () => {
 
     it('should group all exams as test when all exams are test exams', () => {
         const testExams: Exam[] = [
-            { id: 1, title: 'Test Exam 1', examMode: ExamMode.TEST } as Exam,
-            { id: 2, title: 'Test Exam 2', examMode: ExamMode.TEST } as Exam,
-            { id: 3, title: 'Test Exam 3', examMode: ExamMode.TEST } as Exam,
+            { id: 1, title: 'Test Exam 1', examMode: ExamMode.PRACTICE } as Exam,
+            { id: 2, title: 'Test Exam 2', examMode: ExamMode.PRACTICE } as Exam,
+            { id: 3, title: 'Test Exam 3', examMode: ExamMode.PRACTICE } as Exam,
         ];
 
         vi.spyOn(courseOverviewService, 'mapExamToSidebarCardElement').mockImplementation((exam) => ({ title: exam.title }) as SidebarCardElement);
@@ -385,9 +385,9 @@ describe('CourseExamsComponent', () => {
 
     it('should group all exam types correctly and map to sidebar card elements', () => {
         const testExams: Exam[] = [
-            { id: 1, title: 'Test Exam 1', examMode: ExamMode.TEST } as Exam,
-            { id: 2, title: 'Test Exam 2', examMode: ExamMode.TEST } as Exam,
-            { id: 3, title: 'Test Exam 3', examMode: ExamMode.TEST } as Exam,
+            { id: 1, title: 'Test Exam 1', examMode: ExamMode.PRACTICE } as Exam,
+            { id: 2, title: 'Test Exam 2', examMode: ExamMode.PRACTICE } as Exam,
+            { id: 3, title: 'Test Exam 3', examMode: ExamMode.PRACTICE } as Exam,
         ];
 
         const realExams: Exam[] = [
