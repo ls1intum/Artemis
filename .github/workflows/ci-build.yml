@@ -167,7 +167,7 @@ jobs:
             echo "Offline build failed (likely an uncached dependency); retrying online to fetch it and repopulate the cache."
             ./gradlew -Pprod -Pwar bootWar roleWars verifyRoleDependencies ${{ inputs.is_release_build && '-Psbom' || '' }}
           fi
-      - name: Verify .war contains Angular client
+      - name: Verify the packaged WAR and indexed repository queries
         run: |
           set -Eeuo pipefail
           shopt -s nullglob
@@ -180,6 +180,8 @@ jobs:
             exit 1
           fi
 
+          unzip -p "${wars[0]}" WEB-INF/classes/META-INF/artemis/static-queries.csv | cmp - build/generated/query-index/static-queries.csv
+          ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
           node .github/scripts/verify-war-client.mjs "${wars[0]}"
           node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war
           node .github/scripts/verify-role-wars.mjs "${wars[0]}" build/role-wars ${{ inputs.is_release_build && '--sbom' || '--no-sbom' }}
