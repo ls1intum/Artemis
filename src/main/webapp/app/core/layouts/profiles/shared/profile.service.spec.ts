@@ -186,6 +186,20 @@ describe('ProfileService', () => {
                 expect(service.isTestServer()).toBe(false);
             });
         });
+
+        describe('isSeasonalFeaturesEnabled', () => {
+            it.each([
+                { value: true, expected: true },
+                { value: 'true', expected: true },
+                { value: false, expected: false },
+                { value: 'false', expected: false },
+                { value: undefined, expected: false },
+            ])('should return $expected for $value', ({ value, expected }) => {
+                // @ts-ignore
+                service.profileInfo = { seasonalFeaturesEnabled: value };
+                expect(service.isSeasonalFeaturesEnabled()).toBe(expected);
+            });
+        });
     });
     it.each([
         { name: 'a configured local Home provider', localLLMDeploymentEnabled: false, courseHomeAiAvailable: true, courseHomeAiLocation: 'LOCAL', expected: false },
