@@ -73,6 +73,7 @@
         "noLegalDocumentFile": "The requested document was not found.",
         "emptyLegalDocument": "The privacy statement or the imprint must not be empty.",
         "cantSaveFile": "The uploaded file {{ fileName }} could not be saved.",
+        "uploadFilenameTooLong": "The filename is too long. Shorten it and upload the file again.",
         "emptyFile": "The uploaded file {{ fileName }} is empty. Please check the file and try again.",
         "invalidPdf": "The uploaded PDF file is invalid or corrupted. Please upload a valid PDF.",
         "externalSubmissionBeforeDueDate": "External submissions are not supported before the exercise due date.",
