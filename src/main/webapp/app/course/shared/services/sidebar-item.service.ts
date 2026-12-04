@@ -168,7 +168,7 @@ export class CourseSidebarItemService {
         return {
             routerLink: courseId ? `${courseId}/competency-management` : 'competency-management',
             icon: faBullseye,
-            iconColor: '#10b981',
+            iconColor: 'var(--competency-icon-color)',
             title: 'Competency Management',
             translation: 'artemisApp.courseOverview.menu.competencies',
             hidden: false,
@@ -178,9 +178,18 @@ export class CourseSidebarItemService {
         return {
             routerLink: 'competencies',
             icon: faBullseye,
-            iconColor: '#10b981',
+            iconColor: 'var(--competency-icon-color)',
             title: 'Competencies',
             translation: 'artemisApp.courseOverview.menu.competencies',
+            hidden: false,
+        };
+    }
+    getSmartQuizzesItem(): SidebarItem {
+        return {
+            routerLink: 'smart-quizzes',
+            icon: faListCheck,
+            title: 'Smart Quizzes',
+            translation: 'artemisApp.courseOverview.menu.smartQuizzes',
             hidden: false,
         };
     }

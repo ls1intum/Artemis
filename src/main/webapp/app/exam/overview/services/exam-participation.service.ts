@@ -101,6 +101,8 @@ export class ExamParticipationService {
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
      * @param studentExamId the id of the student Exam which should be loaded
+     * @param purpose selects the conduction endpoint permitted for the caller
+     * @param onServerLoad receives the fresh timing before starting or waiting on the cover. The offline fallback skips this callback.
      * @returns the studentExam with Exercises for the conduction-phase
      */
     public loadStudentExamWithExercisesForConduction(
@@ -108,10 +110,12 @@ export class ExamParticipationService {
         examId: number,
         studentExamId: number,
         purpose: 'student' | 'instructor-owner' = 'student',
+        onServerLoad?: (studentExam: StudentExam) => void,
     ): Observable<StudentExam | undefined> {
         const suffix = purpose === 'instructor-owner' ? '/for-instructor' : '';
         const url = this.getResourceURL(courseId, examId) + '/student-exams/' + studentExamId + '/conduction' + suffix;
         return this.getStudentExamFromServer(url).pipe(
+            tap(onServerLoad),
             // During the conduction, blocking the student on a failed request would be worse than letting them work on
             // the copy cached on this device, which is a faithful snapshot of the exam they were handed.
             catchError(() => of(this.getStudentExamFromLocalStorage(courseId, examId))),
@@ -241,7 +245,7 @@ export class ExamParticipationService {
      * @param courseId the id of the course we are interested
      */
     public loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
-        const url = `api/exam/courses/${courseId}/test-exams-per-user`;
+        const url = `api/exam/courses/${courseId}/practice-exams-per-user`;
         return this.httpClient.get<StudentExamDTO[]>(url, { observe: 'response' }).pipe(
             map((studentExam: HttpResponse<StudentExamDTO[]>) => this.processListOfStudentExamsFromServer(studentExam)),
             tap((studentExams) => this.testStudentExams.set(studentExams)),
@@ -251,7 +255,7 @@ export class ExamParticipationService {
 
     /**
      * Unlike {@link convertStudentExamDateFromServer}, this does not touch the nested `exam` — the DTO returned by
-     * `test-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
+     * `practice-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
      * is nothing to convert there.
      */
     private processListOfStudentExamsFromServer(studentExamsResponse: HttpResponse<StudentExamDTO[]>): StudentExamDTO[] {
@@ -378,7 +382,7 @@ export class ExamParticipationService {
 
     private static convertStudentExamFromServer(studentExam: StudentExam): StudentExam {
         studentExam.exercises = ExerciseService.convertExercisesDateFromServer(studentExam.exercises);
-        studentExam.exam = ExamParticipationService.convertExamDateFromServer(studentExam.exam);
+        ExamParticipationService.convertStudentExamDateFromServer(studentExam);
         // Add a default exercise group to connect exercises with the exam.
         studentExam.exercises = studentExam.exercises.map((exercise: Exercise) => {
             // Built field by field, not copied: the group's `exercises` are the very objects being mapped here, so they

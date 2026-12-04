@@ -13,20 +13,20 @@ catalog:
   '@angular-devkit/core': 22.3.0
   # Released from angular/components with @angular/cdk, and peers on exactly that cdk version:
   # move both together.
-  '@angular/aria': 22.3.0
+  '@angular/aria': 22.3.2
   '@angular/build': 22.3.0
-  '@angular/cdk': 22.3.0
+  '@angular/cdk': 22.3.2
   '@angular/cli': 22.3.0
-  '@angular/common': 22.3.0
-  '@angular/compiler': 22.3.0
-  '@angular/compiler-cli': 22.3.0
-  '@angular/core': 22.3.0
-  '@angular/forms': 22.3.0
-  '@angular/platform-browser': 22.3.0
+  '@angular/common': 22.3.2
+  '@angular/compiler': 22.3.2
+  '@angular/compiler-cli': 22.3.2
+  '@angular/core': 22.3.2
+  '@angular/forms': 22.3.2
+  '@angular/platform-browser': 22.3.2
   '@fortawesome/angular-fontawesome': 5.1.0
   '@fortawesome/fontawesome-svg-core': 7.3.1
   '@fortawesome/free-solid-svg-icons': 7.3.1
-  '@playwright/test': 1.65.0
+  '@playwright/test': 1.65.1
   '@storybook/addon-a11y': 10.6.7
   '@storybook/addon-docs': 10.6.7
   '@storybook/addon-themes': 10.6.7
@@ -35,34 +35,34 @@ catalog:
   '@tailwindcss/postcss': 4.3.5
   # Node 26 is the supported runtime (.nvmrc, `engines`, the Dockerfiles and CI). Stay on the 26.x line: a newer major describes the
   # APIs of a Node version we do not support yet. Move to the next major together with the Node major, not on its own.
-  '@types/node': 26.6.6
-  '@types/react': 19.3.0
-  '@vitest/browser': 5.1.0
-  '@vitest/browser-playwright': 5.1.0
-  '@vitest/coverage-istanbul': 5.1.0
-  '@vitest/coverage-v8': 5.1.0
+  '@types/node': 26.6.11
+  '@types/react': 19.3.3
+  '@vitest/browser': 5.1.2
+  '@vitest/browser-playwright': 5.1.2
+  '@vitest/coverage-istanbul': 5.1.2
+  '@vitest/coverage-v8': 5.1.2
   chokidar: 6.0.0
   concurrently: 10.0.7
   cross-env: 10.1.0
   dayjs: 1.11.23
-  eslint: 10.14.0
+  eslint: 10.16.0
   eslint-plugin-storybook: 10.6.7
-  jsdom: 30.0.1
+  jsdom: 31.0.1
   lodash-es: 4.18.1
-  postcss: 8.5.32
-  playwright: 1.65.0
+  postcss: 8.5.34
+  playwright: 1.65.1
   # Only here to satisfy Storybook's peer requirement (packages/tum-aet-ui declares it); Artemis itself is Angular.
   # Must equal the react and react-dom overrides below - see the note there.
   react: 19.3.1
   rxjs: 7.8.2
   semver: 7.8.6
   storybook: 10.6.7
-  stylelint: 18.0.0
+  stylelint: 18.1.0
   tailwindcss: 4.3.5
   tslib: 2.9.1
   typescript: 6.0.3
-  vite: 8.3.5
-  vitest: 5.1.0
+  vite: 8.4.0
+  vitest: 5.1.2
   yaml: 2.9.1
   zone.js: 0.16.3
 
@@ -92,7 +92,6 @@ enablePrePostScripts: true
 # Angular release train. Update the versions below whenever Angular's major changes.
 peerDependencyRules:
   allowedVersions:
-    '@angular/animations': '22'
     '@angular/cdk': '22'
     '@angular/common': '22'
     '@angular/compiler': '22'
@@ -145,24 +144,30 @@ overrides:
   'ng-mocks>@angular/platform-browser-dynamic': '^22.0.0'
   'ng-mocks>@angular/router': '^22.0.0'
   'ng-mocks>rxjs': '^7.8.2'
-  # @angular/animations is never declared: it arrives as an optional auto-installed peer of
-  # @angular/platform-browser. Both sides of that edge pin an exact patch - platform-browser asks for
-  # animations of its own version and animations asks for core of its own version - so without this pin
-  # an Angular patch bump leaves animations behind on the old patch against the new core. Keep it equal
-  # to @angular/core.
-  '@angular/animations': 22.3.0
+  # @angular/animations is deprecated in favour of `animate.enter` and `animate.leave`, and nothing in this project imports it.
+  # It only arrived as an optional peer of @angular/platform-browser that autoInstallPeers installed, so that edge is removed here
+  # and the application closure no longer contains it. The only remaining path is the peer of @storybook/angular-vite, whose
+  # renderer imports @angular/platform-browser/animations; that is the UI kit's Storybook (development only) and it cannot be
+  # dropped until Storybook stops doing so. It is deliberately not in minimumReleaseAgeExclude below. Check with
+  # `pnpm why @angular/animations`.
+  '@angular/platform-browser>@angular/animations': '-'
   'babel-plugin-istanbul>test-exclude': '8.0.0'
   '@babel/core': '7.29.7'
   '@babel/runtime': '7.29.10'
   '@babel/plugin-transform-modules-systemjs': '7.29.8'
   '@sinonjs/fake-timers': '15.4.0'
-  ajv: '8.20.0'
+  # ESLint validates draft-04 rule options with Ajv 6. Angular tooling uses Ajv 8.
+  'ajv@6': '6.15.0'
+  'ajv@8': '8.20.0'
   brace-expansion: '5.0.13'
+  # Must stay >= 7.1.0, which fixed GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files).
+  # Reached through eslint and other build tooling, whose ranges allow it.
+  'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
   debug: '4.4.3'
   diff: '9.0.0'
-  dompurify: '3.4.17'
+  dompurify: '3.5.0'
   esbuild: '0.28.2'
-  # Moved to 4.x on 2026-11-14 although ajv asks for ^3: ajv is only used by build and lint tooling (angular-devkit schematics, eslint),
+  # Moved to 4.x on 2026-11-14 although Ajv 8 asks for ^3: it is used by Angular build tooling,
   # and the production build, the client tests and lint pass.
   # Must stay >= 3.1.6, which fixed CVE-2026-76172, CVE-2026-75899, CVE-2026-75975
   # and CVE-2026-75931 (host confusion / SSRF via URI normalization).
@@ -172,12 +177,12 @@ overrides:
   immutable: '5.2.1'
   # Moved to 5.x on 2026-11-14 although cosmiconfig asks for ^4: it is only used by stylelint and other lint tooling, which pass.
   js-yaml: '5.5.0'
-  # Held at 30.0.1: in 30.1.0 a detached element's style object no longer passes jsdom's own
-  # brand check, so reading a property off it throws "called on an object that is not a valid
-  # instance of CSSStyleProperties". PrimeNG's MotionDirective does exactly that while tearing
-  # down, which failed 65 tests across two specs on teardown alone. Still broken in 30.1.3 (93 failures; re-checked
-  # 2026-10-29) and in 31.0.1 (104 failures in 8 spec files; re-checked 2026-11-14). Revisit once PrimeNG or jsdom fixes it; keep this equal to the catalog entry.
-  jsdom: '30.0.1'
+  # Since 30.1 jsdom checks that the accessors and methods of a style object run on its own wrapper, so a Proxy around a style
+  # object has to read through its target and bind methods to it, as the getComputedStyle wrapper in
+  # src/test/javascript/spec/vitest-test-setup.ts does. 31 also serializes and resolves CSS values like a browser (`inset(0px ...)`,
+  # `calc(30% + 1.2px)`, no computed custom properties on a detached element, no `-webkit-line-clamp`); specs assert those forms.
+  # Keep this equal to the catalog entry.
+  jsdom: '31.0.1'
   # 0.18.11 was published by accident with breaking changes and is deprecated on npm ("Use 0.19.0 instead"); 0.19.0 is the real
   # release of those changes. They only concern the `strict` option (a glyph missing from the font is reported as
   # `symbolNotInFont`), which the markdown renderer leaves at its default. Do not use 0.18.11.
@@ -198,7 +203,7 @@ overrides:
   # (checked 2026-11-14). It must stay on a patched release (GHSA: custom generators can loop indefinitely when size is zero).
   nanoid: '6.0.2'
   piscina: '5.3.2'
-  postcss: '8.5.32'
+  postcss: '8.5.34'
   punycode: '2.3.1'
   # React and react-dom must resolve to one version each, and to the same one: react-dom asserts this at import time
   # and throws "Incompatible React versions" otherwise. Only Storybook renders React here, but that is enough - the
@@ -244,7 +249,6 @@ packageExtensions:
 # Patch files applied by pnpm to specific transitive dependencies during install
 # (the pnpm-native replacement for the old patch-package/postinstall flow).
 patchedDependencies:
-  'eslint@10.14.0': 'config/pnpm/patches/eslint+10.14.0.patch'
   y-monaco@0.1.6: config/pnpm/patches/y-monaco@0.1.6.patch
 
 # Allowlist of dependencies permitted to run install-time build / lifecycle scripts.
@@ -261,22 +265,18 @@ allowBuilds:
   msgpackr-extract: true
   unrs-resolver: true
 
-# Temporary exceptions: Angular 22.3.0 was published on 2026-11-18 and 2026-11-19, less than the 24 hours pnpm requires
-# before it installs a new release. Remove this block on or after 2026-11-20.
+# Temporary exceptions: the Angular 22.3.2 framework packages were published on 2026-12-01 and 2026-12-02, less than the 24 hours
+# pnpm requires before it installs a new release. Remove this block on or after 2026-12-03.
 minimumReleaseAgeExclude:
-  - '@angular-devkit/architect@0.2203.0'
-  - '@angular-devkit/core@22.3.0'
-  - '@angular-devkit/schematics@22.3.0'
-  - '@angular/animations@22.3.0'
-  - '@angular/build@22.3.0'
-  - '@angular/cli@22.3.0'
-  - '@angular/common@22.3.0'
-  - '@angular/compiler-cli@22.3.0'
-  - '@angular/compiler@22.3.0'
-  - '@angular/core@22.3.0'
-  - '@angular/forms@22.3.0'
-  - '@angular/language-service@22.3.0'
-  - '@angular/platform-browser@22.3.0'
-  - '@angular/router@22.3.0'
-  - '@angular/service-worker@22.3.0'
-  - '@schematics/angular@22.3.0'
+  - '@angular/aria@22.3.2'
+  - '@angular/cdk@22.3.2'
+  - '@angular/common@22.3.2'
+  - '@angular/compiler-cli@22.3.2'
+  - '@angular/compiler@22.3.2'
+  - '@angular/core@22.3.2'
+  - '@angular/forms@22.3.2'
+  - '@angular/language-service@22.3.2'
+  - '@angular/platform-browser@22.3.2'
+  - '@angular/router@22.3.2'
+  - '@angular/service-worker@22.3.2'
+  - '@angular/youtube-player@22.3.2'

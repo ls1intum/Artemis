@@ -218,7 +218,7 @@ public class ExamAccessService {
         StudentExam studentExam;
 
         if (exam.getEndDate().isBefore(now)) {
-            throw new AccessForbiddenAlertException("Test exam has already ended", ENTITY_NAME, "examHasAlreadyEnded", true);
+            throw new AccessForbiddenAlertException("Practice exam has already ended", ENTITY_NAME, "examHasAlreadyEnded", true);
         }
 
         List<StudentExam> studentExams = studentExamRepository.findStudentExamsForTestExamsByUserIdAndExamId(currentUser.getId(), exam.getId());
