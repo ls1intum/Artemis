@@ -78,8 +78,8 @@ describe('UpcomingExamsAndExercisesComponent', () => {
     describe('Exam Mode Badges', () => {
         it('should render correct exam mode badges', () => {
             const realExam = { id: 1, title: 'Real Exam', examMode: 'REAL' } as Exam;
-            const testExam = { id: 2, title: 'Test Exam', examMode: 'TEST' } as Exam;
-            const supervisedSessionExam = { id: 3, title: 'Supervised Session Exam', examMode: 'TEST_WITH_SUPERVISED_SESSION' } as Exam;
+            const testExam = { id: 2, title: 'Test Exam', examMode: 'PRACTICE' } as Exam;
+            const supervisedSessionExam = { id: 3, title: 'Supervised Session Exam', examMode: 'PRACTICE_WITH_SUPERVISED_SESSION' } as Exam;
 
             vi.spyOn(examManagementService, 'findAllCurrentAndUpcomingExams').mockReturnValue(of(new HttpResponse({ body: [realExam, testExam, supervisedSessionExam] })));
 

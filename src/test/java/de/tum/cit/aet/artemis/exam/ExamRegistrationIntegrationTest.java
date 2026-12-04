@@ -138,7 +138,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(studentExamService.generateIndividualStudentExam(exam, student1).getId()).isEqualTo(first.getId());
         assertThat(studentExamRepository.findByExamId(exam.getId())).hasSize(1);
 
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         examRepository.save(exam);
         StudentExam attempt = studentExamService.generateIndividualStudentExam(exam, student1);
         assertThat(attempt.getId()).isNotEqualTo(first.getId());
@@ -348,6 +348,24 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
                 null);
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testRemoveStudentWithDuplicateRegistrationRemovesAllRegistrations() throws Exception {
+        var student = new StudentDTO(TEST_PREFIX + "student1", "", "", "", "");
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students", List.of(student), HttpStatus.OK, null);
+        // exam_user has no unique constraint, so a registration that was created twice leaves two rows
+        ExamUser duplicate = new ExamUser();
+        duplicate.setExam(exam1);
+        duplicate.setUser(student1);
+        examUserRepository.save(duplicate);
+        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).hasSize(2);
+
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
+
+        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).isEmpty();
+        assertThat(examRegistrationService.isUserRegisteredForExam(exam1.getId(), student1.getId())).isFalse();
     }
 
     @Test

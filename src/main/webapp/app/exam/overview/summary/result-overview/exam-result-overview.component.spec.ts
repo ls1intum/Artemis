@@ -219,7 +219,7 @@ describe('ExamResultOverviewComponent', () => {
     it('should show submitted test exam results without waiting for a publication date', () => {
         fixture.componentRef.setInput('studentExamWithGrade', {
             ...studentExamWithGrade,
-            studentExam: { ...studentExamWithGrade.studentExam!, submitted: true, exam: { ...exam, examMode: ExamMode.TEST, publishResultsDate: undefined } },
+            studentExam: { ...studentExamWithGrade.studentExam!, submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE, publishResultsDate: undefined } },
         });
         fixture.detectChanges();
         expect(component.showResultOverview()).toBe(true);
@@ -232,7 +232,7 @@ describe('ExamResultOverviewComponent', () => {
             maxBonusPoints: 0,
             achievedPointsPerExercise: { [quizExercise.id!]: 8 },
             studentResult: { ...studentExamWithGrade.studentResult, overallPointsAchieved: 8, overallScoreAchieved: 80 },
-            studentExam: { ...studentExamWithGrade.studentExam!, exercises: [textExercise, quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.TEST } },
+            studentExam: { ...studentExamWithGrade.studentExam!, exercises: [textExercise, quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
         });
         fixture.detectChanges();
         const manualRow = fixture.nativeElement.querySelectorAll('tbody tr')[0] as HTMLElement;
@@ -258,7 +258,7 @@ describe('ExamResultOverviewComponent', () => {
         for (const testExam of [true, false, true]) {
             fixture.componentRef.setInput('studentExamWithGrade', {
                 ...dto,
-                studentExam: { ...dto.studentExam, exam: { ...exam, examMode: testExam ? ExamMode.TEST : ExamMode.REAL } },
+                studentExam: { ...dto.studentExam, exam: { ...exam, examMode: testExam ? ExamMode.PRACTICE : ExamMode.REAL } },
             });
             fixture.detectChanges();
             const rows = fixture.nativeElement.querySelectorAll('tbody tr');
@@ -278,7 +278,7 @@ describe('ExamResultOverviewComponent', () => {
                     ...studentExamWithGrade.studentExam!,
                     exercises: [{ ...programmingExercise, assessmentType }],
                     submitted: true,
-                    exam: { ...exam, examMode: ExamMode.TEST },
+                    exam: { ...exam, examMode: ExamMode.PRACTICE },
                 },
             });
             fixture.detectChanges();
@@ -291,7 +291,7 @@ describe('ExamResultOverviewComponent', () => {
     it('keeps the target grade visible while the bonus source is pending and clears the notice when it completes', () => {
         const dto = {
             ...studentExamWithGrade,
-            studentExam: { ...studentExamWithGrade.studentExam!, exercises: [quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.TEST } },
+            studentExam: { ...studentExamWithGrade.studentExam!, exercises: [quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
         };
         fixture.componentRef.setInput('studentExamWithGrade', {
             ...dto,
@@ -333,7 +333,7 @@ describe('ExamResultOverviewComponent', () => {
             ...studentExamWithGrade,
             maxPoints: 0,
             maxBonusPoints: 0,
-            studentExam: { exercises: [textExercise], submitted: true, exam: { ...exam, examMode: ExamMode.TEST } },
+            studentExam: { exercises: [textExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
             studentResult: { ...studentExamWithGrade.studentResult, overallGrade: '', overallPointsAchieved: 0, overallScoreAchieved: 0 },
         });
         fixture.detectChanges();
@@ -348,7 +348,7 @@ describe('ExamResultOverviewComponent', () => {
         fixture.componentRef.setInput('studentExamWithGrade', {
             ...studentExamWithGrade,
             pendingExerciseIds: [programmingExercise.id!],
-            studentExam: { exercises: [programmingExercise, quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.TEST } },
+            studentExam: { exercises: [programmingExercise, quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
         });
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="test-exam-results-pending"]')).not.toBeNull();
@@ -360,7 +360,7 @@ describe('ExamResultOverviewComponent', () => {
     it('labels both bonus grades as theoretical in automatic-only test exams', () => {
         fixture.componentRef.setInput('studentExamWithGrade', {
             ...studentExamWithGrade,
-            studentExam: { exercises: [quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.TEST } },
+            studentExam: { exercises: [quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
             studentResult: { ...studentExamWithGrade.studentResult, gradeWithBonus: { finalGrade: '1.0' } },
         });
         fixture.detectChanges();
