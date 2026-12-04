@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class DockerBuildJobRunnerTest {
         buildAgentDockerService = mock(BuildAgentDockerService.class);
         buildLogsMap = mock(BuildLogsMap.class);
         pool = mock(GradleContainerPoolService.class);
-        runner = new DockerBuildJobRunner(mock(BuildAgentConfiguration.class), buildJobContainerService, buildAgentDockerService, buildLogsMap, pool, "local-ci-");
+        runner = new DockerBuildJobRunner(mock(BuildAgentConfiguration.class), buildJobContainerService, buildAgentDockerService, buildLogsMap, Optional.of(pool), "local-ci-");
     }
 
     @Test
