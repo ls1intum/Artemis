@@ -1521,7 +1521,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ZonedDateTime now = ZonedDateTime.now();
             exam.setStartDate(now.plusHours(1));
             exam.setEndDate(now.plusHours(2));
-            exam.setExamMode(ExamMode.TEST);
+            exam.setExamMode(ExamMode.PRACTICE);
             examRepository.save(exam);
 
             // Create an instructor exam test run, including its participation and repository.

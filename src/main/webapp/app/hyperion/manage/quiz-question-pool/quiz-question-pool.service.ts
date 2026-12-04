@@ -124,13 +124,24 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Replaces the course's Hyperion settings.
+     * Saves the generation parameters. Student access and the overnight schedule have their own controls.
      *
      * @param courseId the course
      * @param settings the settings to store
      */
     updateSettings(courseId: number, settings: PoolSettings): Observable<PoolSettings> {
-        return this.api.updateQuizQuestionPoolSettings(courseId, settings).pipe(map((stored) => this.toSettings(stored)));
+        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = settings;
+        return this.api.updateQuizQuestionPoolSettings(courseId, generation).pipe(map((stored) => this.toSettings(stored)));
+    }
+
+    /** Changes student access independently of question generation. */
+    updateStudentPracticeAccess(courseId: number, enabled: boolean): Observable<void> {
+        return this.api.updateStudentPracticeAccess(courseId, { enabled });
+    }
+
+    /** Changes scheduling independently of the generation parameters and student access. */
+    updateOvernightGeneration(courseId: number, enabled: boolean): Observable<void> {
+        return this.api.updateOvernightGeneration(courseId, { enabled });
     }
 
     /**
@@ -251,7 +262,8 @@ export class QuizQuestionPoolService {
 
     private toSettings(settings: HyperionCourseSettings): PoolSettings {
         return {
-            poolGenerationEnabled: settings.poolGenerationEnabled,
+            studentPracticeEnabled: !!settings.studentPracticeEnabled,
+            poolGenerationEnabled: !!settings.poolGenerationEnabled,
             singleChoiceQuestionsPerLectureUnit: settings.singleChoiceQuestionsPerLectureUnit,
             multipleChoiceEnabled: settings.multipleChoiceEnabled,
             multipleChoiceQuestionsPerLectureUnit: settings.multipleChoiceQuestionsPerLectureUnit,
