@@ -122,12 +122,29 @@
     opacity: 1;
 }
 
+/* A phone has room for little of the chip and offers no hover for its tooltip, so the chip wraps its text instead of cutting it off */
+@media (max-width: 640px) {
+    .unified-feedback-reference,
+    .unified-feedback-criterion-content {
+        flex-wrap: wrap;
+    }
+
+    /* Wrap between words only: a segment never gets narrower than its longest word */
+    .unified-feedback-criterion-title,
+    .unified-feedback-criterion-scale {
+        min-width: min-content;
+        white-space: normal;
+    }
+}
+
 .unified-feedback-main {
     flex: 1;
 }
 
+/* When the title would get narrower than 10rem, the points and actions move to their own row instead of squeezing it */
 .unified-feedback-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
@@ -147,7 +164,7 @@
     gap: 0.5rem;
     min-width: 0;
     overflow: hidden;
-    flex: 1 1 auto;
+    flex: 1 1 10rem;
 }
 
 .unified-feedback-header-left:has(.unified-feedback-title-input) {
@@ -286,6 +303,7 @@
     align-items: center;
     gap: 0.5rem;
     flex-shrink: 0;
+    margin-inline-start: auto;
 }
 
 .unified-feedback-subsequent-icon {
