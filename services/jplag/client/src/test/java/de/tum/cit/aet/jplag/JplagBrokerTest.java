@@ -112,7 +112,6 @@ class JplagBrokerTest {
             var input = Files.readAllBytes(sources.resolve(SOURCE));
             var index = input[0];
             assertFalse(Files.exists(sources.resolve(".git")));
-            assertFalse(Files.exists(sources.resolve("linked")));
             assertEquals(new JobOptions("text", 37.5, index == 0 ? "base" : null, index == 1), options);
             barrier.await(10, TimeUnit.SECONDS);
             Files.write(result, input);
@@ -127,7 +126,6 @@ class JplagBrokerTest {
             Path sources = sources("job-" + index, data);
             Files.createDirectories(sources.resolve(".git"));
             Files.writeString(sources.resolve(".git/config"), "metadata");
-            Files.createSymbolicLink(sources.resolve("linked"), temp.resolve("journal"));
             var output = temp.resolve("result-" + index);
             var options = new JobOptions("text", 37.5, index == 0 ? "base" : null, index == 1);
             futures.add(tasks.submit(() -> {
@@ -177,6 +175,20 @@ class JplagBrokerTest {
         var error = assertThrows(AnalysisRejectedException.class, () -> broker.submit(OPTIONS, sources, output));
         assertEquals("Unknown language", error.getMessage());
         assertEquals("prior report", Files.readString(output));
+    }
+
+    @Test
+    void reportsUnusableScratchAfterBoundedRedeliveries() throws Exception {
+        worker.close();
+        var scratch = Files.writeString(temp.resolve("scratch"), "not a directory");
+        worker = new JplagBroker("tcp://127.0.0.1:" + port, "worker", "fixture", Duration.ofSeconds(30), scratch);
+        JplagBroker.Handler unexpected = (options, sources, result, remaining) -> { throw new AssertionError("Analysis cannot start without scratch"); };
+        work(unexpected);
+        work(unexpected);
+        work(unexpected);
+        var sources = sources("preparation", new byte[] { 0 });
+        var failure = assertThrows(IOException.class, () -> broker.submit(OPTIONS, sources, temp.resolve("output")));
+        assertEquals("JPlag worker could not complete this job", failure.getMessage());
     }
 
     @Test

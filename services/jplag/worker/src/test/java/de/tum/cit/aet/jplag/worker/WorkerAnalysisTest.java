@@ -8,11 +8,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipFile;
 
@@ -48,6 +50,19 @@ class WorkerAnalysisTest {
 
     @TempDir
     Path temporary;
+
+    @Test
+    void reportsOutputSizeRejectionWhenWritingJson() {
+        var output = new OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                throw new AnalysisRejectedException("Result size limit exceeded");
+            }
+        };
+        var result = new AnalysisResult(0, new int[10], List.of(), Map.of());
+        var rejected = assertThrows(AnalysisRejectedException.class, () -> WorkerAnalysis.writeResult(output, result));
+        assertEquals("Result size limit exceeded", rejected.getMessage());
+    }
 
     private Path javaSubmissions() throws IOException {
         Path sources = Files.createDirectory(temporary.resolve("sources"));

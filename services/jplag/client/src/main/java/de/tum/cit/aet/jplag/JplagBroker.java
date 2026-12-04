@@ -191,33 +191,38 @@ public final class JplagBroker implements AutoCloseable {
         }
 
         var reply = message(session, id, expiration);
-        Path temp = Files.createTempDirectory(workDirectory, "jplag-worker-");
+        Path temp = null;
+        Path output = null;
         try {
-            if (!supportsVersion(request)) {
-                throw new AnalysisRejectedException("Unsupported JPlag message version");
-            }
-            var options = readOptions(request);
-            var archive = temp.resolve("submissions.zip");
-            long workerDeadline = Math.min(expiration, System.currentTimeMillis() + timeoutMillis);
-            download(request, archive, workerDeadline);
-            var sources = temp.resolve("sources");
-            SourceArchive.unpack(archive, sources, workerDeadline);
-            Files.delete(archive);
-            var output = temp.resolve(options.report() ? "report.zip" : "result.json");
-            long availableMillis = workerDeadline - System.currentTimeMillis();
-            if (availableMillis <= 0) {
-                if (System.currentTimeMillis() < expiration) {
-                    reply.putStringProperty("status", "failed");
-                    send(results, reply, null);
-                }
-                return;
-            }
             try {
-                handler.execute(options, sources, output, Duration.ofMillis(availableMillis));
+                if (!supportsVersion(request)) {
+                    throw new AnalysisRejectedException("Unsupported JPlag message version");
+                }
+                var options = readOptions(request);
+                long workerDeadline = Math.min(expiration, System.currentTimeMillis() + timeoutMillis);
+                temp = Files.createTempDirectory(workDirectory, "jplag-worker-");
+                var archive = temp.resolve("submissions.zip");
+                download(request, archive, workerDeadline);
+                var sources = temp.resolve("sources");
+                SourceArchive.unpack(archive, sources, workerDeadline);
+                Files.delete(archive);
+                var result = temp.resolve(options.report() ? "report.zip" : "result.json");
+                handler.execute(options, sources, result, Duration.ofMillis(remaining(workerDeadline)));
                 checkInterrupted();
-                SourceArchive.requireSize(Files.size(output), SourceArchive.MAX_BYTES);
+                SourceArchive.requireSize(Files.size(result), SourceArchive.MAX_BYTES);
+                output = result;
+                reply.putStringProperty("status", "ok");
             }
-            catch (AnalysisRejectedException | InterruptedException e) {
+            catch (AnalysisRejectedException e) {
+                reply.putStringProperty("status", "rejected");
+                var reason = Objects.toString(e.getMessage(), "Invalid JPlag input");
+                reply.putStringProperty("reason", reason.substring(0, Math.min(reason.length(), 1024)));
+            }
+            catch (SourceArchive.DeadlineExceededException e) {
+                checkInterrupted();
+                reply.putStringProperty("status", "failed");
+            }
+            catch (ActiveMQException | InterruptedException e) {
                 throw e;
             }
             catch (Exception e) {
@@ -227,26 +232,19 @@ public final class JplagBroker implements AutoCloseable {
                 }
                 LOG.log(System.Logger.Level.ERROR, "JPlag worker exhausted retries for job " + id, e);
                 reply.putStringProperty("status", "failed");
-                send(results, reply, null);
-                return;
             }
             if (System.currentTimeMillis() < expiration) {
-                reply.putStringProperty("status", "ok");
                 send(results, reply, output);
             }
         }
-        catch (AnalysisRejectedException e) {
-            reply.putStringProperty("status", "rejected");
-            var reason = Objects.toString(e.getMessage(), "Invalid JPlag input");
-            reply.putStringProperty("reason", reason.substring(0, Math.min(reason.length(), 1024)));
-            send(results, reply, null);
-        }
         finally {
-            try {
-                SourceArchive.deleteTree(temp);
-            }
-            catch (IOException e) {
-                LOG.log(System.Logger.Level.WARNING, "Could not reclaim JPlag job directory " + temp, e);
+            if (temp != null) {
+                try {
+                    SourceArchive.deleteTree(temp);
+                }
+                catch (IOException e) {
+                    LOG.log(System.Logger.Level.WARNING, "Could not reclaim JPlag job directory " + temp, e);
+                }
             }
         }
     }
@@ -310,7 +308,7 @@ public final class JplagBroker implements AutoCloseable {
         try (var output = SourceArchive.boundedFile(file)) {
             message.setOutputStream(output);
             if (!message.waitOutputStreamCompletion(remaining(expiration))) {
-                throw new IOException("Timed out downloading JPlag message");
+                throw new SourceArchive.DeadlineExceededException("Timed out downloading JPlag message");
             }
         }
     }
@@ -407,7 +405,7 @@ public final class JplagBroker implements AutoCloseable {
     private static long remaining(long expiration) throws IOException {
         long millis = expiration - System.currentTimeMillis();
         if (millis <= 0) {
-            throw new IOException("Timed out waiting for JPlag");
+            throw new SourceArchive.DeadlineExceededException("Timed out waiting for JPlag");
         }
         return millis;
     }
