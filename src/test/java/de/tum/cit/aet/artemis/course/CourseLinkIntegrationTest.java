@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
 import de.tum.cit.aet.artemis.core.util.RequestUtilService;
@@ -215,6 +217,38 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
             search.add("courseId", String.valueOf(targetCourseId));
         }
         return request.getSearchResult("/api/course/courses/for-import", HttpStatus.OK, CourseForImportDTO.class, search).getResultsOnPage();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void saveKeepingSeries_afterTheCourseJoinedASeries_keepsTheSeries() {
+        // the settings form reads the course while it is in no series, a link is made, and then the settings are stored
+        Course read = courseRepository.findByIdForUpdateElseThrow(course.getId());
+        courseLinkService.setPreviousCourse(courseRepository.findByIdElseThrow(course.getId()), courseRepository.findByIdElseThrow(previous.getId()), instructor());
+        Long seriesId = courseRepository.findByIdElseThrow(course.getId()).getSeriesId();
+        assertThat(seriesId).isNotNull();
+        assertThat(read.getSeriesId()).isNull();
+
+        read.setTitle("New title");
+        courseRepository.saveKeepingSeries(read);
+
+        Course stored = courseRepository.findByIdElseThrow(course.getId());
+        assertThat(stored.getTitle()).isEqualTo("New title");
+        assertThat(stored.getSeriesId()).isEqualTo(seriesId);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void saveKeepingSeries_testCourseThatJoinedASeriesMeanwhile_isRefusedAndNotStored() {
+        Course read = courseRepository.findByIdForUpdateElseThrow(course.getId());
+        courseLinkService.setPreviousCourse(courseRepository.findByIdElseThrow(course.getId()), courseRepository.findByIdElseThrow(previous.getId()), instructor());
+
+        read.setTestCourse(true);
+
+        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("series");
+        Course stored = courseRepository.findByIdElseThrow(course.getId());
+        assertThat(stored.isTestCourse()).isFalse();
+        assertThat(stored.getSeriesId()).isNotNull();
     }
 
     /** The ids of the given courses in the order the search returned them, other courses of the database are left out. */

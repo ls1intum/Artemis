@@ -185,13 +185,43 @@ export class CourseLinksComponent {
         this.change(null);
     }
 
+    /**
+     * Reads the links again when a save of the course that is shown again was answered after the course was loaded. That load may have read the links before the save
+     * was stored, so they could show the earlier previous course. The choice and the busy state are left as they are, unless the user did not change the choice.
+     *
+     * @param courseId the course the save was for
+     */
+    private refreshLinksOfShownCourse(courseId: number): void {
+        if (this.courseId() !== courseId || !this.loaded()) {
+            // Another course is shown, or the load of this one is still running and reads the links after the save anyway
+            return;
+        }
+        const generation = this.loadGeneration;
+        this.linksService.getLinks(courseId).subscribe({
+            next: (links) => {
+                if (this.loadGeneration !== generation) {
+                    return;
+                }
+                const choiceUnchanged = this.selected() === (this.links().previousCourseId ?? null);
+                this.links.set(links);
+                if (choiceUnchanged) {
+                    this.selected.set(links.previousCourseId ?? null);
+                }
+            },
+            // The links that are shown stay, and the next load or save corrects them
+            error: () => undefined,
+        });
+    }
+
     private change(previousCourseId: number | null): void {
+        const courseId = this.courseId();
         const generation = this.loadGeneration;
         this.isSaving.set(true);
-        this.linksService.setPreviousCourse(this.courseId(), previousCourseId).subscribe({
+        this.linksService.setPreviousCourse(courseId, previousCourseId).subscribe({
             next: (links) => {
                 if (this.loadGeneration !== generation) {
                     // The course was loaded again since, so the answer must not change what is shown now. The change itself is saved.
+                    this.refreshLinksOfShownCourse(courseId);
                     return;
                 }
                 this.links.set(links);

@@ -233,7 +233,7 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.save(existingCourse);
+        Course result = courseRepository.saveKeepingSeries(existingCourse);
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the
