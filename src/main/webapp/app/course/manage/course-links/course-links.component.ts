@@ -56,6 +56,9 @@ export class CourseLinksComponent {
 
     protected readonly isSaving = signal(false);
 
+    /** Whether the links of the course have been read, so a choice cannot be saved just to be overwritten by the late answer of the read. */
+    protected readonly loaded = signal(false);
+
     private readonly searchTerms = new Subject<string>();
 
     /** Emits when the course changes, so a search for the earlier course cannot replace the options of the current one. */
@@ -70,7 +73,7 @@ export class CourseLinksComponent {
     private loadSubscription?: Subscription;
 
     /** A change can be saved when a course other than the current previous instance is chosen. */
-    protected readonly canSave = computed(() => this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
+    protected readonly canSave = computed(() => this.loaded() && this.selected() !== null && this.selected() !== (this.links().previousCourseId ?? null));
 
     constructor() {
         effect(() => {
@@ -80,10 +83,12 @@ export class CourseLinksComponent {
         this.searchTerms
             .pipe(
                 debounceTime(COURSE_SEARCH_DEBOUNCE_MS),
-                distinctUntilChanged(),
+                // The same text is searched again for another course, since a search for the earlier course was cancelled
+                map((searchTerm) => ({ courseId: this.courseId(), searchTerm })),
+                distinctUntilChanged((previous, current) => previous.courseId === current.courseId && previous.searchTerm === current.searchTerm),
                 // A failed search keeps the options that are shown
-                switchMap((searchTerm) =>
-                    this.searchCourses(this.courseId(), searchTerm).pipe(
+                switchMap(({ courseId, searchTerm }) =>
+                    this.searchCourses(courseId, searchTerm).pipe(
                         takeUntil(this.courseChanged),
                         catchError(() => EMPTY),
                     ),
@@ -110,6 +115,9 @@ export class CourseLinksComponent {
         this.loadSubscription?.unsubscribe();
         this.courseChanged.next();
         this.searchedSinceLoad = false;
+        this.loaded.set(false);
+        // A save of the earlier course ignores its answer from now on, so it no longer keeps the buttons busy
+        this.isSaving.set(false);
         this.loadSubscription = forkJoin({ links: this.linksService.getLinks(courseId), options: this.searchCourses(courseId, '') })
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
@@ -120,9 +128,13 @@ export class CourseLinksComponent {
                     }
                     this.links.set(links);
                     this.selected.set(links.previousCourseId ?? null);
+                    this.loaded.set(true);
                 },
                 // The links are an addition to the settings, so a failure to load them does not get in the way of the rest of the form
-                error: () => this.links.set({}),
+                error: () => {
+                    this.links.set({});
+                    this.loaded.set(true);
+                },
             });
     }
 
@@ -166,9 +178,14 @@ export class CourseLinksComponent {
     }
 
     private change(previousCourseId: number | null): void {
+        const courseId = this.courseId();
         this.isSaving.set(true);
-        this.linksService.setPreviousCourse(this.courseId(), previousCourseId).subscribe({
+        this.linksService.setPreviousCourse(courseId, previousCourseId).subscribe({
             next: (links) => {
+                if (this.courseId() !== courseId) {
+                    // The user moved on to another course, so the answer must not change what is shown for it. The change itself is saved.
+                    return;
+                }
                 this.links.set(links);
                 this.selected.set(links.previousCourseId ?? null);
                 this.isSaving.set(false);
@@ -180,7 +197,11 @@ export class CourseLinksComponent {
                 }
             },
             // The server explains a refused link, for example that the courses are in different series, in the alert of the error key
-            error: () => this.isSaving.set(false),
+            error: () => {
+                if (this.courseId() === courseId) {
+                    this.isSaving.set(false);
+                }
+            },
         });
     }
 }

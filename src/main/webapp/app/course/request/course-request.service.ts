@@ -15,6 +15,7 @@ interface BaseCourseRequestDTO {
     testCourse: boolean;
     gradeRelevant: boolean;
     additionalTestCourse: boolean;
+    previousCourseId?: number;
     reason: string;
 }
 
@@ -85,6 +86,7 @@ export class CourseRequestService {
             reason: courseRequest.reason,
         };
         dto.semester = courseRequest.semester;
+        dto.previousCourseId = courseRequest.previousCourseId;
         dto.startDate = convertDateFromClient(courseRequest.startDate);
         dto.endDate = convertDateFromClient(courseRequest.endDate);
         return dto;
@@ -101,6 +103,7 @@ export class CourseRequestService {
         };
         response.id = dto.id;
         response.semester = dto.semester;
+        response.previousCourseId = dto.previousCourseId;
         // A legacy request predating the mandatory dates can still arrive without them, so this stays optional.
         response.startDate = convertDateStringFromServer(dto.startDate);
         response.endDate = convertDateStringFromServer(dto.endDate);
