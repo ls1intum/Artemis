@@ -2,20 +2,30 @@ package de.tum.cit.aet.artemis.course;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.admin.service.export.CourseExamExportService;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.PageableSearchUtilService;
@@ -25,7 +35,9 @@ import de.tum.cit.aet.artemis.course.domain.CourseRelation;
 import de.tum.cit.aet.artemis.course.dto.CourseForImportDTO;
 import de.tum.cit.aet.artemis.course.dto.CourseLinksDTO;
 import de.tum.cit.aet.artemis.course.dto.SetPreviousCourseDTO;
+import de.tum.cit.aet.artemis.course.service.CourseArchiveService;
 import de.tum.cit.aet.artemis.course.service.CourseLinkService;
+import de.tum.cit.aet.artemis.course.service.CourseOperationProgressService;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
 class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest {
@@ -221,6 +233,40 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void archiveCompletionAndDetachedSavesPreserveLaterLinkChanges(@TempDir Path directory) throws Exception {
+        Course beforeLink = courseRepository.findByIdElseThrow(course.getId());
+        courseLinkService.setPreviousCourse(course, previous, instructor());
+        Long seriesId = courseRepository.findByIdElseThrow(course.getId()).getSeriesId();
+        assertThat(seriesId).isNotNull();
+
+        courseRepository.updateSeriesId(course.getId(), null);
+        var exporter = mock(CourseExamExportService.class);
+        when(exporter.exportCourseForArchive(eq(beforeLink), eq(directory), any(), any(), isNull())).thenAnswer(_ -> {
+            courseRepository.updateSeriesId(course.getId(), seriesId);
+            return Optional.of(directory.resolve("archive.zip"));
+        });
+        var archive = new CourseArchiveService(courseRepository, exporter, null, null, null, Optional.empty(), Optional.empty(), null, mock(CourseOperationProgressService.class));
+        ReflectionTestUtils.setField(archive, "courseArchivesDirPath", directory);
+        beforeLink.setEndDate(FIXED_START.minusYears(1));
+        assertThat(archive.archiveCourseSynchronously(beforeLink)).isTrue();
+        Course archived = courseRepository.findByIdElseThrow(course.getId());
+        assertThat(archived.getCourseArchivePath()).isEqualTo("archive.zip");
+        assertThat(archived.getSeriesId()).isEqualTo(seriesId);
+
+        courseRepository.updateSeriesId(course.getId(), null);
+        archived.setTitle("Edited after archive");
+        courseRepository.saveAndFlush(archived);
+        assertThat(courseRepository.findByIdElseThrow(course.getId()).getSeriesId()).isNull();
+
+        Course testCourse = createCourse(FIXED_START, true);
+        courseRepository.updateMainCourseId(testCourse.getId(), previous.getId());
+        testCourse.setTitle("Edited after linking");
+        courseRepository.saveAndFlush(testCourse);
+        assertThat(courseRepository.findByIdElseThrow(testCourse.getId()).getMainCourseId()).isEqualTo(previous.getId());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void saveKeepingSeries_afterTheCourseJoinedASeries_keepsTheSeries() {
         // the settings form reads the course while it is in no series, a link is made, and then the settings are stored
         Course read = courseRepository.findByIdForUpdateElseThrow(course.getId());
@@ -230,7 +276,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
         assertThat(read.getSeriesId()).isNull();
 
         read.setTitle("New title");
-        courseRepository.saveKeepingSeries(read);
+        courseRepository.saveKeepingSeries(read, false);
 
         Course stored = courseRepository.findByIdElseThrow(course.getId());
         assertThat(stored.getTitle()).isEqualTo("New title");
@@ -245,7 +291,7 @@ class CourseLinkIntegrationTest extends AbstractSpringIntegrationIndependentTest
 
         read.setTestCourse(true);
 
-        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("series");
+        assertThatThrownBy(() -> courseRepository.saveKeepingSeries(read, false)).isInstanceOf(BadRequestAlertException.class).hasMessageContaining("series");
         Course stored = courseRepository.findByIdElseThrow(course.getId());
         assertThat(stored.isTestCourse()).isFalse();
         assertThat(stored.getSeriesId()).isNotNull();

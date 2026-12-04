@@ -49,8 +49,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void deleteCourse_withTestCourses_keepsThemWithoutMainCourse() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        testCourse.setMainCourseId(mainCourse.getId());
-        courseRepository.save(testCourse);
+        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         request.delete("/api/admin/courses/" + mainCourse.getId(), HttpStatus.ACCEPTED);
         asyncDeletionTestUtilService.awaitCourseDeletion(mainCourse.getId());
@@ -82,8 +81,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void updateCourse_turningTestCourseOnWhileItHasTestCourses_isRejected() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        testCourse.setMainCourseId(mainCourse.getId());
-        courseRepository.save(testCourse);
+        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         mainCourse.setTestCourse(true);
         request.putWithMultipartFile("/api/course/courses/" + mainCourse.getId(), mainCourse, "course", null, CourseManagementDTO.class, HttpStatus.BAD_REQUEST, null);
@@ -109,8 +107,7 @@ class CourseLinkDeletionIntegrationTest extends AbstractSpringIntegrationIndepen
     void updateCourse_turningTestCourseOffClearsTheMainCourse() throws Exception {
         Course mainCourse = createCourse(false);
         Course testCourse = createCourse(true);
-        testCourse.setMainCourseId(mainCourse.getId());
-        courseRepository.save(testCourse);
+        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         testCourse.setTestCourse(false);
         request.putWithMultipartFile("/api/course/courses/" + testCourse.getId(), testCourse, "course", null, CourseManagementDTO.class, HttpStatus.OK, null);

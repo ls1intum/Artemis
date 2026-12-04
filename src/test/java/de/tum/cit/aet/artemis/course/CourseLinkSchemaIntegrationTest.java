@@ -40,9 +40,8 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
         assumeCheckConstraintExists();
         Course mainCourse = createCourse("a", false);
         Course course = createCourse("b", false);
-        course.setMainCourseId(mainCourse.getId());
 
-        assertThatThrownBy(() -> courseRepository.save(course)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> courseRepository.updateMainCourseId(course.getId(), mainCourse.getId())).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -51,27 +50,24 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
         Course mainCourse = createCourse("c", false);
         CourseSeries series = courseSeriesRepository.save(new CourseSeries("Series"));
         Course testCourse = createCourse("d", true);
-        testCourse.setMainCourseId(mainCourse.getId());
-        testCourse.setSeriesId(series.getId());
+        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
-        assertThatThrownBy(() -> courseRepository.save(testCourse)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> courseRepository.updateSeriesId(testCourse.getId(), series.getId())).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void saveCourse_withMainCourseEqualToItself_isRejectedByDatabase() {
         assumeCheckConstraintExists();
         Course testCourse = createCourse("e", true);
-        testCourse.setMainCourseId(testCourse.getId());
 
-        assertThatThrownBy(() -> courseRepository.save(testCourse)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> courseRepository.updateMainCourseId(testCourse.getId(), testCourse.getId())).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void deleteMainCourse_setsMainCourseIdOfTestCoursesToNull() {
         Course mainCourse = createCourse("f", false);
         Course testCourse = createCourse("g", true);
-        testCourse.setMainCourseId(mainCourse.getId());
-        courseRepository.save(testCourse);
+        courseRepository.updateMainCourseId(testCourse.getId(), mainCourse.getId());
 
         courseRepository.deleteById(mainCourse.getId());
 
@@ -82,8 +78,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
     void deleteSeries_setsSeriesIdOfCoursesToNull() {
         CourseSeries series = courseSeriesRepository.save(new CourseSeries("Series"));
         Course course = createCourse("h", false);
-        course.setSeriesId(series.getId());
-        courseRepository.save(course);
+        courseRepository.updateSeriesId(course.getId(), series.getId());
 
         courseSeriesRepository.deleteById(series.getId());
 
@@ -111,7 +106,7 @@ class CourseLinkSchemaIntegrationTest extends AbstractSpringIntegrationIndepende
 
     private Course createCourseInSeries(String suffix, CourseSeries series, ZonedDateTime startDate) {
         Course course = createCourse(suffix, false);
-        course.setSeriesId(series.getId());
+        courseRepository.updateSeriesId(course.getId(), series.getId());
         course.setStartDate(startDate);
         return courseRepository.save(course);
     }
