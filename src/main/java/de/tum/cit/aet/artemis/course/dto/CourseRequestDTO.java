@@ -9,6 +9,6 @@ import de.tum.cit.aet.artemis.course.domain.CourseRequestStatus;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseRequestDTO(Long id, String title, String shortName, String semester, ZonedDateTime startDate, ZonedDateTime endDate, boolean testCourse, boolean gradeRelevant,
-        String reason, CourseRequestStatus status, ZonedDateTime createdDate, ZonedDateTime processedDate, String decisionReason, CourseRequestRequesterDTO requester,
-        Long createdCourseId, Integer instructorCourseCount, List<CourseRequestInstructorCourseDTO> instructorCourses) {
+        boolean additionalTestCourse, String reason, CourseRequestStatus status, ZonedDateTime createdDate, ZonedDateTime processedDate, String decisionReason,
+        CourseRequestRequesterDTO requester, Long createdCourseId, Integer instructorCourseCount, List<CourseRequestInstructorCourseDTO> instructorCourses) {
 }
