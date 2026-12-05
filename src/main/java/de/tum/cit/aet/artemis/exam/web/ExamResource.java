@@ -120,6 +120,7 @@ import de.tum.cit.aet.artemis.exam.dto.ExamUpdateDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamUserDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithExerciseGroupsDTO;
 import de.tum.cit.aet.artemis.exam.dto.ExamWithIdAndCourseDTO;
+import de.tum.cit.aet.artemis.exam.dto.ExerciseGroupDTO;
 import de.tum.cit.aet.artemis.exam.dto.LockedExamSubmissionDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamDTO;
 import de.tum.cit.aet.artemis.exam.dto.StudentExamForConductionDTO;
@@ -149,6 +150,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExamSearchableEn
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.quiz.dto.question.QuizQuestionWithSolutionDTO;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -1078,6 +1080,36 @@ public class ExamResource {
         List<Exam> exams = examRepository.findByCourseIdWithExerciseGroupsAndExercises(courseId);
         examRepository.setNumberOfExamUsersForExams(exams);
         return ResponseEntity.ok(exams.stream().map(ExamWithExerciseGroupsDTO::ofExamManagementList).toList());
+    }
+
+    /**
+     * Lists the exercise variants whose solutions course tutors can view for a test exam.
+     *
+     * @param courseId the course that owns the exam
+     * @param examId   the test exam
+     * @return the ordered exercise groups with their exercise summaries
+     */
+    @GetMapping("courses/{courseId}/exams/{examId}/solutions")
+    @EnforceAtLeastTutorInCourse
+    public ResponseEntity<List<ExerciseGroupDTO>> getTestExamSolutionGroups(@PathVariable long courseId, @PathVariable long examId) {
+        Exam exam = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(examId);
+        examAccessService.checkTestExamBelongsToCourseElseThrow(courseId, exam);
+        return ResponseEntity.ok(exam.getExerciseGroups().stream().map(ExerciseGroupDTO::ofWithExercises).toList());
+    }
+
+    /**
+     * Retrieves the questions and correct answers of a quiz in a test exam for course tutors.
+     *
+     * @param courseId   the course that owns the exam
+     * @param examId     the test exam
+     * @param exerciseId the quiz exercise in that exam
+     * @return the quiz questions with their solutions
+     */
+    @GetMapping("courses/{courseId}/exams/{examId}/solutions/quiz-exercises/{exerciseId}")
+    @EnforceAtLeastTutorInCourse
+    public ResponseEntity<List<QuizQuestionWithSolutionDTO>> getTestExamQuizSolution(@PathVariable long courseId, @PathVariable long examId, @PathVariable long exerciseId) {
+        examAccessService.checkTestExamBelongsToCourseElseThrow(courseId, examRepository.findByIdElseThrow(examId));
+        return ResponseEntity.ok(examService.getQuizQuestionsWithSolutions(examId, exerciseId));
     }
 
     /**

@@ -407,9 +407,8 @@ public class ExamAccessService {
     }
 
     /**
-     * Checks if the current user is eligible to access the example solutions for the given exercise and
-     * if the example solution is published.
-     * Eligibility conditions vary based on user roles.
+     * Checks whether the user may view an exam exercise's example solution. Course tutors can view test exam
+     * solutions before publication. Other users must meet the existing enrollment and publication requirements.
      *
      * @param examExercise The exercise which must belong to an exam
      */
@@ -418,7 +417,11 @@ public class ExamAccessService {
             throw new ConflictException("Given exercise does not belong to an exam", "Exercise", "notExamExercise");
         }
         Exam exam = examExercise.getExerciseGroup().getExam();
-        if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null)) {
+        boolean isTutor = authorizationCheckService.isAtLeastTeachingAssistantInCourse(exam.getCourse(), null);
+        if (isTutor && !exam.getExamMode().isReal()) {
+            return;
+        }
+        if (!isTutor) {
             checkCourseAndExamAccessForStudentElseThrow(exam.getCourse().getId(), exam.getId());
         }
         if (!examExercise.isExampleSolutionPublished()) {
@@ -440,6 +443,19 @@ public class ExamAccessService {
         }
         else {
             checkExamBelongsToCourseElseThrow(courseId, exam.get());
+        }
+    }
+
+    /**
+     * Checks that an exam belongs to the given course and is a test exam. The caller must enforce the course role.
+     *
+     * @param courseId the course id from the request
+     * @param exam     the loaded exam
+     */
+    public void checkTestExamBelongsToCourseElseThrow(long courseId, Exam exam) {
+        checkExamBelongsToCourseElseThrow(courseId, exam);
+        if (exam.getExamMode().isReal()) {
+            throw new AccessForbiddenException("This view is only available for test exams");
         }
     }
 

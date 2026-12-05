@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -1733,6 +1734,54 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
             assertThat(exam.getCourse().getId()).as("for exam with index %d and id %d", i, exam.getId()).isEqualTo(course1.getId());
             assertThat(exam.getNumberOfExamUsers()).as("for exam with index %d and id %d", i, exam.getId()).isNotNull();
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExamMode.class, names = { "TEST", "TEST_WITH_SUPERVISED_SESSION" })
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testGetTestExamSolutions_asTutor(ExamMode examMode) throws Exception {
+        exam2.setExamMode(examMode);
+        exam2.setExampleSolutionPublicationDate(now().plusDays(1));
+        examRepository.save(exam2);
+        var group = exam2.getExerciseGroups().getFirst();
+        var quiz = quizExerciseRepository.save(QuizExerciseFactory.createQuizForExam(group));
+        var text = TextExerciseFactory.generateTextExerciseForExam(group);
+        text.setExampleSolution("Practice exam solution");
+        textExerciseRepository.save(text);
+
+        String solutionsUrl = "/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/solutions";
+        String quizSolutionUrl = solutionsUrl + "/quiz-exercises/" + quiz.getId();
+        String textSolutionUrl = "/api/exercise/exercises/" + text.getId() + "/example-solution";
+
+        var groups = request.getList(solutionsUrl, HttpStatus.OK, ExerciseGroupDTO.class);
+        assertThat(groups).singleElement().satisfies(
+                solutionGroup -> assertThat(solutionGroup.exercises()).extracting(ExerciseForExerciseGroupDTO::id).containsExactlyInAnyOrder(quiz.getId(), text.getId()));
+
+        var quizQuestions = request.getList(quizSolutionUrl, HttpStatus.OK, JsonNode.class);
+        assertThat(quizQuestions).extracting(question -> question.path("type").asString()).containsExactly("multiple-choice", "drag-and-drop", "short-answer");
+        assertThat(quizQuestions.getFirst().path("answerOptions").findValues("isCorrect")).anyMatch(JsonNode::asBoolean);
+        assertThat(request.get(textSolutionUrl, HttpStatus.OK, ExerciseResponseDTO.class).exampleSolution()).isEqualTo(text.getExampleSolution());
+
+        String realExamSolutions = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/solutions";
+        request.get(realExamSolutions, HttpStatus.FORBIDDEN, Void.class);
+        request.get(realExamSolutions + "/quiz-exercises/" + quiz.getId(), HttpStatus.FORBIDDEN, Void.class);
+
+        var otherExam = examUtilService.addExamWithExerciseGroup(course2, true);
+        otherExam.setExamMode(ExamMode.TEST);
+        examRepository.save(otherExam);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + otherExam.getId() + "/solutions/quiz-exercises/" + quiz.getId(), HttpStatus.FORBIDDEN, Void.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + exam2.getId() + "/solutions", HttpStatus.CONFLICT, Void.class);
+
+        userUtilService.changeUser(TEST_PREFIX + "tutor6");
+        request.get(solutionsUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(quizSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(textSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+
+        examUtilService.addStudentExamWithUser(exam2, student1);
+        userUtilService.changeUser(TEST_PREFIX + "student1");
+        request.get(solutionsUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(quizSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
+        request.get(textSolutionUrl, HttpStatus.FORBIDDEN, Void.class);
     }
 
     @Test

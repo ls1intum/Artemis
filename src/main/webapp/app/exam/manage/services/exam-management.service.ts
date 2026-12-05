@@ -37,6 +37,9 @@ import { ExamImportProgress } from 'app/exam/shared/entities/exam-import-progres
 import { CreateTestRunDTO } from 'app/exam/manage/test-runs/create-test-run-dto.model';
 import { StudentExamDTO } from 'app/exam/shared/entities/student-exam-dto.model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { QuizQuestionWithSolution } from 'app/openapi/model/quiz-question-with-solution';
+import { QuizQuestion } from 'app/quiz/shared/entities/quiz-question.model';
+import { toQuizQuestion } from 'app/quiz/shared/util/generated-quiz-question.util';
 
 type EntityResponseType = HttpResponse<Exam>;
 type EntityArrayResponseType = HttpResponse<Exam[]>;
@@ -50,6 +53,16 @@ export class ExamManagementService {
 
     public resourceUrl = 'api/exam/courses';
     public adminResourceUrl = 'api/exam/admin/courses';
+
+    getTestExamSolutionGroups(courseId: number, examId: number): Observable<ExerciseGroup[]> {
+        return this.http.get<ExerciseGroup[]>(`${this.resourceUrl}/${courseId}/exams/${examId}/solutions`);
+    }
+
+    getTestExamQuizSolutions(courseId: number, examId: number, exerciseId: number): Observable<QuizQuestion[]> {
+        return this.http
+            .get<QuizQuestionWithSolution[]>(`${this.resourceUrl}/${courseId}/exams/${examId}/solutions/quiz-exercises/${exerciseId}`)
+            .pipe(map((questions) => questions.map(toQuizQuestion)));
+    }
 
     /**
      * Create an exam on the server using a POST request.

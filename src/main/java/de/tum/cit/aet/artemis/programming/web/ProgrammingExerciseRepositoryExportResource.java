@@ -178,8 +178,7 @@ public class ProgrammingExerciseRepositoryExportResource {
     }
 
     /**
-     * Exports the same solution snapshot for staff, including before publication in courses.
-     * Exam example solutions still require publication, as on the student-requested operation.
+     * Exports the solution snapshot for staff, including before publication for course exercises and test exams.
      *
      * @param exerciseId   the programming exercise
      * @param includeTests whether to include the released tests
