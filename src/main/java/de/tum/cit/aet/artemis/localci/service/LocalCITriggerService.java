@@ -538,7 +538,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             return PRIORITY_ALL_BUILDS;
         }
 
-        // Check for test exams and exam test runs
+        // Check for practice exams and exam test runs
         if (programmingExercise.isExamExercise()) {
             if (!programmingExercise.getExam().getExamMode().isReal()) {
                 return PRIORITY_NORMAL;

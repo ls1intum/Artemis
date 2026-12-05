@@ -40,7 +40,7 @@ export interface StudentResult {
     login: string;
     email: string;
     registrationNumber: string;
-    /** Actual score denominator of this test-exam attempt. Real exams use the exam maximum. */
+    /** Actual score denominator of this practice-exam attempt. Real exams use the exam maximum. */
     maxPoints?: number;
     overallPointsAchieved?: number;
     overallScoreAchieved?: number;

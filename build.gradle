@@ -866,15 +866,6 @@ dependencies {
     testImplementation "com.icegreen:greenmail-junit5:2.1.15"
     testImplementation "com.tngtech.archunit:archunit:1.5.1"
 
-    // H2 is only needed where Artemis runs without an external database: local development (bootRun), the tests, the OpenAPI
-    // generation and the bean instantiation check, which starts a plain bootJar against an in-memory H2. The production
-    // artifact (-Pprod, the WAR and the Docker image) always uses MySQL or PostgreSQL and no longer ships the 2.7 MB driver.
-    if (project.hasProperty("prod")) {
-        testRuntimeOnly "com.h2database:h2:2.5.252"
-    } else {
-        runtimeOnly "com.h2database:h2:2.5.252"
-    }
-
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
     testImplementation "org.json:json:20260814"
     structuralOracleGrader("de.tum.cit.ase:ares:2.2.1") {
@@ -1049,7 +1040,6 @@ tasks.named("dependencyUpdates").configure {
 // 1) Build production:                             ./gradlew -Pprod -Pwar clean bootWar
 // 2) Execute tests (PostgreSQL, Docker required):  ./gradlew test -x webapp
 // 2a) Execute tests with coverage report:          ./gradlew test jacocoTestReport -x webapp
-// 2b) Execute tests with H2 (no Docker needed):    ./gradlew test -x webapp -Dzonky.test.database.type=H2
 // REMOVE_IN_ARTEMIS_11 (MySQL): remove the testMysql task and this line
 // 2c) Execute tests with MySQL test container:     ./gradlew testMysql -x webapp  (requires Docker)
 // 2d) Run a single test:                           ./gradlew test --tests ExamIntegrationTest -x webapp or ./gradlew test --tests ExamIntegrationTest.testGetExamScore -x webapp

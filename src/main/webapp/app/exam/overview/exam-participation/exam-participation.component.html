@@ -216,7 +216,7 @@
         @if (this.studentExam()?.submitted && !showExamSummary() && !loadingExam() && !summaryLoadFailed()) {
             <!--
                 The hint sits in the same frame as the exam it follows: in the exam layout (a real exam, still in the shell of the running exam)
-                the wrapper fills the screen below the navbar and draws the dividers around the card, everywhere else (a test run, or a test exam
+                the wrapper fills the screen below the navbar and draws the dividers around the card, everywhere else (a test run, or a practice exam
                 whose layout was already reset) the card fills the card of the shell it is shown in.
             -->
             <div class="exam-background-wrapper bg-(--body-bg)" [class.exam-background-wrapper--test-run]="!!testRunId() || !examLayoutActive()">

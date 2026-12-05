@@ -49,7 +49,7 @@ public interface RatingRepository extends ArtemisJpaRepository<Rating, Long> {
      * @return page of RatingListItemDTOs containing only the data needed for the dashboard
      */
     @Query("""
-                SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.RatingListItemDTO(
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.RatingListItemDTO(
                     ra.id,
                     ra.rating,
                     r.assessmentType,
@@ -62,28 +62,28 @@ public interface RatingRepository extends ArtemisJpaRepository<Rating, Long> {
                     e.title,
                     TYPE(e)
                 )
-                FROM Rating ra
-                    JOIN ra.result r
-                    JOIN r.submission s
-                    JOIN s.participation p
-                    JOIN p.exercise e
-                    LEFT JOIN r.assessor a
-                WHERE e.course.id = :courseId
+            FROM Rating ra
+                JOIN ra.result r
+                JOIN r.submission s
+                JOIN s.participation p
+                JOIN p.exercise e
+                LEFT JOIN r.assessor a
+            WHERE e.course.id = :courseId
             """)
     Page<RatingListItemDTO> findAllForInstructorDashboard(@Param("courseId") Long courseId, Pageable pageable);
 
     // Valid JPQL syntax, only SCA is not able to parse it
     @Query("""
-                SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO(
+            SELECT new de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseRatingCountDTO(
                     CAST(CAST(SUM(ra.rating) AS double) / SUM(CASE WHEN ra.rating IS NOT NULL THEN 1 ELSE 0 END) AS double),
                     SUM(CASE WHEN ra.rating IS NOT NULL THEN 1 ELSE 0 END))
-                FROM Result r
-                    JOIN r.submission s
-                    JOIN s.participation p
-                    JOIN p.exercise e
-                    LEFT JOIN FETCH Rating ra ON ra.result = r
-                WHERE r.completionDate IS NOT NULL
-                    AND e.id = :exerciseId
+            FROM Result r
+                JOIN r.submission s
+                JOIN s.participation p
+                JOIN p.exercise e
+                LEFT JOIN FETCH Rating ra ON ra.result = r
+            WHERE r.completionDate IS NOT NULL
+                AND e.id = :exerciseId
             """)
     ExerciseRatingCountDTO averageRatingByExerciseId(@Param("exerciseId") long exerciseId);
 
