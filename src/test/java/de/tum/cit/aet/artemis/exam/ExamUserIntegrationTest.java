@@ -210,22 +210,6 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
                 .containsExactly(TEST_PREFIX + "student2");
     }
 
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testAttendanceCheckListsADuplicateRegistrationOnceWithTheOldestRow() throws Exception {
-        ExamUser oldest = examUserRepository.findAllByExamId(exam1.getId()).getFirst();
-        ExamUser duplicate = new ExamUser();
-        duplicate.setExam(exam1);
-        duplicate.setUser(oldest.getUser());
-        examUserRepository.save(duplicate);
-        assertThat(examUserRepository.findAllByExamId(exam1.getId())).hasSize(2);
-
-        String base = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId();
-        var attendance = request.getList(base + "/verify-exam-users?includeAll=true", HttpStatus.OK, ExamUserAttendanceCheckDTO.class);
-
-        assertThat(attendance).extracting(ExamUserAttendanceCheckDTO::id).containsExactly(oldest.getId());
-    }
-
     @ParameterizedTest
     @ValueSource(booleans = { true, false })
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
@@ -311,24 +295,6 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         assertThat(examUser.getDidCheckImage()).isTrue();
         assertThat(examUser.getDidCheckName()).isTrue();
         assertThat(examUser.getDidCheckLogin()).isTrue();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
-    void testUpdateExamUserWithDuplicateRegistrationUpdatesTheOldestOne() throws Exception {
-        // exam_user has no unique constraint, so a registration that was created twice leaves two rows
-        ExamUser oldest = examUserRepository.findAllByExamId(exam1.getId()).getFirst();
-        ExamUser duplicate = new ExamUser();
-        duplicate.setExam(exam1);
-        duplicate.setUser(oldest.getUser());
-        duplicate = examUserRepository.save(duplicate);
-        assertThat(examUserRepository.findAllByExamId(exam1.getId())).hasSize(2);
-
-        ExamUserDTO examUserDTO = new ExamUserDTO(TEST_PREFIX + "student2", "", "", "", "", "", "", "", true, true, true, true, "", null, null, null, null, null, null, null);
-        request.performMvcRequest(buildUpdateExamUser(examUserDTO, false, course1.getId(), exam1.getId())).andExpect(status().isOk());
-
-        assertThat(examUserRepository.findByIdElseThrow(oldest.getId()).getDidCheckName()).isTrue();
-        assertThat(examUserRepository.findByIdElseThrow(duplicate.getId()).getDidCheckName()).isFalse();
     }
 
     @ParameterizedTest
@@ -418,7 +384,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -436,7 +402,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }

@@ -13,7 +13,10 @@ import { ArtemisServerDateService } from 'app/foundation/service/server-date.ser
 import dayjs from 'dayjs/esm';
 import { EXAM_START_WAIT_TIME_MINUTES } from 'app/app.constants';
 import { UI_RELOAD_TIME } from 'app/foundation/constants/exercise-exam-constants';
-import { faArrowLeft, faCircleExclamation, faDoorClosed, faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft } from '@fortawesome/free-solid-svg-icons/faArrowLeft';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faDoorClosed } from '@fortawesome/free-solid-svg-icons/faDoorClosed';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { Subscription } from 'rxjs';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCheckboxComponent } from '@tumaet/ui-angular/checkbox';
@@ -70,6 +73,7 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     readonly submitInProgress = input(false);
     readonly attendanceChecked = input(false);
     readonly testRunStartTime = input<dayjs.Dayjs>();
+    readonly conductionLoaded = output<{ snapshot: StudentExam; coverAtRequest: StudentExam }>();
     readonly onExamStarted = output<StudentExam>();
     readonly onExamEnded = output<StudentExam>();
     readonly onExamContinueAfterHandInEarly = output<void>();
@@ -192,12 +196,11 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     /**
      * check if exam already started
      */
-    hasStarted(): boolean {
+    hasStarted(startDate = this.exam()?.startDate): boolean {
         if (this.testRun()) {
             return true;
         }
-        const exam = this.exam();
-        return exam?.startDate ? exam.startDate.isBefore(this.serverDateService.now()) : false;
+        return !!startDate?.isBefore(this.serverDateService.now());
     }
 
     /**
@@ -210,12 +213,18 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
             this.onExamStarted.emit(studentExam);
         } else {
             this.isFetching.set(true);
+            const coverAtRequest = this.studentExam();
+            let receivedStartDate: dayjs.Dayjs | undefined;
             this.loadExamSubscription = this.examParticipationService
                 .loadStudentExamWithExercisesForConduction(
                     this.exam().course!.id!,
                     this.exam().id!,
                     this.studentExam().id!,
                     this.accountService.isAtLeastInstructorInCourse(this.exam().course) ? 'instructor-owner' : 'student',
+                    (snapshot) => {
+                        receivedStartDate = snapshot.exam?.startDate;
+                        this.conductionLoaded.emit({ snapshot, coverAtRequest });
+                    },
                 )
                 .subscribe((studentExam: StudentExam | undefined) => {
                     // Always clear the loading state so the start action recovers even when the load falls back to
@@ -225,7 +234,8 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
                         return;
                     }
                     this.examParticipationService.saveStudentExamToLocalStorage(this.exam().course!.id!, this.exam().id!, studentExam);
-                    if (this.hasStarted()) {
+                    // A postponed start can arrive in this response before Angular refreshes the cover input.
+                    if (this.hasStarted() && this.hasStarted(receivedStartDate)) {
                         this.onExamStarted.emit(studentExam);
                     } else {
                         this.waitingForExamStart.set(true);
