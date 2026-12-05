@@ -342,27 +342,47 @@ public final class JplagBroker implements AutoCloseable {
         }
     }
 
-    static void download(ClientMessage message, Path file, long expiration) throws ActiveMQException, IOException {
+    private static void download(ClientMessage message, Path file, long expiration) throws ActiveMQException, IOException, InterruptedException {
         download(message, file, expiration, System::currentTimeMillis);
     }
 
-    static void download(ClientMessage message, Path file, long expiration, LongSupplier now) throws ActiveMQException, IOException {
+    static void download(ClientMessage message, Path file, long expiration, LongSupplier now) throws ActiveMQException, IOException, InterruptedException {
         SourceArchive.requireSize(Integer.toUnsignedLong(message.getBodySize()), SourceArchive.MAX_BYTES);
         try (var output = SourceArchive.boundedFile(file)) {
-            try {
+            // CORE's own timeout restarts on each chunk. Bound the complete transfer from the caller's thread.
+            var transfer = new FutureTask<Boolean>(() -> {
                 message.setOutputStream(output);
-                if (message.waitOutputStreamCompletion(remaining(expiration, now.getAsLong()))) {
+                return message.waitOutputStreamCompletion(remaining(expiration, now.getAsLong()));
+            });
+            long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(remaining(expiration, now.getAsLong()));
+            Thread.startVirtualThread(transfer);
+            try {
+                if (transfer.get(deadlineNanos - System.nanoTime(), TimeUnit.NANOSECONDS)) {
+                    remaining(expiration, now.getAsLong());
                     return;
                 }
             }
-            catch (ActiveMQException e) {
-                if (e.getType() == ActiveMQExceptionType.LARGE_MESSAGE_ERROR_BODY && e.getCause() instanceof IOException localFailure) {
+            catch (TimeoutException e) {
+                throw new SourceArchive.DeadlineExceededException("Timed out downloading JPlag message");
+            }
+            catch (ExecutionException e) {
+                if (e.getCause() instanceof IOException io) {
+                    throw io;
+                }
+                if (!(e.getCause() instanceof ActiveMQException failure)) {
+                    throw new IOException("Could not download JPlag message", e.getCause());
+                }
+                if (failure.getType() == ActiveMQExceptionType.LARGE_MESSAGE_ERROR_BODY && failure.getCause() instanceof IOException localFailure) {
                     throw localFailure;
                 }
-                // CORE 2.57 reports its body timeout as AMQ219028. Disconnects and interrupted streams must remain eligible for redelivery.
-                if (!(e instanceof ActiveMQLargeMessageException) || e.getMessage() == null || !e.getMessage().startsWith("AMQ219028") || now.getAsLong() < expiration) {
-                    throw e;
+                // CORE 2.57 reports its body timeout as AMQ219028. Disconnects must remain eligible for redelivery.
+                if (!(failure instanceof ActiveMQLargeMessageException) || failure.getMessage() == null || !failure.getMessage().startsWith("AMQ219028")
+                        || now.getAsLong() < expiration) {
+                    throw failure;
                 }
+            }
+            finally {
+                transfer.cancel(true);
             }
             throw new SourceArchive.DeadlineExceededException("Timed out downloading JPlag message");
         }
