@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.LockModeType;
+
 import org.jspecify.annotations.NonNull;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
@@ -19,6 +21,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -29,6 +33,7 @@ import de.tum.cit.aet.artemis.account.domain.Organization;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.admin.dto.StatisticsEntry;
 import de.tum.cit.aet.artemis.communication.domain.FaqState;
+import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.core.util.StringUtil;
@@ -56,6 +61,64 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, JpaSpecificationExecutor<Course>, CourseDefaultConfigurationsRepository {
 
     /**
+     * Records a completed archive without merging the course snapshot loaded before the export.
+     *
+     * @param courseId    the ID of the archived course
+     * @param archivePath the file name of the completed archive
+     * @return the number of updated rows, zero if the course disappeared during export
+     */
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.courseArchivePath = :archivePath
+            WHERE c.id = :courseId
+            """)
+    int updateCourseArchivePath(@Param("courseId") long courseId, @Param("archivePath") String archivePath);
+
+    boolean existsByMainCourseId(long mainCourseId);
+
+    @Query("""
+            SELECT c.seriesId
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Long> findSeriesIdByCourseId(@Param("courseId") long courseId);
+
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.seriesId = :seriesId
+            WHERE c.id = :courseId
+            """)
+    void updateSeriesId(@Param("courseId") long courseId, @Param("seriesId") Long seriesId);
+
+    @Transactional // ok because of update
+    @Modifying
+    @Query("""
+            UPDATE Course c
+            SET c.mainCourseId = :mainCourseId
+            WHERE c.id = :courseId
+            """)
+    void updateMainCourseId(@Param("courseId") long courseId, @Param("mainCourseId") Long mainCourseId);
+
+    Optional<Course> findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(long seriesId, ZonedDateTime startDate, long excludedCourseId);
+
+    /**
+     * Finds the previous instance of a course: the course of the same series with the latest start date before the given one.
+     * The previous instance is derived and never stored, so a deleted or relinked course cannot leave a broken chain.
+     *
+     * @param seriesId         the series of the course
+     * @param startDate        the start date of the course whose previous instance is wanted
+     * @param excludedCourseId the course itself
+     * @return the previous instance, empty for the first course of the series
+     */
+    default Optional<Course> findPreviousInstance(long seriesId, ZonedDateTime startDate, long excludedCourseId) {
+        return findFirstBySeriesIdAndStartDateBeforeAndIdNotOrderByStartDateDescIdDesc(seriesId, startDate, excludedCourseId);
+    }
+
+    /**
      * Stores a course and initializes its permanent configuration rows on first creation, including rows of disabled
      * optional modules. Later edits only update the course. Every configuration owns the key to its course and is inserted
      * after the course exists.
@@ -77,6 +140,46 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
             applyRequestedConfigurations(course, saved.getId());
         }
         return saved;
+    }
+
+    /**
+     * Locks the row of a course until the end of the transaction, the same lock {@link CourseSeriesRepository#lockCoursesInOrder(Collection)} takes before a course joins a
+     * series.
+     *
+     * @param courseId the course to lock
+     * @return the id of the locked course, empty if there is no such course
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT c.id
+            FROM Course c
+            WHERE c.id = :courseId
+            """)
+    Optional<Long> lockCourseById(@Param("courseId") long courseId);
+
+    /**
+     * Stores the settings of a course without losing a link to a series that was made after the course was read. The series is written only by the statements
+     * that link courses, never from the course that is read for the settings form, so the course is locked like a join locks it, the series it has now is read, and that one is
+     * stored. A course that turned into a test course in the meantime is not stored while it is in a series, because a test course is in no series.
+     *
+     * @param wasTestCourse whether the course was a test course before applying these settings
+     * @param course        the course with the new settings
+     * @return the stored course
+     * @throws BadRequestAlertException if the course is a test course and is in a series by now
+     */
+    @Transactional // ok because the course is locked, its series read and the settings stored together
+    default Course saveKeepingSeries(Course course, boolean wasTestCourse) {
+        lockCourseById(course.getId());
+        Long currentSeriesId = findSeriesIdByCourseId(course.getId()).orElse(null);
+        if (course.isTestCourse() && currentSeriesId != null) {
+            throw new BadRequestAlertException("A course in a series cannot become a test course. Remove it from the series first.", Course.ENTITY_NAME, "courseLinkInSeries");
+        }
+        if (wasTestCourse && !course.isTestCourse()) {
+            updateMainCourseId(course.getId(), null);
+            course.setMainCourseId(null);
+        }
+        course.setSeriesId(currentSeriesId);
+        return save(course);
     }
 
     /**
@@ -538,17 +641,42 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
     Integer countCourseMembers(@Param("courseId") long courseId);
 
     /**
-     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria.
+     * Query which fetches all courses for which the user is editor or instructor and matching the search criteria. Courses that are related to the target course
+     * come first: the previous instance, then the other courses of its series, then its test courses or its main course. The sort of the page applies within these
+     * groups. Pass null for the ids of a course that has no such relation.
      *
-     * @param partialTitle title search term
-     * @param userId       the id of the user
-     * @param pageable     Pageable
+     * @param partialTitle     title search term
+     * @param userId           the id of the user
+     * @param targetCourseId   the course the material is imported into, which is left out, or null if it is not known
+     * @param previousCourseId the previous instance of the target course
+     * @param seriesId         the series of the target course
+     * @param mainCourseId     the main course of the target course if it is a test course
+     * @param pageable         Pageable
      * @return Page with course results
      */
-    @Query("""
+    @Query(value = """
             SELECT c
             FROM Course c
             WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
+                AND c.id <> COALESCE(:targetCourseId, 0L)
+                AND EXISTS (
+                    SELECT ucr FROM UserCourseRole ucr
+                    WHERE ucr.course.id = c.id AND ucr.user.id = :userId
+                    AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
+                                     de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
+                )
+            ORDER BY
+                CASE
+                    WHEN c.id = :previousCourseId THEN 0
+                    WHEN c.seriesId = :seriesId THEN 1
+                    WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
+                    ELSE 3
+                END ASC
+            """, countQuery = """
+            SELECT COUNT(c)
+            FROM Course c
+            WHERE (LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%'))
+                AND c.id <> COALESCE(:targetCourseId, 0L)
                 AND EXISTS (
                     SELECT ucr FROM UserCourseRole ucr
                     WHERE ucr.course.id = c.id AND ucr.user.id = :userId
@@ -556,7 +684,42 @@ public interface CourseRepository extends ArtemisJpaRepository<Course, Long>, Jp
                                      de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 )
             """)
-    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, Pageable pageable);
+    Page<Course> findByTitleInCoursesWhereInstructorOrEditor(@Param("partialTitle") String partialTitle, @Param("userId") Long userId, @Param("targetCourseId") Long targetCourseId,
+            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
+
+    /**
+     * Searches all courses by a part of their title, for an administrator. Courses that are related to the target course come first: the previous instance, then
+     * the other courses of its series, then its test courses or its main course. The sort of the page applies within these groups. Pass null for the ids of
+     * a course that has no such relation.
+     *
+     * @param partialTitle     the text to look for in the title
+     * @param targetCourseId   the course the material is imported into, which is left out, or null if it is not known
+     * @param previousCourseId the previous instance of the target course
+     * @param seriesId         the series of the target course
+     * @param mainCourseId     the main course of the target course if it is a test course
+     * @param pageable         the page
+     * @return the matching courses of the requested page
+     */
+    @Query(value = """
+            SELECT c
+            FROM Course c
+            WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+                AND c.id <> COALESCE(:targetCourseId, 0L)
+            ORDER BY
+                CASE
+                    WHEN c.id = :previousCourseId THEN 0
+                    WHEN c.seriesId = :seriesId THEN 1
+                    WHEN c.mainCourseId = :targetCourseId OR c.id = :mainCourseId THEN 2
+                    ELSE 3
+                END ASC
+            """, countQuery = """
+            SELECT COUNT(c)
+            FROM Course c
+            WHERE LOWER(c.title) LIKE CONCAT('%', LOWER(CAST(:partialTitle AS string)), '%')
+                AND c.id <> COALESCE(:targetCourseId, 0L)
+            """)
+    Page<Course> findByTitleRankedForImport(@Param("partialTitle") String partialTitle, @Param("targetCourseId") Long targetCourseId,
+            @Param("previousCourseId") Long previousCourseId, @Param("seriesId") Long seriesId, @Param("mainCourseId") Long mainCourseId, Pageable pageable);
 
     /**
      * Searches all courses by a part of their title or short name, ignoring case. A blank term finds nothing. The wildcards of the term are matched literally.

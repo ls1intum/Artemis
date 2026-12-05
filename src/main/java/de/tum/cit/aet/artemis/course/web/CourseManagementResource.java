@@ -129,19 +129,18 @@ public class CourseManagementResource {
     /**
      * GET /courses/for-import : Get a list of {@link CourseForImportDTO CourseForImportDTOs} where the user is instructor/editor. The result is pageable.
      *
-     * @param search The pageable search containing the page size, page number and query string
+     * @param search   The pageable search containing the page size, page number and query string
+     * @param courseId The course the material is imported into, optional. The courses related to it come first and are marked. The user must be at least an editor of it.
      * @return the ResponseEntity with status 200 (OK) and with body the desired page
      */
     @FeatureUsage(UserFeature.COURSE_MATERIAL_IMPORT)
     @GetMapping("courses/for-import")
     @EnforceAtLeastStudent
     @ManualConfig
-    public ResponseEntity<SearchResultPageDTO<CourseForImportDTO>> getCoursesForImport(SearchTermPageableSearchDTO<String> search) {
+    public ResponseEntity<SearchResultPageDTO<CourseForImportDTO>> getCoursesForImport(SearchTermPageableSearchDTO<String> search, @RequestParam(required = false) Long courseId) {
         log.debug("REST request to get a list of courses for import.");
         User user = userRepository.getUserWithAuthorities();
-        var coursePage = courseService.getAllOnPageWithSize(search, user);
-        var resultsOnPage = coursePage.getResultsOnPage().stream().map(CourseForImportDTO::new).toList();
-        return ResponseEntity.ok(new SearchResultPageDTO<>(resultsOnPage, coursePage.getNumberOfPages()));
+        return ResponseEntity.ok(courseService.getCoursesForImport(search, user, courseId));
     }
 
     /**

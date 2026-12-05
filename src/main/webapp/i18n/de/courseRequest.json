@@ -17,6 +17,8 @@
                 "testCourse": "Dies ist ein Testkurs",
                 "additionalTestCourse": "Zusätzlich einen Testkurs erstellen",
                 "additionalTestCourseHint": "Wird die Anfrage angenommen, wird ein zweiter Kurs erstellt, dessen Titel mit \"Test: \" beginnt. Er ist rot, und du wirst Lehrkraft in beiden Kursen.",
+                "previousCourse": "Vorherige Durchführung dieses Kurses",
+                "previousCourseHint": "Wähle die frühere Durchführung dieses Kurses, zum Beispiel vom Vorjahr. Artemis bietet beim Import dann zuerst deren Inhalte an und hält die Durchführungen zusammen.",
                 "gradeRelevant": "Dieser Kurs ist notenrelevant",
                 "gradeRelevantHint": "Wähle diese Option, wenn die Ergebnisse des Kurses in offizielle Noten oder Prüfungsunterlagen einfließen. Sie bestimmt, wie lange Studierendendaten aufbewahrt werden, bevor sie gelöscht werden. Deaktiviere sie bei nicht notenrelevanten Kursen.",
                 "gradeRelevantTestCourseHint": "Ein Testkurs ist nie notenrelevant.",

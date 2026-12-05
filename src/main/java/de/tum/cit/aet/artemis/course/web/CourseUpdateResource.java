@@ -184,11 +184,12 @@ public class CourseUpdateResource {
         boolean oldLearningPathsEnabled = existingCourse.getLearningPathsEnabled();
         boolean oldAutoOrchestratorEnabled = existingCourse.getAutoOrchestratorEnabled();
         String oldCodeOfConduct = existingCourse.getCourseInformationSharingMessagingCodeOfConduct();
+        boolean oldTestCourse = existingCourse.isTestCourse();
 
         // Apply DTO values to the existing course entity - this preserves all relationships
         courseUpdateDTO.applyTo(existingCourse);
         existingCourse.setId(courseId); // Ensure the ID is correct
-
+        CourseValidator.validateTestCourseChange(existingCourse, oldTestCourse, !oldTestCourse && existingCourse.isTestCourse() && courseRepository.existsByMainCourseId(courseId));
         CourseValidator.validateEnrollmentConfirmationMessage(existingCourse);
         CourseValidator.validateComplaintsAndRequestMoreFeedbackConfig(existingCourse);
         CourseValidator.validateOnlineCourseAndEnrollmentEnabled(existingCourse);
@@ -220,7 +221,7 @@ public class CourseUpdateResource {
         }
 
         // Configurations live for the lifetime of the course. Toggling online mode only changes the course flag.
-        Course result = courseRepository.save(existingCourse);
+        Course result = courseRepository.saveKeepingSeries(existingCourse, oldTestCourse);
 
         // The course configuration holds the key to its course, so saving the course does not cascade to it. Only the settings of
         // this form are written, in place, so the retention bookkeeping a cleanup run wrote meanwhile is not overwritten with the

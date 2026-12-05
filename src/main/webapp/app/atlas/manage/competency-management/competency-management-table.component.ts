@@ -173,6 +173,7 @@ export class CompetencyManagementTableComponent {
         const dialogData: ImportAllCompetenciesDialogData = {
             //unary operator is necessary as otherwise courseId is seen as a string and will not match.
             disabledIds: [this.courseId()],
+            courseId: this.courseId(),
         };
         const dialogRef = this.dialogService.open<ImportAllCompetenciesComponent, ImportAllFromCourseResult, ImportAllCompetenciesDialogData>(ImportAllCompetenciesComponent, {
             header: this.translateService.instant(`artemisApp.${this.competencyType()}.importAll.title`),
