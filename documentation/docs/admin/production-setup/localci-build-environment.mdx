@@ -184,6 +184,32 @@ The Docker runner can read the prepared cache at `/var/tmp/testing-dir`. The Kub
 The prepared image assumes the default repository configuration and checkout paths. Changing build scripts, mirrors or task selection can cause a cache miss. Custom plugins must support Gradle's configuration cache. Use the regular Java image for other plans.
 Existing exercises keep their stored image and scripts. Instructors can [update an existing Java Gradle exercise](/instructor/exercises/programming-exercise/configure-the-build#speed-up-grading-for-an-existing-java-gradle-exercise) and verify cache reuse in both phases.
 
+### Keep Gradle running in a single-use container
+
+Docker build agents can prepare a small pool of containers for the standard Java Gradle grading plan, including its static analysis variant.
+While the agent is idle, it starts Gradle on an empty project using the distribution cached in the image. When a matching submission arrives, the agent
+copies the repositories into one ready container and runs the normal grading phases. It discards the container after that job. Student repositories, test
+results and writable Gradle caches are never reused between jobs.
+
+To enable the pool, set these properties on each Docker build agent. Choose the exact image reference used by the exercise and make it available in the agent's
+local Docker image store. The image must contain the distribution used by the Artemis Java grading wrapper.
+
+```yaml
+artemis:
+    continuous-integration:
+        gradle-prewarm:
+            pool-size: 2
+            image: "registry.example.org/artemis/java:25-1"
+```
+
+Start with one or two containers per agent and leave memory for active builds. In a Java 25 staging measurement, two idle containers used about 416 MiB
+together. The pool is capped by the agent's build concurrency. During a burst, jobs can use available containers immediately and take the ordinary Docker
+path when the pool runs out. The build log reports `Using a prewarmed Gradle container` on a hit.
+
+The agent checks the image, wrapper, grading plan, network, resource limits and environment before using a prepared container. A different image or a
+custom plan runs through the normal build path. Preparation uses offline mode only for the empty project. An exercise retains its usual network and dependency
+resolution settings. Leave `pool-size` at its default of `0` to disable this feature. Kubernetes uses its existing job lifecycle.
+
 ### Images from a private registry
 
 The Docker runner pulls with the credentials of the **Docker daemon connection of the build agent**. The Docker client library inside Artemis reads the `auths` entries of
