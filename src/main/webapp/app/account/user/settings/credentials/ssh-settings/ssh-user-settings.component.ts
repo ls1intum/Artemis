@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { AccountService } from 'app/core/auth/account.service';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { tap } from 'rxjs';
 import { faCircleExclamation, faCircleNotch, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
@@ -39,6 +40,7 @@ import { ViewSshKeyDialogComponent } from './dialog/view-ssh-key-dialog.componen
     ],
 })
 export class SshUserSettingsComponent {
+    private readonly accountService = inject(AccountService);
     private sshService = inject(SshService);
     private alertService = inject(AlertService);
     private deleteDialogService = inject(DeleteDialogService);
@@ -47,6 +49,11 @@ export class SshUserSettingsComponent {
     protected readonly faCircleNotch = faCircleNotch;
     protected readonly faEye = faEye;
     protected readonly faTrash = faTrash;
+
+    protected readonly gitAuthenticationGuideUrl = computed(() => {
+        const guide = this.accountService.isAtLeastTutor() ? 'instructor/integrations' : 'student/tools-reference';
+        return `https://docs.artemis.tum.de/${guide}/integrated-code-lifecycle`;
+    });
 
     protected readonly createKeyDialogVisible = signal(false);
     protected readonly serverFingerprintsDialogVisible = signal(false);

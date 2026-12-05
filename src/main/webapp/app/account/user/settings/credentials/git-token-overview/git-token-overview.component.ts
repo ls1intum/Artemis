@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, TrackByFunction, computed, inject, signal, viewChild } from '@angular/core';
+import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject } from 'rxjs';
 import { faTrash } from '@fortawesome/free-solid-svg-icons';
@@ -31,12 +32,18 @@ const TYPE_LABEL_KEY_PREFIX = 'artemisApp.userSettings.gitTokenOverview.type.';
     imports: [TumAetUiTableComponent, TumAetUiButtonComponent, TranslateDirective, ArtemisTranslatePipe, RouterLink],
 })
 export class GitTokenOverviewComponent implements OnInit {
+    private readonly accountService = inject(AccountService);
     private readonly service = inject(GitTokenOverviewService);
     private readonly alertService = inject(AlertService);
     private readonly deleteDialogService = inject(DeleteDialogService);
     private readonly translateService = inject(TranslateService);
 
     private readonly allTokens = signal<GitTokenOverview[]>([]);
+    protected readonly gitAuthenticationGuideUrl = computed(() => {
+        const guide = this.accountService.isAtLeastTutor() ? 'instructor/integrations' : 'student/tools-reference';
+        return `https://docs.artemis.tum.de/${guide}/integrated-code-lifecycle`;
+    });
+
     protected readonly rows = signal<GitTokenOverview[]>([]);
     protected readonly totalCount = signal(0);
     protected readonly isLoading = signal(false);

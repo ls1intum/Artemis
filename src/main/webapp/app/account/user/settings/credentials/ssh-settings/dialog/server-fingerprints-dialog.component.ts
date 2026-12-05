@@ -1,4 +1,5 @@
-import { Component, inject, model, resource } from '@angular/core';
+import { Component, computed, inject, model, resource } from '@angular/core';
+import { AccountService } from 'app/core/auth/account.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleExclamation, faCircleNotch, faGhost } from '@fortawesome/free-solid-svg-icons';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -23,9 +24,15 @@ interface ServerSshFingerprint {
     imports: [TumAetUiDialogComponent, TranslateDirective, ArtemisTranslatePipe, FaIconComponent],
 })
 export class ServerFingerprintsDialogComponent {
+    private readonly accountService = inject(AccountService);
     private readonly sshService = inject(SshService);
 
     readonly visible = model(false);
+
+    protected readonly gitAuthenticationGuideUrl = computed(() => {
+        const guide = this.accountService.isAtLeastTutor() ? 'instructor/integrations' : 'student/tools-reference';
+        return `https://docs.artemis.tum.de/${guide}/integrated-code-lifecycle`;
+    });
 
     protected readonly faCircleExclamation = faCircleExclamation;
     protected readonly faCircleNotch = faCircleNotch;
