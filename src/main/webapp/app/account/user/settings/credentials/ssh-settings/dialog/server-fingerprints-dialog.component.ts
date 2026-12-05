@@ -1,7 +1,9 @@
 import { Component, computed, inject, model, resource } from '@angular/core';
 import { AccountService } from 'app/core/auth/account.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCircleExclamation, faCircleNotch, faGhost } from '@fortawesome/free-solid-svg-icons';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faGhost } from '@fortawesome/free-solid-svg-icons/faGhost';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';

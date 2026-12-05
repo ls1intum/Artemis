@@ -41,7 +41,7 @@
                 }
             },
             "passkeys": "Passkeys",
-            "agentAccess": {
+            "agentTokens": {
                 "title": "Agenten-Token",
                 "infoText": "Mit Agenten-Token kann ein Coding-Agent über die Artemis-REST-API in deinem Namen handeln. Ein Token kann nie mehr als du selbst und nur das, was seine Berechtigungen erlauben. Behandle es wie ein Passwort: Wer es besitzt, kann es nutzen, bis du es widerrufst oder es abläuft.",
                 "tokenCreatedTitle": "Agenten-Token erstellt",

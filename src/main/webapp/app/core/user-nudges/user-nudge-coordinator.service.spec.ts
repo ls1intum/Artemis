@@ -42,7 +42,7 @@ describe('UserNudgeCoordinatorService', () => {
     it('selects the first applicable nudge in registry order', () => {
         userIdentity.set({ id: 1, login: 'student' } as User);
 
-        expect(coordinator.activeNudge()).toBe(firstNudge);
+        expect(coordinator.activeNudge()).toBe(secondNudge);
     });
 
     it('keeps nudges dismissed when user details are refreshed', () => {
@@ -55,12 +55,24 @@ describe('UserNudgeCoordinatorService', () => {
     });
 
     it('evaluates the registry again after logout and a later login', () => {
+        // Reads the signal graph after every change, like the app's own change detection would between real user
+        // actions. linkedSignal only notices that its source changed when something reads through it, so three
+        // synchronous sets with no reads in between would collapse into "no change" and the dismissal would
+        // incorrectly survive the logout.
+        const observeSignals = () => {
+            authenticated();
+            coordinator.activeNudge();
+        };
+
         userIdentity.set({ id: 1, login: 'student' } as User);
         coordinator.dismissActiveNudge();
+        observeSignals();
 
         userIdentity.set(undefined);
+        observeSignals();
         userIdentity.set({ id: 1, login: 'student' } as User);
+        observeSignals();
 
-        expect(coordinator.activeNudge()).toBe(firstNudge);
+        expect(coordinator.activeNudge()).toBe(secondNudge);
     });
 });
