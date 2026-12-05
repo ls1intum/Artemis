@@ -12,6 +12,7 @@ import {
     effect,
     inject,
     input,
+    output,
     signal,
     untracked,
 } from '@angular/core';
@@ -21,6 +22,8 @@ import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkScrollable } from '@angular/cdk/scrolling';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabPanelsComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -30,6 +33,8 @@ import { parseJson } from 'app/foundation/util/json.util';
 @Directive({ selector: 'ng-template[jhiPanel]' })
 export class PanelDirective {
     readonly templateRef = inject(TemplateRef);
+    /** The panels component this panel is projected into; a panel is always declared inside one. */
+    private readonly container = inject(ResizablePanelsComponent);
 
     readonly label = input.required<string>();
     readonly icon = input<IconProp>();
@@ -40,6 +45,18 @@ export class PanelDirective {
      * expanded the right panel there, by hand or by dragging, so a user choice always wins over it.
      */
     readonly startsCollapsed = input(false);
+    /** Number shown as a badge on the tab of this panel, for example unread messages. Nothing is shown for 0. */
+    readonly badge = input(0);
+    /**
+     * Short text shown in a bubble next to the tab of this panel while the panel is not visible. Clicking the bubble shows the panel.
+     * The owner clears it, for example after a few seconds or when {@link visible} turns true.
+     */
+    readonly notice = input<string>();
+    /** Emits when the user closes the bubble of {@link notice}. */
+    readonly noticeDismiss = output<void>();
+
+    /** Whether the content of this panel is currently shown to the user. */
+    readonly visible = computed(() => this.container.isPanelVisible(this));
 }
 
 @Component({
@@ -48,6 +65,8 @@ export class PanelDirective {
     styleUrls: ['./resizable-panels.component.css'],
     imports: [
         CdkScrollable,
+        CdkConnectedOverlay,
+        CdkOverlayOrigin,
         FaIconComponent,
         NgTemplateOutlet,
         TumAetUiSplitterComponent,
@@ -117,12 +136,31 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
      */
     readonly savedSizes = signal<number[] | undefined>(undefined);
 
+    /** The notice of a hidden panel, for the polite live region. */
+    readonly announcedNotice = computed(
+        () =>
+            this.panels()
+                .find((panel) => panel.notice() && !panel.visible())
+                ?.notice() ?? '',
+    );
+
     readonly panelSizesForSplitter = computed(() => this.savedSizes() ?? ResizablePanelsComponent.DEFAULT_SIZES);
 
     private resizeObserver?: ResizeObserver;
+    /** Whether the keyboard focus is inside a notice bubble, which is removed when it closes. */
+    private noticeHasFocus = false;
     private rightPanelCollapseChangedByUser = false;
 
     protected readonly faChevronRight = faChevronRight;
+    protected readonly faXmark = faXmark;
+
+    /** The collapsed rail sits at the right edge, so its bubble opens to the left of the tab. */
+    protected readonly railNoticePositions: ConnectedPosition[] = [{ originX: 'start', originY: 'center', overlayX: 'end', overlayY: 'center', offsetX: -8 }];
+    /** Tabs sit at the top of the panel, so their bubble opens below the tab. */
+    protected readonly tabNoticePositions: ConnectedPosition[] = [
+        { originX: 'center', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
+        { originX: 'center', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
+    ];
 
     constructor() {
         // Clamp _activeRightIndex when rightPanels shrinks.
@@ -298,6 +336,61 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
             this.document.defaultView?.localStorage.setItem(key, JSON.stringify(sizes));
         } catch {
             // localStorage may be unavailable (private mode / no window); the in-memory savedSizes still applies.
+        }
+    }
+
+    /**
+     * Whether the content of the given panel is shown: in the split, the left panel always and a right panel while it is the active tab
+     * of the expanded right side; in the combined layout, the active tab.
+     */
+    isPanelVisible(panel: PanelDirective): boolean {
+        const index = this.panels().indexOf(panel);
+        if (index < 0) {
+            return false;
+        }
+        if (this.isNarrow() || this.rightPanels().length === 0) {
+            return index === this.activeSingleIndex();
+        }
+        return index === 0 || (!this.isRightPanelCollapsed() && index - 1 === this.activeRightIndex());
+    }
+
+    protected formatBadge(count: number): string {
+        return count > 9 ? '9+' : String(count);
+    }
+
+    /** Shows the given panel from its notice bubble: expands the right side if needed, selects its tab and focuses that tab. */
+    showPanel(panel: PanelDirective): void {
+        const panelIndex = this.panels().indexOf(panel);
+        if (panelIndex < 0) {
+            return;
+        }
+        if (this.isNarrow() || this.rightPanels().length === 0) {
+            this._activeSingleIndex.set(panelIndex);
+        } else if (panelIndex === 0) {
+            // The left panel of the split is always shown.
+            return;
+        } else {
+            this._activeRightIndex.set(panelIndex - 1);
+            if (this.isRightPanelCollapsed()) {
+                this.rightPanelCollapseChangedByUser = true;
+                this._isRightPanelCollapsed.set(false);
+                this.restoreUsableSplit();
+            }
+        }
+        // The bubble that had the focus is gone now.
+        this.noticeHasFocus = false;
+        this.focusAfterRender('[role="tab"][aria-selected="true"]');
+    }
+
+    protected setNoticeHasFocus(hasFocus: boolean): void {
+        this.noticeHasFocus = hasFocus;
+    }
+
+    /** A closing bubble takes the focus with it, so give the focus to the tab the bubble pointed at. */
+    protected onNoticeDetached(origin: CdkOverlayOrigin): void {
+        if (this.noticeHasFocus) {
+            this.noticeHasFocus = false;
+            (origin.elementRef.nativeElement as HTMLElement).focus();
         }
     }
 

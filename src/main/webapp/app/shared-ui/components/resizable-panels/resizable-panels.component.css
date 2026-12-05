@@ -53,8 +53,84 @@
 }
 
 .collapsed-right-panel-tab {
+    position: relative;
     width: 100%;
     min-height: 2.75rem;
+}
+
+.panel-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--tumaet-ui-state-danger);
+    color: var(--tumaet-ui-state-danger-contrast);
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.panel-badge-corner {
+    position: absolute;
+    top: 0.2rem;
+    right: 0.2rem;
+}
+
+.panel-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+    max-width: 18rem;
+    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+    border: 1px solid var(--tumaet-ui-border-color);
+    border-radius: 0.75rem;
+    background: var(--popover-bg);
+    color: var(--body-color);
+    box-shadow: var(--tumaet-ui-shadow-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .panel-notice {
+        animation: panel-notice-in 150ms ease-out;
+    }
+}
+
+@keyframes panel-notice-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+
+.panel-notice-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 0.875rem;
+    text-align: start;
+    cursor: pointer;
+}
+
+.panel-notice-close {
+    flex-shrink: 0;
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    background: transparent;
+    color: var(--text-body-secondary);
+}
+
+.panel-notice-text:focus-visible,
+.panel-notice-close:focus-visible {
+    outline: 2px solid var(--tumaet-ui-focus-color);
+    outline-offset: 2px;
 }
 
 /* The tab bar is at least as high as the title bar of the page, instead of the generous padding the UI kit gives a tab; it still grows with enlarged text. */
