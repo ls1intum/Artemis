@@ -103,8 +103,15 @@ public final class SourceArchive {
 
     // Keep the suffixes used for otherwise unrepresentable source paths in sync with the pinned worker languages.
     // Unknown languages conservatively retain every file for validation. Ordinary paths always round-trip unchanged.
-    static boolean readsFile(String language, String fileName) {
-        List<String> suffixes = switch (language) {
+    private static boolean readsFile(String language, String fileName) {
+        var suffixes = fileExtensions(language);
+        String normalized = fileName.toLowerCase(Locale.ROOT);
+        return suffixes.isEmpty() || suffixes.stream().anyMatch(normalized::endsWith);
+    }
+
+    /** Source-file suffixes recognized by the archive for a worker language. An empty list means all files. */
+    public static List<String> fileExtensions(String language) {
+        return switch (language) {
             case "C", "C_PLUS_PLUS" -> List.of(".cpp", ".cxx", ".c++", ".c", ".cc", ".h", ".hpp", ".hh", ".hxx");
             case "C_SHARP" -> List.of(".cs");
             case "GO" -> List.of(".go");
@@ -119,8 +126,6 @@ public final class SourceArchive {
             case "TEXT" -> List.of(".txt", ".asc", ".tex", ".md", ".rtf", ".csv", ".wiki", ".json", ".yaml", ".yml", ".xml");
             case null, default -> List.of();
         };
-        String normalized = fileName.toLowerCase(Locale.ROOT);
-        return suffixes.isEmpty() || suffixes.stream().anyMatch(normalized::endsWith);
     }
 
     static void unpack(Path archive, Path sources, long expiration) throws IOException {

@@ -134,7 +134,7 @@ public final class WorkerAnalysis {
         }
     }
 
-    private static Language language(String name) throws AnalysisRejectedException {
+    static Language language(String name) throws AnalysisRejectedException {
         return switch (name) {
             case "C" -> new CLanguage();
             case "C_PLUS_PLUS" -> new CPPLanguage();
