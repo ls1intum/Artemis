@@ -1,9 +1,11 @@
 package de.tum.cit.aet.artemis.buildagent;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ClassPathResource;
 
 /** Loads Spring profile defaults directly from the packaged build agent, without contacting cluster services. */
 public final class PackagedAgentConfigurationCheck {
@@ -12,6 +14,11 @@ public final class PackagedAgentConfigurationCheck {
     }
 
     public static void main(String[] args) {
+        for (String file : List.of("gradlew", "gradle/wrapper/gradle-wrapper.properties", "gradle/wrapper/gradle-wrapper.jar")) {
+            if (!new ClassPathResource("templates/java/test/gradle/projectTemplate/" + file).exists()) {
+                throw new IllegalStateException("Missing packaged grading wrapper file: " + file);
+            }
+        }
         checkProfileDefaults(new String[] { "prod", "buildagent" }, Map.of("spring.data.redis.client-name", "artemis-artemis-build-agent-1",
                 "artemis.continuous-integration.build-runner", "docker", "spring.threads.virtual.enabled", "true", "spring.task.scheduling.pool.size", "2"));
         checkProfileDefaults(new String[] { "prod", "buildagent", "k8s" }, Map.of("spring.data.redis.client-name", "artemis-artemis-build-agent-1",
