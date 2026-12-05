@@ -2,12 +2,19 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.security.KeyPairGenerator;
+import java.security.spec.NamedParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -56,6 +63,48 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void addSshPublicKeyForUser() throws Exception {
         sshSettingsTestService.addUserSshPublicKey();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1024,false", "2048,false", "2048,true", "4096,false" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void rejectRsaKey(int bits, boolean useCertificate) throws Exception {
+        User student = userTestRepository.getUser();
+        String key = publicKey("RSA", bits, useCertificate);
+
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key),
+                HttpStatus.BAD_REQUEST, null);
+
+        assertThat(response.getContentAsString()).contains("rsaKeyNotAllowed");
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "Ed25519,false", "Ed25519,true", "EC,false", "EC,true" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void acceptKeysThatAreNotRsa(String algorithm, boolean useCertificate) throws Exception {
+        User student = userTestRepository.getUser();
+        String key = publicKey(algorithm, 0, useCertificate);
+
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
+
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
+    }
+
+    private static String publicKey(String algorithm, int bits, boolean useCertificate) throws Exception {
+        var generator = "Ed25519".equals(algorithm) ? SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA) : KeyPairGenerator.getInstance(algorithm);
+        if ("Ed25519".equals(algorithm)) {
+            generator.initialize(NamedParameterSpec.ED25519);
+        }
+        else if (bits > 0) {
+            generator.initialize(bits);
+        }
+        var publicKey = generator.generateKeyPair().getPublic();
+        if (useCertificate) {
+            var certificateAuthority = KeyPairGenerator.getInstance("EC").generateKeyPair();
+            publicKey = OpenSshCertificateBuilder.userCertificate().id("test").publicKey(publicKey).sign(certificateAuthority);
+        }
+        return PublicKeyEntry.toString(publicKey);
     }
 
     @Test

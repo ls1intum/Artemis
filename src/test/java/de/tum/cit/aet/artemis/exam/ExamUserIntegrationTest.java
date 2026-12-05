@@ -384,7 +384,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -402,7 +402,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }

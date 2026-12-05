@@ -111,7 +111,7 @@ class GlobalSearchResultDTOTest {
         testExamRow.put(SearchableEntitySchema.Properties.TEST_EXAM, true);
         GlobalSearchResultDTO testExam = fromProperties(testExamRow);
         assertThat(testExam.badgeKey()).isEqualTo("test-exam");
-        assertThat(testExam.badge()).isEqualTo("Test Exam");
+        assertThat(testExam.badge()).isEqualTo("Practice Exam");
     }
 
     @Test
