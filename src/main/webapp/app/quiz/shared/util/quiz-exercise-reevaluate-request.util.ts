@@ -22,6 +22,7 @@ import { ShortAnswerMappingReEvaluate } from 'app/openapi/model/short-answer-map
 import { ShortAnswerQuestionReEvaluate } from 'app/openapi/model/short-answer-question-re-evaluate';
 import { ShortAnswerSolutionReEvaluate } from 'app/openapi/model/short-answer-solution-re-evaluate';
 import { ShortAnswerSpotReEvaluate } from 'app/openapi/model/short-answer-spot-re-evaluate';
+import { toCategoryStrings } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 
 /**
  * Converts a quiz exercise into the request model of the re-evaluation endpoint.
@@ -38,6 +39,8 @@ export function toQuizExerciseReEvaluate(quizExercise: QuizExercise): QuizExerci
         title: quizExercise.title ?? '',
         includedInOverallScore: quizExercise.includedInOverallScore ?? IncludedInOverallScore.INCLUDED_COMPLETELY,
         randomizeQuestionOrder: quizExercise.randomizeQuestionOrder ?? true,
+        // Categories are only offered for course quizzes; leaving them out keeps the stored ones.
+        categories: quizExercise.course ? (toCategoryStrings(quizExercise.categories) ?? []) : undefined,
         quizQuestions: (quizExercise.quizQuestions ?? []).map((question) => {
             switch (question.type) {
                 case QuizQuestionType.MULTIPLE_CHOICE:

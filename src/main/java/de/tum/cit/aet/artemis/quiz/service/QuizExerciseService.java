@@ -186,7 +186,8 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
-     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore and randomizeQuestionOrder.
+     * Apply the base data of a QuizExerciseReEvaluateDTO to a QuizExercise. This includes title, includedInOverallScore, randomizeQuestionOrder and,
+     * for course quizzes, the categories.
      *
      * @param reEvaluateDTO        the DTO containing the new data
      * @param originalQuizExercise the original quiz exercise to apply the data to
@@ -200,6 +201,10 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
             originalQuizExercise.setIncludedInOverallScore(reEvaluateDTO.includedInOverallScore());
         }
         originalQuizExercise.setRandomizeQuestionOrder(reEvaluateDTO.randomizeQuestionOrder());
+        // Categories only label the exercise and do not affect scores or statistics. They are not offered for exam quizzes.
+        if (reEvaluateDTO.categories() != null && originalQuizExercise.isCourseExercise()) {
+            originalQuizExercise.setCategories(new HashSet<>(reEvaluateDTO.categories()));
+        }
         return recalculationNecessary;
     }
 

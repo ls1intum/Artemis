@@ -32,6 +32,14 @@ import { JsonPipe } from '@angular/common';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ReEvaluateMultipleChoiceQuestionComponent } from 'app/quiz/manage/re-evaluate/multiple-choice-question/re-evaluate-multiple-choice-question.component';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { CourseManagementService } from 'app/course/manage/services/course-management.service';
+import { ExerciseService } from 'app/exercise/services/exercise.service';
+import { AlertService } from 'app/foundation/service/alert.service';
+import { onError } from 'app/foundation/util/global.utils';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
+import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
+import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 
 @Component({
     selector: 'jhi-quiz-re-evaluate',
@@ -55,6 +63,8 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
         JsonPipe,
         ArtemisTranslatePipe,
         ReEvaluateMultipleChoiceQuestionComponent,
+        CategorySelectorComponent,
+        HelpIconComponent,
     ],
 })
 export class QuizReEvaluateComponent extends QuizExerciseValidationDirective implements OnInit, OnDestroy {
@@ -62,6 +72,9 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     private route = inject(ActivatedRoute);
     private quizExercisePopupService = inject(QuizExercisePopupService);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
+    private courseService = inject(CourseManagementService);
+    private exerciseService = inject(ExerciseService);
+    private alertService = inject(AlertService);
 
     private subscription?: Subscription;
 
@@ -71,6 +84,8 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
 
     readonly isSaving = signal<boolean>(false);
     readonly duration = signal<Duration>(new Duration(0, 0));
+    readonly exerciseCategories = signal<ExerciseCategory[]>([]);
+    readonly existingCategories = signal<ExerciseCategory[]>([]);
 
     // Icons
     faUndo = faUndo;
@@ -84,6 +99,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
                     this.prepareEntity(this.quizExercise());
                     this.savedEntity = deepClone(this.quizExercise());
                     this.updateDuration();
+                    this.loadCategories();
                 },
             );
         });
@@ -179,6 +195,35 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      */
     resetAll(): void {
         this.quizExercise.set(deepClone(this.savedEntity));
+        this.exerciseCategories.set(this.quizExercise().categories ?? []);
+        this.cacheValidation();
+    }
+
+    /**
+     * Shows the categories of a course quiz and offers the categories already used in its course.
+     * Categories are not offered for exam quizzes, so nothing is loaded for them.
+     */
+    private loadCategories(): void {
+        const courseId = this.quizExercise().course?.id;
+        if (courseId === undefined) {
+            return;
+        }
+        this.exerciseCategories.set(this.quizExercise().categories ?? []);
+        this.courseService.findAllCategoriesOfCourse(courseId).subscribe({
+            next: (response: HttpResponse<string[]>) => {
+                this.existingCategories.set(this.exerciseService.convertExerciseCategoriesAsStringFromServer(response.body ?? []));
+            },
+            error: (error: HttpErrorResponse) => onError(this.alertService, error),
+        });
+    }
+
+    /**
+     * Replaces the categories of the quiz with the ones the instructor selected.
+     * @param categories the selected categories
+     */
+    updateCategories(categories: ExerciseCategory[]): void {
+        this.quizExercise().categories = categories;
+        this.exerciseCategories.set(categories);
         this.cacheValidation();
     }
 
