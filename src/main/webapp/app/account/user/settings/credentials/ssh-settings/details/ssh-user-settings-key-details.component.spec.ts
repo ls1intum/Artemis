@@ -133,7 +133,7 @@ describe('SshUserSettingsComponent', () => {
             comp.ngOnInit();
         });
 
-        it('should always advise on the key type and warn about an RSA or post-quantum key as soon as it is pasted', async () => {
+        it('should always advise on the key type and warn about an RSA key or an unsupported key type as soon as it is pasted, and not let it be saved', async () => {
             const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
             // Typed like a user does: the component is OnPush, so only an event from its own template marks it for a check.
             const paste = async (key: string) => {
@@ -144,28 +144,32 @@ describe('SshUserSettingsComponent', () => {
                 fixture.detectChanges();
             };
             fixture.detectChanges();
+            const saveDisabled = () => fixture.debugElement.query(By.css('[data-testid="saveSshKeyButton"]')).componentInstance.disabled();
             expect(query('sshKeyTypeAdvice')).not.toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshPostQuantumKeyHint')).toBeNull();
+            expect(query('sshUnsupportedKeyHint')).toBeNull();
 
             await paste('ssh-rsa AAAA user@host');
             expect(query('sshRsaKeyHint')).not.toBeNull();
-            expect(query('sshPostQuantumKeyHint')).toBeNull();
+            expect(query('sshUnsupportedKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
 
             await paste('ssh-mldsa44-ed25519 AAAA user@host');
             expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshPostQuantumKeyHint')).not.toBeNull();
+            expect(query('sshUnsupportedKeyHint')).not.toBeNull();
+            expect(saveDisabled()).toBe(true);
 
             await paste(mockKey);
             expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshPostQuantumKeyHint')).toBeNull();
+            expect(query('sshUnsupportedKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(false);
         });
 
         it.each([
             ['ssh-rsa AAAAB3NzaC1yc2E user@host', 'rsa'],
             ['ssh-rsa-cert-v01@openssh.com AAAA user@host', 'rsa'],
             ['  ssh-rsa AAAA', 'rsa'],
-            ['ssh-mldsa44-ed25519 AAAA user@host', 'postQuantum'],
+            ['ssh-mldsa44-ed25519 AAAA user@host', 'unsupportedType'],
             ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 user@host', undefined],
             ['ecdsa-sha2-nistp256 AAAA', undefined],
             ['', undefined],

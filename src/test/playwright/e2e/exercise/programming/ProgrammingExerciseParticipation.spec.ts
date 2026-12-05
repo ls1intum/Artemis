@@ -236,9 +236,12 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 await accountManagementAPIRequests.deleteSshPublicKey();
             });
 
-            test('Rejects registration of a new RSA key', async ({ page }) => {
-                const status = await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.rsa);
-                expect(status).toBe(400);
+            test('Does not let a new RSA key be saved', async ({ page }) => {
+                await page.goto('/user-settings/credentials');
+                await page.getByTestId('addNewSshKeyButton').click();
+                await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.rsa));
+                await expect(page.getByTestId('sshRsaKeyHint')).toBeVisible();
+                await expect(page.getByTestId('saveSshKeyButton').getByRole('button')).toBeDisabled();
             });
 
             test('Makes a git submission using SSH with an Ed25519 key', async ({ page, programmingExerciseOverview, waitForParticipationBuildToFinish }) => {

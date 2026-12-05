@@ -93,15 +93,15 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     dialogError$ = this.dialogErrorSource.asObservable();
 
     /**
-     * What the pasted key calls for before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse; this only
-     * tells the user earlier and in more detail. Only the first word is read, because that names the algorithm.
+     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse;
+     * this only tells the user earlier, and the key cannot be saved while it applies. Only the first word is read, because that names the algorithm.
      */
-    get keyHint(): 'rsa' | 'postQuantum' | undefined {
+    get keyHint(): 'rsa' | 'unsupportedType' | undefined {
         const algorithm = this.displayedSshKey.trim().split(/\s+/, 1)[0];
         if (algorithm.startsWith('ssh-rsa')) {
             return 'rsa';
         }
-        return algorithm.includes('mldsa') ? 'postQuantum' : undefined;
+        return algorithm.includes('mldsa') ? 'unsupportedType' : undefined;
     }
 
     ngOnInit() {
