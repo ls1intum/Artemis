@@ -53,7 +53,8 @@ public interface CourseHomeRepository extends ArtemisJpaRepository<Course, Long>
                 c.language AS language, c.startDate AS startDate, c.endDate AS endDate,
                 c.courseInformationSharingConfiguration AS courseInformationSharingConfiguration,
                 c.learningPathsEnabled AS learningPathsEnabled
-            FROM Course c WHERE c.id = :courseId
+            FROM Course c
+            WHERE c.id = :courseId
             """)
     Optional<Header> findHeaderById(@Param("courseId") long courseId);
 
@@ -76,7 +77,8 @@ public interface CourseHomeRepository extends ArtemisJpaRepository<Course, Long>
             SELECT u.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.imageUrl AS imageUrl, u.login AS login,
             MIN(CASE r.role WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR THEN 0
             WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR THEN 1 ELSE 2 END) AS rank
-            FROM UserCourseRole r JOIN r.user u WHERE r.course.id = :courseId AND u.activated = TRUE AND u.deleted = FALSE
+            FROM UserCourseRole r JOIN r.user u
+            WHERE r.course.id = :courseId AND u.activated = TRUE AND u.deleted = FALSE
             AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             GROUP BY u.id, u.firstName, u.lastName, u.imageUrl, u.login
             ORDER BY MIN(CASE r.role WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR THEN 0

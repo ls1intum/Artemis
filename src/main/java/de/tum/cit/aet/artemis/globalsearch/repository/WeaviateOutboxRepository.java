@@ -105,6 +105,9 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      */
     @Transactional // ok because of the modifying delete
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM WeaviateOutboxEntry e WHERE e.entityType = :entityType AND e.entityId = :entityId AND e.id < :appliedId")
+    @Query("""
+            DELETE FROM WeaviateOutboxEntry e
+            WHERE e.entityType = :entityType AND e.entityId = :entityId AND e.id < :appliedId
+            """)
     void deleteSupersededByEntity(@Param("entityType") String entityType, @Param("entityId") Long entityId, @Param("appliedId") Long appliedId);
 }

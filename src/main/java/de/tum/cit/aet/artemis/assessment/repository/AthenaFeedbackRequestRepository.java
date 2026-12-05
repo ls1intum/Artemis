@@ -30,7 +30,11 @@ public interface AthenaFeedbackRequestRepository extends ArtemisJpaRepository<Re
      * @return the locked participation
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM StudentParticipation p WHERE p.id = :participationId")
+    @Query("""
+            SELECT p
+            FROM StudentParticipation p
+            WHERE p.id = :participationId
+            """)
     StudentParticipation lockParticipationForAthenaFeedback(@Param("participationId") long participationId);
 
     /**

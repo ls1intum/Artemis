@@ -245,11 +245,19 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
     List<IngestionJobIdentityDTO> findTutorialLectureUnitIdentities(@Param("ids") Collection<Long> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT unit FROM AttachmentVideoUnit unit WHERE unit.id = :attachmentVideoUnitId")
+    @Query("""
+            SELECT unit
+            FROM AttachmentVideoUnit unit
+            WHERE unit.id = :attachmentVideoUnitId
+            """)
     Optional<AttachmentVideoUnit> findForUpdateById(@Param("attachmentVideoUnitId") long attachmentVideoUnitId);
 
     @Modifying
-    @Query("UPDATE AttachmentVideoUnit unit SET unit.videoSource = :videoSource WHERE unit.id = :attachmentVideoUnitId")
+    @Query("""
+            UPDATE AttachmentVideoUnit unit
+            SET unit.videoSource = :videoSource
+            WHERE unit.id = :attachmentVideoUnitId
+            """)
     void updateVideoSource(@Param("attachmentVideoUnitId") long attachmentVideoUnitId, @Param("videoSource") String videoSource);
 
     /**
@@ -297,6 +305,10 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      *
      * @return the links
      */
-    @Query(nativeQuery = true, value = "SELECT lecture_unit.source FROM lecture_unit WHERE lecture_unit.source IS NOT NULL")
+    @Query(nativeQuery = true, value = """
+            SELECT lecture_unit.source
+            FROM lecture_unit
+            WHERE lecture_unit.source IS NOT NULL
+            """)
     List<String> findAllLectureUnitSources();
 }

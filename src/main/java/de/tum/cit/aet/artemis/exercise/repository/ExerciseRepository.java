@@ -972,7 +972,11 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
      * @param ids the exercise IDs to look up
      * @return a list of DTOs containing exerciseId and exerciseGroupId
      */
-    @Query("SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO(e.id, e.exerciseGroup.id) FROM Exercise e WHERE e.id IN :ids AND e.exerciseGroup IS NOT NULL")
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.exercise.dto.ExerciseWithExerciseGroupIdDTO(e.id, e.exerciseGroup.id)
+            FROM Exercise e
+            WHERE e.id IN :ids AND e.exerciseGroup IS NOT NULL
+            """)
     List<ExerciseWithExerciseGroupIdDTO> findExerciseAndGroupIdsByExerciseIds(@Param("ids") Collection<Long> ids);
 
     /**

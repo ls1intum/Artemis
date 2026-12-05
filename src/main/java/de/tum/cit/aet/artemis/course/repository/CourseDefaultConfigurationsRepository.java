@@ -218,7 +218,9 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO online_course_configuration (course_id, user_prefix, require_existing_user)
-            SELECT id, COALESCE(short_name, CONCAT('course', id)), FALSE FROM course WHERE id = :courseId
+            SELECT id, COALESCE(short_name, CONCAT('course', id)), FALSE
+            FROM course
+            WHERE id = :courseId
             """, nativeQuery = true)
     void initializeOnlineCourseConfiguration(@Param("courseId") long courseId);
 

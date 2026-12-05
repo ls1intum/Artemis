@@ -183,6 +183,8 @@ We prefer to write SQL statements all in the upper case. Split queries onto mult
 Optional<Result> findByIdWithEagerFeedbacks(@Param("resultId") Long resultId);
 ```
 
+Every `@Query` is a text block, and `WHERE`, `GROUP BY`, `ORDER BY`, `HAVING` and `UNION` start a line of their own outside parentheses. `SELECT ... FROM ... JOIN ...` may share a line. The `QueryFormattingArchitectureTest` enforces both rules.
+
 ### Do NOT use Sub-queries
 
 SQL statements which do not contain sub-queries are preferable as they are more readable and have a better performance.

@@ -116,9 +116,11 @@ public interface CourseHomeCommunicationRepository extends ArtemisJpaRepository<
     }
 
     @Query("""
-            SELECT f.id AS id,f.questionTitle AS title,f.lastModifiedDate AS activityAt FROM Faq f
+            SELECT f.id AS id,f.questionTitle AS title,f.lastModifiedDate AS activityAt
+            FROM Faq f
             WHERE f.course.id=:courseId AND f.faqState=de.tum.cit.aet.artemis.communication.domain.FaqState.ACCEPTED
-            AND f.lastModifiedDate>:since AND f.lastModifiedDate<=:asOf ORDER BY f.lastModifiedDate DESC,f.id DESC
+            AND f.lastModifiedDate>:since AND f.lastModifiedDate<=:asOf
+            ORDER BY f.lastModifiedDate DESC,f.id DESC
             """)
     List<FaqItem> findFaqs(@Param("courseId") long courseId, @Param("asOf") Instant asOf, @Param("since") Instant since, Pageable pageable);
 }

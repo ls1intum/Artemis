@@ -805,7 +805,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      */
     @Modifying
     @Transactional // ok because of delete
-    @Query("DELETE FROM StudentExam se WHERE se.exam.id = :examId AND se.testRun = FALSE")
+    @Query("""
+            DELETE FROM StudentExam se
+            WHERE se.exam.id = :examId AND se.testRun = FALSE
+            """)
     void deleteAllByExamId(@Param("examId") long examId);
 
     /**

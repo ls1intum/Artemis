@@ -46,7 +46,9 @@ public interface KnowledgeAreaRepository extends ArtemisJpaRepository<KnowledgeA
                     JOIN transitive_closure AS tc ON ka.parent_id = tc.id
                 )
             )
-            SELECT COUNT(*) FROM transitive_closure WHERE transitive_closure.id = :descendantId
+            SELECT COUNT(*)
+            FROM transitive_closure
+            WHERE transitive_closure.id = :descendantId
             """, nativeQuery = true)
     long isDescendantOfAsLong(@Param("descendantId") long descendantId, @Param("parentId") long parentId);
 }

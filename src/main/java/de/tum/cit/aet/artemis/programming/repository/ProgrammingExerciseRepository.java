@@ -207,7 +207,11 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @EntityGraph(type = LOAD, attributePaths = { "templateParticipation", "solutionParticipation" })
     Optional<ProgrammingExercise> findWithTemplateAndSolutionParticipationById(long exerciseId);
 
-    @Query("SELECT COALESCE(bc.timeoutSeconds, 0) FROM ProgrammingExerciseBuildConfig bc WHERE bc.programmingExercise.id = :exerciseId")
+    @Query("""
+            SELECT COALESCE(bc.timeoutSeconds, 0)
+            FROM ProgrammingExerciseBuildConfig bc
+            WHERE bc.programmingExercise.id = :exerciseId
+            """)
     Optional<Integer> findBuildTimeoutSecondsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**

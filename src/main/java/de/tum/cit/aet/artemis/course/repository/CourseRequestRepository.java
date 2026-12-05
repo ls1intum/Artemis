@@ -35,7 +35,11 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
 
     long countByRequesterIdAndStatus(long requesterId, CourseRequestStatus status);
 
-    @Query(value = "SELECT id FROM course_request_name_lock WHERE id = 1 FOR UPDATE", nativeQuery = true)
+    @Query(value = """
+            SELECT id
+            FROM course_request_name_lock
+            WHERE id = 1 FOR UPDATE
+            """, nativeQuery = true)
     int lockShortNames();
 
     @Query("""

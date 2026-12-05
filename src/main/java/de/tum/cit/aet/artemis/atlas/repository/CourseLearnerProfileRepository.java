@@ -40,7 +40,10 @@ public interface CourseLearnerProfileRepository extends ArtemisJpaRepository<Cou
 
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM CourseLearnerProfile clp WHERE clp.course.id = :courseId")
+    @Query("""
+            DELETE FROM CourseLearnerProfile clp
+            WHERE clp.course.id = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**
@@ -49,7 +52,11 @@ public interface CourseLearnerProfileRepository extends ArtemisJpaRepository<Cou
      * @param courseId the id of the course
      * @return the number of course learner profiles in the course
      */
-    @Query("SELECT COUNT(clp) FROM CourseLearnerProfile clp WHERE clp.course.id = :courseId")
+    @Query("""
+            SELECT COUNT(clp)
+            FROM CourseLearnerProfile clp
+            WHERE clp.course.id = :courseId
+            """)
     long countByCourseId(@Param("courseId") long courseId);
 
     @Query("""

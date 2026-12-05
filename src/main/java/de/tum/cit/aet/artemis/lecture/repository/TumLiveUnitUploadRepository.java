@@ -49,7 +49,11 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      * @return the locked row
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT upload FROM TumLiveUnitUpload upload WHERE upload.lectureUnitId = :lectureUnitId")
+    @Query("""
+            SELECT upload
+            FROM TumLiveUnitUpload upload
+            WHERE upload.lectureUnitId = :lectureUnitId
+            """)
     Optional<TumLiveUnitUpload> findForUpdateByLectureUnitId(@Param("lectureUnitId") long lectureUnitId);
 
     List<TumLiveUnitUpload> findByCourseIdAndPendingGrantId(long courseId, long pendingGrantId);
@@ -65,7 +69,11 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE TumLiveUnitUpload upload SET upload.pendingCheckedAt = :now WHERE upload.id = :id AND upload.pendingRef = :ref")
+    @Query("""
+            UPDATE TumLiveUnitUpload upload
+            SET upload.pendingCheckedAt = :now
+            WHERE upload.id = :id AND upload.pendingRef = :ref
+            """)
     void markPendingChecked(@Param("id") long id, @Param("ref") String ref, @Param("now") ZonedDateTime now);
 
     /**
@@ -76,7 +84,11 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE TumLiveUnitUpload upload SET upload.pendingTransferAccepted = TRUE WHERE upload.lectureUnitId = :lectureUnitId AND upload.pendingRef = :ref")
+    @Query("""
+            UPDATE TumLiveUnitUpload upload
+            SET upload.pendingTransferAccepted = TRUE
+            WHERE upload.lectureUnitId = :lectureUnitId AND upload.pendingRef = :ref
+            """)
     void markTransferAccepted(@Param("lectureUnitId") long lectureUnitId, @Param("ref") String ref);
 
     /**
@@ -96,11 +108,19 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
     List<TumLiveUploadedUnitDTO> findUploadedUnitsByCourseId(@Param("courseId") long courseId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT attachmentVideoUnit FROM AttachmentVideoUnit attachmentVideoUnit WHERE attachmentVideoUnit.id = :lectureUnitId")
+    @Query("""
+            SELECT attachmentVideoUnit
+            FROM AttachmentVideoUnit attachmentVideoUnit
+            WHERE attachmentVideoUnit.id = :lectureUnitId
+            """)
     Optional<AttachmentVideoUnit> findAttachmentVideoUnitForUpdateById(@Param("lectureUnitId") long lectureUnitId);
 
     @Modifying
-    @Query("UPDATE AttachmentVideoUnit attachmentVideoUnit SET attachmentVideoUnit.videoSource = :videoSource WHERE attachmentVideoUnit.id = :lectureUnitId")
+    @Query("""
+            UPDATE AttachmentVideoUnit attachmentVideoUnit
+            SET attachmentVideoUnit.videoSource = :videoSource
+            WHERE attachmentVideoUnit.id = :lectureUnitId
+            """)
     void updateVideoSource(@Param("lectureUnitId") long lectureUnitId, @Param("videoSource") String videoSource);
 
     @Modifying

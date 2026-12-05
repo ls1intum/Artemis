@@ -98,7 +98,10 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM AnswerPost a WHERE a.post.conversation.course.id = :courseId")
+    @Query("""
+            DELETE FROM AnswerPost a
+            WHERE a.post.conversation.course.id = :courseId
+            """)
     void deleteAllByCourseId(@Param("courseId") long courseId);
 
     /**

@@ -21,16 +21,32 @@ import de.tum.cit.aet.artemis.videosource.domain.GocastCourseBinding;
 @Repository
 public interface GocastCourseBindingRepository extends ArtemisJpaRepository<GocastCourseBinding, Long> {
 
-    @Query("SELECT b FROM GocastCourseBinding b WHERE b.courseId = :courseId AND b.status <> de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING")
+    @Query("""
+            SELECT b
+            FROM GocastCourseBinding b
+            WHERE b.courseId = :courseId AND b.status <> de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING
+            """)
     Optional<GocastCourseBinding> findByCourseId(@Param("courseId") long courseId);
 
-    @Query("SELECT b FROM GocastCourseBinding b WHERE b.courseId = :courseId")
+    @Query("""
+            SELECT b
+            FROM GocastCourseBinding b
+            WHERE b.courseId = :courseId
+            """)
     Optional<GocastCourseBinding> findConnectionRowByCourseId(@Param("courseId") long courseId);
 
-    @Query("SELECT b FROM GocastCourseBinding b WHERE b.courseId = :courseId AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING")
+    @Query("""
+            SELECT b
+            FROM GocastCourseBinding b
+            WHERE b.courseId = :courseId AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING
+            """)
     Optional<GocastCourseBinding> findPendingByCourseId(@Param("courseId") long courseId);
 
-    @Query("SELECT b FROM GocastCourseBinding b WHERE b.stateHash = :stateHash AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING")
+    @Query("""
+            SELECT b
+            FROM GocastCourseBinding b
+            WHERE b.stateHash = :stateHash AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING
+            """)
     Optional<GocastCourseBinding> findPendingByStateHash(@Param("stateHash") String stateHash);
 
     Optional<GocastCourseBinding> findByGocastCourseId(long gocastCourseId);
@@ -85,12 +101,18 @@ public interface GocastCourseBindingRepository extends ArtemisJpaRepository<Goca
 
     @Transactional // ok because of delete
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM GocastCourseBinding b WHERE b.courseId = :courseId AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING")
+    @Query("""
+            DELETE FROM GocastCourseBinding b
+            WHERE b.courseId = :courseId AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING
+            """)
     int deletePendingByCourseId(@Param("courseId") long courseId);
 
     @Transactional // ok because of delete
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM GocastCourseBinding b WHERE b.stateHash = :stateHash AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING")
+    @Query("""
+            DELETE FROM GocastCourseBinding b
+            WHERE b.stateHash = :stateHash AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.PENDING
+            """)
     int deletePendingByStateHash(@Param("stateHash") String stateHash);
 
     @Transactional // ok because of delete

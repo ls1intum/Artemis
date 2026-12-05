@@ -471,7 +471,11 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
      * @return the locked state, if it exists
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT ps FROM LectureUnitProcessingState ps WHERE ps.id = :id")
+    @Query("""
+            SELECT ps
+            FROM LectureUnitProcessingState ps
+            WHERE ps.id = :id
+            """)
     Optional<LectureUnitProcessingState> findByIdForUpdate(@Param("id") long id);
 
     /**

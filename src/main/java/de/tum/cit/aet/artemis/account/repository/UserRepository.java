@@ -75,7 +75,12 @@ import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 @Repository
 public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {
 
-    @Query("SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId")
+    @Query("""
+            SELECT DISTINCT user
+            FROM User user
+            LEFT JOIN FETCH user.authorities
+            WHERE user.id = :userId
+            """)
     Optional<User> findByIdForDeletion(@Param("userId") long userId);
 
     /**
@@ -87,12 +92,19 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      */
     @Transactional // ok because of modifying query
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE User user SET user.activated = FALSE WHERE user.id = :userId")
+    @Query("""
+            UPDATE User user
+            SET user.activated = FALSE
+            WHERE user.id = :userId
+            """)
     int deactivateForDeletion(@Param("userId") long userId);
 
     @Transactional // ok because of delete
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "DELETE FROM jhi_user WHERE id = :userId", nativeQuery = true)
+    @Query(value = """
+            DELETE FROM jhi_user
+            WHERE id = :userId
+            """, nativeQuery = true)
     int deleteUserRow(@Param("userId") long userId);
 
     /**
@@ -101,7 +113,11 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      *
      * @return the ids of the tombstones
      */
-    @Query("SELECT user.id FROM User user WHERE user.deleted = TRUE")
+    @Query("""
+            SELECT user.id
+            FROM User user
+            WHERE user.deleted = TRUE
+            """)
     List<Long> findLegacyDeletedUserIds();
 
     String FILTER_INTERNAL = "INTERNAL";
@@ -798,7 +814,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param logins the logins to look up
      * @return list of matching users with organizations initialized
      */
-    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.organizations WHERE u.deleted = FALSE AND u.login IN :logins")
+    @Query("""
+            SELECT DISTINCT u
+            FROM User u
+            LEFT JOIN FETCH u.organizations
+            WHERE u.deleted = FALSE AND u.login IN :logins
+            """)
     List<User> findAllByLoginsWithOrganizations(@Param("logins") Collection<String> logins);
 
     @Query("""

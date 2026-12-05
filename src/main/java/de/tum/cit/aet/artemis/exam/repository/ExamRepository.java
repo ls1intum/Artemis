@@ -753,7 +753,11 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * @param examId the ID of the exam
      * @return the title of the exam, or null if not found
      */
-    @Query("SELECT e.title FROM Exam e WHERE e.id = :examId")
+    @Query("""
+            SELECT e.title
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
     String findTitleById(@Param("examId") long examId);
 
     /**

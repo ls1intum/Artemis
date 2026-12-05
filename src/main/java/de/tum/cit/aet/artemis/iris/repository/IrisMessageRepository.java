@@ -174,7 +174,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE IrisMessage m SET m.proactiveOutcome = :outcome WHERE m.id = :messageId AND m.proactiveOutcome IS NULL")
+    @Query("""
+            UPDATE IrisMessage m
+            SET m.proactiveOutcome = :outcome
+            WHERE m.id = :messageId AND m.proactiveOutcome IS NULL
+            """)
     int setProactiveOutcomeIfNull(@Param("messageId") long messageId, @Param("outcome") IrisProactiveOutcome outcome);
 
     /**
@@ -201,7 +205,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      * @param messageId the message to look up
      * @return the row's list index, or empty when the row is gone
      */
-    @Query(value = "SELECT iris_message_order FROM iris_message WHERE id = :messageId", nativeQuery = true)
+    @Query(value = """
+            SELECT iris_message_order
+            FROM iris_message
+            WHERE id = :messageId
+            """, nativeQuery = true)
     Optional<Integer> findListIndex(@Param("messageId") long messageId);
 
     /**
@@ -235,7 +243,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query(value = "UPDATE iris_message SET iris_message_order = :listIndex WHERE id = :messageId", nativeQuery = true)
+    @Query(value = """
+            UPDATE iris_message
+            SET iris_message_order = :listIndex
+            WHERE id = :messageId
+            """, nativeQuery = true)
     int setListIndex(@Param("messageId") long messageId, @Param("listIndex") int listIndex);
 
     /**

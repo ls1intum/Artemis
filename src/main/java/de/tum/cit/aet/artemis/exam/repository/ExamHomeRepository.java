@@ -41,7 +41,8 @@ public interface ExamHomeRepository extends ArtemisJpaRepository<Exam, Long> {
     @Query("""
             SELECT MIN(CASE WHEN e.visibleDate>:asOf THEN e.visibleDate END) AS visibleAt,
             MIN(CASE WHEN e.visibleDate<=:asOf AND e.startDate>:soon THEN e.startDate END) AS futureStart
-            FROM Exam e WHERE e.course.id=:courseId AND e.testExam=FALSE AND e.visibleDate IS NOT NULL AND e.startDate>:asOf
+            FROM Exam e
+            WHERE e.course.id=:courseId AND e.testExam=FALSE AND e.visibleDate IS NOT NULL AND e.startDate>:asOf
             AND EXISTS(SELECT registration.id FROM ExamUser registration WHERE registration.exam=e AND registration.user.id=:userId)
             """)
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("soon") ZonedDateTime soon);
