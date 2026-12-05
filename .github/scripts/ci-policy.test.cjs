@@ -235,6 +235,19 @@ function changeOutputs({ draft, files, paths, event = 'pull_request', force = fa
         fs.rmSync(directory, { recursive: true, force: true });
     }
 }
+test('populated-data fixtures run against both supported database engines', () => {
+    const reusable = fs.readFileSync(path.join(__dirname, '../workflows/ci-liquibase.yml'), 'utf8');
+    const matrix = job('schema', reusable).match(/^ +database: \[([^\]]+)\]$/m);
+    assert.ok(matrix, 'Expected a database matrix for the Liquibase schema job');
+    assert.deepEqual(
+        matrix[1]
+            .split(',')
+            .map((engine) => engine.trim())
+            .sort(),
+        ['mysql', 'postgres'],
+    );
+});
+
 test('a migration script or its changelog selects only its populated-data test', () => {
     const directory = 'supporting_scripts/liquibase';
     const root = path.join(__dirname, '../..');
