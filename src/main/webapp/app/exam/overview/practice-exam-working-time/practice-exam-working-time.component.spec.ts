@@ -2,14 +2,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import dayjs from 'dayjs/esm';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
-import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
+import { PracticeExamWorkingTimeComponent } from 'app/exam/overview/practice-exam-working-time/practice-exam-working-time.component';
 import { round } from 'app/foundation/util/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExamMode } from 'app/exam/shared/entities/exam-mode.model';
 
-describe('TestExamWorkingTimeComponent', () => {
-    let fixture: ComponentFixture<TestExamWorkingTimeComponent>;
-    let comp: TestExamWorkingTimeComponent;
+describe('PracticeExamWorkingTimeComponent', () => {
+    let fixture: ComponentFixture<PracticeExamWorkingTimeComponent>;
+    let comp: PracticeExamWorkingTimeComponent;
 
     let exam: Exam;
     let studentExam: StudentExam;
@@ -21,7 +21,7 @@ describe('TestExamWorkingTimeComponent', () => {
         })
             .compileComponents()
             .then(() => {
-                fixture = TestBed.createComponent(TestExamWorkingTimeComponent);
+                fixture = TestBed.createComponent(PracticeExamWorkingTimeComponent);
                 comp = fixture.componentInstance;
 
                 exam = new Exam();

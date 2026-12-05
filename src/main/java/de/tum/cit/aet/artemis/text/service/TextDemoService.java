@@ -322,10 +322,10 @@ public class TextDemoService {
     }
 
     /**
-     * Creates the essay of the demo test exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and has no dates of
+     * Creates the essay of the demo practice exam in the given exercise group. Like every exam exercise, it belongs to its exercise group instead of the course and has no dates of
      * its own: students work on it while they take the exam.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the essay belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the essay belongs to.
      * @return the created essay.
      */
     public TextExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

@@ -44,12 +44,12 @@ describe('ExamTimelineComponent', () => {
     });
 
     it('should use the working-window labels for a test exam', () => {
-        fixture.componentRef.setInput('testExam', true);
+        fixture.componentRef.setInput('practiceExam', true);
 
         expect(component.timelineItems().map((item) => item.labelStringKey)).toEqual([
             'artemisApp.examManagement.visibleDate',
-            'artemisApp.examManagement.testExam.startDate',
-            'artemisApp.examManagement.testExam.endDate',
+            'artemisApp.examManagement.practiceExam.startDate',
+            'artemisApp.examManagement.practiceExam.endDate',
         ]);
     });
 

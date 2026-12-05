@@ -12,9 +12,9 @@ import { SEED_COURSES } from '../../../support/seedData';
 
 // Common primitives
 const uid = generateUUID();
-const examTitle = 'test-exam' + uid;
+const examTitle = 'practice-exam' + uid;
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 test.describe('Test Exam management', { tag: '@fast' }, () => {
     let exam: Exam;
