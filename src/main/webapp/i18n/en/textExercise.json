@@ -26,6 +26,7 @@
             "assessedSubmissionInstructor": "The assessed submission",
             "submission": "Submission",
             "assessmentPending": "Assessment pending",
+            "athenaResultWithoutFeedback": "The AI feedback has no comments on this submission. Make sure your answer addresses the problem statement.",
             "createExampleSubmissions": "Create example submission",
             "checkPlagiarism": "Plagiarism",
             "saveSuccessful": "Your answer was saved successfully!",

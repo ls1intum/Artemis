@@ -45,4 +45,27 @@ describe('FeedbackService', () => {
         const feedbackText = await promise;
         expect(feedbackText).toBe(expectedResponse);
     });
+
+    it('should return the given feedback unchanged when none of it is long', async () => {
+        const feedbacks: Feedback[] = [
+            { id: 1, detailText: 'short' },
+            { detailText: 'unsaved', hasLongFeedbackText: true },
+        ];
+
+        await expect(service.loadLongFeedbackTexts(feedbacks)).resolves.toBe(feedbacks);
+    });
+
+    it('should replace the preview of long feedback with its full text', async () => {
+        const shortFeedback: Feedback = { id: 1, detailText: 'short' };
+        const longFeedback: Feedback = { id: 2, detailText: 'preview [...]', hasLongFeedbackText: true, text: 'Title' };
+        const promise = service.loadLongFeedbackTexts([shortFeedback, longFeedback]);
+
+        httpMock.expectOne('api/assessment/feedbacks/2/long-feedback').flush('the full text');
+        const [first, second] = await promise;
+
+        expect(first).toBe(shortFeedback);
+        expect(second).toEqual({ id: 2, detailText: 'the full text', hasLongFeedbackText: false, text: 'Title' });
+        // The feedback as the server sent it stays as it was
+        expect(longFeedback.detailText).toBe('preview [...]');
+    });
 });
