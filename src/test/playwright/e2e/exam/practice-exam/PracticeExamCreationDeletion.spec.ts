@@ -25,7 +25,7 @@ const newExamData = () => ({
     confirmationEndText: 'Exam confirmation end text',
 });
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 test.describe('Test Exam creation/deletion', { tag: '@fast' }, () => {
     let exam: Exam;

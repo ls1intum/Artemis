@@ -237,7 +237,7 @@ describe('ExamResultOverviewComponent', () => {
         fixture.detectChanges();
         const manualRow = fixture.nativeElement.querySelectorAll('tbody tr')[0] as HTMLElement;
         expect(manualRow.querySelector('[jhiTranslate="artemisApp.exam.examSummary.notAutomaticallyAssessed"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="test-exam-partial-result"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-partial-result"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-grade"] [jhiTranslate="artemisApp.exam.examSummary.theoreticalGrade"]')).not.toBeNull();
         expect(component.overallAchievedPoints()).toBe(8);
         expect(component.maxPoints()).toBe(10);
@@ -255,17 +255,17 @@ describe('ExamResultOverviewComponent', () => {
                 submitted: true,
             },
         };
-        for (const testExam of [true, false, true]) {
+        for (const practiceExam of [true, false, true]) {
             fixture.componentRef.setInput('studentExamWithGrade', {
                 ...dto,
-                studentExam: { ...dto.studentExam, exam: { ...exam, examMode: testExam ? ExamMode.PRACTICE : ExamMode.REAL } },
+                studentExam: { ...dto.studentExam, exam: { ...exam, examMode: practiceExam ? ExamMode.PRACTICE : ExamMode.REAL } },
             });
             fixture.detectChanges();
             const rows = fixture.nativeElement.querySelectorAll('tbody tr');
-            expect(rows[0].querySelector('[jhiTranslate="artemisApp.exam.examSummary.notAutomaticallyAssessed"]') !== null).toBe(testExam);
+            expect(rows[0].querySelector('[jhiTranslate="artemisApp.exam.examSummary.notAutomaticallyAssessed"]') !== null).toBe(practiceExam);
             expect(rows[1].querySelector('[jhiTranslate="artemisApp.exam.examSummary.notAutomaticallyAssessed"]')).toBeNull();
             expect(rows[2].querySelector('[jhiTranslate="artemisApp.exam.examSummary.notAutomaticallyAssessed"]')).toBeNull();
-            expect(fixture.nativeElement.querySelector('[data-testid="test-exam-partial-result"]') !== null).toBe(testExam);
+            expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-partial-result"]') !== null).toBe(practiceExam);
         }
     });
 
@@ -298,7 +298,7 @@ describe('ExamResultOverviewComponent', () => {
             studentResult: { ...dto.studentResult, gradeWithBonus: { pending: true, bonusFromTitle: 'Pending source' } },
         });
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="test-exam-bonus-pending"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-bonus-pending"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-grade"]').textContent).toContain('1.7');
         expect(fixture.nativeElement.querySelector('tfoot')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-bonus-sentence"]')).toBeNull();
@@ -312,7 +312,7 @@ describe('ExamResultOverviewComponent', () => {
             },
         });
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="test-exam-bonus-pending"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-bonus-pending"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-bonus-sentence"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-grade-after-bonus"]').textContent).toContain('1.3');
     });
@@ -338,7 +338,7 @@ describe('ExamResultOverviewComponent', () => {
         });
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('tbody tr')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="test-exam-partial-result"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-partial-result"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('tfoot')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-points-sentence"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-grade"]')).toBeNull();
@@ -351,7 +351,7 @@ describe('ExamResultOverviewComponent', () => {
             studentExam: { exercises: [programmingExercise, quizExercise], submitted: true, exam: { ...exam, examMode: ExamMode.PRACTICE } },
         });
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="test-exam-results-pending"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="practice-exam-results-pending"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('tbody tr [data-testid="exercise-achieved-points"]').textContent.trim()).not.toBe('0');
         expect(fixture.nativeElement.querySelector('tfoot')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="exam-result-grade"]')).toBeNull();

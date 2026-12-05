@@ -1259,7 +1259,7 @@ class FileIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamUserSignatureCacheHeaders() throws Exception {
+    void practiceExamUserSignatureCacheHeaders() throws Exception {
         var course = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         var exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course, 1);
         var user = new ExamUserDTO(TEST_PREFIX + "student1", null, null, null, null, null, "", "", true, true, true, true, null, null, null, null, null, null, null, null);

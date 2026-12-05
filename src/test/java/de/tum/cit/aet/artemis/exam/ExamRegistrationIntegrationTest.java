@@ -97,9 +97,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     private Exam exam1;
 
-    private Exam testExam1;
+    private Exam practiceExam1;
 
-    private Exam testExamWithSupervisedSession1;
+    private Exam practiceExamWithSupervisedSession1;
 
     private static final int NUMBER_OF_STUDENTS = 3;
 
@@ -121,10 +121,10 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         exam1 = examUtilService.addExam(course1);
         examUtilService.addExamChannel(exam1, "exam1 channel");
-        testExam1 = examUtilService.addTestExam(course1);
-        testExamWithSupervisedSession1 = examUtilService.addTestExamWithSupervisedSession(course1);
-        examUtilService.addStudentExamForTestExam(testExam1, student1);
-        examUtilService.addStudentExamForTestExam(testExamWithSupervisedSession1, student1);
+        practiceExam1 = examUtilService.addPracticeExam(course1);
+        practiceExamWithSupervisedSession1 = examUtilService.addPracticeExamWithSupervisedSession(course1);
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
+        examUtilService.addStudentExamForPracticeExam(practiceExamWithSupervisedSession1, student1);
 
         ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
@@ -137,7 +137,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testIndividualGenerationReusesRealExamAndPreservesMultipleTestExamAttempts() {
+    void testIndividualGenerationReusesRealExamAndPreservesMultiplePracticeExamAttempts() {
         Exam exam = examUtilService.addActiveExamWithRegisteredUser(course1, student1);
         exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam, false, false);
         StudentExam first = studentExamService.generateIndividualStudentExam(exam, student1);
@@ -326,22 +326,22 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testAddStudentToExam_testExam() throws Exception {
+    void testAddStudentToExam_practiceExam() throws Exception {
         var student = new StudentDTO(OTHER_PREFIX + "student1", "", "", "", "");
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/students", List.of(student), HttpStatus.FORBIDDEN, null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/students", List.of(student), HttpStatus.FORBIDDEN, null);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testRemoveStudentToExam_testExam() throws Exception {
-        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/students/" + OTHER_PREFIX + "student1", HttpStatus.BAD_REQUEST);
+    void testRemoveStudentToExam_practiceExam() throws Exception {
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/students/" + OTHER_PREFIX + "student1", HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testAddStudentToSupervisedSessionExam() throws Exception {
         var student = new StudentDTO(TEST_PREFIX + "student42", "", "", "", "");
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
                 null);
     }
 
@@ -349,9 +349,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRemoveStudentFromSupervisedSessionExam() throws Exception {
         var student = new StudentDTO(TEST_PREFIX + "student1", "", "", "", "");
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
                 null);
-        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
     }
 
     @Test
@@ -482,12 +482,12 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testAddStudentsToExam_testExam() throws Exception {
+    void testAddStudentsToExam_practiceExam() throws Exception {
         userUtilService.setRegistrationNumberOfUserAndSave(TEST_PREFIX + "student1", "1111111");
 
         StudentDTO studentDto1 = UserFactory.generateStudentDTOWithRegistrationNumber("1111111");
         List<StudentDTO> studentDTOS = List.of(studentDto1);
-        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/students", studentDTOS, ExamRegistrationResultDTO.class,
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/students", studentDTOS, ExamRegistrationResultDTO.class,
                 HttpStatus.FORBIDDEN);
     }
 
@@ -498,7 +498,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
         StudentDTO studentDto1 = UserFactory.generateStudentDTOWithRegistrationNumber("1111111");
         List<StudentDTO> studentDTOS = List.of(studentDto1);
-        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", studentDTOS,
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students", studentDTOS,
                 ExamRegistrationResultDTO.class, HttpStatus.OK);
     }
 
@@ -507,27 +507,27 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     void testAddStudentsToSupervisedSessionExam_supervisedSessionEnded() throws Exception {
         userUtilService.setRegistrationNumberOfUserAndSave(TEST_PREFIX + "student1", "1111111");
 
-        testExamWithSupervisedSession1.setStartDate(ZonedDateTime.now().minusHours(2));
-        testExamWithSupervisedSession1.setEndDate(ZonedDateTime.now().minusHours(1));
-        testExamWithSupervisedSession1.setWorkingTime(3600);
-        examRepository.save(testExamWithSupervisedSession1);
+        practiceExamWithSupervisedSession1.setStartDate(ZonedDateTime.now().minusHours(2));
+        practiceExamWithSupervisedSession1.setEndDate(ZonedDateTime.now().minusHours(1));
+        practiceExamWithSupervisedSession1.setWorkingTime(3600);
+        examRepository.save(practiceExamWithSupervisedSession1);
 
         StudentDTO studentDto1 = UserFactory.generateStudentDTOWithRegistrationNumber("1111111");
         List<StudentDTO> studentDTOS = List.of(studentDto1);
-        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", studentDTOS,
+        request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students", studentDTOS,
                 ExamRegistrationResultDTO.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testRemoveAllStudentsFromExam_testExam() throws Exception {
-        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/students", HttpStatus.BAD_REQUEST);
+    void testRemoveAllStudentsFromExam_practiceExam() throws Exception {
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/students", HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRemoveAllStudentsFromSupervisedSessionExam() throws Exception {
-        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", HttpStatus.OK);
+        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/students", HttpStatus.OK);
     }
 
     @Test
@@ -578,15 +578,15 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testRegisterCourseStudents_testExam() throws Exception {
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/register-course-students", null, HttpStatus.BAD_REQUEST, null);
+    void testRegisterCourseStudents_practiceExam() throws Exception {
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/register-course-students", null, HttpStatus.BAD_REQUEST, null);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRegisterCourseStudents_supervisedSessionExam() throws Exception {
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/register-course-students", null, HttpStatus.OK,
-                null);
+        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExamWithSupervisedSession1.getId() + "/register-course-students", null,
+                HttpStatus.OK, null);
     }
 
     @Test
@@ -617,48 +617,48 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         assertThat(storedExam.getExamUsers()).contains(examUser);
     }
 
-    // ExamRegistration Service - checkRegistrationOrRegisterStudentToTestExam
+    // ExamRegistration Service - checkRegistrationOrRegisterStudentToPracticeExam
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckRegistrationOrRegisterStudentToTestExam_noTestExam() {
+    void testCheckRegistrationOrRegisterStudentToPracticeExam_noPracticeExam() {
         assertThatThrownBy(
-                () -> examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, exam1.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student1")))
+                () -> examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course1, exam1.getId(), userUtilService.getUserByLogin(TEST_PREFIX + "student1")))
                 .isInstanceOf(BadRequestAlertException.class);
     }
 
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student1", roles = "USER")
-    void testCheckRegistrationOrRegisterStudentToTestExam_studentNotPartOfCourse() {
+    void testCheckRegistrationOrRegisterStudentToPracticeExam_studentNotPartOfCourse() {
         assertThatThrownBy(
-                () -> examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, exam1.getId(), userUtilService.getUserByLogin(OTHER_PREFIX + "student1")))
+                () -> examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course1, exam1.getId(), userUtilService.getUserByLogin(OTHER_PREFIX + "student1")))
                 .isInstanceOf(BadRequestAlertException.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckRegistrationOrRegisterStudentToTestExam_successfulRegistration() {
-        Exam testExam = ExamFactory.generateTestExam(course1);
-        testExam = examRepository.save(testExam);
+    void testCheckRegistrationOrRegisterStudentToPracticeExam_successfulRegistration() {
+        Exam practiceExam = ExamFactory.generatePracticeExam(course1);
+        practiceExam = examRepository.save(practiceExam);
         var examUser = new ExamUser();
-        examUser.setExam(testExam);
+        examUser.setExam(practiceExam);
         examUser.setUser(student1);
         examUser = examUserRepository.save(examUser);
-        testExam.addExamUser(examUser);
-        testExam = examRepository.save(testExam);
-        examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, testExam.getId(), student1);
-        Exam testExamReloaded = examRepository.findByIdWithExamUsersElseThrow(testExam.getId());
-        assertThat(testExamReloaded.getExamUsers()).contains(examUser);
+        practiceExam.addExamUser(examUser);
+        practiceExam = examRepository.save(practiceExam);
+        examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course1, practiceExam.getId(), student1);
+        Exam practiceExamReloaded = examRepository.findByIdWithExamUsersElseThrow(practiceExam.getId());
+        assertThat(practiceExamReloaded.getExamUsers()).contains(examUser);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckRegistrationOrRegisterStudentToTestExam_concurrentRequestsRegisterTheStudentOnce() throws Exception {
-        Exam testExam = examRepository.save(ExamFactory.generateTestExam(course1));
+    void testCheckRegistrationOrRegisterStudentToPracticeExam_concurrentRequestsRegisterTheStudentOnce() throws Exception {
+        Exam practiceExam = examRepository.save(ExamFactory.generatePracticeExam(course1));
         var startTogether = new CyclicBarrier(2);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Callable<Void> register = () -> {
                 startTogether.await();
-                examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, testExam.getId(), student1);
+                examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course1, practiceExam.getId(), student1);
                 return null;
             };
             // Both requests of the same student must succeed, even if the second one inserts its row after the first one
@@ -667,8 +667,8 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
             }
         }
 
-        assertThat(examUserRepository.findAllByExamId(testExam.getId())).hasSize(1);
-        assertThat(examRegistrationService.isUserRegisteredForExam(testExam.getId(), student1.getId())).isTrue();
+        assertThat(examUserRepository.findAllByExamId(practiceExam.getId())).hasSize(1);
+        assertThat(examRegistrationService.isUserRegisteredForExam(practiceExam.getId(), student1.getId())).isTrue();
     }
 
     @Test

@@ -12,13 +12,13 @@ import { SEED_COURSES } from '../../../support/seedData';
 
 // Common primitives
 const uid = generateUUID();
-const examTitle = 'test-exam' + uid;
+const examTitle = 'practice-exam' + uid;
 const textFixture = 'loremIpsum-short.txt';
 const studentNames = new Map<UserCredentials, string>();
 
 let examExercise: Exercise;
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 test.describe('Test Exam - student exams', { tag: '@slow' }, () => {
     let exam: Exam;

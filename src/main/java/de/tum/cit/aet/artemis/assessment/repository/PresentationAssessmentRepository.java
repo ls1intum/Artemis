@@ -37,7 +37,7 @@ public interface PresentationAssessmentRepository extends ArtemisJpaRepository<P
                 assessment.id, assessment.title, assessment.description, assessment.gradingMethod, assessment.maxPoints,
                 assessment.course.id, exercise.id, exercise.title)
             FROM PresentationAssessment assessment
-            LEFT JOIN assessment.exercise exercise
+                LEFT JOIN assessment.exercise exercise
             WHERE assessment.course.id = :courseId
             ORDER BY assessment.title, assessment.id
             """)

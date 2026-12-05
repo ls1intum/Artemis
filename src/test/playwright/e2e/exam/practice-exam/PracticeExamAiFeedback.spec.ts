@@ -6,7 +6,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 import { ExamMode, ExerciseType } from '../../../support/constants';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 /**
  * A student who has handed in an attempt of a test exam may ask for AI feedback on it, a limited number of times. The E2E environment has no Athena
@@ -46,7 +46,7 @@ test.describe('Test exam AI feedback requests', { tag: '@slow' }, () => {
         await examParticipation.startParticipation(studentOne, course, exam);
         await examNavigation.openOrSaveExerciseByTitle(exercise.exerciseGroup!.title!);
         await examParticipation.makeTextExerciseSubmission(exercise.id!, 'loremIpsum-short.txt');
-        const attemptId = Math.max(...(await examAPIRequests.getOwnTestExamAttempts(exam)).map((attempt) => attempt.id!));
+        const attemptId = Math.max(...(await examAPIRequests.getOwnPracticeExamAttempts(exam)).map((attempt) => attempt.id!));
         const base = `api/exam/courses/${course.id}/exams/${exam.id}/student-exams/${attemptId}`;
         const requestFeedback = async () => {
             const response = await page.request.post(`${base}/request-feedback`);
