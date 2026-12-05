@@ -26,7 +26,7 @@ class ExamSettingsMappingTest {
         Exam created = mapper.readValue(json, ExamUpdateDTO.class).toEntity();
         var course = new Course();
         Exam imported = mapper.readValue(json, ExamImportDTO.class).toEntity(course);
-        assertThat(created.getExamMode()).isEqualTo(ExamMode.TEST);
+        assertThat(created.getExamMode()).isEqualTo(ExamMode.PRACTICE);
         assertThat(created.isExamWithAttendanceCheck()).isTrue();
         assertThat(created.getGracePeriod()).isEqualTo(180);
         assertThat(created.getWorkingTime()).isEqualTo(3600);
@@ -40,12 +40,12 @@ class ExamSettingsMappingTest {
     @Test
     void updateKeepsExamKindAndOmittedGracePeriodButClearsNullableSettings() {
         var exam = new Exam();
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setGracePeriod(120);
         exam.setExaminer("Previous examiner");
         var dto = JsonObjectMapper.get().readValue("{\"title\":\"Updated\",\"examMode\":\"REAL\"}", ExamUpdateDTO.class);
         dto.applyTo(exam);
-        assertThat(exam.getExamMode()).isEqualTo(ExamMode.TEST);
+        assertThat(exam.getExamMode()).isEqualTo(ExamMode.PRACTICE);
         assertThat(exam.getGracePeriod()).isEqualTo(120);
         assertThat(exam.getExaminer()).isNull();
         assertThat(exam.getTitle()).isEqualTo("Updated");

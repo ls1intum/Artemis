@@ -7,8 +7,14 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFileAttributes;
+import java.util.UUID;
 
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.NonNull;
@@ -108,15 +114,16 @@ public class TempFileUtilService {
      * Use this method when you need to create temp files within an already-created
      * temp directory, or when using a different base path.
      *
-     * @param parent the parent directory path
-     * @param prefix the prefix string to be used in generating the file's name
-     * @param suffix the suffix string to be used in generating the file's name (e.g., ".txt")
+     * @param parent     the parent directory path
+     * @param prefix     the prefix string to be used in generating the file's name
+     * @param suffix     the suffix string to be used in generating the file's name (e.g., ".txt")
+     * @param attributes attributes to set when creating the file
      * @return the path to the newly created file
      * @throws IOException if an I/O error occurs or the parent directory does not exist
      */
-    public Path createTempFile(Path parent, String prefix, String suffix) throws IOException {
+    public Path createTempFile(Path parent, String prefix, String suffix, FileAttribute<?>... attributes) throws IOException {
         Files.createDirectories(parent);
-        return Files.createTempFile(parent, prefix, suffix);
+        return Files.createTempFile(parent, prefix, suffix, attributes);
     }
 
     /**
@@ -153,12 +160,99 @@ public class TempFileUtilService {
         }
     }
 
-    void moveReplacing(Path source, Path target) throws IOException {
+    /**
+     * Publishes a file or directory that was written under a temporary name by renaming it into place in one step.
+     *
+     * <p>
+     * The point is that the target never exists half written: either the rename happened or it did not. Apache's
+     * {@code FileUtils.moveFile} and {@code moveDirectory} cannot promise that, because they fall back to copying and
+     * deleting when the rename fails, and a copy that fails part way leaves an incomplete target behind that the
+     * caller's cleanup does not cover. This is the one place in the code base that is allowed to call
+     * {@link Files#move}, which {@code ArchitectureTest.testFileWriteUsage} otherwise rejects.
+     *
+     * <p>
+     * Both paths have to live on the same file store, which callers get by keeping the temporary name a sibling of the
+     * final one. They are not on the same store if that is not the case, and the move fails rather than silently
+     * copying.
+     *
+     * @param temporaryPath the path the content was written to
+     * @param targetPath    the path it should appear under, in the same directory
+     * @throws IOException if the rename fails, including when the two paths do not share a file store
+     */
+    public static void publishAtomically(Path temporaryPath, Path targetPath) throws IOException {
+        Files.move(temporaryPath, targetPath, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /**
+     * Renames a complete staged file on the same file store without requesting replacement. The caller serializes competing publications because a provider may check for
+     * an existing destination separately from the rename. ATOMIC_MOVE would allow the provider to replace an existing destination.
+     *
+     * @param staged the completed file on the destination file store
+     * @param target the final path
+     * @return whether the file was published
+     * @throws IOException if the file could not be published
+     */
+    public static boolean publishIfAbsent(Path staged, Path target) throws IOException {
+        try {
+            Files.move(staged, target);
+            return true;
+        }
+        catch (FileAlreadyExistsException _) {
+            return false;
+        }
+    }
+
+    /**
+     * Installs a staged file in place of its target, using an atomic rename where supported. On POSIX file systems, a replacement keeps the target's group and permission bits
+     * and a new file uses ordinary creation permissions for the target directory. The JDK's Linux POSIX attribute view exposes only mode bits, so extended ACL
+     * entries on a replacement come from the parent directory.
+     *
+     * @param source the temporary file in the target directory
+     * @param target the destination to create or replace
+     * @throws IOException if the file could not be moved
+     */
+    public void moveReplacing(Path source, Path target) throws IOException {
+        var targetView = Files.getFileAttributeView(target, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (targetView != null) {
+            var attributes = publicationAttributes(source.getParent(), targetView);
+            var stagedView = Files.getFileAttributeView(source, PosixFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+            if (!stagedView.readAttributes().group().equals(attributes.group())) {
+                try {
+                    stagedView.setGroup(attributes.group());
+                }
+                catch (IOException cause) {
+                    String message = "Cannot replace %s: the staged upload could not be assigned to group %s".formatted(target, attributes.group().getName());
+                    log.warn(message, cause);
+                    throw new IOException(message, cause);
+                }
+            }
+            stagedView.setPermissions(attributes.permissions());
+        }
         try {
             source.getFileSystem().provider().move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         }
         catch (AtomicMoveNotSupportedException | FileAlreadyExistsException ignored) {
             source.getFileSystem().provider().move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private PosixFileAttributes publicationAttributes(Path directory, PosixFileAttributeView targetView) throws IOException {
+        try {
+            var attributes = targetView.readAttributes();
+            if (attributes.isRegularFile()) {
+                return attributes;
+            }
+        }
+        catch (NoSuchFileException _) {
+            // A new upload uses the directory's normal file creation permissions.
+        }
+        // Let the filesystem apply the current umask or default ACL to an empty sibling. The staged upload stays private while it is being written.
+        Path sibling = Files.createFile(directory.resolve(".permissions-" + UUID.randomUUID() + ".tmp"));
+        try {
+            return Files.readAttributes(sibling, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        }
+        finally {
+            Files.delete(sibling);
         }
     }
 

@@ -384,7 +384,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -402,7 +402,7 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         // 4 exam users, 3 new and 1 already existing
         assertThat(exam.getExamUsers()).hasSize(4);
         for (ExamUser examUser : exam.getExamUsers()) {
-            assertThat(examUser.getStudentImagePath()).isNotNull();
+            assertThat(examUser.getStudentImagePath()).startsWith("exam-users/" + examUser.getId() + "/ExamUserImage_").endsWith("_student_image.png");
             String requestUrl = "%s%s".formatted(ARTEMIS_FILE_PATH_PREFIX, examUser.getStudentImagePath());
             assertThat(request.getFile(requestUrl, HttpStatus.OK)).isNotEmpty();
         }
@@ -753,6 +753,27 @@ class ExamUserIntegrationTest extends AbstractProgrammingIntegrationLocalCILocal
         List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().login()).isEqualTo(TEST_PREFIX + "student1");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_searchByRegistrationNumber_returnsMatchingStudent() throws Exception {
+        var paginationExam = createPaginationTestExam();
+        var params = pageParams("");
+        params.set("searchTerm", "03756883");
+        List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
+        assertThat(result).extracting(ExamStudentDTO::login).containsExactly(TEST_PREFIX + "student2");
+        assertThat(result.getFirst().visibleRegistrationNumber()).isEqualTo("03756883");
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testGetExamStudentsPaged_searchByRegistrationNumberAndLogin_returnsStudentsMatchingAnyTerm() throws Exception {
+        var paginationExam = createPaginationTestExam();
+        var params = pageParams("");
+        params.set("searchTerm", "03756882, " + TEST_PREFIX + "student4");
+        List<ExamStudentDTO> result = request.getList(pagedUrl(paginationExam), HttpStatus.OK, ExamStudentDTO.class, params);
+        assertThat(result).extracting(ExamStudentDTO::login).containsExactlyInAnyOrder(TEST_PREFIX + "student1", TEST_PREFIX + "student4");
     }
 
     @Test

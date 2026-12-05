@@ -15,6 +15,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,7 +63,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.test.context.TestSecurityContextHolder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.function.ThrowingConsumer;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -106,6 +109,7 @@ import de.tum.cit.aet.artemis.exam.dto.examevent.ExamWideAnnouncementEventDTO;
 import de.tum.cit.aet.artemis.exam.dto.examevent.WorkingTimeUpdateEventDTO;
 import de.tum.cit.aet.artemis.exam.repository.ExamSessionRepository;
 import de.tum.cit.aet.artemis.exam.repository.ExamUserRepository;
+import de.tum.cit.aet.artemis.exam.service.ExamLiveEventsService;
 import de.tum.cit.aet.artemis.exam.service.ExamQuizService;
 import de.tum.cit.aet.artemis.exam.service.ExamService;
 import de.tum.cit.aet.artemis.exam.service.StudentExamService;
@@ -208,6 +212,9 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
 
     @Autowired
     private SubmissionVersionRepository submissionVersionRepository;
+
+    @Autowired
+    private ExamLiveEventsService examLiveEventsService;
 
     @Autowired
     private ExamQuizService examQuizService;
@@ -660,7 +667,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testStartExercises_testExamWithSupervisedSession_noDuplicateParticipations() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -772,7 +779,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var examEndDate = ZonedDateTime.now().plusMinutes(3);
         var exam = examUtilService.addExam(course1, examVisibleDate, examStartDate, examEndDate);
         exam = examUtilService.addExerciseGroupsAndExercisesToExam(exam, true);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         var examUser5 = new ExamUser();
         examUser5.setExam(exam);
         examUser5.setUser(student1);
@@ -803,7 +810,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_preparedSupervisedSessionExam_noDuplicateParticipations() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -871,7 +878,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testGetStudentExamForConduction_unpreparedSupervisedSession_linksParticipationsAndSurvivesReload() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().plusHours(1));
         testExamWithSupervisedSession.setWorkingTime(3600);
@@ -1057,7 +1064,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
         exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
 
-        exam2.setExamMode(isTestExam ? ExamMode.TEST : ExamMode.REAL);
+        exam2.setExamMode(isTestExam ? ExamMode.PRACTICE : ExamMode.REAL);
         exam2 = examRepository.save(exam2);
 
         var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
@@ -1084,30 +1091,24 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testFindAllTestRunsForExam() throws Exception {
-        var instructor = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
+        var instructor1 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor1");
         var instructor2 = userUtilService.getUserByLogin(TEST_PREFIX + "instructor2");
-        var examVisibleDate = ZonedDateTime.now().minusMinutes(5);
-        var examStartDate = ZonedDateTime.now().plusMinutes(4);
-        var examEndDate = ZonedDateTime.now().plusMinutes(3);
-        // --> 2 min = 120s working time
+        var instructor3 = userUtilService.addInstructorToCourse(TEST_PREFIX + "instructor3", course1);
+        var submittedRun = examUtilService.generateTestRunForInstructor(exam2, instructor1, List.of());
+        submittedRun.setWorkingTime(3600);
+        submittedRun.setStartedAndStartDate(ZonedDateTime.parse("2026-01-15T09:00:00Z"));
+        submittedRun.setSubmitted(true);
+        submittedRun.setSubmissionDate(ZonedDateTime.parse("2026-01-15T09:45:00Z"));
 
-        course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        exam2 = examUtilService.addExam(course2, examVisibleDate, examStartDate, examEndDate);
-        var exam = examUtilService.addTextModelingProgrammingExercisesToExam(exam2, true, false);
-        examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor, exam.getExerciseGroups());
-        examUtilService.setupTestRunForExamWithExerciseGroupsForInstructor(exam, instructor2, exam.getExerciseGroups());
+        var runs = studentExamRepository.saveAll(List.of(submittedRun, examUtilService.generateTestRunForInstructor(exam2, instructor2, List.of()),
+                examUtilService.generateTestRunForInstructor(exam2, instructor3, List.of()), ExamFactory.generateExamTestRun(exam2)));
+        studentExamRepository.save(examUtilService.generateTestRunForInstructor(exam1, instructor1, List.of()));
 
-        // measured baseline is 8 queries (auth + access checks including the user_course_role membership check + findAllTestRunsByExamId);
-        // guards against an accidental N+1 regression (e.g. touching a lazy association per element) creeping into the DTO factory
+        // The request budget includes authorization and response headers, regardless of how many instructors have test runs.
         List<StudentExamDTO> response = assertThatDb(
-                () -> request.getList("/api/exam/courses/" + exam.getCourse().getId() + "/exams/" + exam.getId() + "/test-runs", HttpStatus.OK, StudentExamDTO.class))
+                () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam2.getId() + "/test-runs", HttpStatus.OK, StudentExamDTO.class))
                 .hasBeenCalledAtMostTimes(8);
-        assertThat(response).hasSize(2);
-        // the template reads user.name/user.id (see StudentExamDTO#withUser); the nested exam is intentionally omitted
-        assertThat(response).allSatisfy(dto -> {
-            assertThat(dto.user()).isNotNull();
-            assertThat(dto.exam()).isNull();
-        });
+        assertThat(response).containsExactlyInAnyOrderElementsOf(runs.stream().map(StudentExamDTO::withUser).toList());
     }
 
     @Test
@@ -1427,6 +1428,112 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         var examDb = examRepository.findById(exam1.getId()).orElseThrow();
         assertThat(capturedEvent.newStartDate()).isEqualTo(examDb.getStartDate().toInstant());
         assertThat(capturedEvent.newEndDate()).isEqualTo(examDb.getEndDate().toInstant());
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistoryIncludesCurrentPersonalDeadline() throws Exception {
+        var start = ZonedDateTime.now().minusMinutes(30).withNano(0);
+        exam1.setVisibleDate(start.minusMinutes(10));
+        exam1.setStartDate(start);
+        examRepository.save(exam1);
+        studentExam1.setStartedAndStartDate(start);
+        studentExam1.setSubmitted(false);
+        studentExamRepository.save(studentExam1);
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty())
+                .andExpect(header().string("X-Artemis-Student-Exam-Id", studentExam1.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", start.plusSeconds(studentExam1.getWorkingTime()).toInstant().toString()));
+
+        // A schedule change can update only the exam row. Use its current start even without a student exam modification.
+        exam1.setStartDate(start.plusMinutes(5));
+        examRepository.save(exam1);
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty())
+                .andExpect(header().string("X-Artemis-Individual-End", start.plusMinutes(5).plusSeconds(studentExam1.getWorkingTime()).toInstant().toString()));
+
+        studentExam1.setSubmitted(true);
+        studentExamRepository.save(studentExam1);
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty()).andExpect(header().doesNotExist("X-Artemis-Individual-End"));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistorySeesExtensionCommittedAfterLoadingAttempt() {
+        var start = ZonedDateTime.now().minusMinutes(40).withNano(0);
+        var attempt = studentExamForTestExam1;
+        attempt.setStartedAndStartDate(start);
+        attempt.setWorkingTime(1800);
+        studentExamRepository.save(attempt);
+
+        var writer = new TransactionTemplate(transactionManager);
+        writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        new TransactionTemplate(transactionManager).executeWithoutResult(ThrowingConsumer.of(reader -> {
+            // The request's persistence context already holds the expired attempt used for the access check.
+            assertThat(studentExamRepository.findByIdElseThrow(attempt.getId()).getWorkingTime()).isEqualTo(1800);
+            writer.executeWithoutResult(tx -> {
+                var updated = studentExamRepository.findByIdElseThrow(attempt.getId());
+                updated.setWorkingTime(5400);
+                examLiveEventsService.createAndSendWorkingTimeUpdateEvent(updated, 5400, 1800, false);
+            });
+
+            request.performMvcRequest(get(url).param("studentExamId", attempt.getId().toString())).andExpect(status().isOk()).andExpect(jsonPath("$[0].newWorkingTime").value(5400))
+                    .andExpect(header().string("X-Artemis-Individual-End", start.plusSeconds(5400).toInstant().toString()));
+        }));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistoryUsesTheSupervisedOrPersonalStart(boolean insideSupervisedSession) throws Exception {
+        var start = ZonedDateTime.now().minusHours(2).withNano(0);
+        testExam1.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        testExam1.setStartDate(start);
+        testExam1.setWorkingTime(3600);
+        examRepository.save(testExam1);
+        var personalStart = insideSupervisedSession ? start.plusMinutes(10) : start.plusHours(1);
+        studentExamForTestExam1.setStartedAndStartDate(personalStart);
+        studentExamForTestExam1.setWorkingTime(5400);
+        studentExamRepository.save(studentExamForTestExam1);
+
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        var expectedEnd = (insideSupervisedSession ? start : personalStart).plusSeconds(5400);
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty())
+                .andExpect(header().string("X-Artemis-Individual-End", expectedEnd.toInstant().toString()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistorySelectsTheRequestedTestExamAttempt() throws Exception {
+        var firstAttempt = studentExamForTestExam1;
+        var firstStart = ZonedDateTime.now().minusHours(2).withNano(0);
+        firstAttempt.setStartedAndStartDate(firstStart);
+        studentExamRepository.save(firstAttempt);
+        var retake = examUtilService.addStudentExamForTestExam(testExam1, student1);
+        var retakeStart = firstStart.plusHours(1);
+        retake.setStartedAndStartDate(retakeStart);
+        studentExamRepository.save(retake);
+        examLiveEventsService.createAndDistributeExamAnnouncementEvent(testExam1, "Both attempts");
+        examLiveEventsService.createAndSendExamAttendanceCheckEvent(firstAttempt, "First attempt");
+        examLiveEventsService.createAndSendExamAttendanceCheckEvent(retake, "Retake");
+
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url).param("studentExamId", firstAttempt.getId().toString())).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].text").value("First attempt")).andExpect(jsonPath("$[1].text").value("Both attempts")).andExpect(jsonPath("$[2]").doesNotExist())
+                .andExpect(header().string("X-Artemis-Student-Exam-Id", firstAttempt.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", firstStart.plusSeconds(firstAttempt.getWorkingTime()).toInstant().toString()));
+        request.performMvcRequest(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$[0].text").value("Retake")).andExpect(jsonPath("$[1].text").value("Both attempts"))
+                .andExpect(jsonPath("$[2]").doesNotExist()).andExpect(header().string("X-Artemis-Student-Exam-Id", retake.getId().toString()))
+                .andExpect(header().string("X-Artemis-Individual-End", retakeStart.plusSeconds(retake.getWorkingTime()).toInstant().toString()));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void liveEventHistoryRejectsAttemptsForOtherStudentsOrExams() throws Exception {
+        var otherStudentsAttempt = examUtilService.addStudentExamForTestExam(testExam1, TEST_PREFIX + "student2");
+        var url = "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/live-events";
+        request.performMvcRequest(get(url).param("studentExamId", otherStudentsAttempt.getId().toString())).andExpect(status().isForbidden());
+        request.performMvcRequest(get(url).param("studentExamId", studentExamForTestExam2.getId().toString())).andExpect(status().isConflict());
     }
 
     @Test
@@ -4319,6 +4426,8 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
                 "/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/" + studentExamForTestExam1.getId() + "/conduction", HttpStatus.OK,
                 StudentExam.class);
         assertThat(studentExamReceived).isEqualTo(studentExamForTestExam1);
+        var persistedStart = studentExamRepository.findByIdElseThrow(studentExamReceived.getId()).getStartedDate();
+        assertThat(studentExamReceived.getStartedDate()).isNotNull().isEqualTo(persistedStart);
     }
 
     // StudentExamResource - getStudentExamsForCoursePerUser
@@ -4327,14 +4436,14 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = OTHER_STUDENT, roles = "USER")
     void testGetStudentExamsForCoursePerUser_NoCourseAccess() throws Exception {
         examUtilService.addStudentExamForTestExam(testExam1, userUtilService.getUserByLogin(OTHER_STUDENT));
-        request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
+        request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.FORBIDDEN, StudentExamDTO.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success() throws Exception {
         examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
-        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExamListReceived).hasSizeGreaterThanOrEqualTo(2);
         assertThat(studentExamListReceived).extracting(StudentExamDTO::id).contains(studentExamForTestExam1.getId(), studentExamForTestExam2.getId());
         // the client reads exam.id/.course.id (setAccessRightsForCourse) and exam.workingTime/.testExam (working-time display)
@@ -4358,8 +4467,17 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testGetStudentExamsForCoursePerUser_success_noStudentExams() throws Exception {
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
-        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course2.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> studentExamListReceived = request.getList("/api/exam/courses/" + course2.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
         assertThat(studentExamListReceived).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testGetStudentExamsForCoursePerUser_deprecatedPathStillWorks() throws Exception {
+        examUtilService.addStudentExamForTestExam(exam2, userUtilService.getUserByLogin(TEST_PREFIX + "student2"));
+        List<StudentExamDTO> viaNewPath = request.getList("/api/exam/courses/" + course1.getId() + "/practice-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        List<StudentExamDTO> viaDeprecatedPath = request.getList("/api/exam/courses/" + course1.getId() + "/test-exams-per-user", HttpStatus.OK, StudentExamDTO.class);
+        assertThat(viaDeprecatedPath).isNotEmpty().extracting(StudentExamDTO::id).containsExactlyInAnyOrderElementsOf(viaNewPath.stream().map(StudentExamDTO::id).toList());
     }
 
     // StudentExamResource - getStudentExamForTestExamForSummary
@@ -4585,7 +4703,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     void testConductionOfTestExamWithSupervisedSessionUsesFixedSupervisedSessionEndDate() throws Exception {
         Exam testExamWithSupervisedSession = examUtilService.addTestExam(course1);
         testExamWithSupervisedSession = examUtilService.addTextModelingProgrammingExercisesToExam(testExamWithSupervisedSession, false, true);
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         testExamWithSupervisedSession.setExamMaxPoints(19);
         testExamWithSupervisedSession.setVisibleDate(ZonedDateTime.now().minusHours(1));
         testExamWithSupervisedSession.setStartDate(ZonedDateTime.now().minusMinutes(10));
@@ -4620,7 +4738,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void testConductionOfTestExamWithSupervisedSessionPracticeAttemptBoundary() {
         Exam testExamWithSupervisedSession = new Exam();
-        testExamWithSupervisedSession.setExamMode(ExamMode.TEST_WITH_SUPERVISED_SESSION);
+        testExamWithSupervisedSession.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         ZonedDateTime startDate = ZonedDateTime.now().minusMinutes(10);
         testExamWithSupervisedSession.setStartDate(startDate);
         int workingTime = 3600;
