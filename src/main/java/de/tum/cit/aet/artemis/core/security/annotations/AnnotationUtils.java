@@ -3,15 +3,13 @@ package de.tum.cit.aet.artemis.core.security.annotations;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
 import jakarta.validation.constraints.NotBlank;
 
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.reflect.MethodSignature;
 import org.jspecify.annotations.NonNull;
 
 /**
@@ -27,14 +25,13 @@ public final class AnnotationUtils {
      * Extracts the annotation from the method or type and all super classes.
      * In case multiple versions of the annotation are present, the one closest to the method is returned.
      *
-     * @param clazz     the annotation class
-     * @param joinPoint the join point
-     * @param <T>       the type of the annotation
+     * @param clazz  the annotation class
+     * @param method the invoked method
+     * @param <T>    the type of the annotation
      * @return the annotation if it is present, empty otherwise
      */
     @NonNull
-    public static <T extends Annotation> Optional<T> getAnnotation(@NonNull Class<T> clazz, @NonNull ProceedingJoinPoint joinPoint) {
-        final var method = ((MethodSignature) joinPoint.getSignature()).getMethod();
+    public static <T extends Annotation> Optional<T> getAnnotation(@NonNull Class<T> clazz, @NonNull Method method) {
         T annotation = method.getAnnotation(clazz);
 
         Optional<T> foundAnnotation = getAnnotation(clazz, method.getDeclaredAnnotations(), annotation);
@@ -70,15 +67,14 @@ public final class AnnotationUtils {
      * Extracts the annotations from the method or type and all super classes.
      * In case multiple versions of the annotation are present, all are returned.
      *
-     * @param clazz     the annotation class
-     * @param joinPoint the join point
-     * @param <T>       the type of the annotation
+     * @param clazz  the annotation class
+     * @param method the invoked method
+     * @param <T>    the type of the annotation
      * @return the annotations if they are present, empty otherwise
      */
-    public static <T extends Annotation> List<T> getAnnotations(@NonNull Class<T> clazz, @NonNull ProceedingJoinPoint joinPoint) {
+    public static <T extends Annotation> List<T> getAnnotations(@NonNull Class<T> clazz, @NonNull Method method) {
         List<T> annotations = new ArrayList<>();
 
-        final var method = ((MethodSignature) joinPoint.getSignature()).getMethod();
         T annotation = method.getAnnotation(clazz);
 
         addAnnotations(clazz, method.getDeclaredAnnotations(), annotation, annotations);
@@ -131,22 +127,18 @@ public final class AnnotationUtils {
     /**
      * Extracts the id from the method arguments
      *
-     * @param joinPoint the join point
+     * @param method    the invoked method
+     * @param args      the method arguments
      * @param fieldName the fieldName
      * @return the id if it is present, empty otherwise
      */
     @NonNull
-    public static Optional<Long> getIdFromSignature(@NonNull ProceedingJoinPoint joinPoint, @NotBlank String fieldName) {
-        final MethodSignature signature = (MethodSignature) joinPoint.getSignature();
-        final int indexOfId = Arrays.asList(signature.getParameterNames()).indexOf(fieldName);
-        Object[] args = joinPoint.getArgs();
-
-        if (indexOfId < 0 || args.length <= indexOfId) {
-            return Optional.empty();
-        }
-
-        if (args[indexOfId] instanceof Long id) {
-            return Optional.of(id);
+    public static Optional<Long> getIdFromSignature(@NonNull Method method, Object[] args, @NotBlank String fieldName) {
+        Parameter[] parameters = method.getParameters();
+        for (int i = 0; i < parameters.length; i++) {
+            if (parameters[i].getName().equals(fieldName) && args[i] instanceof Long id) {
+                return Optional.of(id);
+            }
         }
         return Optional.empty();
     }

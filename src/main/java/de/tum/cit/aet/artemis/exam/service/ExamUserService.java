@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.exam.service;
 
 import java.awt.Rectangle;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +32,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.dto.ImageDTO;
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.UserForRegistrationDTO;
@@ -41,9 +39,8 @@ import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.service.FileService;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.exam.config.ExamEnabled;
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
@@ -83,14 +80,17 @@ public class ExamUserService {
 
     private final StudentExamRepository studentExamRepository;
 
+    private final FileUploadService fileUploadService;
+
     public ExamUserService(FileService fileService, UserRepository userRepository, ExamUserRepository examUserRepository, ExamRoomRepository examRoomRepository,
-            ExamRoomService examRoomService, StudentExamRepository studentExamRepository) {
+            ExamRoomService examRoomService, StudentExamRepository studentExamRepository, FileUploadService fileUploadService) {
         this.examUserRepository = examUserRepository;
         this.userRepository = userRepository;
         this.fileService = fileService;
         this.examRoomRepository = examRoomRepository;
         this.examRoomService = examRoomService;
         this.studentExamRepository = studentExamRepository;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -170,11 +170,7 @@ public class ExamUserService {
 
             ExamUser examUser = examUserOptional.get();
             String oldPathString = examUser.getStudentImagePath();
-            MultipartFile studentImageFile = FileUtil.convertByteArrayToMultipart("student_image", ".png", examUserWithImageDTO.image().imageInBytes());
-            Path basePath = FilePathConverter.getStudentImageFilePath().resolve(examUser.getId().toString());
-            Path savedPath = FileUtil.saveFile(studentImageFile, basePath, FilePathType.EXAM_USER_IMAGE, true);
-
-            examUser.setStudentImagePath(savedPath.getFileName().toString());
+            examUser.setStudentImagePath(fileUploadService.saveExamUserImage(examUser.getId(), examUserWithImageDTO.image().imageInBytes()));
             examUserRepository.save(examUser);
 
             if (oldPathString != null) {
