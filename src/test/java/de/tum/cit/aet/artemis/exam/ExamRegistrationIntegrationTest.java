@@ -652,13 +652,13 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testCheckRegistrationOrRegisterStudentToTestExam_concurrentRequestsRegisterTheStudentOnce() throws Exception {
-        Exam testExam = examRepository.save(ExamFactory.generateTestExam(course1));
+    void testCheckRegistrationOrRegisterStudentToPracticeExam_concurrentRequestsRegisterTheStudentOnce() throws Exception {
+        Exam practiceExam = examRepository.save(ExamFactory.generatePracticeExam(course1));
         var startTogether = new CyclicBarrier(2);
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
             Callable<Void> register = () -> {
                 startTogether.await();
-                examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, testExam.getId(), student1);
+                examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course1, practiceExam.getId(), student1);
                 return null;
             };
             // Both requests of the same student must succeed, even if the second one inserts its row after the first one
@@ -667,8 +667,8 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
             }
         }
 
-        assertThat(examUserRepository.findAllByExamId(testExam.getId())).hasSize(1);
-        assertThat(examRegistrationService.isUserRegisteredForExam(testExam.getId(), student1.getId())).isTrue();
+        assertThat(examUserRepository.findAllByExamId(practiceExam.getId())).hasSize(1);
+        assertThat(examRegistrationService.isUserRegisteredForExam(practiceExam.getId(), student1.getId())).isTrue();
     }
 
     @Test
