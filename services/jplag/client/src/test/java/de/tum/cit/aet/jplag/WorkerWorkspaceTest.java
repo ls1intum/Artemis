@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -59,6 +62,47 @@ class WorkerWorkspaceTest {
             assertEquals(stale.getParent(), next.directory());
             assertFalse(Files.exists(stale));
             assertTrue(Files.exists(unrelated));
+        }
+    }
+
+    @Test
+    void anotherProcessCanReclaimAJobOnlyAfterItsOwnerReleasesTheLock() throws Exception {
+        Path active;
+        try (var owner = WorkerWorkspace.open(root)) {
+            active = Files.createTempDirectory(owner.directory(), "jplag-worker-");
+            Files.writeString(active.resolve("submission"), "active");
+            assertEquals("Another JPlag worker owns this scratch directory", probeFromAnotherProcess());
+            assertEquals("active", Files.readString(active.resolve("submission")));
+        }
+        assertEquals("acquired", probeFromAnotherProcess());
+        assertFalse(Files.exists(active));
+    }
+
+    private String probeFromAnotherProcess() throws Exception {
+        String classpath = Path.of(WorkspaceProbe.class.getProtectionDomain().getCodeSource().getLocation().toURI()) + File.pathSeparator
+                + Path.of(WorkerWorkspace.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", classpath, WorkspaceProbe.class.getName(), root.toString())
+                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            assertTrue(process.waitFor(10, TimeUnit.SECONDS));
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+            assertEquals(0, process.exitValue(), output);
+            return output;
+        }
+        finally {
+            process.destroyForcibly();
+        }
+    }
+
+    public static final class WorkspaceProbe {
+
+        public static void main(String[] args) {
+            try (var workspace = WorkerWorkspace.open(Path.of(args[0]))) {
+                System.out.print("acquired");
+            }
+            catch (IOException e) {
+                System.out.print(e.getMessage());
+            }
         }
     }
 

@@ -342,9 +342,54 @@ class JplagBrokerTest {
         assertSame(disconnected, downloadFailure(disconnected, true));
     }
 
+    @Test
+    void cancelsAnIncompleteBodyTransferAtTheCallerDeadline() throws Exception {
+        var started = new CountDownLatch(1);
+        var stopped = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        var message = new ClientMessageImpl() {
+
+            @Override
+            public int getBodySize() {
+                return 0;
+            }
+
+            @Override
+            public ClientMessageImpl setOutputStream(OutputStream output) {
+                return this;
+            }
+
+            @Override
+            public boolean waitOutputStreamCompletion(long timeout) {
+                started.countDown();
+                try {
+                    finish.await();
+                    return true;
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+                finally {
+                    stopped.countDown();
+                }
+            }
+        };
+        try {
+            var file = temp.resolve("download");
+            var result = tasks.submit(() -> assertThrows(SourceArchive.DeadlineExceededException.class, () -> JplagBroker.download(message, file, 1000, () -> 0)));
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            result.get(5, TimeUnit.SECONDS);
+            assertTrue(stopped.await(5, TimeUnit.SECONDS));
+        }
+        finally {
+            finish.countDown();
+        }
+    }
+
     private Exception downloadFailure(ActiveMQException failure, boolean expire) {
         var clock = new AtomicLong();
-        long expiration = 100;
+        long expiration = TimeUnit.MINUTES.toMillis(1);
         var message = new ClientMessageImpl() {
 
             @Override
