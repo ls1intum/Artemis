@@ -95,3 +95,5 @@ jobs:
         run: python3 supporting_scripts/liquibase/test_course_authorities_migration.py --database ${{ matrix.database }}
       - name: Spring AI session migration with existing data
         run: python3 supporting_scripts/liquibase/test_spring_ai_session_migration.py --database ${{ matrix.database }}
+      - name: Exam registration migration with existing data
+        run: python3 supporting_scripts/liquibase/test_exam_user_unique_migration.py --database ${{ matrix.database }}
