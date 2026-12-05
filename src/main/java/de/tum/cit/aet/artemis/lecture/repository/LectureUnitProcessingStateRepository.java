@@ -157,21 +157,6 @@ public interface LectureUnitProcessingStateRepository extends ArtemisJpaReposito
     List<LectureUnitProcessingState> findStatesReadyForRetry(@Param("phase") String phase, @Param("now") ZonedDateTime now, @Param("limit") int limit);
 
     /**
-     * Find all processing states for a course.
-     *
-     * @param courseId the ID of the course
-     * @return list of processing states for all units in the course
-     */
-    @Query("""
-            SELECT ps
-            FROM LectureUnitProcessingState ps
-                JOIN ps.lectureUnit lu
-                JOIN lu.lecture l
-            WHERE l.course.id = :courseId
-            """)
-    List<LectureUnitProcessingState> findByCourseId(@Param("courseId") Long courseId);
-
-    /**
      * Atomically complete a run as DONE, but only while it still carries the expected token in an
      * in-flight phase: combines the terminal-callback claim with the terminal state write in one
      * statement, rather than clearing the token first and writing the rest in a later whole-entity

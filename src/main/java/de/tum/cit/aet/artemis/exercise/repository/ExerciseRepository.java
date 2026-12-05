@@ -443,12 +443,7 @@ public interface ExerciseRepository extends ArtemisJpaRepository<Exercise, Long>
             SELECT e
             FROM Exercise e
             WHERE e.course.id = :courseId
-                AND EXISTS (
-                    SELECT l
-                    FROM LtiResourceLaunch l
-                    WHERE e = l.exercise
-                     AND l.user.login = :login
-                )
+                AND EXISTS (SELECT l FROM LtiResourceLaunch l WHERE e = l.exercise AND l.user.login = :login)
             """)
     Set<Exercise> findByCourseIdWhereLtiResourceLaunchExists(@Param("courseId") Long courseId, @Param("login") String login);
 

@@ -662,32 +662,6 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     }
 
     /**
-     * Get the number of assessments for all tutors of a course.
-     * Uses the denormalized result.exerciseId to avoid expensive joins through submission -> participation.
-     *
-     * @param exerciseIds - ids of the exercises in the course
-     * @return list of TutorLeaderboardAssessments
-     */
-    @Query("""
-            SELECT new de.tum.cit.aet.artemis.assessment.dto.tutor.TutorLeaderboardAssessmentsDTO(
-                r.assessor.id,
-                COUNT(r),
-                SUM(e.maxPoints),
-                AVG(r.score),
-                CAST(CAST(SUM(rating.rating) AS double) / SUM(CASE WHEN rating.rating IS NOT NULL THEN 1 ELSE 0 END) AS double),
-                SUM(CASE WHEN rating.rating IS NOT NULL THEN 1 ELSE 0 END)
-            )
-            FROM Result r
-                JOIN Exercise e ON r.exerciseId = e.id
-                JOIN r.assessor a
-                LEFT JOIN Rating rating ON rating.result = r
-            WHERE r.completionDate IS NOT NULL
-                AND r.exerciseId IN :exerciseIds
-            GROUP BY r.assessor.id
-            """)
-    List<TutorLeaderboardAssessmentsDTO> findTutorLeaderboardAssessmentByCourseId(@Param("exerciseIds") Set<Long> exerciseIds);
-
-    /**
      * Get the number of assessments for all tutors of an exercise.
      * Uses the denormalized result.exerciseId to avoid expensive joins through submission -> participation.
      *
