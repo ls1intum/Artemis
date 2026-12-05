@@ -22,13 +22,16 @@ import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedOverlayPositionChange, ConnectedPosition, HorizontalConnectionPos } from '@angular/cdk/overlay';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabPanelsComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { parseJson } from 'app/foundation/util/json.util';
+
+/** Distance in px from the tail of a notice bubble to the edge of the bubble; matches `--notice-tail-inset` in the stylesheet. */
+const NOTICE_TAIL_INSET = 20;
 
 @Directive({ selector: 'ng-template[jhiPanel]' })
 export class PanelDirective {
@@ -154,13 +157,22 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
     protected readonly faChevronRight = faChevronRight;
     protected readonly faXmark = faXmark;
 
-    /** The collapsed rail sits at the right edge, so its bubble opens to the left of the tab. */
-    protected readonly railNoticePositions: ConnectedPosition[] = [{ originX: 'start', originY: 'center', overlayX: 'end', overlayY: 'center', offsetX: -8 }];
-    /** Tabs sit at the top of the panel, so their bubble opens below the tab. */
+    /**
+     * The collapsed rail sits at the right edge, so its bubble opens to the left of the tab and hangs down from its top edge, with the tail
+     * (18 px wide) reaching from the top corner of the bubble to the icon.
+     */
+    protected readonly railNoticePositions: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -22, offsetY: 10 }];
+    /**
+     * Tabs sit at the top of the panel, so their bubble opens below the tab. Its tail sits {@link NOTICE_TAIL_INSET} px from the edge the
+     * bubble is aligned to, so the bubble is shifted by that much to put the tail under the middle of the tab.
+     */
     protected readonly tabNoticePositions: ConnectedPosition[] = [
-        { originX: 'center', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
-        { originX: 'center', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
+        { originX: 'center', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetX: NOTICE_TAIL_INSET, offsetY: 12 },
+        { originX: 'center', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetX: -NOTICE_TAIL_INSET, offsetY: 12 },
     ];
+    /** Which of the {@link tabNoticePositions} the overlay picked, so the tail of the bubble sits on the matching side. */
+    private readonly tabNoticeAlignment = signal<HorizontalConnectionPos>('end');
+    protected readonly tabNoticeTail = computed(() => (this.tabNoticeAlignment() === 'start' ? 'top-start' : 'top-end'));
 
     constructor() {
         // Clamp _activeRightIndex when rightPanels shrinks.
@@ -380,6 +392,10 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         // The bubble that had the focus is gone now.
         this.noticeHasFocus = false;
         this.focusAfterRender('[role="tab"][aria-selected="true"]');
+    }
+
+    protected onTabNoticePositionChange(change: ConnectedOverlayPositionChange): void {
+        this.tabNoticeAlignment.set(change.connectionPair.overlayX);
     }
 
     protected setNoticeHasFocus(hasFocus: boolean): void {

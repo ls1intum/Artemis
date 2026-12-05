@@ -44,10 +44,11 @@
                                     [cdkConnectedOverlayOrigin]="rightTabOrigin"
                                     [cdkConnectedOverlayDisableClose]="true"
                                     (detach)="onNoticeDetached(rightTabOrigin)"
+                                    (positionChange)="onTabNoticePositionChange($event)"
                                     [cdkConnectedOverlayOpen]="!!panel.notice() && !isRightPanelCollapsed() && !panel.visible()"
                                     [cdkConnectedOverlayPositions]="tabNoticePositions"
                                 >
-                                    <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel }" />
+                                    <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, tail: tabNoticeTail() }" />
                                 </ng-template>
                             }
                         </tumaet-ui-tab-list>
@@ -105,7 +106,7 @@
                             [cdkConnectedOverlayOpen]="!!panel.notice()"
                             [cdkConnectedOverlayPositions]="railNoticePositions"
                         >
-                            <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel }" />
+                            <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, tail: 'right' }" />
                         </ng-template>
                     }
                 </div>
@@ -131,10 +132,11 @@
                         [cdkConnectedOverlayOrigin]="singleTabOrigin"
                         [cdkConnectedOverlayDisableClose]="true"
                         (detach)="onNoticeDetached(singleTabOrigin)"
+                        (positionChange)="onTabNoticePositionChange($event)"
                         [cdkConnectedOverlayOpen]="!!panel.notice() && !panel.visible()"
                         [cdkConnectedOverlayPositions]="tabNoticePositions"
                     >
-                        <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel }" />
+                        <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, tail: tabNoticeTail() }" />
                     </ng-template>
                 }
             </tumaet-ui-tab-list>
@@ -167,8 +169,8 @@
 </ng-template>
 
 <!-- Not modal: no backdrop, no focus move and no global Escape handling, so typing elsewhere on the page is not interrupted. -->
-<ng-template #noticeBubble let-panel>
-    <div class="panel-notice" data-testid="panel-notice" (focusin)="setNoticeHasFocus(true)" (focusout)="setNoticeHasFocus(false)">
+<ng-template #noticeBubble let-panel let-tail="tail">
+    <div class="panel-notice" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="setNoticeHasFocus(true)" (focusout)="setNoticeHasFocus(false)">
         <button type="button" class="panel-notice-text" data-testid="panel-notice-text" (click)="showPanel(panel)" (keydown.escape)="panel.noticeDismiss.emit()">
             {{ panel.notice() }}
         </button>

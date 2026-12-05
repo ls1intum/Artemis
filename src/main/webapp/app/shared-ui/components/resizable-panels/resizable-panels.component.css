@@ -80,16 +80,77 @@
 }
 
 .panel-notice {
+    /* Distance from the tail to the edge of the bubble; matches NOTICE_TAIL_INSET in the component. */
+    --notice-tail-inset: 20px;
+    --notice-tail-size: 0.75rem;
+    position: relative;
     display: flex;
     align-items: flex-start;
     gap: 0.25rem;
     max-width: 18rem;
-    padding: 0.5rem 0.25rem 0.5rem 0.75rem;
+    padding: 0.625rem 0.375rem 0.625rem 0.875rem;
     border: 1px solid var(--tumaet-ui-border-color);
-    border-radius: 0.75rem;
+    border-radius: 1.125rem;
     background: var(--popover-bg);
     color: var(--body-color);
     box-shadow: var(--tumaet-ui-shadow-md);
+}
+
+/* Tail of a bubble below a tab: a square turned by 45°, with the border on the two sides that face up, joining the outline. */
+.panel-notice-tail-top-end::after,
+.panel-notice-tail-top-start::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--notice-tail-size) / -2);
+    width: var(--notice-tail-size);
+    height: var(--notice-tail-size);
+    border: 1px solid var(--tumaet-ui-border-color);
+    border-right: 0;
+    border-bottom: 0;
+    background: var(--popover-bg);
+    transform: rotate(45deg);
+}
+
+.panel-notice-tail-top-end::after {
+    right: calc(var(--notice-tail-inset) - var(--notice-tail-size) / 2);
+}
+
+.panel-notice-tail-top-start::after {
+    left: calc(var(--notice-tail-inset) - var(--notice-tail-size) / 2);
+}
+
+/*
+ * Tail of a bubble next to the rail, like a comic speech bubble: the top edge runs straight on to the tip at the Iris icon and the lower
+ * edge slants back. Two triangles: the outer one draws the outline, the inner one the fill and covers the border where the two meet.
+ */
+.panel-notice-tail-right {
+    border-top-right-radius: 0;
+}
+
+.panel-notice-tail-right::before,
+.panel-notice-tail-right::after {
+    content: '';
+    position: absolute;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-color: transparent;
+    border-bottom-width: 0;
+    border-left-width: 0;
+}
+
+.panel-notice-tail-right::before {
+    top: -1px;
+    right: -18px;
+    border-top: 13px solid var(--tumaet-ui-border-color);
+    border-right-width: 18px;
+}
+
+.panel-notice-tail-right::after {
+    top: 0;
+    right: -16px;
+    border-top: 11px solid var(--popover-bg);
+    border-right-width: 16px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
