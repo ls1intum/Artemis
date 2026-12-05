@@ -22,16 +22,13 @@ import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { NgTemplateOutlet } from '@angular/common';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedOverlayPositionChange, ConnectedPosition, HorizontalConnectionPos } from '@angular/cdk/overlay';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
 import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { TumAetUiSplitterComponent } from '@tumaet/ui-angular/splitter';
 import { TumAetUiTabComponent, TumAetUiTabListComponent, TumAetUiTabPanelComponent, TumAetUiTabPanelsComponent, TumAetUiTabsComponent } from '@tumaet/ui-angular/tabs';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { parseJson } from 'app/foundation/util/json.util';
-
-/** Distance in px from the tail of a notice bubble to the edge of the bubble; matches `--notice-tail-inset` in the stylesheet. */
-const NOTICE_TAIL_INSET = 20;
 
 @Directive({ selector: 'ng-template[jhiPanel]' })
 export class PanelDirective {
@@ -51,7 +48,7 @@ export class PanelDirective {
     /** Number shown as a badge on the tab of this panel, for example unread messages. Nothing is shown for 0. */
     readonly badge = input(0);
     /**
-     * Short text shown in a bubble next to the tab of this panel while the panel is not visible. Clicking the bubble shows the panel.
+     * Short text shown in a bubble next to the icon of this panel while the right side is collapsed. Clicking the bubble opens the panel.
      * The owner clears it, for example after a few seconds or when {@link visible} turns true.
      */
     readonly notice = input<string>();
@@ -163,16 +160,10 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
      */
     protected readonly railNoticePositions: ConnectedPosition[] = [{ originX: 'start', originY: 'top', overlayX: 'end', overlayY: 'top', offsetX: -22, offsetY: 10 }];
     /**
-     * Tabs sit at the top of the panel, so their bubble opens below the tab. Its tail sits {@link NOTICE_TAIL_INSET} px from the edge the
-     * bubble is aligned to, so the bubble is shifted by that much to put the tail under the middle of the tab.
+     * Below an expanded tab, the bubble opens towards the left, where there is always room as the panels sit at the right edge. The tail
+     * sits 20 px from the right edge of the bubble (see the stylesheet), so the bubble is shifted by that much to put it under the tab.
      */
-    protected readonly tabNoticePositions: ConnectedPosition[] = [
-        { originX: 'center', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetX: NOTICE_TAIL_INSET, offsetY: 12 },
-        { originX: 'center', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetX: -NOTICE_TAIL_INSET, offsetY: 12 },
-    ];
-    /** Which of the {@link tabNoticePositions} the overlay picked, so the tail of the bubble sits on the matching side. */
-    private readonly tabNoticeAlignment = signal<HorizontalConnectionPos>('end');
-    protected readonly tabNoticeTail = computed(() => (this.tabNoticeAlignment() === 'start' ? 'top-start' : 'top-end'));
+    protected readonly tabNoticePositions: ConnectedPosition[] = [{ originX: 'center', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetX: 20, offsetY: 12 }];
 
     constructor() {
         // Clamp _activeRightIndex when rightPanels shrinks.
@@ -366,43 +357,18 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         return index === 0 || (!this.isRightPanelCollapsed() && index - 1 === this.activeRightIndex());
     }
 
-    protected formatBadge(count: number): string {
-        return count > 9 ? '9+' : String(count);
-    }
-
-    /** Shows the given panel from its notice bubble: expands the right side if needed, selects its tab and focuses that tab. */
-    showPanel(panel: PanelDirective): void {
-        const panelIndex = this.panels().indexOf(panel);
-        if (panelIndex < 0) {
-            return;
-        }
-        if (this.isNarrow() || this.rightPanels().length === 0) {
-            this._activeSingleIndex.set(panelIndex);
-        } else if (panelIndex === 0) {
-            // The left panel of the split is always shown.
-            return;
-        } else {
-            this._activeRightIndex.set(panelIndex - 1);
-            if (this.isRightPanelCollapsed()) {
-                this.rightPanelCollapseChangedByUser = true;
-                this._isRightPanelCollapsed.set(false);
-                this.restoreUsableSplit();
-            }
-        }
-        // The bubble that had the focus is gone now.
+    /** Opens the panel of a clicked notice bubble and moves the focus, which was in the now removed bubble, to its tab. */
+    protected openFromNotice(index: number): void {
         this.noticeHasFocus = false;
+        this.expandRightPanel(index);
         this.focusAfterRender('[role="tab"][aria-selected="true"]');
-    }
-
-    protected onTabNoticePositionChange(change: ConnectedOverlayPositionChange): void {
-        this.tabNoticeAlignment.set(change.connectionPair.overlayX);
     }
 
     protected setNoticeHasFocus(hasFocus: boolean): void {
         this.noticeHasFocus = hasFocus;
     }
 
-    /** A closing bubble takes the focus with it, so give the focus to the tab the bubble pointed at. */
+    /** A bubble that closes while it has the focus takes the focus with it, so give the focus to the tab it pointed at. */
     protected onNoticeDetached(origin: CdkOverlayOrigin): void {
         if (this.noticeHasFocus) {
             this.noticeHasFocus = false;

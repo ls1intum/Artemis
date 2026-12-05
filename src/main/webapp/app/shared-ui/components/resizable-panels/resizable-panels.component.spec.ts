@@ -503,13 +503,13 @@ describe('ResizablePanelsComponent', () => {
             expect(visibilityOf(component)).toEqual([false, false, true]);
         });
 
-        it('shows the badge on the rail with the count in the accessible name and caps it at 9+', () => {
+        it('shows the badge on the rail with the count in the accessible name', () => {
             createFixture(true);
-            fixture.componentInstance.irisBadge.set(12);
+            fixture.componentInstance.irisBadge.set(2);
             fixture.detectChanges();
 
             const irisRailTab: HTMLElement = fixture.nativeElement.querySelectorAll('[data-testid="collapsed-panel-tab"]')[1];
-            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')?.textContent?.trim()).toBe('9+');
+            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')?.textContent?.trim()).toBe('2');
             expect(irisRailTab.getAttribute('aria-label')).toContain('artemisApp.courseOverview.exerciseDetails.unreadCount');
 
             fixture.componentInstance.irisBadge.set(0);
