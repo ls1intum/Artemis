@@ -113,20 +113,21 @@ export class CourseConversationsService implements OnDestroy {
     private _isServiceSetup$: ReplaySubject<boolean> = new ReplaySubject<boolean>(1);
 
     constructor() {
-        this.accountService
+        this.activeConversationSubscription = this.accountService
             .getAuthenticationState()
             .pipe(
                 filter((user): user is User => !!user),
                 take(1),
+                switchMap((user) => {
+                    this.userId = user.id!;
+                    const conversationTopic = `/topic/user/${this.userId}/notifications/conversations`;
+                    return this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic);
+                }),
             )
-            .subscribe((user: User) => {
-                this.userId = user.id!;
-                const conversationTopic = `/topic/user/${this.userId}/notifications/conversations`;
-                this.activeConversationSubscription = this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic).subscribe((postDTO: PostBroadcastDTO) => {
-                    if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post?.author?.id !== this.userId) {
-                        this.handleNewMessage(postDTO.post?.conversation?.id);
-                    }
-                });
+            .subscribe((postDTO) => {
+                if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post?.author?.id !== this.userId) {
+                    this.handleNewMessage(postDTO.post?.conversation?.id);
+                }
             });
     }
 

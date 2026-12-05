@@ -81,19 +81,20 @@ export class CommunicationService implements OnDestroy {
     private faqs$: BehaviorSubject<Faq[]> = new BehaviorSubject<Faq[]>([]);
 
     constructor() {
-        this.accountService
+        this.activeConversationSubscription = this.accountService
             .getAuthenticationState()
             .pipe(
                 filter((user): user is User => !!user),
                 take(1),
-            )
-            .subscribe((user: User) => {
-                this.user = user;
+                switchMap((user) => {
+                    this.user = user;
 
-                const conversationTopic = `/topic/user/${this.user.id}/notifications/conversations`;
-                this.activeConversationSubscription = this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic).subscribe((postDTO: PostBroadcastDTO) => {
-                    this.handleNewOrUpdatedMessage(postDTO);
-                });
+                    const conversationTopic = `/topic/user/${this.user.id}/notifications/conversations`;
+                    return this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic);
+                }),
+            )
+            .subscribe((postDTO) => {
+                this.handleNewOrUpdatedMessage(postDTO);
             });
     }
 

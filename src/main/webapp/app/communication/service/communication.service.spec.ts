@@ -1,3 +1,4 @@
+import { User } from 'app/account/user/user.model';
 import dayjs from 'dayjs/esm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
@@ -130,6 +131,19 @@ describe('CommunicationService', () => {
                 }),
             ),
         );
+    });
+
+    it('releases the pending sign-in subscription when the service is destroyed', () => {
+        const authentication = new Subject<User>();
+        vi.spyOn(TestBed.inject(AccountService), 'getAuthenticationState').mockReturnValue(authentication.asObservable());
+        const subscribe = vi.spyOn(websocketService, 'subscribe');
+        const service = TestBed.runInInjectionContext(() => new CommunicationService());
+        subscribe.mockClear();
+
+        service.ngOnDestroy();
+        authentication.next({ id: 42 } as User);
+
+        expect(subscribe).not.toHaveBeenCalled();
     });
 
     afterEach(() => {
