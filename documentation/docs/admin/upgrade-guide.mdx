@@ -511,7 +511,7 @@ Keep the internal administrator configured in `artemis.user-management.internal-
 Artemis supports both **MySQL** and **PostgreSQL**. The migration system works identically on both databases. The baseline is written in database-agnostic Liquibase types, in three changesets:
 
 - One shared changeset for everything both databases express the same way.
-- One for MySQL and H2, covering the columns those spell differently, such as `enum` and `varbinary`.
+- One for MySQL, covering the columns those spell differently, such as `enum` and `varbinary`.
 - One for PostgreSQL, covering the same columns as `varchar`, `text` and `bytea`.
 
 Every Artemis pull request applies the baseline and the changelogs it summarises to empty MySQL and PostgreSQL databases, and on each of them compares the baseline against the history it folds. A baseline that has drifted from its changelogs on either database therefore cannot reach a release.

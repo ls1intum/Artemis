@@ -214,14 +214,14 @@ public class StudentExamService {
         }
         log.debug("    Potentially save submissions in {}", formatDurationFrom(start));
 
-        // NOTE: from here on, we only handle test runs and test exams
+        // NOTE: from here on, we only handle test runs and practice exams
         if (!studentExamFromClient.isTestRun() && studentExamFromClient.getExamMode().isReal()) {
             return;
         }
 
-        // NOTE: only for test runs and test exams, the quizzes should be evaluated automatically
-        // immediately evaluate quiz participations for test runs and test exams
-        examQuizService.evaluateQuizParticipationsForTestRunAndTestExam(studentExamFromClient);
+        // NOTE: only for test runs and practice exams, the quizzes should be evaluated automatically
+        // immediately evaluate quiz participations for test runs and practice exams
+        examQuizService.evaluateQuizParticipationsForTestRunAndPracticeExam(studentExamFromClient);
 
         // Trigger build for all programing participations
         var currentStudentParticipations = studentExamFromClient.getExercises().stream().filter(exercise -> exercise instanceof ProgrammingExercise).flatMap(
@@ -603,15 +603,15 @@ public class StudentExamService {
     }
 
     /**
-     * Method to set up new participations for a StudentExam of a test exam.
+     * Method to set up new participations for a StudentExam of a practice exam.
      *
      * @param studentExam the studentExam for which the new participations should be set up
      */
-    public void setUpTestExamExerciseParticipationsAndSubmissions(StudentExam studentExam) {
+    public void setUpPracticeExamExerciseParticipationsAndSubmissions(StudentExam studentExam) {
         List<StudentParticipation> generatedParticipations = Collections.synchronizedList(new ArrayList<>());
         setUpExerciseParticipationsAndSubmissions(studentExam, generatedParticipations, false);
-        // TODO: Michael Allgaier: schedule a lock operation for all involved student repositories of this student exam (test exam) at the end of the individual working time
-        // Since students can participate in the test exam multiple times, we need to associate their exercise participations with a specific student exam
+        // TODO: Michael Allgaier: schedule a lock operation for all involved student repositories of this student exam (practice exam) at the end of the individual working time
+        // Since students can participate in the practice exam multiple times, we need to associate their exercise participations with a specific student exam
         if (!generatedParticipations.isEmpty()) {
             var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExam.getId());
             freshStudentExam.getStudentParticipations().addAll(generatedParticipations);
@@ -666,19 +666,19 @@ public class StudentExamService {
      * @param studentExamId           the id of the student exam the participations belong to, used for logging only
      * @param student                 the student to create the participations for
      * @param exercises               the exercises of that student exam
-     * @param testExam                whether the student exam belongs to a test exam, in which case a new participation is always created
+     * @param practiceExam            whether the student exam belongs to a practice exam, in which case a new participation is always created
      * @param testRun                 whether the student exam is a test run, whose participations are kept apart from the graded ones
      * @param startedExerciseIds      the ids of those exercises the student already has a fully initialized participation for
      * @param generatedParticipations List of generated participations to track how many participations have been generated
      * @param failFast                whether to rethrow the first failure instead of continuing with the next exercise
      */
-    private void setUpExerciseParticipationsAndSubmissions(long studentExamId, User student, List<Exercise> exercises, boolean testExam, boolean testRun,
+    private void setUpExerciseParticipationsAndSubmissions(long studentExamId, User student, List<Exercise> exercises, boolean practiceExam, boolean testRun,
             Set<Long> startedExerciseIds, List<StudentParticipation> generatedParticipations, boolean failFast) {
         for (Exercise exercise : exercises) {
             // Stands in only if no caller context reached this thread; a real user's identity is kept.
             SecurityUtils.setAuthorizationObject();
             // we start the exercise if no participation was found that was already fully initialized
-            if (testExam || !startedExerciseIds.contains(exercise.getId())) {
+            if (practiceExam || !startedExerciseIds.contains(exercise.getId())) {
                 try {
                     // Load lazy property
                     if (exercise instanceof ProgrammingExercise programmingExercise && !Hibernate.isInitialized(programmingExercise.getTemplateParticipation())) {
@@ -720,7 +720,7 @@ public class StudentExamService {
 
     private CompletableFuture<Integer> startExercises(Long examId, List<Long> studentExamIds) {
         var examSchedule = examRepository.findScheduleById(examId).orElseThrow(() -> new EntityNotFoundException("Exam", examId));
-        boolean testExam = !examSchedule.examMode().isReal();
+        boolean practiceExam = !examSchedule.examMode().isReal();
         boolean createNewParticipations = examSchedule.isTestOrPractice(ZonedDateTime.now());
 
         // One row per (student exam, exercise) pair, carrying ids and the student's login only. Loading the exam with its
@@ -763,7 +763,7 @@ public class StudentExamService {
                     finally {
                         // Also link the participations that were set up before a later exercise failed. A retry skips those already initialized
                         // exercises, so they would otherwise never be linked to the student exam and be missing during the conduction.
-                        if (testExam && !localParticipations.isEmpty()) {
+                        if (practiceExam && !localParticipations.isEmpty()) {
                             var freshStudentExam = studentExamRepository.findByIdWithExercisesAndStudentParticipationsElseThrow(studentExamId);
                             freshStudentExam.getStudentParticipations().addAll(localParticipations);
                             studentExamRepository.save(freshStudentExam);
@@ -878,7 +878,7 @@ public class StudentExamService {
 
     /**
      * Generates a new individual StudentExam for the specified student and stores it in the database.
-     * Called when a student starts a normal or test exam.
+     * Called when a student starts a normal or practice exam.
      *
      * @param exam    the exam to generate the student exam for
      * @param student The student for whom the StudentExam should be created.

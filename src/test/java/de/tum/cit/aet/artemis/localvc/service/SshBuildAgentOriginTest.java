@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentStatus;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkConfiguration;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
@@ -77,7 +78,7 @@ class SshBuildAgentOriginTest {
         // No user owns this key, so authentication falls through to the build agent branch
         when(userSshPublicKeyRepository.findByKeyHash(any())).thenReturn(Optional.empty());
         return new GitPublickeyAuthenticatorService(mock(UserRepository.class), Optional.of(distributedDataAccessService), userSshPublicKeyRepository, mock(RateLimitService.class),
-                new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), Optional.of(buildAgentAddressRegistryService));
+                new BuildAgentNetworkPolicy(configuration, new MockEnvironment()), Optional.of(buildAgentAddressRegistryService), switchedOffFeatureToggles());
     }
 
     private ServerSession sessionFrom(String clientAddress) {
@@ -145,12 +146,20 @@ class SshBuildAgentOriginTest {
      * Without local CI there is no registry to consult. The agent is then unconstrained here, and the repository check
      * refuses it instead: a node with no build jobs can scope nothing, so it serves nothing.
      */
+    /**
+     * Every feature reads as switched off. The agent key in this test is an RSA key, so this also shows that the switch for the RSA keys of users does not apply to agents.
+     */
+    private static FeatureToggleService switchedOffFeatureToggles() {
+        return mock(FeatureToggleService.class);
+    }
+
     @Test
     void shouldNotConstrainTheOriginWithoutARegistry() {
         var userSshPublicKeyRepository = mock(UserSshPublicKeyRepository.class);
         when(userSshPublicKeyRepository.findByKeyHash(any())).thenReturn(Optional.empty());
         var service = new GitPublickeyAuthenticatorService(mock(UserRepository.class), Optional.of(distributedDataAccessService), userSshPublicKeyRepository,
-                mock(RateLimitService.class), new BuildAgentNetworkPolicy(new BuildAgentNetworkConfiguration(), new MockEnvironment()), Optional.empty());
+                mock(RateLimitService.class), new BuildAgentNetworkPolicy(new BuildAgentNetworkConfiguration(), new MockEnvironment()), Optional.empty(),
+                switchedOffFeatureToggles());
 
         assertThat(service.authenticate(AGENT_NAME, agentPublicKey, sessionFrom("203.0.113.9"))).isTrue();
     }
