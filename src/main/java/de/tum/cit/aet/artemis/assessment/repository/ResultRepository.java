@@ -917,12 +917,12 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     @Query("""
             SELECT r
             FROM Result r
-                 LEFT JOIN FETCH r.feedbacks f
+                LEFT JOIN FETCH r.feedbacks f
             WHERE r.submission.id = :submissionId
-            AND r.id = (
-                 SELECT MAX(r2.id)
-                 FROM Result r2
-                 WHERE r2.submission.id = :submissionId
+                AND r.id = (
+                    SELECT MAX(r2.id)
+                    FROM Result r2
+                    WHERE r2.submission.id = :submissionId
                )
             """)
     Optional<Result> findLatestResultWithFeedbacksForSubmission(@Param("submissionId") long submissionId);
@@ -931,10 +931,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             SELECT r
             FROM Result r
             WHERE r.submission.id IN :submissionIds
-            AND r.id = (
-                 SELECT MAX(r2.id)
-                 FROM Result r2
-                 WHERE r2.submission.id = r.submission.id
+                AND r.id = (
+                    SELECT MAX(r2.id)
+                    FROM Result r2
+                    WHERE r2.submission.id = r.submission.id
                )
             """)
     Set<Result> findLatestResultsBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
@@ -948,36 +948,36 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
     @Query("""
             SELECT r
             FROM Result r
-            LEFT JOIN FETCH r.assessmentNote
+                LEFT JOIN FETCH r.assessmentNote
             WHERE r.submission.id IN :submissionIds
-            AND r.id = (
-                 SELECT MAX(r2.id)
-                 FROM Result r2
-                 WHERE r2.submission.id = r.submission.id
-                 AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
+                AND r.id = (
+                    SELECT MAX(r2.id)
+                    FROM Result r2
+                    WHERE r2.submission.id = r.submission.id
+                    AND (r2.assessmentType IS NULL OR r2.assessmentType <> de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA)
                )
             """)
     Set<Result> findLatestResultsWithAssessmentNoteBySubmissionIds(@Param("submissionIds") Set<Long> submissionIds);
 
     @Query("""
-              SELECT r
-              FROM Submission s
+            SELECT r
+            FROM Submission s
                 JOIN s.results r
                 LEFT JOIN FETCH r.feedbacks f
-              WHERE s.id = :submissionId
+            WHERE s.id = :submissionId
                 AND r.id = (
-                  SELECT MAX(r2.id)
-                  FROM Submission s2
+                    SELECT MAX(r2.id)
+                    FROM Submission s2
                     JOIN s2.results r2
-                  WHERE s2.id = :submissionId
+                    WHERE s2.id = :submissionId
                     AND (
-                      r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
-                      OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
-                      OR (
-                        r2.completionDate IS NOT NULL
-                        AND (
-                          s2.participation.exercise.assessmentDueDate IS NULL
-                          OR s2.participation.exercise.assessmentDueDate < :dateTime
+                        r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC
+                        OR r2.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA
+                        OR (
+                            r2.completionDate IS NOT NULL
+                            AND (
+                                s2.participation.exercise.assessmentDueDate IS NULL
+                                OR s2.participation.exercise.assessmentDueDate < :dateTime
                         )
                       )
                     )
@@ -995,10 +995,10 @@ public interface ResultRepository extends ArtemisJpaRepository<Result, Long> {
             SELECT r
             FROM Result r
             WHERE r.submission.participation.id IN :participationIds
-            AND r.id = (
-                 SELECT MAX(r2.id)
-                 FROM Result r2
-                 WHERE r2.submission.participation.id = r.submission.participation.id
+                AND r.id = (
+                    SELECT MAX(r2.id)
+                    FROM Result r2
+                    WHERE r2.submission.participation.id = r.submission.participation.id
                )
             """)
     Set<Result> findLatestResultsByParticipationIds(@Param("participationIds") Set<Long> participationIds);

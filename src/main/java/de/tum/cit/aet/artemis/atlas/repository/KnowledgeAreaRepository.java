@@ -37,13 +37,13 @@ public interface KnowledgeAreaRepository extends ArtemisJpaRepository<KnowledgeA
 
     @Query(value = """
             WITH RECURSIVE transitive_closure(id) AS
-            (
-                (SELECT knowledge_area.id FROM knowledge_area WHERE knowledge_area.id = :parentId)
-                UNION
                 (
-                    SELECT ka.id
-                    FROM knowledge_area AS ka
-                    JOIN transitive_closure AS tc ON ka.parent_id = tc.id
+                    (SELECT knowledge_area.id FROM knowledge_area WHERE knowledge_area.id = :parentId)
+                    UNION
+                    (
+                        SELECT ka.id
+                        FROM knowledge_area AS ka
+                        JOIN transitive_closure AS tc ON ka.parent_id = tc.id
                 )
             )
             SELECT COUNT(*)

@@ -127,7 +127,8 @@ public interface GocastCourseBindingRepository extends ArtemisJpaRepository<Goca
     @Transactional // ok because of modifying query
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            UPDATE GocastCourseBinding b SET b.courseSlug = :slug, b.courseName = :name, b.visibility = :visibility, b.version = b.version + 1
+            UPDATE GocastCourseBinding b
+            SET b.courseSlug = :slug, b.courseName = :name, b.visibility = :visibility, b.version = b.version + 1
             WHERE b.courseId = :courseId AND b.integrationId = :integrationId AND b.gocastCourseId = :remoteCourseId AND b.gocastGrantId = :grantId
                 AND b.version = :version AND b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.ACTIVE
             """)
@@ -137,7 +138,8 @@ public interface GocastCourseBindingRepository extends ArtemisJpaRepository<Goca
     @Transactional // ok because of modifying query
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            UPDATE GocastCourseBinding b SET b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.REVOKED, b.version = b.version + 1
+            UPDATE GocastCourseBinding b
+            SET b.status = de.tum.cit.aet.artemis.videosource.domain.GocastBindingStatus.REVOKED, b.version = b.version + 1
             WHERE b.courseId = :courseId AND b.integrationId = :integrationId AND b.gocastCourseId = :remoteCourseId AND b.gocastGrantId = :grantId AND b.version = :version
             """)
     int markExactGrantRevoked(@Param("courseId") long courseId, @Param("integrationId") long integrationId, @Param("remoteCourseId") long remoteCourseId,

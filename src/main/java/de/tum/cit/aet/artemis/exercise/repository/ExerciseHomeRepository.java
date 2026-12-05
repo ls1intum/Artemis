@@ -174,7 +174,7 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
                                de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC_ATHENA) THEN r.completionDate
                            WHEN a.assessmentDueDate IS NULL OR a.assessmentDueDate <= :asOf
                                THEN CASE WHEN a.assessmentDueDate > r.completionDate THEN a.assessmentDueDate ELSE r.completionDate END
-                       END) AS Timestamp) AS feedbackAt,
+                           END) AS Timestamp) AS feedbackAt,
                        MAX(CASE WHEN NOT a.quiz AND a.assessmentDueDate > :asOf
                            AND NOT (a.programming AND r.assessmentType = de.tum.cit.aet.artemis.assessment.domain.AssessmentType.AUTOMATIC)
                            THEN a.assessmentDueDate END) AS nextFeedback
@@ -216,41 +216,41 @@ public interface ExerciseHomeRepository extends ArtemisJpaRepository<Exercise, L
             ), candidates AS (
                 (SELECT 'DEADLINE_SOON' AS kind, 1 AS kindOrder, f.exerciseId AS exerciseId, f.title AS title, f.effectiveDue AS effectiveDue,
                         f.publicationDate AS activityAt
-                 FROM exerciseFacts f
-                 WHERE f.actionable AND NOT f.submitted AND f.effectiveDue <= :dueSoon
-                 ORDER BY f.effectiveDue, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.actionable AND NOT f.submitted AND f.effectiveDue <= :dueSoon
+                    ORDER BY f.effectiveDue, f.exerciseId FETCH FIRST 1 ROW ONLY)
                 UNION ALL
                 (SELECT 'IN_PROGRESS', 2, f.exerciseId, f.title, f.effectiveDue, f.activityAt
-                 FROM exerciseFacts f
-                 WHERE f.actionable AND NOT f.submitted AND f.activityAt IS NOT NULL
-                 ORDER BY f.activityAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.actionable AND NOT f.submitted AND f.activityAt IS NOT NULL
+                    ORDER BY f.activityAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
                 UNION ALL
                 (SELECT 'NEW_FEEDBACK', 3, f.exerciseId, f.title, f.effectiveDue, f.feedbackAt
-                 FROM exerciseFacts f
-                 WHERE f.released AND f.feedbackAt > :since
-                 ORDER BY f.feedbackAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.released AND f.feedbackAt > :since
+                    ORDER BY f.feedbackAt DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
                 UNION ALL
                 (SELECT 'NEW_EXERCISE', 4, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
-                 FROM exerciseFacts f
-                 WHERE f.actionable AND NOT f.submitted AND f.publicationDate > :since AND f.publicationDate <= :asOf
-                 ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.actionable AND NOT f.submitted AND f.publicationDate > :since AND f.publicationDate <= :asOf
+                    ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 1 ROW ONLY)
                 UNION ALL
                 (SELECT 'CAUGHT_UP', 5, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
-                 FROM exerciseFacts f
-                 WHERE f.actionable AND NOT f.submitted
-                 ORDER BY f.effectiveDue NULLS LAST, f.exerciseId FETCH FIRST 1 ROW ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.actionable AND NOT f.submitted
+                    ORDER BY f.effectiveDue NULLS LAST, f.exerciseId FETCH FIRST 1 ROW ONLY)
                 UNION ALL
                 (SELECT 'UPDATE', 6, f.exerciseId, f.title, f.effectiveDue, f.publicationDate
-                 FROM exerciseFacts f
-                 WHERE f.released AND f.publicationDate > :since AND f.publicationDate <= :asOf
-                 ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 3 ROWS ONLY)
+                    FROM exerciseFacts f
+                    WHERE f.released AND f.publicationDate > :since AND f.publicationDate <= :asOf
+                    ORDER BY f.publicationDate DESC, f.exerciseId FETCH FIRST 3 ROWS ONLY)
             )
             SELECT t.released AS released, t.submitted AS submitted, t.due AS due, t.dueSubmitted AS dueSubmitted,
                    t.releaseDate AS releaseDate, t.startDate AS startDate, t.dueDate AS dueDate, t.dueOutsideWindow AS dueOutsideWindow,
                    t.feedbackDate AS feedbackDate, t.quizFeedbackDate AS quizFeedbackDate, t.nextBatchStart AS nextBatchStart, t.nextBatchClose AS nextBatchClose,
                    c.kind AS candidateKind, c.exerciseId AS exerciseId, c.title AS title, c.effectiveDue AS effectiveDueDate, c.activityAt AS activityAt
             FROM totals t
-            LEFT JOIN candidates c ON TRUE
+                LEFT JOIN candidates c ON TRUE
             ORDER BY c.kindOrder, c.activityAt DESC, c.exerciseId
             """)
     List<Row> findHomeSummary(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") Timestamp asOf, @Param("dueSoon") Timestamp dueSoon,

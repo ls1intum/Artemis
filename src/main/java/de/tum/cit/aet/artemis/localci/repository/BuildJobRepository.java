@@ -284,12 +284,12 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             SELECT b
             FROM BuildJob b
             WHERE b.buildStatus = de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.MISSING
-              AND b.buildSubmissionDate >= :startTime
-              AND b.buildSubmissionDate <= :endTime
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM BuildJob b2
-                  WHERE b2.participationId = b.participationId
+                AND b.buildSubmissionDate >= :startTime
+                AND b.buildSubmissionDate <= :endTime
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM BuildJob b2
+                    WHERE b2.participationId = b.participationId
                     AND b2.buildSubmissionDate > b.buildSubmissionDate
               )
             ORDER BY b.buildSubmissionDate DESC

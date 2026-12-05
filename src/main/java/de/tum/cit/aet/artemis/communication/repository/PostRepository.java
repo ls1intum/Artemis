@@ -148,8 +148,8 @@ public interface PostRepository extends ArtemisJpaRepository<Post, Long>, JpaSpe
     @Query("""
             SELECT p
             FROM Post p
-            LEFT JOIN FETCH p.author
-            LEFT JOIN FETCH p.conversation
+                LEFT JOIN FETCH p.author
+                LEFT JOIN FETCH p.conversation
             WHERE p.conversation.course.id = :courseId
             """)
     List<Post> findAllByCourseId(@Param("courseId") long courseId);

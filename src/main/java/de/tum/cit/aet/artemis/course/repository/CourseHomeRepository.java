@@ -75,14 +75,15 @@ public interface CourseHomeRepository extends ArtemisJpaRepository<Course, Long>
 
     @Query("""
             SELECT u.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.imageUrl AS imageUrl, u.login AS login,
-            MIN(CASE r.role WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR THEN 0
-            WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR THEN 1 ELSE 2 END) AS rank
-            FROM UserCourseRole r JOIN r.user u
+                MIN(CASE r.role WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR THEN 0
+                    WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR THEN 1 ELSE 2 END) AS rank
+            FROM UserCourseRole r
+                JOIN r.user u
             WHERE r.course.id = :courseId AND u.activated = TRUE AND u.deleted = FALSE
-            AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
+                AND r.role <> de.tum.cit.aet.artemis.core.domain.CourseRole.STUDENT
             GROUP BY u.id, u.firstName, u.lastName, u.imageUrl, u.login
             ORDER BY MIN(CASE r.role WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR THEN 0
-            WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR THEN 1 ELSE 2 END), u.lastName, u.firstName, u.id
+                WHEN de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR THEN 1 ELSE 2 END), u.lastName, u.firstName, u.id
             """)
     Slice<Staff> findStaff(@Param("courseId") long courseId, Pageable pageable);
 }

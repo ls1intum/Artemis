@@ -126,7 +126,7 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
     @Modifying
     @Query(nativeQuery = true, value = """
             INSERT INTO tum_live_recording_cleanup (course_id, integration_id, grant_id, external_ref, stream_id, next_attempt_at)
-            VALUES (:courseId, :integrationId, :grantId, :externalRef, :streamId, :nextAttemptAt)
+                VALUES (:courseId, :integrationId, :grantId, :externalRef, :streamId, :nextAttemptAt)
             """)
     void insertCleanup(@Param("courseId") long courseId, @Param("integrationId") long integrationId, @Param("grantId") long grantId, @Param("externalRef") String externalRef,
             @Param("streamId") Long streamId, @Param("nextAttemptAt") ZonedDateTime nextAttemptAt);
@@ -138,7 +138,8 @@ public interface TumLiveUnitUploadRepository extends ArtemisJpaRepository<TumLiv
      * @return the rows
      */
     @Query("""
-            SELECT upload.id FROM TumLiveUnitUpload upload
+            SELECT upload.id
+            FROM TumLiveUnitUpload upload
             WHERE upload.pendingRef IS NULL
                 AND NOT EXISTS (SELECT lectureUnit.id FROM LectureUnit lectureUnit WHERE lectureUnit.id = upload.lectureUnitId)
             """)

@@ -78,7 +78,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT DISTINCT user
             FROM User user
-            LEFT JOIN FETCH user.authorities
+                LEFT JOIN FETCH user.authorities
             WHERE user.id = :userId
             """)
     Optional<User> findByIdForDeletion(@Param("userId") long userId);
@@ -227,7 +227,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(String login);
 
     @Query("""
-            SELECT u FROM User u
+            SELECT u
+            FROM User u
                 JOIN u.courseRoles ucr
             WHERE u.login = :login
                 AND u.deleted = FALSE
@@ -281,7 +282,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT user
             FROM User user
-            JOIN user.organizations organization
+                JOIN user.organizations organization
             WHERE organization.id = :organizationId
             """)
     Set<User> findAllByOrganizationId(@Param("organizationId") Long organizationId);
@@ -363,7 +364,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             )
             FROM User user
                 JOIN user.courseRoles staffRole ON staffRole.course.id = :courseId
-                    AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 LEFT JOIN ConversationParticipant cp ON cp.user = user AND cp.conversation.id = :conversationId
@@ -383,7 +384,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT DISTINCT user
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role = :role
             WHERE user.deleted = FALSE
@@ -817,7 +818,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT DISTINCT u
             FROM User u
-            LEFT JOIN FETCH u.organizations
+                LEFT JOIN FETCH u.organizations
             WHERE u.deleted = FALSE AND u.login IN :logins
             """)
     List<User> findAllByLoginsWithOrganizations(@Param("logins") Collection<String> logins);
@@ -841,7 +842,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
             WHERE user.deleted = FALSE
                 AND (
                     LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
@@ -889,7 +890,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE
@@ -961,7 +962,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE

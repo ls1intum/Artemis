@@ -502,16 +502,16 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     @Query("""
             SELECT DISTINCT pe
             FROM ProgrammingExercise pe
-                 LEFT JOIN FETCH pe.templateParticipation tp
-                 LEFT JOIN FETCH tp.submissions s
+                LEFT JOIN FETCH pe.templateParticipation tp
+                LEFT JOIN FETCH tp.submissions s
             WHERE pe.id = :exerciseId
-            AND (
-            s.id = (
-                 SELECT MAX(s2.id)
-                 FROM Submission s2
-                 WHERE s2.participation.id = tp.id
+                AND (
+                    s.id = (
+                        SELECT MAX(s2.id)
+                        FROM Submission s2
+                        WHERE s2.participation.id = tp.id
                     )
-                 OR s.id IS NULL
+                    OR s.id IS NULL
                 )
             """)
     Optional<ProgrammingExercise> findWithTemplateParticipationAndLatestSubmissionById(@Param("exerciseId") long exerciseId);
@@ -617,8 +617,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 LEFT JOIN FETCH pe.studentParticipations pep
                 LEFT JOIN FETCH pep.student
                 LEFT JOIN FETCH pep.team t
-            LEFT JOIN FETCH t.students
-            LEFT JOIN FETCH pep.submissions s
+                LEFT JOIN FETCH t.students
+                LEFT JOIN FETCH pep.submissions s
             WHERE pe.id = :exerciseId
             """)
     Optional<ProgrammingExercise> findWithEagerStudentParticipationsStudentAndSubmissionsById(@Param("exerciseId") long exerciseId);
@@ -760,7 +760,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
      * @return exercises with course and exam ownership loaded
      */
     @Query("""
-            SELECT pe FROM ProgrammingExercise pe
+            SELECT pe
+            FROM ProgrammingExercise pe
                 LEFT JOIN FETCH pe.course
                 LEFT JOIN FETCH pe.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam e
@@ -1322,10 +1323,10 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 p.shortName,
                 COALESCE(c.shortName, ec.shortName))
             FROM ProgrammingExercise p
-              LEFT JOIN p.course c
-              LEFT JOIN p.exerciseGroup eg
-              LEFT JOIN eg.exam  e
-              LEFT JOIN e.course ec
+                LEFT JOIN p.course c
+                LEFT JOIN p.exerciseGroup eg
+                LEFT JOIN eg.exam  e
+                LEFT JOIN e.course ec
             WHERE p.id = :programmingExerciseId
             """)
     ProgrammingExerciseNamesDTO findNames(@Param("programmingExerciseId") long programmingExerciseId);
@@ -1348,10 +1349,10 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 CASE WHEN eg.id IS NOT NULL THEN ec.title ELSE c.title END,
                 CASE WHEN eg.id IS NOT NULL THEN ec.courseIcon ELSE c.courseIcon END)
             FROM ProgrammingExercise p
-              LEFT JOIN p.course c
-              LEFT JOIN p.exerciseGroup eg
-              LEFT JOIN eg.exam e
-              LEFT JOIN e.course ec
+                LEFT JOIN p.course c
+                LEFT JOIN p.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
             WHERE p.id = :exerciseId
             """)
     Optional<DeimosExerciseScopeInfoDTO> findDeimosExerciseScopeInfoById(@Param("exerciseId") long exerciseId);

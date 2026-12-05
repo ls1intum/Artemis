@@ -62,18 +62,18 @@ public interface CourseLearnerProfileRepository extends ArtemisJpaRepository<Cou
     @Query("""
             SELECT clp
             FROM CourseLearnerProfile clp
-            LEFT JOIN FETCH clp.course
+                LEFT JOIN FETCH clp.course
             WHERE clp.learnerProfile.user.login = :login
-                        AND clp.course.startDate <= :now
-                        AND clp.course.endDate >= :now
+                AND clp.course.startDate <= :now
+                AND clp.course.endDate >= :now
             """)
     Set<CourseLearnerProfile> findAllByLoginAndCourseActive(@Param("login") String login, @Param("now") ZonedDateTime now);
 
     @Query("""
-                SELECT clp
-                FROM CourseLearnerProfile clp
+            SELECT clp
+            FROM CourseLearnerProfile clp
                 LEFT JOIN FETCH clp.course
-                WHERE clp.learnerProfile.user.login = :login AND clp.course = :course
+            WHERE clp.learnerProfile.user.login = :login AND clp.course = :course
             """)
     Optional<CourseLearnerProfile> findByLoginAndCourse(@Param("login") String login, @Param("course") Course course);
 

@@ -114,7 +114,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
     @Query("""
             SELECT MAX(result.id)
             FROM ProgrammingSubmission submission
-            JOIN submission.results result
+                JOIN submission.results result
             WHERE submission.id = :submissionId
             """)
     Optional<Long> findLatestResultIdBySubmissionId(@Param("submissionId") long submissionId);
@@ -267,7 +267,7 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
             FROM ProgrammingSubmission s
                 LEFT JOIN ProgrammingSubmission s2
                     ON s2.participation.id = s.participation.id
-                    AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
+                AND (s2.submissionDate > s.submissionDate OR (s2.submissionDate = s.submissionDate AND s2.id > s.id))
             WHERE s.participation.exercise.id = :exerciseId
                 AND s2.id IS NULL
             """)
@@ -383,7 +383,9 @@ public interface ProgrammingSubmissionRepository extends ArtemisJpaRepository<Pr
      * @return true if a newer matching successful TEST result exists
      */
     @Query("""
-            SELECT COUNT(r) > 0 FROM ProgrammingSubmission ps JOIN ps.results r
+            SELECT COUNT(r) > 0
+            FROM ProgrammingSubmission ps
+                JOIN ps.results r
             WHERE ps.participation.id = :participationId AND ps.type = de.tum.cit.aet.artemis.exercise.domain.SubmissionType.TEST
                 AND ps.commitHash = :testsCommitHash AND r.successful = TRUE
                 AND (:baselineLatestResultId IS NULL OR r.id > :baselineLatestResultId)

@@ -40,7 +40,8 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      * @return the due rows, detached
      */
     @Query(value = """
-            SELECT * FROM weaviate_outbox
+            SELECT *
+            FROM weaviate_outbox
             WHERE next_attempt_at <= :now
                 AND origin = 'LIVE'
             ORDER BY id ASC
@@ -57,7 +58,8 @@ public interface WeaviateOutboxRepository extends ArtemisJpaRepository<WeaviateO
      * @return the due rows, detached
      */
     @Query(value = """
-            SELECT * FROM weaviate_outbox
+            SELECT *
+            FROM weaviate_outbox
             WHERE next_attempt_at <= :now
                 AND origin <> 'LIVE'
             ORDER BY id ASC

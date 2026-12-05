@@ -40,17 +40,18 @@ public interface ExamHomeRepository extends ArtemisJpaRepository<Exam, Long> {
 
     @Query("""
             SELECT MIN(CASE WHEN e.visibleDate>:asOf THEN e.visibleDate END) AS visibleAt,
-            MIN(CASE WHEN e.visibleDate<=:asOf AND e.startDate>:soon THEN e.startDate END) AS futureStart
+                MIN(CASE WHEN e.visibleDate<=:asOf AND e.startDate>:soon THEN e.startDate END) AS futureStart
             FROM Exam e
             WHERE e.course.id=:courseId AND e.testExam=FALSE AND e.visibleDate IS NOT NULL AND e.startDate>:asOf
-            AND EXISTS(SELECT registration.id FROM ExamUser registration WHERE registration.exam=e AND registration.user.id=:userId)
+                AND EXISTS(SELECT registration.id FROM ExamUser registration WHERE registration.exam=e AND registration.user.id=:userId)
             """)
     Changes findChanges(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("soon") ZonedDateTime soon);
 
     @Query("""
-            SELECT e.id AS id,e.title AS title,e.startDate AS startDate FROM Exam e
+            SELECT e.id AS id,e.title AS title,e.startDate AS startDate
+            FROM Exam e
             WHERE e.course.id=:courseId AND e.testExam=FALSE AND e.visibleDate<=:asOf AND e.startDate>:asOf AND e.startDate<=:soon
-            AND EXISTS(SELECT registration.id FROM ExamUser registration WHERE registration.exam=e AND registration.user.id=:userId)
+                AND EXISTS(SELECT registration.id FROM ExamUser registration WHERE registration.exam=e AND registration.user.id=:userId)
             ORDER BY e.startDate,e.id
             """)
     List<Item> findUpcoming(@Param("courseId") long courseId, @Param("userId") long userId, @Param("asOf") ZonedDateTime asOf, @Param("soon") ZonedDateTime soon,

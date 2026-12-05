@@ -134,7 +134,7 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
                 answerPost.verifiedBy = :verifier,
                 answerPost.verifiedAt = :verifiedAt
             WHERE answerPost.id = :answerPostId
-                  AND answerPost.verified = FALSE
+                AND answerPost.verified = FALSE
             """)
     int updateVerificationIfUnverified(@Param("answerPostId") long answerPostId, @Param("verifier") User verifier, @Param("verifiedAt") ZonedDateTime verifiedAt);
 
@@ -148,7 +148,7 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
                 answerPost.content = :content,
                 answerPost.updatedDate = :verifiedAt
             WHERE answerPost.id = :answerPostId
-                  AND answerPost.verified = FALSE
+                AND answerPost.verified = FALSE
             """)
     int updateVerificationAndContentIfUnverified(@Param("answerPostId") long answerPostId, @Param("verifier") User verifier, @Param("verifiedAt") ZonedDateTime verifiedAt,
             @Param("content") String content);
@@ -235,8 +235,8 @@ public interface AnswerPostRepository extends ArtemisJpaRepository<AnswerPost, L
     @Query("""
             SELECT a
             FROM AnswerPost a
-            LEFT JOIN FETCH a.author
-            LEFT JOIN FETCH a.post
+                LEFT JOIN FETCH a.author
+                LEFT JOIN FETCH a.post
             WHERE a.post.conversation.course.id = :courseId
             """)
     List<AnswerPost> findAllByCourseId(@Param("courseId") long courseId);

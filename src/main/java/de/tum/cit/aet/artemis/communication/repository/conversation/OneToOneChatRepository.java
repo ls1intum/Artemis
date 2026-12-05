@@ -92,12 +92,12 @@ public interface OneToOneChatRepository extends ArtemisJpaRepository<OneToOneCha
             SELECT chat.id
             FROM OneToOneChat chat
             WHERE chat.course.id = :courseId
-                  AND EXISTS (
+                AND EXISTS (
                         SELECT 1
                         FROM ConversationParticipant participantA
                         WHERE participantA.conversation = chat AND participantA.user.login = :loginA
                   )
-                  AND EXISTS (
+                AND EXISTS (
                         SELECT 1
                         FROM ConversationParticipant participantB
                         WHERE participantB.conversation = chat AND participantB.user.login = :loginB

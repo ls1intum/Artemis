@@ -28,22 +28,25 @@ public interface LectureHomeRepository extends ArtemisJpaRepository<Lecture, Lon
     String ADDED = "CASE WHEN u.createdDate IS NULL THEN a.uploadDate WHEN a.uploadDate > u.createdDate THEN a.uploadDate ELSE u.createdDate END";
 
     String ACCESSIBLE = """
-            FROM Lecture l JOIN l.lectureUnits u
-            LEFT JOIN ExerciseUnit eu ON eu.id=u.id LEFT JOIN eu.exercise e
-            LEFT JOIN AttachmentVideoUnit av ON av.id=u.id LEFT JOIN av.attachment a
+            FROM Lecture l
+                JOIN l.lectureUnits u
+                LEFT JOIN ExerciseUnit eu ON eu.id=u.id
+                LEFT JOIN eu.exercise e
+                LEFT JOIN AttachmentVideoUnit av ON av.id=u.id
+                LEFT JOIN av.attachment a
             WHERE l.course.id=:courseId
-            AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
-            AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
-            AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
+                AND (TYPE(u) <> ExerciseUnit OR (e.course.id=:courseId AND e.exerciseGroup IS NULL
+                    AND (COALESCE(l.course.onlineCourse,FALSE)=FALSE OR EXISTS(SELECT launch.id FROM LtiResourceLaunch launch WHERE launch.exercise=e AND launch.user.id=:userId))
+                    AND (e.mode=de.tum.cit.aet.artemis.exercise.domain.ExerciseMode.INDIVIDUAL OR EXISTS(SELECT t.id FROM Team t JOIN t.students m WHERE t.exercise=e AND m.id=:userId))))
             """;
 
     String BASE = ACCESSIBLE + """
-            AND (u.releaseDate IS NULL OR u.releaseDate<=:asOf) AND (a.releaseDate IS NULL OR a.releaseDate<=:asOf)
-            AND (e.releaseDate IS NULL OR e.releaseDate<=:asOf)
+                AND (u.releaseDate IS NULL OR u.releaseDate<=:asOf) AND (a.releaseDate IS NULL OR a.releaseDate<=:asOf)
+                AND (e.releaseDate IS NULL OR e.releaseDate<=:asOf)
             """;
 
     String PUBLICATION = """
-            CASE WHEN m.releaseDate IS NULL THEN m.addedDate
+                CASE WHEN m.releaseDate IS NULL THEN m.addedDate
                  WHEN m.addedDate IS NULL OR m.releaseDate > m.addedDate THEN m.releaseDate ELSE m.addedDate END
             """;
 

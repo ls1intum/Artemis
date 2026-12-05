@@ -102,7 +102,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO course_athena_config (course_id, grading_feedback_enabled, formative_feedback_enabled)
-            VALUES (:courseId, FALSE, FALSE)
+                VALUES (:courseId, FALSE, FALSE)
             """, nativeQuery = true)
     void initializeAthenaConfig(@Param("courseId") long courseId);
 
@@ -115,7 +115,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO course_configuration (course_id, grade_relevant, data_retention_hold, auto_orchestrator_enabled)
-            VALUES (:courseId, TRUE, FALSE, FALSE)
+                VALUES (:courseId, TRUE, FALSE, FALSE)
             """, nativeQuery = true)
     void initializeCourseConfiguration(@Param("courseId") long courseId);
 
@@ -233,7 +233,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO tutorial_groups_configuration (course_id, use_tutorial_group_channels, use_public_tutorial_group_channels)
-            VALUES (:courseId, FALSE, FALSE)
+                VALUES (:courseId, FALSE, FALSE)
             """, nativeQuery = true)
     void initializeTutorialGroupsConfiguration(@Param("courseId") long courseId);
 
@@ -246,7 +246,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO course_iris_settings (course_id, settings)
-            VALUES (:courseId, '{"enabled":true,"variant":"default","supportLevel":"moderate"}')
+                VALUES (:courseId, '{"enabled":true,"variant":"default","supportLevel":"moderate"}')
             """, nativeQuery = true)
     void initializeIrisCourseSettings(@Param("courseId") long courseId);
 
@@ -259,7 +259,7 @@ public interface CourseDefaultConfigurationsRepository {
     @Transactional // ok because of the insert
     @Query(value = """
             INSERT INTO hyperion_course_settings (course_id, settings)
-            VALUES (:courseId, '{"poolGenerationEnabled":false,"singleChoiceQuestionsPerLectureUnit":12,"multipleChoiceEnabled":false,"multipleChoiceQuestionsPerLectureUnit":12,"multipleChoiceMinCorrectOptions":1,"multipleChoiceMaxCorrectOptions":4,"easyPercent":20,"mediumPercent":50,"hardPercent":30}')
+                VALUES (:courseId, '{"poolGenerationEnabled":false,"singleChoiceQuestionsPerLectureUnit":12,"multipleChoiceEnabled":false,"multipleChoiceQuestionsPerLectureUnit":12,"multipleChoiceMinCorrectOptions":1,"multipleChoiceMaxCorrectOptions":4,"easyPercent":20,"mediumPercent":50,"hardPercent":30}')
             """, nativeQuery = true)
     void initializeHyperionCourseSettings(@Param("courseId") long courseId);
 }

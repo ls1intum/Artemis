@@ -44,7 +44,7 @@ public interface LLMTokenUsageTraceRepository extends ArtemisJpaRepository<LLMTo
     @Query("""
             SELECT DISTINCT t
             FROM LLMTokenUsageTrace t
-            LEFT JOIN FETCH t.llmRequests
+                LEFT JOIN FETCH t.llmRequests
             WHERE t.courseId = :courseId
             """)
     List<LLMTokenUsageTrace> findAllWithRequestsByCourseId(@Param("courseId") long courseId);

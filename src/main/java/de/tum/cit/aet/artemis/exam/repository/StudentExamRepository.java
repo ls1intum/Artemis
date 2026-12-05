@@ -175,7 +175,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
                 LEFT JOIN FETCH e.studentParticipations sp
                 LEFT JOIN FETCH sp.submissions s
             WHERE se.id = :studentExamId
-            	AND se.testRun = :isTestRun
+                AND se.testRun = :isTestRun
             """)
     Optional<StudentExam> findWithExercisesParticipationsSubmissionsById(@Param("studentExamId") long studentExamId, @Param("isTestRun") boolean isTestRun);
 
@@ -206,7 +206,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.examSessions
             WHERE se.exam.id = :examId
-            	AND se.testRun = FALSE
+                AND se.testRun = FALSE
             """)
     Set<StudentExam> findByExamIdWithSessions(@Param("examId") long examId);
 
@@ -246,7 +246,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
             WHERE se.exam.id = :examId
-            	AND se.testRun = FALSE
+                AND se.testRun = FALSE
             """)
     Set<StudentExam> findAllWithoutTestRunsWithExercisesByExamId(@Param("examId") long examId);
 
@@ -254,7 +254,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT se
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND se.testRun = TRUE
+                AND se.testRun = TRUE
             """)
     List<StudentExam> findAllTestRunsByExamId(@Param("examId") Long examId);
 
@@ -279,7 +279,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(se)
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND se.testRun = TRUE
+                AND se.testRun = TRUE
             """)
     long countTestRunsByExamId(@Param("examId") Long examId);
 
@@ -302,8 +302,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(se)
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND (se.started = FALSE OR se.started IS NULL)
-            	AND se.testRun = FALSE
+                AND (se.started = FALSE OR se.started IS NULL)
+                AND se.testRun = FALSE
             """)
     long countStudentExamsNotStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -311,8 +311,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(se)
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND se.started = TRUE
-            	AND se.testRun = FALSE
+                AND se.started = TRUE
+                AND se.testRun = FALSE
             """)
     long countStudentExamsStartedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -320,8 +320,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT COUNT(se)
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND se.submitted = TRUE
-            	AND se.testRun = FALSE
+                AND se.submitted = TRUE
+                AND se.testRun = FALSE
             """)
     long countStudentExamsSubmittedByExamIdIgnoreTestRuns(@Param("examId") long examId);
 
@@ -365,8 +365,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
             WHERE se.exam.id = :examId
-            	AND se.testRun = TRUE
-            	AND se.user.id = :userId
+                AND se.testRun = TRUE
+                AND se.user.id = :userId
             """)
     List<StudentExam> findAllTestRunsWithExercisesByExamIdForUser(@Param("examId") Long examId, @Param("userId") Long userId);
 
@@ -374,8 +374,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se
             FROM StudentExam se
             WHERE se.testRun = FALSE
-            	AND se.exam.id = :examId
-            	AND se.user.id = :userId
+                AND se.exam.id = :examId
+                AND se.user.id = :userId
             ORDER BY se.createdDate ASC, se.id ASC
             LIMIT 1
             """)
@@ -483,7 +483,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
     @Query("""
             SELECT se
             FROM StudentExam se
-            JOIN se.studentParticipations p
+                JOIN se.studentParticipations p
             WHERE se.exam.id = :examId
                 AND p.id = :participationId
             """)
@@ -522,7 +522,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT se.submitted
             FROM StudentExam se
             WHERE se.exam.id = :examId
-            	AND se.user.id = :userId
+                AND se.user.id = :userId
             """)
     Optional<Boolean> isSubmitted(@Param("examId") long examId, @Param("userId") long userId);
 
@@ -615,8 +615,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises e
             WHERE se.testRun = FALSE
-            	AND e.id = :exerciseId
-            	AND se.user.id = :userId
+                AND e.id = :exerciseId
+                AND se.user.id = :userId
             """)
     Optional<StudentExam> findByExerciseIdAndUserId(@Param("exerciseId") Long exerciseId, @Param("userId") Long userId);
 
@@ -624,7 +624,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT MAX(se.workingTime)
             FROM StudentExam se
             WHERE se.testRun = FALSE
-            	AND se.exam.id = :examId
+                AND se.exam.id = :examId
             """)
     Optional<Integer> findMaxWorkingTimeByExamId(@Param("examId") Long examId);
 
@@ -632,7 +632,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             SELECT DISTINCT se.workingTime
             FROM StudentExam se
             WHERE se.testRun = FALSE
-            	AND se.exam.id = :examId
+                AND se.exam.id = :examId
             """)
     Set<Integer> findAllDistinctWorkingTimesByExamId(@Param("examId") Long examId);
 
@@ -641,7 +641,7 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN se.user u
             WHERE se.testRun = FALSE
-            	AND se.exam.id = :examId
+                AND se.exam.id = :examId
             """)
     Set<User> findUsersWithStudentExamsForExam(@Param("examId") Long examId);
 
@@ -666,8 +666,8 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
             FROM StudentExam se
                 LEFT JOIN FETCH se.exercises
             WHERE se.exam.id = :examId
-            	AND se.submitted = FALSE
-            	AND se.testRun = FALSE
+                AND se.submitted = FALSE
+                AND se.testRun = FALSE
             """)
     Set<StudentExam> findAllUnsubmittedWithExercisesByExamId(@Param("examId") Long examId);
 
@@ -984,10 +984,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      * @return number longest working time of the exam
      */
     @Query("""
-                SELECT MAX(se.workingTime)
-                FROM StudentExam se
+            SELECT MAX(se.workingTime)
+            FROM StudentExam se
                 JOIN se.exam e
-                WHERE e.id = :examId
+            WHERE e.id = :examId
             """)
     Integer findLongestWorkingTimeForExam(@Param("examId") Long examId);
 }
