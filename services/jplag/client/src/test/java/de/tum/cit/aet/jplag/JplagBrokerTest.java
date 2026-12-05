@@ -26,8 +26,10 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.activemq.artemis.api.core.ActiveMQException;
 import org.apache.activemq.artemis.api.core.ActiveMQExceptionType;
@@ -257,14 +259,20 @@ class JplagBrokerTest {
         // Interrupt the caller after publication, while it is waiting for its correlated response.
         boolean receiving = false;
         while (System.nanoTime() < deadline) {
-            receiving = Arrays.stream(caller.getStackTrace()).anyMatch(frame -> frame.getMethodName().equals("receiveResult"));
+            var stack = caller.getStackTrace();
+            receiving = Arrays.stream(stack).anyMatch(frame -> frame.getClassName().equals(FutureTask.class.getName()) && frame.getMethodName().equals("get"))
+                    && Arrays.stream(stack).anyMatch(frame -> frame.getClassName().equals(JplagBroker.class.getName()) && frame.getMethodName().equals("receiveResult"));
             if (receiving) {
                 break;
             }
             Thread.sleep(10);
         }
-        caller.interrupt();
-        assertTrue(receiving, "caller reached the CORE receive operation");
+        try {
+            assertTrue(receiving, "caller reached the correlated delivery wait");
+        }
+        finally {
+            caller.interrupt();
+        }
         assertTrue(completed.get(3, TimeUnit.SECONDS));
     }
 
@@ -335,6 +343,8 @@ class JplagBrokerTest {
     }
 
     private Exception downloadFailure(ActiveMQException failure, boolean expire) {
+        var clock = new AtomicLong();
+        long expiration = 100;
         var message = new ClientMessageImpl() {
 
             @Override
@@ -350,12 +360,12 @@ class JplagBrokerTest {
             @Override
             public boolean waitOutputStreamCompletion(long timeout) throws ActiveMQException {
                 if (expire) {
-                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(timeout + 10));
+                    clock.set(expiration);
                 }
                 throw failure;
             }
         };
-        return assertThrows(Exception.class, () -> JplagBroker.download(message, temp.resolve("download"), System.currentTimeMillis() + 100));
+        return assertThrows(Exception.class, () -> JplagBroker.download(message, temp.resolve("download"), expiration, clock::get));
     }
 
     private Path sources(String name, byte[] data) throws IOException {

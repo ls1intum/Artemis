@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 
 import org.apache.activemq.artemis.api.core.ActiveMQException;
 import org.apache.activemq.artemis.api.core.ActiveMQExceptionType;
@@ -111,7 +112,7 @@ public final class JplagBroker implements AutoCloseable {
             throw interrupted(e);
         }
         finally {
-            Files.deleteIfExists(archive);
+            deleteTemporaryFile(archive);
         }
 
         // Stage on the target filesystem so a timeout, interrupted download or rejection preserves any existing report.
@@ -136,7 +137,16 @@ public final class JplagBroker implements AutoCloseable {
             throw interrupted(e);
         }
         finally {
-            Files.deleteIfExists(staged);
+            deleteTemporaryFile(staged);
+        }
+    }
+
+    private static void deleteTemporaryFile(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        }
+        catch (IOException e) {
+            LOG.log(System.Logger.Level.WARNING, "Could not delete temporary JPlag file " + file, e);
         }
     }
 
@@ -333,11 +343,15 @@ public final class JplagBroker implements AutoCloseable {
     }
 
     static void download(ClientMessage message, Path file, long expiration) throws ActiveMQException, IOException {
+        download(message, file, expiration, System::currentTimeMillis);
+    }
+
+    static void download(ClientMessage message, Path file, long expiration, LongSupplier now) throws ActiveMQException, IOException {
         SourceArchive.requireSize(Integer.toUnsignedLong(message.getBodySize()), SourceArchive.MAX_BYTES);
         try (var output = SourceArchive.boundedFile(file)) {
             try {
                 message.setOutputStream(output);
-                if (message.waitOutputStreamCompletion(remaining(expiration))) {
+                if (message.waitOutputStreamCompletion(remaining(expiration, now.getAsLong()))) {
                     return;
                 }
             }
@@ -346,7 +360,7 @@ public final class JplagBroker implements AutoCloseable {
                     throw localFailure;
                 }
                 // CORE 2.57 reports its body timeout as AMQ219028. Disconnects and interrupted streams must remain eligible for redelivery.
-                if (!(e instanceof ActiveMQLargeMessageException) || e.getMessage() == null || !e.getMessage().startsWith("AMQ219028") || System.currentTimeMillis() < expiration) {
+                if (!(e instanceof ActiveMQLargeMessageException) || e.getMessage() == null || !e.getMessage().startsWith("AMQ219028") || now.getAsLong() < expiration) {
                     throw e;
                 }
             }
@@ -384,9 +398,11 @@ public final class JplagBroker implements AutoCloseable {
                 transport.getParams().putIfAbsent(TransportConstants.NETTY_CONNECT_TIMEOUT, (int) callTimeout);
             }
             var factory = locator.createSessionFactory(username, password);
+            remaining(expiration);
             var session = factory.createSession(username, password, false, false, false, false, 0);
-            ensureQueue(session, JOBS);
-            ensureQueue(session, RESULTS);
+            ensureQueue(session, JOBS, expiration);
+            ensureQueue(session, RESULTS, expiration);
+            remaining(expiration);
             action.run(session);
         }
         catch (ActiveMQInterruptedException e) {
@@ -425,17 +441,20 @@ public final class JplagBroker implements AutoCloseable {
         }
     }
 
-    private static void ensureQueue(ClientSession session, String name) throws ActiveMQException, IOException {
+    private static void ensureQueue(ClientSession session, String name, long expiration) throws ActiveMQException, IOException {
+        remaining(expiration);
         var queueName = SimpleString.of(name);
         var queue = session.queueQuery(queueName);
         if (!queue.isExists()) {
             try {
+                remaining(expiration);
                 session.createQueue(QueueConfiguration.of(queueName).setAddress(queueName).setRoutingType(RoutingType.ANYCAST).setDurable(true).setAutoDelete(false)
                         .setAutoCreateAddress(true));
                 return;
             }
             catch (ActiveMQQueueExistsException ignored) {
                 // A concurrent core or worker finished creating the same durable queue.
+                remaining(expiration);
                 queue = session.queueQuery(queueName);
             }
         }
@@ -445,7 +464,11 @@ public final class JplagBroker implements AutoCloseable {
     }
 
     private static long remaining(long expiration) throws IOException {
-        long millis = expiration - System.currentTimeMillis();
+        return remaining(expiration, System.currentTimeMillis());
+    }
+
+    private static long remaining(long expiration, long now) throws IOException {
+        long millis = expiration - now;
         if (millis <= 0) {
             throw new SourceArchive.DeadlineExceededException("Timed out waiting for JPlag");
         }
