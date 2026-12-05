@@ -92,9 +92,7 @@ export class AccountService implements IAccountService {
 
     private handleSideEffectsWhenUserLogsInOrOut(): void {
         const isAuthenticated = this.authenticated();
-        // Alert subscribers about user updates, that is when the user logs in or logs out (undefined).
         const user = isAuthenticated ? untracked(() => this.userIdentity()) : undefined;
-        this.authenticationState.next(user);
 
         // We only subscribe the feature toggle updates when the user is logged in, otherwise we unsubscribe them.
         if (user) {
@@ -106,6 +104,8 @@ export class AccountService implements IAccountService {
             }
             this.featureToggleService.unsubscribeFeatureToggleUpdates();
         }
+        // Subscribers can immediately watch a topic on the client created for this sign-in.
+        this.authenticationState.next(user);
     }
 
     private fetch(): Observable<HttpResponse<User>> {

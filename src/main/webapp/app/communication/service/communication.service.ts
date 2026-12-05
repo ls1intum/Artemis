@@ -36,7 +36,7 @@ import { User } from 'app/account/user/user.model';
 import { PlagiarismCase } from 'app/plagiarism/shared/entities/PlagiarismCase';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import dayjs from 'dayjs/esm';
-import { BehaviorSubject, Observable, ReplaySubject, Subscription, catchError, filter, finalize, forkJoin, map, of, switchMap, take, tap, throwError } from 'rxjs';
+import { BehaviorSubject, EMPTY, Observable, ReplaySubject, Subscription, catchError, finalize, forkJoin, map, of, switchMap, take, tap, throwError } from 'rxjs';
 import { CourseConversationsService } from 'app/communication/service/course-conversations.service';
 import { onError } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -84,9 +84,10 @@ export class CommunicationService implements OnDestroy {
         this.activeConversationSubscription = this.accountService
             .getAuthenticationState()
             .pipe(
-                filter((user): user is User => !!user),
-                take(1),
                 switchMap((user) => {
+                    if (!user) {
+                        return EMPTY;
+                    }
                     this.user = user;
 
                     const conversationTopic = `/topic/user/${this.user.id}/notifications/conversations`;

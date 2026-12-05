@@ -1,29 +1,9 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
-import {
-    EMPTY,
-    Observable,
-    ReplaySubject,
-    Subject,
-    Subscription,
-    catchError,
-    defer,
-    filter,
-    finalize,
-    map,
-    merge,
-    of,
-    switchMap,
-    take,
-    takeWhile,
-    tap,
-    throwError,
-    timer,
-} from 'rxjs';
+import { EMPTY, Observable, ReplaySubject, Subject, Subscription, catchError, defer, filter, finalize, map, merge, of, switchMap, takeWhile, tap, throwError, timer } from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AccountService } from 'app/core/auth/account.service';
-import { User } from 'app/account/user/user.model';
 import { ConversationWebsocketDTO } from 'app/communication/shared/entities/conversation/conversation-websocket-dto.model';
 import { CommunicationCrudAction, CommunicationWebsocketChannelPrefix, RouteComponents } from 'app/communication/communication.util';
 import { ConversationDTO } from 'app/communication/shared/entities/conversation/conversation.model';
@@ -116,9 +96,10 @@ export class CourseConversationsService implements OnDestroy {
         this.activeConversationSubscription = this.accountService
             .getAuthenticationState()
             .pipe(
-                filter((user): user is User => !!user),
-                take(1),
                 switchMap((user) => {
+                    if (!user) {
+                        return EMPTY;
+                    }
                     this.userId = user.id!;
                     const conversationTopic = `/topic/user/${this.userId}/notifications/conversations`;
                     return this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic);

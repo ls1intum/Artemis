@@ -123,12 +123,12 @@ export class TeamsComponent implements OnInit, OnDestroy {
      * Life cycle hook to indicate component creation is done
      */
     ngOnInit() {
+        this.initTeamFilter();
         void this.accountService.identity().then((user: User | undefined) => {
             this.currentUser.set(user);
             this.isAdmin.set(this.accountService.isAdmin());
+            this.loadAll();
         });
-        this.initTeamFilter();
-        this.loadAll();
     }
 
     /**

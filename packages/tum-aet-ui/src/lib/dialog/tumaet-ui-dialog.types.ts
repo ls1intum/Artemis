@@ -84,9 +84,9 @@ export class TumAetUiDialogRef<R = unknown, T = unknown> {
         }
         this.settled = true;
         this.dispose();
+        // Observable-only consumers may dismiss the dialog or close it with a promise that rejects.
+        void this.result.catch(() => {});
         if (dismissed) {
-            // Observable-only consumers need not attach a rejection handler for cancellation.
-            void this.result.catch(() => {});
             this.rejectResult(reason);
             this.dismissEvents.next(reason);
         } else {
