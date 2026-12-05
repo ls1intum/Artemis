@@ -1222,17 +1222,155 @@ describe('QuizQuestionPoolComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="pool-settings-summary"]')).toBeNull();
     });
 
-    it('should show the empty state with a build action while the pool has no items', () => {
+    it('sets up an empty course with its saved generation parameters and starts the first build', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        const buildSpy = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const pending = new Subject<void>();
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        const saveParameters = vi.spyOn(poolService, 'updateSettings');
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 24 }));
         component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 24, missing: 24 });
+        const unit = {
+            lectureUnitId: 7,
+            lectureUnitName: 'Sorting',
+            competencyId: 1,
+            competencyTitle: 'Lists',
+            excluded: false,
+            materialChanged: false,
+            questionCount: 0,
+            approvedCount: 0,
+        };
+        component.lectureUnits.set([unit, { ...unit, competencyId: 2 }, { ...unit, lectureUnitId: 8, excluded: true }]);
         fixture.detectChanges();
 
-        const emptyState = fixture.nativeElement.querySelector('[data-testid="pool-progress-empty"]');
-        expect(emptyState).not.toBeNull();
-        emptyState.querySelector('button').click();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('24');
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-sources"]').textContent.trim()).toBe('1');
+        expect(component.lectureUnitCount()).toBe(2);
+        fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').click();
+        component.setupSmartQuizzes();
+        expect(overnight).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(build).not.toHaveBeenCalled();
+        pending.next();
+        pending.complete();
+        fixture.detectChanges();
 
-        expect(buildSpy).toHaveBeenCalledWith(1);
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.settings()).toEqual({ ...settings, studentPracticeEnabled: true, poolGenerationEnabled: true });
+        expect(saveParameters).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup"]')).toBeNull();
+    });
+
+    it('allows a private first build without changing access or scheduling', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess');
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        fixture.detectChanges();
+        const manual = fixture.nativeElement.querySelector('[data-testid="pool-manual-options"]');
+        manual.querySelector('summary').click();
+        manual.querySelector('[data-testid="pool-manual-build-button"]').click();
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(access).not.toHaveBeenCalled();
+        expect(overnight).not.toHaveBeenCalled();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]')).toBeNull();
+    });
+
+    it('waits for the new plan after changing question counts before offering setup', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        const updated = { ...settings, singleChoiceQuestionsPerLectureUnit: 6 };
+        vi.spyOn(poolService, 'updateSettings').mockReturnValue(of(updated));
+        const pending = new Subject<{ planned: number; missing: number }>();
+        vi.mocked(poolService.getPlan).mockReturnValue(pending);
+        component.saveSettings(updated);
+        fixture.detectChanges();
+        const button = fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]');
+        expect(button.disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]')).toBeNull();
+        pending.next({ planned: 6, missing: 6 });
+        fixture.detectChanges();
+        expect(button.disabled).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-estimate"]').textContent.trim()).toBe('6');
+    });
+
+    it('distinguishes an unavailable plan from an empty plan, retries, and leaves setup to instructors', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.mocked(poolService.getProgress).mockReturnValue(of({ ...progress, total: 0 }));
+        vi.mocked(poolService.getPlan)
+            .mockReturnValueOnce(throwError(() => new Error('offline')))
+            .mockReturnValue(of({ planned: 0, missing: 0 }));
+        const overnight = vi.spyOn(poolService, 'updateOvernightGeneration');
+        component.refresh();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-unavailable"]')).not.toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-no-material"]')).toBeNull();
+        component.refresh();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-no-material"] a').getAttribute('href')).toBe('/course-management/1/lectures');
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').disabled).toBe(true);
+        component.setupSmartQuizzes();
+        component.course.set({ isAtLeastEditor: true } as Course);
+        component.plan.set({ planned: 12, missing: 12 });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]')).toBeNull();
+        component.setupSmartQuizzes();
+        expect(overnight).not.toHaveBeenCalled();
+    });
+
+    it('refreshes persisted options after a partial setup, allowing the instructor to retry', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.mocked(poolService.getProgress).mockReturnValue(of({ ...progress, total: 0 }));
+        vi.mocked(poolService.getPlan).mockReturnValue(of({ planned: 12, missing: 12 }));
+        component.refresh();
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        vi.spyOn(poolService, 'updateStudentPracticeAccess')
+            .mockReturnValueOnce(throwError(() => new Error('offline')))
+            .mockReturnValue(of(undefined));
+        vi.mocked(poolService.getSettings)
+            .mockReturnValueOnce(of({ ...settings, poolGenerationEnabled: true }))
+            .mockReturnValue(of({ ...settings, poolGenerationEnabled: true, studentPracticeEnabled: true }));
+        const build = vi
+            .spyOn(poolService, 'startBuild')
+            .mockReturnValueOnce(throwError(() => new Error('unavailable')))
+            .mockReturnValue(of({ started: false, enqueued: 0 }));
+        const error = vi.spyOn(alertService, 'error');
+        const warning = vi.spyOn(alertService, 'warning');
+        component.setupSmartQuizzes();
+        expect(build).not.toHaveBeenCalled();
+        expect(component.settings()?.poolGenerationEnabled).toBe(true);
+        expect(error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.enableFailed');
+        component.setupSmartQuizzes();
+        expect(error).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.setup.buildFailedOvernightEnabled');
+        expect(component.isStartingBuild()).toBe(false);
+        expect(component.isSavingSettings()).toBe(false);
+        component.setupSmartQuizzes();
+        expect(warning).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.progress.alreadyRunning');
+    });
+
+    it('finishes an accepted setup for the original course after navigation', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
+        params.next({ courseId: '1' });
+        component.progress.set({ ...progress, total: 0 });
+        component.plan.set({ planned: 12, missing: 12 });
+        const pending = new Subject<void>();
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(pending);
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(undefined));
+        const build = vi.spyOn(poolService, 'startBuild').mockReturnValue(of({ started: true, enqueued: 12 }));
+        component.setupSmartQuizzes();
+        params.next({ courseId: '2' });
+        pending.next();
+        pending.complete();
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, true);
+        expect(build).toHaveBeenCalledExactlyOnceWith(1);
+        expect(component.settings()).toEqual(settings);
+        expect(component.isStartingBuild()).toBe(false);
     });
 
     it('should explain the missing local model and offer no build while the server has none configured', () => {
@@ -1242,7 +1380,7 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(component.isModelMissing()).toBe(true);
         expect(fixture.nativeElement.querySelector('[data-testid="pool-model-missing"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="pool-progress-empty"] button').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="pool-setup-button"]').disabled).toBe(true);
 
         component.progress.set({ ...progress, total: 0 });
         fixture.detectChanges();
