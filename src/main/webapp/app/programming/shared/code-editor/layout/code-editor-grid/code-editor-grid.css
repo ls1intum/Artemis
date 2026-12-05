@@ -22,9 +22,9 @@
     width: calc(50px + var(--spacing-divider)) !important;
 }
 
-/* As high as the bar of the collapsed panel: its height plus the 1px border. */
+/* As high as the card of the collapsed panel: the bar, its 1px border, and the 1px border of the card above and below. */
 .editor-wrapper .collapsed--vertical {
-    height: calc(var(--title-bar-height) + 1px) !important;
+    height: calc(var(--title-bar-height) + 3px) !important;
 }
 
 .editor-wrapper .editor-statusbar {
@@ -249,6 +249,8 @@
 }
 
 .editor-sidebar-left.collapsed--horizontal .editor-panel-header {
+    /* The padding and border stay inside the width of the collapsed panel. */
+    box-sizing: border-box;
     height: 100%;
     width: 100%;
 }
@@ -325,6 +327,8 @@
 }
 
 .editor-sidebar-right.collapsed--horizontal .editor-panel-header {
+    /* The padding and border stay inside the width of the collapsed panel. */
+    box-sizing: border-box;
     height: 100%;
     width: 100%;
 }
