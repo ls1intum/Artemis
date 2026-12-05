@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionExerciseGenerationEnabled;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 
 /** Restores captured repository heads without overwriting later instructor commits. */
 @Lazy
@@ -34,9 +36,12 @@ public class GenerationRepositoryRevertService {
 
     private final GitService gitService;
 
+    private final GenerationRepositoryPublication publication;
+
     private final TempFileUtilService tempFileUtilService;
 
-    public GenerationRepositoryRevertService(GitService gitService, TempFileUtilService tempFileUtilService) {
+    public GenerationRepositoryRevertService(GitService gitService, TempFileUtilService tempFileUtilService, ProgrammingExerciseRepository programmingExerciseRepository) {
+        this.publication = new GenerationRepositoryPublication(gitService, programmingExerciseRepository);
         this.gitService = gitService;
         this.tempFileUtilService = tempFileUtilService;
     }
@@ -62,6 +67,16 @@ public class GenerationRepositoryRevertService {
             if (!stillOwnsMutationSlot.getAsBoolean()) {
                 log.error("Stopped reverting generated changes for exercise {} because this node lost the exercise mutation slot before resetting {}", exercise.getId(),
                         repositoryType);
+                return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
+            }
+            try {
+                publication.checkCourseOpen(exercise.getId());
+            }
+            catch (AccessForbiddenException e) {
+                if (reverted.isEmpty()) {
+                    throw e;
+                }
+                log.info("Course closed after reverting {} for exercise {}", reverted, exercise.getId());
                 return new RepositoryRevertResult(false, List.copyOf(reverted), mutationAttempted);
             }
             var resetResult = revertRepository(exercise.getId(), repositoryType, uri, head, baseline.expectedCurrentHeadFor(repositoryType), repositoryBranch);
@@ -121,7 +136,7 @@ public class GenerationRepositoryRevertService {
                     throw new IllegalStateException("Current repository HEAD " + currentHead + " differs from the generated commit " + expectedCurrentHead);
                 }
                 mutationAttempted = true;
-                gitService.resetToCommitAndForcePush(repository, head, expectedCurrentHead, repositoryBranch);
+                publication.restoreHead(exerciseId, uri, repository, repositoryBranch, expectedCurrentHead, head);
             }
             refreshCachedCheckout(uri, repositoryBranch);
             log.info("Reverted the {} repository of exercise {} back to its pre-generated commit {}", repositoryType, exerciseId, head);

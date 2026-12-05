@@ -516,6 +516,16 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                 testFetchSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
                 commitFile(git, "instructor-aux.txt");
                 testPushSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+
+                course.setEndDate(ZonedDateTime.now().minusHours(1));
+                courseRepository.saveAndFlush(course);
+                testFetchSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+                commitFile(git, "after-extension.txt");
+                testPushReturnsForbidden(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+
+                course.setEndDate(ZonedDateTime.now().plusDays(1));
+                courseRepository.saveAndFlush(course);
+                testPushSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
             }
         }
 

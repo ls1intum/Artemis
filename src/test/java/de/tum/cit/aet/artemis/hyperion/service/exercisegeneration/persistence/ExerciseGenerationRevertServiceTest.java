@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.hyperion.dto.GenerationMode;
 import de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.history.GenerationVersionRecoveryService;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 
 /**
  * Tests repository reset and retry behavior against canonical recovery pairs, with Git and persistence mocked.
@@ -50,6 +53,8 @@ class ExerciseGenerationRevertServiceTest {
     private TempFileUtilService tempFileUtilService;
 
     private ExerciseGenerationRevertService revertService;
+
+    private final ProgrammingExerciseTestRepository programmingExerciseRepository = mock(ProgrammingExerciseTestRepository.class);
 
     private ProgrammingExercise exercise;
 
@@ -80,8 +85,9 @@ class ExerciseGenerationRevertServiceTest {
         when(persistenceService.canRestoreGrading(any(Long.class), any(), any())).thenReturn(true);
         when(persistenceService.canRestoreProblemStatementAndTitle(any(), any(), any(), any(), any())).thenReturn(true);
         when(persistenceService.resyncAfterRevertWithSignal(any(), any(), any(), any(), any(), any(), any(), anyMap(), any(), any(), any())).thenReturn(true);
-        revertService = new ExerciseGenerationRevertService(recovery, metadata, testCases, new GenerationRepositoryRevertService(gitService, tempFileUtilService),
-                persistenceService, DEFAULT_BRANCH, new de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService(
+        revertService = new ExerciseGenerationRevertService(recovery, metadata, testCases,
+                new GenerationRepositoryRevertService(gitService, tempFileUtilService, programmingExerciseRepository), persistenceService, DEFAULT_BRANCH,
+                new de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService(
                         new de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService(), false));
 
         templateUri = mock(LocalVCRepositoryUri.class);
@@ -194,8 +200,8 @@ class ExerciseGenerationRevertServiceTest {
     void failedUndoPreflightDoesNotLeaveAnOrdinaryMutationReservation() {
         var provider = new de.tum.cit.aet.artemis.core.service.distributed.local.LocalDataProviderService();
         var live = new de.tum.cit.aet.artemis.hyperion.service.exercisegeneration.orchestration.GenerationLiveSaveService(provider, true);
-        revertService = new ExerciseGenerationRevertService(recovery, metadata, testCases, new GenerationRepositoryRevertService(gitService, tempFileUtilService),
-                persistenceService, DEFAULT_BRANCH, live);
+        revertService = new ExerciseGenerationRevertService(recovery, metadata, testCases,
+                new GenerationRepositoryRevertService(gitService, tempFileUtilService, programmingExerciseRepository), persistenceService, DEFAULT_BRANCH, live);
         recordBaseline("job-1", GenerationMode.ADAPT, preRunHeads(), postRunHeads(), "old statement", "Old Title");
         when(persistenceService.canRestoreGrading(any(Long.class), any(), any())).thenThrow(new IllegalStateException("grading unavailable"));
 
@@ -267,6 +273,31 @@ class ExerciseGenerationRevertServiceTest {
                 eq(preRunHeads()), any(), any(), any());
         assertThat(revertService.findRevertibleJobId(77L)).isEmpty();
         assertThat(revertService.revert(exercise, user, () -> true)).isEmpty();
+    }
+
+    @Test
+    void courseClosureBeforeTheFirstResetReturnsForbidden() throws Exception {
+        when(programmingExerciseRepository.findCourseEndForAuthoring(77L)).thenReturn(ZonedDateTime.now().minusDays(1));
+        recordBaseline("job-1", GenerationMode.ADAPT, preRunHeads(), postRunHeads(), "old statement", "Old Title");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> revertService.revert(exercise, user, () -> true)).isInstanceOf(AccessForbiddenException.class);
+        verify(gitService, never()).getOrCheckoutRepositoryOnBranch(any(), any(Path.class), any());
+    }
+
+    @Test
+    void courseClosureAfterTheTemplateResetReportsThePartialRevert() throws Exception {
+        when(programmingExerciseRepository.findCourseEndForAuthoring(77L)).thenReturn(ZonedDateTime.now().plusDays(1), ZonedDateTime.now().minusDays(1));
+        when(gitService.getLastCommitHash(templateUri, DEFAULT_BRANCH)).thenReturn("adapted-template");
+        recordBaseline("job-1", GenerationMode.ADAPT, preRunHeads(), postRunHeads(), "old statement", "Old Title");
+
+        assertThat(revertService.revert(exercise, user, () -> true)).hasValueSatisfying(result -> {
+            assertThat(result.fullyReverted()).isFalse();
+            assertThat(result.mutationAttempted()).isTrue();
+            assertThat(result.revertedRepositories()).containsExactly(RepositoryType.TEMPLATE);
+        });
+        verify(gitService).resetToCommitAndForcePush(templateRepo, "sha-template", "adapted-template", DEFAULT_BRANCH);
+        verify(gitService, never()).getOrCheckoutRepositoryOnBranch(eq(solutionUri), any(Path.class), any());
+        verify(recovery, never()).consumed(any());
     }
 
     @Test

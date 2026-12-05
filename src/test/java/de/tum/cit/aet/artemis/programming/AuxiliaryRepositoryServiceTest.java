@@ -12,8 +12,10 @@ import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
+import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 
 class AuxiliaryRepositoryServiceTest extends AbstractProgrammingIntegrationIndependentTest {
 
@@ -39,17 +41,17 @@ class AuxiliaryRepositoryServiceTest extends AbstractProgrammingIntegrationIndep
     }
 
     @Test
-    void shouldReturnTrueIfAuxiliaryRepositoryOfExercise() {
-        auxiliaryRepositoryRepository.save(createAuxiliaryRepository("test", "test", "test", programmingExerciseBeforeUpdate, null));
-
-        assertThat(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("test", programmingExerciseBeforeUpdate)).isTrue();
-    }
-
-    @Test
-    void shouldReturnFalseIfNotAuxiliaryRepositoryOfExercise() {
-        auxiliaryRepositoryRepository.save(createAuxiliaryRepository("test", "test", "test", programmingExerciseBeforeUpdate, null));
-
-        assertThat(auxiliaryRepositoryService.isAuxiliaryRepositoryOfExercise("asd", programmingExerciseBeforeUpdate)).isFalse();
+    void resolvesTheRegisteredAuxiliaryLocationAfterChangingTheInstallationUrl() {
+        var registered = auxiliaryRepositoryRepository
+                .save(createAuxiliaryRepository("display", "work", "https://old.example/artemis/git/ABC/abc-extras.git", programmingExerciseBeforeUpdate, null));
+        long exerciseId = programmingExerciseBeforeUpdate.getId();
+        var moved = new LocalVCRepositoryUri("https://new.example/new-context/git/ABC/abc-extras.git");
+        assertThat(auxiliaryRepositoryService.findByRepositoryUri(exerciseId, moved))
+                .contains(new AuxiliaryRepositoryLocationDTO(registered.getId(), registered.getName(), registered.getRepositoryUri()));
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/ABC/abc-Extras.git"))).isFalse();
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/OTHER/other-extras.git"))).isFalse();
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/ABC/abc-display.git"))).isFalse();
+        assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId + 1, moved)).isFalse();
     }
 
     @Test

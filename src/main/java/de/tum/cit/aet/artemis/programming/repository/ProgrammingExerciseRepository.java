@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.assessment.dto.dashboard.ExerciseMapEntryDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.repository.base.DynamicSpecificationRepository;
@@ -302,6 +303,8 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT pe
             FROM ProgrammingExercise pe
                 LEFT JOIN FETCH pe.submissionPolicy
+                LEFT JOIN FETCH pe.templateParticipation
+                LEFT JOIN FETCH pe.solutionParticipation
                 LEFT JOIN FETCH pe.course
                 LEFT JOIN FETCH pe.exerciseGroup eg
                 LEFT JOIN FETCH eg.exam e
@@ -346,6 +349,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT new de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO(
                 pe.id,
                 CASE WHEN eg.id IS NOT NULL THEN ec.id ELSE c.id END,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
                 pe.mode,
                 pe.allowOfflineIde,
                 pe.startDate,
@@ -354,8 +358,10 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
                 pe.assessmentType,
                 e.id,
                 e.startDate,
-                e.examMode)
+                e.examMode, template.repositoryUri, solution.repositoryUri, pe.testRepositoryUri)
             FROM ProgrammingExercise pe
+                LEFT JOIN pe.templateParticipation template
+                LEFT JOIN pe.solutionParticipation solution
                 LEFT JOIN pe.course c
                 LEFT JOIN pe.exerciseGroup eg
                 LEFT JOIN eg.exam e
@@ -363,6 +369,80 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             WHERE pe.projectKey = :projectKey
             """)
     List<GitRepositoryAccessDTO> findAccessProjectionByProjectKey(@Param("projectKey") String projectKey);
+
+    @FunctionalInterface
+    interface RefPublication<T, E extends Exception> {
+
+        T publish(GitRepositoryAccessDTO exercise, List<Long> participationIds) throws E;
+    }
+
+    /**
+     * Look up the academic context used to authorize the Git operation.
+     *
+     * @param <T>         the result of the Git publication
+     * @param <E>         the exception raised by the Git operation
+     * @param projectKey  the project of the authorized repository
+     * @param uri         the exact repository URI
+     * @param publication the final authorization and ref update
+     * @return the result of publishing the refs
+     */
+    default <T, E extends Exception> T publishRepositoryRefs(String projectKey, String uri, RefPublication<T, E> publication) throws E {
+        var exercise = getPublicationScope(projectKey);
+        return publication.publish(exercise, findParticipationIdsForRepository(exercise.exerciseId(), uri));
+    }
+
+    /**
+     * Publish a delegated change to a registered staff repository in its course authoring period.
+     *
+     * @param exerciseId  the exercise authorized for this job
+     * @param projectKey  the project of the target repository
+     * @param uri         the exact repository URI
+     * @param publication the final, local Git operation
+     */
+    default void publishAuthoringRefs(long exerciseId, String projectKey, String uri, Runnable publication) {
+        publishRepositoryRefs(projectKey, uri, (scope, ignored) -> {
+            if (scope.exerciseId() != exerciseId
+                    || !(uri.equals(scope.templateRepositoryUri()) || uri.equals(scope.solutionRepositoryUri()) || uri.equals(scope.testRepositoryUri()))) {
+                throw new AccessForbiddenException("The authoring job's repository changed.");
+            }
+            de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline.checkCourseOpen(scope.courseEndDate());
+            publication.run();
+            return null;
+        });
+    }
+
+    private GitRepositoryAccessDTO getPublicationScope(String projectKey) {
+        var exercises = findAccessProjectionByProjectKey(projectKey);
+        if (exercises.size() != 1) {
+            throw new AccessForbiddenException("The owning programming exercise could not be determined.");
+        }
+        return exercises.getFirst();
+    }
+
+    @Query(value = """
+            SELECT id
+            FROM participation
+            WHERE exercise_id = :exerciseId
+                AND repository_url = :uri
+            """, nativeQuery = true)
+    List<Long> findParticipationIdsForRepository(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
+
+    /**
+     * Read the current course deadline for an asynchronous authoring job.
+     *
+     * @param exerciseId the programming exercise
+     * @return the course end, or null when unset
+     */
+    @Query("""
+            SELECT CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE pe.id = :exerciseId
+            """)
+    ZonedDateTime findCourseEndForAuthoring(@Param("exerciseId") long exerciseId);
 
     /**
      * Reads the titles of an exercise and of its course, for messages that name the exercise a user accessed. As for the access projection, the course is taken from the

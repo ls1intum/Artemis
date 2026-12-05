@@ -2,6 +2,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { ParticipationType } from 'app/exercise/shared/entities/participation/participation.model';
 
 export class ProgrammingExerciseStudentParticipation extends StudentParticipation {
+    public repositoryWriteAccess?: { writable: boolean; deadline?: string };
     public repositoryUri?: string;
     public buildPlanId?: string;
     public branch?: string;

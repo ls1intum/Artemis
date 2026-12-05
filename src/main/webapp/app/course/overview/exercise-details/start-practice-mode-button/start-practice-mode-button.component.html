@@ -4,7 +4,9 @@
     @if (isTeamExercise()) {
         <span class="sr-only" data-testid="start-practice-team-hint" [id]="teamHintId">{{ teamHint }}</span>
     }
-    @if (isProgrammingExercise()) {
+    @if (practiceClosed()) {
+        <span class="text-sm" jhiTranslate="artemisApp.programmingExercise.repositoryIsLocked.practiceClosed"></span>
+    } @else if (isProgrammingExercise()) {
         <button
             type="button"
             jhi-exercise-action-button

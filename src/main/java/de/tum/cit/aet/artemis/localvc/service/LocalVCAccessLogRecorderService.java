@@ -123,7 +123,7 @@ public class LocalVCAccessLogRecorderService {
                     return Optional.of(new AccessLogTarget.OfParticipation(owner.get().getId()));
                 }
             }
-            return staffRepositoryTargetOf(exerciseId, repositoryTypeOrUserName).map(AccessLogTarget.class::cast);
+            return staffRepositoryTargetOf(exerciseId, repositoryUri).map(AccessLogTarget.class::cast);
         }
         catch (RuntimeException e) {
             log.warn("Could not find the repository {} of exercise {} for the VCS access log, so the operation is not logged", repositoryUri, exerciseId, e);
@@ -134,19 +134,20 @@ public class LocalVCAccessLogRecorderService {
     /**
      * The target of the tests or an auxiliary repository, which belong to the exercise and have no participation.
      *
-     * @param exerciseId               the exercise the repository belongs to
-     * @param repositoryTypeOrUserName the repository type, or the login of the student the repository belongs to
+     * @param exerciseId    the exercise the repository belongs to
+     * @param repositoryUri the requested repository
      * @return the target, empty if the name is that of the template, the solution, or of no auxiliary repository of the exercise
      */
-    public Optional<AccessLogTarget.OfStaffRepository> staffRepositoryTargetOf(long exerciseId, String repositoryTypeOrUserName) {
+    public Optional<AccessLogTarget.OfStaffRepository> staffRepositoryTargetOf(long exerciseId, LocalVCRepositoryUri repositoryUri) {
+        String repositoryTypeOrUserName = repositoryUri.getRepositoryTypeOrUserName();
         if (repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return Optional.of(new AccessLogTarget.OfStaffRepository(exerciseId, RepositoryType.TESTS, null, null));
         }
         if (repositoryTypeOrUserName.equals(RepositoryType.TEMPLATE.toString()) || repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString())) {
             return Optional.empty();
         }
-        return auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise(repositoryTypeOrUserName, exerciseId)
-                .map(auxiliaryRepositoryId -> new AccessLogTarget.OfStaffRepository(exerciseId, RepositoryType.AUXILIARY, auxiliaryRepositoryId, repositoryTypeOrUserName));
+        return auxiliaryRepositoryService.findByRepositoryUri(exerciseId, repositoryUri)
+                .map(repository -> new AccessLogTarget.OfStaffRepository(exerciseId, RepositoryType.AUXILIARY, repository.id(), repository.name()));
     }
 
     /**
@@ -484,7 +485,7 @@ public class LocalVCAccessLogRecorderService {
                 vcsAccessLogService.ifPresent(service -> service.saveAccessLog(user, participationId, action, mechanism, "", request.getRemoteAddr()));
                 return;
             }
-            var staffRepository = staffRepositoryTargetOf(exerciseId, repositoryTypeOrUserName);
+            var staffRepository = staffRepositoryTargetOf(exerciseId, localVCRepositoryUri);
             staffRepository.ifPresent(
                     target -> vcsAccessLogService.ifPresent(service -> service.saveStaffRepositoryAccessLog(user, target, action, mechanism, "", request.getRemoteAddr())));
         }

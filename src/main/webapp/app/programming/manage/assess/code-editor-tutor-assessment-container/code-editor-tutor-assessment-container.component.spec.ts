@@ -41,7 +41,7 @@ import { ProgrammingExerciseService } from 'app/programming/manage/services/prog
 import { CodeEditorRepositoryFileService } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { CodeEditorFileBrowserComponent } from 'app/programming/manage/code-editor/file-browser/code-editor-file-browser.component';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
-import { FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { DomainType, FileType } from 'app/programming/shared/code-editor/model/code-editor.model';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TranslateService } from '@ngx-translate/core';
 import { AssessmentAfterComplaint } from 'app/assessment/manage/complaints-for-tutor/complaints-for-tutor.component';
@@ -329,6 +329,95 @@ describe('CodeEditorTutorAssessmentContainerComponent', () => {
         getFilesWithContentStub.mockRestore();
         getFileStub.mockRestore();
         fixture.destroy();
+    });
+
+    it('fetches deferred template content for the selected file and discards earlier selections', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'deferred.txt': null, 'other.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+        const editor = comp.codeEditorContainer()!;
+        const highlight = vi.spyOn(editor, 'highlightLines').mockImplementation(() => {});
+        vi.spyOn(editor, 'getText').mockReturnValue('before\nafter\n');
+        const first = new Subject<{ fileContent: string }>();
+        const next = new Subject<{ fileContent: string }>();
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValueOnce(first).mockReturnValueOnce(next);
+        editor.selectedFile = 'deferred.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(fetch).toHaveBeenCalledWith('deferred.txt', [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        editor.selectedFile = 'other.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        first.next({ fileContent: 'unrelated\n' });
+        expect(highlight).not.toHaveBeenCalled();
+        next.next({ fileContent: 'before\n' });
+        expect(highlight).toHaveBeenCalledExactlyOnceWith(2, 2);
+        const onError = vi.spyOn(editor, 'onError').mockImplementation(() => {});
+        fetch.mockReturnValueOnce(throwError(() => new Error('read failed')));
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(onError).toHaveBeenCalledExactlyOnceWith('loadingFailed');
+
+        const stale = new Subject<{ fileContent: string }>();
+        fetch.mockReturnValueOnce(stale);
+        comp.highlightChangedLines(editor.selectedFile);
+        editor.selectedFile = 'elsewhere.txt';
+        stale.next({ fileContent: '' });
+        stale.error(new Error('late error'));
+        expect(onError).toHaveBeenCalledTimes(1);
+
+        const pendingOnNavigation = new Subject<{ fileContent: string }>();
+        fetch.mockReturnValueOnce(pendingOnNavigation);
+        editor.selectedFile = 'other.txt';
+        comp.highlightChangedLines(editor.selectedFile);
+        expect(pendingOnNavigation.observed).toBe(true);
+        getProgrammingSubmissionForExerciseWithoutAssessmentStub.mockReturnValue(NEVER);
+        comp.nextSubmission();
+        fixture.detectChanges();
+        expect(comp.codeEditorContainer()).toBeUndefined();
+        expect(pendingOnNavigation.observed).toBe(false);
+        pendingOnNavigation.next({ fileContent: 'obsolete template' });
+        fixture.destroy();
+        next.next({ fileContent: 'another\n' });
+        expect(highlight).toHaveBeenCalledTimes(1);
+    });
+
+    it('highlights all submitted lines for an empty deferred template and ignores a late file-load event', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'empty.txt': null, 'previous.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+
+        const editor = comp.codeEditorContainer()!;
+        editor.selectedFile = 'empty.txt';
+        vi.spyOn(editor, 'getNumberOfLines').mockReturnValue(3);
+        const highlight = vi.spyOn(editor, 'highlightLines').mockImplementation(() => {});
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(of({ fileContent: '' }));
+        comp.highlightChangedLines('previous.txt');
+        expect(fetch).not.toHaveBeenCalled();
+        comp.highlightChangedLines('empty.txt');
+        expect(fetch).toHaveBeenCalledExactlyOnceWith('empty.txt', [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        expect(highlight).toHaveBeenCalledExactlyOnceWith(1, 3);
+    });
+
+    it('explains the preview limit and avoids downloading the same oversized template again during assessment', async () => {
+        vi.spyOn(repositoryFileService, 'getFilesWithContent').mockReturnValue(of({ 'legacy.txt': null }));
+        const feedbackLoaded = firstValueFrom(outputToObservable(comp.onFeedbackLoaded));
+        fixture.detectChanges();
+        await feedbackLoaded;
+        await flushMicrotasks();
+        fixture.changeDetectorRef.detectChanges();
+        const editor = comp.codeEditorContainer()!;
+        const file = 'legacy.txt';
+        const warning = vi.spyOn(TestBed.inject(AlertService), 'warning');
+        const fetch = vi.spyOn(repositoryFileService, 'getFile').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 413 })));
+        editor.selectedFile = file;
+        comp.highlightChangedLines(file);
+        comp.highlightChangedLines(file);
+        expect(fetch).toHaveBeenCalledExactlyOnceWith(file, [DomainType.PARTICIPATION, exercise.templateParticipation]);
+        expect(warning).toHaveBeenCalledWith('artemisApp.programmingAssessment.templateFileTooLarge', { fileName: file });
     });
 
     it('should show exactly the submitted commit and not the working copy of the repository', async () => {

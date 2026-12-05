@@ -109,6 +109,18 @@ describe('ExerciseUtils', () => {
     });
 
     describe('isStartPracticeAvailable()', () => {
+        it('closes programming practice and keeps a graded extension beyond course end', () => {
+            const exercise = new ProgrammingExercise(undefined, undefined);
+            exercise.type = ExerciseType.PROGRAMMING;
+            exercise.dueDate = dayjs().subtract(2, 'day');
+            exercise.course = { endDate: dayjs().subtract(1, 'day') };
+            expect(isStartPracticeAvailable(exercise)).toBe(false);
+            expect(isResumeExerciseAvailable(exercise, { testRun: true })).toBe(false);
+            expect(isResumeExerciseAvailable(exercise, { individualDueDate: dayjs().add(1, 'day') })).toBe(true);
+            exercise.course.endDate = dayjs().add(1, 'day');
+            expect(isStartPracticeAvailable(exercise)).toBe(true);
+        });
+
         it.each([{ quizEnded: true }, { quizEnded: false }])('should determine correctly if the student can practice a quiz', ({ quizEnded }) => {
             const exercise: QuizExercise = {
                 numberOfAssessmentsOfCorrectionRounds: [],
@@ -287,6 +299,13 @@ describe('ExerciseUtils', () => {
     });
 
     describe('isResumeExerciseAvailable()', () => {
+        it('waits for the graded extension before resuming an existing practice repository', () => {
+            const exercise = { type: ExerciseType.PROGRAMMING, dueDate: dayjs().subtract(1, 'day') } as Exercise;
+            const practice = { testRun: true, initializationState: InitializationState.INACTIVE };
+            expect(isResumeExerciseAvailable(exercise, practice, { individualDueDate: dayjs().add(1, 'hour') })).toBe(false);
+            expect(isResumeExerciseAvailable(exercise, practice, { individualDueDate: dayjs().subtract(1, 'hour') })).toBe(true);
+        });
+
         it.each([
             [{ dueDate: undefined } as Exercise, {}, true],
             [{ dueDate: dayjs().add(1, 'hour') } as Exercise, {}, true],

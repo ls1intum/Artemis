@@ -43,7 +43,6 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 import de.tum.cit.aet.artemis.programming.dto.RepositoryStatusDTO;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
@@ -69,12 +68,12 @@ public class TestRepositoryResource extends RepositoryResource {
     }
 
     @Override
-    Repository getRepository(Long exerciseId, RepositoryActionType repositoryActionType, boolean pullOnGet, boolean writeAccess) throws GitAPIException {
+    AuthorizedRepository authorizeRepository(Long exerciseId, RepositoryActionType repositoryActionType) {
         final var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
         repositoryAccessService.checkAccessTestOrAuxRepositoryElseThrow(repositoryActionType != RepositoryActionType.READ, exercise, user, "test");
         final var repoUri = exercise.getVcsTestRepositoryUri();
-        return gitService.getOrCheckoutRepository(repoUri, pullOnGet, writeAccess);
+        return new AuthorizedRepository(repoUri, (pull, write) -> gitService.getOrCheckoutRepository(repoUri, pull, write));
     }
 
     @Override

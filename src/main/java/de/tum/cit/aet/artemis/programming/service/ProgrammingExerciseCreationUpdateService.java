@@ -17,7 +17,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.lang3.ArrayUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -48,6 +47,7 @@ import de.tum.cit.aet.artemis.localci.service.AutomaticAfterDueDateService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.RepositoryVcsAccessTokenService;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -237,6 +237,7 @@ public class ProgrammingExerciseCreationUpdateService {
         if (emptyRepositories) {
             validateAiGenerationPreconditions(programmingExercise);
         }
+        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
         final User exerciseCreator = userRepository.getUser();
 
         // The client sends a solution and template participation object (filled with null values) when creating a programming exercise.
@@ -260,6 +261,8 @@ public class ProgrammingExerciseCreationUpdateService {
 
         // These values only depend on the course and short name, so persist them with the initial insert.
         programmingExercise.generateAndSetProjectKey();
+        final String testRepoName = programmingExercise.generateRepositoryName(RepositoryType.TESTS);
+        programmingExercise.setTestRepositoryUri(versionControlService.orElseThrow().getCloneRepositoryUri(programmingExercise.getProjectKey(), testRepoName).toString());
         setURLsForAuxiliaryRepositoriesOfExercise(programmingExercise);
 
         // We save once in order to generate an id for the programming exercise. The build configuration names the
@@ -383,14 +386,12 @@ public class ProgrammingExerciseCreationUpdateService {
         final var solutionPlanId = programmingExercise.generateBuildPlanId(SOLUTION);
         final var exerciseRepoName = programmingExercise.generateRepositoryName(RepositoryType.TEMPLATE);
         final var solutionRepoName = programmingExercise.generateRepositoryName(RepositoryType.SOLUTION);
-        final var testRepoName = programmingExercise.generateRepositoryName(RepositoryType.TESTS);
 
         VersionControlService versionControl = versionControlService.orElseThrow();
         templateParticipation.setBuildPlanId(templatePlanId); // Set build plan id to newly created BaseBuild plan
         templateParticipation.setRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, exerciseRepoName).toString());
         solutionParticipation.setBuildPlanId(solutionPlanId);
         solutionParticipation.setRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, solutionRepoName).toString());
-        programmingExercise.setTestRepositoryUri(versionControl.getCloneRepositoryUri(projectKey, testRepoName).toString());
     }
 
     private void setURLsForAuxiliaryRepositoriesOfExercise(ProgrammingExercise programmingExercise) {
@@ -614,6 +615,7 @@ public class ProgrammingExerciseCreationUpdateService {
      * This method calls the StructureOracleGenerator, generates the string out of the JSON representation of the structure oracle of the programming exercise and returns true if
      * the file was updated or generated, false otherwise. This can happen if the contents of the file have not changed.
      *
+     * @param exerciseId      the exercise authorized for this operation
      * @param solutionRepoUri The LocalVC URI of the solution repository.
      * @param exerciseRepoUri The LocalVC URI of the exercise repository.
      * @param testRepoUri     The LocalVC URI of the tests' repository.
@@ -623,8 +625,8 @@ public class ProgrammingExerciseCreationUpdateService {
      * @throws IOException     If the URLs cannot be converted to actual {@link Path paths}
      * @throws GitAPIException If the checkout fails
      */
-    public boolean generateStructureOracleFile(LocalVCRepositoryUri solutionRepoUri, LocalVCRepositoryUri exerciseRepoUri, LocalVCRepositoryUri testRepoUri, String testsPath,
-            User user) throws IOException, GitAPIException {
+    public boolean generateStructureOracleFile(long exerciseId, LocalVCRepositoryUri solutionRepoUri, LocalVCRepositoryUri exerciseRepoUri, LocalVCRepositoryUri testRepoUri,
+            String testsPath, User user) throws IOException, GitAPIException {
         Repository solutionRepository = gitService.getOrCheckoutRepository(solutionRepoUri, true, true);
         Repository exerciseRepository = gitService.getOrCheckoutRepository(exerciseRepoUri, true, true);
         Repository testRepository = gitService.getOrCheckoutRepository(testRepoUri, true, true);
@@ -641,47 +643,17 @@ public class ProgrammingExerciseCreationUpdateService {
         Path structureOraclePath = Path.of(testRepository.getLocalPath().toRealPath().toString(), testsPath, "test.json");
 
         String structureOracleJSON = OracleGenerator.generateStructureOracleJSON(solutionRepositoryPath, exerciseRepositoryPath);
-        return saveAndPushStructuralOracle(user, testRepository, structureOraclePath, structureOracleJSON);
-    }
-
-    private boolean saveAndPushStructuralOracle(User user, Repository testRepository, Path structureOraclePath, String structureOracleJSON) throws IOException {
-        // If the oracle file does not already exist, then save the generated string to the file.
-        // If it does, check if the contents of the existing file are the same as the generated one.
-        // If they are, do not push anything and inform the user about it.
-        // If not, then update the oracle file by rewriting it and push the changes.
-        if (!Files.exists(structureOraclePath)) {
-            try {
-                FileUtils.writeStringToFile(structureOraclePath.toFile(), structureOracleJSON, StandardCharsets.UTF_8);
-                gitService.stageAllChanges(testRepository);
-                gitService.commitAndPush(testRepository, "Generate the structure oracle file.", true, user);
-                return true;
-            }
-            catch (GitAPIException e) {
-                log.error("An exception occurred while pushing the structure oracle file to the test repository.", e);
-                return false;
-            }
+        boolean existing = Files.exists(structureOraclePath);
+        if (existing && Arrays.equals(Files.readAllBytes(structureOraclePath), structureOracleJSON.getBytes(StandardCharsets.UTF_8))) {
+            return false;
         }
-        else {
-            Byte[] existingContents = ArrayUtils.toObject(Files.readAllBytes(structureOraclePath));
-            Byte[] newContents = ArrayUtils.toObject(structureOracleJSON.getBytes());
-
-            if (Arrays.deepEquals(existingContents, newContents)) {
-                log.info("No changes to the oracle detected.");
-                return false;
-            }
-            else {
-                try {
-                    FileUtils.writeStringToFile(structureOraclePath.toFile(), structureOracleJSON, StandardCharsets.UTF_8);
-                    gitService.stageAllChanges(testRepository);
-                    gitService.commitAndPush(testRepository, "Update the structure oracle file.", true, user);
-                    return true;
-                }
-                catch (GitAPIException e) {
-                    log.error("An exception occurred while pushing the structure oracle file to the test repository.", e);
-                    return false;
-                }
-            }
-        }
+        FileUtils.writeStringToFile(structureOraclePath.toFile(), structureOracleJSON, StandardCharsets.UTF_8);
+        gitService.stageAllChanges(testRepository);
+        String message = existing ? "Update the structure oracle file." : "Generate the structure oracle file.";
+        WorkingCopyCommit.pushWithPublicationGuard(gitService, testRepository,
+                refs -> programmingExerciseRepository.publishAuthoringRefs(exerciseId, testRepoUri.getProjectKey(), testRepoUri.toString(), refs),
+                () -> gitService.commitAndPush(testRepository, message, true, user));
+        return true;
     }
 
     /**

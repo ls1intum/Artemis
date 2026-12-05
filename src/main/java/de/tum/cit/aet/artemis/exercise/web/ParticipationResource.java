@@ -9,7 +9,6 @@ import java.time.ZonedDateTime;
 import java.util.Optional;
 
 import org.eclipse.jgit.errors.LargeObjectException;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -66,6 +65,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseStudentParticipationRepository;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -213,6 +213,9 @@ public class ParticipationResource {
         if (exercise.isExamExercise()) {
             throw new BadRequestAlertException("The practice mode cannot be used in an exam", ENTITY_NAME, "dueDateOver.notAvailableInExam");
         }
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
+        }
         if (exercise instanceof FileUploadExercise) {
             throw new NotImplementedAlertException("Unsupported exercise type", "participation", "dueDateOver.unsupportedExerciseType");
         }
@@ -261,6 +264,9 @@ public class ParticipationResource {
 
         User user = userRepository.getUserWithAuthorities();
         participationAuthorizationService.checkAccessPermissionOwner(participation, user);
+        if (participation.isPracticeMode()) {
+            ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
+        }
         if (!isAllowedToParticipateInProgrammingExercise(programmingExercise, participation)) {
             throw new AccessForbiddenException("You are not allowed to resume that participation.");
         }
@@ -407,6 +413,12 @@ public class ParticipationResource {
                 throw new AccessForbiddenException("The exercise is not part of your open student exam.");
             }
         }
+        else if (exercise instanceof ProgrammingExercise && exerciseDueDate == null) {
+            exerciseDueDate = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate();
+        }
+        if (exercise instanceof ProgrammingExercise && !exercise.isExamExercise() && ProgrammingRepositoryDeadline.hasPassed(exerciseDueDate, now())) {
+            exerciseDueDate = studentParticipationRepository.findGradedExtensionForStudent(exercise.getId(), user.getId()).orElse(exerciseDueDate);
+        }
         boolean isDueDateInPast = exerciseDueDate != null && now().isAfter(exerciseDueDate);
         if (isDueDateInPast) {
             if (exercise instanceof FileUploadExercise) {
@@ -436,17 +448,19 @@ public class ParticipationResource {
      * Checks if the student is currently allowed to participate in the course exercise using this participation
      *
      * @param programmingExercise the exercise where the user wants to participate
-     * @param participation       the participation, may be null in case there is none
+     * @param participation       the participation to resume
      * @return a boolean indicating if the user may participate
      */
-    private boolean isAllowedToParticipateInProgrammingExercise(ProgrammingExercise programmingExercise, @Nullable StudentParticipation participation) {
-        if (participation != null) {
-            // only regular participation before the due date; only practice run afterwards
+    private boolean isAllowedToParticipateInProgrammingExercise(ProgrammingExercise programmingExercise, StudentParticipation participation) {
+        if (programmingExercise.isExamExercise()) {
             return participation.isPracticeMode() == exerciseDateService.isAfterDueDate(participation);
         }
-        else {
-            return programmingExercise.getDueDate() == null || now().isBefore(programmingExercise.getDueDate());
+        var courseEnd = programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate();
+        if (participation.isPracticeMode()) {
+            return studentParticipationRepository.isCoursePracticeWindowOpen(participation, programmingExercise.getId(), programmingExercise.getDueDate());
         }
+        var due = ProgrammingRepositoryDeadline.courseDeadline(false, participation.getIndividualDueDate(), programmingExercise.getDueDate(), courseEnd);
+        return !ProgrammingRepositoryDeadline.hasPassed(due, now());
     }
 
 }

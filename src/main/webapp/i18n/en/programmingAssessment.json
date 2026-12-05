@@ -16,6 +16,7 @@
             "deductionsTooltip": "Deductions: {{ percentage }}% of all deducted points.",
             "codeIssueNotApplied": "This issue does not deduct the maximum number of possible points, since similar code issues already deduct enough points. If this was the only issue, it would deduct {{points}} points.",
             "invalidAssessments": "Your assessments are not valid!",
+            "templateFileTooLarge": "The template file {{ fileName }} exceeds the 10 MiB preview limit. Use Git to compare it locally.",
             "loadFeedbackSuggestionsFailed": "Retrieving AI generated feedback suggestions failed."
         }
     }

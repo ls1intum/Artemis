@@ -2,7 +2,7 @@
 id: programming-exercise-adjustments
 title: Programming Exercise Adjustments
 sidebar_label: Programming Exercise Adjustments
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -46,6 +46,47 @@ There are variables for several paths:
   `templates` folder itself.
 
 
+
+## Nightly LocalVC repository archiving
+
+Artemis stores an inactive bare Git repository as a single sibling `<slug>.git.zip` to reduce the number of files on the LocalVC volume.
+Live and archived repositories use the same access checks. Users with read permission can browse history at the original URL and, where offline Git access is permitted, clone or fetch over HTTPS or SSH.
+Course-end restrictions on staff repositories and practice take effect as soon as the deadline passes, independently of the nightly schedule and archive delay.
+Extending the applicable deadline leaves the ZIP in place. The first permitted write restores the repository. A push with no ref updates leaves it archived.
+
+The worker runs by default on the single node with both the `scheduling` and `localvc` profiles. Its default window is **02:00–06:00 UTC**.
+It reads candidates in pages of **20**, keeps its position between runs and applies the same policy to the existing backlog and newly closed repositories.
+
+| Repository | Start of the default 15-day waiting period |
+| --- | --- |
+| Graded course participation | Individual or team deadline, otherwise exercise due date, otherwise course end |
+| Practice, template, solution, tests and auxiliary repositories in courses | Course end |
+| Exam repositories | Applicable exam or test attempt end, including extensions and grace periods |
+
+Shared exam repositories also wait for course end. Active or scheduled builds can defer conversion. All owners of a shared repository must be eligible. The worker conservatively skips ambiguous repository addresses.
+It verifies the ZIP before retiring the original. In a multi-node deployment, a Git transfer on another node that overlaps the directory replacement may need to be retried.
+
+Configure the worker under `artemis.version-control.repository-archive`. For example, these settings preview the candidates for one course in Berlin local time:
+
+```yaml
+artemis:
+    version-control:
+        repository-archive:
+            start: "02:00"
+            end: "06:00"
+            zone: Europe/Berlin
+            delay: 15d
+            page-size: 20
+            dry-run: true
+            course-ids: [123]
+```
+
+Remove the preview overrides to convert repositories across all courses. Set `scheduling-enabled: false` to pause conversion.
+Existing ZIPs remain readable. The upgrade adds database indexes for repository discovery. On a large installation, allow time and disk space to build them.
+
+Use a shared volume that supports atomic renames and run the serving nodes under the same filesystem identity.
+Allow room for the candidate ZIP alongside the original repository, and include both bare directories and ZIPs in backups.
+Repositories with unsupported filesystem metadata or external object stores stay live. Upgrade every serving node before the first conversion.
 
 ## Templates
 

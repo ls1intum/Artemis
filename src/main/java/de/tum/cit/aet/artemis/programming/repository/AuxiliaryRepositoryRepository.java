@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 
 /**
  * Spring Data repository for the AuxiliaryRepository entity.
@@ -21,6 +22,13 @@ import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 @Lazy
 @Repository
 public interface AuxiliaryRepositoryRepository extends ArtemisJpaRepository<AuxiliaryRepository, Long> {
+
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO(a.id, a.name, a.repositoryUri)
+            FROM AuxiliaryRepository a
+            WHERE a.exercise.id = :exerciseId
+            """)
+    List<AuxiliaryRepositoryLocationDTO> findLocationsByExerciseId(@Param("exerciseId") long exerciseId);
 
     List<AuxiliaryRepository> findByExerciseId(Long exerciseId);
 

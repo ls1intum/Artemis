@@ -2,15 +2,13 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.io.File;
-import java.io.FilenameFilter;
 import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
-import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -18,7 +16,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
-import org.springframework.util.FileSystemUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
@@ -35,11 +32,12 @@ import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.PublishedRepositoryTree;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.localvc.service.vcs.VersionControlService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
@@ -127,29 +125,6 @@ public class ProgrammingExerciseParticipationService {
     }
 
     /**
-     * Tries to retrieve a student participation for the given team exercise and user
-     *
-     * @param exercise the exercise for which to find a participation.
-     * @param user     the user who is member of the team to which the participation belongs.
-     * @return the participation for the given exercise and user.
-     * @throws EntityNotFoundException if there is no participation for the given exercise and user.
-     */
-    public Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseAndUser(ProgrammingExercise exercise, User user) {
-        return findTeamParticipationByExerciseAndUser(exercise.getId(), user);
-    }
-
-    /**
-     * The team participation of a user in an exercise, for a caller that holds only the exercise's id.
-     *
-     * @param exerciseId the exercise to look in
-     * @param user       the user whose team participation is wanted
-     * @return the participation, or empty if the user has none
-     */
-    public Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseAndUser(long exerciseId, User user) {
-        return studentParticipationRepository.findTeamParticipationByExerciseIdAndStudentId(exerciseId, user.getId());
-    }
-
-    /**
      * Try to find a programming exercise participation for the given id.
      * It contains the last submission which might be illegal!
      *
@@ -202,30 +177,16 @@ public class ProgrammingExerciseParticipationService {
     }
 
     /**
-     * Replaces all files except the .git folder of the target repository with the files from the source repository
+     * Commits the published source tree on the target branch, preserving the target repository history.
      *
-     * @param targetUri the repository where all files should be replaced
-     * @param sourceUri the repository that should be used as source for all files
+     * @param targetUri            the repository where all files should be replaced
+     * @param sourceUri            the repository that should be used as source for all files
+     * @param authorizePublication recheck the reset permission before publishing the replacement
      */
-    public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri) throws GitAPIException, IOException {
-        Repository sourceRepo = gitService.getOrCheckoutRepository(sourceUri, true, true);
-        // Everything in the target is replaced, so its working copy on the server must not block the reset because of a local modification that conflicts with the remote.
-        // The lock of the target is held until the reset is committed, so that two resets of the same repository cannot interleave.
+    public void resetRepository(LocalVCRepositoryUri targetUri, LocalVCRepositoryUri sourceUri, Consumer<Runnable> authorizePublication) throws GitAPIException, IOException {
         gitService.replaceWorkingCopyContent(targetUri, targetRepo -> {
-            // Replace everything but the files corresponding to git (such as the .git folder or the .gitignore file)
-            FilenameFilter filter = (dir, name) -> !dir.isDirectory() || !name.contains(".git");
-            final var targetRepoFiles = Optional.ofNullable(targetRepo.getLocalPath().toFile().listFiles(filter)).orElseGet(() -> new File[0]);
-            for (java.io.File file : targetRepoFiles) {
-                FileSystemUtils.deleteRecursively(file);
-            }
-            final var sourceRepoFiles = Optional.ofNullable(sourceRepo.getLocalPath().toFile().listFiles(filter)).orElseGet(() -> new File[0]);
-            for (java.io.File file : sourceRepoFiles) {
-                if (file.isDirectory()) {
-                    FileUtils.copyDirectory(file, targetRepo.getLocalPath().resolve(file.toPath().getFileName()).toFile());
-                }
-                else {
-                    FileUtils.copyFile(file, targetRepo.getLocalPath().resolve(file.toPath().getFileName()).toFile());
-                }
+            try (var source = bareGitRepositoryService.getBareRepository(sourceUri, false)) {
+                PublishedRepositoryTree.stage(source, targetRepo);
             }
             String login = SecurityUtils.getCurrentUserLogin().orElse(null);
             User coAuthor = login != null ? userRepository.findOneByLogin(login).orElse(null) : null;
@@ -236,8 +197,8 @@ public class ProgrammingExerciseParticipationService {
                 commitMessage += "\n\nCo-authored-by: %s <%s>".formatted(name, coAuthor.getEmail());
             }
 
-            gitService.stageAllChanges(targetRepo);
-            gitService.commitAndPush(targetRepo, commitMessage, true, null);
+            String message = commitMessage;
+            WorkingCopyCommit.pushWithPublicationGuard(gitService, targetRepo, authorizePublication, () -> gitService.commitAndPush(targetRepo, message, true, null));
         });
 
         log.info("Reset repo by {}", SecurityUtils.getCurrentUserLogin().orElse("unknown"));
@@ -267,6 +228,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public ProgrammingExerciseParticipation fetchParticipationWithSubmissionsByRepository(String repositoryTypeOrUserName, String repositoryURI, long exerciseId) {
         var repositoryURL = repositoryURI.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryURL)) {
+            return studentParticipationRepository.findWithSubmissionsByRepositoryUriElseThrow(repositoryURL);
+        }
 
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(exerciseId);
@@ -301,6 +265,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public Optional<ProgrammingExerciseParticipation> getParticipationReferenceForRepository(String repositoryTypeOrUserName, String repositoryUri, String projectKey) {
         String repositoryUriWithoutService = repositoryUri.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryUriWithoutService)) {
+            return studentParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(studentParticipationRepository::getReferenceById);
+        }
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findIdByProjectKey(projectKey).map(solutionParticipationRepository::getReferenceById);
         }
@@ -308,6 +275,11 @@ public class ProgrammingExerciseParticipationService {
             return templateParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(templateParticipationRepository::getReferenceById);
         }
         return studentParticipationRepository.findIdByRepositoryUri(repositoryUriWithoutService).map(studentParticipationRepository::getReferenceById);
+    }
+
+    private static boolean isStudentRepositoryWithStaffSuffix(String name, String uri) {
+        return (name.equals(RepositoryType.SOLUTION.toString()) || name.equals(RepositoryType.TESTS.toString()) || name.equals(RepositoryType.TEMPLATE.toString()))
+                && !new LocalVCRepositoryUri(uri).isSlugCanonical();
     }
 
     public ProgrammingExerciseParticipation retrieveSolutionParticipation(Exercise exercise) {
@@ -337,6 +309,9 @@ public class ProgrammingExerciseParticipationService {
      */
     public ProgrammingExerciseParticipation fetchParticipationByRepository(String repositoryTypeOrUserName, String repositoryURI, long exerciseId) {
         var repositoryURL = repositoryURI.replace("/git-upload-pack", "").replace("/git-receive-pack", "");
+        if (isStudentRepositoryWithStaffSuffix(repositoryTypeOrUserName, repositoryURL)) {
+            return studentParticipationRepository.findByRepositoryUriElseThrow(repositoryURL);
+        }
         if (repositoryTypeOrUserName.equals(RepositoryType.SOLUTION.toString()) || repositoryTypeOrUserName.equals(RepositoryType.TESTS.toString())) {
             return solutionParticipationRepository.findWithEagerResultsAndSubmissionsByProgrammingExerciseIdElseThrow(exerciseId);
         }

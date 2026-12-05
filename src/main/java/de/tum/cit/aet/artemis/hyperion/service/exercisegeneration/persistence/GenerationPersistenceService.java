@@ -111,6 +111,8 @@ public class GenerationPersistenceService {
 
     private final GenerationGrading gradingService;
 
+    private final GenerationRepositoryPublication publication;
+
     private final Duration testCaseSyncTimeout;
 
     private final Duration testCaseSyncPoll;
@@ -150,6 +152,7 @@ public class GenerationPersistenceService {
         this.testCaseRepository = testCaseRepository;
         this.resultRepository = resultRepository;
         this.programmingExerciseRepository = programmingExerciseRepository;
+        this.publication = new GenerationRepositoryPublication(gitService, programmingExerciseRepository);
         this.programmingExerciseTaskService = programmingExerciseTaskService;
         this.problemStatementMetadataUpdateService = problemStatementMetadataUpdateService;
         this.tempFileUtilService = tempFileUtilService;
@@ -239,6 +242,7 @@ public class GenerationPersistenceService {
         }
         requirePersistenceInputsSafe(outcome);
         ProgrammingExercise current = programmingExerciseRepository.findByIdWithAuxiliaryRepositoriesElseThrow(exercise.getId());
+        publication.checkCourseOpen(exercise.getId());
         if (!LanguageGenerationProfile.isSupported(current, buildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exercise.getId()),
                 !current.getAuxiliaryRepositories().isEmpty()) || current.getProjectType() != exercise.getProjectType()) {
             // The candidate was verified with the authorized project type's build tool; another type, even a supported one, was never verified.
@@ -696,8 +700,7 @@ public class GenerationPersistenceService {
             // The ownership guard must stay adjacent to the push: if eligibility changes while it is in flight, the post-push check throws into the reconciliation path, which
             // resets this exact leased commit before the outer compensation handles the earlier repositories.
             assertStillOwnsMutationSlot(stillOwnsMutationSlot);
-            beforeFirstDurableMutation.run();
-            gitService.pushCommitWithLease(repository, postHash, repositoryBranch, prePersistHead);
+            publication.pushGeneratedCommit(exercise.getId(), uri, repository, repositoryBranch, prePersistHead, postHash, beforeFirstDurableMutation);
             assertStillOwnsMutationSlot(stillOwnsMutationSlot);
             if (postHash != null) {
                 postPersistHashes.put(repositoryType, postHash);

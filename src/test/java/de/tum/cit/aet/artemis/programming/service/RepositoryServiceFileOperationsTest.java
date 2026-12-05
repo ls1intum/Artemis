@@ -3,6 +3,10 @@ package de.tum.cit.aet.artemis.programming.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIOException;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
@@ -15,21 +19,33 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.CommitBuilder;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.TreeFormatter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.localvc.service.BareGitRepositoryService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
 
@@ -80,6 +96,128 @@ class RepositoryServiceFileOperationsTest {
         repositoryService.createFile(repository, "src/Main.java", content("public class Main {}"));
 
         assertThat(workingTree.resolve("src/Main.java")).isRegularFile().content(StandardCharsets.UTF_8).isEqualTo("public class Main {}");
+    }
+
+    @Test
+    void uploadAndCheckoutReplacementCannotOverlap() throws Exception {
+        var admitted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var replacing = new CountDownLatch(1);
+        var admission = mock(GitService.class);
+        var service = new RepositoryService(admission, null, Optional.empty());
+        when(admission.tryAdmitLiveEditorWrite(repository)).thenAnswer(call -> {
+            admitted.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return (GitService.EditorWrite) () -> {
+            };
+        });
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var upload = pool.submit(() -> {
+                service.createFile(repository, "answer.txt", content("first upload"));
+                return true;
+            });
+            try {
+                assertThat(admitted.await(5, TimeUnit.SECONDS)).isTrue();
+                var next = pool.submit(() -> {
+                    replacing.countDown();
+                    try (var lease = WorkingCopyLocks.lockEditor(workingTree)) {
+                        return Files.readString(workingTree.resolve("answer.txt"));
+                    }
+                });
+                assertThat(replacing.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> next.get(100, TimeUnit.MILLISECONDS));
+                release.countDown();
+                assertThat(next.get(5, TimeUnit.SECONDS)).isEqualTo("first upload");
+            }
+            finally {
+                release.countDown();
+            }
+            assertThat(upload.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    @Test
+    void comparisonUsesGitCheckinRulesForCurrentWorkingCopyContent() throws Exception {
+        FileUtils.writeStringToFile(workingTree.resolve(".gitattributes").toFile(), "*.txt text eol=crlf\n", StandardCharsets.UTF_8);
+        var file = workingTree.resolve("answer.txt").toFile();
+        FileUtils.writeStringToFile(file, "first line\r\n", StandardCharsets.UTF_8);
+        try (var git = Git.open(workingTree.toFile())) {
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setAuthor("A", "a@example.test").setMessage("initial").call();
+            assertThat(repositoryService.compareEditorFiles(repository, git.getRepository())).containsEntry("answer.txt", false);
+            FileUtils.writeStringToFile(file, "edited line\r\n", StandardCharsets.UTF_8);
+            assertThat(repositoryService.compareEditorFiles(repository, git.getRepository())).containsEntry("answer.txt", true);
+        }
+    }
+
+    @Test
+    void createFileAfterAdmissionPreservesAFileThatAnotherUploadCreated() throws Exception {
+        var admission = mock(GitService.class);
+        var service = new RepositoryService(admission, null, Optional.empty());
+        var destination = workingTree.resolve("answer.txt");
+        when(admission.admitEditorWrite(repository)).thenAnswer(invocation -> {
+            FileUtils.writeStringToFile(destination.toFile(), "first upload", StandardCharsets.UTF_8);
+            return null;
+        });
+        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> service.createFile(repository, "answer.txt", content("late upload")))
+                .withMessageContaining("already exists");
+        assertThat(destination).content().isEqualTo("first upload");
+    }
+
+    @Test
+    void createFolderRejectsAMissingParentBeforeRequestingArchiveAdmission() throws Exception {
+        var admission = mock(GitService.class);
+        var service = new RepositoryService(admission, null, Optional.empty());
+        assertThatIOException().isThrownBy(() -> service.createFolder(repository, "missing/src", content("")));
+        verify(admission, never()).tryAdmitLiveEditorWrite(repository);
+        verify(admission, never()).admitEditorWrite(repository);
+        assertThat(workingTree.resolve("missing")).doesNotExist();
+    }
+
+    @Test
+    void archivedEditorBulkReadMarksDeferredFilesAndStillServesTheirIndividualContents() throws Exception {
+        var contents = new byte[(int) RepositoryService.MAX_FILE_CONTENT_BYTES];
+        Arrays.fill(contents, (byte) 'a');
+        try (var insert = repository.newObjectInserter()) {
+            var blob = insert.insert(Constants.OBJ_BLOB, contents);
+            var tree = new TreeFormatter();
+            for (char name = 'a'; name <= 'k'; name++) {
+                tree.append(name + ".txt", FileMode.REGULAR_FILE, blob);
+            }
+            var commit = new CommitBuilder();
+            commit.setTreeId(insert.insert(tree));
+            commit.setAuthor(new PersonIdent("Tutor", "tutor@example.org"));
+            commit.setCommitter(commit.getAuthor());
+            commit.setMessage("eleven individually readable template files");
+            var head = repository.updateRef(Constants.HEAD);
+            head.setNewObjectId(insert.insert(commit));
+            insert.flush();
+            head.update();
+        }
+        var bulk = repositoryService.readCommittedEditorContent(repository, false);
+        assertThat(bulk).hasSize(11).containsEntry("k.txt", null);
+        assertThat(bulk.get("j.txt")).hasSize(contents.length);
+        assertThat(repositoryService.readCommittedFile(repository, "k.txt").getBody()).isEqualTo(contents);
+        assertThatIOException().isThrownBy(() -> repositoryService.getFilesContentFromBareRepository(repository, "HEAD")).withMessageContaining("add up");
+    }
+
+    @Test
+    void aLegacyFileAboveThePreviewLimitKeepsItsNameAndDoesNotHideSmallerSiblings() throws Exception {
+        var contents = new byte[Math.toIntExact(RepositoryService.MAX_FILE_CONTENT_BYTES + 1)];
+        FileUtils.writeByteArrayToFile(workingTree.resolve("large.txt").toFile(), contents);
+        FileUtils.writeStringToFile(workingTree.resolve("notes.txt").toFile(), "notes", StandardCharsets.UTF_8);
+        try (var git = Git.open(workingTree.toFile())) {
+            git.add().addFilepattern(".").call();
+            GitService.commit(git).setMessage("imported files").setAuthor("a", "a@example.com").call();
+        }
+
+        assertThat(repositoryService.readCommittedEditorContent(repository, false)).containsEntry("large.txt", null).containsEntry("notes.txt", "notes");
+        assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> repositoryService.readCommittedFile(repository, "large.txt"))
+                .satisfies(error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE)).withMessageContaining("10 MiB");
+        assertThat(repositoryService.readCommittedFile(repository, "notes.txt").getBody()).asString().isEqualTo("notes");
+        try (var reader = repository.newObjectReader()) {
+            assertThat(reader.open(repository.resolve("HEAD:large.txt")).getSize()).isEqualTo(contents.length);
+        }
     }
 
     @Test

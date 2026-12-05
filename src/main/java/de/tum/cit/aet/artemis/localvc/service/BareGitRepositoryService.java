@@ -37,7 +37,7 @@ import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.ObjectStream;
 import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.RefUpdate;
-import org.eclipse.jgit.lib.TreeFormatter;
+import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.revwalk.RevWalk;
@@ -53,7 +53,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
-import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.dto.CommitInfoDTO;
 import de.tum.cit.aet.artemis.programming.exception.GitException;
@@ -89,7 +88,7 @@ public class BareGitRepositoryService extends AbstractGitService {
 
     @Override
     protected URI getGitUri(@NonNull LocalVCRepositoryUri vcsRepositoryUri) {
-        return vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath).toUri();
+        return LocalVCStorageTransport.uri(vcsRepositoryUri.getLocalRepositoryPath(localVCBasePath));
     }
 
     @Override
@@ -106,7 +105,6 @@ public class BareGitRepositoryService extends AbstractGitService {
      * @return The initialized bare Repository instance.
      * @throws GitException If the repository cannot be created due to I/O errors or invalid reference names.
      */
-    @NonNull
     public Repository getBareRepository(LocalVCRepositoryUri repositoryUri, boolean writeAccess) {
         return getBareRepository(repositoryUri, defaultBranch, writeAccess);
     }
@@ -127,21 +125,29 @@ public class BareGitRepositoryService extends AbstractGitService {
      * @throws GitException If the repository cannot be created due to I/O errors or invalid reference names.
      */
     public Repository getBareRepository(LocalVCRepositoryUri repositoryUri, String branch, boolean writeAccess) {
-        var localRepoUri = new LocalVCRepositoryUri(repositoryUri.toString());
-        var localPath = localRepoUri.getLocalRepositoryPath(localVCBasePath);
+        if (!writeAccess) {
+            return getExistingBareRepository(repositoryUri, branch);
+        }
+        Path localPath = new LocalVCRepositoryUri(repositoryUri.toString()).getLocalRepositoryPath(localVCBasePath);
         try {
-            return linkRepositoryForExistingGit(localPath, repositoryUri, branch, true, writeAccess);
+            var lease = LocalVCRepositoryStorageService.admitWrite(localPath);
+            try {
+                return linkRepositoryForExistingGit(localPath, repositoryUri, branch, true, true, lease);
+            }
+            catch (IOException | InvalidRefNameException | RuntimeException e) {
+                lease.close();
+                throw e;
+            }
         }
         catch (IOException | InvalidRefNameException e) {
-            log.error("Could not create the bare repository with uri {}", repositoryUri, e);
-            throw new GitException("Could not create the bare repository", e);
+            throw new GitException("Could not open the bare repository for writing", e);
         }
     }
 
     /**
      * Retrieves an existing bare JGit repository based on a remote repository URI. This method is functional only when LocalVC is active.
      * It checks if the repository already exists in the local file system and returns it if available.
-     * If the repository does not exist, it attempts to create it using the provided branch.
+     * The returned handle pins the live repository or reads its immutable sibling ZIP.
      *
      * @param repositoryUri The URI of the remote VCS repository, not null.
      * @param branch        The branch to be used for the bare repository, typically the default branch.
@@ -152,9 +158,9 @@ public class BareGitRepositoryService extends AbstractGitService {
         var localRepoUri = new LocalVCRepositoryUri(repositoryUri.toString());
         var localPath = localRepoUri.getLocalRepositoryPath(localVCBasePath);
         try {
-            return getExistingBareRepository(localPath, repositoryUri, branch);
+            return LocalVCRepositoryStorageService.openRead(localPath);
         }
-        catch (IOException | InvalidRefNameException e) {
+        catch (IOException e) {
             log.error("Could not create the bare repository with uri {}", repositoryUri, e);
             throw new GitException("Could not create the bare repository", e);
         }
@@ -163,31 +169,32 @@ public class BareGitRepositoryService extends AbstractGitService {
     /**
      * Checks whether the bare repository at the given URI is healthy, i.e. it can be opened and has at least one branch.
      * <p>
-     * An unhealthy repository is either corrupt (e.g. a half-deleted skeleton without HEAD and config, as left behind by a
-     * partially failed deletion) or unborn (created, but it never received its initial branch, e.g. after a failed ref
-     * update during a repository copy). In both cases the repository does not contain any commits on any branch, so it can
-     * safely be deleted and recreated without losing data. False is only returned for these definitive diagnoses; an
-     * unexpected failure during the check (e.g. a transient I/O error) throws instead, so that callers do not mistake a
-     * healthy repository for a corrupt one and delete it.
+     * An unborn repository can remain after a failed copy. A repository without branches may still hold tags, reflogs
+     * or unreachable objects. Repair checks the current generation under exclusive storage admission before moving it aside.
      *
      * @param repositoryUri the URI of the bare repository to check
-     * @return true if the repository can be opened and has at least one branch (loose or packed), false if it is definitively unborn or corrupt
+     * @return true if the repository can be opened and has at least one branch (loose or packed), false if it is missing, has no branches or is not a bare repository
      * @throws GitException if the health of the repository could not be determined
      */
     public boolean isBareRepositoryHealthy(LocalVCRepositoryUri repositoryUri) {
         var localPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
-        FileRepositoryBuilder builder = new FileRepositoryBuilder();
-        builder.setBare().setGitDir(localPath.toFile()).setMustExist(true);
-        try (org.eclipse.jgit.lib.Repository repository = builder.build()) {
-            return !repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS).isEmpty();
-        }
-        catch (RepositoryNotFoundException e) {
-            // The directory is definitively not a git repository (e.g. a half-deleted skeleton without HEAD and config)
-            log.warn("Bare repository at {} is not a valid git repository, considering it corrupt: {}", localPath, e.getMessage());
-            return false;
+        // A concurrent repair may replace this directory. The repair path rechecks it under exclusive admission before moving anything.
+        try {
+            return isBareRepositoryHealthy(localPath, LocalVCRepositoryStorageService.archived(localPath));
         }
         catch (IOException | RuntimeException e) {
             throw new GitException("Could not check the health of the bare repository at " + localPath, e);
+        }
+    }
+
+    /** Checks the published branches without changing the repository. */
+    static boolean isBareRepositoryHealthy(Path path, boolean archived) throws IOException {
+        try (var repository = archived ? RepositoryArchive.open(path) : new FileRepositoryBuilder().setBare().setGitDir(path.toFile()).setMustExist(true).build()) {
+            return !repository.getRefDatabase().getRefsByPrefix(Constants.R_HEADS).isEmpty();
+        }
+        catch (RepositoryNotFoundException e) {
+            log.warn("No valid bare Git repository at {}", path);
+            return false;
         }
     }
 
@@ -217,11 +224,11 @@ public class BareGitRepositoryService extends AbstractGitService {
         log.debug("copy bare repository without history from {} to {} for source branch {}", sourceRepoUri, targetRepoUri, sourceBranch);
         // Closed once the copy is done: it holds an object database and its pack descriptors, and a copy runs on every exercise creation and every first start of
         // a participation, so leaving it open leaks one reader per copy for the lifetime of the node.
-        try (Repository sourceRepo = getExistingBareRepository(sourceRepoUri, sourceBranch)) {
-            logCommits(sourceRepoUri, sourceBranch, sourceRepo);
+        return buildAndPublishBareRepository(targetRepoUri, buildPath -> {
+            try (var sourceRepo = getExistingBareRepository(sourceRepoUri, sourceBranch)) {
+                logCommits(sourceRepoUri, sourceBranch, sourceRepo);
 
-            return buildAndPublishBareRepository(targetRepoUri, buildPath -> {
-                try (org.eclipse.jgit.lib.Repository targetRepo = FileRepositoryBuilder.create(buildPath.toFile())) {
+                try (Repository targetRepo = FileRepositoryBuilder.create(buildPath.toFile())) {
 
                     targetRepo.create(true); // true for bare
 
@@ -246,7 +253,7 @@ public class BareGitRepositoryService extends AbstractGitService {
                         PersonIdent personIdent = author != null ? new PersonIdent(author, Instant.now()) : getFirstCommitPersonIdent(sourceRepo, branchHead);
 
                         // Walk the tree, insert blobs into target repo, and build a new tree
-                        ObjectId newTreeId = addFilesToTree(inserter, buildCleanTreeFromSource(sourceRepo, inserter, headTree), additionalFiles);
+                        ObjectId newTreeId = addFilesToTree(inserter, PublishedRepositoryTree.copy(sourceRepo, inserter, headTree), additionalFiles);
                         log.debug("found newTreeId {} for target repository {}", newTreeId, targetRepoUri);
                         inserter.flush();
 
@@ -268,8 +275,8 @@ public class BareGitRepositoryService extends AbstractGitService {
                         verifyRefUpdateResult(refUpdate.update(), "refs/heads/" + defaultBranch, targetRepoUri);
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     /**
@@ -291,17 +298,17 @@ public class BareGitRepositoryService extends AbstractGitService {
         log.debug("Copying full history from {} to {} for branch {}", sourceRepoUri, targetRepoUri, sourceBranch);
         // Closed once the copy is done: it holds an object database and its pack descriptors, and a copy runs on every exercise creation and every first start of
         // a participation, so leaving it open leaks one reader per copy for the lifetime of the node.
-        try (Repository sourceRepo = getExistingBareRepository(sourceRepoUri, sourceBranch)) {
-            logCommits(sourceRepoUri, sourceBranch, sourceRepo);
+        return buildAndPublishBareRepository(targetRepoUri, buildPath -> {
+            try (var sourceRepo = getExistingBareRepository(sourceRepoUri, sourceBranch)) {
+                logCommits(sourceRepoUri, sourceBranch, sourceRepo);
 
-            // Resolve the HEAD commit of the branch
-            ObjectId headCommitId = sourceRepo.resolve("refs/heads/" + sourceBranch + "^{commit}");
-            if (headCommitId == null) {
-                throw new IOException("Source branch " + sourceBranch + " not found in " + sourceRepoUri);
-            }
+                // Resolve the HEAD commit of the branch
+                ObjectId headCommitId = sourceRepo.resolve("refs/heads/" + sourceBranch + "^{commit}");
+                if (headCommitId == null) {
+                    throw new IOException("Source branch " + sourceBranch + " not found in " + sourceRepoUri);
+                }
 
-            return buildAndPublishBareRepository(targetRepoUri, buildPath -> {
-                try (org.eclipse.jgit.lib.Repository targetRepo = FileRepositoryBuilder.create(buildPath.toFile())) {
+                try (Repository targetRepo = FileRepositoryBuilder.create(buildPath.toFile())) {
                     targetRepo.create(true); // bare = true
 
                     try (ObjectInserter inserter = targetRepo.newObjectInserter(); RevWalk revWalk = new RevWalk(sourceRepo)) {
@@ -353,8 +360,8 @@ public class BareGitRepositoryService extends AbstractGitService {
                         verifyRefUpdateResult(refUpdate.update(), "refs/heads/" + defaultBranch, targetRepoUri);
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     /**
@@ -387,8 +394,10 @@ public class BareGitRepositoryService extends AbstractGitService {
             catch (InvalidRefNameException e) {
                 throw new IOException("Could not configure the copy of repository " + targetRepoUri, e);
             }
-            try {
-                TempFileUtilService.publishAtomically(buildPath, targetPath);
+            try (var ignored = LocalVCRepositoryStorageService.admit(targetPath)) {
+                if (!LocalVCRepositoryStorageService.archived(targetPath)) {
+                    TempFileUtilService.publishAtomically(buildPath, targetPath);
+                }
             }
             catch (FileSystemException renameFailed) {
                 // A rename onto a path that is taken reports "directory not empty" or "file exists", depending on the platform, so what the target looks like now decides
@@ -405,7 +414,7 @@ public class BareGitRepositoryService extends AbstractGitService {
         }
         // Read-only: the configuration is already written, and the caller only reads the repository's URI off this handle. Opening for writing would put the config write
         // back into the published repository, where concurrent requests collide on it.
-        return getBareRepository(targetRepoUri, false);
+        return getExistingBareRepository(targetRepoUri, defaultBranch);
     }
 
     /**
@@ -525,49 +534,6 @@ public class BareGitRepositoryService extends AbstractGitService {
     }
 
     /**
-     * Builds a clean tree from the source repository's tree, copying blobs and subtrees.
-     *
-     * @param sourceRepo The source repository from which to copy the tree.
-     * @param inserter   The ObjectInserter to insert objects into the target repository.
-     * @param sourceTree The source tree to copy from.
-     * @return The ObjectId of the newly created clean tree in the target repository.
-     * @throws IOException If an I/O error occurs during the copying process.
-     */
-    private ObjectId buildCleanTreeFromSource(Repository sourceRepo, ObjectInserter inserter, RevTree sourceTree) throws IOException {
-        TreeFormatter treeFormatter = new TreeFormatter();
-
-        // The walk holds an object reader, and this method recurses once per directory, so leaving it open leaks a reader for every directory of every
-        // repository ever copied rather than just one.
-        try (TreeWalk treeWalk = new TreeWalk(sourceRepo)) {
-            treeWalk.addTree(sourceTree);
-            treeWalk.setRecursive(false);
-
-            while (treeWalk.next()) {
-                ObjectId objectId = treeWalk.getObjectId(0);
-                FileMode mode = treeWalk.getFileMode(0);
-                String name = treeWalk.getNameString();
-
-                if (mode == FileMode.TREE) {
-                    // Recursively copy subtrees. The walk is closed per subtree, for the same reason as above.
-                    try (RevWalk subTreeWalk = new RevWalk(sourceRepo)) {
-                        RevTree subTree = subTreeWalk.parseTree(objectId);
-                        ObjectId newSubTreeId = buildCleanTreeFromSource(sourceRepo, inserter, subTree);
-                        treeFormatter.append(name, FileMode.TREE, newSubTreeId);
-                    }
-                }
-                else {
-                    // Read blob from source and insert into target
-                    ObjectLoader loader = sourceRepo.open(objectId);
-                    ObjectId newBlobId = inserter.insert(Constants.OBJ_BLOB, loader.getBytes());
-                    treeFormatter.append(name, mode, newBlobId);
-                }
-            }
-        }
-
-        return inserter.insert(treeFormatter);
-    }
-
-    /**
      * Reads the git log of a repository the local version control server holds. The repository is read where it lies, without checking it out.
      *
      * @param vcsRepositoryUri the repository uri for which the git log should be retrieved
@@ -594,7 +560,7 @@ public class BareGitRepositoryService extends AbstractGitService {
      * @param repository the working copy of the repository
      * @return the limit in bytes, or {@link Long#MAX_VALUE} if the limit is disabled by configuration
      */
-    public long getMaxRepositorySizeBytes(Repository repository) {
+    public long getMaxRepositorySizeBytes(de.tum.cit.aet.artemis.programming.domain.Repository repository) {
         String repositoryTypeOrUserName = repository.getRemoteRepositoryUri().getRepositoryTypeOrUserName();
         boolean isTestsOrSolutionRepository = RepositoryType.TESTS.toString().equals(repositoryTypeOrUserName)
                 || RepositoryType.SOLUTION.toString().equals(repositoryTypeOrUserName);

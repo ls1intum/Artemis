@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentDraftRules;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AgentScope;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseBuildCon
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseCreationUpdateService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseValidationService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.programming.service.StaticCodeAnalysisService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -150,6 +152,7 @@ public class ProgrammingExerciseCreationResource {
         programmingExercise.checkCourseAndExerciseGroupExclusivity(ENTITY_NAME);
         Course course = courseService.retrieveCourseOverExerciseGroupOrCourseId(programmingExercise);
         authCheckService.checkHasAtLeastRoleInCourseElseThrow(Role.EDITOR, course, null);
+        ProgrammingRepositoryDeadline.checkCourseOpen(course.getEndDate());
         // After the role check, so that a caller who may not create exercises is not told what the dates should be.
         AgentDraftRules.requireDraftDatesForCreate(createDTO.releaseDate(), createDTO.startDate());
         programmingExerciseValidationService.validateNewProgrammingExerciseSettings(programmingExercise, buildConfig, course);
@@ -195,6 +198,7 @@ public class ProgrammingExerciseCreationResource {
         log.debug("REST request to generate the structure oracle for ProgrammingExercise with id: {}", exerciseId);
         var programmingExercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationCategoriesElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
+        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExercise);
         if (programmingExercise.getPackageName() == null || programmingExercise.getPackageName().length() < 3) {
             return ResponseEntity.badRequest().headers(HeaderUtil.createAlert(applicationName,
                     "This is a linked exercise and generating the structure oracle for this exercise is not possible.", "couldNotGenerateStructureOracle")).body(null);
@@ -210,7 +214,8 @@ public class ProgrammingExerciseCreationResource {
             testsPath = programmingExerciseBuildConfigRepository.getProgrammingExerciseBuildConfigElseThrow(exerciseId).hasSequentialTestRuns()
                     ? Path.of("structural", testsPath).toString()
                     : testsPath;
-            boolean didGenerateOracle = programmingExerciseCreationUpdateService.generateStructureOracleFile(solutionRepoUri, exerciseRepoUri, testRepoUri, testsPath, user);
+            boolean didGenerateOracle = programmingExerciseCreationUpdateService.generateStructureOracleFile(exerciseId, solutionRepoUri, exerciseRepoUri, testRepoUri, testsPath,
+                    user);
 
             if (didGenerateOracle) {
                 exerciseVersionService.createExerciseVersion(programmingExercise, user);
@@ -223,6 +228,9 @@ public class ProgrammingExerciseCreationResource {
                         HeaderUtil.createAlert(applicationName, "Did not update the oracle because there have not been any changes to it.", "didNotGenerateStructureOracle"))
                         .body(null);
             }
+        }
+        catch (AccessForbiddenException e) {
+            throw e;
         }
         catch (Exception e) {
             return ResponseEntity.badRequest()

@@ -17,8 +17,21 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
 import de.tum.cit.aet.artemis.programming.domain.VcsRepositoryUri;
+import de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO;
 
 class RepositoryUriTest {
+
+    @Test
+    void resolvesRegisteredStaffRepositoriesAcrossBaseUrlChanges() {
+        var uri = new LocalVCRepositoryUri("https://new.example/git/ABC/abc-solution.git");
+        var scope = new GitRepositoryAccessDTO(1L, 2L, null, null, null, null, null, null, null, null, null, null, null, "https://old.example/old-context/git/ABC/abc-solution.git",
+                null);
+        assertThat(uri.isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(), scope.testRepositoryUri())).isTrue();
+        assertThat(new LocalVCRepositoryUri("https://new.example/git/ABC/abc-solution2.git").isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(),
+                scope.testRepositoryUri())).isFalse();
+        assertThat(new LocalVCRepositoryUri("https://new.example/git/abc/abc-solution.git").isBaseRepositoryOf(scope.templateRepositoryUri(), scope.solutionRepositoryUri(),
+                scope.testRepositoryUri())).isFalse();
+    }
 
     @Test
     void testValidUriWithGit() {
@@ -214,6 +227,37 @@ class RepositoryUriTest {
             "https://artemis.tum.de/artemis/git/ABC/abc-exercise.git, ABC/abc-exercise" })
     void testFolderNameForRepositoryUriIgnoresFurtherPathSegments(String uriString, String expectedFolderName) {
         assertThat(new LocalVCRepositoryUri(uriString).folderNameForRepositoryUri()).isEqualTo(expectedFolderName);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "abc-user.name", "abc-user_name", "abc-user%40example.org", "abc-practice-o%27neil", "abc-tools-v2", "abc-legacy%20material" })
+    void resolvesSupportedRepositoryNamesBeneathTheConfiguredProject(String slug) {
+        var uri = new LocalVCRepositoryUri("https://former.example/context/git/ABC/" + slug + ".git");
+        Path expected = Path.of("ABC", uri.repositorySlug() + ".git");
+        assertThat(uri.getRelativeRepositoryPath()).isEqualTo(expected);
+        assertThat(uri.getLocalRepositoryPath(Path.of("repositories/./data"))).isEqualTo(Path.of("repositories/data").resolve(expected));
+        assertThat(uri.getLocalRepositoryPath(Path.of("."))).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "nested/name", "windows\\name", "drive:name" })
+    void repositorySlugsMustBeOnePortablePathComponent(String slug) {
+        var uri = new LocalVCRepositoryUri(URI.create("https://example.org"), "ABC", slug);
+        assertThatThrownBy(uri::folderNameForRepositoryUri).isInstanceOf(LocalVCInternalException.class);
+        assertThatThrownBy(uri::getRelativeRepositoryPath).isInstanceOf(LocalVCInternalException.class);
+        assertThatThrownBy(() -> uri.getLocalRepositoryPath(Path.of("repositories"))).isInstanceOf(LocalVCInternalException.class);
+    }
+
+    @Test
+    void validatesTheDecodedRepositoryNameBeforeOpeningAStoredUrl() {
+        var uri = new LocalVCRepositoryUri("https://former.example/context/git/ABC/abc-week%3Aone.git");
+        assertThatThrownBy(() -> uri.getLocalRepositoryPath(Path.of("repositories"))).isInstanceOf(LocalVCInternalException.class);
+    }
+
+    @Test
+    void explicitProjectKeysUseTheSameStorageContractAsParsedUrls() {
+        var uri = new LocalVCRepositoryUri(URI.create("https://example.org"), "invalid key", "repository");
+        assertThatThrownBy(() -> uri.getLocalRepositoryPath(Path.of("repositories"))).isInstanceOf(LocalVCInternalException.class);
     }
 
     @Test

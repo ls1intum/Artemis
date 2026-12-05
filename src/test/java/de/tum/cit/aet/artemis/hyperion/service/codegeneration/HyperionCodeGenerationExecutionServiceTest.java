@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.test_repository.ResultTestRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.hyperion.domain.ArtifactType;
 import de.tum.cit.aet.artemis.hyperion.domain.ConsistencyIssueCategory;
@@ -53,6 +55,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionReviewCommentContextRende
 import de.tum.cit.aet.artemis.localci.service.ci.ContinuousIntegrationTriggerService;
 import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
@@ -70,12 +73,16 @@ import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipati
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
+import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingSubmissionTestRepository;
 import de.tum.cit.aet.artemis.programming.test_repository.TemplateProgrammingExerciseParticipationTestRepository;
 
 class HyperionCodeGenerationExecutionServiceTest {
 
     private static final String COMMIT_HASH = "abc123abc123abc123abc123abc123abc123abc1";
+
+    @Mock
+    private ProgrammingExerciseTestRepository authoringRepository;
 
     @Mock
     private GitService gitService;
@@ -149,7 +156,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         this.service = new HyperionCodeGenerationExecutionService("main", gitService, repositoryService, solutionProgrammingExerciseParticipationRepository,
                 templateProgrammingExerciseParticipationRepository, programmingSubmissionRepository, buildLogEntryService, resultRepository, continuousIntegrationTriggerService,
                 programmingExerciseParticipationService, repositoryStructureService, solutionStrategy, templateStrategy, testStrategy, programmingSubmissionService,
-                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves);
+                consistencyCheckService, reviewCommentContextRendererService, exerciseVersionService, programmingFeedbackSynthesizerService, liveSaves, authoringRepository);
 
         this.user = new User();
         user.setLogin("testuser");
@@ -212,7 +219,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -281,7 +288,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -321,7 +328,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -374,7 +381,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -408,7 +415,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -476,7 +483,7 @@ class HyperionCodeGenerationExecutionServiceTest {
                 service.generateAndCompileCode(exercise, user, 1L, RepositoryType.SOLUTION, false, mock(HyperionCodeGenerationEventPublisher.class));
                 verify(solutionStrategy).generateCode(eq(user), eq(exercise), eq(1L), any(), any(), any(), any());
                 verify(repositoryService, never()).createFile(any(), anyString(), any());
-                verify(repositoryService, never()).commitChanges(any(), any());
+                verify(repositoryService, never()).commitChanges(any(), any(), any());
             }
             finally {
                 finishSave.countDown();
@@ -508,7 +515,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         }
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -555,7 +562,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getFileByName(repository, "src/main/java/OldSort.java")).thenReturn(Optional.of(obsoleteFile));
         when(obsoleteFile.isFile()).thenReturn(true);
         doNothing().when(repositoryService).deleteFile(repository, "src/main/java/OldSort.java");
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -578,7 +585,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         assertThat(result).isEqualTo(buildResult);
         verify(repositoryService).deleteFile(repository, "src/main/java/OldSort.java");
         verify(publisher).fileDeleted("src/main/java/OldSort.java", RepositoryType.TEMPLATE, 1);
-        verify(repositoryService).commitChanges(repository, user);
+        verify(repositoryService).commitChanges(eq(repository), eq(user), any());
         verify(continuousIntegrationTriggerService).triggerBuild(templateParticipation, "new-hash", RepositoryType.TEMPLATE);
         verify(publisher).done(eq(HyperionCodeGenerationEventDTO.CompletionStatus.SUCCESS), eq(HyperionCodeGenerationEventDTO.CompletionReason.BUILD_SUCCEEDED), eq(Map.of()),
                 eq(1), argThat(message -> message.contains("Obsolete template files") && message.contains("removed")));
@@ -827,12 +834,35 @@ class HyperionCodeGenerationExecutionServiceTest {
     }
 
     @Test
+    void repositoryReassignmentDuringGenerationPreventsTheCommitAndBuild() throws Exception {
+        var checkout = mock(Repository.class);
+        var uri = new LocalVCRepositoryUri(java.net.URI.create("http://localhost"), "ABC", "abc-solution");
+        Runnable update = mock(Runnable.class);
+        when(repositoryService.commitChanges(eq(checkout), eq(user), any())).thenAnswer(invocation -> {
+            invocation.getArgument(2, WorkingCopyCommit.Publication.class).publish(update);
+            return COMMIT_HASH;
+        });
+        var denied = new AccessForbiddenException("The authoring job's repository changed.");
+        doThrow(denied).when(authoringRepository).publishAuthoringRefs(exercise.getId(), uri.getProjectKey(), uri.toString(), update);
+        assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(service, "commitAndGetHash", checkout, user, uri, exercise, RepositoryType.SOLUTION)).isSameAs(denied);
+        verifyNoInteractions(update, continuousIntegrationTriggerService);
+    }
+
+    @Test
     void commitAndGetHash_withSuccessfulCommit_returnsHash() throws Exception {
         Repository mockRepository = mock(Repository.class);
         LocalVCRepositoryUri repositoryUri = mock(LocalVCRepositoryUri.class);
         SolutionProgrammingExerciseParticipation mockParticipation = mock(SolutionProgrammingExerciseParticipation.class);
 
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(mockRepository, user);
+        var publish = mock(Runnable.class);
+        when(repositoryService.commitChanges(eq(mockRepository), eq(user), any())).thenAnswer(call -> {
+            call.getArgument(2, WorkingCopyCommit.Publication.class).publish(publish);
+            return COMMIT_HASH;
+        });
+        org.mockito.Mockito.doAnswer(call -> {
+            call.getArgument(3, Runnable.class).run();
+            return null;
+        }).when(authoringRepository).publishAuthoringRefs(eq(exercise.getId()), any(), any(), eq(publish));
         when(gitService.getLastCommitHash(repositoryUri)).thenReturn("new-commit-hash");
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(exercise)).thenReturn(mockParticipation);
         doNothing().when(continuousIntegrationTriggerService).triggerBuild(mockParticipation, "new-commit-hash", RepositoryType.SOLUTION);
@@ -841,6 +871,7 @@ class HyperionCodeGenerationExecutionServiceTest {
 
         assertThat(ReflectionTestUtils.getField(result, "commitHash")).isEqualTo("new-commit-hash");
         assertThat(ReflectionTestUtils.getField(result, "buildTriggered")).isEqualTo(true);
+        verify(publish).run();
         verify(continuousIntegrationTriggerService).triggerBuild(mockParticipation, "new-commit-hash", RepositoryType.SOLUTION);
     }
 
@@ -850,7 +881,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         LocalVCRepositoryUri repositoryUri = mock(LocalVCRepositoryUri.class);
         SolutionProgrammingExerciseParticipation mockParticipation = mock(SolutionProgrammingExerciseParticipation.class);
 
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(mockRepository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(mockRepository), eq(user), any());
         when(gitService.getLastCommitHash(repositoryUri)).thenReturn("new-commit-hash");
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(exercise)).thenReturn(mockParticipation);
         doThrow(new ContinuousIntegrationException("CI error")).when(continuousIntegrationTriggerService).triggerBuild(mockParticipation, "new-commit-hash",
@@ -868,7 +899,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         LocalVCRepositoryUri repositoryUri = mock(LocalVCRepositoryUri.class);
         SolutionProgrammingExerciseParticipation mockParticipation = mock(SolutionProgrammingExerciseParticipation.class);
 
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(mockRepository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(mockRepository), eq(user), any());
         when(gitService.getLastCommitHash(repositoryUri)).thenReturn("commit-tests");
         when(programmingExerciseParticipationService.retrieveSolutionParticipation(exercise)).thenReturn(mockParticipation);
 
@@ -909,6 +940,17 @@ class HyperionCodeGenerationExecutionServiceTest {
         String result = ReflectionTestUtils.invokeMethod(service, "extractBuildLogs", mockResult);
 
         assertThat(result).isEqualTo("Build failed to produce a result.");
+    }
+
+    @Test
+    void inaccessibleBuildOutputDoesNotHideTheResultOfAPublishedChange() {
+        var result = mock(Result.class);
+        var submission = mock(ProgrammingSubmission.class);
+        when(result.getSubmission()).thenReturn(submission);
+        when(buildLogEntryService.getLatestBuildLogs(submission)).thenThrow(new IllegalStateException("Build log unavailable"));
+        when(result.getFeedbacks()).thenThrow(new org.hibernate.LazyInitializationException("Feedback no longer loaded"));
+        String feedback = ReflectionTestUtils.invokeMethod(service, "extractBuildFeedback", result);
+        assertThat(feedback).isEqualTo("Build logs could not be retrieved. Build failed with errors.");
     }
 
     @Test
@@ -1044,7 +1086,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         when(gitService.getLastCommitHash(any(LocalVCRepositoryUri.class))).thenReturn(originalCommitId, newCommitId, newCommitId);
         when(gitService.getFileByName(repository, "src/Test.java")).thenReturn(Optional.empty());
         doNothing().when(repositoryService).createFile(eq(repository), eq("src/Test.java"), any());
-        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(repository, user);
+        doReturn(COMMIT_HASH).when(repositoryService).commitChanges(eq(repository), eq(user), any());
         doNothing().when(gitService).resetToOriginHead(repository);
         when(repositoryStructureService.getRepositoryStructure(repository)).thenReturn("structure");
         when(repositoryStructureService.getBuildEnvironmentContext(repository)).thenReturn("pom.xml");
@@ -1101,7 +1143,7 @@ class HyperionCodeGenerationExecutionServiceTest {
         String label = type == RepositoryType.SOLUTION ? "Solution" : type == RepositoryType.TEMPLATE ? "Template" : "Test";
         verify(publisher).done(HyperionCodeGenerationEventDTO.CompletionStatus.ERROR, HyperionCodeGenerationEventDTO.CompletionReason.NO_COMMITTED_FILES, Map.of(), 1,
                 label + " generation did not produce any committed files.");
-        verify(repositoryService, never()).commitChanges(any(), any());
+        verify(repositoryService, never()).commitChanges(any(), any(), any());
         verify(repositoryService, never()).createFile(any(), anyString(), any());
         verify(repositoryService, never()).deleteFile(any(), anyString());
     }

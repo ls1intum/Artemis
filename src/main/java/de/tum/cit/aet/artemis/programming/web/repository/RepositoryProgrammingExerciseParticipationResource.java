@@ -60,8 +60,6 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
-import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
-import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.dto.BuildLogEntryDTO;
 import de.tum.cit.aet.artemis.programming.dto.FileMove;
@@ -118,19 +116,8 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
         this.repositoryParticipationService = repositoryParticipationService;
     }
 
-    /**
-     * Get the repository for the given participation.
-     *
-     * @param participationId      that serves as an abstract identifier for retrieving the repository.
-     * @param repositoryActionType the type of action that the user wants to perform on the repository (i.e. WRITE, READ or RESET).
-     * @param pullOnGet            whether to pull the repository before returning it
-     * @return the repository for the given participation
-     * @throws GitAPIException          if the repository could not be accessed
-     * @throws AccessForbiddenException if the user does not have access to the repository
-     */
     @Override
-    Repository getRepository(Long participationId, RepositoryActionType repositoryActionType, boolean pullOnGet, boolean writeAccess)
-            throws GitAPIException, AccessForbiddenException {
+    AuthorizedRepository authorizeRepository(Long participationId, RepositoryActionType repositoryActionType) {
         Participation participation = participationRepository.findByIdElseThrow(participationId);
 
         if (!(participation instanceof ProgrammingExerciseParticipation programmingParticipation)) {
@@ -147,7 +134,11 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
 
         repositoryAccessService.checkAccessRepositoryElseThrow(programmingParticipation, userRepository.getUserWithAuthorities(), programmingExercise, repositoryActionType);
 
-        return repositoryParticipationService.getRepositoryFromGitService(pullOnGet, programmingParticipation);
+        return authorizedParticipation(programmingParticipation);
+    }
+
+    private AuthorizedRepository authorizedParticipation(ProgrammingExerciseParticipation participation) {
+        return new AuthorizedRepository(participation.getVcsRepositoryUri(), (pull, write) -> repositoryParticipationService.getRepositoryFromGitService(pull, participation));
     }
 
     @Override
@@ -199,10 +190,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @Override
     OptionalLong getExerciseIdForMutation(Long participationId, RepositoryActionType repositoryAction) {
         Participation participation = participationRepository.findByIdElseThrow(participationId);
-        if (!(participation instanceof TemplateProgrammingExerciseParticipation) && !(participation instanceof SolutionProgrammingExerciseParticipation)) {
+        if (!(participation instanceof AbstractBaseProgrammingExerciseParticipation programmingParticipation)) {
             return OptionalLong.empty();
         }
-        var programmingParticipation = (AbstractBaseProgrammingExerciseParticipation) participation;
         ProgrammingExercise exercise = programmingExerciseRepository.getProgrammingExerciseFromParticipation(programmingParticipation);
         if (exercise == null) {
             throw new IllegalArgumentException();
@@ -235,9 +225,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             if (target.commitHash() != null) {
                 return new ResponseEntity<>(repositoryService.getFilesAtCommit(target.participation(), target.commitHash()), HttpStatus.OK);
             }
-            Repository repository = repositoryParticipationService.getRepositoryFromGitService(true, target.participation());
-            Map<String, FileType> fileList = repositoryService.getFiles(repository);
-            return new ResponseEntity<>(fileList, HttpStatus.OK);
+            try (var view = openEditorRead(authorizedParticipation(target.participation()))) {
+                return ResponseEntity.ok(readEditorFiles(view.repository()));
+            }
         });
     }
 
@@ -311,13 +301,17 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
     @ManualConfig
     public ResponseEntity<Map<String, Boolean>> getFilesWithInformationAboutChange(@PathVariable Long participationId) {
         return super.executeAndCheckForExceptions(() -> {
-            Repository repository = getRepository(participationId, RepositoryActionType.READ, true, false);
+            var target = authorizeRepository(participationId, RepositoryActionType.READ);
             var participation = participationRepository.findByIdElseThrow(participationId);
             var exercise = programmingExerciseRepository.findByIdWithTemplateAndSolutionParticipationElseThrow(participation.getExercise().getId());
 
-            Repository templateRepository = getRepository(exercise.getTemplateParticipation().getId(), RepositoryActionType.READ, true, false);
-            var filesWithInformationAboutChange = super.repositoryService.getFilesWithInformationAboutChange(repository, templateRepository);
-            return new ResponseEntity<>(filesWithInformationAboutChange, HttpStatus.OK);
+            var template = authorizeRepository(exercise.getTemplateParticipation().getId(), RepositoryActionType.READ);
+            try (var view = openEditorRead(target); var templateView = openEditorRead(template)) {
+                if (view.repository() instanceof Repository workingCopy && templateView.repository() instanceof Repository templateCopy) {
+                    return ResponseEntity.ok(repositoryService.getFilesWithInformationAboutChange(workingCopy, templateCopy));
+                }
+                return ResponseEntity.ok(repositoryService.compareEditorFiles(view.repository(), templateView.repository()));
+            }
         });
     }
 
@@ -428,8 +422,9 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             if (target.commitHash() != null) {
                 return repositoryService.getFileAtCommit(target.participation(), target.commitHash(), filename);
             }
-            Repository repository = repositoryParticipationService.getRepositoryFromGitService(true, target.participation());
-            return repositoryService.getFileFromRepository(filename, repository);
+            try (var view = openEditorRead(authorizedParticipation(target.participation()))) {
+                return readEditorFile(view.repository(), filename);
+            }
         });
     }
 
@@ -452,9 +447,11 @@ public class RepositoryProgrammingExerciseParticipationResource extends Reposito
             var participation = getProgrammingExerciseParticipation(participationId);
             var exercise = programmingExerciseRepository.getProgrammingExerciseFromParticipationElseThrow(participation);
             authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.TEACHING_ASSISTANT, exercise, null);
-            Repository repository = getRepository(participationId, RepositoryActionType.READ, true, false);
-            var filesWithContent = super.repositoryService.getFilesContentFromWorkingCopy(repository, omitBinaries);
-            return new ResponseEntity<>(filesWithContent, HttpStatus.OK);
+            try (var view = openEditorRead(authorizeRepository(participationId, RepositoryActionType.READ))) {
+                var content = view.repository() instanceof Repository workingCopy ? repositoryService.getFilesContentFromWorkingCopy(workingCopy, omitBinaries)
+                        : repositoryService.readCommittedEditorContent(view.repository(), omitBinaries);
+                return ResponseEntity.ok(content);
+            }
         });
     }
 

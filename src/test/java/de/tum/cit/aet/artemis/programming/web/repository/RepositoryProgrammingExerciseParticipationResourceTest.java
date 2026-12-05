@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -17,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.eclipse.jgit.api.errors.CanceledException;
+import org.eclipse.jgit.api.errors.TransportException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -423,11 +425,21 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void commitChanges_commitsAndLetsTheServerProcessThePush() throws Exception {
         withAccessibleParticipation();
         when(userRepository.getUser()).thenReturn(user);
-        when(repositoryService.commitChanges(repository, user)).thenReturn("commit-hash");
+        when(repositoryService.commitChanges(eq(repository), eq(user), any())).thenReturn("commit-hash");
         when(repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, PARTICIPATION_ID)).thenReturn(Optional.empty());
 
         assertThat(resource.commitChanges(PARTICIPATION_ID).getStatusCode()).isEqualTo(HttpStatus.OK);
         verify(localVCPushProcessingService).processNewPush(eq(null), eq(repository), eq(user), any(), any(), eq(Optional.empty()), eq("commit-hash"));
+    }
+
+    @Test
+    void aRejectedEditorPushReportsFailureWithoutProcessingASubmission() throws Exception {
+        withAccessibleParticipation();
+        when(userRepository.getUser()).thenReturn(user);
+        when(repositoryService.commitChanges(eq(repository), eq(user), any())).thenThrow(new TransportException("Rejected ref"));
+
+        assertThat(resource.commitChanges(PARTICIPATION_ID).getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        verifyNoInteractions(localVCPushProcessingService);
     }
 
     @Test
@@ -487,6 +499,7 @@ class RepositoryProgrammingExerciseParticipationResourceTest {
     void updateParticipationFiles_savesTheFilesWhenEverythingIsInOrder() throws Exception {
         withAccessibleParticipation();
 
+        when(repository.getLocalPath()).thenReturn(java.nio.file.Path.of("editor"));
         var response = resource.updateParticipationFiles(PARTICIPATION_ID, List.of(), false);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

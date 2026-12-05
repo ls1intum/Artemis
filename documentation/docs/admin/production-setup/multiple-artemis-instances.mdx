@@ -2,7 +2,7 @@
 id: multiple-artemis-instances
 title: Multiple Artemis Instances
 sidebar_label: Multiple Artemis Instances
-last_reviewed: 2026-11-28
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -263,6 +263,8 @@ Artemis uses two approaches for this:
 
 You must add the `scheduling` profile to **exactly one** instance of your cluster.
 This instance will then perform scheduled tasks whereas the other instances will not.
+For LocalVC deployments, enable the `localvc` profile on this node as well so it can run
+[nightly repository archiving](./programming-exercise-adjustments#nightly-localvc-repository-archiving).
 
 
 ### nginx configuration

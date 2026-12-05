@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
 import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.RateLimitingProperties;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.RateLimitExceededException;
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -108,7 +109,7 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
     @Autowired
     private ProxyManager<String> rateLimitProxyManager;
 
-    private LocalVCTestRepository assignmentRepository;
+    protected LocalVCTestRepository assignmentRepository;
 
     private LocalVCTestRepository templateRepository;
 
@@ -126,6 +127,34 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         templateRepository = baseRepositories.templateRepository();
         solutionRepository = baseRepositories.solutionRepository();
         testsRepository = baseRepositories.testsRepository();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void archivedParticipationStaysVirtualOnFetchAndRestoresOnPushAfterExtension(@org.junit.jupiter.api.io.TempDir Path checkout) throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        programmingExercise.setDueDate(ZonedDateTime.now().minusDays(20));
+        programmingExerciseRepository.save(programmingExercise);
+        Path live = assignmentRepository.bareRepositoryPath();
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+        String remote = localVCLocalCITestService.buildLocalVCUri(student1Login, projectKey1, assignmentRepositorySlug);
+        try (var clone = Git.cloneRepository().setURI(remote).setDirectory(checkout.toFile()).setCredentialsProvider(LocalVCLocalCITestService.ONLY_THE_CREDENTIALS_IN_THE_URI)
+                .call()) {
+            assertThat(clone.getRepository().resolve("HEAD")).isEqualTo(assignmentRepository.workingCopy().getRepository().resolve("HEAD"));
+            localVCLocalCITestService.testPushReturnsError(clone, student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
+            assertThat(live).doesNotExist();
+            programmingExercise.setDueDate(ZonedDateTime.now().plusDays(2));
+            programmingExerciseRepository.save(programmingExercise);
+            localVCLocalCITestService.testFetchSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            localVCLocalCITestService.testPushSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            assertThat(live).doesNotExist();
+            localVCLocalCITestService.commitFile(checkout, clone, "after-extension.txt");
+            localVCLocalCITestService.testPushSuccessful(clone, student1Login, projectKey1, assignmentRepositorySlug);
+            try (var restored = Git.open(live.toFile())) {
+                assertThat(restored.getRepository().resolve("HEAD")).isEqualTo(clone.getRepository().resolve("HEAD"));
+            }
+            assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        }
     }
 
     @Override
@@ -325,14 +354,24 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testFetchPush_offlineIDENotAllowed() {
-        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+    void testFetchPush_offlineIDENotAllowed() throws LocalVCForbiddenException {
+        var participation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
 
         programmingExercise.setAllowOfflineIde(false);
         programmingExerciseRepository.save(programmingExercise);
 
         localVCLocalCITestService.testFetchReturnsError(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
         localVCLocalCITestService.testPushReturnsError(assignmentRepository.workingCopy(), student1Login, projectKey1, assignmentRepositorySlug, FORBIDDEN);
+
+        var uri = participation.getVcsRepositoryUri();
+        var sshStudent = userUtilService.getUserByLogin(student1Login);
+        var sshInstructor = userUtilService.getUserByLogin(instructor1Login);
+        for (var action : List.of(RepositoryActionType.READ, RepositoryActionType.WRITE)) {
+            assertThatExceptionOfType(LocalVCForbiddenException.class)
+                    .isThrownBy(() -> localVCServletService.authorizeUser(student1Login, sshStudent, programmingExercise, action, uri, true))
+                    .withCauseInstanceOf(AccessForbiddenException.class);
+            assertThat(localVCServletService.authorizeUser(student1Login, sshInstructor, programmingExercise, action, uri, true)).contains(participation);
+        }
 
         // Teaching assistants and higher should still be able to fetch and push.
         localVCLocalCITestService.testFetchSuccessful(assignmentRepository.workingCopy(), tutor1Login, projectKey1, assignmentRepositorySlug);
@@ -895,7 +934,21 @@ class LocalVCIntegrationTest extends AbstractProgrammingIntegrationLocalCILocalV
         localVCServletService.authenticateAndAuthorizeGitRequest(request, RepositoryActionType.WRITE);
     }
 
-    // == Consistency: all URL patterns are authenticated the same way ==
+    @Test
+    void courseEndClosesBaseRepositoryWritesAndAnExtensionReopensThem() throws Exception {
+        course.setEndDate(ZonedDateTime.now().minusHours(1));
+        courseRepository.save(course);
+        for (String slug : List.of(templateRepositorySlug, solutionRepositorySlug, testsRepositorySlug)) {
+            var fetch = createGitRequest("/git/" + projectKey1 + "/" + slug + ".git/git-upload-pack", instructor1Login, USER_PASSWORD);
+            localVCServletService.authenticateAndAuthorizeGitRequest(fetch, RepositoryActionType.READ);
+            var push = createGitRequest("/git/" + projectKey1 + "/" + slug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+            assertThatExceptionOfType(LocalVCForbiddenException.class).isThrownBy(() -> localVCServletService.authenticateAndAuthorizeGitRequest(push, RepositoryActionType.WRITE));
+        }
+        course.setEndDate(ZonedDateTime.now().plusHours(1));
+        courseRepository.save(course);
+        var push = createGitRequest("/git/" + projectKey1 + "/" + templateRepositorySlug + ".git/git-receive-pack", instructor1Login, USER_PASSWORD);
+        localVCServletService.authenticateAndAuthorizeGitRequest(push, RepositoryActionType.WRITE);
+    }
 
     @Test
     void testFetch_nonExistentUser_isRejectedOnInfoRefs() {

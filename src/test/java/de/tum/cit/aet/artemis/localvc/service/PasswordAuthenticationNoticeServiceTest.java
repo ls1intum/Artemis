@@ -69,7 +69,8 @@ class PasswordAuthenticationNoticeServiceTest {
         lenient().when(distributedDataProvider.<Long, Boolean>getExpiringMap(anyString(), any())).thenReturn(httpsCloneEmailCache);
     }
 
-    private final GitRepositoryAccessDTO exercise = new GitRepositoryAccessDTO(7L, 3L, ExerciseMode.INDIVIDUAL, null, null, null, null, AssessmentType.AUTOMATIC, null, null, null);
+    private final GitRepositoryAccessDTO exercise = new GitRepositoryAccessDTO(7L, 3L, null, ExerciseMode.INDIVIDUAL, null, null, null, null, AssessmentType.AUTOMATIC, null, null,
+            null, null, null, null);
 
     @BeforeEach
     void stubTitles() {

@@ -118,16 +118,6 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
             """)
     Optional<Long> findIdByRepositoryUri(@Param("repositoryUri") String repositoryUri);
 
-    @Query("""
-            SELECT DISTINCT participation
-            FROM ProgrammingExerciseStudentParticipation participation
-                LEFT JOIN FETCH participation.team team
-                LEFT JOIN FETCH team.students student
-            WHERE participation.exercise.id = :exerciseId
-                AND student.id = :studentId
-            """)
-    Optional<ProgrammingExerciseStudentParticipation> findTeamParticipationByExerciseIdAndStudentId(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);
-
     /**
      * Returns the ids of all student participations of the given programming exercise. Used to build a per-participation
      * result without loading the participations (and their submissions/results) themselves.

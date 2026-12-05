@@ -225,7 +225,7 @@ class ProgrammingExerciseGitIntegrationTest extends AbstractProgrammingIntegrati
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testFailedPullClosesRepositoryBeforeCleanupAndRecovers() throws Exception {
+    void testFailedPullClosesHandleAndPreservesUnpublishedWorkForRetry() throws Exception {
         var projectKey = "PROGEXGITPULL";
         var repoSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
 
@@ -252,9 +252,11 @@ class ProgrammingExerciseGitIntegrationTest extends AbstractProgrammingIntegrati
         remoteRepo.workingCopy().push().setRemote("origin").call();
 
         // A leftover index.lock makes the merge step of the pull fail with a JGitInternalException (LockFailedException)
-        Files.createFile(localPath.resolve(".git").resolve("index.lock"));
+        var unpublished = localPath.resolve("local-notes.txt");
+        FileUtils.writeStringToFile(unpublished.toFile(), "Unpublished editor notes", StandardCharsets.UTF_8);
+        var indexLock = Files.createFile(localPath.resolve(".git").resolve("index.lock"));
 
-        // Wrap the repository handle the production code opens in a spy so we can verify it gets closed before the cleanup
+        // Wrap the repository handle the production code opens in a spy to verify the failing refresh releases it
         AtomicReference<Repository> openedRepository = new AtomicReference<>();
         doAnswer(invocation -> {
             Repository repository = (Repository) invocation.callRealMethod();
@@ -269,15 +271,17 @@ class ProgrammingExerciseGitIntegrationTest extends AbstractProgrammingIntegrati
         assertThatExceptionOfType(GitException.class).isThrownBy(() -> gitService.getOrCheckoutRepositoryWithLocalPath(repoUri, localPath, true, true));
 
         assertThat(openedRepository.get()).as("the working copy should have been opened before the pull").isNotNull();
-        // Open file handles prevent the directory deletion on network file systems, so the handle must be released first
-        verify(openedRepository.get()).closeBeforeDelete();
-        assertThat(localPath).as("the corrupt working copy should have been cleaned up").doesNotExist();
+        verify(openedRepository.get()).close();
+        assertThat(unpublished).hasContent("Unpublished editor notes");
+        assertThat(localPath.resolve("README.md")).hasContent("Initial commit");
 
-        // The next access must recover on its own by cloning a fresh working copy
+        // Simulate the competing Git process releasing its index. Refresh this same checkout.
+        Files.delete(indexLock);
         var recovered = gitService.getOrCheckoutRepositoryWithLocalPath(repoUri, localPath, true, true);
         try {
             assertThat(recovered).isNotNull();
-            assertThat(localPath.resolve("README.md")).exists();
+            assertThat(localPath.resolve("README.md")).hasContent("Updated content");
+            assertThat(unpublished).hasContent("Unpublished editor notes");
         }
         finally {
             if (recovered != null) {

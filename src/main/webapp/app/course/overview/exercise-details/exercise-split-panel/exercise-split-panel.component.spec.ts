@@ -497,6 +497,18 @@ describe('ExerciseSplitPanelComponent details panel with its real template', () 
         fixture.detectChanges();
     };
 
+    it('targets the selected repository and hides reset when the practice view has no participation yet', () => {
+        const reset = () => fixture.debugElement.query(By.directive(ResetRepoButtonComponent));
+        fixture.componentRef.setInput('studentParticipation', gradedParticipation);
+        render({ type: ExerciseType.PROGRAMMING }, 'graded', practiceParticipation);
+        expect(reset().componentInstance.participation()).toEqual(gradedParticipation);
+        render({ type: ExerciseType.PROGRAMMING }, 'practice', practiceParticipation);
+        expect(reset().componentInstance.participation()).toEqual(practiceParticipation);
+        expect(reset().componentInstance.gradedParticipation()).toEqual(gradedParticipation);
+        render({ type: ExerciseType.PROGRAMMING }, 'practice');
+        expect(reset()).toBeNull();
+    });
+
     it.each([false, true])('passes the known course staff purpose %s to both snapshot downloads', (isAtLeastTutor) => {
         fixture.componentRef.setInput('exampleSolutionInfo', {
             exampleSolutionPublished: true,

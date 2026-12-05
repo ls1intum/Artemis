@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.programming.service;
 import static de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguration.isBinaryFile;
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.io.ByteArrayInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,7 +12,10 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,16 +27,11 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.function.IOConsumer;
 import org.apache.commons.text.StringEscapeUtils;
 import org.eclipse.jgit.api.errors.GitAPIException;
-import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.lib.Constants;
-import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
-import org.eclipse.jgit.revwalk.RevCommit;
-import org.eclipse.jgit.revwalk.RevSort;
-import org.eclipse.jgit.revwalk.RevWalk;
-import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -45,6 +44,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.config.BinaryFileExtensionConfiguration;
@@ -58,6 +58,7 @@ import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.localvc.service.VcsAccessLogService;
 import de.tum.cit.aet.artemis.localvc.service.WorkingCopyCommit;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -169,18 +170,8 @@ public class RepositoryService {
      * @throws IOException if repository content cannot be read
      */
     public Map<String, String> getFilesContentAtCommit(LocalVCRepositoryUri repositoryUri, String commitId, @Nullable Set<String> selectedFilePaths) throws IOException {
-        try (Repository repository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
-            ObjectId commitObjectId = resolveCommit(repository, commitId);
-            if (commitObjectId == null) {
-                return Map.of();
-            }
-            if (selectedFilePaths == null) {
-                // The result is compared with another snapshot (commit details, exam timeline), where a file that is left out would show up as deleted: fail instead.
-                return RepositoryContentReader.read(repository, commitObjectId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES,
-                        MAX_TOTAL_CONTENT_BYTES, true, true);
-            }
-            return RepositoryContentReader.read(repository, commitObjectId, selectedFilePaths, RepositoryContentReader.BinaryFileFilter.CONTENT, MAX_SELECTED_FILE_SIZE_BYTES,
-                    MAX_SELECTED_FILES_TOTAL_SIZE_BYTES, false, false);
+        try (var repository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
+            return RepositoryContentReader.readCommit(repository, commitId, selectedFilePaths);
         }
     }
 
@@ -198,16 +189,52 @@ public class RepositoryService {
      * @throws EntityNotFoundException if the commit does not exist in the repository
      */
     public Map<String, FileType> getFilesAtCommit(ProgrammingExerciseParticipation participation, String commitId) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
-            Map<String, FileType> files = new HashMap<>();
-            for (String path : getBlobIdsAtCommit(bareRepository, commitId).keySet()) {
-                files.put(path, FileType.FILE);
-                for (int slash = path.indexOf('/'); slash >= 0; slash = path.indexOf('/', slash + 1)) {
-                    files.put(path.substring(0, slash), FileType.FOLDER);
-                }
-            }
-            return files;
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
+            return RepositoryContentReader.filesAndFolders(RepositoryContentReader.getBlobIdsAtCommit(bareRepository, commitId));
         }
+    }
+
+    public Map<String, FileType> listCommittedFiles(org.eclipse.jgit.lib.Repository repository) throws IOException {
+        return RepositoryContentReader.filesAndFolders(RepositoryContentReader.editorBlobIds(repository));
+    }
+
+    /**
+     * Reads a regular file from the committed editor tree.
+     *
+     * @param repository the repository whose HEAD is shown
+     * @param filename   the repository-relative file path
+     * @return the file contents as an attachment
+     * @throws IOException if the path is missing or its contents cannot be read
+     */
+    public ResponseEntity<byte[]> readCommittedFile(org.eclipse.jgit.lib.Repository repository, String filename) throws IOException {
+        return committedFileAttachment(repository, repository.resolve(Constants.HEAD), filename);
+    }
+
+    /**
+     * Reads the historical editor file tree within the bulk response limit. Deferred files can be fetched individually.
+     *
+     * @param repository   the repository whose HEAD is shown
+     * @param omitBinaries whether to omit binary files from the response
+     * @return file contents by repository-relative path, with a null value for deferred files
+     * @throws IOException if the repository cannot be read
+     */
+    public Map<String, @Nullable String> readCommittedEditorContent(org.eclipse.jgit.lib.Repository repository, boolean omitBinaries) throws IOException {
+        return RepositoryContentReader.readEditorContent(repository, omitBinaries);
+    }
+
+    /**
+     * Compares the editor views of a repository and its template, including unpublished changes in either working copy.
+     *
+     * @param repository the repository being edited
+     * @param template   its template
+     * @return whether each repository file differs from the template
+     * @throws IOException if either view cannot be read
+     */
+    public Map<String, Boolean> compareEditorFiles(org.eclipse.jgit.lib.Repository repository, org.eclipse.jgit.lib.Repository template) throws IOException {
+        var templateIds = RepositoryContentReader.editorBlobIds(template);
+        Map<String, Boolean> changes = new HashMap<>();
+        RepositoryContentReader.editorBlobIds(repository).forEach((path, blob) -> changes.put(path, !blob.equals(templateIds.get(path))));
+        return changes;
     }
 
     /**
@@ -221,18 +248,9 @@ public class RepositoryService {
      * @throws FileNotFoundException if the commit has no file with this path
      */
     public ResponseEntity<byte[]> getFileAtCommit(ProgrammingExerciseParticipation participation, String commitId, String filename) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
-            ObjectId blobId = getBlobIdsAtCommit(bareRepository, commitId).get(filename);
-            if (blobId == null) {
-                throw new FileNotFoundException("File not found in commit " + commitId + ": " + filename);
-            }
-            byte[] content;
-            try (InputStream inputStream = bareRepository.open(blobId).openStream()) {
-                content = inputStream.readAllBytes();
-            }
-            HttpHeaders responseHeaders = new HttpHeaders();
-            responseHeaders.setContentDisposition(ContentDisposition.builder("attachment").filename(filename).build());
-            return new ResponseEntity<>(content, responseHeaders, HttpStatus.OK);
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false)) {
+            ObjectId commit = RepositoryContentReader.requireCommit(bareRepository, commitId);
+            return committedFileAttachment(bareRepository, commit, filename);
         }
     }
 
@@ -248,44 +266,15 @@ public class RepositoryService {
      */
     public Map<String, Boolean> getFilesWithInformationAboutChangeAtCommit(ProgrammingExerciseParticipation participation, String commitId,
             ProgrammingExerciseParticipation templateParticipation) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false);
-                Repository bareTemplateRepository = bareGitRepositoryService.getBareRepository(templateParticipation.getVcsRepositoryUri(), false)) {
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(participation.getVcsRepositoryUri(), false);
+                var bareTemplateRepository = bareGitRepositoryService.getBareRepository(templateParticipation.getVcsRepositoryUri(), false)) {
             ObjectId templateCommitId = bareTemplateRepository.resolve(Constants.HEAD + "^{commit}");
-            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : getBlobIdsAtCommit(bareTemplateRepository, templateCommitId);
+            Map<String, ObjectId> templateBlobIds = templateCommitId == null ? Map.of() : RepositoryContentReader.getBlobIdsAtCommit(bareTemplateRepository, templateCommitId);
             Map<String, Boolean> filesWithInformationAboutChange = new HashMap<>();
-            getBlobIdsAtCommit(bareRepository, commitId).forEach((path, blobId) -> filesWithInformationAboutChange.put(path, !blobId.equals(templateBlobIds.get(path))));
+            RepositoryContentReader.getBlobIdsAtCommit(bareRepository, commitId)
+                    .forEach((path, blobId) -> filesWithInformationAboutChange.put(path, !blobId.equals(templateBlobIds.get(path))));
             return filesWithInformationAboutChange;
         }
-    }
-
-    private Map<String, ObjectId> getBlobIdsAtCommit(Repository bareRepository, String commitId) throws IOException {
-        ObjectId commitObjectId;
-        try {
-            commitObjectId = resolveCommit(bareRepository, commitId);
-        }
-        catch (MissingObjectException e) {
-            // a full object id is not looked up when it is parsed, only when it is resolved to a commit
-            commitObjectId = null;
-        }
-        if (commitObjectId == null) {
-            throw new EntityNotFoundException("Commit", commitId);
-        }
-        return getBlobIdsAtCommit(bareRepository, commitObjectId);
-    }
-
-    private Map<String, ObjectId> getBlobIdsAtCommit(Repository bareRepository, ObjectId commitObjectId) throws IOException {
-        Map<String, ObjectId> blobIds = new HashMap<>();
-        try (RevWalk revWalk = new RevWalk(bareRepository); TreeWalk treeWalk = new TreeWalk(bareRepository)) {
-            treeWalk.addTree(revWalk.parseCommit(commitObjectId).getTree());
-            treeWalk.setRecursive(true);
-            while (treeWalk.next()) {
-                FileMode fileMode = treeWalk.getFileMode(0);
-                if (fileMode != FileMode.SYMLINK && fileMode.getObjectType() == Constants.OBJ_BLOB) {
-                    blobIds.put(treeWalk.getPathString(), treeWalk.getObjectId(0));
-                }
-            }
-        }
-        return blobIds;
     }
 
     /**
@@ -341,13 +330,8 @@ public class RepositoryService {
      * @throws IOException If an I/O error occurs during the file content retrieval process, including issues with
      *                         opening and reading the file stream.
      */
-    public Map<String, String> getFilesContentFromBareRepository(Repository repository, @NonNull String commitHash) throws IOException {
-        ObjectId commitId = resolveCommit(repository, commitHash);
-        if (commitId == null) {
-            return Map.of();
-        }
-        return RepositoryContentReader.read(repository, commitId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES, true,
-                true);
+    public Map<String, String> getFilesContentFromBareRepository(org.eclipse.jgit.lib.Repository repository, @NonNull String commitHash) throws IOException {
+        return RepositoryContentReader.readCommit(repository, commitHash, null);
     }
 
     /**
@@ -364,7 +348,7 @@ public class RepositoryService {
         if (filePath.isBlank()) {
             return Optional.empty();
         }
-        ObjectId commitId = resolveCommit(repository, commitHash);
+        ObjectId commitId = RepositoryContentReader.resolveCommit(repository, commitHash);
         if (commitId == null) {
             return Optional.empty();
         }
@@ -381,15 +365,8 @@ public class RepositoryService {
      * @return a {@link Map} where keys are file paths and values are file contents as UTF-8 strings.
      * @throws IOException if an error occurs while accessing the repository.
      */
-    public Map<String, String> getFilesContentFromBareRepositoryForLastCommit(Repository repository) throws IOException {
-        ObjectId headCommitId = repository.resolve("HEAD"); // Resolve HEAD if no commit ID is provided
-        if (headCommitId == null) {
-            log.warn("Cannot resolve HEAD. The repository might be empty.");
-            return Map.of();
-        }
-
-        return RepositoryContentReader.read(repository, headCommitId, null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES, MAX_TOTAL_CONTENT_BYTES,
-                false, false);
+    public Map<String, String> getFilesContentFromBareRepositoryForLastCommit(org.eclipse.jgit.lib.Repository repository) throws IOException {
+        return RepositoryContentReader.readLatest(repository, null);
     }
 
     /**
@@ -403,7 +380,7 @@ public class RepositoryService {
      */
     public Map<String, String> getFilesContentFromBareRepositoryForLastCommit(LocalVCRepositoryUri repositoryUri) throws IOException {
 
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
             return getFilesContentFromBareRepositoryForLastCommit(bareRepository);
         }
         catch (GitException exception) {
@@ -425,7 +402,7 @@ public class RepositoryService {
      */
     public Map<String, String> getContextFilesContentFromBareRepositoryForLastCommit(LocalVCRepositoryUri repositoryUri, @Nullable Predicate<String> pathFilter,
             long maxFileSizeBytes) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
             ObjectId headCommitId = bareRepository.resolve("HEAD");
             if (headCommitId == null) {
                 return Map.of();
@@ -453,7 +430,7 @@ public class RepositoryService {
      * @throws IOException if an error occurs while accessing the repository.
      */
     public CommittedPathContents getCommittedContentOfPaths(LocalVCRepositoryUri repositoryUri, Set<String> paths) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
             ObjectId headCommitId = bareRepository.resolve("HEAD");
             if (headCommitId == null) {
                 return new CommittedPathContents(Map.of(), Set.of());
@@ -480,32 +457,8 @@ public class RepositoryService {
      * @return a map from file paths to UTF-8 content at the selected commit. Empty if no such commit exists.
      * @throws IOException if an error occurs while accessing the repository.
      */
-    public Map<String, String> getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(Repository repository, ZonedDateTime deadline) throws IOException {
-        if (deadline == null) {
-            return getFilesContentFromBareRepositoryForLastCommit(repository);
-        }
-
-        ObjectId headCommitId = repository.resolve("HEAD");
-        if (headCommitId == null) {
-            log.warn("Cannot resolve HEAD. The repository might be empty.");
-            return Map.of();
-        }
-
-        long epochSeconds = deadline.toInstant().getEpochSecond();
-        try (RevWalk walk = new RevWalk(repository)) {
-            walk.markStart(walk.parseCommit(headCommitId));
-            walk.sort(RevSort.COMMIT_TIME_DESC, true);
-
-            for (RevCommit commit : walk) {
-                if (((long) commit.getCommitTime()) <= epochSeconds) {
-                    return RepositoryContentReader.read(repository, commit.getId(), null, RepositoryContentReader.BinaryFileFilter.EXTENSION, MAX_FILE_CONTENT_BYTES,
-                            MAX_TOTAL_CONTENT_BYTES, false, false);
-                }
-            }
-        }
-
-        // No commit older than or equal to deadline
-        return Map.of();
+    public Map<String, String> getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(org.eclipse.jgit.lib.Repository repository, ZonedDateTime deadline) throws IOException {
+        return RepositoryContentReader.readLatest(repository, deadline);
     }
 
     /**
@@ -518,22 +471,13 @@ public class RepositoryService {
      * @throws IOException if an I/O error occurs
      */
     public Map<String, String> getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(LocalVCRepositoryUri repositoryUri, ZonedDateTime deadline) throws IOException {
-        try (Repository bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
+        try (var bareRepository = bareGitRepositoryService.getBareRepository(repositoryUri, false)) {
             return getFilesContentFromBareRepositoryForLastCommitBeforeOrAt(bareRepository, deadline);
         }
         catch (GitException exception) {
             log.debug("Bare repository for {} before deadline {} is unavailable, falling back to checked out repository", repositoryUri, deadline, exception);
             return getFilesContentFromCheckedOutRepository(repositoryUri, deadline);
         }
-    }
-
-    @Nullable
-    private ObjectId resolveCommit(org.eclipse.jgit.lib.Repository repository, String commitHash) throws IOException {
-        ObjectId commitId = repository.resolve(commitHash + "^{commit}");
-        if (commitId == null) {
-            log.warn("Cannot resolve a commit in the repository {}", repository.getDirectory());
-        }
-        return commitId;
     }
 
     private Map<String, String> getFilesContentFromCheckedOutRepository(LocalVCRepositoryUri repositoryUri, ZonedDateTime deadline) throws IOException {
@@ -641,10 +585,35 @@ public class RepositoryService {
      * @throws IOException if the inputStream is corrupt, the file can't be stored, the repository is unavailable, etc.
      */
     public void createFile(Repository repository, String filePath, InputStream inputStream) throws IOException {
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filePath, false);
-        File file = checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
-        checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
-        writeWithinSizeLimit(inputStream, file);
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filePath, false);
+            File file = checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            writeEditorUpload(repository, inputStream, input -> writeWithinSizeLimit(input, file));
+        }
+    }
+
+    private void writeEditorUpload(Repository repository, InputStream input, IOConsumer<InputStream> write) throws IOException {
+        try (var live = gitService.tryAdmitLiveEditorWrite(repository)) {
+            if (live != null) {
+                write.accept(input);
+                return;
+            }
+        }
+        InputStream validated = validateArchivedUpload(input);
+        try (var ignored = gitService.admitEditorWrite(repository)) {
+            write.accept(validated);
+        }
+    }
+
+    // A rejected upload must not restore an archived destination.
+    private InputStream validateArchivedUpload(InputStream input) throws IOException {
+        int limit = Math.toIntExact(LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES);
+        byte[] bytes = input.readNBytes(limit + 1);
+        if (bytes.length > limit) {
+            throw new IllegalArgumentException("The file exceeds the size limit of " + limit + " bytes");
+        }
+        return new ByteArrayInputStream(bytes);
     }
 
     /**
@@ -656,14 +625,24 @@ public class RepositoryService {
      * @throws IllegalArgumentException if the content exceeds the size limit, in which case the file is not left behind
      */
     private static void writeWithinSizeLimit(InputStream inputStream, File file) throws IOException {
-        long written;
-        try (OutputStream outputStream = FileUtils.openOutputStream(file)) {
-            // one byte more than the limit is read, to tell a file of exactly the limit from a larger one
-            written = IOUtils.copyLarge(inputStream, outputStream, 0, LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1);
+        var path = file.toPath();
+        Files.createDirectories(path.getParent());
+        OutputStream output;
+        try {
+            output = Files.newOutputStream(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         }
-        if (written > LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES) {
+        catch (FileAlreadyExistsException e) {
+            throw new IllegalArgumentException("Expected file to not exist, but it already exists: " + path, e);
+        }
+        try (output) {
+            long written = IOUtils.copyLarge(inputStream, output, 0, LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + 1);
+            if (written > LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES) {
+                throw new IllegalArgumentException("The file exceeds the size limit of " + LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + " bytes");
+            }
+        }
+        catch (IOException | RuntimeException e) {
             FileUtils.deleteQuietly(file);
-            throw new IllegalArgumentException("The file exceeds the size limit of " + LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + " bytes");
+            throw e;
         }
     }
 
@@ -699,44 +678,40 @@ public class RepositoryService {
      * @throws IOException if the inputStream is corrupt, the folder can't be stored, the repository is unavailable, etc.
      */
     public void createFolder(Repository repository, String folderPath, InputStream inputStream) throws IOException {
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, folderPath, false);
-        checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
-        checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
-        Path directory = repository.getLocalPath().resolve(safePath);
-        Files.createDirectory(directory);
-        // We need to add an empty keep file so that the folder can be added to the git repository
-        File keep = new File(directory.resolve(".keep"), repository);
-        try {
-            writeWithinSizeLimit(inputStream, keep);
-        }
-        catch (IOException | RuntimeException e) {
-            // Remove what this call created, so that a retry with valid content does not fail on the existing folder. Only the marker file and a folder that is empty
-            // afterwards are removed: a concurrent request may already have added files to the folder.
-            FileUtils.deleteQuietly(keep);
-            try (var remaining = Files.newDirectoryStream(directory)) {
-                if (!remaining.iterator().hasNext()) {
-                    Files.deleteIfExists(directory);
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, folderPath, false);
+            checkIfPathAndFileAreValidAndReturnSafeFile(repository, safePath);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            Path directory = repository.getLocalPath().resolve(safePath);
+            if (!Files.isDirectory(directory.getParent(), LinkOption.NOFOLLOW_LINKS)) {
+                throw new NotDirectoryException(directory.getParent().toString());
+            }
+            writeEditorUpload(repository, inputStream, upload -> {
+                Files.createDirectory(directory);
+                // We need to add an empty keep file so that the folder can be added to the git repository
+                File keep = new File(directory.resolve(".keep"), repository);
+                try {
+                    writeWithinSizeLimit(upload, keep);
                 }
-            }
-            catch (IOException cleanupFailure) {
-                e.addSuppressed(cleanupFailure);
-            }
-            throw e;
+                catch (IOException | RuntimeException e) {
+                    // A concurrent editor may already have added files to the directory.
+                    try (var remaining = Files.newDirectoryStream(directory)) {
+                        if (!remaining.iterator().hasNext()) {
+                            Files.deleteIfExists(directory);
+                        }
+                    }
+                    catch (IOException cleanupFailure) {
+                        e.addSuppressed(cleanupFailure);
+                    }
+                    throw e;
+                }
+            });
         }
     }
 
     /**
      * Validates a repository-relative path and ensures that it cannot escape the
      * repository's local root directory.
-     * <p>
-     * This method performs the following steps:
-     * <ul>
-     * <li>Unescapes the given path to handle encoded input.</li>
-     * <li>Normalizes the path to eliminate redundant elements such as {@code "."}.</li>
-     * <li>Resolves the path against the repository's local root directory.</li>
-     * <li>Verifies that the resulting absolute path is still located within the repository
-     * root (prevents path traversal attacks).</li>
-     * </ul>
      *
      * @param repository the repository against which the path is validated
      * @param path       a repository-relative path (potentially escaped)
@@ -854,36 +829,39 @@ public class RepositoryService {
      * @throws FileAlreadyExistsException if a file with the resulting target path already exists
      * @throws IllegalArgumentException   if the current path or the resulting target path is unsafe/invalid for the repository, or if the rename operation fails on the filesystem
      */
-    public void renameFile(Repository repository, FileMove fileMove) throws FileNotFoundException, FileAlreadyExistsException, IllegalArgumentException {
+    public void renameFile(Repository repository, FileMove fileMove) throws IOException, IllegalArgumentException {
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path currentSafePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, fileMove.currentFilePath(), true);
+            checkNoSymbolicLinkOnPathElseThrow(repository, currentSafePath);
+            String newFilename = FileUtil.sanitizeFilename(fileMove.newFilename());
 
-        Path currentSafePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, fileMove.currentFilePath(), true);
-        String newFilename = FileUtil.sanitizeFilename(fileMove.newFilename());
+            Optional<File> existingFileOpt = gitService.getFileByName(repository, currentSafePath.toString());
+            if (existingFileOpt.isEmpty()) {
+                throw new FileNotFoundException("File to rename not found in repository: " + currentSafePath);
+            }
 
-        Optional<File> existingFileOpt = gitService.getFileByName(repository, currentSafePath.toString());
-        if (existingFileOpt.isEmpty()) {
-            throw new FileNotFoundException("File to rename not found in repository: " + currentSafePath);
-        }
+            File existingFile = existingFileOpt.get();
+            if (!repository.isValidFile(existingFile)) {
+                throw new IllegalArgumentException("Resolved existing file is not valid within repository constraints: " + existingFile.getPath());
+            }
 
-        File existingFile = existingFileOpt.get();
-        if (!repository.isValidFile(existingFile)) {
-            throw new IllegalArgumentException("Resolved existing file is not valid within repository constraints: " + existingFile.getPath());
-        }
+            File newFile = new File(existingFile.toPath().getParent().resolve(newFilename), repository);
+            if (!repository.isValidFile(newFile)) {
+                throw new IllegalArgumentException(
+                        "Target file path is not valid within repository constraints. " + "Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+            }
 
-        File newFile = new File(existingFile.toPath().getParent().resolve(newFilename), repository);
-        if (!repository.isValidFile(newFile)) {
-            throw new IllegalArgumentException(
-                    "Target file path is not valid within repository constraints. " + "Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
-        }
+            // Important: use repository-relative path for lookup (avoid relying on File#toString format).
+            String newRepositoryRelativePath = repository.getLocalPath().relativize(newFile.toPath()).toString();
+            if (gitService.getFileByName(repository, newRepositoryRelativePath).isPresent()) {
+                throw new FileAlreadyExistsException("Cannot rename because target already exists in repository: " + newRepositoryRelativePath);
+            }
 
-        // Important: use repository-relative path for lookup (avoid relying on File#toString format).
-        String newRepositoryRelativePath = repository.getLocalPath().relativize(newFile.toPath()).toString();
-        if (gitService.getFileByName(repository, newRepositoryRelativePath).isPresent()) {
-            throw new FileAlreadyExistsException("Cannot rename because target already exists in repository: " + newRepositoryRelativePath);
-        }
-
-        boolean renamed = existingFile.renameTo(newFile);
-        if (!renamed) {
-            throw new IllegalArgumentException("Rename failed on filesystem. Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+            try (var ignored = gitService.admitEditorWrite(repository)) {
+                if (!existingFile.renameTo(newFile)) {
+                    throw new IllegalArgumentException("Rename failed on filesystem. Existing: " + existingFile.getPath() + ", target: " + newFile.getPath());
+                }
+            }
         }
     }
 
@@ -906,25 +884,28 @@ public class RepositoryService {
      * @throws IOException              if deletion fails at the filesystem level
      */
     public void deleteFile(Repository repository, String filename) throws IllegalArgumentException, IOException {
+        try (var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
+            Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filename, true);
+            checkNoSymbolicLinkOnPathElseThrow(repository, safePath);
+            Optional<File> fileOpt = gitService.getFileByName(repository, safePath.toString());
 
-        Path safePath = checkIfPathIsValidAndExistenceAndReturnSafePath(repository, filename, true);
-        Optional<File> fileOpt = gitService.getFileByName(repository, safePath.toString());
+            if (fileOpt.isEmpty()) {
+                throw new FileNotFoundException("File to delete not found in repository: " + safePath);
+            }
 
-        if (fileOpt.isEmpty()) {
-            throw new FileNotFoundException("File to delete not found in repository: " + safePath);
-        }
+            File file = fileOpt.get();
+            if (!repository.isValidFile(file)) {
+                throw new IllegalArgumentException("Resolved file is not valid within repository constraints: " + file.getPath());
+            }
 
-        File file = fileOpt.get();
-        if (!repository.isValidFile(file)) {
-            throw new IllegalArgumentException("Resolved file is not valid within repository constraints: " + file.getPath());
-        }
-
-        if (file.isFile()) {
-            Files.delete(file.toPath());
-        }
-        else {
-            // Apache Commons IO: deletes directory recursively; throws IOException on failure.
-            FileUtils.deleteDirectory(file);
+            try (var ignored = gitService.admitEditorWrite(repository)) {
+                if (file.isFile()) {
+                    Files.delete(file.toPath());
+                }
+                else {
+                    FileUtils.deleteDirectory(file);
+                }
+            }
         }
     }
 
@@ -940,13 +921,14 @@ public class RepositoryService {
     /**
      * Commit all staged and un-staged changes in the given repository.
      *
-     * @param repository for which to execute the commit.
-     * @param user       the user who has committed the changes in the online editor
+     * @param repository           for which to execute the commit.
+     * @param user                 the user who has committed the changes in the online editor
+     * @param authorizePublication the authorization check run before publishing the commit
      * @return the id of the commit that was created
      * @throws GitAPIException if the staging/committing process fails.
      */
-    public String commitChanges(Repository repository, User user) throws GitAPIException {
-        return WorkingCopyCommit.commitChanges(gitService, bareGitRepositoryService, repository, "Changes by Online Editor", user);
+    public String commitChanges(Repository repository, User user, WorkingCopyCommit.Publication authorizePublication) throws GitAPIException {
+        return WorkingCopyCommit.commitChanges(gitService, bareGitRepositoryService, repository, "Changes by Online Editor", user, authorizePublication);
     }
 
     /**
@@ -971,8 +953,17 @@ public class RepositoryService {
      * @throws GitAPIException if the repository status can't be retrieved.
      */
     public boolean isWorkingCopyClean(LocalVCRepositoryUri repositoryUri, String defaultBranch) throws GitAPIException {
-        Repository repository = gitService.getOrCheckoutRepository(repositoryUri, true, defaultBranch, false);
-        return gitService.isWorkingCopyClean(repository);
+        if (gitService.archiveAccessEnabled(repositoryUri)) {
+            try (var view = gitService.openEditorRead(repositoryUri, () -> gitService.getOrCheckoutRepository(repositoryUri, true, defaultBranch, false))) {
+                return !view.retainedLocalChanges() && (!(view.repository() instanceof Repository workingCopy) || gitService.isWorkingCopyClean(workingCopy));
+            }
+            catch (IOException e) {
+                throw new GitException("Could not inspect editor repository", e);
+            }
+        }
+        try (var repository = gitService.getOrCheckoutRepository(repositoryUri, true, defaultBranch, false)) {
+            return gitService.isWorkingCopyClean(repository);
+        }
     }
 
     /**
@@ -984,7 +975,19 @@ public class RepositoryService {
      * @throws IOException if the file can't be retrieved.
      */
     public ResponseEntity<byte[]> getFileFromRepository(String filename, Repository repository) throws IOException {
-        byte[] out = getFile(repository, filename);
+        return fileAttachment(filename, getFile(repository, filename));
+    }
+
+    private ResponseEntity<byte[]> committedFileAttachment(org.eclipse.jgit.lib.Repository repository, @Nullable ObjectId commit, String filename) throws IOException {
+        var blob = RepositoryContentReader.openCommittedFile(repository, commit, filename);
+        if (blob.getSize() > MAX_FILE_CONTENT_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "The editor previews files up to " + MAX_FILE_CONTENT_BYTES / (1024 * 1024) + " MiB. Use Git to retrieve this file.");
+        }
+        return fileAttachment(filename, blob.getBytes(Math.toIntExact(MAX_FILE_CONTENT_BYTES)));
+    }
+
+    private ResponseEntity<byte[]> fileAttachment(String filename, byte[] out) {
         HttpHeaders responseHeaders = new HttpHeaders();
         // Prevent the file from being interpreted as HTML by the browser when opened directly:
         responseHeaders.setContentDisposition(ContentDisposition.builder("attachment").filename(filename).build());

@@ -1300,6 +1300,41 @@ describe('CodeEditorInstructorBaseContainerComponent - file sync binding', () =>
         };
     }
 
+    it('keeps a closed repository file independent of changes arriving from a collaborative peer', () => {
+        const course = new Course();
+        course.endDate = dayjs().subtract(1, 'minute');
+        comp.exercise.set(createMockExercise({ course }));
+        const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
+        const sync = makeFileSyncStub(stateReplaced$);
+        internals(comp).fileSyncService = sync;
+        const { model } = makeMonacoDoubles();
+        setCodeEditorContainer(comp, makeContainerStub(model, 'committed contents'));
+
+        internals(comp).onFileSyncLoad('src/Main.java');
+
+        expect(sync.openFile).not.toHaveBeenCalled();
+        expect(model.setValue).not.toHaveBeenCalled();
+    });
+
+    it('closes the previous collaborative document when another file is opened', () => {
+        const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
+        const sync = makeFileSyncStub(stateReplaced$, { doc: {}, text: { toString: () => '', toJSON: () => '' }, awareness: {} });
+        internals(comp).fileSyncService = sync;
+        const { model } = makeMonacoDoubles();
+        setCodeEditorContainer(comp, makeContainerStub(model, 'file contents'));
+        const binding = { destroy: vi.fn() };
+        vi.spyOn(internals(comp), 'createFileBinding').mockImplementation(() => {
+            internals(comp).currentFileBinding = binding;
+        });
+
+        comp.onFileLoad('src/Main.java');
+        expect(sync.closeFile).not.toHaveBeenCalled();
+        comp.onFileLoad('src/Helper.java');
+        expect(binding.destroy).toHaveBeenCalledOnce();
+        expect(sync.closeFile).toHaveBeenCalledExactlyOnceWith('src/Main.java');
+        expect(sync.openFile).toHaveBeenLastCalledWith('src/Helper.java', 'file contents');
+    });
+
     it('normalizes CRLF fallback content and enforces LF EOL before binding', () => {
         const stateReplaced$ = new Subject<{ filePath: string } & FileSyncState>();
         const { model } = makeMonacoDoubles();

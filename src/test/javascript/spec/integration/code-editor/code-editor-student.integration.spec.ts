@@ -19,6 +19,7 @@ import { ResultService } from 'app/exercise/result/result.service';
 import { ResultApi } from 'app/openapi/api/result-api';
 import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
+import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { CodeEditorBuildOutputComponent } from 'app/programming/manage/code-editor/build-output/code-editor-build-output.component';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
@@ -222,6 +223,33 @@ describe('CodeEditorStudentIntegration', () => {
         grid.buildOutputIsCollapsed.set(false);
         containerFixture.detectChanges();
         expect(buildOutput.collapsed()).toBe(false);
+    });
+
+    it('applies the write access of the loaded repository to the lock notice and editor controls', () => {
+        container.ngOnInit();
+        const response = new Subject<ProgrammingExerciseStudentParticipation>();
+        getStudentParticipationWithLatestResultStub.mockReturnValue(response);
+        routeSubject.next({ participationId: 1 });
+        const past = dayjs().subtract(1, 'day');
+        const future = dayjs().add(1, 'day');
+        const exercise = new ProgrammingExercise({ endDate: past }, undefined);
+        exercise.id = 99;
+        const participation = { id: 1, submissions: [], exercise };
+
+        const check = (data: ProgrammingExerciseStudentParticipation, editable: boolean) => {
+            response.next(data);
+            containerFixture.detectChanges();
+            const editor = container.codeEditorContainer()!;
+            expect(editor.editable()).toBe(editable);
+            expect(editor.actions()!.disableActions()).toBe(!editable);
+            expect(editor.fileBrowser()!.disableActions()).toBe(!editable);
+            expect(!!containerDebugElement.query(By.directive(CodeEditorRepositoryIsLockedComponent))).toBe(!editable);
+        };
+        check(participation, false);
+        check({ ...participation, individualDueDate: future }, true);
+        check({ ...participation, testRun: true, individualDueDate: future }, false);
+        check({ ...participation, repositoryWriteAccess: { writable: true } }, true);
+        check({ ...participation, individualDueDate: future, repositoryWriteAccess: { writable: false } }, false);
     });
 
     // The exercise page shows the problem statement next to the editor, so the editor of a student leaves out its own instructions there. The code of a

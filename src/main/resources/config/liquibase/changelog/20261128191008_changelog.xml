@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261128191008-01-localvc-archive-cursors" author="krusche">
+        <createTable tableName="repository_archive_cursor">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="source" type="varchar(16)"><constraints unique="true" nullable="false"/></column>
+            <column name="after_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="last_visited" type="datetime(6)"/>
+            <column name="completed_window" type="date"/>
+            <column name="version" type="bigint"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="exercise" indexName="idx_exercise_test_repo_url"><column name="test_repository_url"/></createIndex>
+        <createIndex tableName="programming_exercise_auxiliary_repositories" indexName="idx_auxiliary_repo_url"><column name="repository_url"/></createIndex>
+    </changeSet>
+    <changeSet id="20261128191008-02-localvc-exam-working-time" author="krusche">
+        <createIndex tableName="student_exam" indexName="idx_student_exam_archive_working_time">
+            <column name="exam_id"/>
+            <column name="working_time"/>
+            <column name="test_run"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="20261128191008-03-localvc-inventory-paging" author="krusche">
+        <comment>Keyset-page the three programming participation types independently, including sparse template and solution records.</comment>
+        <createIndex tableName="participation" indexName="idx_participation_type_id">
+            <column name="discriminator"/>
+            <column name="id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

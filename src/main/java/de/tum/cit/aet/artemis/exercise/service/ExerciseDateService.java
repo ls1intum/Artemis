@@ -400,6 +400,9 @@ public class ExerciseDateService {
      */
     @Nullable
     public ZonedDateTime getIndividualDueDate(Exercise exercise, StudentParticipation participation) {
+        if (exercise.isExamExercise() && exercise instanceof ProgrammingExercise) {
+            return examDateApi.orElseThrow(() -> new ExamApiNotPresentException(ExamDateApi.class)).individualProgrammingDeadline(exercise.getExam(), participation).orElse(null);
+        }
         if (exercise.isExamExercise()) {
             StudentExamApi api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
             var studentExam = api.findStudentExam(exercise, participation).orElse(null);

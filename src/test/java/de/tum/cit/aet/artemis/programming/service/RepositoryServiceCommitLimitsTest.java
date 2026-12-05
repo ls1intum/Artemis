@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.io.FileUtils;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.TransportException;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.jupiter.api.Test;
@@ -66,7 +68,7 @@ class RepositoryServiceCommitLimitsTest {
 
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout,
                 new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise"), "main", false, true)) {
-            assertThatThrownBy(() -> repositoryService.commitChanges(repository, new User())).isInstanceOf(BadRequestAlertException.class);
+            assertThatThrownBy(() -> repositoryService.commitChanges(repository, new User(), commitAction -> commitAction.run())).isInstanceOf(BadRequestAlertException.class);
             assertThat(repository.resolve(org.eclipse.jgit.lib.Constants.HEAD)).as("no commit is created for rejected content").isNull();
         }
     }
@@ -118,7 +120,8 @@ class RepositoryServiceCommitLimitsTest {
 
         LocalVCRepositoryUri uri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise");
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true); Git destination = Git.open(barePath.toFile())) {
-            repositoryService.commitChanges(repository, null);
+            assertThatThrownBy(() -> repositoryService.commitChanges(repository, null, Runnable::run)).isInstanceOf(TransportException.class)
+                    .hasMessageContaining("REJECTED_NONFASTFORWARD");
             assertThat(destination.getRepository().resolve("refs/heads/main").getName()).as("the editor push was rejected after the remote advanced").isEqualTo(remoteCommit);
             assertThat(committedBytes(repository)).isEqualTo(18L);
             assertThat(committedBytes(destination.getRepository())).isEqualTo(18L);
@@ -127,7 +130,7 @@ class RepositoryServiceCommitLimitsTest {
             String mergedCommit = repository.resolve(org.eclipse.jgit.lib.Constants.HEAD).getName();
             assertThat(committedBytes(repository)).as("the pull merges both independently valid additions").isEqualTo(26L);
 
-            assertThatThrownBy(() -> repositoryService.commitChanges(repository, null)).isInstanceOf(BadRequestAlertException.class);
+            assertThatThrownBy(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run())).isInstanceOf(BadRequestAlertException.class);
 
             assertThat(destination.getRepository().resolve("refs/heads/main").getName()).as("retrying must not publish the oversized merged tree").isEqualTo(remoteCommit);
             assertThat(committedBytes(destination.getRepository())).isEqualTo(18L);
@@ -189,7 +192,7 @@ class RepositoryServiceCommitLimitsTest {
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 Repository competingRepository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 var executor = Executors.newFixedThreadPool(2)) {
-            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null));
+            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run()));
             try {
                 assertThat(validated.await(10, TimeUnit.SECONDS)).isTrue();
                 FileUtils.writeStringToFile(checkout.resolve("rejected.txt").toFile(), "This exceeds the repository size limit", StandardCharsets.UTF_8);
@@ -273,7 +276,7 @@ class RepositoryServiceCommitLimitsTest {
         try (Repository repository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 Repository pullingRepository = AbstractGitService.linkRepositoryForExistingGit(checkout, uri, "main", false, true);
                 var executor = Executors.newFixedThreadPool(2)) {
-            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null));
+            var commit = executor.submit(() -> repositoryService.commitChanges(repository, null, commitAction -> commitAction.run()));
             try {
                 assertThat(validated.await(10, TimeUnit.SECONDS)).isTrue();
                 var pull = executor.submit(() -> {
@@ -283,10 +286,13 @@ class RepositoryServiceCommitLimitsTest {
                 await().atMost(Duration.ofSeconds(10)).until(() -> pull.isDone() || pullingThread.get() != null && pullingThread.get().getState() == Thread.State.WAITING);
                 boolean pullWaited = !pull.isDone();
                 finishCommit.countDown();
-                String hash = commit.get(10, TimeUnit.SECONDS);
+                assertThatThrownBy(() -> commit.get(10, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class).cause().isInstanceOf(TransportException.class)
+                        .hasMessageContaining("REJECTED_NONFASTFORWARD");
                 pull.get(10, TimeUnit.SECONDS);
                 try (RevWalk walk = new RevWalk(repository)) {
-                    var committed = walk.parseCommit(repository.resolve(hash));
+                    var merged = walk.parseCommit(repository.resolve(org.eclipse.jgit.lib.Constants.HEAD));
+                    assertThat(merged.getParentCount()).isEqualTo(2);
+                    var committed = walk.parseCommit(merged.getParent(0));
                     try (TreeWalk files = new TreeWalk(repository)) {
                         files.addTree(committed.getTree());
                         files.setRecursive(true);
@@ -299,9 +305,6 @@ class RepositoryServiceCommitLimitsTest {
                     try (TreeWalk remote = TreeWalk.forPath(repository, "remote.txt", committed.getTree())) {
                         assertThat(remote).as("the remote addition cannot enter the index between validation and commit").isNull();
                     }
-                }
-                try (RevWalk walk = new RevWalk(repository)) {
-                    var merged = walk.parseCommit(repository.resolve(org.eclipse.jgit.lib.Constants.HEAD));
                     try (TreeWalk remote = TreeWalk.forPath(repository, "remote.txt", merged.getTree());
                             TreeWalk editor = TreeWalk.forPath(repository, "editor.txt", merged.getTree())) {
                         assertThat(remote).as("the pull succeeds after the editor commit releases the lock").isNotNull();

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import org.apache.commons.io.FileUtils;
@@ -100,6 +101,11 @@ public abstract class AbstractGitService {
     @NonNull
     public static Repository linkRepositoryForExistingGit(Path localPath, LocalVCRepositoryUri remoteRepositoryUri, String defaultBranch, boolean isBare, boolean writeAccess)
             throws IOException, InvalidRefNameException {
+        return linkRepositoryForExistingGit(localPath, remoteRepositoryUri, defaultBranch, isBare, writeAccess, RepositoryStorageLocks.UNGUARDED);
+    }
+
+    static Repository linkRepositoryForExistingGit(Path localPath, LocalVCRepositoryUri remoteRepositoryUri, String defaultBranch, boolean isBare, boolean writeAccess,
+            RepositoryStorageLocks.Lease lease) throws IOException, InvalidRefNameException {
         // Configure a JGit repository builder for an already existing repository on disk
         FileRepositoryBuilder builder = new FileRepositoryBuilder();
 
@@ -119,7 +125,19 @@ public abstract class AbstractGitService {
                 .findGitDir()                    // keep builder behavior consistent if GIT_DIR is set
                 .setup();                        // finalize builder configuration
 
-        Repository repository = new Repository(builder, localPath, remoteRepositoryUri);
+        Repository repository = lease == RepositoryStorageLocks.UNGUARDED ? new Repository(builder, localPath, remoteRepositoryUri)
+                : new Repository(builder, localPath, remoteRepositoryUri) {
+
+                    @Override
+                    protected void doClose() {
+                        try {
+                            super.doClose();
+                        }
+                        finally {
+                            lease.close();
+                        }
+                    }
+                };
         // Apply safe default Git configuration (GC, symlinks, commit signing, HEAD, etc.)
         // Only modify config if write access to the repository is needed
         if (writeAccess) {
@@ -276,28 +294,6 @@ public abstract class AbstractGitService {
         }
         config.setString(ConfigConstants.CONFIG_BRANCH_SECTION, defaultBranch, key, value);
         return true;
-    }
-
-    /**
-     * Opens an existing bare repository from the filesystem. Avoids write operations for git settings necessary for new repositories
-     * and ensures that the repository is set up correctly with the specified default branch.
-     *
-     * @param localPath         The path to the local repository directory, not null.
-     * @param bareRepositoryUri The URI of the bare repository, not null.
-     * @param defaultBranch     The name of the default branch to be checked out, not null.
-     * @return The configured Repository instance.
-     * @throws IOException             If an I/O error occurs during repository initialization or configuration.
-     * @throws InvalidRefNameException If the provided default branch name is invalid.
-     */
-    @NonNull
-    public static Repository getExistingBareRepository(Path localPath, LocalVCRepositoryUri bareRepositoryUri, String defaultBranch) throws IOException, InvalidRefNameException {
-        // Open the repository from the filesystem
-        FileRepositoryBuilder builder = new FileRepositoryBuilder();
-        builder.setBare();
-        builder.setGitDir(localPath.toFile());
-        builder.setInitialBranch(defaultBranch).setMustExist(true).readEnvironment().findGitDir().setup(); // scan environment GIT_* variables
-
-        return new Repository(builder, localPath, bareRepositoryUri);
     }
 
     @NonNull
@@ -524,20 +520,28 @@ public abstract class AbstractGitService {
     }
 
     protected static void assertPushAccepted(Iterable<PushResult> pushResults, String remoteRef) throws TransportException {
+        assertPushAccepted(pushResults, remoteRef, update -> remoteRef.equals(update.getRemoteName()));
+    }
+
+    protected static void assertPushAccepted(Iterable<PushResult> pushResults, ObjectId commit) throws TransportException {
+        assertPushAccepted(pushResults, commit.name(), update -> commit.equals(update.getNewObjectId()));
+    }
+
+    private static void assertPushAccepted(Iterable<PushResult> pushResults, String target, Predicate<RemoteRefUpdate> matches) throws TransportException {
         boolean foundTargetRef = false;
         for (PushResult pushResult : pushResults) {
             for (RemoteRefUpdate update : pushResult.getRemoteUpdates()) {
-                if (!remoteRef.equals(update.getRemoteName())) {
+                if (!matches.test(update)) {
                     continue;
                 }
                 foundTargetRef = true;
                 if (update.getStatus() != RemoteRefUpdate.Status.OK && update.getStatus() != RemoteRefUpdate.Status.UP_TO_DATE) {
-                    throw new TransportException("Leased push of " + remoteRef + " was rejected with status " + update.getStatus() + ": " + update.getMessage());
+                    throw new TransportException("Push of " + update.getRemoteName() + " was rejected with status " + update.getStatus() + ": " + update.getMessage());
                 }
             }
         }
         if (!foundTargetRef) {
-            throw new TransportException("Push result did not contain an update for " + remoteRef);
+            throw new TransportException("Push result did not contain an update for " + target);
         }
     }
 

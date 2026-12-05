@@ -1,5 +1,6 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -10,7 +11,7 @@ import org.eclipse.jgit.api.errors.GitAPIException;
  * Serializes index changes, commits, checkout, pull and clone operations for each normalized working-copy path on this node.
  * Fixed lock striping bounds memory use; unrelated paths sharing a stripe only wait for each other.
  */
-final class WorkingCopyLocks {
+public final class WorkingCopyLocks {
 
     private static final WorkingCopyLocks SHARED = new WorkingCopyLocks();
 
@@ -40,7 +41,69 @@ final class WorkingCopyLocks {
      * @throws GitAPIException if checkout fails
      */
     <T> T withLock(Path path, CheckoutOperation<T> operation) throws GitAPIException {
-        ReentrantLock lock = locks[Math.floorMod(path.toAbsolutePath().normalize().hashCode(), locks.length)];
+        try (var ignored = acquire(path)) {
+            return operation.run();
+        }
+    }
+
+    @FunctionalInterface
+    public interface Lease extends AutoCloseable {
+
+        @Override
+        void close();
+    }
+
+    /**
+     * Pin the editor checkout from path validation through the filesystem change. Acquire before admitting the bare repository.
+     *
+     * @param checkout path of the node-local editor checkout
+     * @return the lease to release when the operation finishes
+     * @throws IOException if interrupted while waiting for the checkout
+     */
+    public static Lease lockEditor(Path checkout) throws IOException {
+        if (checkout == null) {
+            throw new IllegalStateException("The repository has no local path");
+        }
+        try {
+            return SHARED.acquire(checkout);
+        }
+        catch (CanceledException e) {
+            throw new IOException("Interrupted while waiting for the editor checkout", e);
+        }
+    }
+
+    /** Acquires the same interruptible lock for operations that also perform checked I/O. */
+    Lease acquire(Path path) throws CanceledException {
+        return acquire(stripe(path));
+    }
+
+    /** Lock both working copies in stripe order, including when a callback re-enters either lock. */
+    Lease acquire(Path editor, Path staging) throws CanceledException {
+        int editorStripe = stripe(editor);
+        int stagingStripe = stripe(staging);
+        Lease first = acquire(Math.min(editorStripe, stagingStripe));
+        if (editorStripe == stagingStripe) {
+            return first;
+        }
+        try {
+            Lease second = acquire(Math.max(editorStripe, stagingStripe));
+            return () -> {
+                second.close();
+                first.close();
+            };
+        }
+        catch (CanceledException e) {
+            first.close();
+            throw e;
+        }
+    }
+
+    private int stripe(Path path) {
+        return Math.floorMod(path.toAbsolutePath().normalize().hashCode(), locks.length);
+    }
+
+    private Lease acquire(int stripe) throws CanceledException {
+        ReentrantLock lock = locks[stripe];
         try {
             lock.lockInterruptibly();
         }
@@ -48,12 +111,7 @@ final class WorkingCopyLocks {
             // Do not leave a ForkJoin worker interrupted: its next JGit checkout could otherwise fail in interruptible NIO and delete the working copy.
             throw new CanceledException("Waiting for a working copy got interrupted.");
         }
-        try {
-            return operation.run();
-        }
-        finally {
-            lock.unlock();
-        }
+        return lock::unlock;
     }
 
     @FunctionalInterface

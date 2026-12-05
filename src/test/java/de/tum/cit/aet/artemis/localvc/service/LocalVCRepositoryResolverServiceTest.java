@@ -3,7 +3,11 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import java.nio.file.Path;
+
+import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.errors.RepositoryNotFoundException;
+import org.eclipse.jgit.transport.ServiceMayNotContinueException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
@@ -30,6 +34,43 @@ class LocalVCRepositoryResolverServiceTest {
         ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", baseDir);
 
         assertThatExceptionOfType(RepositoryNotFoundException.class).isThrownBy(() -> repositoryResolver.resolveRepository("ABC/abc-exercise.git"));
+    }
+
+    @Test
+    void busyRepositoryReportsATemporaryFailure(@TempDir java.nio.file.Path baseDir) throws Exception {
+        ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", baseDir);
+        var repo = java.nio.file.Files.createDirectories(baseDir.resolve("ABC/abc-exercise.git"));
+        var storage = new LocalVCRepositoryStorageService(baseDir);
+        storage.start();
+        try (var writer = LocalVCRepositoryStorageService.transition(repo)) {
+            assertThatExceptionOfType(ServiceMayNotContinueException.class).isThrownBy(() -> repositoryResolver.resolveRepository("ABC/abc-exercise.git"))
+                    .satisfies(failure -> assertThat(failure.getStatusCode()).isEqualTo(503));
+        }
+        finally {
+            storage.stop();
+        }
+    }
+
+    @Test
+    void refusedTransferAuditsOnlyLiveRepositories(@TempDir Path root) throws Exception {
+        ReflectionTestUtils.setField(repositoryResolver, "localVCBasePath", root);
+        var uri = new LocalVCRepositoryUri("https://example.org/git/ABC/abc-exercise.git");
+        Path live = uri.getLocalRepositoryPath(root);
+        try (var ignored = Git.init().setDirectory(live.toFile()).setBare(true).call()) {
+            assertThat(RepositoryArchive.archive(live)).isTrue();
+        }
+        var storage = new LocalVCRepositoryStorageService(root);
+        storage.start();
+        try {
+            assertThat(repositoryResolver.getLiveCommitHash(uri)).isEmpty();
+            assertThat(live).doesNotExist();
+            try (var authorized = repositoryResolver.resolveRepository(uri.getRelativeRepositoryPath().toString())) {
+                assertThat(RepositoryArchive.isArchived(authorized)).isTrue();
+            }
+        }
+        finally {
+            storage.stop();
+        }
     }
 
     @Test

@@ -5,8 +5,11 @@ import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Set;
 import java.util.UUID;
 
 import org.apache.commons.io.FileUtils;
@@ -80,7 +83,7 @@ public class LocalVCService extends AbstractVersionControlService {
         if (!projectPath.startsWith(basePath) || !basePath.equals(projectPath.getParent())) {
             throw new LocalVCInternalException("Resolved project path is outside the local VC base path for project key: " + projectKey);
         }
-        try {
+        try (var ignored = LocalVCRepositoryStorageService.deleteProject(projectPath)) {
             FileUtils.deleteDirectory(projectPath.toFile());
         }
         catch (IOException e) {
@@ -97,15 +100,9 @@ public class LocalVCService extends AbstractVersionControlService {
     @Override
     public void deleteRepository(LocalVCRepositoryUri localVCRepositoryUri) {
 
-        // Validate that the resolved repository path is a direct child of its project directory within the local VC base directory before accessing the file system.
-        Path basePath = localVCBasePath.normalize();
-        Path expectedProjectPath = basePath.resolve(localVCRepositoryUri.getProjectKey()).normalize();
-        Path localRepositoryPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath).normalize();
-        if (!localRepositoryPath.startsWith(basePath) || !expectedProjectPath.equals(localRepositoryPath.getParent())) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
-
-        try {
+        Path localRepositoryPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath);
+        try (var ignored = LocalVCRepositoryStorageService.transition(localRepositoryPath)) {
+            Files.deleteIfExists(RepositoryArchive.zipPath(localRepositoryPath));
             FileUtils.deleteDirectory(localRepositoryPath.toFile());
         }
         catch (IOException e) {
@@ -147,24 +144,33 @@ public class LocalVCService extends AbstractVersionControlService {
 
     @Override
     protected boolean repositoryExists(LocalVCRepositoryUri repositoryUri) {
-        Path repositoryPath = resolveContainedRepositoryPath(repositoryUri);
-        if (repositoryPath == null) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
-        return Files.exists(repositoryPath);
+        Path repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
+        return Files.exists(repositoryPath) || Files.isRegularFile(RepositoryArchive.zipPath(repositoryPath), LinkOption.NOFOLLOW_LINKS);
     }
 
     @Override
-    protected boolean quarantineBrokenRepository(LocalVCRepositoryUri repositoryUri) {
-        Path repositoryPath = resolveContainedRepositoryPath(repositoryUri);
-        if (repositoryPath == null) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
+    protected synchronized boolean quarantineBrokenRepository(LocalVCRepositoryUri repositoryUri) {
+        Path repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
         // A sibling, so the rename stays within one file system, and without the ".git" suffix a repository URL resolves to, so the leftover cannot be served while it is
         // waiting to be deleted.
         Path quarantinePath = repositoryPath.resolveSibling(repositoryPath.getFileName() + QUARANTINE_DIRECTORY_SUFFIX + UUID.randomUUID());
         try {
-            TempFileUtilService.publishAtomically(repositoryPath, quarantinePath);
+            if (Files.isRegularFile(RepositoryArchive.zipPath(repositoryPath), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Cannot repair an archived repository");
+            }
+            // A previous repair may have removed the empty directory or already published the replacement.
+            if (Files.notExists(repositoryPath, LinkOption.NOFOLLOW_LINKS) || BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, false)) {
+                return false;
+            }
+            try (var ignored = LocalVCRepositoryStorageService.transition(repositoryPath)) {
+                if (BareGitRepositoryService.isBareRepositoryHealthy(repositoryPath, false)) {
+                    return false;
+                }
+                if (Files.readAttributes(repositoryPath, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory()) {
+                    verifyEmptyLiveRepository(repositoryPath);
+                }
+                TempFileUtilService.publishAtomically(repositoryPath, quarantinePath);
+            }
         }
         catch (NoSuchFileException alreadyTakenByAnotherRequest) {
             return false;
@@ -180,36 +186,49 @@ public class LocalVCService extends AbstractVersionControlService {
         return true;
     }
 
+    /** A push or a restore can leave tags, reflogs or unreachable objects in a live repository with no branches. */
+    private static void verifyEmptyLiveRepository(Path directory) throws IOException {
+        var skeleton = Set.of(directory.resolve(Constants.HEAD), directory.resolve("config"));
+        try (var paths = Files.find(directory, Integer.MAX_VALUE, (path, attrs) -> !attrs.isDirectory() && !(attrs.isRegularFile() && skeleton.contains(path)))) {
+            if (paths.findAny().isPresent()) {
+                throw new IOException("Branchless repository contains data at " + directory);
+            }
+        }
+    }
+
     @Override
     public boolean isValidGitRepository(LocalVCRepositoryUri repositoryUri) {
         // A stored URI that resolves outside the base path is exactly the kind of broken URI this check exists to detect, so it is reported as invalid rather than
         // throwing: callers use the result to fall back to a repaired, canonical URI.
-        Path repositoryPath = resolveContainedRepositoryPath(repositoryUri);
-        if (repositoryPath == null || !Files.exists(repositoryPath)) {
+        Path repositoryPath;
+        try {
+            repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath);
+        }
+        catch (LocalVCInternalException e) {
             return false;
         }
-        // A directory alone is not enough: verify that it actually contains a (bare) git repository with an object database, refs and a valid HEAD
-        return RepositoryCache.FileKey.isGitRepository(repositoryPath.toFile(), FS.DETECTED);
-    }
-
-    /**
-     * Resolves the local path of a repository and validates that it stays inside the configured local VC base directory.
-     * <p>
-     * {@link LocalVCRepositoryUri} parses the project key out of the URI, and a malformed stored URI can yield a traversal segment such as {@code ..}. Every caller
-     * that touches the file system or hands the path to JGit must therefore check that the resolved path is a direct child of its own project directory below the
-     * base path, and must do so on the normalized path so that traversal segments cannot slip through.
-     *
-     * @param repositoryUri the repository URI to resolve
-     * @return the normalized repository path, or null if it would leave the local VC base path
-     */
-    private Path resolveContainedRepositoryPath(LocalVCRepositoryUri repositoryUri) {
-        Path basePath = localVCBasePath.normalize();
-        Path expectedProjectPath = basePath.resolve(repositoryUri.getProjectKey()).normalize();
-        Path repositoryPath = repositoryUri.getLocalRepositoryPath(localVCBasePath).normalize();
-        if (!repositoryPath.startsWith(basePath) || !expectedProjectPath.equals(repositoryPath.getParent())) {
-            return null;
+        if (Files.notExists(repositoryPath.getParent())) {
+            return false;
         }
-        return repositoryPath;
+        try (var lease = LocalVCRepositoryStorageService.admit(repositoryPath)) {
+            if (lease.isLiveDirectory(repositoryPath)) {
+                return RepositoryCache.FileKey.isGitRepository(repositoryPath.toFile(), FS.DETECTED);
+            }
+            if (!LocalVCRepositoryStorageService.archived(repositoryPath)) {
+                return false;
+            }
+            // Opening the archived adapter validates its manifest, config and refs without reading the object packs.
+            try (var ignored = RepositoryArchive.open(repositoryPath)) {
+                return true;
+            }
+            catch (IOException e) {
+                log.debug("Unreadable archived repository at {}", repositoryPath, e);
+                return false;
+            }
+        }
+        catch (IOException e) {
+            throw new LocalVCInternalException("Could not check the repository at " + repositoryPath, e);
+        }
     }
 
     /**
@@ -249,15 +268,11 @@ public class LocalVCService extends AbstractVersionControlService {
     public void createRepository(String projectKey, String repositorySlug) {
         LocalVCRepositoryUri localVCRepositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey, repositorySlug);
 
-        // Validate that the resolved repository path is a direct child of its project directory within the local VC base directory before accessing the file system.
-        Path basePath = localVCBasePath.normalize();
-        Path expectedProjectPath = basePath.resolve(projectKey).normalize();
-        Path remoteDirPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath).normalize();
-        if (!remoteDirPath.startsWith(basePath) || !expectedProjectPath.equals(remoteDirPath.getParent())) {
-            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
-        }
-
-        try {
+        Path remoteDirPath = localVCRepositoryUri.getLocalRepositoryPath(localVCBasePath);
+        try (var ignored = LocalVCRepositoryStorageService.admitCreation(remoteDirPath)) {
+            if (LocalVCRepositoryStorageService.archived(remoteDirPath)) {
+                return;
+            }
             Files.createDirectories(remoteDirPath);
 
             // Create a bare local repository with JGit.

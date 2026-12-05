@@ -2,13 +2,14 @@
 id: write-code-and-tests
 title: Write the Exercise Code and Tests
 sidebar_label: Write the Exercise Code and Tests
-last_reviewed: 2026-11-23
+last_reviewed: 2026-11-30
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../../../src/components/Callout/Callout.types";
 import Image, {ImageSize} from "../../../../src/components/Image/Image";
 
+import closedEditor from '../assets/programming/closed-solution-repository.png';
 import instructorEditor from '../assets/programming/code-editor-instructor.png';
 import collaborativeCodeEditor from '../assets/programming/collaborative-editing-code-editor.png';
 import collaborativeMetadataModal from '../assets/programming/collaborative-editing-metadata-modal.png';
@@ -127,6 +128,15 @@ This action requires Editor access. The editor lets you switch between the exerc
 <Image src={instructorEditor} alt="Online editor on the template repository, with the tasks beside the code" size={ImageSize.large} caption="Editing the template repository" />
 
 You can switch between different repositories and **Submit** the code when done.
+Course teaching assistants can read the template, solution, tests and auxiliary repositories. Editing them requires
+the editor role or higher in that course. Once the course end date passes, even instructors can only browse, clone
+or fetch these repositories. The restriction takes effect immediately in the online editor and over HTTPS and SSH.
+
+To resume authoring, extend the **course end date**. A graded deadline extension for a student or team leaves
+the staff repositories closed. An archived repository keeps its original URL and stays
+archived through reads. The first permitted write restores it automatically.
+
+<Image src={closedEditor} alt="Locked solution repository showing the Hello World source file" size={ImageSize.medium} caption="The solution remains available for inspection after the course ends" />
 
 <Callout variant={CalloutVariant.info}>
 

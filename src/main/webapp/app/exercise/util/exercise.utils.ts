@@ -1,4 +1,4 @@
-import { Exercise, ExerciseType, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, getCourseFromExercise, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
 import { InitializationState, Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -139,7 +139,8 @@ export function getExerciseDueDate(exercise: Exercise, participation?: Participa
 export const isStartExerciseAvailable = (exercise: Exercise, participation?: StudentParticipation): boolean => {
     const isProgrammingExercise = exercise.type === ExerciseType.PROGRAMMING;
 
-    const isBeforeDueDate = !exercise.dueDate || dayjs().isBefore(exercise.dueDate);
+    const deadline = isProgrammingExercise ? (participation?.individualDueDate ?? exercise.dueDate ?? getCourseFromExercise(exercise)?.endDate) : exercise.dueDate;
+    const isBeforeDueDate = !deadline || !dayjs().isAfter(deadline);
     if (!isProgrammingExercise) {
         return isBeforeDueDate && !participation;
     }
@@ -151,8 +152,17 @@ export const isStartExerciseAvailable = (exercise: Exercise, participation?: Stu
  * Determines if the student can resume a participation
  * @param exercise the exercise that should be started
  * @param participation the optional student participation with possibly an individual due date
+ * @param gradedParticipation the individual or team participation whose extension postpones practice
  */
-export const isResumeExerciseAvailable = (exercise: Exercise, participation?: StudentParticipation): boolean => {
+export const isResumeExerciseAvailable = (exercise: Exercise, participation?: StudentParticipation, gradedParticipation?: StudentParticipation): boolean => {
+    if (exercise.type === ExerciseType.PROGRAMMING && !exercise.exerciseGroup) {
+        const courseEnd = getCourseFromExercise(exercise)?.endDate;
+        if (isPracticeMode(participation)) {
+            return (!courseEnd || !dayjs().isAfter(courseEnd)) && isPracticeDeadlineOver(exercise, gradedParticipation);
+        }
+        const deadline = participation?.individualDueDate ?? exercise.dueDate ?? courseEnd;
+        return !deadline || !dayjs().isAfter(deadline);
+    }
     const dueDate = participation?.individualDueDate ?? exercise.dueDate;
     // A normal participation may only be resumed before the due date, a testrun only afterwards
     return (!dueDate || dayjs().isBefore(dueDate)) === !isPracticeMode(participation);
@@ -183,7 +193,12 @@ export const isStartPracticeAvailable = (exercise: Exercise, participation?: Stu
         case ExerciseType.QUIZ:
             return hasDueDatePassed(exercise);
         case ExerciseType.PROGRAMMING:
-            return isPracticeDeadlineOver(exercise, deadlineParticipation) && (!participation || programmingSetupNotFinished(participation));
+            const courseEnd = getCourseFromExercise(exercise)?.endDate;
+            return (
+                (!courseEnd || !dayjs().isAfter(courseEnd)) &&
+                isPracticeDeadlineOver(exercise, deadlineParticipation) &&
+                (!participation || programmingSetupNotFinished(participation))
+            );
         case ExerciseType.TEXT:
         case ExerciseType.MODELING:
             return isPracticeDeadlineOver(exercise, deadlineParticipation) && !isPracticeMode(participation);

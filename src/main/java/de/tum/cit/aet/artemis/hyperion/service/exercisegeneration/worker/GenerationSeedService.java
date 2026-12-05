@@ -112,7 +112,7 @@ public class GenerationSeedService {
             if (uri == null) {
                 throw new IllegalStateException("Missing generation tests repository");
             }
-            try (Repository repository = bareRepositories.getExistingBareRepository(uri, repositoryBranch); RevWalk commits = new RevWalk(repository)) {
+            try (var repository = bareRepositories.getExistingBareRepository(uri, repositoryBranch); RevWalk commits = new RevWalk(repository)) {
                 var ref = repository.exactRef(Constants.R_HEADS + repositoryBranch);
                 if (ref == null) {
                     throw new IllegalStateException("Missing generation tests branch");

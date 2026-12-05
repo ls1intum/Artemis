@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import java.util.OptionalLong;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.IOUtils;
 import org.eclipse.jgit.api.errors.CheckoutConflictException;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.WrongRepositoryStateException;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.artemis.localvc.service.GitService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCPushProcessingService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCReceivePackLimits;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
+import de.tum.cit.aet.artemis.localvc.service.WorkingCopyLocks;
 import de.tum.cit.aet.artemis.programming.domain.File;
 import de.tum.cit.aet.artemis.programming.domain.FileType;
 import de.tum.cit.aet.artemis.programming.domain.Repository;
@@ -88,17 +91,38 @@ public abstract class RepositoryResource {
         this.programmingExerciseMutationGuard = programmingExerciseMutationGuard;
     }
 
-    /**
-     * Override this method to define how a repository can be retrieved.
-     *
-     * @param domainId    that serves as an abstract identifier for retrieving the repository.
-     * @param writeAccess Whether to write to the repository
-     * @return the repository if available.
-     * @throws IOException     if the repository folder can't be accessed.
-     * @throws GitAPIException if the repository can't be checked out.
-     */
-    abstract Repository getRepository(Long domainId, RepositoryActionType repositoryAction, boolean pullOnCheckout, boolean writeAccess)
-            throws IOException, IllegalArgumentException, GitAPIException;
+    /** Authorize and open the editable working copy for an explicit operation. */
+    Repository getRepository(Long domainId, RepositoryActionType action, boolean pull, boolean writeAccess) throws GitAPIException {
+        return authorizeRepository(domainId, action).checkout().open(pull, writeAccess);
+    }
+
+    @FunctionalInterface
+    protected interface Checkout {
+
+        Repository open(boolean pull, boolean writeAccess) throws GitAPIException;
+    }
+
+    /** Authorization resolves the URI once. Checkout remains lazy so historical readers can use the same access decision. */
+    protected record AuthorizedRepository(LocalVCRepositoryUri uri, Checkout checkout) {
+    }
+
+    abstract AuthorizedRepository authorizeRepository(Long domainId, RepositoryActionType action);
+
+    protected GitService.EditorRead openEditorRead(AuthorizedRepository target) throws GitAPIException, IOException {
+        if (gitService.archiveAccessEnabled(target.uri())) {
+            return gitService.openEditorRead(target.uri(), () -> target.checkout().open(true, false));
+        }
+        return new GitService.EditorRead(target.checkout().open(true, false), false);
+    }
+
+    protected Map<String, FileType> readEditorFiles(org.eclipse.jgit.lib.Repository repository) throws IOException {
+        return repository instanceof Repository workingCopy ? repositoryService.getFiles(workingCopy) : repositoryService.listCommittedFiles(repository);
+    }
+
+    protected ResponseEntity<byte[]> readEditorFile(org.eclipse.jgit.lib.Repository repository, String filename) throws IOException {
+        return repository instanceof Repository workingCopy ? repositoryService.getFileFromRepository(filename, workingCopy)
+                : repositoryService.readCommittedFile(repository, filename);
+    }
 
     /**
      * Get the url for a repository.
@@ -143,9 +167,9 @@ public abstract class RepositoryResource {
         log.debug("REST request to files for domainId : {}", domainId);
 
         return executeAndCheckForExceptions(() -> {
-            Repository repository = getRepository(domainId, RepositoryActionType.READ, true, false);
-            Map<String, FileType> fileList = repositoryService.getFiles(repository);
-            return new ResponseEntity<>(fileList, HttpStatus.OK);
+            try (var view = openEditorRead(authorizeRepository(domainId, RepositoryActionType.READ))) {
+                return ResponseEntity.ok(readEditorFiles(view.repository()));
+            }
         });
     }
 
@@ -160,8 +184,9 @@ public abstract class RepositoryResource {
         log.debug("REST request to file {} for domainId : {}", filename, domainId);
 
         return executeAndCheckForExceptions(() -> {
-            Repository repository = getRepository(domainId, RepositoryActionType.READ, true, false);
-            return repositoryService.getFileFromRepository(filename, repository);
+            try (var view = openEditorRead(authorizeRepository(domainId, RepositoryActionType.READ))) {
+                return readEditorFile(view.repository(), filename);
+            }
         });
     }
 
@@ -256,9 +281,11 @@ public abstract class RepositoryResource {
 
         return executeAndCheckForExceptions(() -> {
             try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(getExerciseIdForMutation(domainId, RepositoryActionType.READ));
-                    Repository repository = getRepository(domainId, RepositoryActionType.READ, true, false)) {
-                repositoryService.pullChanges(repository);
-
+                    var view = openEditorRead(authorizeRepository(domainId, RepositoryActionType.READ))) {
+                // A committed archive already shows the current remote tree. Only an existing working copy needs a pull.
+                if (view.repository() instanceof Repository workingCopy) {
+                    repositoryService.pullChanges(workingCopy);
+                }
                 return new ResponseEntity<>(HttpStatus.OK);
             }
         });
@@ -276,8 +303,9 @@ public abstract class RepositoryResource {
     protected ResponseEntity<Map<String, String>> saveFilesAndCommitChanges(Long domainId, List<FileSubmission> submissions, boolean commit, RepositoryLoader repositoryLoader) {
         OptionalLong exerciseId = getExerciseIdForMutation(domainId, RepositoryActionType.WRITE);
         return executeAndCheckForExceptions(() -> {
-            try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId)) {
-                Repository repository = repositoryLoader.load();
+            try (var ignored = programmingExerciseMutationGuard.claimExternalMutation(exerciseId);
+                    Repository repository = repositoryLoader.load();
+                    var checkout = WorkingCopyLocks.lockEditor(repository.getLocalPath())) {
                 Map<String, String> fileSaveResult = saveFileSubmissions(submissions, repository);
 
                 if (commit) {
@@ -308,7 +336,17 @@ public abstract class RepositoryResource {
     }
 
     private ResponseEntity<Void> commitChanges(Long domainId, Repository repository, User user) throws GitAPIException {
-        String createdCommitHash = repositoryService.commitChanges(repository, user);
+        // Loading, saving and staging a large repository can span the deadline. Reauthorize before the commit is published.
+        var uri = repository.getRemoteRepositoryUri();
+        String createdCommitHash = repositoryService.commitChanges(repository, user,
+                commit -> programmingExerciseRepository.publishRepositoryRefs(uri.getProjectKey(), uri.toString(), (exercise, participations) -> {
+                    var target = authorizeRepository(domainId, RepositoryActionType.WRITE);
+                    if (!uri.equals(target.uri())) {
+                        throw new AccessForbiddenException("The repository changed during publication.");
+                    }
+                    commit.run();
+                    return null;
+                }));
         var vcsAccessLog = repositoryService.savePreliminaryCodeEditorAccessLog(repository, user, domainId);
 
         // Trigger a build, and process the result. Jenkins webhooks perform the equivalent notification for remote repositories.
@@ -407,7 +445,7 @@ public abstract class RepositoryResource {
      * @param repository  the git repository in which the file changes should be saved
      * @return a map of <filename, error | null>
      */
-    protected Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository) {
+    private Map<String, String> saveFileSubmissions(List<FileSubmission> submissions, Repository repository) {
         // If updating the file fails due to an IOException, we send an error message for the specific file and try to update the rest
         Map<String, String> fileSaveResult = new HashMap<>();
         submissions.forEach(submission -> {
@@ -442,8 +480,22 @@ public abstract class RepositoryResource {
             throw new IOException("The file exceeds the size limit of " + LocalVCReceivePackLimits.MAX_BLOB_SIZE_BYTES + " bytes.");
         }
 
-        try (var inputStream = new ByteArrayInputStream(content)) {
-            FileUtils.copyToFile(inputStream, file.get());
+        var path = file.get().toPath();
+        try (var live = gitService.tryAdmitLiveEditorWrite(repository)) {
+            if (live != null) {
+                FileUtils.writeByteArrayToFile(file.get(), content);
+                return;
+            }
+        }
+        if (Files.size(path) == content.length) {
+            try (var existing = Files.newInputStream(path)) {
+                if (IOUtils.contentEquals(existing, new ByteArrayInputStream(content))) {
+                    return;
+                }
+            }
+        }
+        try (var ignored = gitService.admitEditorWrite(repository)) {
+            FileUtils.writeByteArrayToFile(file.get(), content);
         }
     }
 }

@@ -64,6 +64,10 @@ public class ExamDateApi extends AbstractExamApi {
         return examDateService.isIndividualExerciseWorkingPeriodOver(exam, testRun, participantId, participationId);
     }
 
+    public java.util.Optional<ZonedDateTime> individualProgrammingDeadline(Exam exam, StudentParticipation participation) {
+        return examDateService.individualProgrammingDeadline(exam, participation);
+    }
+
     public ZonedDateTime getLatestIndividualExamEndDate(Long examId) {
         return examDateService.getLatestIndividualExamEndDate(examId);
     }

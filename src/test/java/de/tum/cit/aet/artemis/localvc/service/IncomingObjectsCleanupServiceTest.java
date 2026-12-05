@@ -61,6 +61,23 @@ class IncomingObjectsCleanupServiceTest {
     }
 
     @Test
+    void cleanupStaysWithinItsConfiguredProjectAndRepositoryDirectories(@TempDir Path otherVolume) throws Exception {
+        Path otherRepository = Files.createDirectories(otherVolume.resolve("OTHER").resolve("other.git"));
+        Path outside = Files.createDirectories(otherRepository.resolve(PushQuarantine.DIRECTORY_PREFIX + "old"));
+        Files.setLastModifiedTime(outside, FileTime.from(Instant.now().minus(3, ChronoUnit.DAYS)));
+        Path local = place(PushQuarantine.DIRECTORY_PREFIX + "local", 3);
+        Files.createSymbolicLink(base.resolve("project-alias"), otherRepository.getParent());
+        Files.createSymbolicLink(local.getParent().resolveSibling("repo-alias.git"), otherRepository);
+        Files.createSymbolicLink(local.resolveSibling(PushQuarantine.DIRECTORY_PREFIX + "alias"), outside);
+
+        new IncomingObjectsCleanupService(base).cleanup();
+
+        assertThat(local).doesNotExist();
+        assertThat(outside).isDirectory();
+        assertThat(local.resolveSibling(PushQuarantine.DIRECTORY_PREFIX + "alias")).isSymbolicLink();
+    }
+
+    @Test
     void aMissingBaseDirectoryIsNotAnError() {
         new IncomingObjectsCleanupService(base.resolve("does-not-exist")).cleanup();
     }

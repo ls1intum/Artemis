@@ -1888,6 +1888,12 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         programmingExercise = programmingExerciseRepository.save(programmingExercise);
     }
 
+    private void openProgrammingExerciseForPractice() {
+        programmingExercise.setReleaseDate(ZonedDateTime.now().minusDays(2));
+        programmingExercise.setDueDate(ZonedDateTime.now().minusDays(1));
+        programmingExercise = programmingExerciseRepository.save(programmingExercise);
+    }
+
     /**
      * Starts the exercise and gives it real template, solution and tests repositories, so that a reset has a source to copy from.
      */
@@ -1916,7 +1922,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_noAccessToGradedParticipation_forbidden() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student2");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         practiceParticipation.setPracticeMode(true);
@@ -1939,7 +1945,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationOfOtherExercise_badRequest() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var otherExercise = (ProgrammingExercise) programmingExerciseUtilService.addCourseWithOneProgrammingExercise().getExercises().iterator().next();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise, TEST_PREFIX + "student1");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
@@ -1954,7 +1960,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationIsTheParticipationItself_badRequest() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var participation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
         participation.setPracticeMode(true);
         participationRepository.save(participation);
@@ -1971,7 +1977,7 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void checkResetRepository_gradedParticipationOfOtherExerciseNotReadable_forbidden() throws Exception {
-        startProgrammingExercise();
+        openProgrammingExerciseForPractice();
         var otherExercise = (ProgrammingExercise) programmingExerciseUtilService.addCourseWithOneProgrammingExercise().getExercises().iterator().next();
         var gradedParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(otherExercise, TEST_PREFIX + "student2");
         var practiceParticipation = participationUtilService.addStudentParticipationForProgrammingExercise(programmingExercise, TEST_PREFIX + "student1");
@@ -2065,6 +2071,14 @@ class ProgrammingExerciseParticipationIntegrationTest extends AbstractProgrammin
         commitAndPush(studentRepository, "regression.py", "pushed from the IDE of the student");
         FileUtils.writeStringToFile(serverWorkingCopy.getLocalPath().resolve("regression.py").toFile(), "unsaved edit of the online editor", StandardCharsets.UTF_8);
         assertThatThrownBy(() -> gitService.getOrCheckoutRepository(participationUri, true, true)).isInstanceOf(CheckoutConflictException.class);
+
+        Path draft = serverWorkingCopy.getLocalPath().resolve("untracked-draft.txt");
+        FileUtils.writeStringToFile(draft.toFile(), "unpublished draft", StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> gitService.replaceWorkingCopyContent(participationUri, staged -> {
+            throw new java.io.IOException("Publication denied");
+        })).isInstanceOf(java.io.IOException.class);
+        assertThat(serverWorkingCopy.getLocalPath().resolve("regression.py")).hasContent("unsaved edit of the online editor");
+        assertThat(draft).hasContent("unpublished draft");
 
         request.put("/api/programming/programming-exercise-participations/" + participation.getId() + "/reset-repository", null, HttpStatus.OK);
 

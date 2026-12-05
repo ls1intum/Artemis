@@ -1,38 +1,39 @@
-<ng-container>
-    @if (
-        (practiceParticipation()?.initializationState === INITIALIZED && !beforeIndividualDueDate()) ||
-        (gradedParticipation()?.initializationState === INITIALIZED && beforeIndividualDueDate())
-    ) {
-        <button
-            data-button-intent="destructive"
-            data-button-intent-reason="Resets the exercise repository and discards the participation work"
-            type="button"
-            jhi-exercise-action-button
-            data-testid="reset-repository-action"
-            severity="danger"
-            [buttonIcon]="faBackward"
-            [jhiFeatureToggle]="FeatureToggle.ProgrammingExercises"
-            [buttonLabel]="'artemisApp.exerciseActions.resetRepository.label' | artemisTranslate"
-            [buttonLoading]="isLoading()"
-            [smallButton]="smallButtons()"
-            [hideLabelMobile]="false"
-            [tumAetUiPopoverTrigger]="resetPopover"
-        ></button>
-    }
-    <tumaet-ui-popover #resetPopover placement="top" alignment="start" [ariaLabel]="'artemisApp.exerciseActions.resetRepository.label' | artemisTranslate">
+@if (resettableId(); as participationId) {
+    <button
+        data-button-intent="destructive"
+        data-button-intent-reason="Resets the exercise repository and discards the participation work"
+        type="button"
+        jhi-exercise-action-button
+        data-testid="reset-repository-action"
+        severity="danger"
+        [buttonIcon]="faBackward"
+        [jhiFeatureToggle]="FeatureToggle.ProgrammingExercises"
+        [buttonLabel]="'artemisApp.exerciseActions.resetRepository.label' | artemisTranslate"
+        [buttonLoading]="isLoading()"
+        [smallButton]="smallButtons()"
+        [hideLabelMobile]="false"
+        [tumAetUiPopoverTrigger]="resetPopover"
+    ></button>
+    <tumaet-ui-popover
+        #resetPopover
+        (openChange)="confirmationId.set($event ? participationId : undefined)"
+        placement="top"
+        alignment="start"
+        [ariaLabel]="'artemisApp.exerciseActions.resetRepository.label' | artemisTranslate"
+    >
         <!-- Rendered only while open, so every opening starts with an empty confirmation. -->
         @if (resetPopover.isOpen()) {
             <form class="text-sm" style="max-width: 660px" #resetForm="ngForm">
-                <h5>{{ 'artemisApp.exerciseActions.resetRepository.title' + (practiceParticipation() ? 'Practice' : 'Graded') | artemisTranslate }}</h5>
+                <h5>{{ 'artemisApp.exerciseActions.resetRepository.title' + (participation().testRun ? 'Practice' : 'Graded') | artemisTranslate }}</h5>
                 <p jhiTranslate="artemisApp.exerciseActions.resetRepository.explanation"></p>
                 @if (exercise().allowOfflineIde) {
                     <p jhiTranslate="artemisApp.exerciseActions.resetRepository.offlineIDEExplanation"></p>
                 }
-                @if (gradedParticipation() && practiceParticipation()) {
+                @if (gradedSourceId()) {
                     <p jhiTranslate="artemisApp.exerciseActions.resetRepository.repositoryChoice"></p>
                 }
                 <p
-                    [jhiTranslate]="'artemisApp.exerciseActions.resetRepository.question' + (practiceParticipation() ? 'Practice' : 'Graded')"
+                    [jhiTranslate]="'artemisApp.exerciseActions.resetRepository.question' + (participation().testRun ? 'Practice' : 'Graded')"
                     [translateValues]="{ title: exercise().title }"
                 >
                     <span jhiTranslate="entity.action.deleteQuestion"></span>
@@ -57,7 +58,7 @@
                     >
                         <span jhiTranslate="artemisApp.exerciseActions.resetRepository.resetToTemplate"></span>
                     </button>
-                    @if (gradedParticipation() && practiceParticipation()) {
+                    @if (gradedSourceId(); as sourceId) {
                         <button
                             data-button-intent="destructive"
                             tumAetUiButton
@@ -65,7 +66,7 @@
                             class="ms-2"
                             type="submit"
                             [disabled]="resetForm.invalid || isLoading()"
-                            (click)="resetRepository(gradedParticipation()?.id)"
+                            (click)="resetRepository(sourceId)"
                         >
                             <span jhiTranslate="artemisApp.exerciseActions.resetRepository.resetToGradedParticipation"></span>
                         </button>
@@ -74,4 +75,4 @@
             </form>
         }
     </tumaet-ui-popover>
-</ng-container>
+}

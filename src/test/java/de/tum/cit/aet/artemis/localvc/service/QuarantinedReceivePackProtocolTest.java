@@ -111,6 +111,10 @@ class QuarantinedReceivePackProtocolTest {
         User user = new User();
         user.setId(1L);
         user.setLogin("ge12abc");
+        lenient().doAnswer(invocation -> {
+            invocation.getArgument(2, Runnable.class).run();
+            return null;
+        }).when(localVCServletService).publishRefs(any(), any(), any());
         hook = new LocalVCPrePushHook(localVCServletService, user, new GitOperationAudit());
     }
 
@@ -391,6 +395,18 @@ class QuarantinedReceivePackProtocolTest {
 
         assertAccepted(outcome, commit, DEFAULT_REF);
         assertThat(outcome.packWasRead()).isTrue();
+    }
+
+    @Test
+    void exceptionPropagatingReceiveAlsoCleansItsQuarantineAfterPublishing() throws Exception {
+        var commit = commit(null, Entry.file("answer.txt", "submitted"));
+        var report = new ByteArrayOutputStream();
+        var reached = new AtomicBoolean();
+        try (var server = openServer()) {
+            var receiver = newReceivePack(server, reached);
+            receiver.receiveWithExceptionPropagation(new ByteArrayInputStream(pushOf(ObjectId.zeroId(), commit, DEFAULT_REF, Set.of())), report, new ByteArrayOutputStream());
+        }
+        assertAccepted(parseReport(report.toByteArray(), reached.get(), null), commit, DEFAULT_REF);
     }
 
     @Test

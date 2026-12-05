@@ -51,6 +51,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryVCSAccessToken;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 import de.tum.cit.aet.artemis.programming.repository.RepositoryVCSAccessTokenRepository;
 import de.tum.cit.aet.artemis.programming.service.AuxiliaryRepositoryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
@@ -621,32 +622,35 @@ class LocalVCAccessLogRecorderServiceTest {
 
     @Test
     void theTestsRepositoryIsLoggedForTheExerciseAndTheNamedAuxiliaryRepositoryForItself() {
-        when(auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise("extras", 1L)).thenReturn(Optional.of(9L));
+        var extras = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git");
+        when(auxiliaryRepositoryService.findByRepositoryUri(1L, extras)).thenReturn(Optional.of(new AuxiliaryRepositoryLocationDTO(9L, "renamed", extras.toString())));
 
-        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, "tests")).contains(new AccessLogTarget.OfStaffRepository(1L, RepositoryType.TESTS, null, null));
-        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, "extras")).contains(new AccessLogTarget.OfStaffRepository(1L, RepositoryType.AUXILIARY, 9L, "extras"));
+        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-tests.git")))
+                .contains(new AccessLogTarget.OfStaffRepository(1L, RepositoryType.TESTS, null, null));
+        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, extras)).contains(new AccessLogTarget.OfStaffRepository(1L, RepositoryType.AUXILIARY, 9L, "renamed"));
     }
 
     @Test
     void theTemplateAndTheSolutionAreNotStaffRepositoriesAndAreNeverLookedUpAsAuxiliaryOnes() {
-        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, "exercise")).isEmpty();
-        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, "solution")).isEmpty();
+        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-exercise.git"))).isEmpty();
+        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-solution.git"))).isEmpty();
         verifyNoInteractions(auxiliaryRepositoryService);
     }
 
     @Test
     void aFailureToFindTheAuxiliaryRepositoryDoesNotRejectTheAuthorizedOperation() {
-        when(auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise("extras", 1L)).thenThrow(new IllegalStateException("the database is away"));
+        var extras = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git");
+        when(auxiliaryRepositoryService.findByRepositoryUri(1L, extras)).thenThrow(new IllegalStateException("the database is away"));
 
-        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, new LocalVCRepositoryUri("https://example.test/git/ABC/abc-extras.git"))).isEmpty();
+        assertThat(accessLogRecorder.targetOf(Optional.empty(), 1L, extras)).isEmpty();
     }
 
     @Test
     void aStudentIsNotAStaffRepositoryUnlessTheNameIsThatOfAnAuxiliaryRepository() {
-        when(auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise("student1", 1L)).thenReturn(Optional.empty());
+        var student = new LocalVCRepositoryUri("https://example.test/git/ABC/abc-student1.git");
 
-        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, "student1")).isEmpty();
-        verify(auxiliaryRepositoryService).findAuxiliaryRepositoryIdOfExercise("student1", 1L);
+        assertThat(accessLogRecorder.staffRepositoryTargetOf(1L, student)).isEmpty();
+        verify(auxiliaryRepositoryService).findByRepositoryUri(1L, student);
     }
 
     @Test
@@ -720,13 +724,14 @@ class LocalVCAccessLogRecorderServiceTest {
     @Test
     void aFailedAuthenticationOnAnAuxiliaryRepositoryIsWrittenForTheExerciseWhenNoParticipationHasTheName() {
         HttpServletRequest request = failedRequest();
-        lenient().when(testRepositoryUri.getRepositoryTypeOrUserName()).thenReturn("extras");
+        var repositoryUri = new LocalVCRepositoryUri("http://localhost/git/" + testExercise.getProjectKey() + "/" + testExercise.generateRepositoryName("extras") + ".git");
         when(userRepository.findOneByLogin("testuser")).thenReturn(Optional.of(testUser));
         when(programmingExerciseParticipationService.getParticipationReferenceForRepository(anyString(), anyString(), eq(testExercise.getProjectKey())))
                 .thenReturn(Optional.empty());
-        when(auxiliaryRepositoryService.findAuxiliaryRepositoryIdOfExercise("extras", testExercise.getId())).thenReturn(Optional.of(9L));
+        when(auxiliaryRepositoryService.findByRepositoryUri(testExercise.getId(), repositoryUri))
+                .thenReturn(Optional.of(new AuxiliaryRepositoryLocationDTO(9L, "extras", repositoryUri.toString())));
 
-        accessLogRecorder.recordFailedAuthenticationHTTPS(request, testRepositoryUri, testExercise.getId(), RepositoryActionType.WRITE);
+        accessLogRecorder.recordFailedAuthenticationHTTPS(request, repositoryUri, testExercise.getId(), RepositoryActionType.WRITE);
 
         verify(vcsAccessLogService).saveStaffRepositoryAccessLog(testUser, new AccessLogTarget.OfStaffRepository(testExercise.getId(), RepositoryType.AUXILIARY, 9L, "extras"),
                 RepositoryActionType.PUSH_FAIL, AuthenticationMechanism.PASSWORD, "", "10.0.0.1");

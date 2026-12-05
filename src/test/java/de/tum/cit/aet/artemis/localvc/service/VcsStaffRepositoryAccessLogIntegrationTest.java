@@ -111,9 +111,11 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
         var auxiliaryRepository = new AuxiliaryRepository();
         auxiliaryRepository.setName(AUXILIARY_NAME);
         auxiliaryRepository.setCheckoutDirectory(AUXILIARY_NAME);
+        String slug = projectKey1.toLowerCase(Locale.ROOT) + "-" + AUXILIARY_NAME;
+        auxiliaryRepository.setRepositoryUri(localVCLocalCITestService.buildLocalVCUri(null, null, projectKey1, slug));
         auxiliaryRepository.setExercise(programmingExercise);
         auxiliaryRepository = auxiliaryRepositoryRepository.save(auxiliaryRepository);
-        localVCLocalCITestService.createRepository(projectKey1, projectKey1.toLowerCase(Locale.ROOT) + "-" + AUXILIARY_NAME);
+        localVCLocalCITestService.createRepository(projectKey1, slug);
         return auxiliaryRepository;
     }
 
@@ -185,13 +187,15 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void aCloneOfAnAuxiliaryRepositoryIsLoggedWithTheRepository() throws Exception {
+    void aCloneOfARenamedAuxiliaryRepositoryIsLoggedWithItsRegisteredName() throws Exception {
         var auxiliaryRepository = createAuxiliaryRepository();
+        auxiliaryRepository.setName("renamed");
+        auxiliaryRepositoryRepository.save(auxiliaryRepository);
 
         try (Git _ = clone(instructor1Login, projectKey1.toLowerCase(Locale.ROOT) + "-" + AUXILIARY_NAME)) {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(auxiliaryEntries(auxiliaryRepository)).singleElement().satisfies(entry -> {
                 assertThat(entry.getRepositoryType()).isEqualTo(RepositoryType.AUXILIARY);
-                assertThat(entry.getRepositoryName()).isEqualTo(AUXILIARY_NAME);
+                assertThat(entry.getRepositoryName()).isEqualTo("renamed");
                 assertThat(entry.getRepositoryActionType()).isEqualTo(RepositoryActionType.CLONE);
                 assertThat(entry.getUser().getLogin()).isEqualTo(instructor1Login);
             }));

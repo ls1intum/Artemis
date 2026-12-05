@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.programming.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -66,7 +67,9 @@ public class ProgrammingExerciseRepositoryLocationService {
             }
         }
 
-        Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exerciseId, exercise.getReleaseDate(), exercise.getStartDate());
+        Optional<String> blocked = ProgrammingRepositoryDeadline.hasPassed(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate(), ZonedDateTime.now())
+                ? Optional.of("The course has ended. Its repositories are read-only.")
+                : programmingExerciseDraftGuardService.repositoryPushBlockedReason(exerciseId, exercise.getReleaseDate(), exercise.getStartDate());
         String branch = programmingExerciseRepository.findBranchByExerciseId(exerciseId);
         return new ProgrammingExerciseRepositoriesDTO(username, branch, blocked.isEmpty(), blocked.orElse(null), repositories);
     }

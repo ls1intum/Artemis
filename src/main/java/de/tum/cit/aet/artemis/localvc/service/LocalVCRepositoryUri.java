@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import de.tum.cit.aet.artemis.localvc.exception.LocalVCInternalException;
@@ -26,6 +27,9 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      */
     /** Project keys are built from short names, which consist of ASCII letters and digits only. */
     private static final Pattern PROJECT_KEY_PATTERN = Pattern.compile("[A-Za-z0-9]+");
+
+    // Historical names can contain spaces and login punctuation. Path separators, drive prefixes and control characters cannot name a repository.
+    private static final Pattern STORAGE_SLUG_PATTERN = Pattern.compile("[^/\\\\:\\p{Cntrl}]+");
 
     private static final Pattern REPOSITORY_NAME_PATTERN = Pattern.compile("[a-zA-Z0-9]+-[a-zA-Z0-9-]+");
 
@@ -121,6 +125,7 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      */
     @Override
     public String folderNameForRepositoryUri() {
+        validateStorageComponents();
         return projectKey + "/" + repositorySlug;
     }
 
@@ -329,6 +334,44 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
         return repositorySlug.toLowerCase(Locale.ROOT).equals(projectKey.toLowerCase(Locale.ROOT) + "-" + repositoryTypeOrUserName);
     }
 
+    /** Match the registered base repository; legacy exercises without a stored address use their canonical slug. */
+    boolean isBaseRepositoryOf(@Nullable String templateUri, @Nullable String solutionUri, @Nullable String testUri) {
+        String registered;
+        switch (repositoryTypeOrUserName) {
+            case "exercise" -> registered = templateUri;
+            case "solution" -> registered = solutionUri;
+            case "tests" -> registered = testUri;
+            default -> {
+                return false;
+            }
+        }
+        if (registered == null) {
+            return isSlugCanonical();
+        }
+        return matchesRegisteredRepository(registered);
+    }
+
+    /**
+     * Compares the exact storage path of a registered repository across changes to the installation URL.
+     *
+     * @param registered the repository URI stored with the exercise
+     * @return whether the registered URI and this request identify the same project and repository slug
+     */
+    public boolean matchesRegisteredRepository(@Nullable String registered) {
+        if (registered == null) {
+            return false;
+        }
+        validateStorageComponents();
+        String suffix = buildUri(URI.create(""), projectKey, repositorySlug).getRawPath();
+        try {
+            String registeredPath = URI.create(registered).getRawPath();
+            return uri.getRawPath().endsWith(suffix) && registeredPath != null && registeredPath.endsWith(suffix);
+        }
+        catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
     /**
      * Computes and returns the full path to the repository stored within the local version control system.
      * This path is constructed using the base path of the local VC system, combined with the project key and repository slug.
@@ -350,8 +393,14 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      * @return The full Path to the repository, which includes the base path, project key, and repository slug with a ".git" suffix.
      */
     public Path getLocalRepositoryPath(Path localVCBasePath) {
-        Path relativeRepositoryPath = getRelativeRepositoryPath();
-        return localVCBasePath.resolve(relativeRepositoryPath);
+        Path root = localVCBasePath.normalize();
+        Path repository = root.resolve(getRelativeRepositoryPath()).normalize();
+        Path project = root.resolve(projectKey);
+        // An empty root is the current directory. Its resolved project still has to be the repository's direct parent.
+        if ((!root.toString().isEmpty() && !repository.startsWith(root)) || !project.equals(repository.getParent())) {
+            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
+        }
+        return repository;
     }
 
     /**
@@ -363,6 +412,14 @@ public class LocalVCRepositoryUri extends VcsRepositoryUri {
      * @return The relative Path to the repository, which includes the project key and repository slug with a ".git" suffix.
      */
     public Path getRelativeRepositoryPath() {
+        validateStorageComponents();
         return Path.of(projectKey, repositorySlug + ".git");
+    }
+
+    private void validateStorageComponents() {
+        if (!PROJECT_KEY_PATTERN.matcher(projectKey).matches() || !STORAGE_SLUG_PATTERN.matcher(repositorySlug).matches() || repositorySlug.equals(".")
+                || repositorySlug.equals("..")) {
+            throw new LocalVCInternalException("Resolved repository path is outside the local VC base path.");
+        }
     }
 }

@@ -56,12 +56,14 @@ import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExercisePart
 import de.tum.cit.aet.artemis.programming.domain.TemplateProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.build.BuildLogEntry;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
+import de.tum.cit.aet.artemis.programming.repository.ProgrammingExerciseRepository;
 import de.tum.cit.aet.artemis.programming.repository.ProgrammingSubmissionRepository;
 import de.tum.cit.aet.artemis.programming.repository.SolutionProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.repository.TemplateProgrammingExerciseParticipationRepository;
 import de.tum.cit.aet.artemis.programming.service.BuildLogEntryService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingExerciseParticipationService;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingFeedbackSynthesizerService;
+import de.tum.cit.aet.artemis.programming.service.ProgrammingRepositoryDeadline;
 import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.service.RepositoryService;
 
@@ -139,6 +141,8 @@ public class HyperionCodeGenerationExecutionService {
 
     private final GitService gitService;
 
+    private final ProgrammingExerciseRepository programmingExerciseRepository;
+
     private final RepositoryService repositoryService;
 
     private final HyperionSolutionRepositoryService solutionStrategy;
@@ -183,7 +187,9 @@ public class HyperionCodeGenerationExecutionService {
             HyperionSolutionRepositoryService solutionStrategy, HyperionTemplateRepositoryService templateStrategy, HyperionTestRepositoryService testStrategy,
             ProgrammingSubmissionService programmingSubmissionService, HyperionConsistencyCheckService consistencyCheckService,
             HyperionReviewCommentContextRendererService reviewCommentContextRendererService, ExerciseVersionService exerciseVersionService,
-            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GenerationLiveSaveService liveSaves) {
+            ProgrammingFeedbackSynthesizerService programmingFeedbackSynthesizerService, GenerationLiveSaveService liveSaves,
+            ProgrammingExerciseRepository programmingExerciseRepository) {
+        this.programmingExerciseRepository = programmingExerciseRepository;
         this.liveSaves = liveSaves;
         this.defaultBranch = defaultBranch;
         this.gitService = gitService;
@@ -330,7 +336,8 @@ public class HyperionCodeGenerationExecutionService {
 
     private CommitTriggerResult commitAndGetHash(Repository repository, User user, LocalVCRepositoryUri repositoryUri, ProgrammingExercise exercise, RepositoryType repositoryType)
             throws GitAPIException {
-        repositoryService.commitChanges(repository, user);
+        repositoryService.commitChanges(repository, user,
+                commit -> programmingExerciseRepository.publishAuthoringRefs(exercise.getId(), repositoryUri.getProjectKey(), repositoryUri.toString(), commit));
         String newCommitHash = gitService.getLastCommitHash(repositoryUri);
         boolean buildTriggered = true;
         // TESTS reuses the solution participation: tests-repo builds run against the solution checkout.
@@ -427,6 +434,7 @@ public class HyperionCodeGenerationExecutionService {
      */
     public Result generateAndCompileCode(ProgrammingExercise exercise, User user, Long courseId, RepositoryType repositoryType, boolean initialAutoGeneration,
             List<Long> selectedFeedbackThreadIds, HyperionCodeGenerationEventPublisher publisher) {
+        ProgrammingRepositoryDeadline.checkCourseOpen(programmingExerciseRepository.findCourseEndForAuthoring(exercise.getId()));
         RepositorySetupResult setupResult = setupRepository(exercise, repositoryType);
         if (!setupResult.success()) {
             publisher.error("Repository setup failed");
@@ -549,6 +557,7 @@ public class HyperionCodeGenerationExecutionService {
                 throw new ConflictException("The repository changed while code was generated. Generate again from its current state.", "hyperionCodeGeneration",
                         "repositoryChanged");
             }
+            ProgrammingRepositoryDeadline.checkCourseOpen(programmingExerciseRepository.findCourseEndForAuthoring(exercise.getId()));
             boolean deletedAnyFile = deleteObsoleteFiles(repository, deletedFiles, exercise, repositoryType, publisher, executionProgress.attemptsUsed);
             boolean publishedAnyFile = publishGeneratedFiles(repository, generatedFiles, exercise, repositoryType, publisher, executionProgress.attemptsUsed);
             if (!deletedAnyFile && !publishedAnyFile) {
