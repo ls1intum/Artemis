@@ -37,7 +37,7 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
             UPDATE UserCourseNotificationStatus ucns
             SET ucns.status = :status
             WHERE ucns.user.id = :userId
-            AND ucns.courseNotification.id IN :courseNotificationIds
+                AND ucns.courseNotification.id IN :courseNotificationIds
             """)
     void updateUserCourseNotificationStatusForUserIdAndCourseNotificationIds(@Param("courseNotificationIds") List<Long> courseNotificationIds, @Param("userId") Long userId,
             @Param("status") UserCourseNotificationStatusType status);
@@ -94,8 +94,8 @@ public interface UserCourseNotificationStatusRepository extends ArtemisJpaReposi
             SELECT COUNT(ucns)
             FROM UserCourseNotificationStatus ucns
             WHERE ucns.user.id = :userId
-            AND ucns.courseNotification.course.id = :courseId
-            AND ucns.status = 0
+                AND ucns.courseNotification.course.id = :courseId
+                AND ucns.status = 0
             """)
     Long countUnseenCourseNotificationsForUserInCourse(@Param("userId") Long userId, @Param("courseId") Long courseId);
 

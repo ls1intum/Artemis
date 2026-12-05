@@ -35,11 +35,16 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
 
     long countByRequesterIdAndStatus(long requesterId, CourseRequestStatus status);
 
-    @Query(value = "SELECT id FROM course_request_name_lock WHERE id = 1 FOR UPDATE", nativeQuery = true)
+    @Query(value = """
+            SELECT id
+            FROM course_request_name_lock
+            WHERE id = 1 FOR UPDATE
+            """, nativeQuery = true)
     int lockShortNames();
 
     @Query("""
-            SELECT COUNT(r) > 0 FROM CourseRequest r
+            SELECT COUNT(r) > 0
+            FROM CourseRequest r
             WHERE r.id <> :excludedId AND (LOWER(r.shortName) IN (LOWER(:primaryName), LOWER(:companionName))
                 OR (r.additionalTestCourse = TRUE AND LOWER(CONCAT(:prefix, r.shortName)) = LOWER(:primaryName)))
             """)
@@ -91,8 +96,9 @@ public interface CourseRequestRepository extends ArtemisJpaRepository<CourseRequ
      * @return page of decided course requests with requester eagerly loaded
      */
     @Query("""
-            SELECT cr FROM CourseRequest cr
-            LEFT JOIN FETCH cr.requester
+            SELECT cr
+            FROM CourseRequest cr
+                LEFT JOIN FETCH cr.requester
             WHERE cr.status <> :status
             ORDER BY cr.processedDate DESC
             """)
