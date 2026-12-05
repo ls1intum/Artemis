@@ -464,9 +464,11 @@ public interface StudentParticipationRepository extends ArtemisJpaRepository<Stu
      * @return the latest applicable graded extension
      */
     @Query("""
-            SELECT MAX(p.individualDueDate) FROM StudentParticipation p
+            SELECT MAX(p.individualDueDate)
+            FROM StudentParticipation p
                 LEFT JOIN p.team.students teamStudent
-            WHERE p.exercise.id = :exerciseId AND (p.testRun = FALSE OR p.testRun IS NULL)
+            WHERE p.exercise.id = :exerciseId
+                AND (p.testRun = FALSE OR p.testRun IS NULL)
                 AND (p.student.id = :studentId OR teamStudent.id = :studentId)
             """)
     Optional<ZonedDateTime> findGradedExtensionForStudent(@Param("exerciseId") long exerciseId, @Param("studentId") long studentId);

@@ -419,7 +419,12 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
         return exercises.getFirst();
     }
 
-    @Query(value = "SELECT id FROM participation WHERE exercise_id = :exerciseId AND repository_url = :uri", nativeQuery = true)
+    @Query(value = """
+            SELECT id
+            FROM participation
+            WHERE exercise_id = :exerciseId
+                AND repository_url = :uri
+            """, nativeQuery = true)
     List<Long> findParticipationIdsForRepository(@Param("exerciseId") long exerciseId, @Param("uri") String uri);
 
     /**

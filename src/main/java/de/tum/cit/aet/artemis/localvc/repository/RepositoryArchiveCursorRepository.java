@@ -63,9 +63,17 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
 
     // Each arm probes its generated filename index. A question mark marks exceptional URI spellings requiring Java decoding.
     @Query(value = """
-            SELECT repository_url FROM participation WHERE archive_repo_name IN :names
-            UNION ALL SELECT test_repository_url FROM exercise WHERE archive_repo_name IN :names
-            UNION ALL SELECT repository_url FROM programming_exercise_auxiliary_repositories WHERE archive_repo_name IN :names
+            SELECT repository_url
+            FROM participation
+            WHERE archive_repo_name IN :names
+            UNION ALL
+            SELECT test_repository_url
+            FROM exercise
+            WHERE archive_repo_name IN :names
+            UNION ALL
+            SELECT repository_url
+            FROM programming_exercise_auxiliary_repositories
+            WHERE archive_repo_name IN :names
             """, nativeQuery = true)
     List<String> findPhysicalRepositoryUris(@Param("names") Collection<String> names, Pageable page);
 
@@ -118,8 +126,11 @@ public interface RepositoryArchiveCursorRepository extends ArtemisJpaRepository<
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localvc.dto.ArchiveExamTimesDTO(
                 COUNT(s) = 1 AND COUNT(s.workingTime) = 1 AND COUNT(s.startedDate) = 1, MAX(s.workingTime), MAX(s.startedDate))
-            FROM StudentExam s JOIN s.studentParticipations p
-            WHERE s.exam.id = :examId AND p.id = :participationId AND (s.testRun IS NULL OR s.testRun = FALSE)
+            FROM StudentExam s
+                JOIN s.studentParticipations p
+            WHERE s.exam.id = :examId
+                AND p.id = :participationId
+                AND (s.testRun IS NULL OR s.testRun = FALSE)
             """)
     ArchiveExamTimesDTO findAttemptTimes(@Param("examId") long examId, @Param("participationId") long participationId);
 }

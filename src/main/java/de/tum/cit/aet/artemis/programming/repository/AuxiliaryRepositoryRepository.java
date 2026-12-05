@@ -23,7 +23,11 @@ import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 @Repository
 public interface AuxiliaryRepositoryRepository extends ArtemisJpaRepository<AuxiliaryRepository, Long> {
 
-    @Query("SELECT new de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO(a.id, a.name, a.repositoryUri) FROM AuxiliaryRepository a WHERE a.exercise.id = :exerciseId")
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO(a.id, a.name, a.repositoryUri)
+            FROM AuxiliaryRepository a
+            WHERE a.exercise.id = :exerciseId
+            """)
     List<AuxiliaryRepositoryLocationDTO> findLocationsByExerciseId(@Param("exerciseId") long exerciseId);
 
     List<AuxiliaryRepository> findByExerciseId(Long exerciseId);

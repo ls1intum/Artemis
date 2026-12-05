@@ -463,8 +463,10 @@ public interface StudentExamRepository extends ArtemisJpaRepository<StudentExam,
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.StudentExamWorkingPeriodDTO(se.submitted, se.testRun, se.started, se.startedDate, se.workingTime)
-            FROM StudentExam se JOIN se.studentParticipations p
-            WHERE se.exam.id = :examId AND p.id = :participationId
+            FROM StudentExam se
+                JOIN se.studentParticipations p
+            WHERE se.exam.id = :examId
+                AND p.id = :participationId
             """)
     Optional<StudentExamWorkingPeriodDTO> findWorkingPeriodForParticipation(@Param("examId") long examId, @Param("participationId") long participationId);
 
