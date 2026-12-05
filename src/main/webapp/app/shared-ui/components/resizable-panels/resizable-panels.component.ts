@@ -30,6 +30,12 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { parseJson } from 'app/foundation/util/json.util';
 
+/** Content of a notice bubble: a short text, optionally led by a bold title. */
+export interface PanelNotice {
+    title?: string;
+    text: string;
+}
+
 @Directive({ selector: 'ng-template[jhiPanel]' })
 export class PanelDirective {
     readonly templateRef = inject(TemplateRef);
@@ -51,7 +57,7 @@ export class PanelDirective {
      * Short text shown in a bubble next to the icon of this panel while the right side is collapsed. Clicking the bubble opens the panel.
      * The owner clears it, for example after a few seconds or when {@link visible} turns true.
      */
-    readonly notice = input<string>();
+    readonly notice = input<PanelNotice>();
     /** Emits when the user closes the bubble of {@link notice}. */
     readonly noticeDismiss = output<void>();
 
@@ -137,12 +143,12 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
     readonly savedSizes = signal<number[] | undefined>(undefined);
 
     /** The notice of a hidden panel, for the polite live region. */
-    readonly announcedNotice = computed(
-        () =>
-            this.panels()
-                .find((panel) => panel.notice() && !panel.visible())
-                ?.notice() ?? '',
-    );
+    readonly announcedNotice = computed(() => {
+        const notice = this.panels()
+            .find((panel) => panel.notice() && !panel.visible())
+            ?.notice();
+        return notice ? [notice.title, notice.text].filter(Boolean).join(' ') : '';
+    });
 
     readonly panelSizesForSplitter = computed(() => this.savedSizes() ?? ResizablePanelsComponent.DEFAULT_SIZES);
 
@@ -347,10 +353,8 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
      * of the expanded right side; in the combined layout, the active tab.
      */
     isPanelVisible(panel: PanelDirective): boolean {
+        // A panel that is not among the panels (index -1) matches none of the checks below.
         const index = this.panels().indexOf(panel);
-        if (index < 0) {
-            return false;
-        }
         if (this.isNarrow() || this.rightPanels().length === 0) {
             return index === this.activeSingleIndex();
         }
@@ -364,16 +368,38 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         this.focusAfterRender('[role="tab"][aria-selected="true"]');
     }
 
-    protected setNoticeHasFocus(hasFocus: boolean): void {
-        this.noticeHasFocus = hasFocus;
+    protected onNoticeFocusIn(): void {
+        this.noticeHasFocus = true;
     }
 
-    /** A bubble that closes while it has the focus takes the focus with it, so give the focus to the tab it pointed at. */
-    protected onNoticeDetached(origin: CdkOverlayOrigin): void {
-        if (this.noticeHasFocus) {
+    /** Only a move to another element leaves the bubble; a bubble that is being removed reports no target, so Chrome's late focusout is ignored. */
+    protected onNoticeFocusOut(event: FocusEvent): void {
+        if (event.relatedTarget) {
             this.noticeHasFocus = false;
-            (origin.elementRef.nativeElement as HTMLElement).focus();
         }
+    }
+
+    /**
+     * A bubble that closes while it has the focus takes the focus with it, so give the focus to the tab it pointed at, or to the panel's
+     * icon in the rail when the right side was collapsed meanwhile and the tab is hidden.
+     */
+    protected onNoticeDetached(origin: CdkOverlayOrigin, index: number): void {
+        if (!this.noticeHasFocus) {
+            return;
+        }
+        this.noticeHasFocus = false;
+        const active = this.document.activeElement;
+        if (active && active !== this.document.body) {
+            return;
+        }
+        const originElement = origin.elementRef.nativeElement as HTMLElement;
+        if (originElement.isConnected && !originElement.closest('[inert]')) {
+            originElement.focus();
+            return;
+        }
+        afterNextRender(() => this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-testid="collapsed-panel-tab"]')[index]?.focus(), {
+            injector: this.injector,
+        });
     }
 
     setActiveSingle(value: string | number | undefined): void {

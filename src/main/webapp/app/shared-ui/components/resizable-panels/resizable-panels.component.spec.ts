@@ -9,7 +9,7 @@ import { faAlignLeft } from '@fortawesome/free-solid-svg-icons/faAlignLeft';
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { PanelDirective, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
+import { PanelDirective, PanelNotice, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 
 class ResizeObserverMock {
     static instances: ResizeObserverMock[] = [];
@@ -51,7 +51,7 @@ class ResizablePanelsTestComponent {
     protected readonly faComment = faComment;
     readonly irisStartsCollapsed = signal(false);
     readonly irisBadge = signal(0);
-    readonly irisNotice = signal<string | undefined>(undefined);
+    readonly irisNotice = signal<PanelNotice | undefined>(undefined);
     noticeDismissCount = 0;
     useViewportWidthForCollapse = false;
     flushLeftPanel = false;
@@ -519,10 +519,11 @@ describe('ResizablePanelsComponent', () => {
 
         it('shows the notice of a hidden panel in a bubble that opens the panel or reports its dismissal', () => {
             const component = createFixture(true);
-            fixture.componentInstance.irisNotice.set('Here is a hint');
+            fixture.componentInstance.irisNotice.set({ title: 'Quiz question', text: 'Here is a hint' });
             fixture.detectChanges();
 
             expect(overlayNotice()?.textContent).toContain('Here is a hint');
+            expect(overlayNotice()?.querySelector('strong')?.textContent).toBe('Quiz question');
             expect(fixture.nativeElement.querySelector('[aria-live="polite"]').textContent).toContain('Here is a hint');
 
             overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.click();
@@ -538,7 +539,7 @@ describe('ResizablePanelsComponent', () => {
 
         it('opens the bubble below the tab when the right side is expanded on another tab', () => {
             createFixture();
-            fixture.componentInstance.irisNotice.set('Here is a hint');
+            fixture.componentInstance.irisNotice.set({ title: 'Quiz question', text: 'Here is a hint' });
             fixture.detectChanges();
 
             expect(overlayNotice()).not.toBeNull();

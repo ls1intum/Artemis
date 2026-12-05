@@ -1,10 +1,11 @@
 import { DestroyRef, Directive, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, filter, skip } from 'rxjs';
-import { PanelDirective } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
+import { PanelDirective, PanelNotice } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 import { IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisMessage } from 'app/iris/shared/entities/iris-message.model';
-import { getTextContent } from 'app/iris/shared/entities/iris-content-type.model';
+import { getMcqData, getMcqSetData, getTextContent } from 'app/iris/shared/entities/iris-content-type.model';
+import { TranslateService } from '@ngx-translate/core';
 import { removeCitationBlocks } from 'app/iris/overview/citation-text/iris-citation-text.util';
 import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
 
@@ -22,12 +23,13 @@ const PREVIEW_MAX_LENGTH = 200;
 export class IrisPanelNotificationsDirective {
     private readonly panel = inject(PanelDirective, { self: true });
     private readonly chatService = inject(IrisChatService);
+    private readonly translateService = inject(TranslateService);
     private readonly destroyRef = inject(DestroyRef);
 
     private readonly unreadCountState = signal(0);
     readonly unreadCount = this.unreadCountState.asReadonly();
 
-    private readonly previewState = signal<string | undefined>(undefined);
+    private readonly previewState = signal<PanelNotice | undefined>(undefined);
     readonly preview = this.previewState.asReadonly();
 
     private previewTimeout?: ReturnType<typeof setTimeout>;
@@ -67,13 +69,8 @@ export class IrisPanelNotificationsDirective {
             return;
         }
         this.unreadCountState.update((count) => count + 1);
-        // A message without text, for example a quiz, still replaces the preview of an older message.
-        this.dismissPreview();
-        const preview = this.toPreviewText(message);
-        if (!preview) {
-            return;
-        }
-        this.previewState.set(preview);
+        clearTimeout(this.previewTimeout);
+        this.previewState.set(this.toPreview(message));
         this.previewTimeout = setTimeout(() => this.previewState.set(undefined), PREVIEW_DURATION_MS);
     }
 
@@ -82,20 +79,31 @@ export class IrisPanelNotificationsDirective {
         this.dismissPreview();
     }
 
-    /** The text of the message without citations and Markdown, on one line and cut to the preview length. */
-    private toPreviewText(message: IrisMessage): string | undefined {
+    /**
+     * The text of the message as plain prose on one line: without citations, tables and code blocks, which do not fit into a few lines,
+     * and with formulas as their TeX source. A quiz without text shows its first question under a bold title, anything else a generic line.
+     */
+    private toPreview(message: IrisMessage): PanelNotice {
+        const contents = message.content ?? [];
         const markdown = removeCitationBlocks(
-            (message.content ?? [])
+            contents
                 .map((content) => getTextContent(content))
                 .filter((text): text is string => !!text)
                 .join('\n\n'),
         );
         // DOMParser builds an inert document, so images in the message are not loaded.
-        const parsed = new DOMParser().parseFromString(htmlForMarkdown(markdown), 'text/html');
-        const text = (parsed.body.textContent ?? '').replace(/\s+/g, ' ').trim();
-        if (!text) {
-            return undefined;
+        const rendered = new DOMParser().parseFromString(htmlForMarkdown(markdown), 'text/html');
+        rendered.querySelectorAll('table, pre').forEach((element) => element.remove());
+        // KaTeX renders each formula twice, visually and for screen readers; its TeX source is the readable short form.
+        rendered.querySelectorAll('.katex').forEach((formula) => formula.replaceWith(formula.querySelector('annotation')?.textContent ?? ''));
+        const text = (rendered.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (text) {
+            return { text: text.length > PREVIEW_MAX_LENGTH ? `${text.slice(0, PREVIEW_MAX_LENGTH).trimEnd()}…` : text };
         }
-        return text.length > PREVIEW_MAX_LENGTH ? `${text.slice(0, PREVIEW_MAX_LENGTH).trimEnd()}…` : text;
+        const question = contents.map((content) => getMcqData(content)?.question ?? getMcqSetData(content)?.questions[0]?.question).find((value) => !!value);
+        if (question) {
+            return { title: this.translateService.instant('artemisApp.iris.notification.quizQuestion'), text: question };
+        }
+        return { text: this.translateService.instant('artemisApp.iris.notification.newMessage') };
     }
 }

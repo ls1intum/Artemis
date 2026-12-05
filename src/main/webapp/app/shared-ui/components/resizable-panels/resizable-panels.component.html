@@ -43,7 +43,7 @@
                                     cdkConnectedOverlay
                                     [cdkConnectedOverlayOrigin]="rightTabOrigin"
                                     [cdkConnectedOverlayDisableClose]="true"
-                                    (detach)="onNoticeDetached(rightTabOrigin)"
+                                    (detach)="onNoticeDetached(rightTabOrigin, i)"
                                     [cdkConnectedOverlayOpen]="!!panel.notice() && !isRightPanelCollapsed() && !panel.visible()"
                                     [cdkConnectedOverlayPositions]="tabNoticePositions"
                                 >
@@ -101,7 +101,7 @@
                             cdkConnectedOverlay
                             [cdkConnectedOverlayOrigin]="railTabOrigin"
                             [cdkConnectedOverlayDisableClose]="true"
-                            (detach)="onNoticeDetached(railTabOrigin)"
+                            (detach)="onNoticeDetached(railTabOrigin, i)"
                             [cdkConnectedOverlayOpen]="!!panel.notice()"
                             [cdkConnectedOverlayPositions]="railNoticePositions"
                         >
@@ -158,9 +158,12 @@
 
 <!-- Not modal: no backdrop, no focus move and no global Escape handling (hence disableClose), so typing elsewhere on the page goes on. -->
 <ng-template #noticeBubble let-panel let-index="index" let-tail="tail">
-    <div class="panel-notice" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="setNoticeHasFocus(true)" (focusout)="setNoticeHasFocus(false)">
+    <div class="panel-notice shadow" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="onNoticeFocusIn()" (focusout)="onNoticeFocusOut($event)">
         <button type="button" class="panel-notice-text" data-testid="panel-notice-text" (click)="openFromNotice(index)" (keydown.escape)="panel.noticeDismiss.emit()">
-            {{ panel.notice() }}
+            @if (panel.notice()?.title) {
+                <strong>{{ panel.notice()?.title }}</strong>
+            }
+            {{ panel.notice()?.text }}
         </button>
         <button
             type="button"

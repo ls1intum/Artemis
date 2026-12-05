@@ -8,7 +8,7 @@ import { PanelDirective, ResizablePanelsComponent } from 'app/shared-ui/componen
 import { IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisPanelNotificationsDirective } from 'app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
-import { IrisTextMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
+import { IrisJsonMessageContent, IrisTextMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
 
 @Component({
     template: `
@@ -70,36 +70,27 @@ describe('IrisPanelNotificationsDirective', () => {
         fixture.detectChanges();
     };
 
-    it('ignores the message replayed on subscribe', () => {
-        expect(fixture.componentInstance.notifications().unreadCount()).toBe(0);
-        expect(fixture.componentInstance.notifications().preview()).toBeUndefined();
-    });
-
-    it('counts messages that arrive while the panel is hidden and previews the latest as plain text', () => {
+    it('counts messages that arrive while the panel is hidden, but not the one replayed on subscribe, and previews the latest', () => {
         const notifications = fixture.componentInstance.notifications();
+        expect(notifications.unreadCount()).toBe(0);
+
         newIrisMessage.next(assistantMessage('First'));
-        newIrisMessage.next(assistantMessage('## Hint\n\nUse **recursion** here [cite:L:1:2:::keyword:summary]'));
+        newIrisMessage.next(assistantMessage('Second'));
 
         expect(notifications.unreadCount()).toBe(2);
-        expect(notifications.preview()).toBe('Hint Use recursion here');
+        expect(notifications.preview()).toEqual({ text: 'Second' });
     });
 
-    it('hides the preview after a few seconds but keeps the count', () => {
+    it('hides the preview after a few seconds or on dismiss but keeps the count', () => {
         const notifications = fixture.componentInstance.notifications();
         newIrisMessage.next(assistantMessage('Hello'));
-
         vi.advanceTimersByTime(7000);
-
         expect(notifications.preview()).toBeUndefined();
-        expect(notifications.unreadCount()).toBe(1);
-    });
 
-    it('cuts a long preview', () => {
-        newIrisMessage.next(assistantMessage('word '.repeat(100)));
-
-        const preview = fixture.componentInstance.notifications().preview()!;
-        expect(preview.length).toBeLessThanOrEqual(201);
-        expect(preview.endsWith('…')).toBe(true);
+        newIrisMessage.next(assistantMessage('Hello again'));
+        notifications.dismissPreview();
+        expect(notifications.preview()).toBeUndefined();
+        expect(notifications.unreadCount()).toBe(2);
     });
 
     it('marks everything read when the panel becomes visible and ignores messages while it is visible', () => {
@@ -115,16 +106,6 @@ describe('IrisPanelNotificationsDirective', () => {
         expect(notifications.preview()).toBeUndefined();
     });
 
-    it('closes the preview on dismiss but keeps the count', () => {
-        const notifications = fixture.componentInstance.notifications();
-        newIrisMessage.next(assistantMessage('Hello'));
-
-        notifications.dismissPreview();
-
-        expect(notifications.preview()).toBeUndefined();
-        expect(notifications.unreadCount()).toBe(1);
-    });
-
     it('forgets what was unread when another session is opened', () => {
         const notifications = fixture.componentInstance.notifications();
         newIrisMessage.next(assistantMessage('Hello'));
@@ -135,15 +116,36 @@ describe('IrisPanelNotificationsDirective', () => {
         expect(notifications.preview()).toBeUndefined();
     });
 
-    it('replaces an older preview with nothing when a message without text arrives', () => {
-        const notifications = fixture.componentInstance.notifications();
-        newIrisMessage.next(assistantMessage('Hello'));
+    it.each([
+        ['Markdown and citations', '## Hint\n\nUse **recursion** here [cite:L:1:2:::keyword:summary]', 'Hint Use recursion here'],
+        ['formulas, tables and code blocks', 'Try $x^2$ next.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```java\nint x = 1;\n```\n\nDone.', 'Try x^2 next. Done.'],
+        ['a long text', 'word '.repeat(100), `${'word '.repeat(40).trimEnd()}…`],
+        ['nothing left to preview', '| a | b |\n|---|---|\n| 1 | 2 |', 'artemisApp.iris.notification.newMessage'],
+    ])('reduces %s to a short plain-text preview', (_, text, expected) => {
+        newIrisMessage.next(assistantMessage(text));
+
+        expect(fixture.componentInstance.notifications().preview()?.text).toContain(expected);
+    });
+
+    it('previews a quiz without text by its first question', () => {
         const quiz = assistantMessage('');
-        quiz.content = [];
+        quiz.content = [
+            new IrisJsonMessageContent({
+                type: 'mcq',
+                question: 'What is a loop invariant?',
+                options: [
+                    { text: 'A', correct: true },
+                    { text: 'B', correct: false },
+                ],
+                explanation: 'Because.',
+            }),
+        ];
 
         newIrisMessage.next(quiz);
 
-        expect(notifications.preview()).toBeUndefined();
-        expect(notifications.unreadCount()).toBe(2);
+        expect(fixture.componentInstance.notifications().preview()).toEqual({
+            title: expect.stringContaining('artemisApp.iris.notification.quizQuestion'),
+            text: 'What is a loop invariant?',
+        });
     });
 });
