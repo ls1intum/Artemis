@@ -528,7 +528,7 @@ class ExamAccessServiceTest extends AbstractSpringIntegrationIndependentTest {
         exam.setStartDate(startDate);
         exam.setWorkingTime(workingTime);
         exam.setGracePeriod(gracePeriod);
-        exam.setExamMode(testExamWithSupervisedSession ? ExamMode.TEST_WITH_SUPERVISED_SESSION : ExamMode.TEST);
+        exam.setExamMode(testExamWithSupervisedSession ? ExamMode.PRACTICE_WITH_SUPERVISED_SESSION : ExamMode.PRACTICE);
         exam.setEndDate(endDate);
         examRepository.save(exam);
     }

@@ -4,7 +4,12 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AccountService } from 'app/core/auth/account.service';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faCircleExclamation, faCircleNotch, faPencil, faSave, faTimes, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faPencil } from '@fortawesome/free-solid-svg-icons/faPencil';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { PasskeyDTO } from 'app/account/user/settings/credentials/passkey-settings/dto/passkey.dto';
 import { PasskeySettingsApiService } from 'app/account/user/settings/credentials/passkey-settings/passkey-settings-api.service';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';

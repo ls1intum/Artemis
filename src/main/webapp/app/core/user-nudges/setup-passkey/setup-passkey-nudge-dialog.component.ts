@@ -1,7 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
-import { faBolt, faFingerprint, faKey, faLock, faShieldHalved } from '@fortawesome/free-solid-svg-icons';
+import { faBolt } from '@fortawesome/free-solid-svg-icons/faBolt';
+import { faFingerprint } from '@fortawesome/free-solid-svg-icons/faFingerprint';
+import { faKey } from '@fortawesome/free-solid-svg-icons/faKey';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faShieldHalved } from '@fortawesome/free-solid-svg-icons/faShieldHalved';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EARLIEST_SETUP_PASSKEY_REMINDER_DATE_LOCAL_STORAGE_KEY, LocalStorageService } from 'app/foundation/service/local-storage.service';

@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { AccountService } from 'app/core/auth/account.service';
-import { faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';

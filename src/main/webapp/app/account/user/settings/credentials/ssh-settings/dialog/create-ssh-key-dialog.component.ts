@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, model, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCircleInfo } from '@fortawesome/free-solid-svg-icons';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
@@ -51,7 +51,13 @@ export class CreateSshKeyDialogComponent {
     protected readonly label = signal('');
     protected readonly expiryDate = signal<dayjs.Dayjs | undefined>(undefined);
 
-    protected readonly publicKeyTooLong = computed(() => this.publicKey().length > 1000);
+    protected readonly publicKeyError = computed(() => {
+        const keyType = this.publicKey().trim().split(/\s+/, 1)[0];
+        if (keyType.startsWith('ssh-rsa')) {
+            return 'artemisApp.userSettings.sshSettingsPage.rsaKeyHint';
+        }
+        return this.publicKey().length > 1000 ? 'artemisApp.userSettings.sshSettingsPage.publicKeyTooLong' : undefined;
+    });
     protected readonly expiryDateTooEarly = computed(() => this.expiryDateInputValid() && (this.expiryDate()?.isBefore(this.earliestExpiryDay, 'day') ?? false));
     protected readonly expiryDateInputValid = signal(true);
 
@@ -111,7 +117,7 @@ export class CreateSshKeyDialogComponent {
         return (
             !this.isSaving() &&
             !!this.publicKey().trim() &&
-            !this.publicKeyTooLong() &&
+            !this.publicKeyError() &&
             this.label().length <= this.maxLabelLength &&
             this.expiryDateInputValid() &&
             !this.expiryDateTooEarly()

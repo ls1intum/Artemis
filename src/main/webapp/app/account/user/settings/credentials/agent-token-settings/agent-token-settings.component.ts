@@ -1,5 +1,8 @@
 import { Component, inject, resource, signal } from '@angular/core';
-import { faCircleExclamation, faCircleNotch, faEye, faTrash } from '@fortawesome/free-solid-svg-icons';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TumAetUiButtonComponent, TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateActionsDirective, TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';

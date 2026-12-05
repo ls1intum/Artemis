@@ -86,11 +86,16 @@ describe('TumAetUiTableLayoutComponent', () => {
     });
 
     it('caps its height to the free viewport height, never below a usable minimum, when it does not fill', () => {
-        const style = getComputedStyle(query('tumaet-ui-table-layout')!);
+        const host = query('tumaet-ui-table-layout')! as HTMLElement;
+        const remInPixels = 16;
 
-        expect(style.maxHeight).toContain('14rem');
-        expect(style.maxHeight).toContain('--table-layout-offset');
+        // The stylesheet resolves max(14rem, 100dvh - var(--table-layout-offset, 12rem)), so the default offset is 12rem.
+        expect(getComputedStyle(host).maxHeight).toBe(`${window.innerHeight - 12 * remInPixels}px`);
+
+        host.style.setProperty('--table-layout-offset', `${window.innerHeight / remInPixels + 10}rem`);
+        expect(getComputedStyle(host).maxHeight).toBe(`${14 * remInPixels}px`);
     });
+
     describe('available height measurement', () => {
         @Component({
             imports: [TumAetUiTableLayoutComponent],

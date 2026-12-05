@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -183,6 +183,12 @@ Use a label that identifies your computer, such as `your_login@your-laptop`, so 
 The command creates two files. With the default filename, `id_ed25519` is the private key and stays on your computer.
 `id_ed25519.pub` is the public key you add to Artemis. If you choose a custom filename, the public key uses that same
 name with `.pub` appended.
+
+<Callout variant={CalloutVariant.info}>
+
+  SSH supports other key types besides Ed25519. Artemis does not support RSA public keys.
+
+</Callout>
 
 <Callout variant={CalloutVariant.danger}>
 

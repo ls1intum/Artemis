@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.atlas.dto.practice.PracticeSubmissionDTO;
 import de.tum.cit.aet.artemis.atlas.repository.CourseCompetencyRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeLogRepository;
 import de.tum.cit.aet.artemis.atlas.repository.PracticeSessionRepository;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -84,6 +85,21 @@ public class PracticeQuizService {
         this.jsonMapper = jsonMapper;
     }
 
+    private QuizQuestionPoolApi requireEnabledPool(long courseId) {
+        return quizQuestionPoolApi.filter(pool -> pool.isStudentPracticeEnabled(courseId))
+                .orElseThrow(() -> new AccessForbiddenException("Student practice is disabled for this course."));
+    }
+
+    /**
+     * Checks readiness without loading or exposing question data.
+     *
+     * @param courseId the ID of the course
+     * @return whether the course has released questions eligible for a new practice session
+     */
+    public boolean hasPracticeQuestions(long courseId) {
+        return requireEnabledPool(courseId).hasPracticeEligibleQuestions(courseId);
+    }
+
     /**
      * Starts an on-demand practice quiz session with questions allocated from the AI question pool.
      *
@@ -92,13 +108,9 @@ public class PracticeQuizService {
      * @return the created practice session DTO with solution-hidden questions
      */
     public PracticeSessionDTO startPracticeSession(User user, Course course) {
-        if (quizQuestionPoolApi.isEmpty()) {
-            throw new BadRequestAlertException("Quiz question pool service is not available", "practiceQuiz", "poolNotAvailable");
-        }
-
-        List<QuizQuestionPoolCandidateDTO> availableCandidates = quizQuestionPoolApi.get().getPracticeEligibleQuestionCandidates(course.getId());
+        List<QuizQuestionPoolCandidateDTO> availableCandidates = requireEnabledPool(course.getId()).getPracticeEligibleQuestionCandidates(course.getId());
         if (availableCandidates.isEmpty()) {
-            throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable");
+            throw new BadRequestAlertException("No quiz questions available in the question pool for this course", "practiceQuiz", "noQuestionsAvailable", true);
         }
 
         int totalCount = Math.min(DEFAULT_PRACTICE_QUIZ_SIZE, availableCandidates.size());
@@ -139,10 +151,7 @@ public class PracticeQuizService {
      * @return the review DTO with solutions, explanations, and scores
      */
     public PracticeSessionReviewDTO submitPracticeSession(long courseId, long sessionId, User user, PracticeSubmissionDTO submissionDTO) {
-        // Without the pool, no question could be graded, and the session would be completed with zero points
-        if (quizQuestionPoolApi.isEmpty()) {
-            throw new BadRequestAlertException("Quiz question pool service is not available", "practiceQuiz", "poolNotAvailable");
-        }
+        requireEnabledPool(courseId);
         PracticeSession session = practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(sessionId, courseId, user.getId());
         if (session.getCompletedAt() != null) {
             throw new BadRequestAlertException("This practice session has already been completed", "practiceQuiz", "sessionAlreadyCompleted");
@@ -162,13 +171,13 @@ public class PracticeQuizService {
         double maxPoints = 0.0;
         ZonedDateTime now = ZonedDateTime.now();
         List<PracticeQuestionReviewDTO> reviewQuestions = new ArrayList<>();
-        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(logs);
+        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(session, logs);
 
         for (PracticeLog logEntry : logs) {
             Long poolItemId = logEntry.getPoolItemId();
             PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(poolItemId), true);
             if (questionDTO == null) {
-                // The pool item was deleted after the session started; it neither counts towards the points nor appears in the review
+                // A withdrawn question is skipped when calculating the score and assembling the review.
                 continue;
             }
             maxPoints += questionDTO.points();
@@ -242,18 +251,19 @@ public class PracticeQuizService {
      * @return the review DTO
      */
     public PracticeSessionReviewDTO getPracticeSessionForReview(long courseId, long sessionId, User user) {
+        requireEnabledPool(courseId);
         PracticeSession session = practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(sessionId, courseId, user.getId());
         if (session.getCompletedAt() == null) {
             throw new BadRequestAlertException("This practice session is not completed yet", "practiceQuiz", "sessionNotCompleted");
         }
         List<PracticeLog> logs = practiceLogRepository.findAllByPracticeSessionIdOrderByIdAsc(sessionId);
-        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(logs);
+        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(session, logs);
 
-        // Questions whose pool item was deleted are left out, as they were at submission
+        // Only graded questions whose material is still visible belong in the completed review.
         List<PracticeQuestionReviewDTO> reviewQuestions = new ArrayList<>();
         for (PracticeLog logEntry : logs) {
             PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(logEntry.getPoolItemId()), true);
-            if (questionDTO != null) {
+            if (questionDTO != null && logEntry.getScore() != null) {
                 reviewQuestions.add(new PracticeQuestionReviewDTO(questionDTO, logEntry.getScore(), logEntry.getSubmittedAnswer()));
             }
         }
@@ -269,6 +279,7 @@ public class PracticeQuizService {
      * @return list of session summaries
      */
     public List<PracticeSessionSummaryDTO> getPracticeSessionsForStudent(long courseId, User user) {
+        requireEnabledPool(courseId);
         List<PracticeSession> sessions = practiceSessionRepository.findAllByUserIdAndCourseIdOrderByStartTimeDesc(user.getId(), courseId);
         return sessions.stream().map(PracticeSessionSummaryDTO::of).toList();
     }
@@ -281,6 +292,7 @@ public class PracticeQuizService {
      * @return optional containing the active session DTO if present
      */
     public Optional<PracticeSessionDTO> getLatestUnfinishedSession(long courseId, User user) {
+        requireEnabledPool(courseId);
         List<PracticeSession> sessions = practiceSessionRepository.findAllByUserIdAndCourseIdOrderByStartTimeDesc(user.getId(), courseId);
         Optional<PracticeSession> unfinished = sessions.stream().filter(s -> s.getCompletedAt() == null).findFirst();
         if (unfinished.isEmpty()) {
@@ -299,6 +311,7 @@ public class PracticeQuizService {
      * @return the session DTO with solution-hidden questions
      */
     public PracticeSessionDTO getUnfinishedSession(long courseId, long sessionId, User user) {
+        requireEnabledPool(courseId);
         PracticeSession session = practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(sessionId, courseId, user.getId());
         if (session.getCompletedAt() != null) {
             throw new BadRequestAlertException("This practice session has already been completed", "practiceQuiz", "sessionAlreadyCompleted");
@@ -307,20 +320,21 @@ public class PracticeQuizService {
     }
 
     private PracticeSessionDTO toActiveSessionDTO(PracticeSession session, List<PracticeLog> logs) {
-        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(logs);
+        Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(session, logs);
         List<PracticeQuestionDTO> questions = logs.stream().map(l -> toPracticeQuestionDTO(itemsById.get(l.getPoolItemId()), false)).filter(Objects::nonNull).toList();
         return PracticeSessionDTO.of(session, questions);
     }
 
     /**
-     * Loads the pool items of the given logs in one query. Items deleted from the pool are missing from the result.
+     * Loads the session items whose source material is still visible to students.
      */
-    private Map<Long, QuizQuestionPoolItem> findPoolItemsById(List<PracticeLog> logs) {
-        if (quizQuestionPoolApi.isEmpty() || logs.isEmpty()) {
+    private Map<Long, QuizQuestionPoolItem> findPoolItemsById(PracticeSession session, List<PracticeLog> logs) {
+        if (logs.isEmpty()) {
             return Map.of();
         }
         List<Long> poolItemIds = logs.stream().map(PracticeLog::getPoolItemId).distinct().toList();
-        return quizQuestionPoolApi.get().findAllById(poolItemIds).stream().collect(Collectors.toMap(QuizQuestionPoolItem::getId, Function.identity(), (a, b) -> a));
+        return quizQuestionPoolApi.orElseThrow().findPracticeSessionItems(session.getCourse().getId(), poolItemIds, session.getCompletedAt() != null).stream()
+                .collect(Collectors.toMap(QuizQuestionPoolItem::getId, Function.identity()));
     }
 
     /**

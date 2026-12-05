@@ -26,6 +26,9 @@
                 </div>
             }
             <div class="edit-quiz pt-4" [hidden]="!quizExercise().isEditable && quizExercise().id">
+                @if (!isExamMode()) {
+                    <jhi-exercise-advanced-settings-summary [settings]="activeAdvancedSettings()" />
+                }
                 <!-- Settings (single card with subsections) -->
                 <div class="section-card section-card--settings mb-4">
                     <div class="section-header">
@@ -55,6 +58,7 @@
                         </div>
                         <form name="editForm" role="form" novalidate>
                             <jhi-exercise-title-channel-name
+                                [simpleMode]="editorMode.simple()"
                                 [exercise]="quizExercise()"
                                 [course]="quizExercise().course"
                                 [courseId]="quizExercise().course?.id ?? courseId()"
@@ -64,19 +68,21 @@
                                 [isImport]="isImport()"
                             />
                         </form>
-                        @if (!isExamMode()) {
-                            <div class="relative">
+                        @if (!isExamMode() && editorMode.advancedOpened()) {
+                            <div class="relative" [hidden]="editorMode.simple()">
                                 <label jhiTranslate="artemisApp.exercise.categories"></label>
                                 <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />
-                                <jhi-category-selector
-                                    [categories]="exerciseCategories()"
-                                    [existingCategories]="existingCategories()"
-                                    (selectedCategories)="updateCategories($event)"
-                                />
+                                @defer (on immediate) {
+                                    <jhi-category-selector
+                                        [categories]="exerciseCategories()"
+                                        [existingCategories]="existingCategories()"
+                                        (selectedCategories)="updateCategories($event)"
+                                    />
+                                }
                             </div>
                         }
-                        <div class="mt-4 grid grid-cols-1 gap-x-6 lg:grid-cols-3">
-                            <div>
+                        <div class="mt-4 grid grid-cols-1 gap-x-6" [class.lg:grid-cols-2]="editorMode.simple()" [class.lg:grid-cols-3]="!editorMode.simple()">
+                            <div [hidden]="editorMode.simple()">
                                 <div>
                                     <label jhiTranslate="artemisApp.exercise.difficulty"></label>
                                     <div class="quiz-toggle-group" role="group" [attr.aria-label]="'artemisApp.exercise.difficulty' | artemisTranslate">
@@ -315,8 +321,8 @@
                         }
 
                         <!-- Subsection: Competencies (course mode only, hidden when course has none) -->
-                        @if (!isExamMode()) {
-                            <div [hidden]="courseCompetenciesCount() === 0">
+                        @if (!isExamMode() && editorMode.advancedOpened()) {
+                            <div [hidden]="editorMode.simple() || courseCompetenciesCount() === 0">
                                 <div class="subsection-divider"></div>
                                 <div class="subsection-header subsection-header--competencies">
                                     <div class="subsection-header-icon">
@@ -328,7 +334,7 @@
                                     <jhi-competency-selection
                                         id="competencies"
                                         [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
-                                        [labelTooltip]="'artemisApp.competency.link.exercise' | artemisTranslate"
+                                        [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
                                         [(ngModel)]="quizExercise().competencyLinks"
                                         (ngModelChange)="cacheValidation()"
                                         name="competencyLinks"
@@ -356,7 +362,24 @@
 
                 <!-- Save -->
                 <div class="section-card section-card--save mb-4">
-                    <div class="section-header">
+                    <div class="section-header flex-wrap">
+                        @if (!isExamMode()) {
+                            <div class="flex min-w-0 max-w-full items-center gap-1">
+                                <jhi-switch-edit-mode-button
+                                    class="min-w-0 max-sm:[&_button]:h-auto! max-sm:[&_button]:whitespace-normal!"
+                                    [buttonSize]="ButtonSize.SMALL"
+                                    [isSimpleMode]="editorMode.simple()"
+                                    [disabled]="false"
+                                    (switchEditMode)="editorMode.switchEditMode()"
+                                />
+                                <jhi-help-icon
+                                    class="shrink-0"
+                                    [text]="
+                                        editorMode.simple() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'
+                                    "
+                                />
+                            </div>
+                        }
                         <div class="section-header-text">
                             @if (!pendingChangesCache() && !isSaving()) {
                                 <span class="save-status save-status--saved" jhiTranslate="artemisApp.quizExercise.edit.saved"></span>
@@ -386,7 +409,7 @@
                                 </span>
                             }
                         </div>
-                        <div class="quiz-save-actions">
+                        <div class="quiz-save-actions min-w-0 flex-wrap">
                             @if (!isExamMode() && quizExercise().id) {
                                 <input
                                     [attr.aria-label]="'artemisApp.exercise.notificationText' | artemisTranslate"

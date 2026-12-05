@@ -14,7 +14,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, Router, UrlSegment, convertToParamMap } from '@angular/router';
-import { ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { ExerciseMode, ExerciseType, IncludedInOverallScore, ValidationReason } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -187,7 +187,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         newProfileInfo.programmingLanguageFeatures = [programmingLanguageFeature];
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue(newProfileInfo);
 
-        comp.isSimpleMode.set(false);
+        comp.preferredSimpleMode.set(false);
 
         const programmingExercise = new ProgrammingExercise(undefined, undefined);
         programmingExercise.programmingLanguage = ProgrammingLanguage.JAVA;
@@ -833,7 +833,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             });
 
             it('should set valid project type in simple mode if default project type (gradle) is not supported', () => {
-                comp.isSimpleMode.set(true);
+                comp.preferredSimpleMode.set(true);
                 comp.projectTypes = [ProjectType.PLAIN_MAVEN];
                 fixture.changeDetectorRef.detectChanges();
 
@@ -844,7 +844,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             });
 
             it('should keep gradle if gradle is supported', () => {
-                comp.isSimpleMode.set(true);
+                comp.preferredSimpleMode.set(true);
                 comp.projectTypes = [ProjectType.PLAIN_MAVEN, ProjectType.PLAIN_GRADLE];
                 fixture.changeDetectorRef.detectChanges();
 
@@ -855,7 +855,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             });
 
             it('should keep gradle not in creation modal', () => {
-                comp.isSimpleMode.set(true);
+                comp.preferredSimpleMode.set(true);
                 comp.isCreate = false;
                 comp.projectTypes = [ProjectType.PLAIN_MAVEN];
                 fixture.changeDetectorRef.detectChanges();
@@ -1268,17 +1268,17 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('is displayed in the advanced mode, but not in the simple mode', () => {
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
             fixture.detectChanges();
             expect(windowComponent()).toBeNull();
 
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
             expect(windowComponent()).not.toBeNull();
         });
 
         it('is not displayed in the simple mode for a valid window', () => {
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
             comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
             comp.programmingExercise.dueDate = windowEnd.add(1, 'hour');
             fixture.detectChanges();
@@ -1287,7 +1287,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('is displayed in the simple mode for a window that a date change invalidated, so that it can be fixed', () => {
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
             comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
             comp.programmingExercise.dueDate = windowEnd.subtract(1, 'hour');
             fixture.detectChanges();
@@ -1296,7 +1296,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('stays displayed in the simple mode after the last date of an invalidated window was cleared, so that it can be replaced', () => {
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
             comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart } };
             comp.programmingExercise.dueDate = windowStart.subtract(1, 'hour');
             fixture.detectChanges();
@@ -1311,7 +1311,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('is not displayed for exam exercises', () => {
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             comp.isExamMode.set(true);
             fixture.detectChanges();
 
@@ -1319,7 +1319,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('passes the problem with the window, which depends on the dates edited elsewhere, to the component', () => {
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             comp.programmingExercise.buildConfig!.advancedSettings = { buildTimeWindow: { start: windowStart, end: windowEnd } };
             comp.programmingExercise.dueDate = windowEnd.subtract(1, 'hour');
             fixture.detectChanges();
@@ -1357,7 +1357,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         });
 
         it('adds a reason when a picker holds text that is not a date', () => {
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
             // the fields are closed until the instructor asks for a window
             (windowComponent().nativeElement.querySelector('[data-testid="build-time-window-add"]') as HTMLButtonElement).click();
@@ -1462,6 +1462,74 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             expect(comp.isExamMode()).toBe(true);
             expect(comp.courseId()).toBe(courseId);
             expect(comp.importOptions.setTestCaseVisibilityToAfterDueDate).toBe(true);
+        });
+
+        async function openExamImport(path: string, source: ProgrammingExercise) {
+            const group = { id: 8, exam: { id: 7, course } } as ExerciseGroup;
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(of(new HttpResponse({ body: group })));
+            route.url = of([{ path } as UrlSegment]);
+            if (path === 'import-from-file') history.replaceState({ programmingExerciseForImportFromFile: source }, '');
+            route.params = of({ courseId, examId: 7, exerciseGroupId: 8 });
+            route.data = of({ programmingExercise: source });
+            fixture.detectChanges();
+            await fixture.whenStable();
+        }
+
+        it.each(['import', 'import-from-file'])('requires an exam-supported IDE when a Theia-only exercise comes from %s', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.allowOnlineIde = true;
+            source.allowOfflineIde = false;
+            source.allowOnlineEditor = false;
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.allowOnlineIde).toBe(false);
+            expect(comp.validIdeSelection()).toBeFalsy();
+            expect(fixture.nativeElement.querySelector('#field_allowOnlineIde')).toBeNull();
+            expect(comp.getInvalidReasons()).toContainEqual({ translateKey: 'artemisApp.programmingExercise.allowOnlineEditor.alertNoTheia', translateValues: {} });
+
+            comp.programmingExercise.allowOnlineEditor = true;
+            expect(comp.validIdeSelection()).toBe(true);
+        });
+
+        it.each([
+            ['import', IncludedInOverallScore.NOT_INCLUDED, IncludedInOverallScore.INCLUDED_COMPLETELY],
+            ['import-from-file', IncludedInOverallScore.NOT_INCLUDED, IncludedInOverallScore.INCLUDED_COMPLETELY],
+            ['import-from-file', IncludedInOverallScore.INCLUDED_AS_BONUS, IncludedInOverallScore.INCLUDED_AS_BONUS],
+        ] as const)('offers only exam scoring choices for %s with %s', async (path, sourceScore, expectedScore) => {
+            const source = getProgrammingExerciseForImport();
+            source.includedInOverallScore = sourceScore;
+            await openExamImport(path, source);
+
+            expect(comp.programmingExercise.includedInOverallScore).toBe(expectedScore);
+            expect(fixture.nativeElement.querySelectorAll('jhi-included-in-overall-score-picker [data-testid="picker-option"]')).toHaveLength(2);
+        });
+
+        it.each([
+            ['import', true],
+            ['import-from-file', false],
+        ] as const)('offers the test-case visibility override for exam %s: %s', async (path, expected) => {
+            await openExamImport(path, getProgrammingExerciseForImport());
+            expect(!!fixture.nativeElement.querySelector('#setTestCaseVisibilityToAfterDueDate-checkbox')).toBe(expected);
+        });
+
+        it.each(['import', 'import-from-file'])('omits course team sizes from an exam %s and validates the available IDEs', async (path) => {
+            const source = getProgrammingExerciseForImport();
+            source.mode = ExerciseMode.TEAM;
+            source.teamAssignmentConfig = { minTeamSize: 2, maxTeamSize: 5 };
+            await openExamImport(path, source);
+            expect(fixture.nativeElement.querySelector('[data-testid="team-mode-options"]')).toBeNull();
+            expect(comp.programmingExercise.mode).toBe(ExerciseMode.INDIVIDUAL);
+            expect(comp.programmingExercise.teamAssignmentConfig).toBeUndefined();
+            const difficultySection = () =>
+                comp.formStatusSections().find((section) => section.title === 'artemisApp.programmingExercise.wizardMode.detailedSteps.difficultyStepTitle');
+            expect(difficultySection()?.valid).toBe(true);
+
+            comp.programmingExercise.allowOfflineIde = false;
+            comp.programmingExercise.allowOnlineEditor = false;
+            comp.programmingExercise.allowOnlineIde = false;
+            comp.calculateFormStatusSections();
+            expect(difficultySection()?.valid).toBe(false);
         });
 
         it('should reset dates, id and project key', () => {
@@ -1679,6 +1747,39 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             vi.spyOn(courseService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: { ...course, defaultProgrammingLanguage: ProgrammingLanguage.PYTHON } })));
             comp.ngOnInit();
         }
+
+        it('shows all import settings from Sharing while preserving the Simple preference for the next exercise', () => {
+            localStorageService.store(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE, true);
+            fixture = TestBed.createComponent(ProgrammingExerciseUpdateComponent);
+            comp = fixture.componentInstance;
+            expect(comp.isSimpleMode()).toBe(true);
+            openImport(getProgrammingExerciseForImport());
+            expect(comp.isSimpleMode()).toBe(false);
+            expect(comp.isEditFieldDisplayedRecord().linkedCompetencies).toBe(true);
+            expect(comp.isEditFieldDisplayedRecord().shortName).toBe(true);
+            expect(localStorageService.retrieve(LOCAL_STORAGE_KEY_IS_SIMPLE_MODE)).toBe(true);
+        });
+
+        it('preserves course IDE and score choices while locking the package from Sharing', async () => {
+            const source = getProgrammingExerciseForImport();
+            source.allowOnlineIde = true;
+            source.allowOfflineIde = false;
+            source.allowOnlineEditor = false;
+            source.includedInOverallScore = IncludedInOverallScore.NOT_INCLUDED;
+            source.packageName = 'org.example';
+            vi.spyOn(profileService, 'isModuleFeatureActive').mockImplementation((feature) => feature === MODULE_FEATURE_THEIA);
+            openImport(source);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(comp.programmingExercise.allowOnlineIde).toBe(true);
+            expect(comp.validIdeSelection()).toBe(true);
+            expect(comp.programmingExercise.includedInOverallScore).toBe(IncludedInOverallScore.NOT_INCLUDED);
+            expect(fixture.nativeElement.querySelectorAll('jhi-included-in-overall-score-picker [data-testid="picker-option"]')).toHaveLength(3);
+            const packageName: HTMLInputElement = fixture.nativeElement.querySelector('#field_packageName');
+            expect(packageName.value).toBe('org.example');
+            expect(packageName.disabled).toBe(true);
+        });
 
         it('prepares the supplied exercise for import and keeps its language and build options', () => {
             const exercise = getProgrammingExerciseForImport();
