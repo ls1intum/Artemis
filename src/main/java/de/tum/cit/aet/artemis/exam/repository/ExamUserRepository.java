@@ -51,35 +51,13 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             """)
     long countRegistrationsForRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
 
-    /**
-     * Finds the registration of a user for an exam.
-     * <p>
-     * {@code exam_user} has no unique constraint on the exam and the user, so a registration that was created twice, for example by two requests at the same time, leaves two
-     * rows. Failing on them would make the user unreachable for every operation on the registration, so the first one is used, like in
-     * {@link StudentExamRepository#findByExamIdAndUserId}.
-     *
-     * @param examId the exam
-     * @param userId the registered user
-     * @return the oldest registration of the user for the exam
-     */
     @Query("""
             SELECT eu
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
                AND eu.user.id = :userId
-            ORDER BY eu.id ASC
-            LIMIT 1
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
-
-    /**
-     * Finds every registration of a user for an exam, which is more than one if the registration was created twice (see {@link #findByExamIdAndUserId}).
-     *
-     * @param examId the exam
-     * @param userId the registered user
-     * @return all registrations of the user for the exam, empty if the user is not registered
-     */
-    List<ExamUser> findAllByExamIdAndUserId(long examId, long userId);
 
     @EntityGraph(type = LOAD, attributePaths = { "exam" })
     Optional<ExamUser> findWithExamById(long examUserId);
@@ -105,14 +83,6 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
 
     List<ExamUser> findAllByUserId(long userId);
 
-    /**
-     * Lists the attendance of the registered students of an exam. A student that is registered twice (see {@link #findByExamIdAndUserId}) is listed once, with the oldest
-     * registration, which is the one that the attendance check updates.
-     *
-     * @param examId     the exam
-     * @param includeAll whether to include the students with a complete attendance check, otherwise only the students who started the exam and still have to be checked
-     * @return the attendance of the students
-     */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.exam.dto.ExamUserAttendanceCheckDTO(
                 examUser.id,
@@ -137,12 +107,6 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 LEFT JOIN exam.studentExams studentExams ON studentExams.user.id = examUser.user.id
                     AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
             WHERE exam.id = :examId
-                AND examUser.id = (
-                    SELECT MIN(registration.id)
-                    FROM ExamUser registration
-                    WHERE registration.exam.id = examUser.exam.id
-                        AND registration.user.id = examUser.user.id
-                )
                 AND (:includeAll = TRUE OR (studentExams.started = TRUE
                     AND NOT (examUser.didCheckImage = TRUE AND examUser.didCheckLogin = TRUE
                         AND examUser.didCheckRegistrationNumber = TRUE AND examUser.didCheckName = TRUE
