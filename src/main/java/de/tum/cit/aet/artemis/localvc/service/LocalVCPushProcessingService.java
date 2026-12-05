@@ -34,6 +34,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.SolutionProgrammingExerciseParticipation;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 import de.tum.cit.aet.artemis.programming.exception.BuildOutsideTimeWindowException;
 import de.tum.cit.aet.artemis.programming.exception.ContinuousIntegrationException;
 import de.tum.cit.aet.artemis.programming.exception.VersionControlException;
@@ -278,7 +279,7 @@ public class LocalVCPushProcessingService {
             return;
         }
         Long triggeringAuxiliaryRepositoryId = repositoryType == RepositoryType.AUXILIARY
-                ? auxiliaryRepositoryService.findIdByRepositoryUri(exercise.getId(), repositoryUri).orElse(null)
+                ? auxiliaryRepositoryService.findByRepositoryUri(exercise.getId(), repositoryUri).map(AuxiliaryRepositoryLocationDTO::id).orElse(null)
                 : null;
         if (hyperionMutationApi.map(HyperionExerciseMutationApi::isCoordinationEnabled).orElse(false) && !exercise.isExamExercise()) {
             exerciseVersionService.createExerciseVersionSynchronously(exercise, user, repositoryType, triggeringAuxiliaryRepositoryId, triggeringCommitHash);

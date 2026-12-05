@@ -123,7 +123,7 @@ public class ParticipationAuthorizationCheckService {
             return false;
         }
         Exercise exercise = participation.getExercise();
-        if (!exercise.isExamExercise() || exercise.isTestExamExercise()) {
+        if (!exercise.isExamExercise() || exercise.isPracticeExamExercise()) {
             return false;
         }
         StudentExamApi studentExamApiValue = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
@@ -301,7 +301,7 @@ public class ParticipationAuthorizationCheckService {
      */
     public boolean isLocked(ProgrammingExerciseStudentParticipation participation, GitRepositoryAccessDTO exercise) {
         return isLocked(participation, exercise.exerciseId(), exercise.isExamExercise(), exercise.courseEndDate(), exercise.dueDate(),
-                () -> isExamSubmitted(participation, exercise::isTestExamExercise, () -> exercise.examId()) || exerciseDateService.isAfterDueDate(participation, exercise));
+                () -> isExamSubmitted(participation, exercise::isPracticeExamExercise, () -> exercise.examId()) || exerciseDateService.isAfterDueDate(participation, exercise));
     }
 
     /**
@@ -327,13 +327,14 @@ public class ParticipationAuthorizationCheckService {
     public boolean isLocked(ProgrammingExerciseStudentParticipation participation, ProgrammingExercise exercise) {
         var course = exercise.getCourseViaExerciseGroupOrCourseMember();
         return isLocked(participation, exercise.getId(), exercise.isExamExercise(), course == null ? null : course.getEndDate(), exercise.getDueDate(),
-                () -> isExamSubmitted(participation, exercise::isTestExamExercise, () -> exercise.getExam().getId())
+                () -> isExamSubmitted(participation, exercise::isPracticeExamExercise, () -> exercise.getExam().getId())
                         || exerciseDateService.isAfterDueDate(participation, exercise));
     }
 
-    private boolean isExamSubmitted(ProgrammingExerciseStudentParticipation participation, java.util.function.BooleanSupplier testExam, java.util.function.Supplier<Long> examId) {
+    private boolean isExamSubmitted(ProgrammingExerciseStudentParticipation participation, java.util.function.BooleanSupplier practiceExam,
+            java.util.function.Supplier<Long> examId) {
         var api = studentExamApi.orElseThrow(() -> new ExamApiNotPresentException(StudentExamApi.class));
-        Optional<Boolean> submitted = testExam.getAsBoolean() ? api.isSubmitted(participation.getId()) : api.isSubmitted(examId.get(), participation.getParticipant().getId());
+        Optional<Boolean> submitted = practiceExam.getAsBoolean() ? api.isSubmitted(participation.getId()) : api.isSubmitted(examId.get(), participation.getParticipant().getId());
         return submitted.orElse(true);
     }
 

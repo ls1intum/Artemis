@@ -227,7 +227,7 @@ public class AuxiliaryRepositoryService {
      * @return whether the repository is registered
      */
     public boolean hasRepositoryUri(long exerciseId, LocalVCRepositoryUri uri) {
-        return findIdByRepositoryUri(exerciseId, uri).isPresent();
+        return findByRepositoryUri(exerciseId, uri).isPresent();
     }
 
     /**
@@ -235,10 +235,9 @@ public class AuxiliaryRepositoryService {
      *
      * @param exerciseId the owning exercise ID
      * @param uri        the registered repository URI
-     * @return the matching auxiliary repository ID, if present
+     * @return the matching auxiliary repository, if present
      */
-    public Optional<Long> findIdByRepositoryUri(long exerciseId, LocalVCRepositoryUri uri) {
-        return auxiliaryRepositoryRepository.findLocationsByExerciseId(exerciseId).stream().filter(location -> uri.matchesRegisteredRepository(location.uri()))
-                .map(AuxiliaryRepositoryLocationDTO::id).findFirst();
+    public Optional<AuxiliaryRepositoryLocationDTO> findByRepositoryUri(long exerciseId, LocalVCRepositoryUri uri) {
+        return auxiliaryRepositoryRepository.findLocationsByExerciseId(exerciseId).stream().filter(location -> uri.matchesRegisteredRepository(location.uri())).findFirst();
     }
 }

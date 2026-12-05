@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { ConnectionState, WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
-import { isRealExam, testExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
+import { isRealExam, practiceExamSupervisedSessionEndDate } from 'app/exam/overview/exam.utils';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import dayjs from 'dayjs/esm';
@@ -685,7 +685,7 @@ export class ExamParticipationLiveEventsService {
         if (!exam) {
             return undefined;
         }
-        const sessionEnd = testExamSupervisedSessionEndDate(exam);
+        const sessionEnd = practiceExamSupervisedSessionEndDate(exam);
         const sharedStart = isRealExam(exam) || (sessionEnd && studentExam.startedDate?.isBefore(sessionEnd));
         return sharedStart ? (update?.newStartDate ?? exam.startDate) : studentExam.startedDate;
     }

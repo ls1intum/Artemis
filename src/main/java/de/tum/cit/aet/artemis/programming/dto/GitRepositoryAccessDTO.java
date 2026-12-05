@@ -68,11 +68,11 @@ public record GitRepositoryAccessDTO(long exerciseId, long courseId, @Nullable Z
     }
 
     /**
-     * Mirrors {@code Exercise#isTestExamExercise()}: only an exam exercise can be a test exam.
+     * Mirrors {@code Exercise#isPracticeExamExercise()}: only an exam exercise can be a practice exam.
      *
-     * @return whether the exercise belongs to a test exam
+     * @return whether the exercise belongs to a practice exam
      */
-    public boolean isTestExamExercise() {
+    public boolean isPracticeExamExercise() {
         return examMode != null && !examMode.isReal();
     }
 

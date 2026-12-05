@@ -103,7 +103,7 @@ public interface QuizBatchRepository extends ArtemisJpaRepository<QuizBatch, Lon
                 WHEN b.startTime IS NULL THEN b.startTime
                 WHEN :lastStart < b.startTime THEN :lastStart
                 ELSE b.startTime
-            END
+                END
             WHERE b.quizExercise.id = :quizExerciseId
             """)
     void clampBatchStartTimesForEndNow(@Param("quizExerciseId") Long quizExerciseId, @Param("lastStart") ZonedDateTime lastStart);

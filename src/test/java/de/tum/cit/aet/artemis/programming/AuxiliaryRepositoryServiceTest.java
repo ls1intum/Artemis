@@ -15,6 +15,7 @@ import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
 import de.tum.cit.aet.artemis.localvc.service.LocalVCRepositoryUri;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
+import de.tum.cit.aet.artemis.programming.dto.AuxiliaryRepositoryLocationDTO;
 
 class AuxiliaryRepositoryServiceTest extends AbstractProgrammingIntegrationIndependentTest {
 
@@ -45,7 +46,8 @@ class AuxiliaryRepositoryServiceTest extends AbstractProgrammingIntegrationIndep
                 .save(createAuxiliaryRepository("display", "work", "https://old.example/artemis/git/ABC/abc-extras.git", programmingExerciseBeforeUpdate, null));
         long exerciseId = programmingExerciseBeforeUpdate.getId();
         var moved = new LocalVCRepositoryUri("https://new.example/new-context/git/ABC/abc-extras.git");
-        assertThat(auxiliaryRepositoryService.findIdByRepositoryUri(exerciseId, moved)).contains(registered.getId());
+        assertThat(auxiliaryRepositoryService.findByRepositoryUri(exerciseId, moved))
+                .contains(new AuxiliaryRepositoryLocationDTO(registered.getId(), registered.getName(), registered.getRepositoryUri()));
         assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/ABC/abc-Extras.git"))).isFalse();
         assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/OTHER/other-extras.git"))).isFalse();
         assertThat(auxiliaryRepositoryService.hasRepositoryUri(exerciseId, new LocalVCRepositoryUri("https://new.example/git/ABC/abc-display.git"))).isFalse();

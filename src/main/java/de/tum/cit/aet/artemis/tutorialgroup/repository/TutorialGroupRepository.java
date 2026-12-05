@@ -155,7 +155,7 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
     Optional<RawTutorialGroupDTO> getRawTutorialGroupDTO(@Param("tutorialGroupId") long tutorialGroupId, @Param("courseId") long courseId);
 
     @Query("""
-                    SELECT new de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO(
+            SELECT new de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentDTO(
                         student.id,
                         TRIM(CONCAT(COALESCE(student.firstName, ''), ' ', COALESCE(student.lastName, ''))),
                         student.imageUrl,
@@ -163,10 +163,10 @@ public interface TutorialGroupRepository extends ArtemisJpaRepository<TutorialGr
                         student.email,
                         student.registrationNumber
                     )
-                    FROM TutorialGroup tutorialGroup
-                        JOIN tutorialGroup.registrations registration
-                        JOIN registration.student student
-                    WHERE tutorialGroup.id = :tutorialGroupId
+            FROM TutorialGroup tutorialGroup
+                JOIN tutorialGroup.registrations registration
+                JOIN registration.student student
+            WHERE tutorialGroup.id = :tutorialGroupId
             """)
     Set<TutorialGroupStudentDTO> getRegisteredStudentsOfTutorialGroup(@Param("tutorialGroupId") long tutorialGroupId);
 

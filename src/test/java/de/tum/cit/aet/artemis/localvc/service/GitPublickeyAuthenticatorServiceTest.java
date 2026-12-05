@@ -38,6 +38,8 @@ import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
@@ -81,6 +83,9 @@ class GitPublickeyAuthenticatorServiceTest {
     private BuildAgentAddressRegistryService buildAgentAddressRegistryService;
 
     @Mock
+    private FeatureToggleService featureToggleService;
+
+    @Mock
     private ServerSession session;
 
     private GitPublickeyAuthenticatorService authenticatorService;
@@ -96,7 +101,8 @@ class GitPublickeyAuthenticatorServiceTest {
     @BeforeEach
     void setUp() {
         authenticatorService = new GitPublickeyAuthenticatorService(userRepository, Optional.of(distributedDataAccessService), userSshPublicKeyRepository, rateLimitService,
-                buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService));
+                buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService), featureToggleService);
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(true);
         // Rate limiting is keyed by the client address, so the session has to report one for every path that reaches it.
         lenient().when(session.getClientAddress()).thenReturn(new InetSocketAddress("192.0.2.10", 52000));
     }
@@ -134,6 +140,63 @@ class GitPublickeyAuthenticatorServiceTest {
         // Everything downstream reads the user off the session, so authenticating without setting it would let the request through as nobody.
         verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
         verify(session).setAttribute(SshConstants.IS_BUILD_AGENT_KEY, false);
+    }
+
+    @Test
+    void authenticate_withAPreviouslyRegisteredShortRsaKey_succeeds() throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(1024);
+        var legacyKey = generator.generateKeyPair().getPublic();
+        withStoredKey(storedKey(legacyKey, null));
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true, false)));
+
+        assertThat(authenticatorService.authenticate("ge12abc", legacyKey, session)).isTrue();
+        verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
+    }
+
+    @Test
+    void authenticate_withAnRsaKeyWhileRsaKeysAreSwitchedOff_refusesBeforeLookingAtTheAccount() throws Exception {
+        var rsaKey = rsaKeyPair(2048).getPublic();
+        when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
+        withStoredKey(storedKey(rsaKey, null));
+
+        assertThat(authenticatorService.authenticate("ge12abc", rsaKey, session)).isFalse();
+
+        // The switch must not depend on the account or the rate limit being looked at first.
+        verify(userRepository, never()).findById(any());
+        verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
+    }
+
+    @Test
+    void authenticate_withAKeyThatIsNotRsaWhileRsaKeysAreSwitchedOff_stillSucceeds() throws Exception {
+        var ecKey = KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic();
+        // The switch is only read for RSA keys, so a key of another kind never consults it.
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
+        withStoredKey(storedKey(ecKey, null));
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true, false)));
+
+        assertThat(authenticatorService.authenticate("ge12abc", ecKey, session)).isTrue();
+        verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
+    }
+
+    @Test
+    void authenticate_withAnRsaBuildAgentKeyWhileRsaKeysAreSwitchedOff_isNotAffected() throws Exception {
+        var rsaKey = rsaKeyPair(2048).getPublic();
+        // Not consulted at all on the build agent path, which is what this test shows.
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
+        when(userSshPublicKeyRepository.findByKeyHash(anyString())).thenReturn(Optional.empty());
+        when(distributedDataAccessService.getBuildAgentInformation()).thenReturn(List.of());
+
+        assertThat(authenticatorService.authenticate("git", rsaKey, session)).isFalse();
+
+        // The key was handed to the build agent check: the switch only concerns keys of users.
+        verify(distributedDataAccessService).getBuildAgentInformation();
+    }
+
+    private static KeyPair rsaKeyPair(int bits) throws Exception {
+        var generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(bits);
+        return generator.generateKeyPair();
     }
 
     @Test

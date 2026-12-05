@@ -28,7 +28,6 @@
                 <h5>{{ panel.title | artemisTranslate }}</h5>
                 <p class="text-muted-color">{{ panel.description | artemisTranslate }}</p>
                 @if (status.participation?.repositoryUri && exercise.id) {
-                    <p class="text-sm break-all">{{ status.participation!.repositoryUri }}</p>
                     <div class="mb-5 flex flex-wrap items-center gap-2">
                         <jhi-code-button
                             size="small"
@@ -38,7 +37,15 @@
                             [exerciseId]="exercise.id"
                             [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: panel.repositoryType }"
                         />
-                        <jhi-programming-exercise-instructor-repo-download [exerciseId]="exercise.id" [repositoryType]="panel.repositoryType" />
+                        <a tumAetUiButton severity="secondary" size="small" data-testid="view-repository-button" [routerLink]="['.', 'repository', panel.repositoryType]">
+                            <fa-icon [icon]="faEye" />
+                            <span jhiTranslate="artemisApp.programmingExercise.repositoryBuildOverview.viewCode"></span>
+                        </a>
+                        <jhi-programming-exercise-instructor-repo-download
+                            [title]="'artemisApp.programmingExercise.repositoryBuildOverview.download'"
+                            [exerciseId]="exercise.id"
+                            [repositoryType]="panel.repositoryType"
+                        />
                     </div>
                 } @else {
                     <jhi-no-data />
@@ -126,8 +133,7 @@
     </div>
     <div class="mt-4 flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-(--tumaet-ui-border-color) py-4" data-testid="shared-tests-repository">
         <div class="min-w-0">
-            <h5>{{ 'artemisApp.programmingExercise.repositoryBuildOverview.tests' | artemisTranslate }}</h5>
-            <p class="mb-0 text-sm break-all">{{ exercise.testRepositoryUri }}</p>
+            <h5 class="mb-0">{{ 'artemisApp.programmingExercise.repositoryBuildOverview.tests' | artemisTranslate }}</h5>
         </div>
         @if (exercise.id && exercise.testRepositoryUri) {
             <div class="flex flex-wrap items-center gap-2">
@@ -139,7 +145,15 @@
                     [exerciseId]="exercise.id"
                     [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.TESTS }"
                 />
-                <jhi-programming-exercise-instructor-repo-download [exerciseId]="exercise.id" [repositoryType]="RepositoryType.TESTS" />
+                <a tumAetUiButton severity="secondary" size="small" data-testid="view-repository-button" [routerLink]="['.', 'repository', RepositoryType.TESTS]">
+                    <fa-icon [icon]="faEye" />
+                    <span jhiTranslate="artemisApp.programmingExercise.repositoryBuildOverview.viewCode"></span>
+                </a>
+                <jhi-programming-exercise-instructor-repo-download
+                    [title]="'artemisApp.programmingExercise.repositoryBuildOverview.download'"
+                    [exerciseId]="exercise.id"
+                    [repositoryType]="RepositoryType.TESTS"
+                />
             </div>
         } @else {
             <jhi-no-data />
@@ -148,8 +162,7 @@
     @for (repository of auxiliaryRepositories(); track repository.id) {
         <div class="flex min-w-0 flex-wrap items-center justify-between gap-3 border-b border-(--tumaet-ui-border-color) py-4" data-testid="auxiliary-repository">
             <div class="min-w-0">
-                <h5 class="break-all">{{ repository.name }}</h5>
-                <p class="mb-0 text-sm break-all">{{ repository.repositoryUri }}</p>
+                <h5 class="mb-0 break-all">{{ repository.name }}</h5>
                 @if (!repository.checkoutDirectory) {
                     <p class="mb-0 mt-2 text-sm">
                         <fa-icon [icon]="faExclamationTriangle" class="text-state-warning" />
@@ -168,7 +181,18 @@
                         [exerciseId]="exercise.id"
                         [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.AUXILIARY, auxiliaryRepositoryId: repository.id }"
                     />
+                    <a
+                        tumAetUiButton
+                        severity="secondary"
+                        size="small"
+                        data-testid="view-repository-button"
+                        [routerLink]="['.', 'repository', RepositoryType.AUXILIARY, repository.id]"
+                    >
+                        <fa-icon [icon]="faEye" />
+                        <span jhiTranslate="artemisApp.programmingExercise.repositoryBuildOverview.viewCode"></span>
+                    </a>
                     <jhi-programming-exercise-instructor-repo-download
+                        [title]="'artemisApp.programmingExercise.repositoryBuildOverview.download'"
                         [exerciseId]="exercise.id"
                         [repositoryType]="RepositoryType.AUXILIARY"
                         [auxiliaryRepositoryId]="repository.id"

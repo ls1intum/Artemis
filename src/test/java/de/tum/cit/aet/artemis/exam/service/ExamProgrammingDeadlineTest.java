@@ -39,7 +39,7 @@ class ExamProgrammingDeadlineTest {
     private final ExamDateService deadlines = new ExamDateService(null, attempts);
 
     @Test
-    void laterTestExamAttemptCannotExtendTheEarlierRepository() {
+    void laterPracticeExamAttemptCannotExtendTheEarlierRepository() {
         var exam = new Exam();
         exam.setId(4L);
         exam.setExamMode(ExamMode.PRACTICE);
@@ -84,7 +84,7 @@ class ExamProgrammingDeadlineTest {
     }
 
     @Test
-    void testExamWithMissingOrIncompleteAttemptRemainsClosed() {
+    void practiceExamWithMissingOrIncompleteAttemptRemainsClosed() {
         var exam = new Exam();
         exam.setId(4L);
         exam.setExamMode(ExamMode.PRACTICE);
@@ -100,7 +100,7 @@ class ExamProgrammingDeadlineTest {
     }
 
     @Test
-    void aStartedTestExamWithoutAWorkingTimeCannotReopenTheRepository() {
+    void aStartedPracticeExamWithoutAWorkingTimeCannotReopenTheRepository() {
         var exam = new Exam();
         exam.setId(4L);
         exam.setExamMode(ExamMode.PRACTICE);

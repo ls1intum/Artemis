@@ -75,7 +75,7 @@ public class ExamDateService {
      * </ul>
      *
      * @param exercise             the course or exam exercise
-     * @param studentParticipation used to find the related student exams for test exams
+     * @param studentParticipation used to find the related student exams for practice exams
      * @return <code>true</code> if the exercise is over and students cannot submit (graded) solutions anymore, <code>false</code> otherwise
      * @throws EntityNotFoundException the given exercise is an exam exercise and the exam cannot be found
      */
@@ -150,8 +150,8 @@ public class ExamDateService {
         if (testRun) {
             return false;
         }
-        // Students can participate in a test exam multiple times, meaning there can be multiple student exams for a single exam.
-        // For test exams, we aim to find the latest student exam.
+        // Students can participate in a practice exam multiple times, meaning there can be multiple student exams for a single exam.
+        // For practice exams, we aim to find the latest student exam.
         // For real exams, we aim to find the only existing student exam.
         // A projection: the caller already holds the exam, and reading the two values off the student exam entity pulled
         // its eager exam, that exam's course and the course configuration in behind them, on every exam submission.
