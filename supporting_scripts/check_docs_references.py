@@ -108,6 +108,9 @@ CLASS_ALLOWLIST: dict[str, str] = {
 # Names of settings that are not Artemis server properties although they start with the same word.
 # An entry that ends with a dot also covers the keys below it, because the keys below a map are chosen by the administrator.
 PROPERTY_ALLOWLIST: dict[str, str] = {
+    "artemis.jplag.jobs.v1": "JPlag broker request address",
+    "artemis.jplag.results.v1": "JPlag broker reply address",
+    "artemis.jplag.discard": "JPlag broker discard address",
     "artemis.atlas.orchestrator.max-atlasml-calls-per-run": "the AtlasML upgrade note explicitly tells administrators to remove this retired strict-binding setting",
     "artemis.cache.hazelcast.time-to-live-seconds": "the 10.9 upgrade guide maps the retired cache setting to artemis.cache.time-to-live-seconds",
     "artemis.llm.model-costs": "the LLM configuration page tells administrators to remove this retired setting",
@@ -657,6 +660,10 @@ def check() -> list[str]:
 
 def self_test() -> None:
     """Proves that the matchers still match, because a scan that stopped matching reports a clean tree."""
+    for address in ("artemis.jplag.jobs.v1", "artemis.jplag.results.v1", "artemis.jplag.discard"):
+        assert allowed_property(address)
+    assert not allowed_property("artemis.jplag.unknown")
+
     page = Path("documentation/docs/admin/x.mdx")
     text = "See `src/main/java/DoesNotExistAnywhere.java` and `build.gradle`.\n```\n`src/also/missing.txt`\n```\n`src/main/<module>/x` `src/*/y`\n"
     found = missing_paths(REPO_ROOT / page, text)

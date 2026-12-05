@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.artemis.communication.domain.Post;
 import de.tum.cit.aet.artemis.communication.domain.UserRole;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.domain.FeatureKind;
+import de.tum.cit.aet.artemis.core.exception.InternalServerErrorException;
 import de.tum.cit.aet.artemis.core.security.Role;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsageCollector;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -48,7 +50,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmission;
 import de.tum.cit.aet.artemis.plagiarism.exception.ProgrammingLanguageNotSupportedForPlagiarismDetectionException;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.plagiarism.service.ContinuousPlagiarismControlService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismCaseService;
 import de.tum.cit.aet.artemis.plagiarism.service.PlagiarismDetectionService;
@@ -72,8 +73,6 @@ class ContinuousPlagiarismControlServiceTest {
 
     private final PlagiarismPostService plagiarismPostService = mock();
 
-    private final PlagiarismResultRepository plagiarismResultRepository = mock();
-
     private final UserTestRepository userRepository = mock();
 
     private final PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository = mock();
@@ -81,8 +80,8 @@ class ContinuousPlagiarismControlServiceTest {
     private final FeatureUsageCollector featureUsageCollector = mock();
 
     private final ContinuousPlagiarismControlService service = new ContinuousPlagiarismControlService(exerciseRepository, plagiarismDetectionConfigRepository,
-            plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService, plagiarismResultRepository,
-            userRepository, Optional.of(featureUsageCollector));
+            plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismCaseRepository, plagiarismPostService, userRepository,
+            Optional.of(featureUsageCollector));
 
     /**
      * The control only runs for a course that has an instructor to act on the findings, so every test that expects a
@@ -135,7 +134,6 @@ class ContinuousPlagiarismControlServiceTest {
         // then
         verify(plagiarismChecksService).checkTextExercise(textExercise);
         verify(plagiarismChecksService).checkProgrammingExercise(programmingExercise);
-        verifyNoInteractions(plagiarismResultRepository);
     }
 
     @Test
@@ -184,7 +182,7 @@ class ContinuousPlagiarismControlServiceTest {
             assertThat(post.getAuthor()).as("the post has an author").isEqualTo(instructor);
             assertThat(post.getAuthorRole()).as("the author is shown as an instructor").isEqualTo(UserRole.INSTRUCTOR);
         });
-        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService, plagiarismResultRepository);
+        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
     @Test
@@ -238,7 +236,7 @@ class ContinuousPlagiarismControlServiceTest {
 
         // then
         verify(plagiarismCaseRepository).delete(plagiarismCase);
-        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService, plagiarismResultRepository);
+        verifyNoMoreInteractions(plagiarismComparisonRepository, plagiarismCaseService, plagiarismPostService);
     }
 
     @Test
@@ -255,7 +253,7 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         // then
-        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismResultRepository);
+        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService);
     }
 
     @Test
@@ -272,35 +270,28 @@ class ContinuousPlagiarismControlServiceTest {
         service.executeChecks();
 
         // then
-        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService, plagiarismResultRepository);
+        verifyNoInteractions(plagiarismChecksService, plagiarismComparisonRepository, plagiarismCaseService);
     }
 
     @Test
-    void shouldSilentAnyJPlagExceptionsThrown() {
-        // given
-        var textExercise = new TextExercise();
-        textExercise.setCourse(new Course());
-        textExercise.setId(123L);
-        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new NullPointerException("null"));
+    void preservesFindingsAndContinuesAfterAWorkerFailure() {
+        var failedExercise = new TextExercise();
+        failedExercise.setCourse(new Course());
+        failedExercise.setId(123L);
+        var nextExercise = new TextExercise();
+        nextExercise.setCourse(new Course());
+        nextExercise.setId(124L);
+        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue())
+                .thenReturn(new LinkedHashSet<>(List.of(failedExercise, nextExercise)));
+        when(plagiarismChecksService.checkTextExercise(failedExercise)).thenThrow(new InternalServerErrorException("JPlag broker is unavailable"));
+        when(plagiarismChecksService.checkTextExercise(nextExercise)).thenReturn(new PlagiarismResult());
 
-        // then
-        assertThatNoException().isThrownBy(service::executeChecks);
-        verify(plagiarismResultRepository).deletePlagiarismResultsByExerciseId(123L);
-    }
+        service.executeChecks();
 
-    @Test
-    void shouldSilentAnyUnknownExceptionsThrown() {
-        // given
-        var textExercise = new TextExercise();
-        textExercise.setCourse(new Course());
-        textExercise.setId(101L);
-        when(exerciseRepository.findAllExercisesWithDueDateOnOrAfterYesterdayAndContinuousPlagiarismControlEnabledIsTrue()).thenReturn(Set.of(textExercise));
-        when(plagiarismChecksService.checkTextExercise(textExercise)).thenThrow(new IllegalStateException());
-
-        // then
-        assertThatNoException().isThrownBy(service::executeChecks);
-        verify(plagiarismResultRepository).deletePlagiarismResultsByExerciseId(101L);
+        verify(plagiarismChecksService).checkTextExercise(nextExercise);
+        verify(plagiarismCaseRepository).findAllCreatedByContinuousPlagiarismControlByExerciseIdWithPlagiarismSubmissions(124L);
+        verifyNoMoreInteractions(plagiarismCaseRepository);
+        verifyNoInteractions(plagiarismCaseService, plagiarismComparisonRepository, plagiarismPostService);
     }
 
     /**

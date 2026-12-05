@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-import de.jplag.exceptions.ExitException;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.communication.domain.DisplayPriority;
@@ -41,7 +40,6 @@ import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismStatus;
 import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismSubmissionElement;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismCaseRepository;
 import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismComparisonRepository;
-import de.tum.cit.aet.artemis.plagiarism.repository.PlagiarismResultRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 
@@ -75,8 +73,6 @@ public class ContinuousPlagiarismControlService {
 
     private final PlagiarismPostService plagiarismPostService;
 
-    private final PlagiarismResultRepository plagiarismResultRepository;
-
     private final UserRepository userRepository;
 
     /**
@@ -86,8 +82,8 @@ public class ContinuousPlagiarismControlService {
 
     public ContinuousPlagiarismControlService(ExerciseRepository exerciseRepository, PlagiarismDetectionConfigRepository plagiarismDetectionConfigRepository,
             PlagiarismDetectionService plagiarismDetectionService, PlagiarismComparisonRepository plagiarismComparisonRepository, PlagiarismCaseService plagiarismCaseService,
-            PlagiarismCaseRepository plagiarismCaseRepository, PlagiarismPostService plagiarismPostService, PlagiarismResultRepository plagiarismResultRepository,
-            UserRepository userRepository, Optional<FeatureUsageCollector> featureUsageCollector) {
+            PlagiarismCaseRepository plagiarismCaseRepository, PlagiarismPostService plagiarismPostService, UserRepository userRepository,
+            Optional<FeatureUsageCollector> featureUsageCollector) {
         this.exerciseRepository = exerciseRepository;
         this.plagiarismDetectionConfigRepository = plagiarismDetectionConfigRepository;
         this.plagiarismDetectionService = plagiarismDetectionService;
@@ -95,7 +91,6 @@ public class ContinuousPlagiarismControlService {
         this.plagiarismCaseService = plagiarismCaseService;
         this.plagiarismCaseRepository = plagiarismCaseRepository;
         this.plagiarismPostService = plagiarismPostService;
-        this.plagiarismResultRepository = plagiarismResultRepository;
         this.userRepository = userRepository;
         this.featureUsageCollector = featureUsageCollector;
     }
@@ -124,7 +119,9 @@ public class ContinuousPlagiarismControlService {
             final long startTime = System.nanoTime();
 
             var outcome = executeChecksForExerciseSilencingExceptions(exercise);
-            updatePlagiarismCases(outcome.result(), exercise, author.get());
+            if (!outcome.failed()) {
+                updatePlagiarismCases(outcome.result(), exercise, author.get());
+            }
 
             log.info("Finished continuous plagiarism control for exercise: exerciseId={}, elapsed={}.", exercise.getId(), TimeLogUtil.formatDurationFrom(startTime));
 
@@ -147,7 +144,7 @@ public class ContinuousPlagiarismControlService {
 
     /**
      * Performs plagiarism checks on the given exercise.
-     * In case any exception is thrown, the method catches it, logs it and removes any plagiarism results associated with the exercise.
+     * A failed check leaves the last completed result and its cases available for review.
      *
      * @param exercise the exercise to perform plagiarism checks on
      * @return the result of the checks and whether they failed. The absence of a result is deliberately not the same thing
@@ -159,17 +156,7 @@ public class ContinuousPlagiarismControlService {
             return new CheckOutcome(executeChecksForExercise(exercise), false);
         }
         catch (Exception e) {
-            // Catch all exception to keep cpc going for other exercises
-            if (e instanceof ExitException) {
-                log.error("Cannot check plagiarism due to a Jplag error: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
-
-            }
-            else {
-                log.error("Cannot check plagiarism due to an unknown error: exerciseId={}, type={}, error={}.", exercise.getId(), exercise.getExerciseType(), e.getMessage(), e);
-            }
-
-            // Clean up partial or stale plagiarism results
-            plagiarismResultRepository.deletePlagiarismResultsByExerciseId(exercise.getId());
+            log.error("Cannot check plagiarism for exerciseId={}, type={}.", exercise.getId(), exercise.getExerciseType(), e);
 
             return new CheckOutcome(null, true);
         }

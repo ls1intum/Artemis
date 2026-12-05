@@ -1,5 +1,5 @@
 # ----------------------------------------------------------------------------------------------------------------------
-# Local development services for testing SAML2 and email
+# Local development services for JPlag, SAML2 and email
 #
 # This file can be run standalone (e.g. when running Artemis from IntelliJ):
 #   All services:     docker compose -f deployment/docker/local-development.yml up
@@ -11,5 +11,6 @@
 # ----------------------------------------------------------------------------------------------------------------------
 
 include:
+    - jplag-local.yml
     - saml-test.yml
     - mailpit.yml
