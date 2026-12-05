@@ -108,7 +108,7 @@ public class DataExportExamCreationService {
         var userId = studentExam.getUser().getId();
         // Withhold the exam exercise content (problem statements, quiz questions, and the student's submissions) until the submission overview is published, mirroring the
         // /summary and /conduction gates. This prevents the personal data export from being used to leak the exam content before its release date (relevant for staggered /
-        // multi-shift exams). If no examSummaryPublicationDate is configured (or the exam is a test exam), the content is exported immediately as before.
+        // multi-shift exams). If no examSummaryPublicationDate is configured (or the exam is a practice exam), the content is exported immediately as before.
         if (studentExam.getExam().isExamSummaryPublished()) {
             for (var exercise : studentExam.getExercises()) {
                 // since the behavior is undefined if multiple student exams for the same exam and student combination exist, the exercise can be null
@@ -218,7 +218,8 @@ public class DataExportExamCreationService {
     /**
      * Adds general information about the student exam to the data export.
      * <p>
-     * This includes information such as if the exam was started, if it is a test exam, when it was started, if it was submitted, when it was submitted, the working time, and the
+     * This includes information such as if the exam was started, if it is a practice exam, when it was started, if it was submitted, when it was submitted, the working time, and
+     * the
      * individual end of the working time.
      *
      * @param studentExam    the student exam for which the information should be added

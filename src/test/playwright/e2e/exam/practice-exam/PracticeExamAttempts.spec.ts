@@ -8,7 +8,7 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { expectStoredAnswers } from '../../../support/examAnswerAssertions';
 import { asAdmin } from '../../../support/utils';
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 /**
  * A test exam can be taken as often as a student wants while it is open: every attempt is a student exam of its own, a student registers
@@ -54,7 +54,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
             await examStartEnd.pressShowSummary();
             await examParticipation.verifyTextExerciseOnFinalPage(exercise.id!, textFixture);
 
-            const attempts = await examAPIRequests.getOwnTestExamAttempts(exam);
+            const attempts = await examAPIRequests.getOwnPracticeExamAttempts(exam);
             expect(attempts.filter((attempt) => attempt.submitted)).toHaveLength(index + 1);
             attemptIds.push(Math.max(...attempts.map((attempt) => attempt.id!)));
         }
@@ -75,7 +75,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
             await attemptsHeader.click();
         }
         for (const [index, attemptId] of attemptIds.entries()) {
-            const attemptLink = page.locator(`a[href$="/exams/${exam.id}/test-exam/${attemptId}"]`);
+            const attemptLink = page.locator(`a[href$="/exams/${exam.id}/practice-exam/${attemptId}"]`);
             await expect(attemptLink.getByTestId('sidebar-card-title')).toHaveText(exam.title!);
             await expect(attemptLink.getByText(`Attempt ${index + 1}`, { exact: true })).toBeVisible();
         }
@@ -108,7 +108,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         expect(await deletionSummary()).toMatchObject({ numberRegisteredStudents: 1, numberStartedExams: 1, numberSubmittedExams: 0 });
 
         // The attempt runs for the working time of the exam from the moment it was started, not until the end of the exam a day later.
-        const [attempt] = await examAPIRequests.getOwnTestExamAttempts(exam);
+        const [attempt] = await examAPIRequests.getOwnPracticeExamAttempts(exam);
         expect(attempt.workingTime).toBe(3600);
         expect(attempt.started).toBe(true);
         expect(attempt.startedDate).toBeTruthy();
@@ -133,7 +133,7 @@ test.describe('Test exam attempts', { tag: '@slow' }, () => {
         const attempt = await page.request.get(`api/exam/courses/${course.id}/exams/${exam.id}/own-student-exam`);
         expect(attempt.status()).toBe(403);
         expect((await attempt.json()).errorKey).toBe('examHasAlreadyEnded');
-        expect(await examAPIRequests.getOwnTestExamAttempts(exam), 'no attempt was created').toHaveLength(0);
+        expect(await examAPIRequests.getOwnPracticeExamAttempts(exam), 'no attempt was created').toHaveLength(0);
 
         await page.goto(`/courses/${course.id}/exams/${exam.id}`);
         // The page has rendered the exam, and offers no way to start it.

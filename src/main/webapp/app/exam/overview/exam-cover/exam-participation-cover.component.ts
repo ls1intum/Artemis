@@ -93,7 +93,7 @@ export class ExamParticipationCoverComponent implements OnDestroy, OnInit {
     readonly isAttendanceChecked = signal(false);
 
     readonly testRun = computed(() => this.studentExam()?.testRun);
-    readonly testExam = computed(() => !isRealExam(this.exam()));
+    readonly practiceExam = computed(() => !isRealExam(this.exam()));
 
     readonly formattedGeneralInformation = signal<SafeHtml | undefined>(undefined);
     readonly formattedConfirmationText = signal<SafeHtml | undefined>(undefined);

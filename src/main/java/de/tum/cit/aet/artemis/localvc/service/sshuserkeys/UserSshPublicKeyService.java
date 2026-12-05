@@ -41,9 +41,9 @@ public class UserSshPublicKeyService {
     }
 
     /**
-     * Creates a new SSH public key for the specified user, ensuring that the key is unique
-     * based on its SHA-512 hash fingerprint. If the key is already registered, a generic validation error is returned that is the same
-     * for a key of the same user and a key of another user. A user can have at most {@link #MAX_KEYS_PER_USER} keys and an expiry date must not lie in the past.
+     * Registers an SSH public key for a user. RSA keys, including certificates for an RSA key, are not accepted.
+     * Keys must have a unique SHA-512 fingerprint. The error for a duplicate is the same regardless of which user owns it.
+     * A user can have at most {@link #MAX_KEYS_PER_USER} keys and an expiry date must not lie in the past.
      *
      * @param user         the {@link User} for whom the SSH key is being created.
      * @param keyEntry     the {@link AuthorizedKeyEntry} containing the SSH public key details, used to resolve the {@link PublicKey}.
@@ -51,6 +51,9 @@ public class UserSshPublicKeyService {
      */
     public void createSshKeyForUser(User user, AuthorizedKeyEntry keyEntry, UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
         PublicKey publicKey = keyEntry.resolvePublicKey(null, null, null);
+        if (SshPublicKeyTypes.isRsa(publicKey)) {
+            throw new BadRequestAlertException("RSA keys are not accepted. Use an Ed25519 key.", "SSH key", "rsaKeyNotAllowed", true);
+        }
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
 
         if (sshPublicKey.expiryDate() != null && sshPublicKey.expiryDate().isBefore(ZonedDateTime.now())) {
