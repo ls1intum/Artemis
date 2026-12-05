@@ -147,7 +147,12 @@ test('topology detection uses complete active profile names and ignores trailing
 });
 
 test('worker host mounts its own configuration and daemon', () => {
-    const env = { AI_WORKER_DOCKER_GID: '1022', AI_WORKER_CONFIG: '/etc/worker.yml', AI_WORKER_DOCKER_SOCKET: '/run/worker/docker.sock' };
+    const env = {
+        AI_WORKER_DOCKER_GID: '1022',
+        AI_WORKER_CONFIG: '/etc/worker.yml',
+        AI_WORKER_DOCKER_SOCKET: '/run/worker/docker.sock',
+        ARTEMIS_PLANTUML_URL: '',
+    };
     const services = render('test-server-aiworker', env);
     assert.deepEqual(Object.keys(services).sort(), ['artemis-app-aiworker', 'artemis-app-plantuml']);
     const worker = services['artemis-app-aiworker'];
