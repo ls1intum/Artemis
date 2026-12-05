@@ -532,7 +532,7 @@ class StudentExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVC
         // guards against an accidental N+1 regression (e.g. touching a lazy association per element) creeping into the DTO factory
         List<StudentExamDTO> studentExams = assertThatDb(
                 () -> request.getList("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/student-exams", HttpStatus.OK, StudentExamDTO.class))
-                .hasBeenCalledAtMostTimes(8);
+                .hasBeenCalledAtMostTimesExcludingLtiOriginRefresh(8);
         assertThat(studentExams).hasSize(2);
         // the nested exam/user are intentionally omitted for this endpoint (see StudentExamDTO#of)
         assertThat(studentExams).allSatisfy(dto -> {

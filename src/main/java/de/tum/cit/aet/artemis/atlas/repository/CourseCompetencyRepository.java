@@ -145,9 +145,9 @@ public interface CourseCompetencyRepository extends ArtemisJpaRepository<CourseC
      */
     @Query("""
             SELECT new de.tum.cit.aet.artemis.atlas.dto.metrics.CompetencyLectureUnitMasteryCalculationDTO(
-               lu.id,
-               CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
-               lul.weight
+                lu.id,
+                CASE WHEN u IS NOT NULL THEN TRUE ELSE FALSE END,
+                lul.weight
             )
             FROM CourseCompetency c
                 LEFT JOIN c.lectureUnitLinks lul
