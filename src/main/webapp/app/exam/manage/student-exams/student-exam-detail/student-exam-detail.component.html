@@ -1,7 +1,7 @@
 <div *titleBarTitle class="flex items-center">
     <h5 class="mb-0">
-        @if (isTestExam()) {
-            <span jhiTranslate="artemisApp.studentExamDetail.studentTestExam"></span>
+        @if (isPracticeExam()) {
+            <span jhiTranslate="artemisApp.studentExamDetail.studentPracticeExam"></span>
         } @else if (isTestRun()) {
             <span jhiTranslate="artemisApp.studentExamDetail.testRun"></span>
         } @else {
@@ -41,7 +41,7 @@
                 </li>
             </ol>
         </div>
-        @if (!isTestExam()) {
+        @if (!isPracticeExam()) {
             <div class="mb-6">
                 <h5 jhiTranslate="artemisApp.studentExams.workingTime"></h5>
                 <form #form="ngForm" (ngSubmit)="saveWorkingTime()" class="ms-6">
@@ -68,11 +68,11 @@
                 </form>
             </div>
         }
-        @if (isTestExam()) {
+        @if (isPracticeExam()) {
             <div class="mb-6">
                 <h5 jhiTranslate="artemisApp.studentExams.workingTime"></h5>
                 <span jhiTranslate="artemisApp.studentExams.usedWorkingTime"></span>:
-                <jhi-test-exam-working-time [studentExam]="studentExam()!" />
+                <jhi-practice-exam-working-time [studentExam]="studentExam()!" />
             </div>
         }
         <div class="mb-6">

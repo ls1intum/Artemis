@@ -826,7 +826,7 @@ public class SubmissionService {
      * <p>
      * NOTE: the check is exam-wide, i.e. based on the latest individual end date of all student exams, not on the
      * individual student behind the given participation. Granting one student more working time therefore postpones
-     * assessment of the whole exercise. For test exams the latest individual end date is derived from the start of the
+     * assessment of the whole exercise. For practice exams the latest individual end date is derived from the start of the
      * availability window rather than from each attempt, so the gate opens earlier than the last attempt can end; test
      * exams cannot be assessed anyway, as they are validated to zero correction rounds.
      *

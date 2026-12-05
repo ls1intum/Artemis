@@ -63,6 +63,9 @@ public interface ExamSessionRepository extends ArtemisJpaRepository<ExamSession,
      */
     @Modifying
     @Transactional // ok because of delete
-    @Query("DELETE FROM ExamSession es WHERE es.studentExam.exam.id = :examId")
+    @Query("""
+            DELETE FROM ExamSession es
+            WHERE es.studentExam.exam.id = :examId
+            """)
     void deleteAllByExamId(@Param("examId") long examId);
 }

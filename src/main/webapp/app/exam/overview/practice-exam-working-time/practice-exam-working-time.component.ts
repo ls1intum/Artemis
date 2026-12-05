@@ -6,12 +6,12 @@ import dayjs from 'dayjs/esm';
 import { ArtemisDurationFromSecondsPipe } from 'app/foundation/pipes/artemis-duration-from-seconds.pipe';
 
 @Component({
-    selector: 'jhi-test-exam-working-time',
-    templateUrl: './test-exam-working-time.component.html',
+    selector: 'jhi-practice-exam-working-time',
+    templateUrl: './practice-exam-working-time.component.html',
     providers: [],
     imports: [ArtemisDurationFromSecondsPipe],
 })
-export class TestExamWorkingTimeComponent implements OnInit {
+export class PracticeExamWorkingTimeComponent implements OnInit {
     studentExam = input.required<StudentExam>();
 
     readonly percentUsedWorkingTime = signal(0);
@@ -19,7 +19,7 @@ export class TestExamWorkingTimeComponent implements OnInit {
 
     /**
      * This component is used to display the used working time and the percentage relative to the default working time for
-     * a test exam.
+     * a practice exam.
      */
     ngOnInit() {
         if (

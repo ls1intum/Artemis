@@ -3,7 +3,7 @@ import { Component, OnDestroy, OnInit, effect, inject, input, signal } from '@an
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { isActingAsTestExam, isRealExam } from 'app/exam/overview/exam.utils';
+import { isActingAsPracticeExam, isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamChecklist } from 'app/exam/shared/entities/exam-checklist.model';
 import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
 import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
@@ -84,8 +84,8 @@ export class ExamChecklistComponent implements OnInit, OnDestroy {
     readonly totalPoints = signal(false);
     readonly hasOptionalExercises = signal(false);
     readonly countMandatoryExercises = signal(0);
-    // when it is a test exam or a practice exam with a supervised session and the supervised session is over
-    readonly isActingAsTestExam = signal<boolean>(undefined!);
+    // when it is a practice exam or a practice exam with a supervised session and the supervised session is over
+    readonly isActingAsPracticeExam = signal<boolean>(undefined!);
     readonly isRealExam = signal<boolean>(undefined!);
     readonly isEvaluatingQuizExercises = signal(false);
     readonly isAssessingUnsubmittedExams = signal(false);
@@ -138,7 +138,7 @@ export class ExamChecklistComponent implements OnInit, OnDestroy {
     }
 
     private updateChecklistState() {
-        this.isActingAsTestExam.set(isActingAsTestExam(this.exam()));
+        this.isActingAsPracticeExam.set(isActingAsPracticeExam(this.exam()));
         this.isRealExam.set(isRealExam(this.exam()));
         this.pointsExercisesEqual.set(this.examChecklistService.checkPointsExercisesEqual(this.exam()));
         this.totalPoints.set(this.examChecklistService.checkTotalPointsMandatory(this.pointsExercisesEqual(), this.exam()));

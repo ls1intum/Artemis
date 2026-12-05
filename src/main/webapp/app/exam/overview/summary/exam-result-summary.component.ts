@@ -190,7 +190,7 @@ export class ExamResultSummaryComponent implements OnInit {
     readonly isRealExam = signal(true);
 
     testRunConduction = false;
-    readonly testExamConduction = signal(false);
+    readonly practiceExamConduction = signal(false);
 
     readonly examWithOnlyIdAndStudentReviewPeriod = signal<Exam>(undefined!);
 
@@ -224,7 +224,7 @@ export class ExamResultSummaryComponent implements OnInit {
         this.isTestRun.set(this.route.snapshot.url[1]?.toString() === 'test-runs');
         this.isRealExam.set(isRealExam(studentExam.exam));
         this.testRunConduction = this.isTestRun() && this.route.snapshot.url[3]?.toString() === 'conduction';
-        this.testExamConduction.set(!this.isRealExam() && !studentExam.submitted);
+        this.practiceExamConduction.set(!this.isRealExam() && !studentExam.submitted);
         this.courseId.set(Number(this.route.snapshot?.paramMap?.get('courseId') || this.route.parent?.parent?.snapshot.paramMap.get('courseId')));
         if (!studentExam?.id) {
             throw new Error('studentExam.id should be present to fetch grade info');
@@ -334,7 +334,7 @@ export class ExamResultSummaryComponent implements OnInit {
             return true;
         }
 
-        if (this.testRunConduction || this.testExamConduction()) {
+        if (this.testRunConduction || this.practiceExamConduction()) {
             return false;
         }
 

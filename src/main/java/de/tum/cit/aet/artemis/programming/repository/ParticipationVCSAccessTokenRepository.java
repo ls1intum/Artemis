@@ -43,8 +43,8 @@ public interface ParticipationVCSAccessTokenRepository extends ArtemisJpaReposit
     @Query("""
             SELECT DISTINCT p
             FROM ParticipationVCSAccessToken p
-                 LEFT JOIN FETCH p.participation
-                 LEFT JOIN FETCH p.user
+                LEFT JOIN FETCH p.participation
+                LEFT JOIN FETCH p.user
             WHERE p.user.id = :userId AND p.participation.id = :participationId
             """)
     Optional<ParticipationVCSAccessToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);
