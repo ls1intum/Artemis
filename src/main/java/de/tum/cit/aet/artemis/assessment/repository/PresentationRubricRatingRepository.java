@@ -63,11 +63,11 @@ public interface PresentationRubricRatingRepository extends ArtemisJpaRepository
             SELECT new de.tum.cit.aet.artemis.assessment.dto.PresentationRubricRatingExportDTO(
                 course.title, assessment.title, instance.presentationDate, criterion.name, criterion.weight, criterion.scale, level.position, rating.comment)
             FROM PresentationRubricRating rating
-            JOIN rating.instance instance
-            JOIN instance.presentationAssessment assessment
-            JOIN assessment.course course
-            JOIN rating.criterion criterion
-            JOIN rating.level level
+                JOIN rating.instance instance
+                JOIN instance.presentationAssessment assessment
+                JOIN assessment.course course
+                JOIN rating.criterion criterion
+                JOIN rating.level level
             WHERE instance.student.id = :userId
             ORDER BY course.title, assessment.title, instance.presentationDate, instance.id, criterion.position
             """)

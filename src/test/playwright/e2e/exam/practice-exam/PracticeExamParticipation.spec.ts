@@ -15,14 +15,14 @@ import { SEED_COURSES } from '../../../support/seedData';
 // Common primitives
 const textFixture = 'loremIpsum-short.txt';
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 test.describe('Test exam participation', { tag: '@slow' }, () => {
     let exerciseArray: Array<Exercise> = [];
 
     test.describe('Early Hand-in', () => {
         let exam: Exam;
-        const examTitle = 'test-exam' + generateUUID();
+        const examTitle = 'practice-exam' + generateUUID();
 
         test.beforeEach('Create test exam', async ({ login, examAPIRequests, examExerciseGroupCreation }) => {
             await login(admin);

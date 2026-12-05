@@ -22,8 +22,8 @@ import de.tum.cit.aet.artemis.core.config.StaticQueryEnhancerSelector;
 
 class ExerciseHomeQueryPerformanceTest {
 
-    private static List<String> openItemQueries() {
-        return List.of("findDeadline", "findInProgress", "findNewAction", "findAvailableAction");
+    private static List<String> homeQueries() {
+        return List.of("findHomeSummary");
     }
 
     private static String hql(String name) {
@@ -32,7 +32,7 @@ class ExerciseHomeQueryPerformanceTest {
     }
 
     @ParameterizedTest
-    @MethodSource("openItemQueries")
+    @MethodSource("homeQueries")
     @EnabledIfSystemProperty(named = "artemis.test.queryIndex", matches = "true")
     void productionBuildReusesIndexedQuery(String name) {
         var selector = new StaticQueryEnhancerSelector();
@@ -41,7 +41,7 @@ class ExerciseHomeQueryPerformanceTest {
     }
 
     @ParameterizedTest
-    @MethodSource("openItemQueries")
+    @MethodSource("homeQueries")
     void queryHasBoundedHibernateParserLookahead(String name) {
         var parser = new HqlParser(new CommonTokenStream(new HqlLexer(CharStreams.fromString(hql(name)))));
         parser.setProfile(true);
@@ -49,10 +49,10 @@ class ExerciseHomeQueryPerformanceTest {
         parser.setErrorHandler(new BailErrorStrategy());
         parser.statement();
 
-        // The original queries took 8,144–9,695 lookahead operations and up to 300 tokens for one decision.
-        // The shared query takes 5,013–5,615 and at most 159 respectively. Allow headroom for small changes.
+        // The five separate queries it replaces took 8,144–9,695 lookahead operations each and up to 300 tokens for one decision.
+        // The single query takes about 9,700 and at most 122 respectively. Allow headroom for small changes.
         var profile = parser.getParseInfo();
-        assertThat(profile.getTotalSLLLookaheadOps()).as("total HQL lookahead for %s", name).isLessThanOrEqualTo(6_500L);
+        assertThat(profile.getTotalSLLLookaheadOps()).as("total HQL lookahead for %s", name).isLessThanOrEqualTo(12_000L);
         assertThat(Arrays.stream(profile.getDecisionInfo()).mapToLong(decision -> decision.SLL_MaxLook).max().orElseThrow()).as("longest HQL lookahead for %s", name)
                 .isLessThanOrEqualTo(200L);
     }

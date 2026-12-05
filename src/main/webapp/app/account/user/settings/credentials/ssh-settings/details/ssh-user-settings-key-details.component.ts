@@ -45,11 +45,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly alertService = inject(AlertService);
 
     readonly documentationType: DocumentationType = 'SshSetup';
-    readonly invalidKeyFormat = 'invalidKeyFormat';
-    readonly keyNotAccepted = 'keyNotAccepted';
-    readonly keyExpiryDateInPast = 'keyExpiryDateInPast';
-    readonly tooManyKeys = 'tooManyKeys';
-    readonly keyLabelTooLong = 'keyLabelTooLong';
+    private readonly validationErrorKeys = ['invalidKeyFormat', 'rsaKeyNotAllowed', 'keyNotAccepted', 'keyExpiryDateInPast', 'tooManyKeys', 'keyLabelTooLong'];
 
     protected readonly faEdit = faEdit;
     protected readonly faSave = faSave;
@@ -95,6 +91,18 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
 
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
+
+    /**
+     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse;
+     * this only tells the user earlier, and the key cannot be saved while it applies. Only the first word is read, because that names the algorithm.
+     */
+    get keyHint(): 'rsa' | 'unsupportedType' | undefined {
+        const algorithm = this.displayedSshKey.trim().split(/\s+/, 1)[0];
+        if (algorithm.startsWith('ssh-rsa')) {
+            return 'rsa';
+        }
+        return algorithm.includes('mldsa') ? 'unsupportedType' : undefined;
+    }
 
     ngOnInit() {
         this.setMessageBasedOnOS(getOS());
@@ -147,7 +155,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
             },
             error: (error) => {
                 const errorKey = error.error.errorKey;
-                if ([this.invalidKeyFormat, this.keyNotAccepted, this.keyLabelTooLong, this.keyExpiryDateInPast, this.tooManyKeys].indexOf(errorKey) > -1) {
+                if (this.validationErrorKeys.includes(errorKey)) {
                     this.alertService.error(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
                 } else {
                     this.alertService.error('artemisApp.userSettings.sshSettingsPage.saveFailure');

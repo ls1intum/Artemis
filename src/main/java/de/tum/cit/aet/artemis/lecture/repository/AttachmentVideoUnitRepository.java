@@ -106,11 +106,12 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @return list of unprocessed AttachmentVideoUnits
      */
     @Query("""
-            SELECT avu FROM AttachmentVideoUnit avu
-            JOIN avu.lecture l
-            JOIN l.course c
-            LEFT JOIN avu.attachment attachment
-            LEFT JOIN LectureUnitProcessingState ps ON ps.lectureUnit.id = avu.id
+            SELECT avu
+            FROM AttachmentVideoUnit avu
+                JOIN avu.lecture l
+                JOIN l.course c
+                LEFT JOIN avu.attachment attachment
+                LEFT JOIN LectureUnitProcessingState ps ON ps.lectureUnit.id = avu.id
             WHERE ps.id IS NULL
                 AND (c.startDate <= :now OR c.startDate IS NULL)
                 AND (c.endDate >= :now OR c.endDate IS NULL)
@@ -148,11 +149,12 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @return attachment video units without an Iris synchronization state
      */
     @Query("""
-            SELECT avu FROM AttachmentVideoUnit avu
-            JOIN avu.lecture l
-            JOIN l.course c
-            LEFT JOIN avu.attachment attachment
-            LEFT JOIN IrisLectureUnitSyncState syncState ON syncState.lectureUnitId = avu.id AND syncState.visibilityHash IS NOT NULL
+            SELECT avu
+            FROM AttachmentVideoUnit avu
+                JOIN avu.lecture l
+                JOIN l.course c
+                LEFT JOIN avu.attachment attachment
+                LEFT JOIN IrisLectureUnitSyncState syncState ON syncState.lectureUnitId = avu.id AND syncState.visibilityHash IS NOT NULL
             WHERE syncState.id IS NULL
                 AND EXISTS (
                     SELECT 1 FROM LectureUnitProcessingState processingState
@@ -186,7 +188,8 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @return the ids of all non-test courses, newest first
      */
     @Query("""
-            SELECT c.id FROM Course c
+            SELECT c.id
+            FROM Course c
             WHERE c.testCourse = FALSE
             ORDER BY c.endDate DESC, c.startDate DESC, c.id DESC
             """)
@@ -201,7 +204,8 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @return all attachment video units of the course
      */
     @Query("""
-            SELECT avu FROM AttachmentVideoUnit avu
+            SELECT avu
+            FROM AttachmentVideoUnit avu
                 LEFT JOIN FETCH avu.attachment
                 JOIN FETCH avu.lecture l
                 JOIN FETCH l.course c
@@ -220,7 +224,8 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      * @return the subset of ids that exist as attachment video units
      */
     @Query("""
-            SELECT avu.id FROM AttachmentVideoUnit avu
+            SELECT avu.id
+            FROM AttachmentVideoUnit avu
             WHERE avu.id IN :ids
             """)
     Set<Long> findExistingIds(@Param("ids") Collection<Long> ids);
@@ -245,11 +250,19 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
     List<IngestionJobIdentityDTO> findTutorialLectureUnitIdentities(@Param("ids") Collection<Long> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT unit FROM AttachmentVideoUnit unit WHERE unit.id = :attachmentVideoUnitId")
+    @Query("""
+            SELECT unit
+            FROM AttachmentVideoUnit unit
+            WHERE unit.id = :attachmentVideoUnitId
+            """)
     Optional<AttachmentVideoUnit> findForUpdateById(@Param("attachmentVideoUnitId") long attachmentVideoUnitId);
 
     @Modifying
-    @Query("UPDATE AttachmentVideoUnit unit SET unit.videoSource = :videoSource WHERE unit.id = :attachmentVideoUnitId")
+    @Query("""
+            UPDATE AttachmentVideoUnit unit
+            SET unit.videoSource = :videoSource
+            WHERE unit.id = :attachmentVideoUnitId
+            """)
     void updateVideoSource(@Param("attachmentVideoUnitId") long attachmentVideoUnitId, @Param("videoSource") String videoSource);
 
     /**
@@ -297,6 +310,10 @@ public interface AttachmentVideoUnitRepository extends ArtemisJpaRepository<Atta
      *
      * @return the links
      */
-    @Query(nativeQuery = true, value = "SELECT lecture_unit.source FROM lecture_unit WHERE lecture_unit.source IS NOT NULL")
+    @Query(nativeQuery = true, value = """
+            SELECT lecture_unit.source
+            FROM lecture_unit
+            WHERE lecture_unit.source IS NOT NULL
+            """)
     List<String> findAllLectureUnitSources();
 }

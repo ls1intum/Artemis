@@ -359,7 +359,7 @@ class Schema:
         if CARRIED_DDL.search(statement):
             # This records a state, not a log. The same statement can reach one engine family from more
             # than one changeset -- a check constraint written once for MySQL and PostgreSQL and again
-            # for H2 is the usual case -- and running it twice in the baseline fails on the duplicate.
+            # for another engine is the usual case -- and running it twice in the baseline fails on the duplicate.
             if statement not in self.carried_sql:
                 self.carried_sql.append(statement)
             return
@@ -424,7 +424,7 @@ class Schema:
             return not any(self._precondition(child, engine, unknown) for child in element)
         if tag == "dbms":
             named = {value.strip().lower() for value in (element.get("type") or "").split(",") if value.strip()}
-            families = {"mysql", "mariadb", "h2"} if engine == "mysql" else {"postgresql"}
+            families = {"mysql", "mariadb"} if engine == "mysql" else {"postgresql"}
             return bool(named & families)
         if tag == "tableExists":
             return element.get("tableName") in self.tables
