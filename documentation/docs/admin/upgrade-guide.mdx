@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-04
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -288,6 +288,18 @@ inodes inherit on Linux.
     after their creation, and the account page no longer sends their secret to the client. Their owners can still delete them, which is what
     to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
     creates them. The e-mail that tells a user that a personal token has expired now says so.
+</Callout>
+
+### 10.9: A Student Is Registered Once for an Exam
+
+<Callout variant={CalloutVariant.warning}>
+    The table `exam_user`, which holds the registrations for exams, gets a unique constraint on `exam_id` and `student_id`. Two requests at the same
+    time, such as a registration that was submitted twice, could leave two rows for one student and exam, and a seat distribution then gave each of
+    the rows another seat. The migration keeps one row per student and exam and **deletes the others**. It keeps the row that holds attendance data
+    (a checked or signed student), then a row with a planned room or seat, and otherwise the oldest row, so the student keeps a seat that no other student
+    has. The deleted rows cannot be restored by rolling back the changelog. Take a backup before the upgrade if you want to inspect them: the query
+    `SELECT exam_id, student_id, COUNT(*) FROM exam_user GROUP BY exam_id, student_id HAVING COUNT(*) > 1` lists the registrations that are affected.
+    A previous Artemis version can still run on the new schema, but a request that registers a student twice fails there with a database error.
 </Callout>
 
 ### 10.8: Configuration Keys That Spring Cannot Bind Any More
