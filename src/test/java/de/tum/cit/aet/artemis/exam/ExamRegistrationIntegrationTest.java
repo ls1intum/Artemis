@@ -12,11 +12,17 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.test.context.support.WithMockUser;
 
@@ -279,9 +285,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testRegisterUsersInExam_duplicateRowsForSameUserCreateSingleExamUser() throws Exception {
-        // exam_user has no unique constraint on (exam_id, student_id), so a request (or an imported CSV) listing the same
-        // user twice must be deduplicated in the service: two rows would both be persisted and then break
-        // findByExamIdAndUserId, which returns an Optional.
+        // A repeated CSV row must update the student's registration without violating the database constraint.
         Exam exam = examUtilService.addExam(course1);
         examUtilService.addExamChannel(exam, "duplicate-rows-channel");
         String login = OTHER_PREFIX + "student1";
@@ -348,24 +352,6 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students", List.of(student), HttpStatus.OK,
                 null);
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + testExamWithSupervisedSession1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testRemoveStudentWithDuplicateRegistrationRemovesAllRegistrations() throws Exception {
-        var student = new StudentDTO(TEST_PREFIX + "student1", "", "", "", "");
-        request.postWithoutLocation("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students", List.of(student), HttpStatus.OK, null);
-        // exam_user has no unique constraint, so a registration that was created twice leaves two rows
-        ExamUser duplicate = new ExamUser();
-        duplicate.setExam(exam1);
-        duplicate.setUser(student1);
-        examUserRepository.save(duplicate);
-        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).hasSize(2);
-
-        request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam1.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.OK);
-
-        assertThat(examUserRepository.findAllByExamIdAndUserId(exam1.getId(), student1.getId())).isEmpty();
-        assertThat(examRegistrationService.isUserRegisteredForExam(exam1.getId(), student1.getId())).isFalse();
     }
 
     @Test
@@ -662,6 +648,42 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
         examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, testExam.getId(), student1);
         Exam testExamReloaded = examRepository.findByIdWithExamUsersElseThrow(testExam.getId());
         assertThat(testExamReloaded.getExamUsers()).contains(examUser);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testCheckRegistrationOrRegisterStudentToTestExam_concurrentRequestsRegisterTheStudentOnce() throws Exception {
+        Exam testExam = examRepository.save(ExamFactory.generateTestExam(course1));
+        var startTogether = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Void> register = () -> {
+                startTogether.await();
+                examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course1, testExam.getId(), student1);
+                return null;
+            };
+            // Both requests of the same student must succeed, even if the second one inserts its row after the first one
+            for (Future<Void> result : executor.invokeAll(List.of(register, register))) {
+                result.get();
+            }
+        }
+
+        assertThat(examUserRepository.findAllByExamId(testExam.getId())).hasSize(1);
+        assertThat(examRegistrationService.isUserRegisteredForExam(testExam.getId(), student1.getId())).isTrue();
+    }
+
+    @Test
+    void testExamUserIsUniquePerExamAndStudent() {
+        var registration = new ExamUser();
+        registration.setExam(exam1);
+        registration.setUser(student1);
+        examUserRepository.save(registration);
+
+        var duplicate = new ExamUser();
+        duplicate.setExam(exam1);
+        duplicate.setUser(student1);
+        assertThatThrownBy(() -> examUserRepository.save(duplicate)).isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThat(examUserRepository.findAllByExamId(exam1.getId())).hasSize(1);
     }
 
     @Test
