@@ -20,6 +20,7 @@ import org.springframework.boot.actuate.audit.AuditEvent;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -142,10 +143,8 @@ public class ExamRegistrationService {
 
         record ResolvedStudent(User student, String room, String seat) {
         }
-        // Keyed by user id so a request (or an imported CSV) that lists the same user more than once yields exactly one
-        // ExamUser. exam_user has no unique constraint on (exam_id, student_id), so duplicates would otherwise be persisted
-        // and later break findByExamIdAndUserId, which returns an Optional. Insertion order is preserved for stable logging.
-        // Per field, the last non-blank value wins, which is how the previous row-by-row implementation behaved.
+        // A CSV can list a student more than once. Merge the room and seat before writing the unique registration:
+        // the last non-blank value wins for each field. Insertion order keeps the audit log stable.
         Map<Long, ResolvedStudent> resolvedStudentsByUserId = new LinkedHashMap<>();
         for (var examUserDto : examUserDTOs) {
             // Resolve the user WITHOUT enrolling them in the course yet, so that rejected staff leave no side effect
@@ -174,8 +173,7 @@ public class ExamRegistrationService {
         userService.addUsersToCourse(resolvedStudents.stream().map(ResolvedStudent::student).toList(), course, CourseRole.STUDENT);
 
         // exam.getExamUsers() is already eagerly loaded, so this avoids one findByExamIdAndUserId query per student.
-        // Duplicates cannot be ruled out for pre-existing data (no unique constraint), so keep the first row rather than throwing.
-        Map<Long, ExamUser> existingExamUsersByUserId = exam.getExamUsers().stream().collect(Collectors.toMap(eu -> eu.getUser().getId(), eu -> eu, (first, duplicate) -> first));
+        Map<Long, ExamUser> existingExamUsersByUserId = exam.getExamUsers().stream().collect(Collectors.toMap(eu -> eu.getUser().getId(), eu -> eu));
 
         List<ExamUser> examUsersToCreate = new ArrayList<>();
         List<ExamUser> examUsersToUpdate = new ArrayList<>();
@@ -277,7 +275,18 @@ public class ExamRegistrationService {
         Optional<ExamUser> registeredExamUserOptional = examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId());
         ExamUser registeredExamUser = null;
         if (registeredExamUserOptional.isEmpty()) {
-            registeredExamUser = createExamUser(exam, currentUser);
+            try {
+                registeredExamUser = createExamUser(exam, currentUser);
+            }
+            catch (DataIntegrityViolationException e) {
+                // A second request of the same user, for example a double click, may have registered the user first. Only then the user is registered, which is what this
+                // method ensures. Any other violation, for example an exam that was deleted in the meantime, is an error.
+                if (examUserRepository.findByExamIdAndUserId(exam.getId(), currentUser.getId()).isEmpty()) {
+                    throw e;
+                }
+                log.debug("User {} was registered for the practice exam with id {} by a request at the same time", currentUser.getLogin(), exam.getId());
+                return;
+            }
         }
 
         // We only need to update the registered exam users, if the user is not yet registered for the test exam
@@ -297,19 +306,16 @@ public class ExamRegistrationService {
      * @param student                           the user object that should be unregistered
      */
     public void unregisterStudentFromExam(Exam exam, boolean deleteParticipationsAndSubmission, User student) {
-        // A registration that was created twice leaves two rows, and none of them may remain, as the student would still be registered.
-        List<ExamUser> registeredExamUsers = examUserRepository.findAllByExamIdAndUserId(exam.getId(), student.getId());
-        if (registeredExamUsers.isEmpty()) {
-            throw new EntityNotFoundException("User with login: \"" + student.getLogin() + "\" is not registered to the exam with id: \"" + exam.getId() + "\"");
-        }
-        registeredExamUsers.forEach(exam::removeExamUser);
+        ExamUser registeredExamUser = examUserRepository.findByExamIdAndUserId(exam.getId(), student.getId())
+                .orElseThrow(() -> new EntityNotFoundException("User with login: \"" + student.getLogin() + "\" is not registered to the exam with id: \"" + exam.getId() + "\""));
+        exam.removeExamUser(registeredExamUser);
 
         // Note: we intentionally do not remove the user from the course, because the student might just have "unregistered" from the exam, but should
         // still have access to the course.
         examRepository.save(exam);
-        examUserRepository.deleteAll(registeredExamUsers);
+        examUserRepository.delete(registeredExamUser);
 
-        registeredExamUsers.forEach(examUserService::deleteAvailableExamUserImages);
+        examUserService.deleteAvailableExamUserImages(registeredExamUser);
 
         // The student exam(s) might already be generated, then we need to delete them.
         // In practice exams with a supervised session, a student can have multiple attempts, so we must handle a list.
