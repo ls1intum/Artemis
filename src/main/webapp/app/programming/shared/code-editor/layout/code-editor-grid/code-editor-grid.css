@@ -22,8 +22,9 @@
     width: calc(50px + var(--spacing-divider)) !important;
 }
 
+/* As high as the bar of the collapsed panel: its height plus the 1px border. */
 .editor-wrapper .collapsed--vertical {
-    height: 42px !important;
+    height: calc(var(--title-bar-height) + 1px) !important;
 }
 
 .editor-wrapper .editor-statusbar {
@@ -189,8 +190,11 @@
  */
 .code-editor-panel-header {
     align-items: center;
-    min-height: 42px;
-    padding: 0.5rem 0.75rem;
+
+    /* Content box, so that the 1px border comes on top of the height, as for the tab bar of the exercise page next to it. */
+    box-sizing: content-box;
+    min-height: var(--title-bar-height);
+    padding: 0 0.75rem;
     background-color: var(--code-editor-panel-header-background);
     color: var(--code-editor-panel-header-color);
     border-bottom: 1px solid var(--code-editor-panel-header-border);
@@ -216,13 +220,16 @@
 .editor-panel-second-header {
     display: flex;
     align-items: center;
-    min-height: 38px;
+
+    /* The same height as the primary headers, so that the bars next to each other end on one line. */
+    box-sizing: content-box;
+    min-height: var(--title-bar-height);
     padding: 0 0.25rem;
     background-color: var(--code-editor-file-browser-header-background);
     border-bottom: 1px solid var(--code-editor-file-browser-header-border);
 }
 
-/* Normalize heading elements used as panel titles so all secondary headers match the button height */
+/* Normalize heading elements used as panel titles so all secondary headers fit the bar */
 .editor-panel-second-header h3,
 .editor-panel-second-header h4 {
     font-size: 1rem;

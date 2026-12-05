@@ -43,6 +43,8 @@
 }
 
 .editable-instruction-container .editor-panel-second-header {
+    /* Its padding is part of the height, unlike for the bars of the code editor. */
+    box-sizing: border-box;
     padding: 10px 15px;
 }
 
