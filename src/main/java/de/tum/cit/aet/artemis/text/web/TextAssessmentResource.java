@@ -452,10 +452,8 @@ public class TextAssessmentResource extends AssessmentResource {
                         .build();
             }
 
-            textSubmission = textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission.getId(), correctionRound);
-            // reconnect with participation
-            textSubmission.setParticipation(participation);
-            // set it since it has changed
+            // A claim or creation that races with this snapshot is checked under the submission lock.
+            textSubmissionService.lockTextSubmissionToBeAssessed(textSubmission, correctionRound);
             result = textSubmission.getResultForCorrectionRound(correctionRound);
         }
 
