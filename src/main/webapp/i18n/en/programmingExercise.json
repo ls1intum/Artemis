@@ -15,7 +15,9 @@
                 "result": "Build result",
                 "resultsLoading": "Loading build result…",
                 "checkoutLoading": "Loading checkout directories…",
-                "checkoutUnavailable": "Checkout directories could not be loaded."
+                "checkoutUnavailable": "Checkout directories could not be loaded.",
+                "viewCode": "View Code",
+                "download": "Download"
             },
             "home": {
                 "title": "Programming Exercise",
