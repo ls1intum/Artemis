@@ -5,12 +5,17 @@
 # It is designed to take in a lot of environment variables to take in all the configuration of the test server.
 # ----------------------------------------------------------------------------------------------------------------------
 
+include:
+    - plantuml.yml
+
 services:
     artemis-app:
         extends:
             file: ./test-server-services.yml
             service: artemis-app-localci-core
         depends_on:
+            artemis-app-plantuml:
+                condition: service_healthy
             redis:
                 condition: service_healthy
             mysql:

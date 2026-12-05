@@ -137,7 +137,7 @@ docker compose --env-file ../../.env -f "$COMPOSE_FILE" build \
     --build-arg WAR_FILE_STAGE=external_builder \
     --no-cache \
     --pull \
-    "${BUILD_SERVICES[@]}"
+    "${BUILD_SERVICES[@]}" artemis-app-plantuml
 
 # Ensure log directory exists (relative to project root)
 mkdir -p "../../$LOG_DIR"

@@ -1,0 +1,150 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf16"
+)
+
+const (
+	renderTimeout  = 8 * time.Second
+	maxSourceUnits = 10000
+	// An escaped UTF-16 code unit can occupy six bytes in JSON.
+	maxRequestBytes = 64 << 10
+	maxImageBytes   = 4 << 20
+)
+
+type renderRequest struct {
+	Source string `json:"source"`
+	Dark   bool   `json:"dark"`
+}
+
+type job struct {
+	Source string
+	Dark   bool
+	Path   string
+}
+
+type response struct {
+	Status int
+	Type   string
+	Body   []byte
+}
+
+func message(status int, text string) response {
+	return response{status, "text/plain; charset=utf-8", []byte(text)}
+}
+
+func handler(pool *workerPool) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	serve := func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mt != "application/json" {
+			http.Error(w, "Expected application/json", http.StatusUnsupportedMediaType)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBytes))
+		if err != nil {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+				http.Error(w, "Request body too large", http.StatusRequestEntityTooLarge)
+			} else {
+				http.Error(w, "Unreadable request body", http.StatusBadRequest)
+			}
+			return
+		}
+		var input renderRequest
+		if json.Unmarshal(body, &input) != nil || strings.TrimSpace(input.Source) == "" {
+			http.Error(w, "Expected a non-empty diagram source", http.StatusBadRequest)
+			return
+		}
+		units := 0
+		for _, c := range input.Source {
+			units += utf16.RuneLen(c)
+		}
+		if units > maxSourceUnits {
+			http.Error(w, "Diagram exceeds 10000 UTF-16 code units", http.StatusRequestEntityTooLarge)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), renderTimeout)
+		defer cancel()
+		res, err := pool.run(ctx, job{input.Source, input.Dark, r.URL.Path})
+		switch {
+		case errors.Is(err, errBusy):
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, "Renderer busy", http.StatusServiceUnavailable)
+			return
+		case errors.Is(err, context.DeadlineExceeded):
+			http.Error(w, "Render timed out", http.StatusGatewayTimeout)
+			return
+		case err != nil:
+			http.Error(w, "Renderer unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", res.Type)
+		w.WriteHeader(res.Status)
+		_, _ = w.Write(res.Body)
+	}
+	for _, path := range []string{"/render/svg", "/render/png", "/validate"} {
+		mux.HandleFunc("POST "+path, serve)
+	}
+	return mux
+}
+
+func main() {
+	if len(os.Args) == 2 {
+		switch os.Args[1] {
+		case "worker":
+			os.Exit(workerMain())
+		case "healthcheck":
+			client := http.Client{Timeout: 2 * time.Second}
+			res, err := client.Get("http://127.0.0.1:8080/health")
+			if err != nil {
+				os.Exit(1)
+			}
+			res.Body.Close()
+			if res.StatusCode != http.StatusOK {
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	if len(os.Args) != 1 {
+		os.Exit(2)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		log.Fatal(err)
+	}
+	pool := newPool(executable, 2)
+
+	server := http.Server{
+		Addr: ":8080", Handler: handler(pool),
+		ReadHeaderTimeout: 3 * time.Second,
+		ReadTimeout:       5 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		MaxHeaderBytes:    8192,
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() { <-ctx.Done(); _ = server.Close() }()
+	err = server.ListenAndServe()
+	pool.close()
+	if !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}

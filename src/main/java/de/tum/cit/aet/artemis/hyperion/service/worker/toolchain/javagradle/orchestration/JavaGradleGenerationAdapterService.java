@@ -27,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 import de.tum.cit.aet.artemis.aiworker.api.LlmChatOptions;
 import de.tum.cit.aet.artemis.aiworker.api.SandboxApi;
 import de.tum.cit.aet.artemis.aiworker.api.WorkloadApi;
+import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExecutionIdentity;
 import de.tum.cit.aet.artemis.hyperion.protocol.ExerciseBrief;
@@ -75,6 +76,8 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
 
     private final LlmClientService llmClientService;
 
+    private final PlantUmlClientService plantUmlClientService;
+
     private final int maxSemanticRepairs;
 
     private final AgentTranscriptWriter transcripts;
@@ -98,8 +101,9 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         }
     };
 
-    public JavaGradleGenerationAdapterService(SandboxApi sandbox, LlmClientService llmClientService, JsonMapper mapper, ObservationRegistry observations,
-            @Value("${artemis.hyperion.agent.max-semantic-repairs:6}") int maxSemanticRepairs, @Value("${artemis.hyperion.agent.transcript-dir:}") String transcriptDirectory) {
+    public JavaGradleGenerationAdapterService(SandboxApi sandbox, LlmClientService llmClientService, PlantUmlClientService plantUmlClientService, JsonMapper mapper,
+            ObservationRegistry observations, @Value("${artemis.hyperion.agent.max-semantic-repairs:6}") int maxSemanticRepairs,
+            @Value("${artemis.hyperion.agent.transcript-dir:}") String transcriptDirectory) {
         if (maxSemanticRepairs < 1 || maxSemanticRepairs > 12) {
             throw new IllegalArgumentException("Configure 1–12 semantic repairs");
         }
@@ -107,6 +111,7 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         this.mapper = mapper;
         this.sandbox = sandbox;
         this.llmClientService = llmClientService;
+        this.plantUmlClientService = plantUmlClientService;
         this.maxSemanticRepairs = maxSemanticRepairs;
         this.transcripts = new AgentTranscriptWriter(transcriptDirectory);
     }
@@ -159,7 +164,7 @@ public class JavaGradleGenerationAdapterService implements ToolchainGenerationAd
         var commands = new SandboxBuildCommands(resources);
         var workspace = new GenerationWorkspace(resources);
         var approvedSpecs = new ApprovedSpecRegistry();
-        var verifier = new DifferentialVerifier(commands, approvedSpecs, stopVerification(cancelled, assignment.authoringDeadline()));
+        var verifier = new DifferentialVerifier(commands, approvedSpecs, stopVerification(cancelled, assignment.authoringDeadline()), plantUmlClientService::isValid);
         var stageChecks = new StageChecks(verifier, approvedSpecs);
         var prompt = new AgentSystemPrompt(commands);
         var runner = new AgentLoopRunner(List.of(model), parameters.contextWindowTokens(), Duration.ofMinutes(5), cooldown).withRepairModel(repairModel(parameters));

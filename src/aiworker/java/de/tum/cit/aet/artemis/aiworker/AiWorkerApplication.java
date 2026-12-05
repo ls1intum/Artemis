@@ -8,13 +8,15 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
 import org.springframework.context.annotation.Import;
 
+import de.tum.cit.aet.artemis.core.config.PlantUmlConfiguration;
 import de.tum.cit.aet.artemis.core.config.WorkerDistributedDataConfiguration;
 import de.tum.cit.aet.artemis.core.config.WorkerProfileValidation;
+import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 
 /** Headless supervisor with the shipped Hyperion generation workload. */
 @SpringBootApplication(scanBasePackages = { "de.tum.cit.aet.artemis.aiworker", "de.tum.cit.aet.artemis.hyperion.service.worker", "de.tum.cit.aet.artemis.core.config.llm",
         "de.tum.cit.aet.artemis.core.service.llm" })
-@Import(WorkerDistributedDataConfiguration.class)
+@Import({ WorkerDistributedDataConfiguration.class, PlantUmlConfiguration.class, PlantUmlClientService.class })
 public class AiWorkerApplication {
 
     /**

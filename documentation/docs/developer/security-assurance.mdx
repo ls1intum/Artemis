@@ -2,7 +2,7 @@
 id: security-assurance
 title: Security Assurance
 sidebar_label: Security Assurance
-last_reviewed: 2026-11-10
+last_reviewed: 2026-11-29
 ---
 
 This assurance case explains the security properties Artemis aims to provide, the boundaries on
@@ -77,7 +77,7 @@ and
 Angular's rendering contexts and context-specific sanitization reduce script injection. The
 [`SvgSanitizer`](https://github.com/ls1intum/Artemis/blob/develop/src/main/java/de/tum/cit/aet/artemis/exercise/service/SvgSanitizer.java)
 and its tests harden server-generated PlantUML output; that sanitizer deliberately does not authorize
-arbitrary uploaded SVG. Production startup also restricts PlantUML's rendering profile.
+arbitrary uploaded SVG. The [diagram renderer](/admin/production-setup/diagram-renderer) runs on an isolated network with bounded rendering workers.
 
 Repositories provide parameterized persistence operations. Architecture rules restrict direct database
 access and transaction boundaries, making the allowed data-access paths reviewable. CodeQL examines

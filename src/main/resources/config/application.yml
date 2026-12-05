@@ -32,6 +32,8 @@ logging:
             total-size-cap: "10GB"
 
 artemis:
+    plantuml:
+        url: http://localhost:8079
     cache:
         time-to-live-seconds: 3600
     course-home:
