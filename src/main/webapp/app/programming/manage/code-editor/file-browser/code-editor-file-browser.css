@@ -15,8 +15,8 @@
 /* Flat icon buttons that sit inside the bar instead of overflowing it. */
 .file-browser .editor-panel-second-header button {
     width: auto;
-    min-width: 3rem;
-    height: 2rem;
+    min-width: 2.5rem;
+    height: 1.5rem;
     padding-block: 0;
     padding-inline: 0.5rem;
 }

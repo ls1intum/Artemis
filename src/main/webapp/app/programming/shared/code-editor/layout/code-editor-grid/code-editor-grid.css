@@ -3,6 +3,11 @@
  * Code-Editor Layout
  * ==========================================================================
  */
+:root {
+    /* The height of every bar above a panel of the code editor, including its 1px border. */
+    --code-editor-bar-height: 30px;
+}
+
 .editor-wrapper {
     display: grid;
     grid-template-rows: min-content auto auto;
@@ -22,9 +27,9 @@
     width: calc(50px + var(--spacing-divider)) !important;
 }
 
-/* As high as the card of the collapsed panel: the bar, its 1px border, and the 1px border of the card above and below. */
+/* As high as the card of the collapsed panel: the bar and the 1px border of the card above and below. */
 .editor-wrapper .collapsed--vertical {
-    height: calc(var(--title-bar-height) + 3px) !important;
+    height: calc(var(--code-editor-bar-height) + 2px) !important;
 }
 
 .editor-wrapper .editor-statusbar {
@@ -190,10 +195,8 @@
  */
 .code-editor-panel-header {
     align-items: center;
-
-    /* Content box, so that the 1px border comes on top of the height, as for the tab bar of the exercise page next to it. */
-    box-sizing: content-box;
-    min-height: var(--title-bar-height);
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
     padding: 0 0.75rem;
     background-color: var(--code-editor-panel-header-background);
     color: var(--code-editor-panel-header-color);
@@ -222,8 +225,8 @@
     align-items: center;
 
     /* The same height as the primary headers, so that the bars next to each other end on one line. */
-    box-sizing: content-box;
-    min-height: var(--title-bar-height);
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
     padding: 0 0.25rem;
     background-color: var(--code-editor-file-browser-header-background);
     border-bottom: 1px solid var(--code-editor-file-browser-header-border);
@@ -249,8 +252,6 @@
 }
 
 .editor-sidebar-left.collapsed--horizontal .editor-panel-header {
-    /* The padding and border stay inside the width of the collapsed panel. */
-    box-sizing: border-box;
     height: 100%;
     width: 100%;
 }
@@ -327,8 +328,6 @@
 }
 
 .editor-sidebar-right.collapsed--horizontal .editor-panel-header {
-    /* The padding and border stay inside the width of the collapsed panel. */
-    box-sizing: border-box;
     height: 100%;
     width: 100%;
 }
