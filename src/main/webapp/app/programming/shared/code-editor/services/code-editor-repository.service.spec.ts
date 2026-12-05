@@ -12,7 +12,8 @@ import {
 } from 'app/programming/shared/code-editor/services/code-editor-repository.service';
 import { DomainService } from 'app/programming/shared/code-editor/services/code-editor-domain.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
-import { DomainType, FileType, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { DomainChange, DomainType, FileType, RepositoryError } from 'app/programming/shared/code-editor/model/code-editor.model';
+import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 
 describe('CodeEditorRepositoryFileService', () => {
     const commitId = '0123456789abcdef0123456789abcdef01234567';
@@ -31,6 +32,21 @@ describe('CodeEditorRepositoryFileService', () => {
     });
 
     afterEach(() => httpTestingController.verify());
+
+    it.each([
+        [DomainType.TEST_REPOSITORY, 'api/programming/programming-exercises/43/test-repository'],
+        [DomainType.AUXILIARY_REPOSITORY, 'api/programming/auxiliary-repositories/43'],
+    ] as const)('saves files in the selected repository domain %s', async (domainType, url) => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.id = 43;
+        const domain: DomainChange = domainType === DomainType.TEST_REPOSITORY ? [DomainType.TEST_REPOSITORY, exercise] : [DomainType.AUXILIARY_REPOSITORY, { id: 43 }];
+        TestBed.inject(DomainService).setDomain(domain);
+        const result = firstValueFrom(service.updateFiles([{ fileName: 'file.txt', fileContent: 'content' }]));
+        const upload = httpTestingController.expectOne(`${url}/files?commit=no`);
+        expect(upload.request.body).toEqual([{ fileName: 'file.txt', fileContent: 'content' }]);
+        upload.flush({ 'file.txt': null });
+        expect(await result).toEqual({ 'file.txt': null });
+    });
 
     it.each(['notes__problem_statement__.txt', 'docs/__problem_statement__/readme.md', '__problem_statement__', 'docs/problem_statement.md.backup', '__proto__', 'error'])(
         'should save a real repository file named %s without filtering its contents',

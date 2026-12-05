@@ -102,6 +102,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
 
     private previousEditorState: EditorState | undefined;
     private saveInProgress = false;
+    private discardPending = false;
     private saveFinished = new Subject<boolean>();
     private destroyed = false;
     private saveOnDestroy?: () => void;
@@ -177,10 +178,18 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
         }
     }
 
+    /** Suspend retries until the router has committed or cancelled the requested discard. */
+    setDiscardPending(pending: boolean): void {
+        this.discardPending = pending;
+        if (pending) {
+            this.saveOnDestroy = undefined;
+        }
+    }
+
     ngOnDestroy(): void {
         clearInterval(this.autoSaveInterval);
         this.destroyed = true;
-        if (!this.disableActions()) {
+        if (!this.disableActions() && !this.discardPending) {
             const files = this.getFilesOnDestroy()?.() ?? this.unsavedFiles();
             const repositoryTarget = this.repositoryFileService.getRestResourceUrl();
             const save = () =>
@@ -279,7 +288,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
     }
 
     saveChangedFiles(andCommit = false): Observable<FileSubmission | FileSubmissionError | undefined> {
-        if (this.disableActions() || this.saveInProgress) {
+        if (this.disableActions() || this.saveInProgress || this.discardPending) {
             return EMPTY;
         }
         return this.saveFiles(this.unsavedFiles(), this.repositoryFileService.getRestResourceUrl(), andCommit);
@@ -419,7 +428,7 @@ export class CodeEditorActionsComponent implements OnInit, OnDestroy {
     }
 
     commit() {
-        if (this.disableActions() || this.saveInProgress || this.commitState() === CommitState.COMMITTING) {
+        if (this.disableActions() || this.saveInProgress || this.discardPending || this.commitState() === CommitState.COMMITTING) {
             return;
         }
         of(undefined)

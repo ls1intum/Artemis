@@ -348,6 +348,29 @@ describe('CodeEditorActionsComponent', () => {
         expect(switched).toHaveBeenCalledOnce();
     });
 
+    it('suspends autosave while discard awaits navigation and resumes after cancellation', () => {
+        vi.useFakeTimers();
+        try {
+            fixture.componentRef.setInput('unsavedFiles', { 'file.txt': 'keep if cancelled' });
+            fixture.detectChanges();
+            updateFilesStub.mockReturnValue(of({ 'file.txt': null }));
+            comp.setDiscardPending(true);
+            comp.commit();
+            vi.advanceTimersByTime(30_000);
+            expect(updateFilesStub).not.toHaveBeenCalled();
+            comp.setDiscardPending(false);
+            vi.advanceTimersByTime(30_000);
+            expect(updateFilesStub).toHaveBeenCalledExactlyOnceWith(
+                [{ fileName: 'file.txt', fileContent: 'keep if cancelled' }],
+                false,
+                'api/programming/participations/1/repository',
+            );
+            fixture.destroy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should preserve a successful file named __proto__ in the aggregated result', () => {
         const unsavedFiles = Object.fromEntries([['__proto__', 'content']]);
         const saveResponse = Object.fromEntries([['__proto__', null]]);

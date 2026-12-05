@@ -428,6 +428,55 @@ describe('CodeEditorContainerIntegration', () => {
         }
     });
 
+    it.each([false, true])('does not retry discarded buffered edits on teardown (save pending: %s)', async (activeSave) => {
+        cleanInitialize();
+        const fileName = 'file';
+        await loadFile(fileName, '');
+        const actions = container.actions()!;
+        const pending = new Subject<Record<string, undefined>>();
+        saveFilesStub.mockReturnValue(of({ [fileName]: undefined }));
+        if (activeSave) {
+            container.unsavedFiles = { [fileName]: 'older text' };
+            containerFixture.detectChanges();
+            saveFilesStub.mockReturnValueOnce(pending);
+            actions.onSave();
+        }
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            container.monacoEditor()!.editor().setText('DISCARDED_BUFFERED_EDIT');
+            actions.setDiscardPending(true);
+            containerFixture.destroy();
+            if (activeSave) {
+                pending.next({ [fileName]: undefined });
+                pending.complete();
+            }
+            vi.advanceTimersByTime(30_000);
+            expect(saveFilesStub).toHaveBeenCalledTimes(activeSave ? 1 : 0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('drains discarded Monaco edits before resetting the reused editor', async () => {
+        cleanInitialize();
+        await loadFile('file', 'original');
+        await containerFixture.whenStable();
+        vi.useFakeTimers();
+        try {
+            container.monacoEditor()!.editor().setText('DISCARDED_BUFFERED_EDIT');
+            container.discardPendingChanges();
+            expect(container.unsavedFiles).toEqual({});
+            expect(container.selectedFile).toBeUndefined();
+            expect(container.monacoEditor()!.fileSession()).toEqual({});
+            vi.advanceTimersByTime(200);
+            containerFixture.destroy();
+            expect(saveFilesStub).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should save files and remove unsaved status of saved files afterwards', async () => {
         // setup
         cleanInitialize();

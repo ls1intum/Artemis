@@ -1,10 +1,10 @@
 import { Component, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
 import { CodeEditorContainerComponent } from 'app/programming/manage/code-editor/container/code-editor-container.component';
 import { EMPTY, Observable, Subject, Subscription, of, throwError } from 'rxjs';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, NavigationCancel, NavigationEnd, NavigationError, Router } from '@angular/router';
 import { Location } from '@angular/common';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
+import { catchError, filter, map, switchMap, take, tap } from 'rxjs/operators';
 import { ParticipationService } from 'app/exercise/participation/participation.service';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
@@ -60,6 +60,8 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     private currentFileBinding?: MonacoBinding;
     private previousSyncedFile?: string;
     private stateReplacedSubscription?: Subscription;
+    private discardNavigationSubscription?: Subscription;
+    private discardedOnDomainChange = false;
 
     ButtonSize = ButtonSize;
     LOADING_STATE = LOADING_STATE;
@@ -219,6 +221,7 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
      * Unsubscribe from paramSub and domainChangeSubscription if they are present, on component destruction
      */
     ngOnDestroy() {
+        this.discardNavigationSubscription?.unsubscribe();
         if (this.domainChangeSubscription) {
             this.domainChangeSubscription.unsubscribe();
         }
@@ -283,6 +286,10 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     protected applyDomainChange(domainType: DomainChange[0], domainValue: DomainChange[1]) {
         if (!this.canSwitchRepository()) return;
         if (this.codeEditorContainer() != undefined) {
+            if (this.discardNavigationSubscription) {
+                this.codeEditorContainer()!.flushPendingEditorChanges();
+                this.discardedOnDomainChange = true;
+            }
             this.codeEditorContainer()!.initializeProperties();
         }
         this.teardownFileBinding();
@@ -378,6 +385,9 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
     }
 
     async saveBeforeLeaving(): Promise<boolean> {
+        if (this.discardNavigationSubscription && !this.discardNavigationSubscription.closed) {
+            return true;
+        }
         try {
             const container = this.codeEditorContainer();
             if (container) {
@@ -389,7 +399,33 @@ export abstract class CodeEditorInstructorBaseContainerComponent implements OnIn
             }
             return true;
         } catch {
-            return false;
+            if (!confirm(this.translateService.instant('pendingChanges'))) {
+                return false;
+            }
+            const container = this.codeEditorContainer();
+            const actions = container?.actions();
+            actions?.setDiscardPending(true);
+            this.discardedOnDomainChange = false;
+            const navigationId = this.router.currentNavigation()?.id;
+            if (navigationId === undefined) {
+                container?.discardPendingChanges();
+                actions?.setDiscardPending(false);
+            } else {
+                this.discardNavigationSubscription = this.router.events
+                    .pipe(
+                        filter((event) => (event instanceof NavigationEnd || event instanceof NavigationCancel || event instanceof NavigationError) && event.id === navigationId),
+                        take(1),
+                    )
+                    .subscribe((event) => {
+                        // Another guard can still refuse navigation. Keep the buffer until navigation actually succeeds.
+                        if (event instanceof NavigationEnd && !this.discardedOnDomainChange) {
+                            container?.discardPendingChanges();
+                        }
+                        actions?.setDiscardPending(false);
+                        this.discardNavigationSubscription = undefined;
+                    });
+            }
+            return true;
         }
     }
 

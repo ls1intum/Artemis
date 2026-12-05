@@ -15,6 +15,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import { HyperionJobRegistryService } from 'app/hyperion/exercise-generation/state/hyperion-job-registry.service';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmptyError } from 'rxjs';
 
 vi.mock('y-monaco', () => {
     const mockDestroy = vi.fn();
@@ -93,7 +94,13 @@ const internals = (c: CodeEditorInstructorAndEditorContainerComponent): Componen
 
 interface CodeEditorContainerStub {
     flushPendingEditorChanges?: () => void;
-    actions?: () => { onSave?: ReturnType<typeof vi.fn>; saveBeforeSwitching?: ReturnType<typeof vi.fn>; executeRefresh?: () => Observable<boolean> };
+    actions?: () => {
+        onSave?: ReturnType<typeof vi.fn>;
+        saveBeforeSwitching?: ReturnType<typeof vi.fn>;
+        setDiscardPending?: ReturnType<typeof vi.fn>;
+        executeRefresh?: () => Observable<boolean>;
+    };
+    discardPendingChanges?: ReturnType<typeof vi.fn>;
     allowNextUnloadWithoutConfirmation?: ReturnType<typeof vi.fn>;
     canDeactivate?: () => boolean;
     hasCleanRepositoryState?: () => boolean;
@@ -118,6 +125,7 @@ function setCodeEditorContainer(comp: CodeEditorInstructorAndEditorContainerComp
               repositoryLoading: () => false,
               hasReviewCommentDrafts: () => false,
               flushPendingEditorChanges: vi.fn(),
+              discardPendingChanges: vi.fn(),
               ...stub,
           }
         : undefined;
@@ -1044,6 +1052,25 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
         expect(saveBeforeSwitching).toHaveBeenCalledTimes(2);
     });
 
+    it.each([false, true])('confirms discarding an EMPTY save before direct domain selection (confirmed: %s)', async (confirmed) => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(confirmed);
+        const setDiscardPending = vi.fn();
+        const discardPendingChanges = vi.fn();
+        setCodeEditorContainer(comp, {
+            actions: () => ({ saveBeforeSwitching: vi.fn().mockRejectedValue(new EmptyError()), setDiscardPending }),
+            discardPendingChanges,
+        });
+        const domain: DomainChange = [DomainType.TEST_REPOSITORY, comp.exercise()!];
+        const setDomain = TestBed.inject(DomainService).setDomain as ReturnType<typeof vi.fn>;
+
+        await comp.saveChangesAndSelectDomain(domain);
+
+        expect(confirm).toHaveBeenCalledExactlyOnceWith('pendingChanges');
+        expect(discardPendingChanges).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+        expect(setDomain).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+        expect(setDiscardPending.mock.calls).toEqual(confirmed ? [[true], [false]] : []);
+    });
+
     it('initializes the route domain while generation status is still hydrating', () => {
         setCodeEditorContainer(comp, undefined);
         vi.spyOn(comp as any, 'isProblemStatementEditingLocked').mockReturnValue(true);
@@ -1068,6 +1095,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent', () => {
     });
 
     it.each([false, true])('waits for saving before switching and stays on failure (%s)', async (failure) => {
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
         let finishSave!: () => void;
         let failSave!: () => void;
         const saveBeforeSwitching = vi.fn().mockReturnValue(
@@ -1097,6 +1125,7 @@ describe('CodeEditorInstructorAndEditorContainerComponent - navigation', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('keeps the route and repository on a failed save and allows retrying the same destination', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
         const editorRoute = codeEditorManagementRoutes.find((route) => route.path === ':repositoryType/:repositoryId')!;
         await TestBed.configureTestingModule({
             imports: [CodeEditorInstructorAndEditorContainerComponent],
@@ -1153,6 +1182,77 @@ describe('CodeEditorInstructorAndEditorContainerComponent - navigation', () => {
         expect(router.url).toBe(destination);
         expect(component.selectedParticipation?.id).toBe(421);
         expect(component.loadingState()).toBe(LOADING_STATE.CLEAR);
+    });
+
+    it.each(['ide/test', 'ide/420', 'TEMPLATE/420'])('allows confirmed discard, but preserves edits when another guard cancels (%s)', async (path) => {
+        let allowDestination = false;
+        await TestBed.configureTestingModule({
+            imports: [CodeEditorInstructorAndEditorContainerComponent],
+            providers: [
+                ...getBaseProviders().filter(
+                    (provider) => typeof provider !== 'object' || !('provide' in provider) || ![Router, ActivatedRoute, Location].includes(provider.provide),
+                ),
+                provideRouter([
+                    { path: 'exercises/:exerciseId/code-editor', children: codeEditorManagementRoutes.map((route) => ({ ...route, canActivate: [] })) },
+                    { path: 'away', children: [], canActivate: [() => allowDestination] },
+                ]),
+                provideLocationMocks(),
+                { provide: DomainService, useClass: DomainService },
+                { provide: CodeEditorFileSyncService, useValue: { reset: vi.fn(), init: vi.fn() } },
+            ],
+        })
+            .overrideComponent(CodeEditorInstructorAndEditorContainerComponent, { set: { template: '', imports: [], providers: [] } })
+            .compileComponents();
+        const exercise = createMockExercise();
+        exercise.templateParticipation!.repositoryUri = 'https://example.org/template.git';
+        exercise.solutionParticipation!.repositoryUri = 'https://example.org/solution.git';
+        vi.spyOn(CodeEditorInstructorAndEditorContainerComponent.prototype, 'loadExercise').mockReturnValue(of(exercise));
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(`/exercises/42/code-editor/${path}`, CodeEditorInstructorAndEditorContainerComponent);
+        const router = TestBed.inject(Router);
+        const originalUrl = router.url;
+        let dirty = true;
+        const setDiscardPending = vi.fn();
+        const saveBeforeSwitching = vi.fn(async () => {
+            if (dirty) throw new Error('offline');
+        });
+        const discardPendingChanges = vi.fn(() => (dirty = false));
+        setCodeEditorContainer(component, {
+            ...createDefaultContainerStub(),
+            canDeactivate: () => !dirty,
+            initializeProperties: vi.fn(() => (dirty = false)),
+            discardPendingChanges,
+            actions: () => ({ saveBeforeSwitching, setDiscardPending }),
+        });
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        expect(await router.navigateByUrl('/away')).toBe(false);
+        expect(router.url).toBe(originalUrl);
+        expect(dirty).toBe(true);
+        expect(setDiscardPending).not.toHaveBeenCalled();
+
+        confirm.mockReturnValue(true);
+        expect(await router.navigateByUrl('/away')).toBe(false);
+        expect(router.url).toBe(originalUrl);
+        expect(dirty).toBe(true);
+        expect(discardPendingChanges).not.toHaveBeenCalled();
+        expect(setDiscardPending.mock.calls).toEqual([[true], [false]]);
+
+        const reused = path !== 'ide/test';
+        const destination = reused ? `/exercises/42/code-editor/${path.startsWith('ide/') ? 'ide/421' : 'SOLUTION/421'}` : '/away';
+        allowDestination = !reused;
+        expect(await router.navigateByUrl(destination)).toBe(true);
+        await harness.fixture.whenStable();
+        expect(router.url).toBe(destination);
+        expect(confirm).toHaveBeenCalledTimes(3);
+        if (reused) {
+            expect(dirty).toBe(false);
+            expect(component.selectedParticipation?.id).toBe(421);
+            expect(setDiscardPending.mock.calls).toEqual([[true], [false], [true], [false]]);
+            dirty = true;
+            allowDestination = true;
+            expect(await router.navigateByUrl('/away')).toBe(true);
+        }
+        expect(setDiscardPending).toHaveBeenLastCalledWith(true);
     });
 });
 

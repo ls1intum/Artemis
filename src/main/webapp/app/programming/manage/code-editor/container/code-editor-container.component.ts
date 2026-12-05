@@ -199,6 +199,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     readonly errorFiles = signal<string[]>([]);
     readonly annotations = signal<Array<Annotation>>([]);
     private fileTreeChangeSubscription?: Subscription;
+    private destroyed = false;
     constructor() {
         this.initializeProperties();
 
@@ -212,6 +213,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     }
 
     ngOnDestroy(): void {
+        this.destroyed = true;
         this.fileTreeChangeSubscription?.unsubscribe();
     }
 
@@ -494,6 +496,14 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
         this.monacoEditor()?.editor().flushPendingTextChange(true);
         return this.unsavedFiles;
     };
+
+    /** Discard only after navigation is committed; drain buffered events before resetting the existing editor state. */
+    discardPendingChanges(): void {
+        if (this.destroyed) return;
+        this.flushPendingEditorChanges();
+        this.initializeProperties();
+        this.changeDetectorRef.detectChanges();
+    }
 
     allowNextUnloadWithoutConfirmation(): void {
         this.bypassNextUnloadWarning = true;
