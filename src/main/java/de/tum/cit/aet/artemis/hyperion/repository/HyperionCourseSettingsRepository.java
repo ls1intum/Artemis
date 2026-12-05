@@ -41,11 +41,19 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
      */
     @Modifying
     @Transactional // ok because of the update
-    @Query("UPDATE HyperionCourseSettingsEntity entity SET entity.studentPracticeEnabled = :enabled WHERE entity.courseId = :courseId")
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.studentPracticeEnabled = :enabled
+            WHERE entity.courseId = :courseId
+            """)
     int updateStudentPracticeEnabled(@Param("courseId") long courseId, @Param("enabled") boolean enabled);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT entity FROM HyperionCourseSettingsEntity entity WHERE entity.courseId = :courseId")
+    @Query("""
+            SELECT entity
+            FROM HyperionCourseSettingsEntity entity
+            WHERE entity.courseId = :courseId
+            """)
     Optional<HyperionCourseSettingsEntity> findForSettingsUpdate(@Param("courseId") long courseId);
 
     /**
@@ -73,6 +81,10 @@ public interface HyperionCourseSettingsRepository extends ArtemisJpaRepository<H
      * @return the number of updated rows, zero when the course has no row
      */
     @Modifying
-    @Query("UPDATE HyperionCourseSettingsEntity entity SET entity.settings = :settings WHERE entity.courseId = :courseId")
+    @Query("""
+            UPDATE HyperionCourseSettingsEntity entity
+            SET entity.settings = :settings
+            WHERE entity.courseId = :courseId
+            """)
     int updateSettings(@Param("courseId") long courseId, @Param("settings") HyperionCourseSettings settings);
 }

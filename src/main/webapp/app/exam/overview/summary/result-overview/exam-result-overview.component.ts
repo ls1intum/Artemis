@@ -53,13 +53,13 @@ export class ExamResultOverviewComponent implements OnInit {
     // Derived from the (async) studentExamWithGrade input — computed so the grading-key card renders under zoneless
     // once the grade DTO arrives (previously set only in ngOnInit via setExamGrade + a manual detectChanges).
     readonly gradingScaleExists = computed(() => this.hasAutomaticScore() && !!this.areResultsPublished() && !!this.studentExamWithGrade()?.studentResult?.overallGrade);
-    readonly isTestExam = computed(() => !isRealExam(this.studentExamWithGrade()?.studentExam?.exam));
-    readonly pendingExerciseIds = computed(() => new Set(this.isTestExam() ? (this.studentExamWithGrade()?.pendingExerciseIds ?? []) : []));
-    readonly hasAutomaticScore = computed(() => !this.isTestExam() || (this.studentExamWithGrade()?.maxPoints > 0 && this.pendingExerciseIds().size === 0));
+    readonly isPracticeExam = computed(() => !isRealExam(this.studentExamWithGrade()?.studentExam?.exam));
+    readonly pendingExerciseIds = computed(() => new Set(this.isPracticeExam() ? (this.studentExamWithGrade()?.pendingExerciseIds ?? []) : []));
+    readonly hasAutomaticScore = computed(() => !this.isPracticeExam() || (this.studentExamWithGrade()?.maxPoints > 0 && this.pendingExerciseIds().size === 0));
     readonly manuallyAssessedExerciseIds = computed(
         () =>
             new Set(
-                (this.isTestExam() ? (this.studentExamWithGrade()?.studentExam?.exercises ?? []) : [])
+                (this.isPracticeExam() ? (this.studentExamWithGrade()?.studentExam?.exercises ?? []) : [])
                     .filter(
                         (exercise) =>
                             exercise.type !== ExerciseType.QUIZ &&
@@ -144,7 +144,7 @@ export class ExamResultOverviewComponent implements OnInit {
     }
 
     private updateLocalVariables() {
-        this.showResultOverview.set(!!(this.areResultsPublished() && (this.isTestExam() || this.hasAtLeastOneResult())));
+        this.showResultOverview.set(!!(this.areResultsPublished() && (this.isPracticeExam() || this.hasAtLeastOneResult())));
         this.showIncludedInScoreColumn.set(this.containsExerciseThatIsNotIncludedCompletely());
         this.maxPoints.set(this.studentExamWithGrade()?.maxPoints ?? 0);
         this.isBonusGradingKeyDisplayed.set(this.studentExamWithGrade().studentResult.gradeWithBonus?.bonusGrade != undefined);

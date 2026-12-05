@@ -32,7 +32,7 @@ class StudentExamTimingTest {
     }
 
     @Test
-    void unstartedTestExamHasNoIndividualEndDate() {
+    void unstartedPracticeExamHasNoIndividualEndDate() {
         assertThat(StudentExam.individualEndDate(ExamMode.PRACTICE, null, start, null, 3600)).isNull();
         assertThat(StudentExam.individualEndDateWithGracePeriod(ExamMode.PRACTICE, null, start, 60, null, 3600)).isNull();
     }
