@@ -5,6 +5,7 @@ import java.nio.file.Path;
 
 import org.springframework.boot.context.config.ConfigDataEnvironmentPostProcessor;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.StandardEnvironment;
 
 import de.tum.cit.aet.artemis.core.service.PlantUmlClientService;
 import de.tum.cit.aet.artemis.hyperion.service.worker.toolchain.javagradle.GenerationResources;
@@ -32,8 +33,12 @@ public final class PackagedGenerationResourcesCheck {
 
     private static void verifyGenerationRenderer() {
         try (var context = new AnnotationConfigApplicationContext()) {
-            context.getEnvironment().setActiveProfiles("aiworker");
-            ConfigDataEnvironmentPostProcessor.applyTo(context.getEnvironment());
+            var environment = context.getEnvironment();
+            // Exercise the defaults shipped in the WAR even on a host configured for another workload.
+            environment.getPropertySources().remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+            environment.getPropertySources().remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+            environment.setActiveProfiles("aiworker");
+            ConfigDataEnvironmentPostProcessor.applyTo(environment);
             // Instantiate only the renderer. The supervisor connects to Redis and Docker when it starts.
             context.addBeanFactoryPostProcessor(factory -> {
                 for (String name : factory.getBeanDefinitionNames()) {
