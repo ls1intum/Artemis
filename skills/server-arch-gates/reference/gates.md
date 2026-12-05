@@ -341,7 +341,3 @@ or `dependencyInsight --dependency <artifact> --configuration runtimeClasspath` 
 exclude it at that dependency in `build.gradle` with a comment saying why. Add an allowlist entry only when both
 jars are wanted (the existing `commons-logging` and `jcl-over-slf4j` pair), with the reason. Entries whose jars
 stop overlapping fail the task, so the list cannot rot.
-
-**H2 is not on the production classpath.** `build.gradle` adds `com.h2database:h2` as `runtimeOnly` for every
-build except `-Pprod`, which is the WAR and the Docker image. Development (`bootRun`), the tests, the OpenAPI
-generation and the bean instantiation job start without `-Pprod` and keep it.

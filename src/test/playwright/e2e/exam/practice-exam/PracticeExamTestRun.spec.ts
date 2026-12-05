@@ -14,7 +14,7 @@ import { SEED_COURSES } from '../../../support/seedData';
 const textFixture = 'loremIpsum.txt';
 const examTitle = 'exam' + generateUUID();
 
-const course = { id: SEED_COURSES.testExam.id } as any;
+const course = { id: SEED_COURSES.practiceExam.id } as any;
 
 test.describe('Test exam test run', { tag: '@slow' }, () => {
     let exam: Exam;

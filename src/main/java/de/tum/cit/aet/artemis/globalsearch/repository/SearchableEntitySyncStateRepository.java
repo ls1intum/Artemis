@@ -95,7 +95,10 @@ public interface SearchableEntitySyncStateRepository extends ArtemisJpaRepositor
      */
     @Transactional // ok because of the modifying delete
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM SearchableEntitySyncState s WHERE s.entityType = :entityType AND s.entityId = :entityId")
+    @Query("""
+            DELETE FROM SearchableEntitySyncState s
+            WHERE s.entityType = :entityType AND s.entityId = :entityId
+            """)
     void deleteByEntityTypeAndEntityId(@Param("entityType") String entityType, @Param("entityId") Long entityId);
 
     /**
@@ -119,7 +122,11 @@ public interface SearchableEntitySyncStateRepository extends ArtemisJpaRepositor
      */
     @Transactional // ok because of the modifying update
     @Modifying(flushAutomatically = true)
-    @Query("UPDATE SearchableEntitySyncState s SET s.verifiedAt = :verifiedAt WHERE s.entityType = :entityType AND s.entityId = :entityId")
+    @Query("""
+            UPDATE SearchableEntitySyncState s
+            SET s.verifiedAt = :verifiedAt
+            WHERE s.entityType = :entityType AND s.entityId = :entityId
+            """)
     void markVerified(@Param("entityType") String entityType, @Param("entityId") Long entityId, @Param("verifiedAt") ZonedDateTime verifiedAt);
 
     /**
@@ -128,6 +135,8 @@ public interface SearchableEntitySyncStateRepository extends ArtemisJpaRepositor
      */
     @Transactional // ok because of the modifying delete
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM SearchableEntitySyncState s")
+    @Query("""
+            DELETE FROM SearchableEntitySyncState s
+            """)
     void deleteAllForRebuild();
 }

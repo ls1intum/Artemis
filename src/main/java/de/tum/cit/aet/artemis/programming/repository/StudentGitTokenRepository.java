@@ -43,8 +43,8 @@ public interface StudentGitTokenRepository extends ArtemisJpaRepository<StudentG
     @Query("""
             SELECT DISTINCT p
             FROM StudentGitToken p
-                 LEFT JOIN FETCH p.participation
-                 LEFT JOIN FETCH p.user
+                LEFT JOIN FETCH p.participation
+                LEFT JOIN FETCH p.user
             WHERE p.user.id = :userId AND p.participation.id = :participationId
             """)
     Optional<StudentGitToken> findByUserIdAndParticipationId(@Param("userId") long userId, @Param("participationId") long participationId);

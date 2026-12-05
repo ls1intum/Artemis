@@ -52,7 +52,7 @@ class TutorLeaderboardServiceTest {
         List<TutorLeaderboardDTO> leaderboard;
         switch (scope) {
             case "course" -> {
-                when(results.findTutorLeaderboardAssessmentByCourseId(Set.of(exercise.getId()))).thenReturn(assessments);
+                when(results.findTutorLeaderboardAssessmentByExerciseIds(Set.of(exercise.getId()))).thenReturn(assessments);
                 when(complaints.findTutorLeaderboardComplaintsByCourseId(Set.of(exercise.getId()))).thenReturn(complaintPoints);
                 leaderboard = service.getCourseLeaderboard(course, Set.of(exercise.getId()));
             }
