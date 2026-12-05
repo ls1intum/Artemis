@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import jakarta.ws.rs.core.UriBuilder;
 
@@ -28,6 +29,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
@@ -65,6 +68,8 @@ import de.tum.cit.aet.artemis.sharing.util.SharingChecksum;
 public class ExerciseSharingResource {
 
     private static final Logger log = LoggerFactory.getLogger(ExerciseSharingResource.class);
+
+    private static final Pattern DECIMAL_PORT = Pattern.compile("[0-9]+");
 
     private static final String ENTITY_NAME = "programmingExercise";
 
@@ -107,11 +112,14 @@ public class ExerciseSharingResource {
 
     private final ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService;
 
+    private final JsonMapper jsonMapper;
+
     public ExerciseSharingResource(ExerciseSharingService exerciseSharingService, SharingConnectorService sharingConnectorService,
-            ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService) {
+            ProgrammingExerciseImportFromSharingService programmingExerciseImportFromSharingService, JsonMapper jsonMapper) {
         this.exerciseSharingService = exerciseSharingService;
         this.sharingConnectorService = sharingConnectorService;
         this.programmingExerciseImportFromSharingService = programmingExerciseImportFromSharingService;
+        this.jsonMapper = jsonMapper;
     }
 
     /**
@@ -224,24 +232,72 @@ public class ExerciseSharingResource {
      * can follow. The method appends a {@code callBack} parameter (the UI-return URL) to the generated link.
      * </p>
      *
-     * @param callBackUrl URL the Sharing Platform should redirect to after export completes
+     * @param callBackUrl URL the Sharing Platform should redirect to after export completes, must be an absolute http(s) URL
      * @param exerciseId  Artemis exercise identifier to export
      * @return {@code 200 OK} with a JSON-quoted URL string pointing to the Sharing Platform;
+     *         {@code 400 Bad Request} if the callback URL is not an absolute http(s) URL;
      *         {@code 500 Internal Server Error} if export fails
      */
     @PostMapping(SHARING_EXPORT_RESOURCE_PATH)
     @EnforceAtLeastStudent
     @ManualConfig
     public ResponseEntity<String> exportExerciseToSharing(@RequestBody String callBackUrl, @RequestParam(name = "exerciseId") Long exerciseId) {
+        if (!isAbsoluteHttpUrl(callBackUrl)) {
+            throw new BadRequestAlertException("The callback URL must be an absolute http(s) URL", ENTITY_NAME, "callBackUrlInvalid");
+        }
         try {
             URI uriRedirect = exerciseSharingService.exportExerciseToSharing(exerciseId).toURI();
             uriRedirect = UriBuilder.fromUri(uriRedirect).queryParam("callBack", callBackUrl).build();
-            return ResponseEntity.ok().body("\"" + uriRedirect.toString() + "\"");
+            // the client expects a JSON string, so serialize it properly instead of quoting it by hand
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(jsonMapper.writeValueAsString(uriRedirect.toString()));
         }
         catch (SharingException | URISyntaxException e) {
             log.error("Error exporting exercise to sharing platform", e);
             return ResponseEntity.internalServerError().body("An error occurred while exporting the exercise");
         }
+    }
+
+    /**
+     * Whether the given value is an absolute URL with the scheme http or https, a host and, if given, a numeric port.
+     *
+     * @param url the value to check, may be null
+     * @return true if it can be handed to the Sharing Platform as callback
+     */
+    private static boolean isAbsoluteHttpUrl(String url) {
+        if (StringUtils.isBlank(url)) {
+            return false;
+        }
+        try {
+            URI uri = new URI(url);
+            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) && hasHostAndValidPort(uri);
+        }
+        catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the authority of the URI names a host and, if it has a port, the port is numeric.
+     * {@link URI#getHost()} is null for names a browser accepts, such as {@code artemis_app}, so the authority is checked as well.
+     *
+     * @param uri the URI to check
+     * @return true if the URI has a host
+     */
+    private static boolean hasHostAndValidPort(URI uri) {
+        String authority = uri.getRawAuthority();
+        if (authority == null || authority.endsWith(":")) {
+            return false;
+        }
+        if (uri.getHost() != null) {
+            return uri.getPort() <= 65535;
+        }
+        String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
+        int portSeparator = hostAndPort.indexOf(':');
+        if (portSeparator < 0) {
+            return StringUtils.isNotBlank(hostAndPort);
+        }
+        String port = hostAndPort.substring(portSeparator + 1);
+        return portSeparator > 0 && port.length() <= 5 && DECIMAL_PORT.matcher(port).matches() && Integer.parseInt(port) <= 65535;
     }
 
     /**

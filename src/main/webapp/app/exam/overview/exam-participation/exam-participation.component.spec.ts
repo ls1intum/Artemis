@@ -12,6 +12,7 @@ import { CourseStorageService } from 'app/course/manage/services/course-storage.
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExamPage } from 'app/exam/shared/entities/exam-page.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
+import { Exercise } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { InitializationState } from 'app/exercise/shared/entities/participation/participation.model';
@@ -30,11 +31,12 @@ import { TestRunRibbonComponent } from 'app/exam/manage/test-runs/test-run-ribbo
 import { ExamBarComponent } from 'app/exam/overview/exam-bar/exam-bar.component';
 import { ExamParticipationCoverComponent } from 'app/exam/overview/exam-cover/exam-participation-cover.component';
 import { ExamNavigationSidebarComponent } from 'app/exam/overview/exam-navigation-sidebar/exam-navigation-sidebar.component';
-import { ExamLiveEvent, ExamParticipationLiveEventsService } from 'app/exam/overview/services/exam-participation-live-events.service';
+import { ExamLiveEvent, ExamParticipationLiveEventsService, WorkingTimeUpdateEvent } from 'app/exam/overview/services/exam-participation-live-events.service';
 import { ExamParticipationComponent } from 'app/exam/overview/exam-participation/exam-participation.component';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
 import { ExamExerciseOverviewPageComponent } from 'app/exam/overview/exercises/exercise-overview-page/exam-exercise-overview-page.component';
 import { FileUploadExamSubmissionComponent } from 'app/exam/overview/exercises/file-upload/file-upload-exam-submission.component';
+import { ExamSubmissionComponent } from 'app/exam/overview/exercises/exam-submission.component';
 import { ModelingExamSubmissionComponent } from 'app/exam/overview/exercises/modeling/modeling-exam-submission.component';
 import { ProgrammingExamSubmissionComponent } from 'app/exam/overview/exercises/programming/programming-exam-submission.component';
 import { QuizExamSubmissionComponent } from 'app/exam/overview/exercises/quiz/quiz-exam-submission.component';
@@ -235,6 +237,76 @@ describe('ExamParticipationComponent', () => {
         expect(resetSpy).toHaveBeenCalledOnce();
     });
 
+    describe('conduction timing', () => {
+        const start = dayjs('2026-10-15T10:00:00Z');
+        const earlier = start.subtract(10, 'minutes');
+        function timedAttempt(startDate: dayjs.Dayjs, minutes: number): StudentExam {
+            const attempt = new StudentExam();
+            attempt.id = 3;
+            attempt.exercises = [];
+            attempt.workingTime = minutes * 60;
+            attempt.exam = { examMode: ExamMode.REAL, startDate, endDate: startDate.add(minutes, 'minutes') };
+            return attempt;
+        }
+
+        const cover = timedAttempt(start, 90);
+
+        beforeEach(() => {
+            comp.studentExam.set(cover);
+            comp.exam.set(cover.exam!);
+            comp.testRunId.set(undefined!);
+            comp.testExam.set(false);
+            vi.spyOn(comp, 'startAutoSaveTimer').mockImplementation(() => {});
+        });
+
+        it('uses the fresh duration and schedule when a live reduction was missed before requesting conduction', () => {
+            const fresh = timedAttempt(earlier, 45);
+            comp.conductionExamLoaded(fresh, cover);
+            comp.examStarted(fresh);
+
+            expect(comp.studentExam().workingTime).toBe(2700);
+            expect(comp.exam().startDate).toEqual(earlier);
+            expect(comp.individualStudentEndDate()).toEqual(earlier.add(45, 'minutes'));
+        });
+
+        it.each(['snapshot', 'event'])('keeps an extension received in flight until history confirms the %s', (confirmed) => {
+            const snapshot = timedAttempt(start, 45);
+            const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
+            const events = new Subject<WorkingTimeUpdateEvent>();
+            vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
+            const reconcile = vi.fn<ExamParticipationLiveEventsService['reconcileWorkingTime']>();
+            examParticipationLiveEventsService.reconcileWorkingTime = reconcile;
+
+            comp.initIndividualEndDates(start);
+            events.next(live);
+            comp.conductionExamLoaded(snapshot, cover);
+            comp.examStarted(snapshot);
+
+            expect(comp.studentExam().workingTime).toBe(6000);
+            expect(comp.studentExam().exam?.startDate).toEqual(earlier);
+            expect(reconcile).toHaveBeenCalledExactlyOnceWith(3, start.add(45, 'minutes'), expect.any(Function));
+            reconcile.mock.calls[0][2](confirmed === 'event' ? live : undefined);
+            expect(comp.studentExam().workingTime).toBe(confirmed === 'event' ? 6000 : 2700);
+            expect(comp.exam().startDate).toEqual(confirmed === 'event' ? earlier : start);
+            expect(comp.individualStudentEndDate()).toEqual(confirmed === 'event' ? live.newEndDate : start.add(45, 'minutes'));
+        });
+
+        it('keeps the live duration and schedule received after loading while waiting for the start', () => {
+            const snapshot = timedAttempt(start, 45);
+            const live = { newStartDate: earlier, newEndDate: earlier.add(100, 'minutes'), newWorkingTime: 6000 } as WorkingTimeUpdateEvent;
+            const events = new Subject<WorkingTimeUpdateEvent>();
+            vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(events);
+            comp.conductionExamLoaded(snapshot, cover);
+            comp.initIndividualEndDates(start);
+            events.next(live);
+
+            comp.examStarted(snapshot);
+            expect(comp.studentExam().workingTime).toBe(6000);
+            expect(comp.studentExam().exam?.startDate).toEqual(earlier);
+            expect(comp.individualStudentEndDate()).toEqual(live.newEndDate);
+        });
+    });
+
     describe('ExamParticipationSummaryComponent for TestRuns', () => {
         it('should initialize and display test run ribbon', () => {
             fixture.changeDetectorRef.detectChanges();
@@ -340,7 +412,7 @@ describe('ExamParticipationComponent', () => {
     it('should load new testExam if studentExam id is start', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
-        studentExam.exam.examMode = ExamMode.TEST;
+        studentExam.exam.examMode = ExamMode.PRACTICE;
         studentExam.exam.course = new Course();
         studentExam.workingTime = 100;
         TestBed.inject(ActivatedRoute).params = of({ courseId: '1', examId: '2', studentExamId: 'start' });
@@ -354,7 +426,7 @@ describe('ExamParticipationComponent', () => {
     it('should load existing testExam if studentExam id is start', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
-        studentExam.exam.examMode = ExamMode.TEST;
+        studentExam.exam.examMode = ExamMode.PRACTICE;
         studentExam.exam.startDate = dayjs().subtract(2000, 'seconds');
         studentExam.workingTime = 150;
         studentExam.id = 4;
@@ -375,7 +447,7 @@ describe('ExamParticipationComponent', () => {
     it('should load existing testExam for summary if studentExam id is defined', () => {
         const studentExam = new StudentExam();
         studentExam.exam = new Exam();
-        studentExam.exam.examMode = ExamMode.TEST;
+        studentExam.exam.examMode = ExamMode.PRACTICE;
         studentExam.exam.startDate = dayjs().subtract(2000, 'seconds');
         studentExam.workingTime = 100;
         studentExam.id = 3;
@@ -401,7 +473,7 @@ describe('ExamParticipationComponent', () => {
     it('should not request a new student exam when the actual test exam is already over', () => {
         const exam = new Exam();
         exam.id = 2;
-        exam.examMode = ExamMode.TEST;
+        exam.examMode = ExamMode.PRACTICE;
         exam.endDate = dayjs().subtract(1, 'hour');
 
         TestBed.inject(ActivatedRoute).params = of({ courseId: '1', examId: '2' });
@@ -420,7 +492,7 @@ describe('ExamParticipationComponent', () => {
     it('should not request a new student exam when the submitted supervised session attempt is clicked through the actual test exam', () => {
         const exam = new Exam();
         exam.id = 2;
-        exam.examMode = ExamMode.TEST_WITH_SUPERVISED_SESSION;
+        exam.examMode = ExamMode.PRACTICE_WITH_SUPERVISED_SESSION;
         exam.startDate = dayjs().subtract(10, 'minutes').toISOString() as any;
         exam.workingTime = 3600;
         exam.endDate = dayjs().add(2, 'hours');
@@ -446,7 +518,7 @@ describe('ExamParticipationComponent', () => {
     it('should request a new student exam for an active practice exam with a supervised session without existing attempts', () => {
         const exam = new Exam();
         exam.id = 2;
-        exam.examMode = ExamMode.TEST_WITH_SUPERVISED_SESSION;
+        exam.examMode = ExamMode.PRACTICE_WITH_SUPERVISED_SESSION;
         exam.startDate = dayjs().subtract(10, 'minutes');
         exam.workingTime = 3600;
         exam.endDate = dayjs().add(2, 'hours');
@@ -478,7 +550,7 @@ describe('ExamParticipationComponent', () => {
     it('should still load an existing test exam attempt summary when the attempt card is clicked', () => {
         const exam = new Exam();
         exam.id = 2;
-        exam.examMode = ExamMode.TEST;
+        exam.examMode = ExamMode.PRACTICE;
         exam.endDate = dayjs().subtract(1, 'hour');
         const studentExamWithExercises = new StudentExam();
         studentExamWithExercises.id = 3;
@@ -653,7 +725,7 @@ describe('ExamParticipationComponent', () => {
         expect(secondSubmission.submitted).toBe(false);
 
         const supervisedSessionEndDate = studentExam.exam?.startDate?.add(studentExam.exam.workingTime!, 'seconds');
-        if (studentExam.exam?.examMode === ExamMode.TEST_WITH_SUPERVISED_SESSION && studentExam.startedDate && studentExam.startedDate.isBefore(supervisedSessionEndDate!)) {
+        if (studentExam.exam?.examMode === ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && studentExam.startedDate && studentExam.startedDate.isBefore(supervisedSessionEndDate!)) {
             expect(comp.individualStudentEndDate()).toEqual(comp.exam().startDate!.add(studentExam.workingTime!, 'seconds'));
         } else if (studentExam.testRun || (studentExam.exam?.examMode !== undefined && studentExam.exam.examMode !== ExamMode.REAL)) {
             expect(comp.individualStudentEndDate()).toEqual(comp.testStartTime()!.add(studentExam.workingTime!, 'seconds'));
@@ -679,7 +751,7 @@ describe('ExamParticipationComponent', () => {
     it('should initialize test exam', () => {
         const studentExam = new StudentExam();
         const exam = new Exam();
-        exam.examMode = ExamMode.TEST;
+        exam.examMode = ExamMode.PRACTICE;
         studentExam.exam = exam;
         studentExam.workingTime = 100;
         testExamStarted(studentExam, () => {
@@ -691,7 +763,7 @@ describe('ExamParticipationComponent', () => {
     it('should initialize practice exam with a supervised session using the fixed supervised session end date', () => {
         const studentExam = new StudentExam();
         const exam = new Exam();
-        exam.examMode = ExamMode.TEST_WITH_SUPERVISED_SESSION;
+        exam.examMode = ExamMode.PRACTICE_WITH_SUPERVISED_SESSION;
         exam.startDate = dayjs().subtract(10, 'minutes');
         exam.workingTime = 3600;
         studentExam.exam = exam;
@@ -708,7 +780,7 @@ describe('ExamParticipationComponent', () => {
     it('should initialize practice exam with a supervised session practice attempt using the attempt start date', () => {
         const studentExam = new StudentExam();
         const exam = new Exam();
-        exam.examMode = ExamMode.TEST_WITH_SUPERVISED_SESSION;
+        exam.examMode = ExamMode.PRACTICE_WITH_SUPERVISED_SESSION;
         exam.startDate = dayjs().subtract(2, 'hours');
         exam.workingTime = 3600;
         studentExam.exam = exam;
@@ -1028,6 +1100,50 @@ describe('ExamParticipationComponent', () => {
             comp.pageComponentVisited()[1] = true;
             comp['subscribeToProblemStatementUpdates']();
             expect(examExerciseUpdateService.updateLiveExamExercise).toHaveBeenCalledExactlyOnceWith(2, 'new problem statement');
+        });
+    });
+
+    describe('problem statement update of a modeling exercise whose submission is still loading', () => {
+        // The modeling submission sits in a deferred block (it brings the diagram editor). After the exercise was opened, its update
+        // highlighter, the only listener for live updates, exists only once the block has loaded.
+        let modelingExercise: ModelingExercise;
+        let event: ExamLiveEvent;
+
+        beforeEach(() => {
+            comp.studentExam.set(new StudentExam());
+            comp.exam.set(new Exam());
+            const textExercise = new TextExercise(new Course(), undefined);
+            textExercise.id = 1;
+            modelingExercise = new ModelingExercise(UMLDiagramType.ClassDiagram, new Course(), undefined);
+            modelingExercise.id = 2;
+            modelingExercise.problemStatement = 'old problem statement modeling exercise';
+            comp.studentExam().exercises = [textExercise, modelingExercise];
+            event = { problemStatement: 'new problem statement', exerciseId: 2, exerciseName: 'exercise2' } as any as ExamLiveEvent;
+            vi.spyOn(examParticipationLiveEventsService, 'observeNewEventsAsSystem').mockReturnValue(of(event));
+            vi.spyOn(examExerciseUpdateService, 'updateLiveExamExercise');
+            // examStarted subscribes once, while the exercise is not opened yet: start from a clean state for the update under test
+            comp.examStarted(comp.studentExam());
+            modelingExercise.problemStatement = 'old problem statement modeling exercise';
+            vi.mocked(examExerciseUpdateService.updateLiveExamExercise).mockClear();
+            comp.pageComponentVisited()[1] = true;
+        });
+
+        it('updates the exercise directly while its submission component does not exist yet', () => {
+            vi.spyOn(comp, 'currentPageComponents').mockReturnValue([]);
+
+            comp['subscribeToProblemStatementUpdates']();
+
+            expect(examExerciseUpdateService.updateLiveExamExercise).not.toHaveBeenCalled();
+            expect(modelingExercise.problemStatement).toBe('new problem statement');
+        });
+
+        it('sends the update to the highlighter once the submission component exists', () => {
+            vi.spyOn(comp, 'currentPageComponents').mockReturnValue([{ getExerciseId: () => 2 } as unknown as ExamSubmissionComponent]);
+
+            comp['subscribeToProblemStatementUpdates']();
+
+            expect(examExerciseUpdateService.updateLiveExamExercise).toHaveBeenCalledExactlyOnceWith(2, 'new problem statement');
+            expect(modelingExercise.problemStatement).toBe('old problem statement modeling exercise');
         });
     });
 
@@ -1931,7 +2047,7 @@ describe('ExamParticipationComponent', () => {
     describe('toggleHandInEarly', () => {
         it('should not fetch attendance check status if exam is a test exam', () => {
             comp.exam.set(new Exam());
-            comp.exam().examMode = ExamMode.TEST;
+            comp.exam().examMode = ExamMode.PRACTICE;
 
             // Spy on the method isAttendanceChecked
             const attendanceCheckSpy = vi.spyOn<any, any>(examManagementService, 'isAttendanceChecked');
@@ -2040,6 +2156,59 @@ describe('ExamParticipationComponent', () => {
         studentExam.exercises = [exercise0, exercise1];
         comp.examStarted(studentExam);
         expect(examLayoutStub).toHaveBeenCalledOnce();
+    });
+
+    describe('prefetching the modeling editor', () => {
+        // The modeling submission is rendered in a deferred block, so that the exam overview and every exam without a modeling exercise
+        // never download the diagram editor. An exam with a modeling exercise asks for it when it starts, while the connection is known to work.
+        function startExamWith(exercises: Exercise[]) {
+            const loadSpy = vi.spyOn(comp as unknown as { loadModelingSubmission: () => Promise<unknown> }, 'loadModelingSubmission').mockResolvedValue(undefined);
+            comp.ngOnInit();
+            comp.exam.set(new Exam());
+            comp.exam().startDate = dayjs().subtract(1, 'hours');
+            const studentExam = new StudentExam();
+            studentExam.exercises = exercises;
+            comp.examStarted(studentExam);
+            return loadSpy;
+        }
+
+        it('requests the modeling submission when the exam has a modeling exercise', () => {
+            const modelingExercise = new ModelingExercise(undefined as unknown as UMLDiagramType, undefined, undefined);
+            modelingExercise.id = 7;
+            const quizExercise = new QuizExercise(undefined, undefined);
+            quizExercise.id = 8;
+
+            const loadSpy = startExamWith([quizExercise, modelingExercise]);
+
+            expect(loadSpy).toHaveBeenCalledOnce();
+        });
+
+        it('does not request the modeling submission for an exam without a modeling exercise', () => {
+            const quizExercise = new QuizExercise(undefined, undefined);
+            quizExercise.id = 8;
+            const programmingExercise = new ProgrammingExercise(undefined, undefined);
+            programmingExercise.id = 9;
+
+            const loadSpy = startExamWith([quizExercise, programmingExercise]);
+
+            expect(loadSpy).not.toHaveBeenCalled();
+        });
+
+        it('does not fail the exam start when the modeling submission cannot be loaded', async () => {
+            const modelingExercise = new ModelingExercise(undefined as unknown as UMLDiagramType, undefined, undefined);
+            modelingExercise.id = 7;
+            const loadSpy = vi.spyOn(comp as unknown as { loadModelingSubmission: () => Promise<unknown> }, 'loadModelingSubmission').mockRejectedValue(new Error('offline'));
+            comp.ngOnInit();
+            comp.exam.set(new Exam());
+            comp.exam().startDate = dayjs().subtract(1, 'hours');
+            const studentExam = new StudentExam();
+            studentExam.exercises = [modelingExercise];
+
+            expect(() => comp.examStarted(studentExam)).not.toThrow();
+            await Promise.resolve();
+
+            expect(loadSpy).toHaveBeenCalledOnce();
+        });
     });
 
     it('should reset Exam Layout if the summary is loaded and displayed', () => {
@@ -2357,7 +2526,7 @@ describe('ExamParticipationComponent', () => {
             submittedTestExam.id = 3;
             submittedTestExam.submitted = true;
             submittedTestExam.exam = new Exam();
-            submittedTestExam.exam.examMode = ExamMode.TEST;
+            submittedTestExam.exam.examMode = ExamMode.PRACTICE;
             const summarySpy = vi.spyOn(examParticipationService, 'loadStudentExamWithExercisesForSummary').mockReturnValue(of(submittedTestExam));
 
             comp.ngOnInit();
@@ -2810,7 +2979,7 @@ describe('ExamParticipationComponent', () => {
     it('should get whether student failed to submit a TestExam', () => {
         comp.studentExam.set(new StudentExam());
         comp.testRunId.set(0);
-        comp.exam().examMode = ExamMode.TEST;
+        comp.exam().examMode = ExamMode.PRACTICE;
 
         comp.studentExam().started = false;
         expect(comp.studentFailedToSubmit).toBe(false);
@@ -2850,7 +3019,7 @@ describe('ExamParticipationComponent', () => {
         // Case test exam
         now = dayjs();
         comp.studentExam().workingTime = 1;
-        comp.exam().examMode = ExamMode.TEST;
+        comp.exam().examMode = ExamMode.PRACTICE;
         comp.exam().gracePeriod = 1;
         comp.exam().startDate = dayjs().subtract(4, 'hours');
 
@@ -2862,7 +3031,7 @@ describe('ExamParticipationComponent', () => {
         now = dayjs();
         comp.studentExam().workingTime = 3600;
         comp.studentExam().testRun = false;
-        comp.exam().examMode = ExamMode.TEST_WITH_SUPERVISED_SESSION;
+        comp.exam().examMode = ExamMode.PRACTICE_WITH_SUPERVISED_SESSION;
         comp.exam().workingTime = 3600;
         comp.exam().gracePeriod = 1;
         comp.exam().startDate = now.subtract(10, 'minutes');

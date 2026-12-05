@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import { take } from 'rxjs/operators';
 import dayjs from 'dayjs/esm';
 import { ExamParticipationService } from 'app/exam/overview/services/exam-participation.service';
@@ -52,26 +53,68 @@ describe('ExamParticipationService', () => {
         expect(dayjs.isDayjs(result?.exam?.startDate)).toBe(true);
     });
 
-    it('should load a StudentExam with exercises for conduction', async () => {
-        const returnedFromService = Object.assign({ started: true }, studentExam);
-        service
-            .loadStudentExamWithExercisesForConduction(1, 1, 1)
-            .pipe(take(1))
-            .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
+    describe('browser fingerprint of the exam session', () => {
+        let fingerprintService: BrowserFingerprintService;
 
-        const req = httpMock.expectOne({ method: 'GET' });
-        req.flush(returnedFromService);
+        beforeEach(() => {
+            fingerprintService = TestBed.inject(BrowserFingerprintService);
+        });
+
+        it('should wait for a pending fingerprint before it requests the conduction, which creates the exam session', async () => {
+            let releaseFingerprint!: (fingerprint: string) => void;
+            vi.spyOn(fingerprintService, 'isFingerprintPending').mockReturnValue(true);
+            vi.spyOn(fingerprintService, 'ensureFingerprint').mockReturnValue(new Promise((resolve) => (releaseFingerprint = resolve)));
+
+            service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe();
+            await Promise.resolve();
+            httpMock.expectNone({ method: 'GET' });
+
+            releaseFingerprint('fingerprint');
+            await vi.waitFor(() => httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] }));
+        });
+
+        it('should request the conduction at once when the fingerprint is not pending', () => {
+            vi.spyOn(fingerprintService, 'isFingerprintPending').mockReturnValue(false);
+            const ensureFingerprint = vi.spyOn(fingerprintService, 'ensureFingerprint');
+
+            service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe();
+
+            httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] });
+            expect(ensureFingerprint).not.toHaveBeenCalled();
+        });
+
+        it('should still load the exam when the fingerprint is not available in time', async () => {
+            vi.spyOn(fingerprintService, 'isFingerprintPending').mockReturnValue(true);
+            vi.spyOn(fingerprintService, 'ensureFingerprint').mockResolvedValue(undefined);
+            let result: StudentExam | undefined;
+
+            service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe((value) => (result = value));
+            await vi.waitFor(() => httpMock.expectOne({ method: 'GET' }).flush({ id: 3, exercises: [] }));
+
+            expect(result?.id).toBe(3);
+        });
     });
 
-    it('should load a StudentExam with exercises for conduction of TestExam', async () => {
+    it('should load a StudentExam with exercises for conduction', async () => {
         const returnedFromService = Object.assign({ started: true }, studentExam);
+        const onServerLoad = vi.fn();
         service
-            .loadStudentExamWithExercisesForConduction(1, 1, 1)
+            .loadStudentExamWithExercisesForConduction(1, 1, 1, 'student', onServerLoad)
             .pipe(take(1))
             .subscribe((resp) => expect(resp).toMatchObject(returnedFromService));
 
         const req = httpMock.expectOne({ method: 'GET' });
         req.flush(returnedFromService);
+        expect(onServerLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: returnedFromService.id }));
+    });
+
+    it('converts the personal start of a test exam when loading conduction', () => {
+        let received: StudentExam | undefined;
+        service.loadStudentExamWithExercisesForConduction(1, 1, 1).subscribe((attempt) => (received = attempt));
+        const startedDate = '2026-10-25T08:00:00.000Z';
+        httpMock.expectOne({ method: 'GET' }).flush({ id: 1, started: true, startedDate, exercises: [] });
+        expect(dayjs.isDayjs(received?.startedDate)).toBe(true);
+        expect(received?.startedDate?.toISOString()).toBe(startedDate);
     });
 
     it('should load a StudentExam with exercises for summary', async () => {
@@ -88,9 +131,10 @@ describe('ExamParticipationService', () => {
         studentExam.id = 42;
         service.saveStudentExamToLocalStorage(1, 1, studentExam);
 
+        const onServerLoad = vi.fn();
         let received: StudentExam | undefined;
         service
-            .loadStudentExamWithExercisesForConduction(1, 1, 1)
+            .loadStudentExamWithExercisesForConduction(1, 1, 1, 'student', onServerLoad)
             .pipe(take(1))
             .subscribe((resp) => (received = resp));
 
@@ -98,6 +142,7 @@ describe('ExamParticipationService', () => {
 
         expect(received).toBeDefined();
         expect(received!.id).toBe(42);
+        expect(onServerLoad).not.toHaveBeenCalled();
     });
 
     it('should propagate the error and not fall back to the locally cached exam when the summary request fails', async () => {
@@ -545,17 +590,21 @@ describe('ExamParticipationService', () => {
     });
 
     it('preserves the exercise group in conduction payloads and converts the exam session dates', () => {
+        let loadedAttempt: StudentExam | undefined;
         service.loadStudentExamWithExercisesForConduction(1, 2, 3).subscribe((loaded) => {
+            loadedAttempt = loaded;
             expect(loaded?.exercises?.[0].exerciseGroup).toMatchObject({ id: 8, title: 'Group', isMandatory: true });
             expect(loaded?.exercises?.[0].exerciseGroup?.exam).toBe(loaded?.exam);
             expect(loaded?.exam?.startDate?.toISOString()).toBe('2026-01-01T10:00:00.000Z');
         });
         httpMock.expectOne({ method: 'GET', url: 'api/exam/courses/1/exams/2/student-exams/3/conduction' }).flush({
             id: 3,
+            startedDate: '2026-01-01T10:05:00Z',
             exam: { id: 2, startDate: '2026-01-01T10:00:00Z' },
             examSessions: [{ sessionToken: 'session-token' }],
             exercises: [{ id: 7, type: 'text', exerciseGroup: { id: 8, title: 'Group', isMandatory: true } }],
         });
+        expect(loadedAttempt?.startedDate?.add(20, 'seconds').toISOString()).toBe('2026-01-01T10:05:20.000Z');
         expect(TestBed.inject(SessionStorageService).retrieve('ExamSessionToken')).toBe('session-token');
     });
 });

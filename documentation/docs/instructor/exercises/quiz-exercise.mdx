@@ -2,7 +2,7 @@
 id: quiz-exercise
 title: Quiz Exercise
 sidebar_label: Quiz Exercise
-last_reviewed: 2026-11-06
+last_reviewed: 2026-12-03
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -12,6 +12,7 @@ import TumLiveVideo from "../../../src/components/TumLiveVideo/TumLiveVideo";
 
 import manageExercisesDialog from './assets/general/manage-exercises-dialog.png';
 import createAQuizForm from './assets/quiz/create-a-quiz-form.png';
+import smartQuizzesCourseAccess from './assets/quiz/smart-quizzes-course-access.png';
 import exerciseInList from './assets/quiz/course-dashboard-exercise-quiz.png';
 import exerciseDetailsQuiz from './assets/quiz/exercise-details-quiz.png';
 import multipleChoiceQuestion from './assets/quiz/multiple-choice-question.png';
@@ -52,10 +53,13 @@ than something you set.
 
 <Image src={createAQuizForm} alt="Quiz Settings card of the quiz editor" size={ImageSize.large} caption="Quiz Settings" />
 
-**General** carries the **Title**, the **Channel Name** of the communication channel Artemis opens for the quiz, and
-its **Categories**, alongside three choices:
+In **Simple** mode, enter a **Title**, choose how the quiz counts toward the course score, set the schedule and add
+questions. The footer lets you switch to **Advanced** to edit the **Channel Name**, **Categories** and **Difficulty**
+or link the quiz to course competencies. Switching modes keeps your edits. When you return to Simple, **Active
+advanced settings** lists the configured options. Exam quizzes open the full exam form.
 
-- **Difficulty** — **No Level**, **Easy**, **Medium** or **Hard**.
+Both course editor modes include the following quiz settings.
+
 - **Include in Course Score Calculation** — **Yes** counts the points toward the course score, **Bonus** counts
   them as bonus points, **No** leaves them out.
 - **Present Questions in Random Order** — whether every student sees the questions in the same order.
@@ -205,6 +209,27 @@ This kind of question is composed of a statement and spots to fill them out by t
 - **Add Answer Option**: To provide the answer for each spot
 - **Text View**: Enables the text editor to write and edit the question statement
 - **Visual View**: Enables the student view
+
+## Open Smart Quizzes for student practice
+
+When an administrator enables Smart Quizzes, open **Course management → Smart Quizzes**. Instructors can build the
+question pool, and instructors and editors can review it while student practice is still off.
+
+Choose **Enable student practice** when you want the **Smart Quizzes** tab to appear in the student course menu.
+Students can start an ungraded quiz once the pool contains eligible questions from released lecture units.
+A question qualifies if you approve it or if the automated review accepts it without flagging it. Students who open
+the tab before questions are ready see a waiting message. For attachment units, students can practice once both the unit and the
+attachment are available. Practice withholds questions from the entire unit while any slide is hidden or the attachment
+has a separate student PDF, because the pool uses the original PDF to generate questions.
+
+Use **Overnight generation** to generate questions for new or changed lecture material. You can turn it on while
+preparing the course, or use **Build now** to prepare a pool manually. Turning on student practice leaves the build
+schedule as you set it.
+
+<Image src={smartQuizzesCourseAccess} alt="Smart Quizzes in course management with student practice and overnight generation both off" size={ImageSize.large} caption="Instructors choose when students get access and when questions are generated." />
+
+To withdraw access, choose **Disable student practice** and confirm. Students lose access to ongoing quizzes and
+their history. Re-enabling practice restores access to saved attempts. Your question pool and scheduled builds are kept.
 
 ## Manage Quizzes
 

@@ -112,7 +112,7 @@ class ExamPracticeGradeTest {
         exam = new Exam();
         exam.setId(1L);
         exam.setCourse(course);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setExamMaxPoints(100);
         User student = new User();
         student.setId(1L);
@@ -718,7 +718,7 @@ class ExamPracticeGradeTest {
         var source = new Exam();
         source.setId(2L);
         source.setCourse(exam.getCourse());
-        source.setExamMode(ExamMode.TEST);
+        source.setExamMode(ExamMode.PRACTICE);
         source.setExamMaxPoints(20);
         source.setNumberOfCorrectionRoundsInExam(1);
         var group = new ExerciseGroup();

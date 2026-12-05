@@ -626,6 +626,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AttachmentVideoUnit'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/student-practice:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateStudentPracticeAccess
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+        required: true
+      responses:
+        '204': {description: No Content}
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -684,6 +700,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/overnight-generation:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: updateOvernightGeneration
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
+        required: true
+      responses:
+        '204': {description: No Content}
   /api/hyperion/courses/{courseId}/quiz-question-pool/lecture-units/{lectureUnitId}/relevance:
     put:
       tags: [hyperion-quiz-question-pool]
@@ -2266,6 +2298,13 @@ paths:
                 type: array
                 items: {type: string, maxLength: 128}
                 maxItems: 500
+  /api/global-search/admin/coverage/refresh:
+    post:
+      tags: [ingestion-coverage]
+      operationId: refreshCoverage
+      responses:
+        '200': {description: Coverage recomputation completed}
+        '503': {description: Coverage could not be recomputed}
   /api/assessment/exercises/{exerciseId}/tutor-participations:
     post:
       tags: [tutor-participation]
@@ -3872,6 +3911,104 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ExerciseGenerationWedgedSlot'}
+  /api/global-search/admin/index/overview:
+    get:
+      tags: [ingestion-coverage]
+      operationId: getIndexOverview
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IndexOverview'}
+  /api/global-search/admin/coverage:
+    get:
+      tags: [ingestion-coverage]
+      operationId: getStoredCoverage
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [COMPLETE, INCOMPLETE, EMPTY]
+      - name: active
+        in: query
+        required: false
+        schema: {type: boolean}
+      - name: search
+        in: query
+        required: false
+        schema: {type: string}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Total-Count:
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IngestionCoverage'}
+  /api/global-search/admin/coverage/page:
+    get:
+      tags: [ingestion-coverage]
+      operationId: getLiveCoveragePage
+      parameters:
+      - name: search
+        in: query
+        required: false
+        schema: {type: string}
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema: {type: integer, default: 0, minimum: 0}
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema: {type: integer, default: 20, minimum: 1}
+      - name: sort
+        in: query
+        description: 'Sorting criteria in the format: property,(asc|desc). Default
+          sort order is ascending. Multiple sort criteria are supported.'
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Total-Count:
+              style: simple
+              schema: {type: integer, format: int64}
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/IngestionCoverage'}
   /api/global-search/admin/courses/{courseId}/units/{unitId}/content:
     get:
       tags: [ingestion-browser]
@@ -5185,6 +5322,7 @@ components:
         indexed: {type: integer, format: int64}
         missing: {type: integer, format: int64}
         orphaned: {type: integer, format: int64}
+      required: [expected, indexed, missing, orphaned, type]
     ResultSimple:
       type: object
       properties:
@@ -5807,6 +5945,7 @@ components:
         typeCounts:
           type: array
           items: {$ref: '#/components/schemas/IngestionTypeCount'}
+      required: [contentGaps, contentPresence, entities, missingEntities, typeCounts]
     Team:
       type: object
       properties:
@@ -5855,8 +5994,12 @@ components:
       type: object
       properties:
         lectureUnitId: {type: integer, format: int64}
-        title: {type: string}
-        kind: {type: string}
+        title:
+          type: [string, 'null']
+        kind:
+          type: string
+          enum: [slides, transcript]
+      required: [kind, lectureUnitId]
     QuizQuestionGenerationResponse:
       type: object
       description: Response containing generated quiz questions
@@ -6212,7 +6355,9 @@ components:
     IndexedContentObject:
       type: object
       properties:
-        ingestedAt: {type: string, format: date-time}
+        ingestedAt:
+          type: [string, 'null']
+          format: date-time
         properties:
           type: object
           additionalProperties: {}
@@ -6737,8 +6882,12 @@ components:
       properties:
         type: {type: string}
         entityId: {type: integer, format: int64}
-        title: {type: string}
-        lectureId: {type: integer, format: int64}
+        title:
+          type: [string, 'null']
+        lectureId:
+          type: [integer, 'null']
+          format: int64
+      required: [entityId, type]
     CreateExerciseVariantGroup:
       type: object
       properties:
@@ -7578,6 +7727,7 @@ components:
           type: array
           items: {type: integer, format: int64}
           uniqueItems: true
+      required: [key, orphanedUnitIds, unitIds]
     DragAndDropQuizQuestionWithSolution:
       required: [type]
       type: object
@@ -7888,6 +8038,31 @@ components:
           description: The review decision
           enum: [PENDING, APPROVED, EXCLUDED]
       required: [reviewState]
+    IngestionCoverage:
+      type: object
+      properties:
+        courseId: {type: integer, format: int64}
+        courseTitle:
+          type: [string, 'null']
+        releaseDate:
+          type: [string, 'null']
+          format: date-time
+        active: {type: boolean}
+        semester:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [COMPLETE, INCOMPLETE, EMPTY]
+        coverageGapScore: {type: integer, format: int32}
+        computedAt: {type: string, format: date-time}
+        lastIngestedAt:
+          type: [string, 'null']
+          format: date-time
+        typeCounts:
+          type: array
+          items: {$ref: '#/components/schemas/IngestionTypeCount'}
+      required: [active, computedAt, courseId, courseTitle, coverageGapScore, lastIngestedAt,
+        releaseDate, semester, status, typeCounts]
     DragAndDropSubmittedAnswerFromStudent:
       required: [mappings, questionId, type]
       type: object
@@ -7920,11 +8095,15 @@ components:
       properties:
         type: {type: string}
         entityId: {type: integer, format: int64}
-        title: {type: string}
-        ingestedAt: {type: string, format: date-time}
+        title:
+          type: [string, 'null']
+        ingestedAt:
+          type: [string, 'null']
+          format: date-time
         properties:
           type: object
           additionalProperties: {}
+      required: [entityId, type]
     CompetencyExerciseLink:
       type: object
       properties:
@@ -8729,6 +8908,7 @@ components:
         id: {type: integer, format: int64}
         title: {type: string}
         active: {type: boolean}
+      required: [active, id]
     GradingScale:
       type: object
       properties:
@@ -9290,6 +9470,17 @@ components:
         totalUsdComplete: {type: boolean, description: Whether every recorded request
             has a USD cost}
       required: [totalUsdComplete]
+    IndexOverview:
+      type: object
+      properties:
+        weaviateReachable: {type: boolean}
+        weaviateAddress: {type: string}
+        irisEnabled: {type: boolean}
+        irisReachable: {type: boolean}
+        collections:
+          type: array
+          items: {$ref: '#/components/schemas/IndexedCollectionCount'}
+      required: [collections, irisEnabled, irisReachable, weaviateAddress, weaviateReachable]
     MultipleChoiceSubmittedAnswerFromLiveClient:
       required: [type]
       type: object
@@ -9308,10 +9499,16 @@ components:
       properties:
         type: {type: string}
         entityId: {type: integer, format: int64}
-        title: {type: string}
-        lectureId: {type: integer, format: int64}
-        ingestedAt: {type: string, format: date-time}
+        title:
+          type: [string, 'null']
+        lectureId:
+          type: [integer, 'null']
+          format: int64
+        ingestedAt:
+          type: [string, 'null']
+          format: date-time
         expected: {type: boolean}
+      required: [entityId, expected, type]
     ShortAnswerSubmittedText:
       type: object
       properties:
@@ -9575,6 +9772,13 @@ components:
         text: {type: string, maxLength: 255, minLength: 0}
         spotId: {type: integer, format: int64}
       required: [spotId, text]
+    IndexedCollectionCount:
+      type: object
+      properties:
+        collection: {type: string}
+        count: {type: integer, format: int64}
+        readable: {type: boolean}
+      required: [collection, readable]
     BonusRequest:
       type: object
       properties:
@@ -9688,12 +9892,18 @@ components:
           type: string
           default: after-quiz-end
           enum: [after-quiz-end]
+    QuizQuestionPoolToggle:
+      type: object
+      properties:
+        enabled: {type: boolean, description: Whether to enable this setting for the
+            course}
+      required: [enabled]
     HyperionCourseSettings:
       type: object
       description: Hyperion settings of one course
       properties:
-        poolGenerationEnabled: {type: boolean, description: Whether the quiz question
-            pool is generated automatically for new lecture material}
+        poolGenerationEnabled: {type: boolean, description: Whether to generate the
+            pool overnight. Omit on update to keep the current preference.}
         singleChoiceQuestionsPerLectureUnit: {type: integer, format: int32, description: Single-choice
             questions the pool holds per lecture unit and competency, maximum: 60,
           minimum: 1}
@@ -9717,9 +9927,10 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        studentPracticeEnabled: {type: boolean, description: Whether students may
+            use Smart Quizzes in this course. Absent from generation snapshots., readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
-        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerLectureUnit, poolGenerationEnabled,
-        singleChoiceQuestionsPerLectureUnit]
+        multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerLectureUnit, singleChoiceQuestionsPerLectureUnit]
     QuizQuestionPoolBuildStart:
       type: object
       description: Outcome of a request to build a course's quiz question pool

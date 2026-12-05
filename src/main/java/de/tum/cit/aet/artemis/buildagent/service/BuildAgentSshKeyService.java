@@ -34,7 +34,6 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 
 @Lazy(false)
 @Service
@@ -96,7 +95,7 @@ public class BuildAgentSshKeyService {
             try (OutputStream outputStream = Files.newOutputStream(temporaryKey)) {
                 new OpenSSHKeyPairResourceWriter().writePrivateKey(newKeyPair, null, new OpenSSHKeyEncryptionContext(), outputStream);
             }
-            FileUtil.publishAtomically(temporaryKey, directory.resolve(PRIVATE_KEY_FILENAME));
+            TempFileUtilService.publishAtomically(temporaryKey, directory.resolve(PRIVATE_KEY_FILENAME));
         }
         finally {
             Files.deleteIfExists(temporaryKey);
