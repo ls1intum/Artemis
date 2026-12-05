@@ -72,7 +72,7 @@ export interface BooleanDetail extends DetailBase {
 
 interface MarkdownDetail extends DetailBase {
     type: DetailType.Markdown;
-    data: { innerHtml?: SafeHtml | null };
+    data: { innerHtml?: SafeHtml | null; isExerciseStatement?: boolean };
 }
 
 interface GradingCriteriaDetail extends DetailBase {

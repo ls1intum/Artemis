@@ -1,6 +1,7 @@
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { Component, TemplateRef, ViewEncapsulation, computed, inject, input } from '@angular/core';
 import { isEmpty } from 'lodash-es';
+import { ExerciseStatementStylesDirective } from 'app/foundation/directives/exercise-statement-styles.directive';
 import { FeatureToggle } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ButtonSize } from 'app/shared-ui/components/buttons/button/button.component';
 import { ModelingExerciseService } from 'app/modeling/manage/services/modeling-exercise.service';
@@ -56,6 +57,7 @@ export enum DetailType {
     styleUrls: ['./detail-overview-list.component.css'],
     encapsulation: ViewEncapsulation.None,
     imports: [
+        ExerciseStatementStylesDirective,
         TumAetUiButtonDirective,
         NgOptimizedImage,
         DetailOverviewNavigationBarComponent,

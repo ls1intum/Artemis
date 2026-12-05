@@ -41,6 +41,7 @@
                 #assignmentMarkdown
                 class="markdown-editor"
                 [domainActions]="domainActionsProblemStatement"
+                [exerciseStatementPreview]="true"
                 [markdown]="fileUploadExercise().problemStatement"
                 (markdownChange)="exerciseState.patch('problemStatement', $event)"
             />

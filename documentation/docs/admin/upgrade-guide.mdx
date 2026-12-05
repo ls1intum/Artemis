@@ -298,6 +298,14 @@ inodes inherit on Linux.
     A previous Artemis version can still run on the new schema, but a request that registers a student twice fails there with a database error.
 </Callout>
 
+### 10.8: Embedded Exercise Stylesheets
+
+Artemis 10.8 filters embedded `<style>` blocks and general inline styles when displaying Markdown.
+Exercises that relied on a shared stylesheet can lose formatting after the upgrade. Their stored source
+is preserved. Starting with 10.9, administrators can [configure a scoped exercise stylesheet](/admin/production-setup/customization#style-exercise-problem-statements)
+through **Administration → Exercise styles** or provision the same file during deployment to restore formatting for existing classes. Inline SVG drawing styles such as fill, stroke and line width
+are also supported in 10.9.
+
 ### 10.8: Configuration Keys That Spring Cannot Bind Any More
 
 Artemis now refuses to start when the configuration sets a key that Spring Boot or one of its libraries marks as removed or deprecated without a replacement key of the same type (`spring.properties.migrator.fail: on-error`, using `spring-boot-properties-migrator`). Before, such a key was ignored without a message, so a setting could stop working unnoticed.

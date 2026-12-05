@@ -43,6 +43,7 @@
                 #assignmentMarkdown
                 class="markdown-editor background-editor-color"
                 [domainActions]="domainActionsProblemStatement"
+                [exerciseStatementPreview]="true"
                 [markdown]="modelingExercise.problemStatement"
                 (markdownChange)="exerciseState.patch('problemStatement', $event)"
             />
