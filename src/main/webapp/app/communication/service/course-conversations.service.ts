@@ -1,5 +1,24 @@
 import { Injectable, OnDestroy, inject } from '@angular/core';
-import { EMPTY, Observable, ReplaySubject, Subject, Subscription, catchError, defer, filter, finalize, map, merge, of, switchMap, takeWhile, tap, throwError, timer } from 'rxjs';
+import {
+    EMPTY,
+    Observable,
+    ReplaySubject,
+    Subject,
+    Subscription,
+    catchError,
+    defer,
+    filter,
+    finalize,
+    map,
+    merge,
+    of,
+    switchMap,
+    take,
+    takeWhile,
+    tap,
+    throwError,
+    timer,
+} from 'rxjs';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
@@ -88,24 +107,27 @@ export class CourseConversationsService implements OnDestroy {
     private activeConversationSubscription?: Subscription;
     private conversationMembershipSubscription?: Subscription;
 
-    private userId!: number; // set in constructor from accountService.identity()
+    private userId!: number; // set in constructor from accountService.getAuthenticationState()
     private _courseId!: number; // set in setUpConversationService() before any read
 
     private _isServiceSetup$: ReplaySubject<boolean> = new ReplaySubject<boolean>(1);
 
     constructor() {
-        void this.accountService.identity().then((user: User | undefined) => {
-            if (!user) {
-                return;
-            }
-            this.userId = user.id!;
-            const conversationTopic = `/topic/user/${this.userId}/notifications/conversations`;
-            this.activeConversationSubscription = this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic).subscribe((postDTO: PostBroadcastDTO) => {
-                if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post?.author?.id !== this.userId) {
-                    this.handleNewMessage(postDTO.post?.conversation?.id);
-                }
+        this.accountService
+            .getAuthenticationState()
+            .pipe(
+                filter((user): user is User => !!user),
+                take(1),
+            )
+            .subscribe((user: User) => {
+                this.userId = user.id!;
+                const conversationTopic = `/topic/user/${this.userId}/notifications/conversations`;
+                this.activeConversationSubscription = this.websocketService.subscribe<PostBroadcastDTO>(conversationTopic).subscribe((postDTO: PostBroadcastDTO) => {
+                    if (postDTO.action === CommunicationCrudAction.CREATE && postDTO.post?.author?.id !== this.userId) {
+                        this.handleNewMessage(postDTO.post?.conversation?.id);
+                    }
+                });
             });
-        });
     }
 
     ngOnDestroy(): void {

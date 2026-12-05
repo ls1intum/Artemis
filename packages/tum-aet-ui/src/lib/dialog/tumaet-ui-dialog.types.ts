@@ -61,8 +61,6 @@ export class TumAetUiDialogRef<R = unknown, T = unknown> {
             this.resolveResult = resolve;
             this.rejectResult = reject;
         });
-        // Observable-only consumers need not attach a rejection handler for cancellation.
-        void this.result.catch(() => {});
     }
 
     /** Set an Angular input, including signal inputs, on the dialog's content component. */
@@ -87,6 +85,8 @@ export class TumAetUiDialogRef<R = unknown, T = unknown> {
         this.settled = true;
         this.dispose();
         if (dismissed) {
+            // Observable-only consumers need not attach a rejection handler for cancellation.
+            void this.result.catch(() => {});
             this.rejectResult(reason);
             this.dismissEvents.next(reason);
         } else {

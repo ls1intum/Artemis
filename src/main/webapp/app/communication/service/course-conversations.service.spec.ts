@@ -61,19 +61,19 @@ describe('CourseConversationsService', () => {
         groupChat = generateExampleGroupChatDTO({ id: 1 });
         oneToOneChat = generateOneToOneChatDTO({ id: 2 });
         channel = generateExampleChannelDTO({ id: 3 } as ChannelDTO);
+        // The service subscribes to its websocket topic as soon as it is created, so the stub has to be in place first.
+        websocketService = TestBed.inject(WebsocketService);
+        receiveMockSubject = new Subject<ConversationWebsocketDTO>();
+        vi.spyOn(websocketService, 'subscribe').mockReturnValue(receiveMockSubject.asObservable());
         courseConversationsService = TestBed.inject(CourseConversationsService);
         groupChatService = TestBed.inject(GroupChatService);
         oneToOneChatService = TestBed.inject(OneToOneChatService);
         channelService = TestBed.inject(ChannelService);
-        websocketService = TestBed.inject(WebsocketService);
         conversationService = TestBed.inject(ConversationService);
         alertService = TestBed.inject(AlertService);
 
         vi.spyOn(conversationService, 'getConversationsOfUser').mockReturnValue(of(new HttpResponse({ body: [groupChat, oneToOneChat, channel] })));
         vi.spyOn(conversationService, 'convertServerDates').mockImplementation((conversation) => conversation);
-
-        receiveMockSubject = new Subject<ConversationWebsocketDTO>();
-        vi.spyOn(websocketService, 'subscribe').mockReturnValue(receiveMockSubject.asObservable());
     });
 
     afterEach(() => {
