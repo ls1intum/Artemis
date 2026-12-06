@@ -1,5 +1,10 @@
 {
     "error": {
+        "invalidKeyFormat": "Failed to save SSH key. Make sure the key is in a valid and supported format.",
+        "keyNotAccepted": "Failed to save SSH key. The provided key cannot be added. Check that you have not added it before, or use a different key.",
+        "keyLabelTooLong": "Failed to save SSH key. The key label is limited to 50 characters.",
+        "keyExpiryDateInPast": "Failed to save SSH key. The expiry date must not lie in the past.",
+        "tooManyKeys": "Failed to save SSH key. You reached the maximum number of keys. Delete a key you no longer use first.",
         "branchRegexNotSupported": "The branch regex uses syntax that is not supported. Use literal characters, classes such as [a-z0-9-], groups with alternatives, the anchors ^ and $, and the quantifiers * + ? and counted repetitions with counts up to 1000. A repeated group may not contain alternatives, quantifiers or anchors. Every alternative inside a group must require at least one character.",
         "stagedContentNotAllowed": {
             "unreadable": "The staged repository content could not be checked. Try again.",

@@ -1,5 +1,5 @@
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
-import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
+import { TumAetUiTableEmptyLayoutActionsDirective, TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
 import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { NgClass } from '@angular/common';
 import dayjs, { Dayjs } from 'dayjs/esm';
@@ -106,6 +106,7 @@ export enum TutorialGroupDetailAccessLevel {
     selector: 'jhi-tutorial-group-detail',
     imports: [
         TumAetUiTableDirective,
+        TumAetUiTableEmptyLayoutActionsDirective,
         TumAetUiTableLayoutComponent,
         ProfilePictureComponent,
         FaIconComponent,

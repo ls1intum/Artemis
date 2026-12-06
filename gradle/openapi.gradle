@@ -82,7 +82,7 @@
 
     // Two specifications come from the same server, one per run. ./gradlew generateOpenApiDocs writes the application
     // specification, which feeds the generated Angular client. ./gradlew generateOpenApiDocs -PopenApiGroup=agent writes the
-    // agent specification, which lists only the endpoints a personal access token can call (see
+    // agent specification, which lists only the endpoints an agent token can call (see
     // OpenAPIConfiguration#agentApi) and is published on the documentation site, so it is written there directly.
     def openApiGroup = project.findProperty("openApiGroup")
 

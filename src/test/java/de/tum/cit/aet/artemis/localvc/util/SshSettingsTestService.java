@@ -24,7 +24,7 @@ import de.tum.cit.aet.artemis.core.util.RequestUtilService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.UserSshPublicKeyService;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
-import de.tum.cit.aet.artemis.programming.dto.UserSshPublicKeyDTO;
+import de.tum.cit.aet.artemis.programming.dto.GetUserSshPublicKeyDTO;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 
 @Lazy
@@ -73,11 +73,11 @@ public class SshSettingsTestService {
         var validKey = createNewValidSSHKey(user, sshKey1);
         request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
 
-        List<UserSshPublicKey> response = request.getList(requestPrefix + "public-keys", HttpStatus.OK, UserSshPublicKey.class);
+        List<GetUserSshPublicKeyDTO> response = request.getList(requestPrefix + "public-keys", HttpStatus.OK, GetUserSshPublicKeyDTO.class);
         assertThat(response.size()).isEqualTo(1);
-        UserSshPublicKey userKey = response.getFirst();
+        GetUserSshPublicKeyDTO userKey = response.getFirst();
 
-        request.get(requestPrefix + "public-keys/" + userKey.getId(), HttpStatus.OK, UserSshPublicKey.class);
+        request.get(requestPrefix + "public-keys/" + userKey.id(), HttpStatus.OK, GetUserSshPublicKeyDTO.class);
     }
 
     // Test
@@ -150,7 +150,7 @@ public class SshSettingsTestService {
 
         var answer = request.postWithoutResponseBody(requestPrefix + "public-keys", expiredKey, HttpStatus.BAD_REQUEST, null);
 
-        assertThat(answer.getContentAsString()).contains("keyExpiryDateInPast");
+        assertThat(answer.getContentAsString()).contains("fieldErrors", "expiryDate", "Future");
         assertThat(userSshPublicKeyRepository.findAllByUserId(user.getId())).isEmpty();
 
         expiredKey.setExpiryDate(ZonedDateTime.now().plusDays(1));
@@ -183,7 +183,7 @@ public class SshSettingsTestService {
         request.postWithResponseBody(requestPrefix + "public-keys", validKey, String.class, HttpStatus.OK);
 
         request.delete(requestPrefix + "public-keys/3443", HttpStatus.FORBIDDEN);
-        request.get(requestPrefix + "public-keys/43443", HttpStatus.FORBIDDEN, UserSshPublicKeyDTO.class);
+        request.get(requestPrefix + "public-keys/43443", HttpStatus.FORBIDDEN, GetUserSshPublicKeyDTO.class);
     }
 
     // Test

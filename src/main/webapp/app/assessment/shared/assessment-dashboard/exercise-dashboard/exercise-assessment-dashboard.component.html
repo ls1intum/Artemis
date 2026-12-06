@@ -238,14 +238,14 @@
                 @if (exercise().type === ExerciseType.PROGRAMMING) {
                     <div class="w-full">
                         <h4 jhiTranslate="artemisApp.exerciseAssessmentDashboard.exampleSolution"></h4>
-                        <!-- The exercise ID is needed for the repository-scoped token, while the online IDE is intentionally disabled for the solution clone. -->
+                        <!-- The exercise ID is needed for the staff git token, while the online IDE is intentionally disabled for the solution clone. -->
                         <jhi-code-button
                             size="small"
                             [allowOnlineIde]="false"
                             [repositoryUri]="programmingExercise().solutionParticipation?.repositoryUri || ''"
                             [repositoryViewLink]="['/course-management', courseId(), 'programming-exercises', exerciseId(), 'repository', 'SOLUTION']"
                             [exerciseId]="exerciseId()"
-                            [vcsAccessTokenSourceInfo]="{ returnedTokenType: 'repository-token', repositoryType: RepositoryType.SOLUTION }"
+                            [gitTokenSourceInfo]="{ tokenType: 'staff', repositoryType: RepositoryType.SOLUTION }"
                         />
                     </div>
                 }
