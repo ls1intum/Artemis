@@ -25,6 +25,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.server.session.ServerSession;
@@ -183,6 +184,19 @@ class GitPublickeyAuthenticatorServiceTest {
 
         assertThat(authenticatorService.authenticate("ge12abc", acceptedKey, session)).isTrue();
         verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
+    }
+
+    @Test
+    void authenticate_withACertificateThatWasStoredEarlier_isRefusedBeforeLookingAtTheAccount() throws Exception {
+        var certificateAuthority = KeyPairGenerator.getInstance("EC").generateKeyPair();
+        PublicKey certificate = OpenSshCertificateBuilder.userCertificate().id("test").publicKey(publicKey("P-521")).sign(certificateAuthority);
+        withStoredKey(storedKey(certificate, null));
+
+        // Certificates could be added once but never authenticated. This holds whatever the switch for the earlier keys says, here it is on.
+        assertThat(authenticatorService.authenticate("ge12abc", certificate, session)).isFalse();
+
+        verify(userRepository, never()).findById(any());
+        verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
     }
 
     @Test

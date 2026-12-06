@@ -93,8 +93,8 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
     }
 
     /**
-     * Tries to authenticate a user by the provided key. A key of a type or size that can no longer be added is refused while {@link Feature#SshLegacyUserKeys} is
-     * switched off.
+     * Tries to authenticate a user by the provided key. A certificate is always refused. A key of a type or size that can no longer be added is refused while
+     * {@link Feature#SshLegacyUserKeys} is switched off.
      *
      * @param storedKey   The key stored in the Artemis database
      * @param providedKey The key provided by the user for authentication
@@ -103,9 +103,16 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
      * @return true if the authentication succeeds, and false if it doesn't
      */
     private boolean authenticateUser(UserSshPublicKey storedKey, PublicKey providedKey, ServerSession session) {
+        SshPublicKeyTypes.Acceptance acceptance = SshPublicKeyTypes.classify(providedKey);
+        // A certificate that was stored before certificates were refused never matched its stored copy, because two certificate objects are not equal. Refusing
+        // it here keeps that from depending on the SSH library, and Artemis knows no authority whose signature it could trust.
+        if (acceptance == SshPublicKeyTypes.Acceptance.CERTIFICATE_NOT_ACCEPTED) {
+            log.info("Refusing SSH authentication from {} with a certificate, because a user can only authenticate with a public key", session.getClientAddress());
+            return false;
+        }
         // Such a key can no longer be added, but earlier ones stay valid until an administrator switches them off. The switch is read for every attempt, so it
         // takes effect on all nodes at once and before the key, the account or the rate limit are looked at. Build agents are not affected.
-        if (!SshPublicKeyTypes.isAccepted(providedKey) && !featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)) {
+        if (acceptance != SshPublicKeyTypes.Acceptance.ACCEPTED && !featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)) {
             log.info("Refusing SSH authentication from {} with a key of a type that can no longer be added because the feature {} is switched off", session.getClientAddress(),
                     Feature.SshLegacyUserKeys);
             return false;

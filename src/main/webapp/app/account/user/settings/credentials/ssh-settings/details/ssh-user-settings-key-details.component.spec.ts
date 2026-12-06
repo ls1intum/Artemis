@@ -13,7 +13,7 @@ import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsKeyDetailsComponent } from 'app/account/user/settings/credentials/ssh-settings/details/ssh-user-settings-key-details.component';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
-import { ECDSA_P521, ED25519, RSA_2048, RSA_4096 } from 'test/helpers/sample/ssh-public-keys';
+import { ECDSA_P521, ECDSA_P521_CERTIFICATE, ED25519, RSA_2048, RSA_4096 } from 'test/helpers/sample/ssh-public-keys';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsKeyDetailsComponent>;
@@ -116,18 +116,21 @@ describe('SshUserSettingsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'keyTypeNotAccepted', 'rsaKeyTooShort', 'keyTooLong'])('should show the message of the error %s', (errorKey) => {
-        sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
-        comp.ngOnInit();
-        comp.displayedSshKey = mockKey;
-        comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
-        comp.displayedKeyLabel = 'label';
+    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'certificateNotAccepted', 'keyTypeNotAccepted', 'rsaKeyTooShort', 'keyTooLong'])(
+        'should show the message of the error %s',
+        (errorKey) => {
+            sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
+            comp.ngOnInit();
+            comp.displayedSshKey = mockKey;
+            comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
+            comp.displayedKeyLabel = 'label';
 
-        comp.saveSshKey();
+            comp.saveSshKey();
 
-        expect(alertServiceMock.error).toHaveBeenCalledWith(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
-        expect(router.navigate).not.toHaveBeenCalled();
-    });
+            expect(alertServiceMock.error).toHaveBeenCalledWith(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
+            expect(router.navigate).not.toHaveBeenCalled();
+        },
+    );
 
     describe('key hint', () => {
         beforeEach(() => {
@@ -147,12 +150,18 @@ describe('SshUserSettingsComponent', () => {
             fixture.detectChanges();
             const saveDisabled = () => fixture.debugElement.query(By.css('[data-testid="saveSshKeyButton"]')).componentInstance.disabled();
             expect(query('sshKeyTypeAdvice')).not.toBeNull();
+            expect(query('sshCertificateHint')).toBeNull();
             expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
 
             await paste(ED25519);
             expect(query('sshKeyTypeHint')).not.toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(ECDSA_P521_CERTIFICATE);
+            expect(query('sshCertificateHint')).not.toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
             expect(saveDisabled()).toBe(true);
 
             await paste(RSA_2048);
@@ -166,6 +175,7 @@ describe('SshUserSettingsComponent', () => {
             expect(saveDisabled()).toBe(false);
 
             await paste(ECDSA_P521);
+            expect(query('sshCertificateHint')).toBeNull();
             expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(false);

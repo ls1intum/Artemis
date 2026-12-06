@@ -48,6 +48,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly documentationType: DocumentationType = 'SshSetup';
     private readonly validationErrorKeys = [
         'invalidKeyFormat',
+        'certificateNotAccepted',
         'keyTypeNotAccepted',
         'rsaKeyTooShort',
         'keyTooLong',

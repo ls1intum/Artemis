@@ -35,8 +35,8 @@ public class UserSshPublicKeyService {
     public static final int MAX_KEYS_PER_USER = 50;
 
     /**
-     * The longest public key line, in characters, that the database column holds. Keys of the accepted types are shorter, apart from RSA keys beyond 4096 bits and
-     * certificates with an RSA subject key or much additional data.
+     * The longest public key line, in characters, that the database column holds. Keys of the accepted types are shorter, apart from RSA keys far beyond 4096 bits
+     * and lines with a very long comment.
      */
     private static final int MAX_PUBLIC_KEY_LENGTH = 1000;
 
@@ -47,8 +47,7 @@ public class UserSshPublicKeyService {
     }
 
     /**
-     * Registers an SSH public key for a user. Only the key types and sizes that {@link SshPublicKeyTypes} accepts can be added; for a certificate, the key of its
-     * subject decides.
+     * Registers an SSH public key for a user. Only the key types and sizes that {@link SshPublicKeyTypes} accepts can be added, and no certificates.
      * The key line must fit into the database column. Keys must have a unique SHA-512 fingerprint. The error for a duplicate is the same regardless of which user
      * owns it.
      * A user can have at most {@link #MAX_KEYS_PER_USER} keys and an expiry date must not lie in the past.
@@ -59,12 +58,15 @@ public class UserSshPublicKeyService {
      */
     public void createSshKeyForUser(User user, AuthorizedKeyEntry keyEntry, UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
         PublicKey publicKey = keyEntry.resolvePublicKey(null, null, null);
-        SshPublicKeyTypes.Acceptance acceptance = SshPublicKeyTypes.classify(publicKey);
-        if (acceptance == SshPublicKeyTypes.Acceptance.RSA_KEY_TOO_SHORT) {
-            throw new BadRequestAlertException("RSA keys need at least " + SshPublicKeyTypes.MINIMUM_RSA_KEY_BITS + " bits", "SSH key", "rsaKeyTooShort", true);
-        }
-        if (acceptance == SshPublicKeyTypes.Acceptance.KEY_TYPE_NOT_ACCEPTED) {
-            throw new BadRequestAlertException("Only ECDSA keys on P-384 or P-521 and RSA keys are accepted", "SSH key", "keyTypeNotAccepted", true);
+        switch (SshPublicKeyTypes.classify(publicKey)) {
+            case CERTIFICATE_NOT_ACCEPTED ->
+                throw new BadRequestAlertException("Certificates are not accepted, add the public key itself", "SSH key", "certificateNotAccepted", true);
+            case RSA_KEY_TOO_SHORT ->
+                throw new BadRequestAlertException("RSA keys need at least " + SshPublicKeyTypes.MINIMUM_RSA_KEY_BITS + " bits", "SSH key", "rsaKeyTooShort", true);
+            case KEY_TYPE_NOT_ACCEPTED -> throw new BadRequestAlertException("Only ECDSA keys on P-384 or P-521 and RSA keys are accepted", "SSH key", "keyTypeNotAccepted", true);
+            case ACCEPTED -> {
+                // continue with the checks below
+            }
         }
         if (sshPublicKey.publicKey().length() > MAX_PUBLIC_KEY_LENGTH) {
             throw new BadRequestAlertException("The key is longer than " + MAX_PUBLIC_KEY_LENGTH + " characters", "SSH key", "keyTooLong", true);

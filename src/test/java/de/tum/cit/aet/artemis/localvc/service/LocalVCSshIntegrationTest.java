@@ -16,6 +16,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Arrays;
@@ -23,6 +24,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ClientChannelEvent;
@@ -31,6 +33,7 @@ import org.apache.sshd.client.future.ConnectFuture;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
 import org.apache.sshd.common.session.helpers.AbstractSession;
 import org.apache.sshd.server.session.ServerSession;
@@ -213,6 +216,29 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
             client.start();
             return connect(client, user, keyPair).isAuthenticated();
         }
+    }
+
+    /**
+     * A user cannot authenticate with an OpenSSH certificate, not even with one that was stored before certificates were refused when a key is added. The
+     * server hands the whole certificate to the authenticator, which refuses it. The key that the certificate names works on its own.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCertificateDoesNotAuthenticateButItsKeyDoes() throws Exception {
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        User user = userTestRepository.getUser();
+        userSshPublicKeyRepository.deleteAll();
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp521r1"));
+        KeyPair keyPair = generator.generateKeyPair();
+        PublicKey certificate = OpenSshCertificateBuilder.userCertificate().id("test").publicKey(keyPair.getPublic()).sign(generator.generateKeyPair());
+        userSshPublicKeyRepository.save(createNewPublicKey(HashUtils.getSha512Fingerprint(certificate), PublicKeyEntry.toString(certificate), user));
+
+        assertThatThrownBy(() -> authenticateOverSsh(user, new KeyPair(certificate, keyPair.getPrivate()))).isInstanceOf(SshException.class);
+
+        userSshPublicKeyRepository.save(createNewPublicKey(HashUtils.getSha512Fingerprint(keyPair.getPublic()), PublicKeyEntry.toString(keyPair.getPublic()), user));
+
+        assertThat(authenticateOverSsh(user, keyPair)).isTrue();
     }
 
     @Test

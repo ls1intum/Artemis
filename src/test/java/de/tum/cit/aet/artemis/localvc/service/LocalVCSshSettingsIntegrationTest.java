@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -71,11 +72,11 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     }
 
     @ParameterizedTest
-    @CsvSource({ "RSA-1024,false,rsaKeyTooShort", "RSA-2048,false,rsaKeyTooShort", "RSA-2048,true,rsaKeyTooShort", "Ed25519,false,keyTypeNotAccepted",
-            "Ed25519,true,keyTypeNotAccepted", "P-256,false,keyTypeNotAccepted", "P-256,true,keyTypeNotAccepted", "DSA,false,keyTypeNotAccepted",
-            "sk-ecdsa,false,keyTypeNotAccepted", "sk-ed25519,false,keyTypeNotAccepted" })
+    @CsvSource({ "RSA-1024,false,rsaKeyTooShort", "RSA-2048,false,rsaKeyTooShort", "Ed25519,false,keyTypeNotAccepted", "P-256,false,keyTypeNotAccepted",
+            "DSA,false,keyTypeNotAccepted", "sk-ecdsa,false,keyTypeNotAccepted", "sk-ed25519,false,keyTypeNotAccepted", "P-384,true,certificateNotAccepted",
+            "P-521,true,certificateNotAccepted", "RSA-2048,true,certificateNotAccepted", "RSA-3072,true,certificateNotAccepted", "Ed25519,true,certificateNotAccepted" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void rejectKeyOfATypeOrSizeThatIsNotAccepted(String kind, boolean useCertificate, String expectedErrorKey) throws Exception {
+    void rejectCertificateAndKeyOfATypeOrSizeThatIsNotAccepted(String kind, boolean useCertificate, String expectedErrorKey) throws Exception {
         User student = userTestRepository.getUser();
         String key = publicKey(kind, useCertificate);
 
@@ -87,11 +88,11 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     }
 
     @ParameterizedTest
-    @CsvSource({ "P-384,false", "P-384,true", "P-521,false", "P-521,true", "RSA-3072,false", "RSA-4096,false" })
+    @ValueSource(strings = { "P-384", "P-521", "RSA-3072", "RSA-4096" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void acceptKeyOfAnAcceptedTypeAndSize(String kind, boolean useCertificate) throws Exception {
+    void acceptKeyOfAnAcceptedTypeAndSize(String kind) throws Exception {
         User student = userTestRepository.getUser();
-        String key = publicKey(kind, useCertificate);
+        String key = publicKey(kind, false);
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
 
@@ -99,13 +100,29 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     }
 
     /**
-     * A certificate for an RSA key of an accepted size is longer than the column for the key, so it gets an answer that says so instead of a server error.
+     * The line of a key can start with options, as in an authorized_keys file. The key behind them decides, which is what the form relies on when it reads the key
+     * type.
+     */
+    @ParameterizedTest
+    @CsvSource({ "P-521,OK", "Ed25519,BAD_REQUEST" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void keyLineThatStartsWithOptionsIsJudgedByItsKey(String kind, HttpStatus expectedStatus) throws Exception {
+        User student = userTestRepository.getUser();
+        String key = "restrict,command=\"git upload-pack\" " + publicKey(kind, false);
+
+        request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), expectedStatus, null);
+
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).hasSize(expectedStatus == HttpStatus.OK ? 1 : 0);
+    }
+
+    /**
+     * A key line with a very long comment is longer than the column for the key, so it gets an answer that says so instead of a server error.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void rejectKeyThatIsTooLongToStore() throws Exception {
         User student = userTestRepository.getUser();
-        String key = publicKey("RSA-3072", true);
+        String key = publicKey("P-521", false) + " " + "comment".repeat(120);
 
         var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key),
                 HttpStatus.BAD_REQUEST, null);

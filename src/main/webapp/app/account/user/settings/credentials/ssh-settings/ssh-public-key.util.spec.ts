@@ -33,10 +33,11 @@ describe('findSshPublicKeyProblem', () => {
         ['an ECDSA P-384 key', ECDSA_P384],
         ['an RSA key with 3072 bits', RSA_3072],
         ['an RSA key with 4096 bits', RSA_4096],
-        ['a certificate for an ECDSA P-521 key', ECDSA_P521_CERTIFICATE],
-        ['a certificate for an RSA key with 3072 bits', RSA_3072_CERTIFICATE],
         ['a key without a comment', ECDSA_P521.split(' ').slice(0, 2).join(' ')],
         ['a key with surrounding whitespace', `  \n${ECDSA_P521}\n`],
+        ['a key after an option', `restrict ${ECDSA_P521}`],
+        ['a key after several options', `restrict,pty ${RSA_4096}`],
+        ['a key after an option with a quoted value', `command="echo AAAA and more",no-pty ${RSA_3072}`],
     ])('should find no problem with %s', (_description, keyLine) => {
         expect(findSshPublicKeyProblem(keyLine)).toBeUndefined();
     });
@@ -44,7 +45,7 @@ describe('findSshPublicKeyProblem', () => {
     it.each([
         ['an Ed25519 key', ED25519],
         ['an ECDSA P-256 key', ECDSA_P256],
-        ['a certificate for an ECDSA P-256 key', ECDSA_P256_CERTIFICATE],
+        ['an Ed25519 key after an option', `restrict ${ED25519}`],
         ['a security key on P-256', 'sk-ecdsa-sha2-nistp256@openssh.com AAAA student@laptop'],
         ['a security key on Ed25519', 'sk-ssh-ed25519@openssh.com AAAA student@laptop'],
         ['a DSA key', 'ssh-dss AAAA student@laptop'],
@@ -55,8 +56,18 @@ describe('findSshPublicKeyProblem', () => {
     });
 
     it.each([
+        ['an ECDSA P-521 key', ECDSA_P521_CERTIFICATE],
+        ['an ECDSA P-256 key', ECDSA_P256_CERTIFICATE],
+        ['an RSA key with 3072 bits', RSA_3072_CERTIFICATE],
+        ['an RSA key with 2048 bits', RSA_2048_CERTIFICATE],
+        ['an ECDSA P-521 key, after an option', `restrict ${ECDSA_P521_CERTIFICATE}`],
+    ])('should not accept a certificate for %s', (_description, keyLine) => {
+        expect(findSshPublicKeyProblem(keyLine)).toBe('certificateNotAccepted');
+    });
+
+    it.each([
         ['an RSA key with 2048 bits', RSA_2048],
-        ['a certificate for an RSA key with 2048 bits', RSA_2048_CERTIFICATE],
+        ['an RSA key with 2048 bits after an option', `no-pty ${RSA_2048}`],
     ])('should call %s too short', (_description, keyLine) => {
         expect(findSshPublicKeyProblem(keyLine)).toBe('rsaKeyTooShort');
     });
