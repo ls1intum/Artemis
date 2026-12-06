@@ -136,8 +136,8 @@ artemis:
         min: "3.2.1"
         recommended: "3.2.1"
       ios:
-        min: "3.0.0"
-        recommended: "3.0.0"
+        min: "3.2.0"
+        recommended: "3.2.0"
 
     # Theia configuration for online IDE functionality
     theia:
