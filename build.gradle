@@ -868,7 +868,7 @@ dependencies {
 
     // Lightweight JSON library needed for the internals of the MockRestServiceServer
     testImplementation "org.json:json:20260814"
-    structuralOracleGrader("de.tum.cit.ase:ares:2.2.1") {
+    structuralOracleGrader("de.tum.cit.ase:ares:2.2.2") {
         transitive = false
     }
 
