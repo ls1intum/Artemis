@@ -15,7 +15,7 @@
 
     <ng-template #footer>
         <div class="flex w-full flex-wrap items-center justify-between gap-2">
-            <tumaet-ui-button severity="secondary" variant="outlined" size="small" [disabled]="revoking()" (clicked)="dismiss()">
+            <tumaet-ui-button severity="secondary" variant="outlined" size="small" [disabled]="revoking()" (clicked)="remindMeTomorrow()">
                 <span jhiTranslate="artemisApp.userSettings.personalVcsAccessTokenNudge.remindLater"></span>
             </tumaet-ui-button>
             <div class="ms-auto flex flex-wrap items-center gap-2">

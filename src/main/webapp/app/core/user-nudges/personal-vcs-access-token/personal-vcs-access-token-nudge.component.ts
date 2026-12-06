@@ -10,6 +10,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { UserNudgeCoordinatorService } from 'app/core/user-nudges/user-nudge-coordinator.service';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiDialogComponent } from '@tumaet/ui-angular/dialog';
+import { EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY, LocalStorageService } from 'app/foundation/service/local-storage.service';
 
 @Component({
     selector: 'jhi-personal-vcs-access-token-nudge',
@@ -20,6 +21,7 @@ export class PersonalVcsAccessTokenNudgeComponent {
     private readonly userNudgeCoordinator = inject(UserNudgeCoordinatorService);
     private readonly accountService = inject(AccountService);
     private readonly alertService = inject(AlertService);
+    private readonly localStorageService = inject(LocalStorageService);
     private readonly router = inject(Router);
     private readonly destroyRef = inject(DestroyRef);
 
@@ -28,13 +30,16 @@ export class PersonalVcsAccessTokenNudgeComponent {
     readonly visible = signal(true);
     readonly revoking = signal(false);
 
-    dismiss(): void {
+    remindMeTomorrow(): void {
+        const currentDate = new Date();
+        const futureDate = new Date(currentDate.setDate(currentDate.getDate() + 1));
+        this.localStorageService.store<Date>(EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY, futureDate);
         this.userNudgeCoordinator.dismissActiveNudge();
     }
 
     goToSettings(): void {
         void this.router.navigate(['/user-settings/credentials']);
-        this.dismiss();
+        this.userNudgeCoordinator.dismissActiveNudge();
     }
 
     revokeToken(): void {
@@ -50,7 +55,7 @@ export class PersonalVcsAccessTokenNudgeComponent {
             )
             .subscribe({
                 next: () => {
-                    this.dismiss();
+                    this.userNudgeCoordinator.dismissActiveNudge();
                     this.alertService.success('artemisApp.userSettings.vcsAccessTokensSettingsPage.deleteSuccess');
                 },
                 error: (error) => {
