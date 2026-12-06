@@ -64,6 +64,8 @@ import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupSessionRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDetailSessionDTO;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance.SessionAttendance;
 import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupImportErrors;
 
 @Conditional(TutorialGroupEnabled.class)
@@ -156,14 +158,8 @@ public class TutorialGroupService {
     /**
      * Computes and sets the transient {@code averageAttendance} field for the given {@link TutorialGroup}.
      * <p>
-     * The method evaluates the attendance of up to the last three completed and valid sessions:
-     * <ul>
-     * <li>Fetches sessions from the tutorial group if they are already loaded; otherwise queries the repository.</li>
-     * <li>Filters for completed sessions (i.e., with an end date before now), active status, and non-null attendance.</li>
-     * <li>Sorts the sessions by start date in descending order and selects the most recent three.</li>
-     * <li>If no sessions remain after filtering, sets {@code averageAttendance} to {@code null}.</li>
-     * <li>Otherwise, calculates the arithmetic mean of attendance counts (rounded to nearest integer) and sets it.</li>
-     * </ul>
+     * The sessions come from the tutorial group if they are already loaded; otherwise they are queried from the repository.
+     * The definition of the average itself is shared with the detail page, see {@link TutorialGroupAttendance#averageAttendance}.
      *
      * @param tutorialGroup the {@link TutorialGroup} entity for which the attendance average should be computed
      */
@@ -177,20 +173,9 @@ public class TutorialGroupService {
             sessions = tutorialGroupSessionRepository.findAllByTutorialGroupId(tutorialGroup.getId());
         }
 
-        //@formatter:off
-        sessions.stream()
-            .filter(session -> session.getEnd().isBefore(ZonedDateTime.now()))
-            .filter(session -> TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()))
-            .filter(session -> session.getAttendanceCount() != null)
-            .sorted(Comparator.comparing(TutorialGroupSession::getStart).reversed())
-            .limit(3)
-            .mapToInt(TutorialGroupSession::getAttendanceCount)
-            .average()
-            .ifPresentOrElse(
-                value -> tutorialGroup.setAverageAttendance((int) Math.round(value)),
-                () -> tutorialGroup.setAverageAttendance(null)
-            );
-        //@formatter:on
+        List<SessionAttendance> sessionAttendances = sessions.stream().map(session -> new SessionAttendance(session.getStart(), session.getEnd(),
+                !TutorialGroupSessionStatus.ACTIVE.equals(session.getStatus()), session.getAttendanceCount())).toList();
+        tutorialGroup.setAverageAttendance(TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now()));
     }
 
     /**
@@ -631,7 +616,11 @@ public class TutorialGroupService {
             sessionDTOs = rawSessionDTOs.stream().map(TutorialGroupSessionDTO::from).toList();
         }
 
-        return TutorialGroupDetailDataDTO.from(rawGroupDTO, sessionDTOs, tutorChatId);
+        List<SessionAttendance> sessionAttendances = rawSessionDTOs.stream()
+                .map(session -> new SessionAttendance(session.start(), session.end(), session.isCancelled(), session.attendanceCount())).toList();
+        Double averageAttendance = TutorialGroupAttendance.averageAttendance(sessionAttendances, ZonedDateTime.now());
+
+        return TutorialGroupDetailDataDTO.from(rawGroupDTO, sessionDTOs, tutorChatId, averageAttendance);
     }
 
     /**

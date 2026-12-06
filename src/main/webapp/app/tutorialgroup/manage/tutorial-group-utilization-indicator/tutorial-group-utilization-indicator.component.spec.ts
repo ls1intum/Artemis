@@ -37,9 +37,10 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
         return fixture.debugElement.query(By.directive(TumAetUiProgressBarComponent))?.componentInstance;
     }
 
-    it('should express the average attendance as a percentage of the capacity', () => {
+    it('should show the attendance percentage the server computed', () => {
         tutorialGroup.capacity = 18;
         tutorialGroup.averageAttendance = 6;
+        tutorialGroup.attendancePercentage = 33;
         render(tutorialGroup);
 
         expect(component.utilization()).toBe(33);
@@ -59,9 +60,20 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
         const group = generateExampleTutorialGroup({ id: attendance + 1 });
         group.capacity = 100;
         group.averageAttendance = attendance;
+        group.attendancePercentage = attendance;
         render(group);
 
         expect(progressBar()?.severity()).toBe(expected);
+    });
+
+    it('should not compute a percentage itself when the server sent none', () => {
+        tutorialGroup.capacity = 18;
+        tutorialGroup.averageAttendance = 6;
+        tutorialGroup.attendancePercentage = undefined;
+        render(tutorialGroup);
+
+        expect(component.utilization()).toBeUndefined();
+        expect(progressBar()).toBeUndefined();
     });
 
     it('should fall back to the raw attendance when there is no capacity to divide by', () => {

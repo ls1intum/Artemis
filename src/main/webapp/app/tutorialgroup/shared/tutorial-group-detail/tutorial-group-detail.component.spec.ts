@@ -455,57 +455,33 @@ describe('TutorialGroupDetailComponent', () => {
         expect(noUpcomingEventDisclaimer).not.toBeNull();
     });
 
-    it('should compute the correct average attendance percentage', () => {
+    // The percentage is computed once on the server and shared with the list, so the page shows it as it is instead of averaging the sessions itself.
+    it('should show the attendance percentage the server computed, whatever the single sessions say', () => {
         const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
         const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 7,
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession, secondSession, thirdSession],
-            capacity: 10,
-        });
+        const sessions = [
+            createRawTutorialGroupSessionDTO({
+                id: 1,
+                start: nextSessionStart.subtract(2, 'week').toISOString(),
+                end: nextSessionEnd.subtract(2, 'week').toISOString(),
+                attendanceCount: 1,
+            }),
+            createRawTutorialGroupSessionDTO({
+                id: 2,
+                start: nextSessionStart.subtract(1, 'week').toISOString(),
+                end: nextSessionEnd.subtract(1, 'week').toISOString(),
+                attendanceCount: 2,
+            }),
+        ];
+        const tutorialGroup = createTutorialGroupDetailData({ sessions, capacity: 10, averageAttendance: 7, attendancePercentage: 70 });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
         expect(component.attendanceChartLabel()).toBe('Ø 70%');
     });
 
-    it('should expose no attendance chart label if no attendances were recorded', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession, secondSession, thirdSession],
-            capacity: 10,
-        });
+    it('should expose no attendance chart label if the server sent no attendance', () => {
+        const tutorialGroup = createTutorialGroupDetailData({ sessions: [createRawTutorialGroupSessionDTO()], capacity: 10 });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
@@ -513,255 +489,72 @@ describe('TutorialGroupDetailComponent', () => {
     });
 
     it('should show the average attendance count if no capacity is available', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 7,
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-            attendanceCount: undefined,
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-            attendanceCount: undefined,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({ sessions: [firstSession, secondSession, thirdSession] });
+        const tutorialGroup = createTutorialGroupDetailData({ sessions: [createRawTutorialGroupSessionDTO()], averageAttendance: 6.6 });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        // Only the first session has attendance (7); without a capacity the chart shows the average headcount, not a percentage.
+        // Without a capacity there is no percentage: the chart shows the average headcount.
         expect(component.attendanceChartLabel()).toBe('Ø 7');
     });
 
     it('should compute correct pieChartData', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 7,
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession, secondSession, thirdSession],
-            capacity: 10,
-        });
+        const tutorialGroup = createTutorialGroupDetailData({ capacity: 10, averageAttendance: 7, attendancePercentage: 70 });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
         const pieChartData = component.pieChartData();
-        expect(pieChartData).toBeDefined();
         expect(pieChartData).toHaveLength(2);
-        const firstCategory = pieChartData[0];
-        expect(firstCategory.name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.attended');
-        expect(firstCategory.value).toBe(70);
-        const secondCategory = pieChartData[1];
-        expect(secondCategory.name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended');
-        expect(secondCategory.value).toBe(30);
+        expect(pieChartData[0].name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.attended');
+        expect(pieChartData[0].value).toBe(70);
+        expect(pieChartData[1].name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended');
+        expect(pieChartData[1].value).toBe(30);
     });
 
-    it('should expose correct pieChartData if no capacity set for group', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 7,
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({ sessions: [firstSession, secondSession, thirdSession] });
+    it('should not let the attended part of the pie chart exceed the whole', () => {
+        const tutorialGroup = createTutorialGroupDetailData({ capacity: 10, averageAttendance: 12, attendancePercentage: 120 });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
         const pieChartData = component.pieChartData();
-        expect(pieChartData).toBeDefined();
-        expect(pieChartData).toHaveLength(1);
-        const firstCategory = pieChartData[0];
-        expect(firstCategory.name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended');
-        expect(firstCategory.value).toBe(100);
+        expect(pieChartData.map((entry) => entry.value)).toEqual([100, 0]);
     });
 
-    it('should expose correct pieChartData if no attendances recorded', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-        });
-        const secondSession = createRawTutorialGroupSessionDTO({
-            id: 2,
-            start: nextSessionStart.toISOString(),
-            end: nextSessionEnd.toISOString(),
-        });
-        const thirdSession = createRawTutorialGroupSessionDTO({
-            id: 3,
-            start: nextSessionStart.add(1, 'week').toISOString(),
-            end: nextSessionEnd.add(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession, secondSession, thirdSession],
-            capacity: 10,
-        });
+    it.each([
+        { title: 'no capacity set for group', overrides: { averageAttendance: 7 } },
+        { title: 'no attendances recorded', overrides: { capacity: 10 } },
+    ])('should expose a single not attended category for pieChartData if $title', ({ overrides }) => {
+        const tutorialGroup = createTutorialGroupDetailData(overrides);
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
         const pieChartData = component.pieChartData();
-        expect(pieChartData).toBeDefined();
         expect(pieChartData).toHaveLength(1);
-        const firstCategory = pieChartData[0];
-        expect(firstCategory.name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended');
-        expect(firstCategory.value).toBe(100);
+        expect(pieChartData[0].name).toBe('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended');
+        expect(pieChartData[0].value).toBe(100);
     });
 
-    it('should compute green and gray color for average attendance < 70%', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 6,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession],
-            capacity: 10,
-        });
+    it.each([
+        { percentage: 60, color: 'var(--tumaet-ui-state-success)' },
+        { percentage: 70, color: 'var(--tumaet-ui-state-warning)' },
+        { percentage: 80, color: 'color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))' },
+        { percentage: 90, color: 'var(--tumaet-ui-state-danger)' },
+    ])('should colour the pie chart for $percentage% attendance', ({ percentage, color }) => {
+        const tutorialGroup = createTutorialGroupDetailData({ capacity: 10, averageAttendance: percentage / 10, attendancePercentage: percentage });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['var(--tumaet-ui-state-success)', 'var(--tumaet-ui-disabled-background)']);
+        expect(component.pieChartColors()).toEqual([color, 'var(--tumaet-ui-disabled-background)']);
     });
 
-    it('should compute green and gray color for 70% <= average attendance < 80%', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 7,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession],
-            capacity: 10,
-        });
+    it.each([
+        { title: 'no capacity set for group', overrides: { averageAttendance: 9 } },
+        { title: 'no attendances recorded', overrides: { capacity: 10 } },
+    ])('should compute gray color if $title', ({ overrides }) => {
+        const tutorialGroup = createTutorialGroupDetailData(overrides);
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['var(--tumaet-ui-state-warning)', 'var(--tumaet-ui-disabled-background)']);
-    });
-
-    it('should compute green and gray color for 80% <= average attendance < 90%', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 8,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession],
-            capacity: 10,
-        });
-        fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
-        fixture.detectChanges();
-
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))', 'var(--tumaet-ui-disabled-background)']);
-    });
-
-    it('should compute green and gray color for 90% <= average attendance', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 9,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession],
-            capacity: 10,
-        });
-        fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
-        fixture.detectChanges();
-
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['var(--tumaet-ui-state-danger)', 'var(--tumaet-ui-disabled-background)']);
-    });
-
-    it('should compute gray color if no capacity set for group', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-            attendanceCount: 9,
-        });
-        const tutorialGroup = createTutorialGroupDetailData({ sessions: [firstSession] });
-        fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
-        fixture.detectChanges();
-
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['var(--tumaet-ui-disabled-background)']);
-    });
-
-    it('should compute gray color if no attendances recorded', () => {
-        const nextSessionStart = dayjs().startOf('day').add(1, 'day').add(13, 'hour');
-        const nextSessionEnd = nextSessionStart.add(2, 'hour');
-        const firstSession = createRawTutorialGroupSessionDTO({
-            id: 1,
-            start: nextSessionStart.subtract(1, 'week').toISOString(),
-            end: nextSessionEnd.subtract(1, 'week').toISOString(),
-        });
-        const tutorialGroup = createTutorialGroupDetailData({
-            sessions: [firstSession],
-            capacity: 10,
-        });
-        fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
-        fixture.detectChanges();
-
-        const pieChartColors = component.pieChartColors();
-        expect(pieChartColors).toBeDefined();
-        expect(pieChartColors).toEqual(['var(--tumaet-ui-disabled-background)']);
+        expect(component.pieChartColors()).toEqual(['var(--tumaet-ui-disabled-background)']);
     });
 
     it('should display no data available disclaimer if no average attendance available', () => {

@@ -40,6 +40,7 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
+import { attendanceLevel, attendancePercentageLabel } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
 import {
     TutorialSessionCreateOrEditModalComponent,
     UpdateTutorialGroupSessionData,
@@ -153,8 +154,9 @@ export class TutorialGroupDetailComponent {
     protected readonly TutorialGroupDetailManagementAccessLevel = TutorialGroupDetailAccessLevel;
 
     private currentLocale = getCurrentLocaleSignal(this.translateService);
-    private averageAttendanceRatio = computed<number | undefined>(() => this.computeAverageAttendanceRatio(this.tutorialGroup().sessions, this.tutorialGroup().capacity));
-    private averageAttendanceCount = computed<number | undefined>(() => this.computeAverageAttendanceCount(this.tutorialGroup().sessions));
+    // Both come from the server, which computes them once for the list and for this page.
+    private attendancePercentage = computed<number | undefined>(() => this.tutorialGroup().attendancePercentage);
+    private averageAttendance = computed<number | undefined>(() => this.tutorialGroup().averageAttendance);
     private sessionModal = viewChild.required<TutorialSessionCreateOrEditModalComponent>('sessionModal');
 
     tutorialGroup = input.required<TutorialGroupDetailData>();
@@ -335,39 +337,26 @@ export class TutorialGroupDetailComponent {
             .map((session) => this.computeSessionDataFrom(session, capacity));
     }
 
-    private computeAverageAttendanceRatio(sessions: TutorialGroupSession[], capacity: number | undefined): number | undefined {
-        if (capacity === undefined) return undefined;
-        const sessionsWithAttendance = sessions.filter((session) => session.attendance !== undefined && session.attendance !== null);
-        if (sessionsWithAttendance.length === 0) return undefined;
-        const averageAttendance = sessionsWithAttendance.reduce((sum, session) => sum + session.attendance!, 0) / sessionsWithAttendance.length;
-        return averageAttendance / capacity;
-    }
-
     private computeAttendanceChartLabel(): string | undefined {
-        const attendanceRatio = this.averageAttendanceRatio();
-        if (attendanceRatio !== undefined) {
-            return `Ø ${(attendanceRatio * 100).toFixed(0)}%`;
+        const attendancePercentage = this.attendancePercentage();
+        if (attendancePercentage !== undefined) {
+            return attendancePercentageLabel(attendancePercentage);
         }
-        // Without a capacity there is no ratio, but sessions may still carry attendance: show the average headcount instead of hiding the chart.
-        const attendanceCount = this.averageAttendanceCount();
-        if (attendanceCount !== undefined) {
-            return `Ø ${attendanceCount.toFixed(0)}`;
+        // Without a capacity there is no percentage, but sessions may still carry attendance: show the average headcount instead of hiding the chart.
+        const averageAttendance = this.averageAttendance();
+        if (averageAttendance !== undefined) {
+            return `Ø ${averageAttendance.toFixed(0)}`;
         }
         return undefined;
     }
 
-    private computeAverageAttendanceCount(sessions: TutorialGroupSession[]): number | undefined {
-        const sessionsWithAttendance = sessions.filter((session) => session.attendance !== undefined && session.attendance !== null);
-        if (sessionsWithAttendance.length === 0) return undefined;
-        return sessionsWithAttendance.reduce((sum, session) => sum + session.attendance!, 0) / sessionsWithAttendance.length;
-    }
-
     private computePieChartData(): ChartSeriesEntry[] {
-        const averageAttendanceRatio = this.averageAttendanceRatio();
-        if (!averageAttendanceRatio) {
+        const attendancePercentage = this.attendancePercentage();
+        if (!attendancePercentage) {
             return [{ name: this.translateService.instant('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.notAttended'), value: 100 }];
         }
-        const attendedValue = averageAttendanceRatio * 100;
+        // The attendance can exceed the capacity, the chart cannot show more than the whole.
+        const attendedValue = Math.min(attendancePercentage, 100);
         const notAttendedValue = 100 - attendedValue;
         return [
             { name: this.translateService.instant('artemisApp.pages.tutorialGroupDetail.pieChartCategoryLabel.attended'), value: attendedValue },
@@ -376,22 +365,25 @@ export class TutorialGroupDetailComponent {
     }
 
     private computePieChartColors(): string[] {
-        const averageAttendanceRatio = this.averageAttendanceRatio();
-        if (averageAttendanceRatio === undefined) {
+        const attendancePercentage = this.attendancePercentage();
+        if (attendancePercentage === undefined) {
             return ['var(--tumaet-ui-disabled-background)'];
-        } else {
-            let color: string;
-            if (averageAttendanceRatio >= 0.9) {
-                color = 'var(--tumaet-ui-state-danger)';
-            } else if (averageAttendanceRatio >= 0.8) {
-                color = 'color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))';
-            } else if (averageAttendanceRatio >= 0.7) {
-                color = 'var(--tumaet-ui-state-warning)';
-            } else {
-                color = 'var(--tumaet-ui-state-success)';
-            }
-            return [color, 'var(--tumaet-ui-disabled-background)'];
         }
+        let color: string;
+        switch (attendanceLevel(attendancePercentage)) {
+            case 'overfull':
+                color = 'var(--tumaet-ui-state-danger)';
+                break;
+            case 'nearlyFull':
+                color = 'color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))';
+                break;
+            case 'almostFull':
+                color = 'var(--tumaet-ui-state-warning)';
+                break;
+            default:
+                color = 'var(--tumaet-ui-state-success)';
+        }
+        return [color, 'var(--tumaet-ui-disabled-background)'];
     }
 
     private computeTutorChatLink() {

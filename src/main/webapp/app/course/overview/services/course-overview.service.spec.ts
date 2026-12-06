@@ -720,12 +720,15 @@ describe('CourseOverviewService', () => {
     });
 
     describe('mapTutorialGroupToSidebarCardElement', () => {
-        it('should compute attendance from sessions (average attendance ratio)', () => {
+        it('should show the server-computed attendance percentage and ignore sessions in the payload', () => {
             const tutorialGroup = new TutorialGroup();
             tutorialGroup.id = 1;
             tutorialGroup.title = 'T01';
             tutorialGroup.capacity = 10;
-            tutorialGroup.tutorialGroupSessions = [{ attendanceCount: 8 } as any, { attendanceCount: 6 } as any];
+            tutorialGroup.averageAttendance = 7;
+            tutorialGroup.attendancePercentage = 70;
+            // a different formula on the client would give 50%: the server definition is the only one
+            tutorialGroup.tutorialGroupSessions = [{ attendanceCount: 4 } as any, { attendanceCount: 6 } as any];
             tutorialGroup.nextSession = { start: dayjs('2025-10-25T14:00:00'), end: dayjs('2025-10-25T16:00:00') };
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
@@ -742,6 +745,7 @@ describe('CourseOverviewService', () => {
             tutorialGroup.title = 'T04';
             tutorialGroup.capacity = 30;
             tutorialGroup.averageAttendance = 20;
+            tutorialGroup.attendancePercentage = 67;
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceText).toBe('Ø 67%');
@@ -754,6 +758,7 @@ describe('CourseOverviewService', () => {
             tutorialGroup.title = 'T05';
             tutorialGroup.capacity = 20;
             tutorialGroup.averageAttendance = 10;
+            tutorialGroup.attendancePercentage = 50;
             tutorialGroup.numberOfRegisteredUsers = 18;
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
@@ -761,7 +766,7 @@ describe('CourseOverviewService', () => {
             expect(result.attendanceChipColor).toBe('var(--green)');
         });
 
-        it('should not divide by a capacity of zero when an average attendance is present', () => {
+        it('should show no percentage when the server sends none for a capacity of zero', () => {
             const tutorialGroup = new TutorialGroup();
             tutorialGroup.id = 6;
             tutorialGroup.title = 'T06';
@@ -793,12 +798,12 @@ describe('CourseOverviewService', () => {
             [0.8, 'var(--orange)'],
             [0.7, 'var(--yellow)'],
             [0.6, 'var(--green)'],
-        ])('should assign correct chip color for ratio', (ratio, expectedColor) => {
+        ])('should assign correct chip color for percentage', (ratio, expectedColor) => {
             const tutorialGroup = new TutorialGroup();
             tutorialGroup.id = 3;
             tutorialGroup.title = 'TG Ratio Test';
             tutorialGroup.capacity = 20;
-            tutorialGroup.tutorialGroupSessions = [{ attendanceCount: ratio * 20 } as any];
+            tutorialGroup.attendancePercentage = Math.round(ratio * 100);
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceChipColor).toBe(expectedColor);
