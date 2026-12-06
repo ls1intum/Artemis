@@ -162,7 +162,7 @@ overrides:
   brace-expansion: '5.0.13'
   # Must stay >= 7.1.0, which fixed GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files).
   # Reached through eslint and other build tooling, whose ranges allow it.
-  'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
+  'cross-spawn@>=7.0.0 <7.1.0': '8.0.0'
   debug: '4.4.3'
   diff: '9.0.0'
   dompurify: '3.5.0'
