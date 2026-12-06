@@ -112,10 +112,11 @@ export class HeaderExercisePageWithDetailsComponent implements OnInit {
     readonly nextDateInformation = computed<InformationBox>(() => {
         const isAssessmentDueDate = !this.exam() && this.nextRelevantDateLabel() === 'assessmentDue';
         const deadlineInformation = isAssessmentDueDate ? getSubmissionDueDateInformation(this.nextRelevantDate(), this.now) : undefined;
+        const statusColor = this.nextRelevantDateStatusBadge() === 'bg-state-danger' ? 'danger' : undefined;
         return {
             title: (this.exam() ? 'artemisApp.exam.' : 'artemisApp.courseOverview.exerciseDetails.') + this.nextRelevantDateLabel(),
             content: deadlineInformation?.content ?? { type: 'dateTime', value: this.nextRelevantDate() },
-            contentColor: isAssessmentDueDate ? deadlineInformation?.contentColor : this.nextRelevantDateStatusBadge() === 'bg-state-danger' ? 'danger' : undefined,
+            contentColor: isAssessmentDueDate ? deadlineInformation?.contentColor : statusColor,
             isContentComponent: true,
         };
     });
