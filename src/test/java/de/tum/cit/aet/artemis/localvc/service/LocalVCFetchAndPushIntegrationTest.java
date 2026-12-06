@@ -1318,6 +1318,72 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
     @Nested
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class ArchivedRepositoryTests {
+
+        private Path pathOf(String projectKey, String slug) {
+            return localVCBasePath.resolve(projectKey.toUpperCase(Locale.ROOT)).resolve(slug + ".git");
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testArchivedRepository_isServedFromTheArchiveAndRefusesPushes() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archived-git");
+            String projectKey = exercise.getProjectKey();
+            String testsSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
+            Path repositoryPath = pathOf(projectKey, testsSlug);
+
+            try (Git live = cloneRepository(instructor1.getLogin(), projectKey, testsSlug)) {
+                String head = live.getRepository().resolve("HEAD").name();
+                assertThat(RepositoryArchive.archive(repositoryPath)).isTrue();
+                assertThat(repositoryPath).doesNotExist();
+
+                // Everybody who may read still clones and fetches, from the archive
+                try (Git cloned = cloneRepository(instructor1.getLogin(), projectKey, testsSlug)) {
+                    assertThat(cloned.getRepository().resolve("HEAD").name()).isEqualTo(head);
+                }
+                testFetchSuccessful(live, tutor1.getLogin(), projectKey, testsSlug);
+
+                // Nobody pushes, not even an instructor
+                commitFile(live, "after-archiving.txt");
+                testPushReturnsForbidden(live, instructor1.getLogin(), projectKey, testsSlug);
+                assertThat(repositoryPath).doesNotExist();
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testArchivedRepository_isOpenedByTheServerForReadingAndCheckouts() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archived-reader");
+            String projectKey = exercise.getProjectKey();
+            String testsSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
+            Path repositoryPath = pathOf(projectKey, testsSlug);
+            var repositoryUri = new LocalVCRepositoryUri(localVCBaseUri, projectKey.toUpperCase(Locale.ROOT), testsSlug);
+            String liveHead = bareGitRepositoryServiceSpy.getLastCommitHash(repositoryUri);
+            int commitCount = bareGitRepositoryServiceSpy.getCommitInfos(repositoryUri).size();
+            assertThat(RepositoryArchive.archive(repositoryPath)).isTrue();
+
+            assertThat(bareGitRepositoryServiceSpy.getLastCommitHash(repositoryUri)).isEqualTo(liveHead);
+            assertThat(bareGitRepositoryServiceSpy.getCommitInfos(repositoryUri)).hasSize(commitCount);
+            try (var reader = bareGitRepositoryServiceSpy.getBareRepository(repositoryUri, false)) {
+                assertThat(reader.resolve("HEAD").name()).isEqualTo(liveHead);
+                Path extracted = reader.getDirectory().toPath();
+                assertThat(extracted).isDirectory();
+                reader.close();
+                assertThat(extracted).doesNotExist();
+            }
+            // Writing is refused
+            assertThatThrownBy(() -> bareGitRepositoryServiceSpy.getBareRepository(repositoryUri, true)).hasMessageContaining("bare repository");
+            // A checkout reads from the archive and does not keep pointing at the directory that was extracted for it
+            try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, false, false)) {
+                assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
+                assertThat(Path.of(URI.create(checkout.getConfig().getString("remote", "origin", "url")))).isEqualTo(repositoryPath.toAbsolutePath().normalize());
+            }
+            assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     class ExamExerciseTests {
 
         private Exam exam;

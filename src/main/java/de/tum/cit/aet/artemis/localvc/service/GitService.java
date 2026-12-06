@@ -296,8 +296,15 @@ public class GitService extends AbstractGitService {
         // If the git repository can't be found on our server, clone it from the remote.
         else {
             // Clone repository.
+            Path extractedArchive = null;
             try {
-                var gitUriAsString = getGitUriAsString(sourceRepoUri);
+                var gitUri = getGitUri(sourceRepoUri);
+                if ("file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri))) {
+                    // The archive of the repository is read-only and cannot be cloned in place by a local clone, so it is extracted for the duration of the clone
+                    extractedArchive = RepositoryArchive.extractForReading(Path.of(gitUri));
+                    gitUri = extractedArchive.toUri();
+                }
+                var gitUriAsString = gitUri.toString();
                 log.debug("Cloning from {} to {}", gitUriAsString, localPath);
                 // make sure the directory to copy into is empty
                 FileUtils.deleteDirectory(localPath.toFile());
@@ -316,6 +323,14 @@ public class GitService extends AbstractGitService {
                     clone.setBranch(defaultBranch);
                 }
                 cloneWithoutSymbolicLinks(clone);
+                if (extractedArchive != null) {
+                    // The checkout must not keep the extracted directory, which is gone after this method, as its origin
+                    try (Git checkout = Git.open(localPath.toFile())) {
+                        var config = checkout.getRepository().getConfig();
+                        config.setString(ConfigConstants.CONFIG_REMOTE_SECTION, REMOTE_NAME, ConfigConstants.CONFIG_KEY_URL, getGitUriAsString(sourceRepoUri));
+                        config.save();
+                    }
+                }
             }
             catch (IOException | UncheckedIOException | URISyntaxException | GitAPIException | InvalidPathException e) {
                 // cleanup the folder to avoid problems in the future.
@@ -326,6 +341,11 @@ public class GitService extends AbstractGitService {
                     log.error("Could not delete directory after failed clone: {}", localPath.toAbsolutePath());
                 }
                 throw new GitException(e);
+            }
+            finally {
+                if (extractedArchive != null) {
+                    FileUtils.deleteQuietly(extractedArchive.toFile());
+                }
             }
             return getExistingCheckedOutRepositoryByLocalPath(localPath, targetRepoUri, defaultBranch, writeAccess);
         }
