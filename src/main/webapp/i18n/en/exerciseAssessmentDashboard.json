@@ -68,6 +68,7 @@
             "startAssessment": "Start new assessment",
             "noSubmissions": "There are currently no submissions for you to grade.",
             "startAssessmentFromTeamPages": "The submissions of the teams you assess are listed below. You can also start an assessment from the page of a team.",
+            "startAssessmentFromTeamPagesBeforeInstructions": "The submissions of the teams you assess will be listed on this page once you have confirmed the instructions. You can also start an assessment from the page of a team.",
             "openTeamPages": "Open the teams of this exercise",
             "complaints": "Complaints",
             "noComplaints": "There are no complaints at the moment.",

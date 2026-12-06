@@ -539,6 +539,7 @@ describe('ExerciseAssessmentDashboardComponent', () => {
         expect(teamPagesLinks).toHaveLength(1);
         expect(teamPagesLinks[0].getAttribute('href')).toBe(`/course-management/${comp.courseId()}/exercises/${teamExercise.id}/teams`);
         expect(teamPagesLinks[0].closest('tumaet-ui-message')?.getAttribute('severity')).toBe('info');
+        expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]').textContent).not.toContain('BeforeInstructions');
     });
 
     it.each([
@@ -559,6 +560,12 @@ describe('ExerciseAssessmentDashboardComponent', () => {
 
         expect(comp.tutorParticipationStatus()).toBe(TutorParticipationStatus.NOT_PARTICIPATED);
         expect(fixture.nativeElement.querySelectorAll('[data-testid="team-pages-link"]')).toHaveLength(expectedLinks);
+        if (expectedLinks) {
+            // the queue is only shown after the instructions are confirmed, so the note must not point below
+            expect(fixture.nativeElement.querySelector('[data-testid="team-pages-hint"]').textContent).toContain(
+                'artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPagesBeforeInstructions',
+            );
+        }
     });
 
     it('should not point tutors of an individual exercise to a teams page', () => {

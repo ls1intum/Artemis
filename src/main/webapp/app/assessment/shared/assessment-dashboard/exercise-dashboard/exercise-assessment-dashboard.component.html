@@ -310,7 +310,14 @@
         <!-- Outside the participation guard below: instructors assess teams from the teams page without having to start their own participation. -->
         @if (exercise().teamMode && (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED) && !isTestRun()) {
             <tumaet-ui-message severity="info" class="mb-4" data-testid="team-pages-hint"
-                ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span>
+                ><!-- Before the instructions are confirmed, the queue is not shown yet, so the note cannot point below. -->
+                <span
+                    [jhiTranslate]="
+                        tutorParticipationStatus() === NOT_PARTICIPATED
+                            ? 'artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPagesBeforeInstructions'
+                            : 'artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages'
+                    "
+                ></span>
                 <a
                     data-testid="team-pages-link"
                     [routerLink]="['/course-management', courseId(), 'exercises', exercise().id, 'teams']"

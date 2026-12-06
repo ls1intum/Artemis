@@ -68,6 +68,7 @@
             "startAssessment": "Neue Bewertung starten",
             "noSubmissions": "Es gibt derzeit keine Abgaben, die du bewerten kannst.",
             "startAssessmentFromTeamPages": "Die Abgaben der Teams, die du bewertest, sind unten aufgeführt. Du kannst eine Bewertung auch von der Seite eines Teams aus starten.",
+            "startAssessmentFromTeamPagesBeforeInstructions": "Die Abgaben der Teams, die du bewertest, werden auf dieser Seite aufgeführt, sobald du die Anleitung bestätigt hast. Du kannst eine Bewertung auch von der Seite eines Teams aus starten.",
             "openTeamPages": "Teams dieser Übung öffnen",
             "complaints": "Beschwerden",
             "noComplaints": "Es gibt keine Beschwerden.",
