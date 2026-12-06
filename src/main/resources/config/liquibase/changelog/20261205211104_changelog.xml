@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- What the figure on each slide page of a lecture unit shows beyond the page's text, as the quiz question pool's generator model described
+         it for a course with visual analysis on. NULL until a build describes a page, and again after the material changed. -->
+    <changeSet id="20261205211104-01-add-quiz-question-pool-lecture-unit-figure-descriptions" author="reyers">
+        <addColumn tableName="quiz_question_pool_lecture_unit">
+            <column name="figure_descriptions" type="json"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

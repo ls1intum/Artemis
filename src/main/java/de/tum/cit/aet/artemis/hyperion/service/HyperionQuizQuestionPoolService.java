@@ -222,7 +222,8 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Lists the lecture units the pool can generate from, per competency they are linked to, with their counts and exclusion.
+     * Lists the lecture units the pool can generate from, per competency they are linked to, with their counts and exclusion. A slide unit
+     * that a build numbered also gets how many of its slide pages hold something to test.
      *
      * @param courseId the course
      * @return the units in competency order, each with the competency it is listed under
@@ -246,9 +247,11 @@ public class HyperionQuizQuestionPoolService {
             for (LectureUnit unit : lectureUnits) {
                 QuizQuestionPoolLectureUnit record = records.get(unit.getId());
                 QuizQuestionPoolLectureUnitCountDTO count = counts.get(unit.getId());
+                List<Integer> testablePages = record == null ? null : record.getTestablePages();
                 units.add(new QuizQuestionPoolLectureUnitDTO(competencyId, titles.get(competencyId), unit.getId(), unit.getName(),
                         unit.getLecture() != null ? unit.getLecture().getTitle() : null, record != null && record.isExcluded(), count != null && count.materialChanged() > 0,
-                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), record == null ? null : record.getLastBuiltAt()));
+                        count == null ? 0 : count.total().intValue(), count == null ? 0 : count.approved().intValue(), record == null ? null : record.getLastBuiltAt(),
+                        testablePages == null ? null : testablePages.size()));
             }
         });
         return units;

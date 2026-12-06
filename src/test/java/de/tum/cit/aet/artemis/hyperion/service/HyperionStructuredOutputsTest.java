@@ -1,0 +1,130 @@
+package de.tum.cit.aet.artemis.hyperion.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading;
+
+class HyperionStructuredOutputsTest {
+
+    record Claim(String text, Boolean correct) {
+    }
+
+    record Claims(List<Claim> claims, String note) {
+    }
+
+    private static final OutputShape<Claims> SHAPE = HyperionStructuredOutputs.listShapeOf(Claims.class, Claim.class, claims -> new Claims(claims, null));
+
+    private static final String VALID = "{\"claims\": [{\"text\": \"PUT is idempotent\", \"correct\": true}], \"note\": \"checked\"}";
+
+    private final List<String> repairRequests = new ArrayList<>();
+
+    @Test
+    void read_takesValidJsonAsItIs() {
+        Answer<Claims> answer = read(VALID, null);
+
+        assertThat(answer.reading()).isEqualTo(Reading.STRICT);
+        assertThat(answer.output()).isEqualTo(new Claims(List.of(new Claim("PUT is idempotent", true)), "checked"));
+        assertThat(repairRequests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "```json\n" + VALID + "\n```", "{'claims': [{'text': 'PUT is idempotent', 'correct': true,}], 'note': 'checked'}", "[" + VALID + "]" })
+    void read_fixesSyntaxAndShapeWithoutARepair(String answerText) {
+        Answer<Claims> answer = read(answerText, null);
+
+        assertThat(answer.reading()).isEqualTo(Reading.LENIENT);
+        assertThat(answer.output()).isEqualTo(new Claims(List.of(new Claim("PUT is idempotent", true)), "checked"));
+        assertThat(repairRequests).isEmpty();
+    }
+
+    @Test
+    void read_wrapsABareArrayOfItems() {
+        Answer<Claims> answer = read("[{\"text\": \"PUT is idempotent\", \"correct\": true}, {\"text\": \"POST is safe\", \"correct\": false}]", null);
+
+        assertThat(answer.reading()).isEqualTo(Reading.LENIENT);
+        assertThat(answer.output().claims()).extracting(Claim::text).containsExactly("PUT is idempotent", "POST is safe");
+        assertThat(answer.output().note()).isNull();
+    }
+
+    @Test
+    void read_keepsARepairThatOnlyFixesTheSyntax() {
+        String broken = "{\"claims\": [{\"text\": \"PUT is \\(idempotent\\)\", \"correct\": true} \"note\": \"checked\"}";
+
+        Answer<Claims> answer = read(broken, "{\"claims\": [{\"text\": \"PUT is \\\\(idempotent\\\\)\", \"correct\": true}], \"note\": \"checked\"}");
+
+        assertThat(answer.reading()).isEqualTo(Reading.REPAIRED);
+        assertThat(answer.output().claims().getFirst().text()).isEqualTo("PUT is \\(idempotent\\)");
+        assertThat(repairRequests).containsExactly(broken);
+    }
+
+    @Test
+    void read_discardsARepairThatChangesTheContent() {
+        String broken = "{\"claims\": [{\"text\": \"PUT is idempotent\", \"correct\": true} \"note\": \"checked\"}";
+
+        Answer<Claims> answer = read(broken, "{\"claims\": [{\"text\": \"PUT and DELETE are idempotent\", \"correct\": true}], \"note\": \"checked\"}");
+
+        assertThat(answer.reading()).isEqualTo(Reading.REPAIR_REJECTED);
+        assertThat(answer.output()).isNull();
+    }
+
+    @Test
+    void read_reportsAFailedRepair() {
+        assertThat(read("{\"claims\": [", null).reading()).isEqualTo(Reading.REPAIR_FAILED);
+        assertThat(read("{\"claims\": [", "Sorry, I cannot help with that.").reading()).isEqualTo(Reading.REPAIR_FAILED);
+        assertThat(repairRequests).hasSize(2);
+    }
+
+    @Test
+    void read_retriesACutOffAnswerWithoutARepair() {
+        ChatResponse response = new ChatResponse(
+                List.of(new Generation(new AssistantMessage("{\"claims\": [{\"text\": \"PUT is"), ChatGenerationMetadata.builder().finishReason("length").build())));
+
+        Answer<Claims> answer = HyperionStructuredOutputs.read(response, SHAPE, this::repairWith);
+
+        assertThat(answer.reading()).isEqualTo(Reading.CUT_OFF);
+        assertThat(repairRequests).isEmpty();
+    }
+
+    @Test
+    void read_reportsAnEmptyAnswer() {
+        assertThat(read("  ", null).reading()).isEqualTo(Reading.EMPTY);
+    }
+
+    @Test
+    void keepsContent_ignoresEscapingAndWhitespaceButNotWords() {
+        String broken = "{\"text\": \"x \\(y\\) and\\n  z\" \"other\": 'w'}";
+
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x \\\\(y\\\\) and z\", \"other\": \"w\"}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x (y) and z\", \"other\": \"\"}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x (y) or z\", \"other\": \"w\"}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "not json")).isFalse();
+    }
+
+    private Answer<Claims> read(String text, @Nullable String repaired) {
+        Function<String, @Nullable String> repair = broken -> {
+            repairRequests.add(broken);
+            return repaired;
+        };
+        return HyperionStructuredOutputs.read(new ChatResponse(List.of(new Generation(new AssistantMessage(text)))), SHAPE, repair);
+    }
+
+    private @Nullable String repairWith(String broken) {
+        repairRequests.add(broken);
+        return null;
+    }
+}

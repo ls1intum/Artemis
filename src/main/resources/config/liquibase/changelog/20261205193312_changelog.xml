@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The ranges of a lecture unit's material that offer nothing to test, as the quiz question pool's judge model screened them.
+         NULL until a build screens the material, and again after the material changed. -->
+    <changeSet id="20261205193312-01-add-quiz-question-pool-lecture-unit-screening" author="reyers">
+        <addColumn tableName="quiz_question_pool_lecture_unit">
+            <column name="screening" type="json"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

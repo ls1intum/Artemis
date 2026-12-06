@@ -43,7 +43,8 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 /**
  * Plans a course's quiz question pool: one cell per combination of competency, lecture unit linked to it, language, question type and
  * difficulty, sized by the course's settings. Before planning, every lecture unit is reconciled with the material it was last built
- * from: the unreviewed questions of a unit whose material changed or disappeared are replaced, and its approved ones are flagged.
+ * from: the unreviewed questions of a unit whose material changed or disappeared are replaced, and its approved ones are flagged; the
+ * screening of the earlier material, the descriptions of its figures and its testable slide pages are cleared.
  */
 @Service
 @Lazy
@@ -308,10 +309,17 @@ public class HyperionQuizQuestionPoolPlanService {
         return Reconciliation.MATERIAL_REMOVED;
     }
 
-    /** Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. */
+    /**
+     * Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. It also clears the screening
+     * of that material, the descriptions of its figures and the slide pages with something to test, so the next build screens, describes and
+     * counts the unit's current material.
+     */
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteAllByLectureUnitExceptReviewState(courseId, unitId, QuizQuestionReviewState.APPROVED);
         int flagged = itemRepository.markMaterialChangedByLectureUnit(courseId, unitId, now);
+        lectureUnitRepository.updateScreening(courseId, unitId, null, now);
+        lectureUnitRepository.updateFigureDescriptions(courseId, unitId, null, now);
+        lectureUnitRepository.updateTestablePages(courseId, unitId, null, now);
         log.info("Lecture unit [{}] of course [{}] {}: {} unreviewed items deleted, {} approved items flagged", unitId, courseId, reason, deleted, flagged);
     }
 

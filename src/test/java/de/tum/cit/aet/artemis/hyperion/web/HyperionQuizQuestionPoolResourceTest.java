@@ -657,11 +657,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
         HyperionCourseSettingsDTO defaults = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
-        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 12, false, 12, 1, 4, 20, 50, 30, false));
+        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 12, false, 12, 1, 4, 20, 50, 30, false, false, false));
 
         HyperionCourseSettingsDTO updated = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings",
-                new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false));
+                new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
 
         HyperionCourseSettingsDTO reloaded = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
         assertThat(reloaded).isEqualTo(updated);
@@ -678,16 +678,16 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         request.put(pool + "/overnight-generation", enabled, HttpStatus.NO_CONTENT);
 
         // A form opened before the changes saves its generation parameters. Its student access field must be ignored.
-        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 30, true, 10, 1, 4, 25, 50, 25, false);
+        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 30, true, 10, 1, 4, 25, 50, 25, false, false, false);
         HyperionCourseSettingsDTO stored = request.putWithResponseBody(pool + "/settings", form, HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, true));
+        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, true));
 
         request.put(pool + "/student-practice", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
         request.put(pool + "/overnight-generation", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(false, 30, true, 10, 1, 4, 25, 50, 25, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(false, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
     }
 
     @Test
@@ -717,7 +717,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectACorrectOptionRangeThatIsOutOfOrder() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, true, 12, 3, 2, 20, 50, 30, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, true, 12, 3, 2, 20, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -751,7 +751,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectADifficultyMixThatDoesNotAddUpToOneHundredPercent() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, false, 12, 1, 4, 30, 50, 30, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, false, 12, 1, 4, 30, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 

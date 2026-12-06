@@ -1,19 +1,30 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MimeTypeUtils;
 
+import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignment;
 import de.tum.cit.aet.artemis.core.config.llm.LlmPresetAssignments;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
 
 /**
  * Provides the language models of the quiz question pool: the presets assigned under {@code artemis.hyperion.quiz-pool.generator-llm-preset} and
@@ -25,11 +36,27 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 @Conditional(HyperionEnabled.class)
 public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignments {
 
+    private static final Logger log = LoggerFactory.getLogger(HyperionQuizQuestionPoolModelService.class);
+
+    private static final String PROMPT_REPAIR_JSON_SYSTEM = "/prompts/hyperion/repair_json_system.st";
+
+    private static final String PROMPT_REPAIR_JSON_USER = "/prompts/hyperion/repair_json_user.st";
+
+    /** A model of the pool. */
+    enum Model {
+        /** Writes the questions. */
+        GENERATOR,
+        /** Judges the questions. */
+        JUDGE
+    }
+
     static final String GENERATOR_KEY = "artemis.hyperion.quiz-pool.generator-llm-preset";
 
     static final String JUDGE_KEY = "artemis.hyperion.quiz-pool.judge-llm-preset";
 
     private final LlmClientService llmClientService;
+
+    private final HyperionPromptTemplateService templateService;
 
     @Nullable
     private final String generatorPreset;
@@ -37,9 +64,10 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
     @Nullable
     private final String judgePreset;
 
-    public HyperionQuizQuestionPoolModelService(LlmClientService llmClientService, @Value("${" + GENERATOR_KEY + ":}") String generatorPreset,
-            @Value("${" + JUDGE_KEY + ":}") String judgePreset) {
+    public HyperionQuizQuestionPoolModelService(LlmClientService llmClientService, HyperionPromptTemplateService templateService,
+            @Value("${" + GENERATOR_KEY + ":}") String generatorPreset, @Value("${" + JUDGE_KEY + ":}") String judgePreset) {
         this.llmClientService = llmClientService;
+        this.templateService = templateService;
         this.generatorPreset = generatorPreset.isBlank() ? null : generatorPreset.strip();
         this.judgePreset = judgePreset.isBlank() ? null : judgePreset.strip();
     }
@@ -101,6 +129,98 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
      */
     public String judgeModel() {
         return isConfigured() ? llmClientService.preset(judgePreset).model() : "";
+    }
+
+    /**
+     * Asks a model of the pool for output of the given shape, whose format the prompt describes. An answer that cannot be read is repaired once
+     * with the same model (see {@link HyperionStructuredOutputs#read}).
+     *
+     * @param model        the model to ask
+     * @param systemPrompt the system prompt
+     * @param userPrompt   the user prompt
+     * @param shape        the output to ask for
+     * @param usage        records the token usage of every response, the repair's included
+     * @param <T>          the output type
+     * @return the output and how it was read
+     * @throws ServiceUnavailableAlertException if the pool is not configured
+     * @throws RuntimeException                 if the call itself fails; a failed repair is reported in the answer instead
+     */
+    public <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, OutputShape<T> shape, Consumer<ChatResponse> usage) {
+        return ask(model, systemPrompt, userPrompt, null, shape, usage);
+    }
+
+    /**
+     * Asks a model of the pool about an image for output of the given shape, as {@link #ask(Model, String, String, OutputShape, Consumer)}
+     * does; the user message carries the prompt and the image. The repair of an unreadable answer sees only the answer.
+     *
+     * @param model        the model to ask, which must accept images
+     * @param systemPrompt the system prompt
+     * @param userPrompt   the user prompt
+     * @param jpeg         the image, as JPEG
+     * @param shape        the output to ask for
+     * @param usage        records the token usage of every response, the repair's included
+     * @param <T>          the output type
+     * @return the output and how it was read
+     * @throws ServiceUnavailableAlertException if the pool is not configured
+     * @throws RuntimeException                 if the call itself fails, also when the endpoint refuses images
+     */
+    public <T> Answer<T> askAboutImage(Model model, String systemPrompt, String userPrompt, byte[] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage) {
+        return ask(model, systemPrompt, userPrompt, jpeg, shape, usage);
+    }
+
+    /**
+     * Returns the usage consumer of a pool call for {@link #ask} and {@link #askAboutImage}: it records every response of the call, the repair's
+     * included, as one model call of Hyperion for the course and the user. A response without usage data still leaves a row, unpriced and
+     * without token counts, so that the recorded calls stay complete.
+     *
+     * @param llmTokenUsageService stores the usage
+     * @param pipelineId           the pipeline the call belongs to
+     * @param courseId             the course the usage is attributed to
+     * @param userId               the user the usage is attributed to; may be {@code null}
+     * @return the consumer that records each response
+     */
+    static Consumer<ChatResponse> usageTracker(LLMTokenUsageService llmTokenUsageService, String pipelineId, long courseId, @Nullable Long userId) {
+        return response -> llmTokenUsageService.trackModelCallTokenUsage(response, LLMServiceType.HYPERION, pipelineId, builder -> builder.withCourse(courseId).withUser(userId));
+    }
+
+    private <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage) {
+        String preset = presetOf(model);
+        ChatResponse response = call(preset, systemPrompt, userPrompt, jpeg);
+        usage.accept(response);
+        return HyperionStructuredOutputs.read(response, shape, broken -> repair(preset, broken, shape, usage));
+    }
+
+    /**
+     * Asks the preset to rewrite a broken answer as valid JSON of the shape, changing nothing else.
+     *
+     * @return the rewritten text, or {@code null} when the call failed
+     */
+    private @Nullable String repair(String preset, String broken, OutputShape<?> shape, Consumer<ChatResponse> usage) {
+        String systemPrompt = templateService.render(PROMPT_REPAIR_JSON_SYSTEM, Map.of());
+        String userPrompt = templateService.render(PROMPT_REPAIR_JSON_USER, Map.of("format", shape.format(), "answer", broken));
+        try {
+            ChatResponse response = call(preset, systemPrompt, userPrompt, null);
+            usage.accept(response);
+            return LLMTokenUsageService.extractResponseText(response);
+        }
+        catch (RuntimeException e) {
+            log.warn("Quiz question pool: the repair of an unreadable answer of LLM preset {} failed: {}", preset, e.getMessage());
+            return null;
+        }
+    }
+
+    private ChatResponse call(String preset, String systemPrompt, String userPrompt, byte @Nullable [] jpeg) {
+        Consumer<ChatClient.PromptUserSpec> user = spec -> {
+            spec.text(userPrompt);
+            if (jpeg != null) {
+                spec.media(MimeTypeUtils.IMAGE_JPEG, new ByteArrayResource(jpeg));
+            }
+        };
+        return llmClientService.chatClient(preset).prompt().system(systemPrompt).user(user).call().chatResponse();
+    }
+
+    private String presetOf(Model model) {
+        return requireConfigured(model == Model.GENERATOR ? generatorPreset : judgePreset);
     }
 
     private String requireConfigured(@Nullable String preset) {

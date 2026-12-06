@@ -1,0 +1,195 @@
+package de.tum.cit.aet.artemis.hyperion.service;
+
+import java.io.IOException;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+
+import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.Part;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
+
+/**
+ * Asks the quiz question pool's generator model what the figure on each page of a lecture unit's slides shows beyond the page's text, for a
+ * course with visual analysis on. The model sees the rendered page and its text and answers with one sentence per fact, or with none when the
+ * figure adds nothing, such as a logo or a decorative photo. Every page is described, since telling figure pages apart by their images and
+ * paths missed half of them. The descriptions are made once per version of the unit's material and stored with the unit's record; a change
+ * of the material clears them (see {@link HyperionQuizQuestionPoolPlanService}). A page whose description fails is left without one and
+ * described again by the next build.
+ */
+@Service
+@Lazy
+@Conditional(HyperionEnabled.class)
+public class HyperionQuizQuestionPoolFigureService {
+
+    private static final Logger log = LoggerFactory.getLogger(HyperionQuizQuestionPoolFigureService.class);
+
+    private static final String PROMPT_DESCRIBE_SYSTEM = "/prompts/hyperion/describe_slide_figure_system.st";
+
+    private static final String PROMPT_DESCRIBE_USER = "/prompts/hyperion/describe_slide_figure_user.st";
+
+    private static final String DESCRIPTION_PIPELINE_ID = "HYPERION_QUIZ_POOL_FIGURE_DESCRIPTION";
+
+    /** Calls a page gets before its figure counts as not described in this build. */
+    static final int MAX_ATTEMPTS = 3;
+
+    /**
+     * Pages in a row whose description fails before a build stops describing the unit's pages, such as when the generator's endpoint refuses
+     * images; the remaining pages wait for the next build.
+     */
+    static final int MAX_FAILED_PAGES_IN_A_ROW = 3;
+
+    /** The most sentences a description keeps; the prompt asks for at most 120 words. */
+    static final int MAX_SENTENCES = 10;
+
+    /** The output of a description call. */
+    static final OutputShape<FigureOutput> FIGURE_OUTPUT = HyperionStructuredOutputs.shapeOf(FigureOutput.class);
+
+    private final HyperionQuizQuestionPoolModelService modelService;
+
+    private final HyperionPromptTemplateService templateService;
+
+    private final LLMTokenUsageService llmTokenUsageService;
+
+    private final QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
+
+    private final HyperionQuizQuestionPoolMaterialService materialService;
+
+    public HyperionQuizQuestionPoolFigureService(HyperionQuizQuestionPoolModelService modelService, HyperionPromptTemplateService templateService,
+            LLMTokenUsageService llmTokenUsageService, QuizQuestionPoolLectureUnitRepository lectureUnitRepository, HyperionQuizQuestionPoolMaterialService materialService) {
+        this.modelService = modelService;
+        this.templateService = templateService;
+        this.llmTokenUsageService = llmTokenUsageService;
+        this.lectureUnitRepository = lectureUnitRepository;
+        this.materialService = materialService;
+    }
+
+    /**
+     * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions are returned as they are; every page
+     * of the unit's PDF without one is described from its rendered image and its text, and the descriptions are stored with the unit after
+     * each described page. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW}
+     * such pages in a row the remaining pages are left to the next build.
+     *
+     * @param course        the course
+     * @param userId        the user the token usage is attributed to; may be {@code null}
+     * @param unit          the lecture unit, with a stored PDF
+     * @param slides        the unit's numbered slides, see {@link HyperionQuizQuestionPoolMaterial#numberSlides}
+     * @param afterEachCall runs after every model call, whatever its outcome, so that a caller can show that it is still at work
+     * @return the sentences of the description of every described page, by page; a page whose figure shows nothing beyond its text has none
+     */
+    public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, List<MaterialLine> slides, Runnable afterEachCall) {
+        Map<Integer, List<String>> described = new TreeMap<>();
+        lectureUnitRepository.findFigureDescriptions(course.getId(), unit.getId())
+                .ifPresent(stored -> stored.pages().forEach(page -> described.put(page.page(), page.sentences())));
+        int pageCount;
+        try {
+            pageCount = materialService.pageCount(unit);
+        }
+        catch (IOException e) {
+            log.warn("Quiz question pool of course [{}]: the figures of lecture unit [{}] cannot be described, since its PDF cannot be read: {}", course.getId(), unit.getId(),
+                    e.getMessage());
+            return described;
+        }
+        int newlyDescribed = 0;
+        int failedInARow = 0;
+        for (int page = 1; page <= pageCount && failedInARow < MAX_FAILED_PAGES_IN_A_ROW; page++) {
+            if (described.containsKey(page)) {
+                continue;
+            }
+            Optional<List<String>> sentences = describe(course, userId, unit, page, slides, afterEachCall);
+            if (sentences.isEmpty()) {
+                log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] stays without a description of its figure until the next build", course.getId(), page,
+                        unit.getId());
+                failedInARow++;
+                continue;
+            }
+            failedInARow = 0;
+            newlyDescribed++;
+            described.put(page, sentences.get());
+            List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
+            described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
+            lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), new QuizQuestionPoolFigureDescriptions(pages), ZonedDateTime.now());
+        }
+        if (failedInARow >= MAX_FAILED_PAGES_IN_A_ROW) {
+            log.warn("Quiz question pool of course [{}]: the figures of {} pages of lecture unit [{}] in a row got no description, so the generator model may not accept images; "
+                    + "the pages left wait for the next build", course.getId(), failedInARow, unit.getId());
+        }
+        if (newlyDescribed > 0) {
+            log.info("Quiz question pool of course [{}]: described the figures of {} pages of lecture unit [{}]; {} of {} pages show something beyond their text", course.getId(),
+                    newlyDescribed, unit.getId(), described.values().stream().filter(sentences -> !sentences.isEmpty()).count(), pageCount);
+        }
+        return described;
+    }
+
+    /**
+     * Describes the figure on one page, asking the generator model up to {@link #MAX_ATTEMPTS} times.
+     *
+     * @return the sentences of the description, none when the figure shows nothing beyond the text; empty when the page cannot be rendered or no
+     *         call gave a usable answer
+     */
+    private Optional<List<String>> describe(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, List<MaterialLine> slides, Runnable afterEachCall) {
+        byte[] jpeg;
+        try {
+            jpeg = materialService.renderPage(unit, page);
+        }
+        catch (IOException | RuntimeException e) {
+            log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] cannot be rendered to describe its figure: {}", course.getId(), page, unit.getId(),
+                    e.getMessage());
+            return Optional.empty();
+        }
+        List<MaterialLine> pageLines = slides.stream().filter(line -> line.part() == Part.SLIDES && line.page() == page).toList();
+        String systemPrompt = templateService.render(PROMPT_DESCRIBE_SYSTEM, Map.of());
+        String userPrompt = templateService.render(PROMPT_DESCRIBE_USER,
+                Map.of("page", String.valueOf(page), "groundingBlock",
+                        HyperionQuizQuestionPoolMaterial.groundingBlock(unit, HyperionQuizQuestionPoolMaterial.render(pageLines, Integer.MAX_VALUE, Map.of())), "format",
+                        FIGURE_OUTPUT.format()));
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                Answer<FigureOutput> answer = modelService.askAboutImage(Model.GENERATOR, systemPrompt, userPrompt, jpeg, FIGURE_OUTPUT,
+                        HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, DESCRIPTION_PIPELINE_ID, course.getId(), userId));
+                if (answer.output() != null && answer.output().sentences() != null) {
+                    return Optional
+                            .of(answer.output().sentences().stream().filter(sentence -> sentence != null && !sentence.isBlank()).map(String::strip).limit(MAX_SENTENCES).toList());
+                }
+                log.info("Quiz question pool of course [{}]: figure description {} of page {} of lecture unit [{}] cannot be read ({})", course.getId(), attempt, page,
+                        unit.getId(), answer.reading());
+            }
+            catch (RuntimeException e) {
+                log.warn("Quiz question pool of course [{}]: figure description call {} for page {} of lecture unit [{}] failed: {}", course.getId(), attempt, page, unit.getId(),
+                        e.getMessage());
+            }
+            finally {
+                afterEachCall.run();
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The output of a description call.
+     *
+     * @param sentences what the figure shows beyond the page's text, one fact per sentence
+     */
+    record FigureOutput(@JsonPropertyDescription("what the figure shows beyond the page's text, one fact per sentence; empty when it shows nothing more") List<String> sentences) {
+    }
+}

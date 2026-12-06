@@ -1,16 +1,32 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.converter.BeanOutputConverter;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.core.json.JsonReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
+import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+
 /**
- * Builds {@link BeanOutputConverter}s that tolerate the JSON deviations language models commonly emit.
+ * Builds {@link BeanOutputConverter}s that tolerate the JSON deviations language models commonly emit, and reads structured answers.
  * <p>
  * Models writing mathematical notation produce escapes such as {@code \(} and {@code \[} inside JSON strings, which a strict
- * parser rejects. This mapper accepts such non-standard backslash escapes by dropping the backslash and keeping the escaped
+ * parser rejects. The lenient mapper accepts such non-standard backslash escapes by dropping the backslash and keeping the escaped
  * character; the standard JSON escapes keep their meaning. It also tolerates single quotes, trailing commas, unescaped control
  * characters and unknown fields.
  */
@@ -19,6 +35,26 @@ final class HyperionStructuredOutputs {
     private static final JsonMapper LENIENT_MAPPER = JsonMapper.builder().enable(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER,
             JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS, JsonReadFeature.ALLOW_SINGLE_QUOTES, JsonReadFeature.ALLOW_TRAILING_COMMA)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+    /** Standard JSON syntax only, as an answer constrained to a schema has it. */
+    private static final JsonMapper STRICT_MAPPER = JsonMapper.builder().disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+    /**
+     * Lenient syntax, but every property must belong to the type. A bare array is read with it, so that an array of questions is not
+     * mistaken for an array holding the whole output, or the other way round.
+     */
+    private static final JsonMapper EXACT_LENIENT_MAPPER = LENIENT_MAPPER.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+
+    /** A whole answer set in a Markdown code fence, optionally labelled as JSON. */
+    private static final Pattern CODE_FENCE = Pattern.compile("^\\s*```[A-Za-z]*\\s*\\n(.*?)\\n?\\s*```\\s*$", Pattern.DOTALL);
+
+    /** The JSON escapes of whitespace, {@code \n}, {@code \r} and {@code \t}, as they appear in an answer that is not parsed. */
+    private static final Pattern ESCAPED_WHITESPACE = Pattern.compile("\\\\[nrt]");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
+    /** The finish reason of an answer that stopped at the output token limit. */
+    private static final String FINISH_REASON_LENGTH = "length";
 
     private HyperionStructuredOutputs() {
     }
@@ -32,5 +68,211 @@ final class HyperionStructuredOutputs {
      */
     static <T> BeanOutputConverter<T> converterFor(Class<T> type) {
         return new BeanOutputConverter<>(type, LENIENT_MAPPER);
+    }
+
+    /**
+     * The output a call asks for: its type, the format description its prompt carries, and how a bare JSON array is read as that output.
+     *
+     * @param type          the class the answer is deserialised into
+     * @param format        the format instructions for the prompt
+     * @param fromBareArray reads a bare array as the output, empty when the array is not one
+     * @param <T>           the output type
+     */
+    record OutputShape<T>(Class<T> type, String format, Function<String, Optional<T>> fromBareArray) {
+    }
+
+    /**
+     * Describes an output whose answer must be a JSON object of the type; a bare array holding exactly one such object is read as it.
+     *
+     * @param type the output type
+     * @param <T>  the output type
+     * @return the shape
+     */
+    static <T> OutputShape<T> shapeOf(Class<T> type) {
+        BeanOutputConverter<T> converter = converterFor(type);
+        return new OutputShape<>(type, converter.getFormat(), text -> readSingleElement(text, type));
+    }
+
+    /**
+     * Describes an output whose content is one list: a bare array of its items is read as the output with that list, besides a bare array
+     * holding exactly one output object.
+     *
+     * @param type     the output type
+     * @param itemType the type of the list's items
+     * @param wrap     builds the output from a bare list of items
+     * @param <T>      the output type
+     * @param <I>      the item type
+     * @return the shape
+     */
+    static <T, I> OutputShape<T> listShapeOf(Class<T> type, Class<I> itemType, Function<List<I>, T> wrap) {
+        BeanOutputConverter<T> converter = converterFor(type);
+        return new OutputShape<>(type, converter.getFormat(), text -> readSingleElement(text, type).or(() -> readList(text, itemType).map(wrap)));
+    }
+
+    /**
+     * How a structured answer was read, or why it could not be.
+     */
+    enum Reading {
+
+        /** The answer is valid JSON of the output type. */
+        STRICT,
+        /** The answer needed lenient syntax or a shape fix: a code fence, a bare array, non-standard escapes. */
+        LENIENT,
+        /** The answer could only be read after a repair call that kept its content. */
+        REPAIRED,
+        /** The answer holds no text. */
+        EMPTY,
+        /** The answer stopped at the output token limit and cannot be read; a repair could not restore what is missing. */
+        CUT_OFF,
+        /** The repair call failed or its answer could not be read either. */
+        REPAIR_FAILED,
+        /** The repair changed the content of the answer and was discarded. */
+        REPAIR_REJECTED;
+
+        boolean usable() {
+            return this == STRICT || this == LENIENT || this == REPAIRED;
+        }
+    }
+
+    /**
+     * A structured answer as read.
+     *
+     * @param output  the output, {@code null} when the answer could not be read
+     * @param reading how the answer was read, or why it could not be
+     * @param <T>     the output type
+     */
+    record Answer<T>(@Nullable T output, Reading reading) {
+
+        static <T> Answer<T> unusable(Reading reading) {
+            return new Answer<>(null, reading);
+        }
+    }
+
+    /**
+     * Reads a model's answer as output of the given shape: as strict JSON first, then with lenient syntax and shape fixes that never touch
+     * content (a Markdown code fence, a bare array). An answer neither reads is sent to {@code repair} once, unless it stopped at the token
+     * limit; the repaired text is used only when every string value in it occurs in the original answer, so a repair can fix quoting,
+     * escaping, commas and brackets but cannot change what the model wrote.
+     *
+     * @param response the model's answer
+     * @param shape    the output the call asked for
+     * @param repair   asks a model to rewrite a broken answer as valid JSON of the shape; returns the rewritten text, or {@code null} when the
+     *                     call failed
+     * @param <T>      the output type
+     * @return the output and how it was read
+     */
+    static <T> Answer<T> read(ChatResponse response, OutputShape<T> shape, Function<String, @Nullable String> repair) {
+        String text = LLMTokenUsageService.extractResponseText(response);
+        if (text == null || text.isBlank()) {
+            return Answer.unusable(Reading.EMPTY);
+        }
+        Optional<T> strict = readStrict(text, shape.type());
+        if (strict.isPresent()) {
+            return new Answer<>(strict.get(), Reading.STRICT);
+        }
+        Optional<T> lenient = readLenient(text, shape);
+        if (lenient.isPresent()) {
+            return new Answer<>(lenient.get(), Reading.LENIENT);
+        }
+        if (stoppedAtTokenLimit(response)) {
+            return Answer.unusable(Reading.CUT_OFF);
+        }
+        String repaired = repair.apply(text);
+        if (repaired == null || repaired.isBlank()) {
+            return Answer.unusable(Reading.REPAIR_FAILED);
+        }
+        Optional<T> output = readStrict(repaired, shape.type()).or(() -> readLenient(repaired, shape));
+        if (output.isEmpty()) {
+            return Answer.unusable(Reading.REPAIR_FAILED);
+        }
+        return keepsContent(text, repaired) ? new Answer<>(output.get(), Reading.REPAIRED) : Answer.unusable(Reading.REPAIR_REJECTED);
+    }
+
+    /**
+     * Tells whether a repair kept the content of a broken answer: every string value of the repaired JSON occurs in the broken answer once
+     * whitespace and escapes are normalised in both. A repaired text that is no JSON at all keeps nothing.
+     *
+     * @param broken   the answer that could not be read
+     * @param repaired the repaired text
+     * @return whether the repair only changed the syntax
+     */
+    static boolean keepsContent(String broken, String repaired) {
+        String original = comparable(broken);
+        List<String> values = stringValues(stripCodeFence(repaired));
+        if (values == null) {
+            return false;
+        }
+        return values.stream().map(HyperionStructuredOutputs::comparable).allMatch(original::contains);
+    }
+
+    private static <T> Optional<T> readStrict(String text, Class<T> type) {
+        try {
+            return Optional.ofNullable(STRICT_MAPPER.readValue(text, type));
+        }
+        catch (JacksonException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static <T> Optional<T> readLenient(String text, OutputShape<T> shape) {
+        String json = stripCodeFence(text);
+        if (json.startsWith("[")) {
+            return shape.fromBareArray().apply(json);
+        }
+        try {
+            return Optional.ofNullable(LENIENT_MAPPER.readValue(json, shape.type()));
+        }
+        catch (JacksonException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static <T> Optional<T> readSingleElement(String json, Class<T> type) {
+        return readList(json, type).filter(list -> list.size() == 1).map(List::getFirst);
+    }
+
+    private static <I> Optional<List<I>> readList(String json, Class<I> itemType) {
+        try {
+            List<I> list = EXACT_LENIENT_MAPPER.readValue(json, EXACT_LENIENT_MAPPER.getTypeFactory().constructCollectionType(List.class, itemType));
+            return Optional.ofNullable(list);
+        }
+        catch (JacksonException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String stripCodeFence(String text) {
+        Matcher fenced = CODE_FENCE.matcher(text);
+        return (fenced.matches() ? fenced.group(1) : text).strip();
+    }
+
+    /** The string values of a JSON text, property names excluded; {@code null} when the text is no JSON. */
+    private static @Nullable List<String> stringValues(String json) {
+        List<String> values = new ArrayList<>();
+        try (JsonParser parser = LENIENT_MAPPER.createParser(json)) {
+            for (JsonToken token = parser.nextToken(); token != null; token = parser.nextToken()) {
+                if (token == JsonToken.VALUE_STRING) {
+                    values.add(parser.getString());
+                }
+            }
+        }
+        catch (JacksonException e) {
+            return null;
+        }
+        return values;
+    }
+
+    /** A text with escaped whitespace read as whitespace, backslashes removed and whitespace collapsed, so escaping differences vanish. */
+    private static String comparable(String text) {
+        String unescaped = ESCAPED_WHITESPACE.matcher(text).replaceAll(" ").replace("\\", "");
+        return WHITESPACE.matcher(unescaped).replaceAll(" ").strip();
+    }
+
+    private static boolean stoppedAtTokenLimit(ChatResponse response) {
+        if (response.getResult() == null) {
+            return false;
+        }
+        ChatGenerationMetadata metadata = response.getResult().getMetadata();
+        return metadata != null && metadata.getFinishReason() != null && FINISH_REASON_LENGTH.equals(metadata.getFinishReason().toLowerCase(Locale.ROOT));
     }
 }

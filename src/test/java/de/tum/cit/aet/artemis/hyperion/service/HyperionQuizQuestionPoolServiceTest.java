@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -238,7 +241,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
     @Test
     void getProgress_carriesTheSettingsOfTheRunningBuild() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 5, false, 12, 1, 4, 20, 50, 30);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 5, false, 12, 1, 4, 20, 50, 30, false, false);
         when(buildService.isRunning(5L)).thenReturn(true);
         when(buildService.settingsOfRunningBuild(5L)).thenReturn(settings);
         when(itemRepository.countByStateForCourse(5L)).thenReturn(List.of());
@@ -320,8 +323,35 @@ class HyperionQuizQuestionPoolServiceTest {
         List<QuizQuestionPoolLectureUnitDTO> units = service.getLectureUnits(5L);
 
         assertThat(units).hasSize(2);
-        assertThat(units.getFirst()).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 4L, "Arrays in Java", "Lecture 1", false, true, 12, 3, null));
-        assertThat(units.get(1)).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 6L, "Arrays, continued", "Lecture 1", true, false, 0, 0, null));
+        assertThat(units.getFirst()).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 4L, "Arrays in Java", "Lecture 1", false, true, 12, 3, null, null));
+        assertThat(units.get(1)).isEqualTo(new QuizQuestionPoolLectureUnitDTO(9L, "Arrays", 6L, "Arrays, continued", "Lecture 1", true, false, 0, 0, null, null));
+    }
+
+    @Test
+    void getLectureUnits_countsTheTestableSlidePagesOfEveryNumberedSlideUnit() {
+        Competency competency = new Competency();
+        competency.setId(9L);
+        competency.setTitle("Arrays");
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
+        TextUnit slides = unitOfCourse(4L, "Arrays in Java", 5L);
+        TextUnit text = unitOfCourse(6L, "Arrays, continued", 5L);
+        TextUnit notBuilt = unitOfCourse(8L, "Arrays, at last", 5L);
+        when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(slides, text, notBuilt)));
+        List<QuizQuestionPoolLectureUnit> records = List.of(numberedRecord(4L, List.of(1, 2, 3, 5, 6)), numberedRecord(6L, null));
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(records);
+
+        List<QuizQuestionPoolLectureUnitDTO> units = service.getLectureUnits(5L);
+
+        assertThat(units).extracting(QuizQuestionPoolLectureUnitDTO::lectureUnitId, QuizQuestionPoolLectureUnitDTO::testableSlides).containsExactly(tuple(4L, 5), tuple(6L, null),
+                tuple(8L, null));
+    }
+
+    /** A record of a lecture unit whose slide pages a build numbered, with the pages that hold something to test, or none for a text. */
+    private static QuizQuestionPoolLectureUnit numberedRecord(long lectureUnitId, @Nullable List<Integer> testablePages) {
+        QuizQuestionPoolLectureUnit record = mock(QuizQuestionPoolLectureUnit.class);
+        when(record.getLectureUnitId()).thenReturn(lectureUnitId);
+        when(record.getTestablePages()).thenReturn(testablePages);
+        return record;
     }
 
     @Test

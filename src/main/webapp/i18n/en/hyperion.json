@@ -114,7 +114,12 @@
                     "summaryPlanned": "{{ count }} questions planned",
                     "nextBuildHeader": "A build is running",
                     "nextBuildMessage": "The running build keeps the settings it was started with. The saved settings apply from the next build on.",
-                    "nextBuildAccept": "Save for the next build"
+                    "nextBuildAccept": "Save for the next build",
+                    "transcriptsEnabled": "Add lecture transcripts to the material",
+                    "transcriptsHelp": "Adds what the lecturer says in the lecture video to the material of units with slides. It doubles each request to the language model and did not yield more usable questions in our tests.",
+                    "visualAnalysisEnabled": "Describe the figures on slides",
+                    "visualAnalysisHelp": "Adds a language model's description of the figure on each slide, so questions can also test diagrams. In a test, 4 % of the description sentences were wrong, so check questions about a diagram against the slide.",
+                    "notRecommended": "Not recommended"
                 },
                 "filter": {
                     "competency": "Competency",
@@ -226,7 +231,8 @@
                     "excludeBlocked": "Lecture units cannot be excluded while a build is running.",
                     "excluded": "Lecture unit excluded.",
                     "included": "Lecture unit included. The next build generates its questions.",
-                    "relevanceFailed": "The change could not be saved."
+                    "relevanceFailed": "The change could not be saved.",
+                    "testableSlides": "{{ count }} slides with something to test"
                 }
             }
         }

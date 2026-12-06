@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The slide pages of a lecture unit that hold a line with something to test, as the quiz question pool's last build found them, such as
+         [1, 3, 4]. NULL for a unit whose material is a text, until a build numbers the slides, and again after the material changed. -->
+    <changeSet id="20261205202756-01-add-quiz-question-pool-lecture-unit-testable-pages" author="reyers">
+        <addColumn tableName="quiz_question_pool_lecture_unit">
+            <column name="testable_pages" type="json"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
