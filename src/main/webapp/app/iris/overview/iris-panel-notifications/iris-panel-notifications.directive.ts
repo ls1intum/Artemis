@@ -111,7 +111,10 @@ export class IrisPanelNotificationsDirective {
                 .join('');
             formula.replaceWith(texSource);
         });
-        return this.blockParts(rendered.body).filter((part) => part.text);
+        return Array.from(rendered.body.children)
+            .flatMap((block) => this.blockParts(block))
+            .map((part) => (part.bold ? part : { text: part.text.replace(/\s+/g, ' ').trim() }))
+            .filter((part) => part.text);
     }
 
     /** A labelled block becomes its label, an element that holds one (a list with a code block, say) is taken apart, anything else is text. */
@@ -121,9 +124,23 @@ export class IrisPanelNotificationsDirective {
             return [this.label(label)];
         }
         if (node instanceof Element && node.querySelector('pre, table')) {
-            return Array.from(node.childNodes).flatMap((child) => this.blockParts(child));
+            return this.joinText(Array.from(node.childNodes).flatMap((child) => this.blockParts(child)));
         }
-        return [{ text: (node.textContent ?? '').replace(/\s+/g, ' ').trim() }];
+        return [{ text: node.textContent ?? '' }];
+    }
+
+    /** Joins neighbouring text pieces as they stand, so inline code inside a taken-apart element keeps the punctuation right after it. */
+    private joinText(parts: PanelNoticePart[]): PanelNoticePart[] {
+        const joined: PanelNoticePart[] = [];
+        for (const part of parts) {
+            const last = joined.at(-1);
+            if (last && !last.bold && !part.bold) {
+                last.text += part.text;
+            } else {
+                joined.push(part);
+            }
+        }
+        return joined;
     }
 
     private label(key: string): PanelNoticePart {
