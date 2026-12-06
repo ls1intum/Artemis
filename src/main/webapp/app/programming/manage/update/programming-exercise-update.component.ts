@@ -1101,6 +1101,11 @@ export class ProgrammingExerciseUpdateComponent implements AfterViewInit, OnDest
                     this.isSaving.set(false);
                     return EMPTY;
                 }
+                if (this.generationFullSaveBlocked()) {
+                    // The exercise was generated while the prompt was open, saving now would send the state from before
+                    this.isSaving.set(false);
+                    return EMPTY;
+                }
                 return save();
             }),
         );
