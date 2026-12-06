@@ -601,7 +601,7 @@ dependencies {
         because "Shibboleth's strict chunked Base64 decoder is incompatible with commons-codec 1.23.0"
     }
 
-    implementation "org.semver4j:semver4j:6.0.0"
+    implementation "org.semver4j:semver4j:6.1.0"
 
     implementation "com.github.docker-java:docker-java-core:${docker_java_version}"
     // Note: we explicitly use docker-java-transport-zerodep, because docker-java-transport-httpclient5 uses an outdated http5 version which is not compatible with Spring Boot >= 3.4.0
