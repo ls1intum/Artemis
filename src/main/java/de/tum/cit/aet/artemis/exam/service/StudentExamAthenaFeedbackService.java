@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 /**
- * Handles Athena AI feedback requests for submitted test exams and instructor test runs: dispatching feedback
+ * Handles Athena AI feedback requests for submitted practice exams and instructor test runs: dispatching feedback
  * generation for eligible text and modeling participations, and reporting how many requests a user has already used
  * against the configured cap.
  */
@@ -52,7 +52,7 @@ public class StudentExamAthenaFeedbackService {
     private final Optional<AthenaFeedbackApi> athenaFeedbackApi;
 
     /**
-     * Maximum number of Athena feedback requests a user may accumulate across all of their submitted test-exam
+     * Maximum number of Athena feedback requests a user may accumulate across all of their submitted practice-exam
      * attempts (or, for an instructor, all of their test runs) for a given exam. Reuses the course-exercise cap so the
      * two stay in sync.
      */
@@ -73,9 +73,9 @@ public class StudentExamAthenaFeedbackService {
     }
 
     /**
-     * Requests Athena AI feedback for all text and modeling participations of a submitted test exam or test run whose
+     * Requests Athena AI feedback for all text and modeling participations of a submitted practice exam or test run whose
      * course has Athena formative feedback enabled. Called explicitly via the button on the exam summary - by the
-     * student for a test exam attempt, by the instructor for a test run.
+     * student for a practice exam attempt, by the instructor for a test run.
      * <p>
      * Rejects the request if the user has already reserved {@link #allowedFeedbackRequests} attempts against the
      * cross-attempt cap for this exam, or if no exercise in the attempt has Athena formative feedback enabled at the
@@ -85,11 +85,11 @@ public class StudentExamAthenaFeedbackService {
      * been reached. Participations whose latest submission already has an Athena result are excluded up front (see
      * {@link #isEligibleForAthenaFeedback}), so a repeated or recovery request cannot consume a cap slot without
      * dispatching any new generation; only the resulting still-eligible submissions are dispatched to
-     * {@code generateAutomaticFeedbackForTestExamAsync}.
+     * {@code generateAutomaticFeedbackForPracticeExamAsync}.
      *
      * @param studentExam the submitted student exam
      * @param currentUser the user requesting feedback
-     * @throws BadRequestAlertException if the attempt is neither a test exam nor a test run, not submitted, Athena is
+     * @throws BadRequestAlertException if the attempt is neither a practice exam nor a test run, not submitted, Athena is
      *                                      unavailable, the request limit is reached, or no exercise has course-level
      *                                      Athena formative feedback enabled
      */
@@ -98,9 +98,9 @@ public class StudentExamAthenaFeedbackService {
             throw new BadRequestAlertException("Student exam must be submitted before requesting feedback", "StudentExam", "studentExamNotSubmitted");
         }
         // Test runs are an instructor's own rehearsal of a real exam, so they get the same formative feedback as a
-        // student's test-exam attempt. Regular attempts of a real exam are excluded: those are graded by the course.
+        // student's practice-exam attempt. Regular attempts of a real exam are excluded: those are graded by the course.
         if (studentExam.getExamMode().isReal() && !studentExam.isTestRun()) {
-            throw new BadRequestAlertException("Athena feedback is only available for test exams and test runs", "StudentExam", "notTestExam");
+            throw new BadRequestAlertException("Athena feedback is only available for practice exams and test runs", "StudentExam", "notPracticeExam");
         }
         if (athenaFeedbackApi.isEmpty() || (textFeedbackApi.isEmpty() && modelingFeedbackApi.isEmpty())) {
             throw new BadRequestAlertException("Athena feedback is not available", "StudentExam", "athenaNotAvailable");
@@ -166,10 +166,10 @@ public class StudentExamAthenaFeedbackService {
             // which for a test run could return an answer another run of the same exercise saved in the meantime.
             Submission validatedSubmission = participation.findLatestSubmission().orElseThrow();
             if (exercise instanceof TextExercise textExercise) {
-                textFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForTestExamAsync(participation, textExercise, validatedSubmission));
+                textFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, validatedSubmission));
             }
             else if (exercise instanceof ModelingExercise modelingExercise) {
-                modelingFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForTestExamAsync(participation, modelingExercise, validatedSubmission));
+                modelingFeedbackApi.ifPresent(api -> api.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, validatedSubmission));
             }
         }
     }
@@ -177,11 +177,11 @@ public class StudentExamAthenaFeedbackService {
     /**
      * Returns how many attempts of the given user have reserved an Athena feedback request, paired with the configured
      * cap. Each attempt counts as one request regardless of how many exercises it contains. Test runs are counted
-     * separately from test-exam attempts, matching how the cap is reserved.
+     * separately from practice-exam attempts, matching how the cap is reserved.
      *
      * @param userId  the id of the user whose attempts should be counted
      * @param examId  the id of the exam the attempts belong to
-     * @param testRun whether the test-run attempts (true) or the test-exam attempts (false) should be counted
+     * @param testRun whether the test-run attempts (true) or the practice-exam attempts (false) should be counted
      * @return the number of attempts that already reserved an Athena feedback request and the configured cap
      */
     public AthenaFeedbackUsageDTO getAthenaFeedbackUsage(Long userId, Long examId, boolean testRun) {

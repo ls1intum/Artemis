@@ -63,6 +63,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.mockito.Mockito;
 import org.slf4j.Logger;
@@ -761,10 +762,10 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 // then asserts on, namely that FileUtil refuses to overwrite it. Going through the helper under test
                 // would defeat the test.
                 .doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.FileUtilUnitTest")
-                // FileUtil.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
+                // TempFileUtilService.publishAtomically is the one place allowed to call Files.move, because an atomic rename is
                 // exactly what Apache FileUtils cannot promise: it falls back to copying and deleting, which can leave
                 // an incomplete target behind. Callers that need that guarantee go through the helper.
-                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.util.FileUtil")
+                .and().doNotHaveFullyQualifiedName("de.tum.cit.aet.artemis.core.service.TempFileUtilService")
                 // FailedBuildLogService publishes a log file by writing a sibling temporary file and renaming it into
                 // place, so that a reader never sees half a file. It needs REPLACE_EXISTING, which publishAtomically
                 // does not offer, and it falls back to a plain rename where the export cannot promise an atomic one,
@@ -857,6 +858,14 @@ class ArchitectureTest extends AbstractArchitectureTest {
         ArchRule usage = noClasses().should().callMethod(Git.class, "commit").because("You should use GitService.commit() instead");
         var classesWithoutGitService = allClasses.that(not(assignableTo(GitService.class)));
         usage.check(classesWithoutGitService);
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "artemis.architecture.roleClasses", matches = ".+")
+    void dedicatedRoleClassesAreIncludedInProductionRules() {
+        var productionNames = productionClasses.stream().map(JavaClass::getName).toList();
+        assertThat(productionNames).as("Role Java roots must be compiled for ArchUnit").contains(ARTEMIS_PACKAGE + ".CoreApp",
+                ARTEMIS_PACKAGE + ".buildagent.BuildAgentApplication", ARTEMIS_PACKAGE + ".aiworker.AiWorkerApplication");
     }
 
     @Test
@@ -962,7 +971,7 @@ class ArchitectureTest extends AbstractArchitectureTest {
                 "AssessmentUploadConstructorTest", "AuxiliaryRepositoryResourceTest", "BuildJobQueueResourceTest", "CourseArchiveResourceTest",
                 "ProgrammingExerciseParticipationResourceResetTest", "PublicProgrammingExerciseResultResourceTest", "RepositoryProgrammingExerciseParticipationResourceTest",
                 "IrisGlobalSearchResourceTest", "IngestionCoverageResourceTest", "PyrisInternalIngestionWorkerResourceTest", "GlobalSearchResourceCandidateTest",
-                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest" };
+                "FaqImportResourceTest", "AthenaSecretHandlingTest", "SharingSupportResourceTest", "ExerciseSharingResourceCallBackUrlTest" };
         // Resource unit tests exercise validation and ownership checks directly. Their nested parameterized cases belong to the same test, not production code.
         final var resourceBehaviourTests = new String[] { "ParticipationResourceGenerationGuardTest", "ProgrammingExerciseCreationResourceMutationGuardTest",
                 "ProgrammingExerciseDeletionResourceMutationGuardTest", "ProgrammingExerciseBuildConfigResourceMutationGuardTest", "ProgrammingExercisePartialUpdateResourceTest",

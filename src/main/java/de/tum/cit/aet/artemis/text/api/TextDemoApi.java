@@ -40,9 +40,9 @@ public class TextDemoApi extends AbstractTextApi {
     }
 
     /**
-     * Creates the essay of the demo test exam, see {@link TextDemoService#createDemoExamExercise(ExerciseGroup)}.
+     * Creates the essay of the demo practice exam, see {@link TextDemoService#createDemoExamExercise(ExerciseGroup)}.
      *
-     * @param exerciseGroup the exercise group of the demo test exam the essay belongs to.
+     * @param exerciseGroup the exercise group of the demo practice exam the essay belongs to.
      * @return the created essay.
      */
     public TextExercise createDemoExamExercise(ExerciseGroup exerciseGroup) {

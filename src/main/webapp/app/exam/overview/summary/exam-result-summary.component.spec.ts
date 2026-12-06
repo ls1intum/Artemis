@@ -1,6 +1,6 @@
 import { FileUploadExercise } from 'app/fileupload/shared/entities/file-upload-exercise.model';
 import { FileUploadSubmission } from 'app/fileupload/shared/entities/file-upload-submission.model';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { ThemeService } from 'app/core/theme/shared/theme.service';
@@ -94,13 +94,13 @@ const exam = {
     course,
 } as Exam;
 
-const testExam = {
+const practiceExam = {
     id: 2,
-    title: 'TestExam for Testing',
+    title: 'PracticeExam for Testing',
     visibleDate,
     startDate,
     endDate,
-    examMode: ExamMode.TEST,
+    examMode: ExamMode.PRACTICE,
     course,
 } as Exam;
 
@@ -152,9 +152,9 @@ const studentExam = {
     exercises,
 } as StudentExam;
 
-const studentExamForTestExam = {
+const studentExamForPracticeExam = {
     id: 2,
-    exam: testExam,
+    exam: practiceExam,
     user,
     exercises,
 } as StudentExam;
@@ -181,6 +181,8 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
     beforeEach(async () => {
         await TestBed.configureTestingModule({
             imports: [ExamResultSummaryComponent],
+            // The modeling summary sits in a deferred block (it brings the diagram editor), which a test renders explicitly.
+            deferBlockBehavior: DeferBlockBehavior.Manual,
             providers: [
                 {
                     provide: ActivatedRoute,
@@ -256,8 +258,28 @@ function sharedSetup(url: string[], renderScoreHeaders = false) {
 describe('ExamResultSummaryComponent', () => {
     sharedSetup(['', '']);
 
+    it('restores collapse flags while retaining a grade received during printing', async () => {
+        fixture.detectChanges();
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
+        component.exerciseInfos()[1].isCollapsed = true;
+        vi.spyOn(TestBed.inject(ThemeService), 'print').mockImplementation(async () => {
+            component.exerciseInfos.update((infos) => ({ ...infos, 1: { ...infos[1], achievedPoints: 17 } }));
+        });
+
+        await component.printPDF();
+
+        expect(component.exerciseInfos()[1]).toMatchObject({ isCollapsed: true, achievedPoints: 17 });
+    });
+
     it('should expand all exercises and call print when Export PDF is clicked', async () => {
         const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+        fixture.detectChanges();
+        // The export waits for the modeling summary, which sits in a deferred block
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
         fixture.detectChanges();
         const exportToPDFButton = fixture.debugElement.query(By.css('#exportToPDFButton'));
 
@@ -277,8 +299,219 @@ describe('ExamResultSummaryComponent', () => {
         expect(component.exerciseInfos()[4].isCollapsed).toBe(false);
 
         await fixture.whenStable();
-        expect(printStub).toHaveBeenCalledOnce();
+        await vi.waitFor(() => expect(printStub).toHaveBeenCalledOnce());
         printStub.mockRestore();
+    });
+
+    it('shows a message instead of the modeling summary when its chunk cannot be loaded', async () => {
+        fixture.detectChanges();
+        const failedBlocks = await fixture.getDeferBlocks();
+        expect(failedBlocks.length).toBeGreaterThan(0);
+
+        for (const deferBlock of failedBlocks) {
+            await deferBlock.render(DeferBlockState.Error);
+        }
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="modeling-editor-load-failed"]')).not.toBeNull();
+    });
+
+    describe('export as PDF while the modeling summary is still loading', () => {
+        // The modeling summaries sit in deferred blocks (they bring the diagram editor) and each of them then loads its submission. On a
+        // page that has just loaded, both may still be going on when the student exports the PDF, and the export must not capture the
+        // page before that. The deferred blocks stay unrendered in these specs, so a summary and its submission are put into the page by hand.
+        function loadModelingSummary() {
+            return vi.spyOn(component as unknown as { loadModelingSummary: () => Promise<unknown> }, 'loadModelingSummary');
+        }
+
+        function addRenderedModelingSummary(busy: boolean): HTMLElement {
+            const summary = document.createElement('jhi-modeling-exam-summary');
+            const submission = document.createElement('jhi-modeling-submission');
+            submission.setAttribute('aria-busy', String(busy));
+            summary.appendChild(submission);
+            fixture.nativeElement.appendChild(summary);
+            return submission;
+        }
+
+        it('prints only after the code of the modeling summary has loaded', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            let finishDownload!: () => void;
+            loadModelingSummary().mockReturnValue(new Promise<void>((resolve) => (finishDownload = resolve)));
+            fixture.detectChanges();
+            addRenderedModelingSummary(false);
+
+            const printing = component.printPDF();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(printStub).not.toHaveBeenCalled();
+
+            finishDownload();
+            await printing;
+
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('prints only after the modeling summary is rendered and its submission has loaded', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            loadModelingSummary().mockResolvedValue(undefined);
+            fixture.detectChanges();
+
+            const printing = component.printPDF();
+            await new Promise<void>((resolve) => setTimeout(resolve, 120));
+            expect(printStub).not.toHaveBeenCalled(); // the code is loaded, but the summary is not rendered yet
+
+            const submission = addRenderedModelingSummary(true);
+            await new Promise<void>((resolve) => setTimeout(resolve, 120));
+            expect(printStub).not.toHaveBeenCalled(); // rendered, but the submission is still loading
+
+            submission.setAttribute('aria-busy', 'false');
+            await printing;
+
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('prints what is there after the wait limit when the code never finishes downloading', async () => {
+            vi.useFakeTimers();
+            try {
+                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+                loadModelingSummary().mockReturnValue(new Promise<void>(() => {}));
+                fixture.detectChanges();
+
+                const printing = component.printPDF();
+                await vi.advanceTimersByTimeAsync(14_000);
+                expect(printStub).not.toHaveBeenCalled();
+
+                await vi.advanceTimersByTimeAsync(2_000);
+                await printing;
+
+                expect(printStub).toHaveBeenCalledOnce();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('prints what is there after the wait limit when a submission never finishes loading', async () => {
+            vi.useFakeTimers();
+            try {
+                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+                loadModelingSummary().mockResolvedValue(undefined);
+                fixture.detectChanges();
+                addRenderedModelingSummary(true);
+
+                const printing = component.printPDF();
+                await vi.advanceTimersByTimeAsync(14_000);
+                expect(printStub).not.toHaveBeenCalled();
+
+                await vi.advanceTimersByTimeAsync(2_000);
+                await printing;
+
+                expect(printStub).toHaveBeenCalledOnce();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('does not print when the summary was left while the modeling content loaded', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            let finishDownload!: () => void;
+            loadModelingSummary().mockReturnValue(new Promise<void>((resolve) => (finishDownload = resolve)));
+            fixture.detectChanges();
+            addRenderedModelingSummary(false);
+
+            const printing = component.printPDF();
+            fixture.destroy();
+            finishDownload();
+            await printing;
+
+            expect(printStub).not.toHaveBeenCalled();
+        });
+
+        it('waits for the other modeling example solution when the summary import fails', async () => {
+            vi.useFakeTimers();
+            try {
+                const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+                loadModelingSummary().mockRejectedValue(new Error('offline'));
+                fixture.componentRef.setInput('studentExam', { ...studentExam, exercises: [...exercises, { ...modelingExercise, id: 5 }] });
+                fixture.detectChanges();
+                component.exerciseInfos.update((infos) => ({ ...infos, 5: { ...infos[5], displayExampleSolution: true } as ResultSummaryExerciseInfo }));
+                const solution = document.createElement('jhi-example-solution');
+                solution.setAttribute('data-modeling', '');
+                solution.setAttribute('aria-busy', 'true');
+                fixture.nativeElement.appendChild(solution);
+
+                const printing = component.printPDF();
+                await vi.advanceTimersByTimeAsync(100);
+                expect(printStub).not.toHaveBeenCalled();
+                solution.setAttribute('aria-busy', 'false');
+                await vi.advanceTimersByTimeAsync(50);
+                await printing;
+                expect(printStub).toHaveBeenCalledOnce();
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('still prints when the modeling summary cannot be loaded', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            loadModelingSummary().mockRejectedValue(new Error('offline'));
+            fixture.detectChanges();
+
+            await component.printPDF();
+
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('does not wait for the summary of a modeling exercise that shows its example solution instead', async () => {
+            // The template replaces the modeling summary with the example solution, so no `jhi-modeling-exam-summary` will ever appear for it.
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            const loadSpy = loadModelingSummary().mockResolvedValue(undefined);
+            fixture.detectChanges();
+            component.exerciseInfos.set({
+                ...component.exerciseInfos(),
+                3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo,
+            });
+
+            const solution = document.createElement('jhi-example-solution');
+            solution.setAttribute('data-modeling', '');
+            solution.setAttribute('aria-busy', 'true');
+            fixture.nativeElement.appendChild(solution);
+            const printing = component.printPDF();
+            await new Promise<void>((resolve) => setTimeout(resolve, 100));
+            expect(printStub).not.toHaveBeenCalled();
+            solution.setAttribute('aria-busy', 'false');
+            await printing;
+
+            expect(loadSpy).not.toHaveBeenCalled();
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('rechecks the selected view while waiting for a modeling summary', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            loadModelingSummary().mockResolvedValue(undefined);
+            fixture.detectChanges();
+            const printing = component.printPDF();
+            await new Promise<void>((resolve) => setTimeout(resolve, 100));
+            component.exerciseInfos.set({ ...component.exerciseInfos(), 3: { ...component.exerciseInfos()[3], displayExampleSolution: true } as ResultSummaryExerciseInfo });
+            const solution = document.createElement('jhi-example-solution');
+            solution.setAttribute('data-modeling', '');
+            solution.setAttribute('aria-busy', 'false');
+            fixture.nativeElement.appendChild(solution);
+            await printing;
+            expect(printStub).toHaveBeenCalledOnce();
+        });
+
+        it('does not wait for a download when the exam has no modeling exercise', async () => {
+            const printStub = vi.spyOn(TestBed.inject(ThemeService), 'print').mockResolvedValue(undefined);
+            const loadSpy = loadModelingSummary().mockReturnValue(new Promise<void>(() => {}));
+            fixture.componentRef.setInput('studentExam', { ...studentExam, exercises: exercises.filter((exercise) => exercise.type !== ExerciseType.MODELING) });
+            fixture.detectChanges();
+
+            await component.printPDF();
+
+            expect(loadSpy).not.toHaveBeenCalled();
+            expect(printStub).toHaveBeenCalledOnce();
+        });
     });
 
     it('should use supplied management grade info without a second request', () => {
@@ -303,18 +536,18 @@ describe('ExamResultSummaryComponent', () => {
     });
 
     it('should load the grade overview for a submitted test exam without a publication date', () => {
-        const submittedTestExam = { ...studentExamForTestExam, submitted: true };
-        fixture.componentRef.setInput('studentExam', submittedTestExam);
+        const submittedPracticeExam = { ...studentExamForPracticeExam, submitted: true };
+        fixture.componentRef.setInput('studentExam', submittedPracticeExam);
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo }));
         fixture.detectChanges();
-        expect(owner).toHaveBeenCalledWith(1, testExam.id, submittedTestExam.id);
+        expect(owner).toHaveBeenCalledWith(1, practiceExam.id, submittedPracticeExam.id);
         expect(component.studentExamGradeInfoDTO()).toBeDefined();
     });
 
     it.each([0, 500, 503])('recovers an initial owner grade request with status %s into pending polling', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, overallPointsAchieved: 16 } };
             const load = vi
@@ -371,7 +604,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([401, 403])('does not retry an initial owner request with permanent status %s', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(60000);
@@ -386,13 +619,13 @@ describe('ExamResultSummaryComponent', () => {
     it.each(['attempt change', 'destroy'])('cancels an initial owner retry timer on %s', async (cancellation) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
             fixture.detectChanges();
             if (cancellation === 'destroy') {
                 fixture.destroy();
             } else {
-                fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+                fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
                 fixture.detectChanges();
             }
             await vi.advanceTimersByTimeAsync(60000);
@@ -407,7 +640,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each(['attempt change', 'destroy'])('unsubscribes an in-flight initial owner retry on %s', async (cancellation) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const retryRequest = new Subject<StudentExamWithGradeDTO>();
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -419,7 +652,7 @@ describe('ExamResultSummaryComponent', () => {
             if (cancellation === 'destroy') {
                 fixture.destroy();
             } else {
-                fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+                fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
                 fixture.detectChanges();
             }
             expect(retryRequest.observed).toBe(false);
@@ -435,7 +668,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('refreshes pending automatic results and stops after completion', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, overallPointsAchieved: 16 } };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValueOnce(of(pending)).mockReturnValue(of(completed));
@@ -450,7 +683,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('backs off while automatic results stay pending', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(pending));
         fixture.detectChanges();
@@ -463,9 +696,9 @@ describe('ExamResultSummaryComponent', () => {
         vi.useRealTimers();
     });
 
-    it.each([true, false])('refreshes a pending bonus source and stops after completion (test exam: %s)', async (testExam) => {
+    it.each([true, false])('refreshes a pending bonus source and stops after completion (test exam: %s)', async (practiceExam) => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', testExam ? { ...studentExamForTestExam, submitted: true } : studentExam);
+        fixture.componentRef.setInput('studentExam', practiceExam ? { ...studentExamForPracticeExam, submitted: true } : studentExam);
         const pending = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, gradeWithBonus: { pending: true } } };
         const completed = { ...gradeInfo, pendingExerciseIds: [], studentResult: { ...gradeInfo.studentResult, gradeWithBonus: { pending: false, finalGrade: '1.0' } } };
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValueOnce(of(pending)).mockReturnValue(of(completed));
@@ -480,7 +713,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('does not poll a completed zero-point bonus source', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(
             of({
                 ...gradeInfo,
@@ -496,7 +729,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('recovers from a failed pending-result refresh', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
         const completed = { ...gradeInfo, pendingExerciseIds: [] };
         const load = vi
@@ -516,7 +749,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([400, 401, 403, 404, 409])('stops pending owner refreshes after a permanent HTTP %s response', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -536,7 +769,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([401, 403])('stops pending instructor refreshes after HTTP %s without querying owner grades', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             fixture.componentRef.setInput('instructorView', true);
             fixture.componentRef.setInput('managementGradeInfo', { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] });
             const load = vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(throwError(() => new HttpErrorResponse({ status })));
@@ -554,7 +787,7 @@ describe('ExamResultSummaryComponent', () => {
     it.each([0, 500, 503])('recovers pending owner grades after transient HTTP %s', async (status) => {
         vi.useFakeTimers();
         try {
-            fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+            fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
             const pending = { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] };
             const load = vi
                 .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
@@ -576,7 +809,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('refreshes supplied pending management grades through the instructor API', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         fixture.componentRef.setInput('instructorView', true);
         fixture.componentRef.setInput('managementGradeInfo', { ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] });
         vi.spyOn(TestBed.inject(StudentExamService), 'find').mockReturnValue(of(new HttpResponse({ body: { ...gradeInfo, pendingExerciseIds: [] } })));
@@ -590,10 +823,10 @@ describe('ExamResultSummaryComponent', () => {
 
     it('does not apply an old attempt refresh after the summary input changes', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] }));
         fixture.detectChanges();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, id: 999, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, id: 999, submitted: true });
         fixture.detectChanges();
         expect(component.studentExamGradeInfoDTO()).toBeUndefined();
         await vi.advanceTimersByTimeAsync(4000);
@@ -603,7 +836,7 @@ describe('ExamResultSummaryComponent', () => {
 
     it('cancels pending-result polling when the summary is destroyed', async () => {
         vi.useFakeTimers();
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: true });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: true });
         const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of({ ...gradeInfo, pendingExerciseIds: [programmingExercise.id!] }));
         fixture.detectChanges();
         fixture.destroy();
@@ -697,7 +930,7 @@ describe('ExamResultSummaryComponent', () => {
     });
 
     it('should not request grades while a test exam is still being conducted', () => {
-        fixture.componentRef.setInput('studentExam', { ...studentExamForTestExam, submitted: false });
+        fixture.componentRef.setInput('studentExam', { ...studentExamForPracticeExam, submitted: false });
         const owner = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary');
         fixture.detectChanges();
         expect(owner).not.toHaveBeenCalled();
@@ -785,24 +1018,24 @@ describe('ExamResultSummaryComponent', () => {
         expect(plagiarismServiceSpy).toHaveBeenCalledWith(courseId, [1, 2, 3, 4]);
     });
 
-    it('should correctly identify a TestExam', () => {
-        fixture.componentRef.setInput('studentExam', studentExamForTestExam);
+    it('should correctly identify a PracticeExam', () => {
+        fixture.componentRef.setInput('studentExam', studentExamForPracticeExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(false);
-        expect(component.testExamConduction()).toBe(true);
+        expect(component.practiceExamConduction()).toBe(true);
 
-        studentExamForTestExam.submitted = true;
-        fixture.componentRef.setInput('studentExam', studentExamForTestExam);
+        studentExamForPracticeExam.submitted = true;
+        fixture.componentRef.setInput('studentExam', studentExamForPracticeExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(false);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
     });
 
     it('should correctly identify a RealExam', () => {
         fixture.componentRef.setInput('studentExam', studentExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(true);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
         expect(component.isTestRun()).toBe(false);
         expect(component.testRunConduction).toBe(false);
 
@@ -810,7 +1043,7 @@ describe('ExamResultSummaryComponent', () => {
         fixture.componentRef.setInput('studentExam', studentExam);
         component.ngOnInit();
         expect(component.isRealExam()).toBe(true);
-        expect(component.testExamConduction()).toBe(false);
+        expect(component.practiceExamConduction()).toBe(false);
         expect(component.isTestRun()).toBe(false);
         expect(component.testRunConduction).toBe(false);
     });
@@ -820,12 +1053,12 @@ describe('ExamResultSummaryComponent', () => {
         component.testRunConduction = true;
         expect(component.resultsArePublished).toBe(false);
 
-        component.testExamConduction.set(true);
+        component.practiceExamConduction.set(true);
         component.testRunConduction = false;
         expect(component.resultsArePublished).toBe(false);
 
         component.isTestRun.set(true);
-        component.testExamConduction.set(false);
+        component.practiceExamConduction.set(false);
         expect(component.resultsArePublished).toBe(true);
 
         component.isRealExam.set(false);
@@ -1207,7 +1440,7 @@ describe('ExamResultSummaryComponent', () => {
         { testRun: false, instructorView: false, purpose: 'owner' },
         { testRun: true, instructorView: false, purpose: 'staff-preview' },
         { testRun: false, instructorView: true, purpose: 'staff-preview' },
-    ])('derives reusable editor purpose from explicit context $purpose, test run $testRun, management $instructorView', ({ testRun, instructorView, purpose }) => {
+    ])('derives reusable editor purpose from explicit context $purpose, test run $testRun, management $instructorView', async ({ testRun, instructorView, purpose }) => {
         const fileSubmission = { id: 5, submitted: true } as FileUploadSubmission;
         const fileParticipation = { id: 5, student: user, submissions: [fileSubmission] } as StudentParticipation;
         const fileExercise = { id: 5, type: ExerciseType.FILE_UPLOAD, studentParticipations: [fileParticipation], exerciseGroup } as FileUploadExercise;
@@ -1221,6 +1454,10 @@ describe('ExamResultSummaryComponent', () => {
             3: { participation: modelingParticipation, submission: modelingSubmission, isCollapsed: false } as ResultSummaryExerciseInfo,
             5: { participation: fileParticipation, submission: fileSubmission, isCollapsed: false } as ResultSummaryExerciseInfo,
         });
+        fixture.changeDetectorRef.detectChanges();
+        for (const deferBlock of await fixture.getDeferBlocks()) {
+            await deferBlock.render(DeferBlockState.Complete);
+        }
         fixture.changeDetectorRef.detectChanges();
         for (const editorType of [TextExamSummaryComponent, ModelingExamSummaryComponent, FileUploadExamSummaryComponent]) {
             const editor = fixture.debugElement.query(By.directive(editorType)).componentInstance;
