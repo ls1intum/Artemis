@@ -19,16 +19,21 @@ import java.net.UnknownHostException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.NamedParameterSpec;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.server.session.ServerSession;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -102,7 +107,7 @@ class GitPublickeyAuthenticatorServiceTest {
     void setUp() {
         authenticatorService = new GitPublickeyAuthenticatorService(userRepository, Optional.of(distributedDataAccessService), userSshPublicKeyRepository, rateLimitService,
                 buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService), featureToggleService);
-        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(true);
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(true);
         // Rate limiting is keyed by the client address, so the session has to report one for every path that reaches it.
         lenient().when(session.getClientAddress()).thenReturn(new InetSocketAddress("192.0.2.10", 52000));
     }
@@ -142,11 +147,24 @@ class GitPublickeyAuthenticatorServiceTest {
         verify(session).setAttribute(SshConstants.IS_BUILD_AGENT_KEY, false);
     }
 
-    @Test
-    void authenticate_withAPreviouslyRegisteredShortRsaKey_succeeds() throws Exception {
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(1024);
-        var legacyKey = generator.generateKeyPair().getPublic();
+    @ParameterizedTest
+    @ValueSource(strings = { "RSA-2048", "P-256", "Ed25519" })
+    void authenticate_withALegacyKeyWhileLegacyKeysAreSwitchedOff_refusesBeforeLookingAtTheAccount(String kind) throws Exception {
+        var legacyKey = publicKey(kind);
+        when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
+        withStoredKey(storedKey(legacyKey, null));
+
+        assertThat(authenticatorService.authenticate("ge12abc", legacyKey, session)).isFalse();
+
+        // The switch must not depend on the account or the rate limit being looked at first.
+        verify(userRepository, never()).findById(any());
+        verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "RSA-1024", "RSA-2048", "P-256", "Ed25519" })
+    void authenticate_withALegacyKeyWhileLegacyKeysAreSwitchedOn_succeeds(String kind) throws Exception {
+        var legacyKey = publicKey(kind);
         withStoredKey(storedKey(legacyKey, null));
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true, false)));
 
@@ -154,49 +172,51 @@ class GitPublickeyAuthenticatorServiceTest {
         verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
     }
 
-    @Test
-    void authenticate_withAnRsaKeyWhileRsaKeysAreSwitchedOff_refusesBeforeLookingAtTheAccount() throws Exception {
-        var rsaKey = rsaKeyPair(2048).getPublic();
-        when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
-        withStoredKey(storedKey(rsaKey, null));
-
-        assertThat(authenticatorService.authenticate("ge12abc", rsaKey, session)).isFalse();
-
-        // The switch must not depend on the account or the rate limit being looked at first.
-        verify(userRepository, never()).findById(any());
-        verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
-    }
-
-    @Test
-    void authenticate_withAKeyThatIsNotRsaWhileRsaKeysAreSwitchedOff_stillSucceeds() throws Exception {
-        var ecKey = KeyPairGenerator.getInstance("EC").generateKeyPair().getPublic();
-        // The switch is only read for RSA keys, so a key of another kind never consults it.
-        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
-        withStoredKey(storedKey(ecKey, null));
+    @ParameterizedTest
+    @ValueSource(strings = { "RSA-3072", "P-384", "P-521" })
+    void authenticate_withAnAcceptedKeyWhileLegacyKeysAreSwitchedOff_stillSucceeds(String kind) throws Exception {
+        var acceptedKey = publicKey(kind);
+        // The switch is only read for a key that can no longer be added, so a key of an accepted type never consults it.
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
+        withStoredKey(storedKey(acceptedKey, null));
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true, false)));
 
-        assertThat(authenticatorService.authenticate("ge12abc", ecKey, session)).isTrue();
+        assertThat(authenticatorService.authenticate("ge12abc", acceptedKey, session)).isTrue();
         verify(session).setAttribute(eq(SshConstants.USER_KEY), any(User.class));
     }
 
     @Test
-    void authenticate_withAnRsaBuildAgentKeyWhileRsaKeysAreSwitchedOff_isNotAffected() throws Exception {
-        var rsaKey = rsaKeyPair(2048).getPublic();
+    void authenticate_withALegacyBuildAgentKeyWhileLegacyKeysAreSwitchedOff_isNotAffected() throws Exception {
+        var legacyKey = publicKey("RSA-2048");
         // Not consulted at all on the build agent path, which is what this test shows.
-        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)).thenReturn(false);
+        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
         when(userSshPublicKeyRepository.findByKeyHash(anyString())).thenReturn(Optional.empty());
         when(distributedDataAccessService.getBuildAgentInformation()).thenReturn(List.of());
 
-        assertThat(authenticatorService.authenticate("git", rsaKey, session)).isFalse();
+        assertThat(authenticatorService.authenticate("git", legacyKey, session)).isFalse();
 
         // The key was handed to the build agent check: the switch only concerns keys of users.
         verify(distributedDataAccessService).getBuildAgentInformation();
     }
 
-    private static KeyPair rsaKeyPair(int bits) throws Exception {
-        var generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(bits);
-        return generator.generateKeyPair();
+    /**
+     * Creates a fresh public key of the given type and size, for example {@code RSA-3072}, {@code P-521} or {@code Ed25519}.
+     */
+    private static PublicKey publicKey(String kind) throws Exception {
+        KeyPairGenerator generator;
+        if (kind.startsWith("RSA-")) {
+            generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(Integer.parseInt(kind.substring("RSA-".length())));
+        }
+        else if ("Ed25519".equals(kind)) {
+            generator = SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA);
+            generator.initialize(NamedParameterSpec.ED25519);
+        }
+        else {
+            generator = KeyPairGenerator.getInstance("EC");
+            generator.initialize(new ECGenParameterSpec("secp" + kind.substring("P-".length()) + "r1"));
+        }
+        return generator.generateKeyPair().getPublic();
     }
 
     @Test

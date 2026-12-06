@@ -34,6 +34,12 @@ public class UserSshPublicKeyService {
      */
     public static final int MAX_KEYS_PER_USER = 50;
 
+    /**
+     * The longest public key line, in characters, that the database column holds. Keys of the accepted types are shorter, apart from RSA keys beyond 4096 bits and
+     * certificates with an RSA subject key or much additional data.
+     */
+    private static final int MAX_PUBLIC_KEY_LENGTH = 1000;
+
     private final UserSshPublicKeyRepository userSshPublicKeyRepository;
 
     public UserSshPublicKeyService(UserSshPublicKeyRepository userSshPublicKeyRepository) {
@@ -41,8 +47,10 @@ public class UserSshPublicKeyService {
     }
 
     /**
-     * Registers an SSH public key for a user. RSA keys, including certificates for an RSA key, are not accepted.
-     * Keys must have a unique SHA-512 fingerprint. The error for a duplicate is the same regardless of which user owns it.
+     * Registers an SSH public key for a user. Only the key types and sizes that {@link SshPublicKeyTypes} accepts can be added; for a certificate, the key of its
+     * subject decides.
+     * The key line must fit into the database column. Keys must have a unique SHA-512 fingerprint. The error for a duplicate is the same regardless of which user
+     * owns it.
      * A user can have at most {@link #MAX_KEYS_PER_USER} keys and an expiry date must not lie in the past.
      *
      * @param user         the {@link User} for whom the SSH key is being created.
@@ -51,8 +59,15 @@ public class UserSshPublicKeyService {
      */
     public void createSshKeyForUser(User user, AuthorizedKeyEntry keyEntry, UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
         PublicKey publicKey = keyEntry.resolvePublicKey(null, null, null);
-        if (SshPublicKeyTypes.isRsa(publicKey)) {
-            throw new BadRequestAlertException("RSA keys are not accepted. Use an Ed25519 key.", "SSH key", "rsaKeyNotAllowed", true);
+        SshPublicKeyTypes.Acceptance acceptance = SshPublicKeyTypes.classify(publicKey);
+        if (acceptance == SshPublicKeyTypes.Acceptance.RSA_KEY_TOO_SHORT) {
+            throw new BadRequestAlertException("RSA keys need at least " + SshPublicKeyTypes.MINIMUM_RSA_KEY_BITS + " bits", "SSH key", "rsaKeyTooShort", true);
+        }
+        if (acceptance == SshPublicKeyTypes.Acceptance.KEY_TYPE_NOT_ACCEPTED) {
+            throw new BadRequestAlertException("Only ECDSA keys on P-384 or P-521 and RSA keys are accepted", "SSH key", "keyTypeNotAccepted", true);
+        }
+        if (sshPublicKey.publicKey().length() > MAX_PUBLIC_KEY_LENGTH) {
+            throw new BadRequestAlertException("The key is longer than " + MAX_PUBLIC_KEY_LENGTH + " characters", "SSH key", "keyTooLong", true);
         }
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
 

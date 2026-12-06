@@ -3,12 +3,17 @@ package de.tum.cit.aet.artemis.localvc.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.security.spec.NamedParameterSpec;
 import java.time.Duration;
 import java.time.Instant;
 
 import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.config.keys.u2f.SkED25519PublicKey;
+import org.apache.sshd.common.config.keys.u2f.SkEcdsaPublicKey;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +36,7 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     private static final String TEST_PREFIX = "sshsettings";
 
-    private static final String SSH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxKWdvcbNTWl4vBjsijoY5HN5dpjxU40huy1PFpdd2o keyComment1 many comments";
+    private static final String SSH_KEY = SshSettingsTestService.SSH_KEY_WITH_COMMENT;
 
     @Autowired
     private SshSettingsTestService sshSettingsTestService;
@@ -66,45 +71,88 @@ class LocalVCSshSettingsIntegrationTest extends AbstractSpringIntegrationLocalCI
     }
 
     @ParameterizedTest
-    @CsvSource({ "1024,false", "2048,false", "2048,true", "4096,false" })
+    @CsvSource({ "RSA-1024,false,rsaKeyTooShort", "RSA-2048,false,rsaKeyTooShort", "RSA-2048,true,rsaKeyTooShort", "Ed25519,false,keyTypeNotAccepted",
+            "Ed25519,true,keyTypeNotAccepted", "P-256,false,keyTypeNotAccepted", "P-256,true,keyTypeNotAccepted", "DSA,false,keyTypeNotAccepted",
+            "sk-ecdsa,false,keyTypeNotAccepted", "sk-ed25519,false,keyTypeNotAccepted" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void rejectRsaKey(int bits, boolean useCertificate) throws Exception {
+    void rejectKeyOfATypeOrSizeThatIsNotAccepted(String kind, boolean useCertificate, String expectedErrorKey) throws Exception {
         User student = userTestRepository.getUser();
-        String key = publicKey("RSA", bits, useCertificate);
+        String key = publicKey(kind, useCertificate);
 
         var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key),
                 HttpStatus.BAD_REQUEST, null);
 
-        assertThat(response.getContentAsString()).contains("rsaKeyNotAllowed");
+        assertThat(response.getContentAsString()).contains(expectedErrorKey);
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
     }
 
     @ParameterizedTest
-    @CsvSource({ "Ed25519,false", "Ed25519,true", "EC,false", "EC,true" })
+    @CsvSource({ "P-384,false", "P-384,true", "P-521,false", "P-521,true", "RSA-3072,false", "RSA-4096,false" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void acceptKeysThatAreNotRsa(String algorithm, boolean useCertificate) throws Exception {
+    void acceptKeyOfAnAcceptedTypeAndSize(String kind, boolean useCertificate) throws Exception {
         User student = userTestRepository.getUser();
-        String key = publicKey(algorithm, 0, useCertificate);
+        String key = publicKey(kind, useCertificate);
 
         request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key), HttpStatus.OK, null);
 
         assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).singleElement().satisfies(stored -> assertThat(stored.getPublicKey()).isEqualTo(key));
     }
 
-    private static String publicKey(String algorithm, int bits, boolean useCertificate) throws Exception {
-        var generator = "Ed25519".equals(algorithm) ? SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA) : KeyPairGenerator.getInstance(algorithm);
-        if ("Ed25519".equals(algorithm)) {
-            generator.initialize(NamedParameterSpec.ED25519);
-        }
-        else if (bits > 0) {
-            generator.initialize(bits);
-        }
-        var publicKey = generator.generateKeyPair().getPublic();
+    /**
+     * A certificate for an RSA key of an accepted size is longer than the column for the key, so it gets an answer that says so instead of a server error.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void rejectKeyThatIsTooLongToStore() throws Exception {
+        User student = userTestRepository.getUser();
+        String key = publicKey("RSA-3072", true);
+
+        var response = request.postWithoutResponseBody("/api/programming/ssh-settings/public-keys", SshSettingsTestService.createNewValidSSHKey(student, key),
+                HttpStatus.BAD_REQUEST, null);
+
+        assertThat(key.length()).isGreaterThan(1000);
+        assertThat(response.getContentAsString()).contains("keyTooLong");
+        assertThat(userSshPublicKeyRepository.findAllByUserId(student.getId())).isEmpty();
+    }
+
+    /**
+     * Creates the public key line of a fresh key, as a user would paste it.
+     *
+     * @param kind           the key type and size, for example {@code RSA-3072}, {@code P-521} or {@code sk-ecdsa}
+     * @param useCertificate whether to wrap the key in an OpenSSH certificate that names it as the subject
+     */
+    private static String publicKey(String kind, boolean useCertificate) throws Exception {
+        PublicKey publicKey = switch (kind) {
+            case "P-256" -> ecKey("secp256r1");
+            case "P-384" -> ecKey("secp384r1");
+            case "P-521" -> ecKey("secp521r1");
+            case "Ed25519" -> ed25519Key();
+            case "DSA" -> KeyPairGenerator.getInstance("DSA").generateKeyPair().getPublic();
+            case "sk-ecdsa" -> new SkEcdsaPublicKey("ssh:", false, ecKey("secp256r1"));
+            case "sk-ed25519" -> new SkED25519PublicKey("ssh:", false, ed25519Key());
+            default -> {
+                var generator = KeyPairGenerator.getInstance("RSA");
+                generator.initialize(Integer.parseInt(kind.substring("RSA-".length())));
+                yield generator.generateKeyPair().getPublic();
+            }
+        };
         if (useCertificate) {
             var certificateAuthority = KeyPairGenerator.getInstance("EC").generateKeyPair();
             publicKey = OpenSshCertificateBuilder.userCertificate().id("test").publicKey(publicKey).sign(certificateAuthority);
         }
         return PublicKeyEntry.toString(publicKey);
+    }
+
+    private static ECPublicKey ecKey(String curve) throws Exception {
+        var generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec(curve));
+        return (ECPublicKey) generator.generateKeyPair().getPublic();
+    }
+
+    private static PublicKey ed25519Key() throws Exception {
+        var generator = SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA);
+        generator.initialize(NamedParameterSpec.ED25519);
+        return generator.generateKeyPair().getPublic();
     }
 
     @Test

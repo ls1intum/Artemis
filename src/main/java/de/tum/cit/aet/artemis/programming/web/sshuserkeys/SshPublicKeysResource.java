@@ -86,8 +86,8 @@ public class SshPublicKeysResource {
      *
      * @param sshPublicKey the ssh public key to create
      *
-     * @return 200 (OK) on success, 400 (Bad Request) for an invalid key format, RSA key, long label, past expiry date, duplicate key or key limit violation,
-     *         or 401 (Unauthorized) if the session predates the last credentials change
+     * @return 200 (OK) on success, 400 (Bad Request) for an invalid key format, a key type or size that is not accepted, a key that is too long, long label, past expiry
+     *         date, duplicate key or key limit violation, or 401 (Unauthorized) if the session predates the last credentials change
      */
     @PostMapping({ "public-keys", "public-key" })
     @EnforceAtLeastStudent

@@ -93,7 +93,8 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
     }
 
     /**
-     * Tries to authenticate a user by the provided key. An RSA key is refused while {@link Feature#SshRsaUserKeys} is switched off.
+     * Tries to authenticate a user by the provided key. A key of a type or size that can no longer be added is refused while {@link Feature#SshLegacyUserKeys} is
+     * switched off.
      *
      * @param storedKey   The key stored in the Artemis database
      * @param providedKey The key provided by the user for authentication
@@ -102,10 +103,11 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
      * @return true if the authentication succeeds, and false if it doesn't
      */
     private boolean authenticateUser(UserSshPublicKey storedKey, PublicKey providedKey, ServerSession session) {
-        // Keys of this kind can no longer be registered, but earlier ones stay valid until an administrator switches the kind off. The switch is read for every
-        // attempt, so it takes effect on all nodes at once and before the key, the account or the rate limit are looked at. Build agents are not affected.
-        if (SshPublicKeyTypes.isRsa(providedKey) && !featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)) {
-            log.info("Refusing SSH authentication from {} with an RSA key because the feature {} is switched off", session.getClientAddress(), Feature.SshRsaUserKeys);
+        // Such a key can no longer be added, but earlier ones stay valid until an administrator switches them off. The switch is read for every attempt, so it
+        // takes effect on all nodes at once and before the key, the account or the rate limit are looked at. Build agents are not affected.
+        if (!SshPublicKeyTypes.isAccepted(providedKey) && !featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)) {
+            log.info("Refusing SSH authentication from {} with a key of a type that can no longer be added because the feature {} is switched off", session.getClientAddress(),
+                    Feature.SshLegacyUserKeys);
             return false;
         }
 

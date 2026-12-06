@@ -19,6 +19,7 @@ import dayjs from 'dayjs/esm';
 import { FormsModule } from '@angular/forms';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { SshPublicKeyProblem, findSshPublicKeyProblem } from 'app/account/user/settings/credentials/ssh-settings/ssh-public-key.util';
 
 @Component({
     selector: 'jhi-account-information',
@@ -45,7 +46,16 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly alertService = inject(AlertService);
 
     readonly documentationType: DocumentationType = 'SshSetup';
-    private readonly validationErrorKeys = ['invalidKeyFormat', 'rsaKeyNotAllowed', 'keyNotAccepted', 'keyExpiryDateInPast', 'tooManyKeys', 'keyLabelTooLong'];
+    private readonly validationErrorKeys = [
+        'invalidKeyFormat',
+        'keyTypeNotAccepted',
+        'rsaKeyTooShort',
+        'keyTooLong',
+        'keyNotAccepted',
+        'keyExpiryDateInPast',
+        'tooManyKeys',
+        'keyLabelTooLong',
+    ];
 
     protected readonly faEdit = faEdit;
     protected readonly faSave = faSave;
@@ -93,15 +103,11 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     dialogError$ = this.dialogErrorSource.asObservable();
 
     /**
-     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and rejects an RSA key or a type it cannot parse;
-     * this only tells the user earlier, and the key cannot be saved while it applies. Only the first word is read, because that names the algorithm.
+     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and applies the same rule; this only tells the user
+     * earlier, and the key cannot be saved while it applies.
      */
-    get keyHint(): 'rsa' | 'unsupportedType' | undefined {
-        const algorithm = this.displayedSshKey.trim().split(/\s+/, 1)[0];
-        if (algorithm.startsWith('ssh-rsa')) {
-            return 'rsa';
-        }
-        return algorithm.includes('mldsa') ? 'unsupportedType' : undefined;
+    get keyHint(): SshPublicKeyProblem | undefined {
+        return findSshPublicKeyProblem(this.displayedSshKey);
     }
 
     ngOnInit() {
@@ -200,16 +206,16 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private setMessageBasedOnOS(os: string): void {
         switch (os) {
             case 'Windows':
-                this.copyInstructions.set('cat ~/.ssh/id_ed25519.pub | clip');
+                this.copyInstructions.set('cat ~/.ssh/id_ecdsa.pub | clip');
                 break;
             case 'MacOS':
-                this.copyInstructions.set('pbcopy < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('pbcopy < ~/.ssh/id_ecdsa.pub');
                 break;
             case 'Linux':
-                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ecdsa.pub');
                 break;
             case 'Android':
-                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ecdsa.pub');
                 break;
             default:
                 this.copyInstructions.set('Ctrl + C');

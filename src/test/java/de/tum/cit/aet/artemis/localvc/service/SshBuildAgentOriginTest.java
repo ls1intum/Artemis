@@ -143,16 +143,17 @@ class SshBuildAgentOriginTest {
     }
 
     /**
-     * Without local CI there is no registry to consult. The agent is then unconstrained here, and the repository check
-     * refuses it instead: a node with no build jobs can scope nothing, so it serves nothing.
-     */
-    /**
-     * Every feature reads as switched off. The agent key in this test is an RSA key, so this also shows that the switch for the RSA keys of users does not apply to agents.
+     * Every feature reads as switched off. The agent key in this test is a short RSA key, which a user could no longer add, so this also shows that the switch for such
+     * keys of users does not apply to agents.
      */
     private static FeatureToggleService switchedOffFeatureToggles() {
         return mock(FeatureToggleService.class);
     }
 
+    /**
+     * Without local CI there is no registry to consult. The agent is then unconstrained here, and the repository check
+     * refuses it instead: a node with no build jobs can scope nothing, so it serves nothing.
+     */
     @Test
     void shouldNotConstrainTheOriginWithoutARegistry() {
         var userSshPublicKeyRepository = mock(UserSshPublicKeyRepository.class);

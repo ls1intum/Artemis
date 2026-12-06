@@ -115,7 +115,7 @@ class UserCreationLimitsTest extends AbstractSpringIntegrationIndependentTest {
             sshKeyRepository.save(key);
         }
         var generator = KeyPairGenerator.getInstance("EC");
-        generator.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        generator.initialize(new java.security.spec.ECGenParameterSpec("secp521r1"));
         String firstKey = PublicKeyEntry.toString(generator.generateKeyPair().getPublic());
         String secondKey = PublicKeyEntry.toString(generator.generateKeyPair().getPublic());
 

@@ -13,11 +13,12 @@ import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsKeyDetailsComponent } from 'app/account/user/settings/credentials/ssh-settings/details/ssh-user-settings-key-details.component';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { ECDSA_P521, ED25519, RSA_2048, RSA_4096 } from 'test/helpers/sample/ssh-public-keys';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsKeyDetailsComponent>;
     let comp: SshUserSettingsKeyDetailsComponent;
-    const mockKey = 'mock-key';
+    const mockKey = ECDSA_P521;
     const invalidKeyFormat = 'invalidKeyFormat';
     const keyNotAccepted = 'keyNotAccepted';
     const mockedUserSshKeys = {
@@ -115,7 +116,7 @@ describe('SshUserSettingsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'rsaKeyNotAllowed'])('should show the message of the error %s', (errorKey) => {
+    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'keyTypeNotAccepted', 'rsaKeyTooShort', 'keyTooLong'])('should show the message of the error %s', (errorKey) => {
         sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
         comp.ngOnInit();
         comp.displayedSshKey = mockKey;
@@ -133,7 +134,7 @@ describe('SshUserSettingsComponent', () => {
             comp.ngOnInit();
         });
 
-        it('should always advise on the key type and warn about an RSA key or an unsupported key type as soon as it is pasted, and not let it be saved', async () => {
+        it('should always advise on the key type, and show a hint and not let the key be saved while its type or size is not accepted', async () => {
             const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
             // Typed like a user does: the component is OnPush, so only an event from its own template marks it for a check.
             const paste = async (key: string) => {
@@ -146,37 +147,28 @@ describe('SshUserSettingsComponent', () => {
             fixture.detectChanges();
             const saveDisabled = () => fixture.debugElement.query(By.css('[data-testid="saveSshKeyButton"]')).componentInstance.disabled();
             expect(query('sshKeyTypeAdvice')).not.toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshUnsupportedKeyHint')).toBeNull();
 
-            await paste('ssh-rsa AAAA user@host');
+            await paste(ED25519);
+            expect(query('sshKeyTypeHint')).not.toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(RSA_2048);
+            expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).not.toBeNull();
-            expect(query('sshUnsupportedKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(true);
 
-            await paste('ssh-mldsa44-ed25519 AAAA user@host');
+            await paste(RSA_4096);
+            expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshUnsupportedKeyHint')).not.toBeNull();
-            expect(saveDisabled()).toBe(true);
-
-            await paste(mockKey);
-            expect(query('sshRsaKeyHint')).toBeNull();
-            expect(query('sshUnsupportedKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(false);
-        });
 
-        it.each([
-            ['ssh-rsa AAAAB3NzaC1yc2E user@host', 'rsa'],
-            ['ssh-rsa-cert-v01@openssh.com AAAA user@host', 'rsa'],
-            ['  ssh-rsa AAAA', 'rsa'],
-            ['ssh-mldsa44-ed25519 AAAA user@host', 'unsupportedType'],
-            ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 user@host', undefined],
-            ['ecdsa-sha2-nistp256 AAAA', undefined],
-            ['', undefined],
-        ])('should hint for the key %s: %s', (key, expected) => {
-            comp.displayedSshKey = key;
-
-            expect(comp.keyHint).toBe(expected);
+            await paste(ECDSA_P521);
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(false);
         });
     });
 
@@ -343,25 +335,25 @@ describe('SshUserSettingsComponent', () => {
     it('should detect Windows', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ed25519.pub | clip');
+        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ecdsa.pub | clip');
     });
 
     it('should detect MacOS', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ecdsa.pub');
     });
 
     it('should detect Linux', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ecdsa.pub');
     });
 
     it('should detect Android', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 10; Pixel 3)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ecdsa.pub');
     });
 
     it('should detect iOS', () => {

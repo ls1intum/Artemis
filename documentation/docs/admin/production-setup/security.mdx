@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -292,11 +292,11 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
 
-#### RSA keys of users
+#### Key types of users
 
-Users can no longer add RSA keys, including certificates for an RSA key. The settings page tells them to create an Ed25519 key. RSA keys that users added earlier keep working, so that nobody loses access without a reason.
+Users can add ECDSA keys on the curves P-384 and P-521 and RSA keys with at least 3072 bits. For a certificate, the key of its subject decides. Artemis refuses every other key, for example Ed25519 keys, ECDSA keys on P-256, shorter RSA keys and security keys (`sk-...`). The settings page tells users to create an ECDSA key on P-521 with `ssh-keygen -t ecdsa -b 521`. Keys of other types that users added earlier keep working, so that nobody loses access without a reason.
 
-If you want to stop these keys, switch off the feature toggle **Git over SSH with RSA keys** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key is an RSA key cannot authenticate over SSH and uses HTTPS with a token instead, or adds an Ed25519 key. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
+If you want to stop these earlier keys, switch off the feature toggle **Git over SSH with key types that can no longer be added** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key could no longer be added cannot authenticate over SSH and uses HTTPS with a token instead, or adds a key of an accepted type. Keys of the accepted types are never affected. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
 
 #### Host key of the SSH server
 
