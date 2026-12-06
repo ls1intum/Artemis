@@ -9,7 +9,7 @@
 
         Three changesets, because a handful of columns cannot have one type on both supported databases:
           v10-01  everything both databases express the same way
-          v10-02  MySQL and H2 only, for the columns those spell differently
+          v10-02  MySQL only, for the columns those spell differently
           v10-03  PostgreSQL only, for the same columns
 
         Each is guarded so that it marks itself as ran, rather than executing, on a database that
@@ -3818,13 +3818,10 @@
         <loadData encoding="UTF-8" file="config/liquibase/authorities.csv" separator=";" tableName="jhi_authority"/>
     </changeSet>
 
-    <!-- REMOVE_IN_ARTEMIS_11 (MySQL): the next changeset is the MySQL/H2 branch of the baseline; drop the mysql dbms precondition (H2 only if H2 stays) -->
+    <!-- REMOVE_IN_ARTEMIS_11 (MySQL): the next changeset is the MySQL branch of the baseline; drop the mysql dbms precondition -->
     <changeSet id="v10-02" author="krusche">
         <preConditions onFail="MARK_RAN">
-            <or>
-                <dbms type="mysql"/>
-                <dbms type="h2"/>
-            </or>
+            <dbms type="mysql"/>
             <not>
                 <tableExists tableName="user_course_role"/>
             </not>

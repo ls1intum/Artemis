@@ -3,7 +3,10 @@ import { subscribeToFinishedBuildJobSearch, subscribeToFinishedBuildJobs } from 
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { BuildAgentAddressInfo, BuildAgentInformation } from 'app/localci/shared/entities/build-agent-information.model';
 import { Subject, Subscription } from 'rxjs';
-import { faCircleCheck, faPause, faPauseCircle, faPlay } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faPause } from '@fortawesome/free-solid-svg-icons/faPause';
+import { faPauseCircle } from '@fortawesome/free-solid-svg-icons/faPauseCircle';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { BuildOverviewService } from 'app/localci/build-queue/build-overview.service';
@@ -246,7 +249,7 @@ export class BuildAgentDetailsComponent implements OnInit, OnDestroy {
      * If the query param looks like an address (contains brackets and port), first tries to
      * resolve it to an agent name using the list of online agents. This handles the case where
      * the address in the URL has a different port than the current agent address (due to
-     * ephemeral Hazelcast client ports that change on reconnection).
+     * ephemeral client ports that change on reconnection).
      */
     loadAgentData() {
         // Check if agentName looks like an address (e.g., [192.168.1.1]:5701 or [2001:db8::1]:5701)

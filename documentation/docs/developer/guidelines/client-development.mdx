@@ -2,7 +2,7 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-11-27
+last_reviewed: 2026-11-28
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -16,7 +16,8 @@ The Artemis client is an Angular project. Follow the official Angular style guid
 
 Key principles:
 
-- Use lazy loading to keep the initial bundle size small.
+- Use lazy loading to keep the initial bundle size small. CI reports when a pull request makes a route load more up front,
+  see the [eager-loading report](../eager-loading-report.mdx).
 - Prioritize code quality and test coverage. Reuse code and avoid duplication. Write meaningful tests.
 
 **Angular best practices**
@@ -815,6 +816,41 @@ one HTML parser, one diff library, one icon set) and that it does not pull in a 
 To check what users actually download, build with `ng build --configuration production --stats-json` and pass the
 metafile: `node supporting_scripts/client/check_duplicate_dependencies.mjs --stats <output>/browser-stats.json`.
 
+### Tools fetched on demand
+
+Tools that only a few commands need are not dependencies of the project. They are fetched with `pnpm dlx` at an exact
+version, which keeps their packages out of every `pnpm install` and out of every advisory scan of the lockfile.
+Each version is declared once, in the script that runs the tool:
+
+| Tool                      | Command                          | Version declared in                                |
+| ------------------------- | -------------------------------- | -------------------------------------------------- |
+| publint, AreTheTypesWrong | `pnpm run tum-aet-ui:pack:check` | `packages/tum-aet-ui/pack.mjs`                     |
+| knip                      | `pnpm run dead-code:client`      | `supporting_scripts/client/knip.mjs`               |
+| Lighthouse                | `pnpm run lighthouse`            | `supporting_scripts/lighthouse/run-lighthouse.mjs` |
+
+Run the command to use the tool; there is nothing to install first. To use a newer release, change the version constant
+and run the command once. A `// renovate:` comment above the constant lets Renovate propose the update. Do not add such a
+tool back as a dependency to run it faster: a package that only a script uses belongs in this table.
+
+### Importing Apollon
+
+`@tumaet/apollon` is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in the production
+bundle. A lazy route that imports one value from the package root loads all of it with its own chunk, even when it never shows a diagram.
+The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, the Y.Doc helpers
+(`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`, `MODEL_DOC_ORIGIN`) and the `UMLModel` type.
+
+- **Import those helpers from `@tumaet/apollon/model`.** `no-restricted-imports` fails the lint run on `importDiagram` and the other values
+  above from the root. Types are erased at build time and may come from the root.
+- **Only code that creates or renders an editor imports from the root.** `UMLDiagramType`, `DEFAULT_LABELS`, `collabColorFromName`,
+  `APOLLON_SHORTCUTS` and `getAssessmentNameForArtemis` are not in the light entry yet, so a file that needs one of them as a value still
+  pulls the editor into its chunk. Move such an import to `/model` once Apollon exports the symbol, and add its name to the rule.
+- **A component that uses the editor outside a `@defer` block has the same effect.** When a component lists `ModelingEditorComponent` in its
+  `imports` and uses it in its template outside a `@defer` block, the import is static and the editor loads with every route that imports the
+  component. Angular loads a standalone component that a template uses only inside `@defer` blocks lazily with the block (the detail
+  overview list does this), so put the editor in a `@defer` block when the component is also used outside modeling. This only works while
+  the editor component is standalone and the file references it nowhere else: a `viewChild` query or any other use in the class body makes
+  the import static again.
+
 ### Preventing Memory Leaks
 
 It is crucial that you try to prevent memory leaks in both your components and your tests.
@@ -994,7 +1030,7 @@ only resolves `@import`, runs Tailwind and adds the vendor prefixes that the sup
 - **Remove a rule together with the last element that uses its class.** A stylesheet without rules is deleted
   with its `styleUrl`.
 
-When an application component needs owned class selectors, use [BEM](https://getbem.com/introduction)
+When an application component needs owned class selectors, use [BEM](https://en.bem.info/methodology/quick-start/)
 names and write each of them in full:
 
 ```css
@@ -1457,8 +1493,32 @@ with a development build: only the production build minifies the scripts and mer
   notification overview, goes into a `@defer` block inside the `@if` that shows it. Imported statically, the tray brings the markdown renderer,
   highlight.js, KaTeX and the exercise wizard into every visit. A deferred block is not loaded for an anonymous visitor.
   In a spec, set `deferBlockBehavior: DeferBlockBehavior.Manual` and render the blocks with `fixture.getDeferBlocks()`.
-- **Import a large library when you need it.** The browser fingerprint library is loaded with `import()` in `BrowserFingerprintService`: the
-  fingerprint is sent with requests that come later, so the application does not wait for it.
+- **Import a large library when you need it.** The browser fingerprint library is loaded with `import()` in `BrowserFingerprintService`, and only
+  when the fingerprint is needed. The server reads it when a student exam session is created, not when a user signs in. `AppComponent` therefore calls
+  `startWhenIdle()` for a signed-in user, which loads the library when the browser is idle, and a visitor of the sign-in page never loads it. The
+  request that loads an exam for the conduction waits for `ensureFingerprint()` if the fingerprint is still pending; the wait is limited to three
+  seconds, so a fingerprint that is not available never keeps a student from starting the exam.
+- **Create a popup that only a signed-in user asks for when it is asked for.** The popup for the AI usage choice (`LLMSelectionModalComponent`) is in
+  an `@defer (when ...; prefetch on idle)` block inside an `@if` for signed-in users, so its code is loaded when the browser is idle after sign-in and
+  not for a visitor of the sign-in page. A popup that does not exist yet cannot hear an event, so `LLMSelectionModalService` keeps the request as
+  state (`pendingRequest`) until the user answers, and the popup reads it when it is created. Use the same shape for another popup that is opened
+  from a service: a `Subject` alone loses a request that comes before the popup exists, and the caller that awaits the answer waits for ever.
+  The block has an `@error` branch for a download that fails, for example when a deployment has replaced the file of the popup while a tab is open:
+  `LLMSelectionLoadErrorComponent` answers every request as dismissed, so that no caller waits, and offers a reload, which is the only way to get the
+  code again.
+- **Import each icon from its own module.** `import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'`, and likewise for
+  `@fortawesome/free-regular-svg-icons`; never from the package root. The root is one file with all icons, and the build puts everything that any
+  lazy route takes from one file into the chunk that `main` loads, so the icons of the whole application would be part of the first download.
+  `prebuild.mjs` writes one ES module per icon to `build/fontawesome` (`supporting_scripts/client/fontawesome-icons.mjs`), and the `paths` of the
+  tsconfig files map the import to it; where it has not been written, and in the tests, the import resolves to the file that the package itself has
+  for the icon. ESLint rejects the package root. `node supporting_scripts/client/migrate-fontawesome-imports.mjs` rewrites imports after a merge
+  (`--check` only lists them), and moves `IconDefinition` and the other types that the packages re-export to `@fortawesome/fontawesome-svg-core`.
+  A name that is not an icon file of the package, such as a deprecated alias that only the root exports, stays as it is and is reported.
+  The generated modules record the version of each package in `build/fontawesome/packages.json`, because their paths in the source maps do not name the
+  package: `supporting_scripts/sbom-filter-by-bundle.mjs` reads it, so that the SBOM of a release still lists the packages whose icon data ships.
+- **Let the server compress the scripts.** `server.compression.mime-types` of `application-prod.yml` lists `text/javascript`, which is what the
+  client scripts are served as. A proxy in front of Artemis then caches the compressed response once; a response that the proxy compresses
+  on its way out is recompressed for every request.
 - **Translations start from a slice on `/` and `/sign-in`.** `prebuild.mjs` writes `i18n/{language}-landing.json` with the entries of
   `LANDING_NAMESPACES` (a namespace, or a path into one such as `error.http`), and `SplitTranslateLoader` fetches it instead of the whole catalog.
   The full catalog follows when the router leaves these routes, on the landing page when the browser is idle, and on the sign-in page with the first
@@ -1473,6 +1533,37 @@ with a development build: only the production build minifies the scripts and mer
   defer it with `@defer` or `import()`. Raise the limit only for growth that you have decided to accept, in the same pull request and with the
   reason in its description; lower it when a pull request makes the bundle smaller, so that the gain stays. The build that only produces
   the metafile for the eager-chunk report uses the `stats` configuration, which is unoptimized and has no limit for the initial files.
+
+### Loading the diagram editor
+
+The modeling editor (Apollon, with React and its UI libraries) is one of the largest chunks of the client: about 1.3 MB, around 330 KB
+compressed. A page that does not show or edit a diagram must not download it. The root entry `@tumaet/apollon` is one module, so a
+single static import of a value from it, or of a component that creates the editor, makes the whole chunk part of that page.
+
+- **Show the editor in a `@defer` block.** A component that sometimes shows a diagram (the sample solution in the assessment instructions,
+  the example solution, the exercise dashboard, an exam summary or timeline) puts `<jhi-modeling-editor>` and the components that create it
+  inside `@defer (on idle)`, or `@defer (on immediate)` where the user needs it at once. The compiler then moves the component into a
+  separate chunk, as long as nothing else in the file refers to it.
+- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor` or
+  `UMLDiagramType` loads the package where it needs it (see `ModelingExerciseResolver` and `TeamSubmissionSyncComponent`). A dialog that hosts the
+  editor is opened after `await import(...)`. Use `import type` for types: they are erased and cost nothing.
+- **Keep constants out of files that import the editor.** `MAX_SIZE_UNIT` lives in `drop-location.model.ts` and not next to the quiz generator,
+  so that the question editor can read it without the generator and Apollon.
+- **An exam should not depend on the network when a student opens an exercise.** The exam page defers the modeling submission, and
+  `ExamParticipationComponent` requests the chunk when the exam starts (`prefetchModelingEditor`), while the connection is known to work.
+  The prefetch is best effort: it does not wait for the request and ignores a failure. When the chunk is still missing at the moment the
+  exercise opens, the deferred block loads it itself, shows a loading indicator and, if that fails, an `@error` message
+  (`artemisApp.modelingEditor.loadFailed`). A deferred block that holds a component with live listeners (the update highlighter of an exam
+  exercise) also needs a fallback for the time before the component exists, see `ExamParticipationComponent.updateProblemStatement`.
+  Do the same for any deferred part of the exam that a student needs during the exam.
+- **Give every deferred block of an exam page an `@error` block**, and make an action that depends on its content (the PDF export of the
+  summary) wait for the code of the block (`ExamResultSummaryComponent.printPDF`). Async work that continues after an `import()` checks that
+  the component still exists (`TeamSubmissionSyncComponent`, `QuizQuestionListEditComponent`).
+- **In a spec**, set `deferBlockBehavior: DeferBlockBehavior.Manual` and render the blocks with `fixture.getDeferBlocks()`, as in the
+  [first load of the sign-in page](#first-load-of-the-sign-in-page). A spec of code that loads Apollon with `import()` awaits
+  `vi.dynamicImportSettled()` before it asserts on what the code did afterwards.
+- **Check with the eager-chunk report.** The pull request comment of the _Client Eager-Chunk Loading Report_ lists every route whose
+  eager chunks grew. A route that loads the editor chunk without showing a diagram appears there as a regression.
 
 ## Advanced Topics
 

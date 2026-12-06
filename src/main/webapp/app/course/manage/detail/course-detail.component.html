@@ -1,5 +1,10 @@
 <div class="flex flex-wrap justify-center -mx-2">
-    @if (course()) {
+    @if (course()?.isAtLeastInstructor) {
+        @defer (on immediate) {
+            <jhi-course-preparation class="w-full p-2" [course]="course()!" [fromWizard]="fromOnboarding()" (expandedChange)="onPreparationState($event)" />
+        }
+    }
+    @if (course() && showOverview()) {
         <div class="w-full p-2">
             <div class="section-card section-card--actions">
                 <div class="section-header">
@@ -85,13 +90,7 @@
                                     data-testid="course-llm-cost"
                                     [course]="course()!"
                                     [contentType]="DoughnutChartType.CURRENT_LLM_COST"
-                                    [showText]="
-                                        llmStats
-                                            ? llmStats.currentTotalLlmCostInUsd === 0 && llmStats.unpricedLlmRequestCount > 0
-                                                ? ('artemisApp.course.detail.llmCostNotPriced' | artemisTranslate)
-                                                : (llmStats.unpricedLlmRequestCount > 0 ? '≥ ' : '') + (llmStats.currentTotalLlmCostInUsd | number: '1.2-8') + ' USD'
-                                            : undefined
-                                    "
+                                    [showText]="llmCostLabel()"
                                     [unpricedRequests]="llmStats?.unpricedLlmRequestCount ?? 0"
                                     [currentMax]="0"
                                 />
@@ -105,7 +104,7 @@
             <div #chartsViewport class="w-full px-2" style="min-height: 350px"></div>
         }
     }
-    @if (courseDetailSections().length) {
+    @if (courseDetailSections().length && showOverview()) {
         <jhi-detail-overview-list [sections]="courseDetailSections()" class="w-full px-2" />
     }
 </div>

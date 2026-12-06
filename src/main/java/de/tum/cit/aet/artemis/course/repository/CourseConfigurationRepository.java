@@ -227,7 +227,11 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
      * @param courseId the authorized course identifier
      * @return the stored learning guidance, if configured
      */
-    @Query("SELECT c.studentWelcomeContext FROM CourseConfiguration c WHERE c.course.id = :courseId")
+    @Query("""
+            SELECT c.studentWelcomeContext
+            FROM CourseConfiguration c
+            WHERE c.course.id = :courseId
+            """)
     Optional<String> findStudentWelcomeContextByCourseId(@Param("courseId") long courseId);
 
     /**
@@ -239,7 +243,11 @@ public interface CourseConfigurationRepository extends ArtemisJpaRepository<Cour
      */
     @Modifying
     @Transactional
-    @Query("UPDATE CourseConfiguration c SET c.studentWelcomeContext = :context WHERE c.course.id = :courseId")
+    @Query("""
+            UPDATE CourseConfiguration c
+            SET c.studentWelcomeContext = :context
+            WHERE c.course.id = :courseId
+            """)
     int updateStudentWelcomeContext(@Param("courseId") long courseId, @Param("context") @Nullable String context);
 
     /**

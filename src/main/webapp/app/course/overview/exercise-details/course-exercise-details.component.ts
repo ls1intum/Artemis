@@ -25,7 +25,7 @@ function isStudentParticipationChange(participation: Participation | undefined):
 }
 import { ExampleSolutionInfo, ExerciseDetailsType, ExerciseService } from 'app/exercise/services/exercise.service';
 import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
-import { hasExerciseDueDatePassed, withPracticeParticipations } from 'app/exercise/util/exercise.utils';
+import { hasExerciseDueDatePassed, participationsAfterTeamAssignment } from 'app/exercise/util/exercise.utils';
 import { ProgrammingExerciseBuildWindowNoticeComponent } from 'app/programming/shared/build-window-notice/programming-exercise-build-window-notice.component';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -40,7 +40,14 @@ import { deepClone } from 'app/foundation/util/deep-clone.util';
 import { Complaint } from 'app/assessment/shared/entities/complaint.model';
 import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { ArtemisMarkdownService } from 'app/foundation/service/markdown.service';
-import { IconDefinition, faAngleDown, faAngleUp, faBook, faEye, faFileSignature, faListAlt, faSignal, faWrench } from '@fortawesome/free-solid-svg-icons';
+import { faAngleDown } from '@fortawesome/free-solid-svg-icons/faAngleDown';
+import { faAngleUp } from '@fortawesome/free-solid-svg-icons/faAngleUp';
+import { faBook } from '@fortawesome/free-solid-svg-icons/faBook';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileSignature } from '@fortawesome/free-solid-svg-icons/faFileSignature';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faSignal } from '@fortawesome/free-solid-svg-icons/faSignal';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { PlagiarismVerdict } from 'app/plagiarism/shared/entities/PlagiarismVerdict';
 import { PlagiarismCaseInfo } from 'app/plagiarism/shared/entities/PlagiarismCaseInfo';
 import { isCommunicationEnabled, isMessagingEnabled } from 'app/course/shared/entities/course.model';
@@ -49,7 +56,7 @@ import { ScienceEventType } from 'app/foundation/science/science.model';
 import { MODULE_FEATURE_ATHENA, MODULE_FEATURE_IRIS } from 'app/app.constants';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { ChatServiceMode } from 'app/iris/overview/services/iris-chat.service';
-import { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { IconDefinition, IconProp } from '@fortawesome/fontawesome-svg-core';
 import { ExerciseHeaderComponent } from 'app/exercise/exercise-headers/exercise-header/exercise-header.component';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { hasResults } from 'app/exercise/participation/participation.utils';
@@ -589,12 +596,31 @@ export class CourseExerciseDetailsComponent implements OnInit, OnDestroy {
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe((teamAssignment) => {
-                if (this.exercise && teamAssignment.studentParticipations) {
+                if (this.exercise) {
                     const updatedExercise = deepClone(this.exercise);
                     updatedExercise.studentAssignedTeamId = teamAssignment.teamId;
-                    updatedExercise.studentParticipations = withPracticeParticipations(this.exercise.studentParticipations, teamAssignment.studentParticipations);
+                    if (teamAssignment.studentParticipations === undefined && teamAssignment.teamId !== undefined) {
+                        // A team without participations leaves the participations as they are. The shown ones are updated by the result handler and can be newer than those of the
+                        // exercise, so they are neither replaced nor merged again from the exercise, which would roll them back.
+                        this.exercise = updatedExercise;
+                        return;
+                    }
+                    updatedExercise.studentParticipations = participationsAfterTeamAssignment(this.exercise.studentParticipations, teamAssignment);
+                    // The participations that the assignment replaced must not stay in the cache that loadExercise() seeds the page from when it is opened again.
+                    const remainingIds = new Set(updatedExercise.studentParticipations?.map((participation) => participation.id));
+                    const replacedIds = (this.exercise.studentParticipations ?? []).flatMap((participation) =>
+                        participation.id !== undefined && !remainingIds.has(participation.id) ? [participation.id] : [],
+                    );
+                    if (replacedIds.length) {
+                        this.participationWebsocketService.removeCachedParticipations(replacedIds);
+                    }
                     this.exercise = updatedExercise;
-                    this.mergeResultsAndSubmissionsForParticipations();
+                    if (updatedExercise.studentParticipations?.length) {
+                        this.mergeResultsAndSubmissionsForParticipations();
+                    } else {
+                        // The merge only replaces the shown participations by a non-empty list, so those of the team that the student left are cleared here.
+                        this._studentParticipations.set([]);
+                    }
                 }
             });
     }

@@ -99,11 +99,11 @@
         "./tooltip": "./src/lib/tooltip/index.ts"
     },
     "peerDependencies": {
-        "@angular/aria": "^22.3.0",
-        "@angular/cdk": "^22.3.0",
-        "@angular/common": "^22.3.0",
-        "@angular/core": "^22.3.0",
-        "@angular/forms": "^22.3.0",
+        "@angular/aria": "^22.3.2",
+        "@angular/cdk": "^22.3.2",
+        "@angular/common": "^22.3.2",
+        "@angular/core": "^22.3.2",
+        "@angular/forms": "^22.3.2",
         "@fortawesome/angular-fontawesome": "^5.1.0",
         "@fortawesome/fontawesome-svg-core": "^7.3.1",
         "rxjs": "^7.8.2"
@@ -126,7 +126,6 @@
         "@angular/core": "catalog:",
         "@angular/forms": "catalog:",
         "@angular/platform-browser": "catalog:",
-        "@arethetypeswrong/cli": "catalog:",
         "@fortawesome/angular-fontawesome": "catalog:",
         "@fortawesome/fontawesome-svg-core": "catalog:",
         "@playwright/test": "catalog:",
@@ -146,7 +145,6 @@
         "eslint": "catalog:",
         "playwright": "catalog:",
         "postcss": "catalog:",
-        "publint": "catalog:",
         "react": "catalog:",
         "rxjs": "catalog:",
         "semver": "catalog:",

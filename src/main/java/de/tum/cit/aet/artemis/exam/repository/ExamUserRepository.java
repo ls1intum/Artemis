@@ -55,7 +55,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             SELECT eu
             FROM ExamUser eu
             WHERE eu.exam.id = :examId
-               AND eu.user.id = :userId
+                AND eu.user.id = :userId
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
 
@@ -105,7 +105,7 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
             FROM ExamUser examUser
                 LEFT JOIN examUser.exam exam
                 LEFT JOIN exam.studentExams studentExams ON studentExams.user.id = examUser.user.id
-                    AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
+                AND (studentExams.testRun IS NULL OR studentExams.testRun = FALSE)
             WHERE exam.id = :examId
                 AND (:includeAll = TRUE OR (studentExams.started = TRUE
                     AND NOT (examUser.didCheckImage = TRUE AND examUser.didCheckLogin = TRUE

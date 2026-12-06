@@ -97,6 +97,26 @@ describe('ProgrammingExerciseLanguageComponent', () => {
         expect(fixture.nativeElement.querySelector('#field_onlineIdeExperienceLevel')).not.toBeNull();
     });
 
+    it.each([
+        [ProgrammingLanguage.JAVA, ProjectType.PLAIN_MAVEN, '#field_packageName', 'org.example'],
+        [ProgrammingLanguage.KOTLIN, undefined, '#field_packageName', 'org.example'],
+        [ProgrammingLanguage.SWIFT, ProjectType.XCODE, '#field_appName', 'ExampleApp'],
+    ] as const)('locks the archived %s project identity during a Sharing import', async (language, projectType, field, name) => {
+        const exercise = new ProgrammingExercise(undefined, undefined);
+        exercise.programmingLanguage = language;
+        exercise.projectType = projectType;
+        exercise.packageName = name;
+        fixture.componentRef.setInput('programmingExercise', exercise);
+        fixture.componentRef.setInput('isImport', true);
+        fixture.componentRef.setInput('programmingExerciseCreationConfig', { ...programmingExerciseCreationConfigMock, packageNameRequired: true });
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const input: HTMLInputElement = fixture.nativeElement.querySelector(field);
+        expect(input.value).toBe(name);
+        expect(input.disabled).toBe(true);
+    });
+
     it('should mark package name as invalid when it exceeds the maximum length', () => {
         const exercise = new ProgrammingExercise(undefined, undefined);
         exercise.programmingLanguage = ProgrammingLanguage.JAVA;
@@ -151,8 +171,8 @@ describe('ProgrammingExerciseLanguageComponent', () => {
             expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
         });
 
-        it('should be disabled when importing from the sharing platform', async () => {
-            await setUp({ isImportFromSharing: true });
+        it('should be disabled when using an external import', async () => {
+            await setUp({ isExternalImport: true });
             expect(getSequentialTestRunsCheckbox().disabled).toBe(true);
         });
     });
@@ -160,37 +180,34 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     describe('programming language selector', () => {
         const getLanguageSelect = (): HTMLSelectElement => fixture.nativeElement.querySelector('#field_programmingLanguage');
 
-        const setUp = async (configOverrides: Partial<ProgrammingExerciseCreationConfig>, exerciseId?: number) => {
+        const setUp = async (isImport: boolean, exerciseId?: number) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
             exercise.id = exerciseId;
             exercise.programmingLanguage = ProgrammingLanguage.JAVA;
             exercise.buildConfig = new ProgrammingExerciseBuildConfig();
             fixture.componentRef.setInput('programmingExercise', exercise);
-            fixture.componentRef.setInput(
-                'programmingExerciseCreationConfig',
-                Object.assign({}, programmingExerciseCreationConfigMock, { supportedLanguages: [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON] }, configOverrides),
-            );
+            fixture.componentRef.setInput('isImport', isImport);
+            fixture.componentRef.setInput('programmingExerciseCreationConfig', {
+                ...programmingExerciseCreationConfigMock,
+                supportedLanguages: [ProgrammingLanguage.JAVA, ProgrammingLanguage.PYTHON],
+            });
             fixture.detectChanges();
             // NgModel applies the disabled state in a microtask
             await fixture.whenStable();
         };
 
         it('should be enabled when a new exercise is created', async () => {
-            await setUp({});
+            await setUp(false);
             expect(getLanguageSelect().disabled).toBe(false);
         });
 
         it('should be disabled when editing an existing exercise', async () => {
-            await setUp({}, 42);
+            await setUp(false, 42);
             expect(getLanguageSelect().disabled).toBe(true);
         });
 
-        it.each([
-            ['importing an existing exercise', { isImportFromExistingExercise: true }],
-            ['importing from a file', { isImportFromFile: true }],
-            ['importing from the sharing platform', { isImportFromSharing: true }],
-        ])('should be disabled when %s', async (_description, configOverrides) => {
-            await setUp(configOverrides);
+        it('should be disabled during import', async () => {
+            await setUp(true);
             expect(getLanguageSelect().disabled).toBe(true);
         });
     });
@@ -198,51 +215,43 @@ describe('ProgrammingExerciseLanguageComponent', () => {
     describe('project type picker', () => {
         const getProjectTypeButtons = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('jhi-mode-picker button'));
 
-        const setUp = (configOverrides: Partial<ProgrammingExerciseCreationConfig>) => {
+        const setUp = (isImport: boolean) => {
             const exercise = new ProgrammingExercise(undefined, undefined);
             exercise.programmingLanguage = ProgrammingLanguage.JAVA;
             exercise.buildConfig = new ProgrammingExerciseBuildConfig();
             fixture.componentRef.setInput('programmingExercise', exercise);
+            fixture.componentRef.setInput('isImport', isImport);
             fixture.componentRef.setInput(
                 'programmingExerciseCreationConfig',
-                Object.assign(
-                    {},
-                    programmingExerciseCreationConfigMock,
-                    {
-                        projectTypes: [ProjectType.PLAIN_GRADLE, ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_BLACKBOX],
-                        modePickerOptions: [
-                            { value: ProjectType.PLAIN_GRADLE, label: 'Gradle', btnClass: 'btn-primary' },
-                            { value: ProjectType.MAVEN_BLACKBOX, label: 'Blackbox', btnClass: 'btn-primary' },
-                        ],
-                    },
-                    configOverrides,
-                ),
+                Object.assign({}, programmingExerciseCreationConfigMock, {
+                    projectTypes: [ProjectType.PLAIN_GRADLE, ProjectType.PLAIN_MAVEN, ProjectType.MAVEN_BLACKBOX],
+                    modePickerOptions: [
+                        { value: ProjectType.PLAIN_GRADLE, label: 'Gradle', btnClass: 'btn-primary' },
+                        { value: ProjectType.MAVEN_BLACKBOX, label: 'Blackbox', btnClass: 'btn-primary' },
+                    ],
+                }),
             );
             fixture.detectChanges();
         };
 
         it('should be enabled when a new exercise is created', () => {
-            setUp({});
+            setUp(false);
             expect(getProjectTypeButtons()).toHaveLength(2);
             expect(getProjectTypeButtons().every((button) => !button.disabled)).toBe(true);
         });
 
-        it.each([
-            ['importing an existing exercise', { isImportFromExistingExercise: true }],
-            ['importing from a file', { isImportFromFile: true }],
-            ['importing from the sharing platform', { isImportFromSharing: true }],
-        ])('should be disabled when %s', (_description, configOverrides) => {
-            setUp(configOverrides);
+        it('should be disabled during import', () => {
+            setUp(true);
             expect(getProjectTypeButtons()).toHaveLength(2);
             expect(getProjectTypeButtons().every((button) => button.disabled)).toBe(true);
         });
 
-        it('should not offer the with dependencies option when importing from the sharing platform', () => {
+        it('should not offer the with dependencies option when using an external import', () => {
             const isEditFieldDisplayedRecord = { programmingLanguage: true, projectType: true, withExemplaryDependency: true, packageName: true };
             fixture.componentRef.setInput('isEditFieldDisplayedRecord', isEditFieldDisplayedRecord);
-            setUp({});
+            setUp(false);
             expect(fixture.nativeElement.querySelector('#field_with_dependencies')).not.toBeNull();
-            setUp({ isImportFromSharing: true });
+            setUp(true);
             expect(fixture.nativeElement.querySelector('#field_with_dependencies')).toBeNull();
         });
     });

@@ -1,4 +1,11 @@
+    import javax.inject.Inject
+    import org.gradle.process.ExecOperations
     import org.yaml.snakeyaml.Yaml
+
+    interface OpenApiExecOperations {
+        @Inject
+        ExecOperations getExecOperations()
+    }
 
 
     buildscript {
@@ -22,6 +29,60 @@
     // -PopenApiSshPort=<port> when 8080 or 7921 is taken, for example by a development server.
     def openApiServerPort = project.findProperty("openApiServerPort") ?: "8080"
     def openApiSshPort = project.findProperty("openApiSshPort") ?: "7921"
+
+    // The throwaway server needs a database to start. Docker runs a PostgreSQL container for the length of the task and removes
+    // it afterwards. Override the host port with -PopenApiDatabasePort=<port> when 55432 is taken.
+    def openApiDatabasePort = project.findProperty("openApiDatabasePort") ?: "55432"
+    def openApiDatabaseContainer = "artemis-openapi-database-${openApiDatabasePort}".toString()
+
+    def openApiExec = objects.newInstance(OpenApiExecOperations).execOperations
+    def openApiDatabaseId = new ByteArrayOutputStream()
+
+    tasks.register('startOpenApiDatabase', Exec) {
+        group = "openapi"
+        description = "Starts the throwaway PostgreSQL database that the OpenAPI documentation server uses."
+        // The image version comes from .env, which the Docker image build does not copy into its context. Resolve it when the
+        // task runs, not while the project is configured, or every build without .env fails before it reaches a task.
+        doFirst {
+            def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
+            commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
+                "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        }
+        standardOutput = openApiDatabaseId
+        doLast {
+            def id = openApiDatabaseId.toString().trim()
+            boolean ready = false
+            try {
+                for (int attempt = 0; attempt < 60; attempt++) {
+                    // The temporary initialization server only listens on its Unix socket.
+                    def probe = openApiExec.exec {
+                        commandLine "docker", "exec", id, "pg_isready", "--host", "127.0.0.1", "--username", "artemis", "--dbname", "artemis"
+                        ignoreExitValue = true
+                    }
+                    if (probe.exitValue == 0) {
+                        ready = true
+                        return
+                    }
+                    sleep(1000)
+                }
+                throw new GradleException("The OpenAPI database did not become ready within 60 seconds.")
+            } finally {
+                if (!ready) {
+                    openApiExec.exec {
+                        commandLine "docker", "rm", "--force", id
+                        ignoreExitValue = true
+                    }
+                }
+            }
+        }
+    }
+
+    tasks.register('stopOpenApiDatabase', Exec) {
+        group = "openapi"
+        description = "Removes the throwaway PostgreSQL database of the OpenAPI documentation server."
+        commandLine "docker", "rm", "--force", openApiDatabaseContainer
+        ignoreExitValue = true
+    }
 
     // Two specifications come from the same server, one per run. ./gradlew generateOpenApiDocs writes the application
     // specification, which feeds the generated Angular client. ./gradlew generateOpenApiDocs -PopenApiGroup=agent writes the
@@ -65,7 +126,7 @@
                 "-Dartemis.llm.endpoints.docs.max-retries=0",
                 "-Dartemis.llm.presets.docs.endpoint=docs",
                 "-Dartemis.llm.presets.docs.model=unused",
-                "-Dartemis.llm.presets.docs.api=chat-completions",
+                "-Dartemis.llm.presets.docs.api=responses",
                 "-Dartemis.hyperion.llm-presets.default=docs",
                 "-Dartemis.hyperion.agent.llm-preset=docs",
                 // Controller introspection only; no generation job is admitted by this documentation process.
@@ -77,12 +138,6 @@
                 "-Dspringdoc.api-docs.enabled=true",
                 "-Dspringdoc.pre-loading-enabled=true",
                 "-Dspring.main.lazy-initialization=true",
-                // Liquibase is disabled and ddl-auto=create lets Hibernate materialise the schema
-                // directly from JPA entities into the in-memory H2 DB. This is intentional: the
-                // Spring context only needs to start far enough for springdoc to introspect
-                // controllers — no real persistence happens here.
-                "-Dspring.liquibase.enabled=false",
-                "-Dspring.jpa.hibernate.ddl-auto=create",
                 "-Dspring.main.banner-mode=off"
             ]
 
@@ -93,10 +148,9 @@
                 "--artemis.user-management.use-external=false",
                 "--artemis.iris.url=http://iris.fake",
                 "--artemis.iris.secret-token=token",
-                "--spring.jpa.database=h2",
-                "--spring.datasource.url=jdbc:h2:mem:mydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE",
-                "--spring.datasource.username=sa",
-                "--spring.datasource.password=",
+                "--spring.datasource.url=jdbc:postgresql://localhost:${openApiDatabasePort}/artemis".toString(),
+                "--spring.datasource.username=artemis",
+                "--spring.datasource.password=artemis",
                 "--artemis.version-control.local-vcs-repo-path=${localVcsPath}"
             ])
         }
@@ -432,6 +486,11 @@
 
 
 
+    // Springdoc 2.x launches the server inside the generation task after its dependencies complete.
+    tasks.named('generateOpenApiDocs') {
+        dependsOn 'startOpenApiDatabase'
+        finalizedBy 'stopOpenApiDatabase'
+    }
     tasks.named('openApiGenerate') {
         finalizedBy 'postProcessTsFiles'
     }

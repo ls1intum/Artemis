@@ -23,7 +23,7 @@ import de.tum.cit.aet.artemis.exam.repository.StudentExamRepository;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 
 /**
- * Creates the test exam of the demo course seeded by the {@code demo} profile. Only called by the demo seeding, see {@code DemoDataSeedingService}.
+ * Creates the practice exam of the demo course seeded by the {@code demo} profile. Only called by the demo seeding, see {@code DemoDataSeedingService}.
  */
 @Conditional(ExamEnabled.class)
 @Lazy
@@ -31,7 +31,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 public class ExamDemoService {
 
     /**
-     * Title of the demo test exam. Used as its idempotency key together with the course, so it must stay stable.
+     * Title of the demo practice exam. Used as its idempotency key together with the course, so it must stay stable.
      */
     private static final String TEST_EXAM_TITLE = "Practice Exam: Software Engineering Fundamentals";
 
@@ -70,9 +70,9 @@ public class ExamDemoService {
     }
 
     /**
-     * Creates the test exam of the demo course if it does not exist yet, with one mandatory exercise group per given creator, each holding the exercise its creator creates.
+     * Creates the practice exam of the demo course if it does not exist yet, with one mandatory exercise group per given creator, each holding the exercise its creator creates.
      * <p>
-     * A test exam can be started by every student of the course without registering, as often as they like, so the demo student can try it at any time. It became visible two
+     * A practice exam can be started by every student of the course without registering, as often as they like, so the demo student can try it at any time. It became visible two
      * weeks before seeding, started a week before seeding and ends a year after seeding, so that it stays open for the lifetime of a demo instance; every attempt has a working
      * time of 60 minutes. The dates are never revisited.
      * <p>
@@ -87,12 +87,12 @@ public class ExamDemoService {
     public Exam createDemo(Course course, SequencedMap<String, Function<ExerciseGroup, ? extends Exercise>> exerciseCreators) {
         Optional<Exam> existingExam = examRepository.findByCourseId(course.getId()).stream().filter(exam -> TEST_EXAM_TITLE.equals(exam.getTitle())).findFirst();
         if (existingExam.isPresent()) {
-            log.debug("Demo test exam '{}' already exists, skipping creation", TEST_EXAM_TITLE);
+            log.debug("Demo practice exam '{}' already exists, skipping creation", TEST_EXAM_TITLE);
             createDemoTestRun(existingExam.get());
             return existingExam.get();
         }
 
-        Exam exam = createTestExam(course);
+        Exam exam = createPracticeExam(course);
         double maxPoints = 0;
         int numberOfExercises = 0;
         try {
@@ -114,7 +114,7 @@ public class ExamDemoService {
             completeExam(exam.getId(), (int) Math.round(maxPoints), numberOfExercises);
         }
 
-        log.info("Created demo test exam '{}' with id {}", TEST_EXAM_TITLE, exam.getId());
+        log.info("Created demo practice exam '{}' with id {}", TEST_EXAM_TITLE, exam.getId());
         createDemoTestRun(exam);
         return exam;
     }
@@ -127,7 +127,7 @@ public class ExamDemoService {
      */
     private void createDemoTestRun(Exam exam) {
         if (!studentExamRepository.findAllTestRunsByExamId(exam.getId()).isEmpty()) {
-            log.debug("Demo test exam '{}' has a test run already, skipping creation", TEST_EXAM_TITLE);
+            log.debug("Demo practice exam '{}' has a test run already, skipping creation", TEST_EXAM_TITLE);
             return;
         }
         Exam examWithExercises = examRepository.findWithExerciseGroupsAndExercisesByIdOrElseThrow(exam.getId());
@@ -139,23 +139,23 @@ public class ExamDemoService {
         }
         // The working time of the exam as it is now, which an instructor may have changed, like the attempts of the students.
         studentExamService.createTestRun(examWithExercises, exerciseIds, examWithExercises.getWorkingTime());
-        log.info("Created the test run of demo test exam '{}'", TEST_EXAM_TITLE);
+        log.info("Created the test run of demo practice exam '{}'", TEST_EXAM_TITLE);
     }
 
     /**
-     * Creates the test exam like {@code ExamResource#createExam} for the request the exam editor of the client sends: the exam is saved and gets its channel. Unlike the
+     * Creates the practice exam like {@code ExamResource#createExam} for the request the exam editor of the client sends: the exam is saved and gets its channel. Unlike the
      * resource, it does not add the exam to the global search right away, which the global search reconciliation catches up on while it is enabled.
      */
-    private Exam createTestExam(Course course) {
+    private Exam createPracticeExam(Course course) {
         ZonedDateTime now = ZonedDateTime.now();
         Exam exam = new Exam();
         exam.setTitle(TEST_EXAM_TITLE);
-        exam.setExamMode(ExamMode.TEST);
+        exam.setExamMode(ExamMode.PRACTICE);
         exam.setVisibleDate(now.minusWeeks(2));
         exam.setStartDate(now.minusWeeks(1));
         exam.setEndDate(now.plusYears(1));
         exam.setWorkingTime(WORKING_TIME_SECONDS);
-        // Test exams are not corrected by tutors, see ExamResource#checkExamPointsAndCorrectionRoundsElseThrow.
+        // Practice exams are not corrected by tutors, see ExamResource#checkExamPointsAndCorrectionRoundsElseThrow.
         exam.setNumberOfCorrectionRoundsInExam(0);
         // The defaults of the exam editor: the actual points follow once the exercises exist, see completeExam.
         exam.setExamMaxPoints(1);

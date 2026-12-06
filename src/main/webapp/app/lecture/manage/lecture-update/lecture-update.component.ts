@@ -20,7 +20,9 @@ import { FormsModule } from '@angular/forms';
 import { Location } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCircleCheck, faCircleInfo, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
@@ -138,6 +140,7 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     protected readonly faCircleCheck = faCircleCheck;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly MarkdownEditorHeight = MarkdownEditorHeight;
+    protected readonly DESCRIPTION_MAX_LENGTH = 50_000;
 
     private currentLocale = getCurrentLocaleSignal(this.translateService);
 
@@ -171,6 +174,8 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
     readonly pdfUploadConfirmation = signal<PdfUploadConfirmation | undefined>(undefined);
     readonly pdfUploadConfirmationText = computed(() => this.computePdfUploadConfirmationText());
     readonly isPeriodValid = signal(true);
+    private readonly descriptionLength = signal(0);
+    protected readonly isDescriptionTooLong = computed(() => this.descriptionLength() > this.DESCRIPTION_MAX_LENGTH);
     /** Translation key of why the lecture details cannot be saved, or undefined when they can. */
     readonly saveBlockedReason = computed(() => this.computeSaveBlockedReason());
     /** The lecture as last sent to the server, which becomes the saved state when the server accepts it. */
@@ -235,6 +240,7 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
                 newLecture.course = course;
             }
             this.lecture.set(newLecture);
+            this.descriptionLength.set(newLecture.description?.length ?? 0);
             if (lecture) {
                 this.isTutorialLecture.set(lecture.isTutorialLecture ?? false);
             }
@@ -313,7 +319,7 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
         updatedFormStatusSections.push(
             {
                 title: 'artemisApp.lecture.sections.title',
-                valid: this.titleSection()?.isValid() ?? false,
+                valid: (this.titleSection()?.isValid() ?? false) && !this.isDescriptionTooLong(),
             },
             {
                 title: 'artemisApp.lecture.sections.period',
@@ -360,6 +366,11 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
         }
         this.changedSections.set(changedSections);
         this.isChangeMadeToTitleOrPeriodSection.set(changedSections.length > 0);
+    }
+
+    protected onDescriptionChange(description: string): void {
+        this.descriptionLength.set(description.length);
+        this.updateIsChangesMadeToTitleOrPeriodSection();
     }
 
     /**
@@ -523,6 +534,9 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
             return;
         }
         this.descriptionEditor()?.flushPendingTextChange();
+        if (this.isDescriptionTooLong()) {
+            return;
+        }
         const recording = this.recording();
         if (!this.isEditMode() && (recording || this.savedRecording())) {
             if (recording && !this.isLectureSeriesCreationMode() && !this.recordingInvalid()) {
@@ -723,6 +737,9 @@ export class LectureUpdateComponent implements OnInit, LectureUnsavedChangesComp
         }
         if (!(this.titleSection()?.isValid() ?? false)) {
             return 'artemisApp.lecture.editFooter.detailsIncomplete';
+        }
+        if (this.isDescriptionTooLong()) {
+            return 'artemisApp.lecture.editFooter.descriptionTooLong';
         }
         if (!this.isPeriodValid()) {
             return 'artemisApp.lecture.editFooter.periodInvalid';

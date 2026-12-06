@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { COURSE_MANAGEMENT_EXTENSION_ROUTES } from './course-management-extension-routes';
 import { Routes } from '@angular/router';
 import type { Route, UrlMatchResult, UrlMatcher } from '@angular/router';
 import { UserRouteAccessService } from 'app/core/auth/user-route-access-service';
@@ -70,7 +72,7 @@ export const courseManagementRoutes: Routes = [
         canActivate: [UserRouteAccessService, PasskeyAuthenticationGuard],
     },
     {
-        path: ':courseId/onboarding',
+        path: ':courseId/onboarding/settings',
         loadComponent: () => import('./onboarding/course-onboarding.component').then((m) => m.CourseOnboardingComponent),
         resolve: {
             course: CourseManagementResolve,
@@ -101,6 +103,14 @@ export const courseManagementRoutes: Routes = [
                 },
             },
             {
+                // Older approval emails link here. Enter preparation even if this instructor previously dismissed it.
+                path: ':courseId/onboarding',
+                loadComponent: () => import('./detail/course-detail.component').then((m) => m.CourseDetailComponent),
+                resolve: { course: CourseManagementResolve },
+                data: { authorities: IS_AT_LEAST_INSTRUCTOR, pageTitle: 'artemisApp.course.preparation.title', openPreparation: true },
+                canActivate: [UserRouteAccessService],
+            },
+            {
                 path: ':courseId',
                 loadComponent: () => import('./detail/course-detail.component').then((m) => m.CourseDetailComponent),
                 resolve: {
@@ -109,6 +119,20 @@ export const courseManagementRoutes: Routes = [
                 data: {
                     authorities: IS_AT_LEAST_TUTOR,
                     pageTitle: 'artemisApp.course.overview',
+                },
+                canActivate: [UserRouteAccessService],
+            },
+            {
+                // The settings form needs a fresh course when it is reopened. Resolve it once outside the shared course group.
+                path: ':courseId/settings',
+                loadComponent: () => import('./update/course-update.component').then((m) => m.CourseUpdateComponent),
+                data: {
+                    authorities: IS_AT_LEAST_INSTRUCTOR,
+                    pageTitle: 'overview.settings',
+                    dontReuseOnParamChange: true,
+                },
+                resolve: {
+                    course: CourseManagementResolve,
                 },
                 canActivate: [UserRouteAccessService],
             },
@@ -312,18 +336,6 @@ export const courseManagementRoutes: Routes = [
                         canActivate: [UserRouteAccessService],
                     },
                     {
-                        path: 'settings',
-                        loadComponent: () => import('./update/course-update.component').then((m) => m.CourseUpdateComponent),
-                        data: {
-                            authorities: IS_AT_LEAST_INSTRUCTOR,
-                            pageTitle: 'overview.settings',
-                        },
-                        resolve: {
-                            course: CourseManagementResolve,
-                        },
-                        canActivate: [UserRouteAccessService],
-                    },
-                    {
                         // Legacy redirect: keep old "groups/..." bookmarks working
                         path: 'groups/:courseGroup',
                         redirectTo: 'members/:courseGroup',
@@ -386,6 +398,7 @@ export const courseManagementRoutes: Routes = [
                         redirectTo: 'exercises',
                     },
                     preloadTutorRoutes(() => import('app/text/manage/text-exercise/text-exercise.route').then((m) => m.textExerciseRoute)),
+                    preloadTutorRoutes(() => inject(COURSE_MANAGEMENT_EXTENSION_ROUTES, { optional: true }) ?? []),
                     preloadTutorRoutes(() => import('app/programming/manage/programming-exercise-management.route').then((m) => m.routes)),
                     preloadTutorRoutes(() => import('app/quiz/manage/quiz-management.route').then((m) => m.quizManagementRoute)),
                     preloadTutorRoutes(() => import('app/fileupload/manage/file-upload-exercise-management.route').then((m) => m.routes)),
@@ -539,9 +552,6 @@ export const courseManagementRoutes: Routes = [
                             {
                                 path: '',
                                 loadComponent: () => import('app/communication/faq/faq.component').then((m) => m.FaqComponent),
-                                resolve: {
-                                    course: CourseManagementResolve,
-                                },
                                 data: {
                                     authorities: IS_AT_LEAST_TUTOR,
                                     pageTitle: 'artemisApp.faq.home.title',
@@ -551,9 +561,6 @@ export const courseManagementRoutes: Routes = [
                             {
                                 // Create a new path without a component defined to prevent the FAQ from being always rendered
                                 path: '',
-                                resolve: {
-                                    course: CourseManagementResolve,
-                                },
                                 children: [
                                     {
                                         path: 'new',

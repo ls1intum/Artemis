@@ -1,40 +1,34 @@
 import { TumAetUiDialogService } from '@tumaet/ui-angular/dialog';
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { UMLDiagramType, UMLModel, importDiagram } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLModel, importDiagram } from '@tumaet/apollon/model';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { CourseManagementService } from 'app/course/manage/services/course-management.service';
 import { ExerciseGroupService } from 'app/exam/manage/exercise-groups/exercise-group.service';
-import { loadCourseExerciseCategories } from 'app/exercise/course-exercises/course-utils';
-import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { ExerciseTitleChannelNameComponent } from 'app/exercise/exercise-title-channel-name/exercise-title-channel-name.component';
 import { ExerciseUpdateWarningService } from 'app/exercise/exercise-update-warning/exercise-update-warning.service';
 import { IncludedInOverallScorePickerComponent } from 'app/exercise/included-in-overall-score-picker/included-in-overall-score-picker.component';
 import { PresentationScoreComponent } from 'app/exercise/presentation-score/presentation-score.component';
-import { ExerciseService } from 'app/exercise/services/exercise.service';
-import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { Exercise, ExerciseMode, IncludedInOverallScore, ValidationReason, resetForImport } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { GradingInstructionsDetailsComponent } from 'app/exercise/structured-grading-criterion/grading-instructions-details/grading-instructions-details.component';
-import { TeamConfigFormGroupComponent } from 'app/exercise/team-config-form-group/team-config-form-group.component';
 import { EditType, SaveExerciseCommand } from 'app/exercise/util/exercise.utils';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { ModelingEditorComponent } from 'app/modeling/shared/modeling-editor/modeling-editor.component';
 import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-bottom-center.directive';
 import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
-import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
-import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
 import { FormulaAction } from 'app/editor/monaco-editor/model/actions/formula.action';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
-import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { onError } from 'app/foundation/util/global.utils';
@@ -47,12 +41,14 @@ import { ModelingExerciseService } from '../services/modeling-exercise.service';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import {
-    ExerciseValidationViewState,
     getCommonExerciseInvalidReasons,
     getGeneralSectionInvalidReasons,
     getGradingSectionInvalidReasons,
     getModeSectionInvalidReasons,
 } from 'app/exercise/util/exercise-validation.util';
+import { CourseExerciseEditor } from 'app/exercise/course-exercise-editor/course-exercise-editor';
+import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
+import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { ExerciseFormState } from 'app/exercise/util/exercise-form-state';
 import { countModelElements } from 'app/modeling/shared/apollon-model.util';
 import { deepClone } from 'app/foundation/util/deep-clone.util';
@@ -75,11 +71,9 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         TranslateDirective,
         DocumentationButtonComponent,
         FormStatusBarComponent,
+        CourseExerciseGeneralSettingsComponent,
+        ExerciseAdvancedSettingsSummaryComponent,
         ExerciseTitleChannelNameComponent,
-        HelpIconComponent,
-        CategorySelectorComponent,
-        DifficultyPickerComponent,
-        TeamConfigFormGroupComponent,
         MarkdownEditorMonacoComponent,
         CompetencySelectionComponent,
         ModelingEditorComponent,
@@ -111,7 +105,6 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
     private readonly modalService = inject(TumAetUiDialogService);
     private readonly popupService = inject(ExerciseUpdateWarningService);
     private readonly courseService = inject(CourseManagementService);
-    private readonly exerciseService = inject(ExerciseService);
     private readonly exerciseGroupService = inject(ExerciseGroupService);
     private readonly eventManager = inject(EventManager);
     private readonly activatedRoute = inject(ActivatedRoute);
@@ -124,6 +117,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     readonly exerciseTitleChannelNameComponent = viewChild(ExerciseTitleChannelNameComponent);
     readonly modelingEditor = viewChild(ModelingEditorComponent);
+    private readonly markdownEditors = viewChildren<Pick<MarkdownEditorMonacoComponent, 'flushPendingTextChange'>>('assignmentMarkdown');
     readonly gradingInstructionsDetails = viewChild(GradingInstructionsDetailsComponent);
 
     readonly editFormEl = viewChild<ElementRef<HTMLFormElement>>('editForm');
@@ -168,30 +162,27 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
     protected readonly hasExampleSolution = computed(() => this.hasExampleSolutionDiagram() || !!this.exerciseState.exercise()?.exampleSolutionExplanation);
     protected readonly selectedDiagramType = signal<UMLDiagramType>(UMLDiagramType.ClassDiagram);
     readonly isSaving = signal(false);
-    readonly exerciseCategories = signal<ExerciseCategory[]>([]);
-    readonly existingCategories = signal<ExerciseCategory[]>([]);
     notificationText?: string;
     domainActionsProblemStatement = [new FormulaAction()];
     domainActionsExampleSolution = [new FormulaAction()];
     readonly isImport = signal<boolean>(undefined!);
     readonly isExamMode = signal<boolean>(undefined!);
 
-    /** What the shared checks need to know beyond the exercise itself. */
-    private readonly validationViewState = computed<ExerciseValidationViewState>(() => {
-        const titleChannelName = this.exerciseTitleChannelNameComponent()?.titleChannelNameComponent();
-        return {
-            isExamMode: this.isExamMode(),
-            minTitleLength: 3,
-            isTitleDisallowed: !!titleChannelName?.isTitleDisallowed(),
-            isChannelNameRequired: !!titleChannelName?.isChannelFieldDisplayed(),
-            timelineStatus: this.timelineStatus(),
-        };
-    });
+    readonly editorMode = new CourseExerciseEditor(
+        this.exerciseState.exercise,
+        this.isExamMode,
+        this.exerciseTitleChannelNameComponent,
+        this.timelineStatus,
+        this.markdownEditors,
+        this.gradingInstructionsDetails,
+        this.hasExampleSolution,
+    );
+    readonly existingCategories = this.editorMode.loadCategoryOptions();
 
     /** Every reason the exercise cannot be saved; drives the footer's disabled state and its tooltip. */
     readonly invalidReasons = computed<ValidationReason[]>(() => {
         const exercise = this.exerciseState.exercise();
-        return exercise ? getCommonExerciseInvalidReasons(exercise, this.validationViewState()) : [];
+        return exercise ? getCommonExerciseInvalidReasons(exercise, this.editorMode.validationViewState()) : [];
     });
 
     readonly formSectionStatus = computed<FormSectionStatus[]>(() => {
@@ -199,12 +190,16 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
         if (!exercise) {
             return [];
         }
-        const viewState = this.validationViewState();
+        const viewState = this.editorMode.validationViewState();
         return [
             { title: 'artemisApp.exercise.sections.general', valid: getGeneralSectionInvalidReasons(exercise, viewState).length === 0 },
-            { title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 },
+            ...(this.editorMode.showTeam() ? [{ title: 'artemisApp.exercise.sections.mode', valid: getModeSectionInvalidReasons(exercise).length === 0 }] : []),
             { title: 'artemisApp.exercise.sections.problem', valid: true, empty: !exercise.problemStatement },
-            { title: 'artemisApp.exercise.sections.solution', valid: true, empty: !this.hasExampleSolutionDiagram() || !exercise.exampleSolutionExplanation },
+            {
+                title: 'artemisApp.exercise.sections.solution',
+                valid: !this.editorMode.solutionPublicationDateError(),
+                empty: !this.hasExampleSolutionDiagram() || !exercise.exampleSolutionExplanation,
+            },
             {
                 title: 'artemisApp.exercise.sections.grading',
                 valid: getGradingSectionInvalidReasons(exercise, viewState).length === 0,
@@ -243,16 +238,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
                 }),
                 switchMap(() => this.activatedRoute.params),
                 tap((params) => {
-                    let courseId;
-
-                    if (!this.isExamMode()) {
-                        this.exerciseCategories.set(this.modelingExercise.categories || []);
-                        if (this.modelingExercise.course) {
-                            courseId = this.modelingExercise.course.id!;
-                        } else {
-                            courseId = this.modelingExercise.exerciseGroup!.exam!.course!.id!;
-                        }
-                    } else {
+                    if (this.isExamMode()) {
                         this.exerciseState.update((exercise) => {
                             exercise.mode = ExerciseMode.INDIVIDUAL;
                             exercise.teamAssignmentConfig = undefined;
@@ -263,7 +249,7 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
                         });
                     }
                     if (this.isImport()) {
-                        courseId = params['courseId'];
+                        const courseId = params['courseId'];
 
                         if (this.isExamMode()) {
                             const { exerciseGroupId, examId } = params;
@@ -276,10 +262,6 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
                         }
                         this.exerciseState.update(resetForImport);
                     }
-
-                    loadCourseExerciseCategories(courseId, this.courseService, this.exerciseService, this.alertService).subscribe((existingCategories) => {
-                        this.existingCategories.set(existingCategories);
-                    });
                 }),
             )
             .subscribe();
@@ -290,11 +272,6 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
 
     ngOnDestroy() {
         this.document.documentElement.classList.remove(ModelingExerciseUpdateComponent.SCROLL_SNAP_CLASS);
-    }
-
-    updateCategories(categories: ExerciseCategory[]): void {
-        this.exerciseState.patch('categories', categories);
-        this.exerciseCategories.set(categories);
     }
 
     protected requestDiagramTypeChange(nextDiagramType: UMLDiagramType): void {
@@ -371,17 +348,16 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             ),
         );
 
-        const currentIndex = focusableElements.indexOf(activeElement);
-        if (currentIndex >= 0 && currentIndex < focusableElements.length - 1) {
-            focusableElements[currentIndex + 1].focus();
+        const visibleControls = focusableElements.filter((element) => !element.closest('[hidden]'));
+        const currentIndex = visibleControls.indexOf(activeElement);
+        if (currentIndex >= 0 && currentIndex < visibleControls.length - 1) {
+            visibleControls[currentIndex + 1].focus();
         }
     }
 
     save() {
-        this.exerciseState.patch('exampleSolutionModel', JSON.stringify(this.modelingEditor()?.getCurrentModel()));
-        // Flush text-mode Monaco before isSaving disables the child (editable becomes false). A
-        // rejected parse aborts the save: the model still holds the previous grading criteria.
-        if (this.gradingInstructionsDetails()?.prepareForSave() === false) {
+        this.synchronizeForAssessmentCriteriaGeneration();
+        if (!this.editorMode.prepareForSave()) {
             return;
         }
         this.isSaving.set(true);
@@ -399,9 +375,12 @@ export class ModelingExerciseUpdateComponent implements OnDestroy, OnInit {
             });
     }
 
-    /** Copies the latest modeling-editor content to the exercise before criteria generation. */
+    /** Copies the latest diagram before saving or generating assessment criteria. */
     readonly synchronizeForAssessmentCriteriaGeneration = () => {
-        this.exerciseState.patch('exampleSolutionModel', JSON.stringify(this.modelingEditor()?.getCurrentModel()));
+        const currentModel = this.modelingEditor()?.getCurrentModel();
+        if (currentModel) {
+            this.onModelChanged(currentModel);
+        }
     };
 
     /**

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Data, Router } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { ActivatedRoute, Data, Router, UrlTree, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Subject, of } from 'rxjs';
 import { CourseDetailComponent } from 'app/course/manage/detail/course-detail.component';
 import { MockProvider } from 'ng-mocks';
 import dayjs from 'dayjs/esm';
@@ -61,6 +61,7 @@ describe('Course Management Detail Component', () => {
     const mockActivatedRoute = {
         data: courseDataSubject.asObservable(),
         params: of({ courseId: course.id }),
+        snapshot: { paramMap: convertToParamMap({ courseId: course.id }) },
         queryParams: of({}),
     } as unknown as ActivatedRoute;
 
@@ -81,7 +82,7 @@ describe('Course Management Detail Component', () => {
                 { provide: ProfileService, useClass: MockProfileService },
                 { provide: AccountService, useClass: MockAccountService },
                 MockProvider(EventManager),
-                MockProvider(Router),
+                MockProvider(Router, { parseUrl: () => new UrlTree() }),
             ],
             deferBlockBehavior: DeferBlockBehavior.Manual,
         }).compileComponents();
@@ -103,14 +104,54 @@ describe('Course Management Detail Component', () => {
         vi.restoreAllMocks();
     });
 
-    it('should make iris settings call when instructor', async () => {
+    it('waits for the instructor to show the overview before loading dashboard statistics, organizations or Iris', async () => {
         vi.spyOn(profileService, 'getProfileInfo').mockReturnValue({ activeModuleFeatures: ['iris'] } as ProfileInfo);
         courseDataSubject.next({ course: { ...course, isAtLeastInstructor: true, onboardingDone: true } });
         const irisSpy = vi
             .spyOn(irisSettingsService, 'getCourseSettingsWithRateLimit')
             .mockReturnValue(of({ courseId: 123, settings: { enabled: true, variant: 'default', rateLimit: {} } } as IrisCourseSettingsWithRateLimitDTO));
-        await component.ngOnInit();
-        expect(irisSpy).toHaveBeenCalledOnce();
+        const stats = vi.mocked(courseManagementService.getCourseStatisticsForDetailView);
+        const organizations = vi.spyOn(TestBed.inject(OrganizationManagementService), 'getOrganizationsByCourse');
+        component.ngOnInit();
+        expect(component['showOverview']()).toBe(false);
+        component['onPreparationState']({ courseId: 123, expanded: true });
+        expect(irisSpy).not.toHaveBeenCalled();
+        expect(stats).not.toHaveBeenCalled();
+        expect(organizations).not.toHaveBeenCalled();
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        expect(component['showOverview']()).toBe(true);
+        expect(irisSpy).toHaveBeenCalledExactlyOnceWith(123);
+        expect(stats).toHaveBeenCalledExactlyOnceWith(123);
+        expect(organizations).toHaveBeenCalledExactlyOnceWith(123);
+        component['onPreparationState']({ courseId: 123, expanded: true });
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        expect(stats).toHaveBeenCalledOnce();
+    });
+
+    it('drops pending dashboard data on course switch and ignores preparation events from the previous course', () => {
+        const oldStats = new Subject<HttpResponse<CourseManagementDetailViewDto>>();
+        const stats = vi.mocked(courseManagementService.getCourseStatisticsForDetailView);
+        stats.mockReturnValueOnce(oldStats);
+        component.ngOnInit();
+        expect(stats).toHaveBeenCalledExactlyOnceWith(123);
+        courseDataSubject.next({ course: { ...course, id: 456, isAtLeastInstructor: true } });
+        component['onPreparationState']({ courseId: 123, expanded: false });
+        oldStats.next(new HttpResponse({ body: dtoMock }));
+        expect(component.courseDTO()).toBeUndefined();
+        expect(component['showOverview']()).toBe(false);
+        component['onPreparationState']({ courseId: 456, expanded: false });
+        expect(stats).toHaveBeenLastCalledWith(456);
+        expect(component.courseDTO()).toEqual(dtoMock);
+    });
+
+    it('scopes the overview opened by completing the detailed wizard to its own course', () => {
+        const route = TestBed.inject(ActivatedRoute);
+        route.queryParams = of({ fromOnboarding: 'true' });
+        component.ngOnInit();
+        expect(component.fromOnboarding()).toBe(true);
+        courseDataSubject.next({ course: { ...course, id: 456, isAtLeastInstructor: true } });
+        expect(component.fromOnboarding()).toBe(false);
+        route.queryParams = of({});
     });
 
     it('should not make iris settings call when not instructor', async () => {
@@ -184,6 +225,10 @@ describe('Course Management Detail Component', () => {
 
     it.each([
         { cost: 82.3, unpriced: 0, expected: '82.30 USD' },
+        { cost: 70.30455752, unpriced: 2, expected: '≥ 70.30 USD' },
+        { cost: 70.309, unpriced: 0, expected: '70.31 USD' },
+        { cost: 70.309, unpriced: 2, expected: '≥ 70.30 USD' },
+        { cost: 12345678, unpriced: 0, expected: '12.35M USD' },
         { cost: 0, unpriced: 0, expected: '0.00 USD' },
         { cost: 0.004, unpriced: 2, expected: '≥ 0.004 USD' },
         { cost: 0.00000001, unpriced: 0, expected: '0.00000001 USD' },
@@ -203,11 +248,11 @@ describe('Course Management Detail Component', () => {
         expect(costCard.querySelector('[data-testid="course-chart-values"]').textContent).toContain(expected);
         expect(costCard.querySelector('[data-testid="course-llm-unpriced-requests"]') !== null).toBe(unpriced > 0);
     });
-    it('reloads the instructor projection and statistics when the course list changes', async () => {
+    it('reloads the role-appropriate projection and statistics when the course list changes', async () => {
         const events = new EventManager();
         vi.spyOn(eventManager, 'subscribe').mockImplementation(events.subscribe.bind(events));
         const updated = { ...course, title: 'Updated course', description: 'New description', numberOfStudents: 17 };
-        const load = vi.spyOn(courseManagementService, 'findForInstructor').mockReturnValue(of(new HttpResponse({ body: updated })));
+        const load = vi.spyOn(courseManagementService, 'findForManagement').mockReturnValue(of(new HttpResponse({ body: updated })));
         fixture.detectChanges();
         await fixture.whenStable();
         const statistics = vi.mocked(courseManagementService.getCourseStatisticsForDetailView);
@@ -218,7 +263,7 @@ describe('Course Management Detail Component', () => {
 
         expect(load).toHaveBeenCalledExactlyOnceWith(123);
         expect(statistics).toHaveBeenCalledExactlyOnceWith(123);
-        expect(component.course()).toEqual(updated);
+        expect(component.course()).toMatchObject(updated);
         expect(JSON.stringify(component.courseDetailSections())).toContain('Updated course');
         expect(fixture.nativeElement.textContent).toContain('Updated course');
     });

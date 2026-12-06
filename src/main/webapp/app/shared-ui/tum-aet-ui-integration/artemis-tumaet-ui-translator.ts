@@ -15,6 +15,7 @@ const ARTEMIS_TRANSLATION_KEYS = {
     'tumAetUi.datePicker.dateDialog': 'global.datePicker.dateDialog',
     'tumAetUi.datePicker.dialog': 'global.datePicker.dialog',
     'tumAetUi.datePicker.done': 'global.datePicker.done',
+    'tumAetUi.datePicker.now': 'global.datePicker.now',
     'tumAetUi.datePicker.hour': 'global.datePicker.hour',
     'tumAetUi.datePicker.incrementHour': 'global.datePicker.incrementHour',
     'tumAetUi.datePicker.incrementMinute': 'global.datePicker.incrementMinute',

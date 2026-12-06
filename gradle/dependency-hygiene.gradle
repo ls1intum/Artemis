@@ -10,8 +10,8 @@
 //   * Stanford CoreNLP (through JPlag Text) brought com.sun.xml.bind:jaxb-impl and jaxb-core, which are the same classes as
 //     org.glassfish.jaxb:jaxb-runtime and jaxb-core that Hibernate brings.
 //   * The runtime classpath carried a complete Jersey client stack (jersey-client, HK2, javassist, mimepull) for the GitLab
-//     client of gitlab4j-api. GitLab support was removed in #10382, and the Sharing Platform API only uses gitlab4j-api's model
-//     classes. It also carried Lombok (declared as a runtime dependency by the Weaviate client) and two HTTP transports for
+//     client of gitlab4j-api. GitLab support was removed in #10382, and the Sharing Platform connector uses Artemis records.
+//     The classpath also carried Lombok (declared as a runtime dependency by the Weaviate client) and two HTTP transports for
 //     the Kubernetes client, because an exclude named kubernetes-httpclient-vertx while the module had been renamed to
 //     kubernetes-httpclient-vertx-5. None of these failed anything; each was found by reading the SBOM.
 //
@@ -32,7 +32,8 @@
  */
 def forbiddenRuntimeModules = [
     'org.projectlombok:lombok'                     : 'Lombok is a compile-time tool and Artemis does not use it. The Weaviate client declares it as a runtime dependency; exclude it there.',
-    'org.glassfish.jersey.core:jersey-client'      : 'The Jersey client (with HK2, javassist, the Jackson 2 and multipart media modules) only served the GitLab client that gitlab4j-api carries. GitLab support was removed in #10382; exclude it where the Sharing Platform API brings it.',
+    'org.gitlab4j:gitlab4j-api'                    : 'The Sharing Platform connector uses Artemis records, and Artemis has no GitLab client.',
+    'org.glassfish.jersey.core:jersey-client'      : 'The Jersey client stack only served the GitLab client, which Artemis no longer uses.',
     'org.glassfish.jersey.inject:jersey-hk2'       : 'See jersey-client: the Jersey client stack is not used.',
     'io.fabric8:kubernetes-httpclient-vertx'       : 'The Kubernetes client uses the OkHttp transport (kubernetes-httpclient-okhttp). A second transport makes the client ambiguous and pulls in Vert.x.',
     'io.fabric8:kubernetes-httpclient-vertx-5'     : 'The Kubernetes client uses the OkHttp transport (kubernetes-httpclient-okhttp). A second transport makes the client ambiguous and pulls in Vert.x.',
@@ -127,69 +128,72 @@ static void verifyDuplicateClassScanner() {
     }
 }
 
-tasks.register('verifyRuntimeClasspathHygiene') {
-    group = 'verification'
-    description = 'Fails if the runtime classpath contains a forbidden artifact or the same class in more than one jar.'
+ext.registerClasspathHygieneCheck = { String taskName, String classpathName ->
+    tasks.register(taskName) {
+        group = 'verification'
+        description = 'Fails if the runtime classpath contains a forbidden artifact or the same class in more than one jar.'
 
-    def artifacts = configurations.named('runtimeClasspath').flatMap { it.incoming.artifacts.resolvedArtifacts }
-    def forbidden = forbiddenRuntimeModules
-    def allowed = allowedDuplicateClassJars
+        def artifacts = configurations.named(classpathName).flatMap { it.incoming.artifacts.resolvedArtifacts }
+        def forbidden = forbiddenRuntimeModules
+        def allowed = allowedDuplicateClassJars
 
-    doLast {
-        verifyDuplicateClassScanner()
-        def problems = []
-        def jarClasses = [:]
-        artifacts.get().each { artifact ->
-            def id = artifact.id.componentIdentifier
-            if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) || !artifact.file.name.endsWith('.jar')) {
-                return
-            }
-            // The plain module coordinate is what the forbidden list names; the jar label also carries the classifier and is what
-            // class ownership and the allowlist are keyed by.
-            def coordinate = "${id.group}:${id.module}".toString()
-            def label = jarLabel(id.group, id.module, id.version, artifact.file.name)
-            def reason = forbidden[coordinate]
-            if (reason != null) {
-                problems << "'${coordinate}:${id.version}' must not be on the runtime classpath. ${reason}"
-            }
-            def names = [] as List<String>
-            new java.util.zip.ZipFile(artifact.file).withCloseable { zip ->
-                zip.entries().each { entry ->
-                    if (!entry.directory && entry.name.endsWith('.class')) {
-                        names << entry.name
+        doLast {
+            verifyDuplicateClassScanner()
+            def problems = []
+            def jarClasses = [:]
+            artifacts.get().each { artifact ->
+                def id = artifact.id.componentIdentifier
+                if (!(id instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier) || !artifact.file.name.endsWith('.jar')) {
+                    return
+                }
+                // The plain module coordinate is what the forbidden list names; the jar label also carries the classifier and is what
+                // class ownership and the allowlist are keyed by.
+                def coordinate = "${id.group}:${id.module}".toString()
+                def label = jarLabel(id.group, id.module, id.version, artifact.file.name)
+                def reason = forbidden[coordinate]
+                if (reason != null) {
+                    problems << "'${coordinate}:${id.version}' must not be on the runtime classpath. ${reason}"
+                }
+                def names = [] as List<String>
+                new java.util.zip.ZipFile(artifact.file).withCloseable { zip ->
+                    zip.entries().each { entry ->
+                        if (!entry.directory && entry.name.endsWith('.class')) {
+                            names << entry.name
+                        }
                     }
                 }
+                jarClasses.merge(label, names, { a, b -> a + b })
             }
-            jarClasses.merge(label, names, { a, b -> a + b })
-        }
 
-        // The runtime classpath of the root project always carries hundreds of jars; an (almost) empty scan means this task
-        // is looking at the wrong configuration and every check below would pass for the wrong reason.
-        if (jarClasses.size() < 100) {
-            throw new GradleException("Runtime classpath verification looked at only ${jarClasses.size()} jars; expected the application's runtime classpath.")
-        }
-
-        def shared = findSharedClasses(jarClasses)
-        shared.each { jars, classes ->
-            if (!allowed.containsKey(jars)) {
-                def sample = classes.take(5).collect { it.replace('/', '.').replaceAll(/\.class$/, '') }.join(', ')
-                problems << "${classes.size()} class(es) exist in more than one jar: ${jars}\n" +
-                        "    e.g. ${sample}${classes.size() > 5 ? ', ...' : ''}\n" +
-                        '    Exclude the redundant jar where it is brought in, or add exactly this set of jars to allowedDuplicateClassJars in gradle/dependency-hygiene.gradle with the reason.'
+            // The runtime classpath of the root project always carries hundreds of jars; an (almost) empty scan means this task
+            // is looking at the wrong configuration and every check below would pass for the wrong reason.
+            if (jarClasses.size() < 100) {
+                throw new GradleException("Runtime classpath verification looked at only ${jarClasses.size()} jars; expected the application's runtime classpath.")
             }
-        }
-        allowed.each { jars, reason ->
-            if (!shared.containsKey(jars)) {
-                problems << "allowedDuplicateClassJars lists '${jars}', but those jars no longer share classes. Remove the entry (reason was: ${reason})."
-            }
-        }
 
-        if (problems) {
-            throw new GradleException("Runtime classpath verification failed:\n\n" + problems.collect { "  - ${it}" }.join('\n\n') + '\n')
+            def shared = findSharedClasses(jarClasses)
+            shared.each { jars, classes ->
+                if (!allowed.containsKey(jars)) {
+                    def sample = classes.take(5).collect { it.replace('/', '.').replaceAll(/\.class$/, '') }.join(', ')
+                    problems << "${classes.size()} class(es) exist in more than one jar: ${jars}\n" +
+                            "    e.g. ${sample}${classes.size() > 5 ? ', ...' : ''}\n" +
+                            '    Exclude the redundant jar where it is brought in, or add exactly this set of jars to allowedDuplicateClassJars in gradle/dependency-hygiene.gradle with the reason.'
+                }
+            }
+            allowed.each { jars, reason ->
+                if (classpathName == 'runtimeClasspath' && !shared.containsKey(jars)) {
+                    problems << "allowedDuplicateClassJars lists '${jars}', but those jars no longer share classes. Remove the entry (reason was: ${reason})."
+                }
+            }
+
+            if (problems) {
+                throw new GradleException("Runtime classpath verification failed:\n\n" + problems.collect { "  - ${it}" }.join('\n\n') + '\n')
+            }
+            logger.lifecycle("Runtime classpath verified: ${jarClasses.size()} jars, ${forbidden.size()} forbidden artifacts absent, ${allowed.size()} allowed overlaps.")
         }
-        logger.lifecycle("Runtime classpath verified: ${jarClasses.size()} jars, ${forbidden.size()} forbidden artifacts absent, ${allowed.size()} allowed overlaps.")
     }
 }
+registerClasspathHygieneCheck('verifyRuntimeClasspathHygiene', 'runtimeClasspath')
 
 tasks.named('check') {
     dependsOn 'verifyRuntimeClasspathHygiene'
