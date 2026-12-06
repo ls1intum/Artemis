@@ -64,7 +64,7 @@ export async function createCourseSetup(config) {
 
     // Step 6: Create exam with exercises
     console.log('[6/13] Creating exam...');
-    const examResult = await createExam(client, courseId, students);
+    const examResult = await createExam(client, courseId);
 
     // Step 7: Create lectures
     console.log('[7/13] Creating lectures...');

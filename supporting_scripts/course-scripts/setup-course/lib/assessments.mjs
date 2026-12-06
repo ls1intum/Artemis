@@ -5,40 +5,62 @@
 import { HttpClient } from './http-client.mjs';
 import { authenticate } from './auth.mjs';
 
+// The editable fields of UpdateModelingExerciseDTO and UpdateTextExerciseDTO. An update replaces the exercise with what it is sent, so a field that is left out is cleared.
+const COMMON_EDITABLE_FIELDS = [
+    'id',
+    'title',
+    'channelName',
+    'shortName',
+    'problemStatement',
+    'categories',
+    'difficulty',
+    'maxPoints',
+    'bonusPoints',
+    'includedInOverallScore',
+    'allowComplaintsForAutomaticAssessments',
+    'presentationScoreEnabled',
+    'secondCorrectionEnabled',
+    'gradingInstructions',
+    'startDate',
+    'assessmentDueDate',
+    'exampleSolutionPublicationDate',
+    'courseId',
+    'mode',
+    'teamAssignmentConfig',
+    'gradingCriteria',
+    'competencyLinks',
+];
+const EDITABLE_FIELDS = {
+    modeling: [...COMMON_EDITABLE_FIELDS, 'diagramType', 'exampleSolutionModel', 'exampleSolutionExplanation'],
+    text: [...COMMON_EDITABLE_FIELDS, 'exampleSolution', 'plagiarismDetectionConfig'],
+};
+
+function editableFieldsOf(exercise, exerciseType, courseId) {
+    const fields = {};
+    for (const field of EDITABLE_FIELDS[exerciseType]) {
+        if (exercise[field] !== undefined && exercise[field] !== null) {
+            fields[field] = exercise[field];
+        }
+    }
+    fields.includedInOverallScore = fields.includedInOverallScore || 'INCLUDED_COMPLETELY';
+    fields.courseId = courseId;
+    return fields;
+}
+
 /**
  * Update exercise due date to the past to allow assessment
  */
 export async function updateExerciseDueDate(client, exercise, courseId) {
-    // Set due date to 1 minute ago to allow assessment
-    const pastDate = new Date(Date.now() - 60000).toISOString();
+    // Set due date to 1 minute ago to allow assessment, and release the exercise before that so the timeline stays valid
+    const dueDate = new Date(Date.now() - 60000).toISOString();
+    const releaseDate = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
     const exerciseType = exercise.type;
 
     try {
         if (exerciseType === 'modeling') {
-            // Modeling exercises use UpdateModelingExerciseDTO with courseId as direct field
-            const updateDTO = {
-                id: exercise.id,
-                title: exercise.title,
-                shortName: exercise.shortName,
-                maxPoints: exercise.maxPoints,
-                dueDate: pastDate,
-                includedInOverallScore: exercise.includedInOverallScore || 'INCLUDED_COMPLETELY',
-                courseId: courseId,
-            };
-            await client.put('/api/modeling/modeling-exercises', updateDTO);
+            await client.put('/api/modeling/modeling-exercises', { ...editableFieldsOf(exercise, exerciseType, courseId), releaseDate, dueDate });
         } else if (exerciseType === 'text') {
-            // Text exercises use UpdateTextExerciseDTO with courseId as direct field
-            // includedInOverallScore is required by validateScoreSettings()
-            const updateDTO = {
-                id: exercise.id,
-                title: exercise.title,
-                shortName: exercise.shortName,
-                maxPoints: exercise.maxPoints,
-                dueDate: pastDate,
-                includedInOverallScore: exercise.includedInOverallScore || 'INCLUDED_COMPLETELY',
-                courseId,
-            };
-            await client.put('/api/text/text-exercises', updateDTO);
+            await client.put('/api/text/text-exercises', { ...editableFieldsOf(exercise, exerciseType, courseId), releaseDate, dueDate });
         } else {
             return;
         }
