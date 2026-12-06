@@ -538,11 +538,11 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *
      * @param participationId the id of the programming participation
      * @param correctionRound the correction round
-     * @return the submission with its results, their feedback and assessors, or empty if no manual result exists for the correction round yet
+     * @return the submission with its results, their feedback, assessors and assessment notes, or empty if no manual result exists for the correction round yet
      */
     public Optional<ProgrammingSubmission> findSubmissionWithManualResultOfCorrectionRound(long participationId, int correctionRound) {
         return resultRepository.findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(participationId, correctionRound).stream().findFirst()
-                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessor);
+                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessorAndAssessmentNote);
     }
 
     // TODO SE: explain in what context this method is even called

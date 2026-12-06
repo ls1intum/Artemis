@@ -36,6 +36,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import tools.jackson.databind.JsonNode;
 
 import de.tum.cit.aet.artemis.account.domain.User;
+import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
@@ -859,13 +860,19 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
     void testLockAndGetProgrammingSubmissionReopensTheManualResultOfAnOlderSubmission() throws Exception {
         prepareExerciseForManualAssessment();
         ProgrammingSubmission assessedSubmission = addSubmissionWithAutomaticResult("assessed-commit", ZonedDateTime.now().minusHours(3));
-        participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(2), assessedSubmission);
+        Result assessedResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(2), assessedSubmission);
+        AssessmentNote assessmentNote = new AssessmentNote();
+        assessmentNote.setNote("note of the draft");
+        assessedResult.setAssessmentNote(assessmentNote);
+        resultRepository.save(assessedResult);
         ProgrammingSubmission newerSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(1));
 
         String url = "/api/programming/programming-submissions/" + newerSubmission.getId() + "/lock";
         var response = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
 
         assertThat(response.getId()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
+        assertThat(response.getLatestResult().getAssessmentNote()).as("the internal note of the draft is returned with the reopened result").isNotNull()
+                .extracting(AssessmentNote::getNote).isEqualTo("note of the draft");
         assertThat(manualResultsOf(assessedSubmission)).hasSize(1);
         assertThat(manualResultsOf(newerSubmission)).as("the correction round is taken, so no second result is created").isEmpty();
     }
