@@ -1923,7 +1923,7 @@
                 }
             ],
             "selector": "text=\"Add new SSH key\" >> xpath=..",
-            "source": ["src/main/webapp/app/account/user/settings/credentials/ssh-settings"]
+            "source": ["src/main/webapp/app/account/user/settings/credentials/ssh-settings", "src/main/webapp/i18n/en/userSettings.json"]
         },
         {
             "id": "student-course-menu",
