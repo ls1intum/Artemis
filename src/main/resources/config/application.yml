@@ -104,7 +104,7 @@ artemis:
                 rust:
                     default: "ghcr.io/ls1intum/artemis-rust-docker:v1.2.1"
                 javascript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 r:
                     default: "ghcr.io/ls1intum/artemis-r-docker:v1.2.0"
                 bash:
@@ -114,7 +114,7 @@ artemis:
                 c_sharp:
                     default: "ghcr.io/ls1intum/artemis-csharp-docker:v1.1.0"
                 typescript:
-                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.1"
+                    default: "ghcr.io/ls1intum/artemis-javascript-docker:v1.2.2"
                 go:
                     default: "ghcr.io/ls1intum/artemis-go-docker:v1.1.0"
                 matlab:
@@ -413,6 +413,8 @@ info:
     # Comma separated hosts that images in markdown (posts, problem statements, ...) may be loaded from, for example "images.example.org, *.cdn.example.org".
     # The host of Artemis itself is always allowed. Empty (the default) allows every host.
     allowedImageHosts: ''
+    # Enables seasonal decorations in the client, for example the Christmas logo in the navbar from 24 to 26 December.
+    seasonalFeaturesEnabled: false
 
 # ===================================================================
 # JHipster specific properties

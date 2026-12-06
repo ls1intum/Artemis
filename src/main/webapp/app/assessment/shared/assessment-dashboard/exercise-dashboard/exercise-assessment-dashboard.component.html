@@ -222,7 +222,9 @@
                 @if (exercise().type === ExerciseType.MODELING && exampleSolutionModel()) {
                     <jhi-info-panel [panelHeader]="'artemisApp.exerciseAssessmentDashboard.exampleSolution' | artemisTranslate">
                         <div>
-                            <jhi-modeling-editor [umlModel]="exampleSolutionModel()" [diagramType]="modelingExercise().diagramType" [readOnly]="true" />
+                            @defer (on idle) {
+                                <jhi-modeling-editor [umlModel]="exampleSolutionModel()" [diagramType]="modelingExercise().diagramType" [readOnly]="true" />
+                            }
                         </div>
                     </jhi-info-panel>
                 }
@@ -303,6 +305,18 @@
                     [togglingSecondCorrectionButton]="togglingSecondCorrectionButton()"
                 />
             </div>
+        }
+
+        <!-- Outside the participation guard below: instructors assess teams from the teams page without having to start their own participation. -->
+        @if (exercise().teamMode && (tutorParticipationStatus() === TRAINED || exercise().isAtLeastInstructor || tutorParticipationStatus() === COMPLETED) && !isTestRun()) {
+            <tumaet-ui-message severity="info" class="mb-4" data-testid="team-pages-hint"
+                ><span jhiTranslate="artemisApp.exerciseAssessmentDashboard.startAssessmentFromTeamPages"></span>
+                <a
+                    data-testid="team-pages-link"
+                    [routerLink]="['/course-management', courseId(), 'exercises', exercise().id, 'teams']"
+                    jhiTranslate="artemisApp.exerciseAssessmentDashboard.openTeamPages"
+                ></a
+            ></tumaet-ui-message>
         }
 
         @if (tutorParticipationStatus() !== NOT_PARTICIPATED || isTestRun()) {

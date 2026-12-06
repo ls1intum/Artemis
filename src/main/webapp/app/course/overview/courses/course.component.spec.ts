@@ -255,7 +255,7 @@ describe('CoursesComponent', () => {
     });
 
     it('should load next relevant exam ignoring test exams', async () => {
-        const testExam1 = {
+        const practiceExam1 = {
             id: 5,
             startDate: dayjs().add(1, 'hour'),
             endDate: endDate1,
@@ -264,7 +264,7 @@ describe('CoursesComponent', () => {
             workingTime: 3600,
             examMode: ExamMode.PRACTICE,
         };
-        const course6 = { id: 3, exams: [testExam1], exercises: [exercise1] };
+        const course6 = { id: 3, exams: [practiceExam1], exercises: [exercise1] };
         const courseForDashboard1 = { course: course1 } as CourseForDashboardDTO;
         const courseForDashboard2 = { course: course2 } as CourseForDashboardDTO;
         const courseForDashboard6 = { course: course6 } as CourseForDashboardDTO;

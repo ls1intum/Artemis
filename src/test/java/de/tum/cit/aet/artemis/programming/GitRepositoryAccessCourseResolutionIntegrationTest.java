@@ -56,7 +56,7 @@ class GitRepositoryAccessCourseResolutionIntegrationTest extends AbstractProgram
 
         assertThat(projection.examMode()).isEqualTo(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
         assertThat(projection.examMode()).isEqualTo(GitRepositoryAccessDTO.of(examExercise).examMode());
-        assertThat(projection.isTestExamExercise()).isTrue();
+        assertThat(projection.isPracticeExamExercise()).isTrue();
     }
 
     /**

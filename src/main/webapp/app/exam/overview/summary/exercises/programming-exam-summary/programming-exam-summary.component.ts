@@ -110,7 +110,7 @@ export class ProgrammingExamSummaryComponent implements OnInit {
         if (this.isInCourseManagement) {
             return ['..', 'programming-exercises', this.exercise().id!, 'repository', 'USER', this.participation().id!];
         }
-        if (this.routerLink.includes('test-exam')) {
+        if (this.routerLink.includes('practice-exam')) {
             const parts = this.routerLink.split('/');
             const examLink = parts.slice(0, parts.length - 2).join('/');
             return [examLink, 'exercises', this.exercise().id!, 'repository', this.participation().id!];

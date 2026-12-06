@@ -4,7 +4,7 @@
                    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
                    logicalFilePath="config/liquibase/changelog/20260505120000_changelog.xml">
 
-    <changeSet id="20260505120000-1" author="vivienxr" dbms="mysql,h2">
+    <changeSet id="20260505120000-1" author="vivienxr" dbms="mysql">
         <comment>Add display_page_numbers JSON column to attachment for detected display page number tracking</comment>
         <addColumn tableName="attachment">
             <column name="display_page_numbers" type="json">

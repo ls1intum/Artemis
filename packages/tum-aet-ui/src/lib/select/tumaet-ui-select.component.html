@@ -19,6 +19,9 @@
         (click)="toggle()"
         (keydown)="onTriggerKeydown($event)"
     >
+        @if (icon(selectedOption()); as selectedIcon) {
+            <fa-icon [icon]="selectedIcon" aria-hidden="true" class="tumaet:me-2 tumaet:shrink-0" />
+        }
         <span class="tumaet:flex-1 tumaet:truncate" [class]="!hasSelection() ? 'tumaet:text-muted' : ''">{{ displayLabel() }}</span>
     </button>
     <span class="tumaet:pointer-events-none tumaet:absolute tumaet:inset-y-0 tumaet:end-0 tumaet:flex tumaet:w-10 tumaet:items-center tumaet:justify-center tumaet:text-muted">
@@ -76,6 +79,9 @@
                     (keydown.enter)="selectOption(option)"
                     (mouseenter)="setActive(i)"
                 >
+                    @if (icon(option); as itemIcon) {
+                        <fa-icon [icon]="itemIcon" aria-hidden="true" class="tumaet:me-2 tumaet:shrink-0" />
+                    }
                     <span class="tumaet:min-w-0 tumaet:flex-1" [class]="matchTriggerWidth() ? 'tumaet:truncate' : 'tumaet:whitespace-normal tumaet:break-words'">{{
                         label(option)
                     }}</span>

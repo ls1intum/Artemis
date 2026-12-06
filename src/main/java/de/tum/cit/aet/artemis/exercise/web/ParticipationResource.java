@@ -387,7 +387,7 @@ public class ParticipationResource {
         // NOTE: course exercises can only have an individual due date when they already have started
         if (exercise.isExamExercise()) {
             // NOTE: participations of exam exercises are normally prepared before the exam starts. The exam client calls this endpoint whenever the participation of an
-            // exercise was not prepared in advance (e.g. for a late start or a test exam attempt), so the caller has to be the owner of an open student exam that contains the
+            // exercise was not prepared in advance (e.g. for a late start or a practice exam attempt), so the caller has to be the owner of an open student exam that contains the
             // exercise.
             exerciseDueDate = exercise.getExam().getEndDate();
             // One projection answers all questions: whether the exercise is part of the caller's own student exam, whether that exam

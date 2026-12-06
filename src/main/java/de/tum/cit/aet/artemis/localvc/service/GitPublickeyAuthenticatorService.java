@@ -25,11 +25,14 @@ import de.tum.cit.aet.artemis.admin.service.RateLimitService;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.core.service.feature.Feature;
+import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.core.util.IpAddresses;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
 import de.tum.cit.aet.artemis.localci.service.DistributedDataAccessService;
 import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
+import de.tum.cit.aet.artemis.localvc.service.sshuserkeys.SshPublicKeyTypes;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.repository.UserSshPublicKeyRepository;
 import inet.ipaddr.IPAddress;
@@ -53,6 +56,8 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
 
     private final Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService;
 
+    private final FeatureToggleService featureToggleService;
+
     private static final int AUTHENTICATION_FAILED_CODE = 10;
 
     @Value("${server.url}")
@@ -60,13 +65,14 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
 
     public GitPublickeyAuthenticatorService(UserRepository userRepository, Optional<DistributedDataAccessService> localCIDistributedDataAccessService,
             UserSshPublicKeyRepository userSshPublicKeyRepository, RateLimitService rateLimitService, BuildAgentNetworkPolicy buildAgentNetworkPolicy,
-            Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService) {
+            Optional<BuildAgentAddressRegistryService> buildAgentAddressRegistryService, FeatureToggleService featureToggleService) {
         this.userRepository = userRepository;
         this.localCIDistributedDataAccessService = localCIDistributedDataAccessService;
         this.userSshPublicKeyRepository = userSshPublicKeyRepository;
         this.rateLimitService = rateLimitService;
         this.buildAgentNetworkPolicy = buildAgentNetworkPolicy;
         this.buildAgentAddressRegistryService = buildAgentAddressRegistryService;
+        this.featureToggleService = featureToggleService;
     }
 
     @Override
@@ -87,7 +93,7 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
     }
 
     /**
-     * Tries to authenticate a user by the provided key
+     * Tries to authenticate a user by the provided key. An RSA key is refused while {@link Feature#SshRsaUserKeys} is switched off.
      *
      * @param storedKey   The key stored in the Artemis database
      * @param providedKey The key provided by the user for authentication
@@ -96,6 +102,13 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
      * @return true if the authentication succeeds, and false if it doesn't
      */
     private boolean authenticateUser(UserSshPublicKey storedKey, PublicKey providedKey, ServerSession session) {
+        // Keys of this kind can no longer be registered, but earlier ones stay valid until an administrator switches the kind off. The switch is read for every
+        // attempt, so it takes effect on all nodes at once and before the key, the account or the rate limit are looked at. Build agents are not affected.
+        if (SshPublicKeyTypes.isRsa(providedKey) && !featureToggleService.isFeatureEnabled(Feature.SshRsaUserKeys)) {
+            log.info("Refusing SSH authentication from {} with an RSA key because the feature {} is switched off", session.getClientAddress(), Feature.SshRsaUserKeys);
+            return false;
+        }
+
         try {
             // getClientAddress rather than getRemoteAddress: behind a load balancer the latter is the balancer, so
             // every user would share one rate limit bucket. ProxyProtocolAcceptor fills in the real client where the

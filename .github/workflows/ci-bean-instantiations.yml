@@ -22,6 +22,22 @@ jobs:
     permissions:
       contents: read
 
+    # The application needs a database to start. The version matches POSTGRES_VERSION in .env.
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_DB: artemis
+          POSTGRES_USER: artemis
+          POSTGRES_PASSWORD: artemis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username artemis --dbname artemis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
     env:
       MAX_STARTUP_DEPENDENCY_CHAIN_LENGTH: 10
       MAX_DEFERRED_CHAIN_LENGTH: 16
@@ -151,9 +167,9 @@ jobs:
             --artemis.iris.enabled=true \
             --artemis.iris.url=http://iris.fake \
             --artemis.iris.secret-token=token \
-            --spring.datasource.url="jdbc:h2:mem:mydb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE" \
-            --spring.datasource.username=sa \
-            --spring.datasource.password= \
+            --spring.datasource.url="jdbc:postgresql://localhost:5432/artemis" \
+            --spring.datasource.username=artemis \
+            --spring.datasource.password=artemis \
             > app.log 2>&1 &
           echo $! > app.pid
 
