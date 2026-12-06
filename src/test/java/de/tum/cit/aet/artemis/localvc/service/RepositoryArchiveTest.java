@@ -1,0 +1,249 @@
+package de.tum.cit.aet.artemis.localvc.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import org.apache.commons.io.FileUtils;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.NullProgressMonitor;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.transport.PacketLineIn;
+import org.eclipse.jgit.transport.PacketLineOut;
+import org.eclipse.jgit.transport.RefSpec;
+import org.eclipse.jgit.transport.UploadPack;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class RepositoryArchiveTest {
+
+    @TempDir
+    Path temp;
+
+    /** A bare repository with two branches and a tag, whose objects are partly loose. Returns the tip of main. */
+    private ObjectId createBareRepository(Path live) throws Exception {
+        var work = temp.resolve("work-" + live.getFileName());
+        try (var source = Git.init().setDirectory(work.toFile()).setInitialBranch("main").call(); var bare = Git.init().setBare(true).setDirectory(live.toFile()).call()) {
+            FileUtils.writeStringToFile(work.resolve("code.txt").toFile(), "the code", StandardCharsets.UTF_8);
+            source.add().addFilepattern("code.txt").call();
+            var tip = GitService.commit(source).setMessage("initial").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call().copy();
+            source.tag().setName("release").setAnnotated(false).call();
+            source.branchCreate().setName("feature").call();
+            source.push().setRemote(live.toUri().toString()).setRefSpecs(new RefSpec("refs/heads/main:refs/heads/main"), new RefSpec("refs/heads/feature:refs/heads/feature"),
+                    new RefSpec("refs/tags/release:refs/tags/release")).call();
+            bare.getRepository().updateRef(Constants.HEAD, true).link("refs/heads/main");
+            return tip;
+        }
+    }
+
+    @Test
+    void archiveServesTheRepositoryFromTheZipAndKeepsNothingElse() throws Exception {
+        var live = temp.resolve("sample.git");
+        var tip = createBareRepository(live);
+
+        assertThat(RepositoryArchive.archive(live)).isTrue();
+
+        assertThat(live).doesNotExist();
+        assertThat(RepositoryArchive.zipPath(live)).isRegularFile();
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+        try (var archived = RepositoryArchive.open(live); var walk = new RevWalk(archived)) {
+            assertThat(archived.exactRef(Constants.HEAD).getTarget().getName()).isEqualTo("refs/heads/main");
+            assertThat(archived.resolve("refs/heads/feature")).isEqualTo(tip);
+            assertThat(archived.resolve("release")).isEqualTo(tip);
+            assertThat(walk.parseCommit(tip).getFullMessage()).isEqualTo("initial");
+            assertThat(archived.open(archived.resolve("HEAD:code.txt")).getBytes()).isEqualTo("the code".getBytes(StandardCharsets.UTF_8));
+        }
+        assertThat(temp.toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+    }
+
+    @Test
+    void anArchivedRepositoryCanBeClonedWithUploadPack() throws Exception {
+        var live = temp.resolve("clone.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+
+        try (var archived = RepositoryArchive.open(live)) {
+            var request = new ByteArrayOutputStream();
+            var packets = new PacketLineOut(request);
+            packets.writeString("want " + tip.name() + "\n");
+            packets.end();
+            packets.writeString("done\n");
+            var response = new ByteArrayOutputStream();
+            var upload = new UploadPack(archived);
+            upload.setBiDirectionalPipe(false);
+            upload.upload(new ByteArrayInputStream(request.toByteArray()), response, null);
+
+            try (var destination = Git.init().setDirectory(temp.resolve("fetched.git").toFile()).setBare(true).call();
+                    var insert = destination.getRepository().newObjectInserter()) {
+                var received = new ByteArrayInputStream(response.toByteArray());
+                assertThat(new PacketLineIn(received).readString()).isEqualTo("NAK");
+                insert.newPackParser(received).parse(NullProgressMonitor.INSTANCE);
+                insert.flush();
+                assertThat(destination.getRepository().open(tip).getType()).isEqualTo(Constants.OBJ_COMMIT);
+            }
+        }
+    }
+
+    @Test
+    void archiveThenReopenRestoresTheRepository() throws Exception {
+        var live = temp.resolve("roundtrip.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+
+        RepositoryArchive.reopen(live);
+
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        assertThat(RepositoryArchive.isArchived(live)).isFalse();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
+            assertThat(git.getRepository().exactRef("refs/heads/feature").getObjectId()).isEqualTo(tip);
+            assertThat(git.getRepository().exactRef("refs/tags/release").getObjectId()).isEqualTo(tip);
+            assertThat(git.getRepository().exactRef(Constants.HEAD).getTarget().getName()).isEqualTo("refs/heads/main");
+            assertThat(git.log().call()).hasSize(1);
+        }
+    }
+
+    @Test
+    void aReopenedRepositoryAcceptsPushesAgain() throws Exception {
+        var live = temp.resolve("push.git");
+        createBareRepository(live);
+        RepositoryArchive.archive(live);
+        RepositoryArchive.reopen(live);
+
+        var work = temp.resolve("push-work");
+        try (var git = Git.cloneRepository().setURI(live.toUri().toString()).setDirectory(work.toFile()).call()) {
+            FileUtils.writeStringToFile(work.resolve("more.txt").toFile(), "more", StandardCharsets.UTF_8);
+            git.add().addFilepattern("more.txt").call();
+            GitService.commit(git).setMessage("more").setAuthor("Author", "a@example.org").setCommitter("Author", "a@example.org").call();
+            assertThat(git.push().call()).allSatisfy(result -> assertThat(result.getRemoteUpdates()).allSatisfy(update -> assertThat(update.getStatus().name()).isEqualTo("OK")));
+        }
+    }
+
+    @Test
+    void archiveRefusesWhenTheZipExists() throws Exception {
+        var live = temp.resolve("twice.git");
+        createBareRepository(live);
+        FileUtils.writeStringToFile(RepositoryArchive.zipPath(live).toFile(), "x", StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> RepositoryArchive.archive(live)).isInstanceOf(IOException.class);
+        assertThat(live).isDirectory();
+    }
+
+    @Test
+    void archiveLeavesARepositoryWithAlternatesLive() throws Exception {
+        var live = temp.resolve("alternates.git");
+        createBareRepository(live);
+        FileUtils.writeStringToFile(live.resolve("objects/info/alternates").toFile(), temp.toString() + "\n", StandardCharsets.UTF_8);
+
+        assertThat(RepositoryArchive.archive(live)).isFalse();
+
+        assertThat(live).isDirectory();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+    }
+
+    @Test
+    void reopenIsANoOpWhenTheRepositoryIsLive() throws Exception {
+        var live = temp.resolve("live.git");
+        var tip = createBareRepository(live);
+
+        RepositoryArchive.reopen(live);
+
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
+        }
+    }
+
+    @Test
+    void repairFinishesTheArchivingWhenDirectoryAndZipAgree() throws Exception {
+        var live = temp.resolve("finish.git");
+        createBareRepository(live);
+        var zipBackup = temp.resolve("backup.zip");
+        // The crash happened after the ZIP was published and before the directory was deleted
+        RepositoryArchive.archive(live);
+        FileUtils.copyFile(RepositoryArchive.zipPath(live).toFile(), zipBackup.toFile());
+        RepositoryArchive.reopen(live);
+        FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
+
+        RepositoryArchive.repair(live);
+
+        assertThat(RepositoryArchive.isArchived(live)).isTrue();
+    }
+
+    @Test
+    void repairKeepsTheDirectoryWhenTheRefsDiffer() throws Exception {
+        var live = temp.resolve("differs.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var zipBackup = temp.resolve("outdated.zip");
+        FileUtils.copyFile(RepositoryArchive.zipPath(live).toFile(), zipBackup.toFile());
+        RepositoryArchive.reopen(live);
+        try (var git = Git.open(live.toFile())) {
+            var update = git.getRepository().updateRef("refs/heads/newer");
+            update.setNewObjectId(tip);
+            update.update();
+        }
+        FileUtils.copyFile(zipBackup.toFile(), RepositoryArchive.zipPath(live).toFile());
+
+        RepositoryArchive.repair(live);
+
+        assertThat(live).isDirectory();
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().exactRef("refs/heads/newer")).isNotNull();
+        }
+    }
+
+    @Test
+    void concurrentReopensOfTheSameRepositoryAllSucceed() throws Exception {
+        var live = temp.resolve("concurrent.git");
+        var tip = createBareRepository(live);
+        RepositoryArchive.archive(live);
+
+        try (var executor = Executors.newFixedThreadPool(4)) {
+            List<Callable<Void>> reopens = IntStream.range(0, 4).<Callable<Void>>mapToObj(_ -> () -> {
+                RepositoryArchive.reopen(live);
+                return null;
+            }).toList();
+            for (var future : executor.invokeAll(reopens)) {
+                future.get();
+            }
+        }
+
+        assertThat(RepositoryArchive.zipPath(live)).doesNotExist();
+        try (var git = Git.open(live.toFile())) {
+            assertThat(git.getRepository().resolve(Constants.HEAD)).isEqualTo(tip);
+        }
+    }
+
+    @Test
+    void anArchiveWithAnUnexpectedEntryIsRejected() throws Exception {
+        var live = temp.resolve("tampered.git");
+        createBareRepository(live);
+        RepositoryArchive.archive(live);
+        var zip = RepositoryArchive.zipPath(live);
+        var tampered = temp.resolve("tampered.zip");
+        try (var out = new ZipOutputStream(Files.newOutputStream(tampered))) {
+            out.putNextEntry(new ZipEntry("../evil"));
+            out.write(1);
+            out.closeEntry();
+        }
+        FileUtils.copyFile(tampered.toFile(), zip.toFile());
+
+        assertThatThrownBy(() -> RepositoryArchive.reopen(live)).isInstanceOf(IOException.class);
+        assertThat(live).doesNotExist();
+    }
+}
