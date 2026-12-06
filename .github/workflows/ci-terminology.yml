@@ -34,7 +34,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version: '3.15'
       # First, because every failure mode of a scan like this is a silent pass: a pattern that has
       # stopped matching, or an exemption that has grown too broad, reports a clean tree rather
       # than an error. The self-test proves the matcher still works before the scan is believed.
