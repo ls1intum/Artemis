@@ -86,7 +86,10 @@ public class RepositoryReopenService {
      */
     public int reopenForExerciseDueDate(long exerciseId, @Nullable ZonedDateTime newDueDate, boolean dryRun) {
         var exercises = exerciseRepository.findArchiveExerciseById(exerciseId).map(exercise -> exercise.withDueDate(newDueDate)).stream().toList();
-        return reopen(exercises, UnaryOperator.identity(), null, dryRun);
+        // Saving the date removes the individual due dates that are before it, so that these students inherit the new date
+        UnaryOperator<ArchiveParticipationDTO> dropIndividualDueDatesBeforeTheNewDate = student -> student.individualDueDate() != null
+                && (newDueDate == null || student.individualDueDate().isBefore(newDueDate)) ? student.withIndividualDueDate(null) : student;
+        return reopen(exercises, dropIndividualDueDatesBeforeTheNewDate, null, dryRun);
     }
 
     /**

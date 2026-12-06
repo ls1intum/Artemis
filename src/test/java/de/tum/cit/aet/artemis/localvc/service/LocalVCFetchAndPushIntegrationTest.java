@@ -15,13 +15,17 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.naming.InvalidNameException;
 import javax.naming.ldap.LdapName;
@@ -1387,6 +1391,10 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, true, false)) {
                 assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
             }
+            // Replacing the content resets to the head of the archive without fetching from the directory that is gone
+            try (var checkout = gitServiceSpy.getOrCheckoutRepositoryDiscardingLocalChanges(repositoryUri, false)) {
+                assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
+            }
             assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
         }
     }
@@ -1473,6 +1481,27 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             assertThat(RepositoryArchive.isArchived(pathOf(projectKey, gradedSlug))).isTrue();
             // The template, solution and tests repositories stay live until the course ends
             assertThat(pathOf(projectKey, prefix + "-tests")).isDirectory();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_removesOnlyStaleTemporaryDirectoriesAndNotInADryRun() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archive-staging");
+            String projectKey = exercise.getProjectKey();
+            Path tests = pathOf(projectKey, projectKey.toLowerCase(Locale.ROOT) + "-tests");
+            setDates(exercise, null, ZonedDateTime.now().minusDays(60));
+
+            Path stale = Files.createDirectory(tests.resolveSibling(tests.getFileName() + ".staging-" + UUID.randomUUID()));
+            Path fresh = Files.createDirectory(tests.resolveSibling(tests.getFileName() + ".staging-" + UUID.randomUUID()));
+            Files.setLastModifiedTime(stale, FileTime.from(Instant.now().minus(Duration.ofDays(3))));
+
+            schedule(true).archiveIdleRepositories();
+            assertThat(stale).isDirectory();
+
+            schedule(false).archiveIdleRepositories();
+            assertThat(stale).doesNotExist();
+            assertThat(fresh).isDirectory();
+            assertThat(RepositoryArchive.isArchived(tests)).isTrue();
         }
 
         @Test
@@ -1576,6 +1605,41 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
             // The tests repository follows the course end and not the due date of the exercise
             assertThat(RepositoryArchive.isArchived(pathOf(projectKey, prefix + "-tests"))).isTrue();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForExerciseDueDate_ignoresIndividualDueDatesThatTheSaveRemoves() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-due-individual");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            var participation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class,
+                    HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+            var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
+            reloaded.setDueDate(ZonedDateTime.now().minusDays(90));
+            programmingExerciseRepository.save(reloaded);
+            // An extension that is long over as well
+            var graded = programmingExerciseStudentParticipationRepository.findById(participation.id()).orElseThrow();
+            graded.setIndividualDueDate(ZonedDateTime.now().minusDays(60));
+            programmingExerciseStudentParticipationRepository.save(graded);
+            archiveAll(projectKey, List.of(gradedSlug));
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+
+            // Saving the new due date removes the extension, so the student inherits it and the repository has to be writable
+            String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen";
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(2), false), HttpStatus.OK)).isEqualTo(1);
+            assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForIndividualDueDates_rejectsAMissingEntry() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-null-entry");
+            var changes = new ReopenIndividualDueDatesDTO(Collections.singletonList(null), true);
+            reopen("/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen-individual", changes, HttpStatus.BAD_REQUEST);
         }
 
         @Test

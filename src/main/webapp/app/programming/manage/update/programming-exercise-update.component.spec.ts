@@ -669,6 +669,19 @@ describe('ProgrammingExerciseUpdateComponent', () => {
                 expect(programmingExerciseService.update).toHaveBeenCalledOnce();
             });
 
+            it('should not save the exercise when the generation blocks saving while the restore prompt is open', () => {
+                const prepared = new Subject<boolean>();
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(prepared);
+                const updateStub = vi.spyOn(programmingExerciseService, 'update');
+
+                comp.save();
+                comp.generationRefreshPending.set(true);
+                prepared.next(true);
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
+
             it('should not save the exercise when the instructor declined to restore archived repositories', () => {
                 vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareExerciseDueDate').mockReturnValue(of(false));
                 const updateStub = vi.spyOn(programmingExerciseService, 'update');

@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.apache.commons.io.FileUtils;
 import org.slf4j.Logger;
@@ -54,7 +55,8 @@ public class RepositoryArchiveScheduleService {
     /** Directories of an archiving or reading that was cut short, they are deleted when they are this old. */
     private static final Duration STALE_STAGING = Duration.ofDays(1);
 
-    private static final String STAGING_MARKER = ".staging-";
+    /** The temporary directories of an archiving or a reading are named {@code <repository>.git.staging-<uuid>}, which no repository or archive name matches. */
+    private static final Pattern STAGING_NAME = Pattern.compile(".+\\.git\\.staging-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     private static final String REPOSITORY_SUFFIX = ".git";
 
@@ -100,20 +102,27 @@ public class RepositoryArchiveScheduleService {
         int archived = 0;
         long afterId = 0;
         log.info("Archiving the repositories whose deadline passed before {}{}", now.minus(margin), dryRun ? " (dry run)" : "");
-        while (Instant.now().isBefore(stopAt) && !Thread.currentThread().isInterrupted()) {
+        while (withinBudget(stopAt)) {
             List<ArchiveExerciseDTO> exercises = exerciseRepository.findArchiveCandidatesAfter(afterId, now.minus(margin), Pageable.ofSize(PAGE_SIZE));
             if (exercises.isEmpty()) {
                 break;
             }
             for (ArchiveExerciseDTO exercise : exercises) {
-                archived += archiveExercise(exercise, now);
+                if (!withinBudget(stopAt)) {
+                    break;
+                }
+                archived += archiveExercise(exercise, now, stopAt);
                 afterId = exercise.id();
             }
         }
         log.info("Archived {} repositories{}", archived, dryRun ? " (dry run, none was changed)" : "");
     }
 
-    private int archiveExercise(ArchiveExerciseDTO exercise, ZonedDateTime now) {
+    private static boolean withinBudget(Instant stopAt) {
+        return Instant.now().isBefore(stopAt) && !Thread.currentThread().isInterrupted();
+    }
+
+    private int archiveExercise(ArchiveExerciseDTO exercise, ZonedDateTime now, Instant stopAt) {
         Path projectDirectory = localVCBasePath.resolve(exercise.projectKey().toUpperCase(Locale.ROOT)).normalize();
         if (!projectDirectory.startsWith(localVCBasePath) || !Files.isDirectory(projectDirectory)) {
             return 0;
@@ -123,6 +132,9 @@ public class RepositoryArchiveScheduleService {
             List<Path> liveRepositories = prepareAndListLiveRepositories(projectDirectory);
             Map<String, ArchiveParticipationDTO> students = null;
             for (Path repository : liveRepositories) {
+                if (!withinBudget(stopAt)) {
+                    break;
+                }
                 if (students == null) {
                     students = studentsByRepositoryFolder(exercise.id());
                 }
@@ -163,8 +175,8 @@ public class RepositoryArchiveScheduleService {
         try (var entries = Files.list(projectDirectory)) {
             for (Path entry : entries.toList()) {
                 String name = entry.getFileName().toString();
-                if (name.contains(STAGING_MARKER)) {
-                    if (Files.getLastModifiedTime(entry).toInstant().isBefore(Instant.now().minus(STALE_STAGING))) {
+                if (STAGING_NAME.matcher(name).matches()) {
+                    if (!dryRun && Files.getLastModifiedTime(entry).toInstant().isBefore(Instant.now().minus(STALE_STAGING))) {
                         FileUtils.deleteQuietly(entry.toFile());
                     }
                 }

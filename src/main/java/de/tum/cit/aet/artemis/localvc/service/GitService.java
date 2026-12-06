@@ -688,6 +688,28 @@ public class GitService extends AbstractGitService {
     }
 
     /**
+     * The branch that the clone took as the head of its origin, for a repository that cannot be asked because its origin is archived.
+     *
+     * @param repo Local Repository Object.
+     * @return name of the branch, or null if the clone is empty
+     */
+    private String getClonedOriginHead(Repository repo) throws GitAPIException {
+        try {
+            Ref originHeadRef = repo.exactRef(Constants.R_REMOTES + REMOTE_NAME + "/" + Constants.HEAD);
+            if (originHeadRef != null && originHeadRef.isSymbolic()) {
+                String prefix = Constants.R_REMOTES + REMOTE_NAME + "/";
+                String fullName = originHeadRef.getTarget().getName();
+                return fullName.startsWith(prefix) ? fullName.substring(prefix.length()) : fullName;
+            }
+            // Without it the clone checked out the head of the archive, which cannot have moved since
+            return repo.resolve(Constants.HEAD) == null ? null : repo.getBranch();
+        }
+        catch (IOException e) {
+            throw new JGitInternalException("Cannot read the head of the clone " + repo.getLocalPath(), e);
+        }
+    }
+
+    /**
      * Get branch that origin/HEAD points to, useful to handle default branches that are not main
      *
      * @param repo Local Repository Object.
@@ -724,8 +746,12 @@ public class GitService extends AbstractGitService {
 
     private void resetToOriginHeadOrThrow(Repository repo) throws GitAPIException {
         workingCopyLocks.withLock(workingCopyPath(repo), () -> {
-            fetchAll(repo);
-            var originHead = getOriginHead(repo);
+            // An archive never changes and its directory is gone, the remote-tracking refs of the clone already hold its head
+            boolean archived = repo.getRemoteRepositoryUri() != null && isArchived(repo.getRemoteRepositoryUri());
+            if (!archived) {
+                fetchAll(repo);
+            }
+            var originHead = archived ? getClonedOriginHead(repo) : getOriginHead(repo);
 
             if (originHead == null) {
                 log.error("Cannot hard reset the repo {} to origin/HEAD because it is empty.", repo.getLocalPath());

@@ -15,5 +15,5 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param dryRun  whether to only count the repositories that would be reopened
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ReopenIndividualDueDatesDTO(@NotNull @Size(max = 10_000) List<@Valid ReopenIndividualDueDateDTO> changes, boolean dryRun) {
+public record ReopenIndividualDueDatesDTO(@NotNull @Size(max = 10_000) List<@NotNull @Valid ReopenIndividualDueDateDTO> changes, boolean dryRun) {
 }
