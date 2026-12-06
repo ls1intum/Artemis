@@ -228,8 +228,11 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         this.seedSavedSizesFromStorage();
         const observedElement = this.useViewportWidthForCollapse() ? this.document.documentElement : this.elementRef.nativeElement;
         this.resizeObserver = new ResizeObserver((entries) => {
-            const width = entries[0].contentRect.width;
-            this._isNarrow.set(width < this.collapseBelowPx());
+            const narrow = entries[0].contentRect.width < this.collapseBelowPx();
+            if (narrow && !this._isNarrow()) {
+                this.moveFocusFromNoticeToCombinedTab();
+            }
+            this._isNarrow.set(narrow);
         });
         this.resizeObserver.observe(observedElement);
     }
@@ -403,6 +406,20 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         afterNextRender(() => this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-testid="collapsed-panel-tab"]')[index]?.focus(), {
             injector: this.injector,
         });
+    }
+
+    /**
+     * The narrow layout replaces the split, bubbles included, and a bubble removed this way reports no detach. So a bubble that has the
+     * focus hands it to its panel's tab in the combined layout, where the left panel comes first.
+     */
+    private moveFocusFromNoticeToCombinedTab(): void {
+        const notice = this.document.activeElement?.closest<HTMLElement>('[data-testid="panel-notice"]');
+        if (!notice) {
+            return;
+        }
+        this.noticeHasFocus = false;
+        const index = Number(notice.dataset.panelIndex);
+        afterNextRender(() => this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[role="tab"]')[index + 1]?.focus(), { injector: this.injector });
     }
 
     setActiveSingle(value: string | number | undefined): void {

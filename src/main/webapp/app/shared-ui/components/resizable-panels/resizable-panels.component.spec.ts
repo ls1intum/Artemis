@@ -544,5 +544,20 @@ describe('ResizablePanelsComponent', () => {
 
             expect(overlayNotice()).not.toBeNull();
         });
+
+        it('gives the focus to the panel tab of the combined layout when the layout narrows while the bubble has it', async () => {
+            createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+
+            const host = fixture.debugElement.query(By.directive(ResizablePanelsComponent)).nativeElement;
+            ResizeObserverMock.instances.find((instance) => instance.observe.mock.calls.some(([target]) => target === host))!.resize(600);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(overlayNotice()).toBeNull();
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelectorAll('[role="tab"]')[2]);
+        });
     });
 });

@@ -158,7 +158,14 @@
 
 <!-- Not modal: no backdrop, no focus move and no global Escape handling (hence disableClose), so typing elsewhere on the page goes on. -->
 <ng-template #noticeBubble let-panel let-index="index" let-tail="tail">
-    <div class="panel-notice shadow" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="onNoticeFocusIn()" (focusout)="onNoticeFocusOut($event)">
+    <div
+        class="panel-notice shadow"
+        [class]="'panel-notice-tail-' + tail"
+        data-testid="panel-notice"
+        [attr.data-panel-index]="index"
+        (focusin)="onNoticeFocusIn()"
+        (focusout)="onNoticeFocusOut($event)"
+    >
         <button type="button" class="panel-notice-text" data-testid="panel-notice-text" (click)="openFromNotice(index)" (keydown.escape)="panel.noticeDismiss.emit()">
             @for (part of panel.notice(); track $index) {
                 @if (part.bold) {
