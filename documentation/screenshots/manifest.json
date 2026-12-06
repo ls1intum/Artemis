@@ -1919,7 +1919,7 @@
             "route": "/user-settings/credentials/ssh/add",
             "steps": [
                 {
-                    "waitFor": "text=Already have a key"
+                    "waitFor": "[data-testid=sshKeyTypeAdvice]"
                 }
             ],
             "selector": "text=\"Add new SSH key\" >> xpath=..",

@@ -182,18 +182,24 @@ If you would rather not depend on SSH keys at all, clone over HTTPS with a repos
 To create one, run `ssh-keygen` in a terminal, or in Git Bash on Windows:
 
 ```bash
-ssh-keygen -t ecdsa -b 521 -C "your_login@your-laptop"
+ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis -C "your_login@your-laptop"
 ```
 
-It asks where to save the key — press Enter for the default — and then for a passphrase. Set one. It encrypts the
-private key on disk, so a copied laptop is not a compromised account.
+This saves the key under a separate name so you can keep using any existing `id_ecdsa`.
+If `id_ecdsa_artemis` already exists, decline the overwrite prompt. You can reuse its public key if it meets
+the requirements, or choose another unused filename. Set a passphrase when prompted to protect the private key.
 
-The comment after `-C` is only a label, but Artemis offers it as the key's name later. Put the computer in it rather
-than your email address: what you will want to know in a year is which machine a key belongs to, so that you can
-remove the right one.
+To use the new key for Git, add these lines to `~/.ssh/config`. Replace the host with the SSH host from your
+Artemis clone URL and use the filename you chose above.
 
-You now have two files: `id_ecdsa`, the private key, which never leaves your computer, and `id_ecdsa.pub`, the
-public key, which is what you hand to Artemis.
+```text
+Host artemis.example.org
+    IdentityFile ~/.ssh/id_ecdsa_artemis
+```
+
+The comment after `-C` becomes the key’s label in Artemis if you leave **Label** empty. A device name makes
+the key easier to recognise later. Upload the public file, `id_ecdsa_artemis.pub`. Keep the private file,
+`id_ecdsa_artemis`, on your computer.
 
 <Callout variant={CalloutVariant.danger}>
 

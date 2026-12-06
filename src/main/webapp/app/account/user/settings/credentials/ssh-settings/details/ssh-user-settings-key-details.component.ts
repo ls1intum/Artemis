@@ -19,7 +19,7 @@ import dayjs from 'dayjs/esm';
 import { FormsModule } from '@angular/forms';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
-import { SshPublicKeyProblem, findSshPublicKeyProblem } from 'app/account/user/settings/credentials/ssh-settings/ssh-public-key.util';
+import { findSshPublicKeyProblem } from 'app/account/user/settings/credentials/ssh-settings/ssh-public-key.util';
 
 @Component({
     selector: 'jhi-account-information',
@@ -72,7 +72,8 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
 
     // Key details from input fields
     displayedKeyLabel = '';
-    displayedSshKey = '';
+    readonly displayedSshKey = signal('');
+    protected readonly typingKey = signal(false);
     displayedKeyHash = '';
     readonly hasExpired = signal<boolean | undefined>(false);
     readonly displayedExpiryDate = signal<dayjs.Dayjs | undefined>(undefined);
@@ -103,12 +104,14 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
 
-    /**
-     * What is wrong with the pasted key, if anything, before it is saved. The server stays the authority and applies the same rule; this only tells the user
-     * earlier, and the key cannot be saved while it applies.
-     */
-    get keyHint(): SshPublicKeyProblem | undefined {
-        return findSshPublicKeyProblem(this.displayedSshKey);
+    protected readonly keyProblem = computed(() => findSshPublicKeyProblem(this.displayedSshKey()));
+    protected readonly keyHint = computed(() => (this.isCreateMode() && !this.typingKey() ? this.keyProblem() : undefined));
+
+    /** Show feedback immediately after paste or drop, and after leaving the field for keyboard edits. */
+    protected onKeyInput(event: Event) {
+        this.typingKey.set(
+            event instanceof InputEvent && (event.isComposing || event.inputType.startsWith('delete') || (event.inputType === 'insertText' && event.data?.length === 1)),
+        );
     }
 
     ngOnInit() {
@@ -132,7 +135,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
                     return this.sshUserSettingsService.getSshPublicKey(Number(params['keyId']));
                 }),
                 tap((publicKey: UserSshPublicKey) => {
-                    this.displayedSshKey = publicKey.publicKey;
+                    this.displayedSshKey.set(publicKey.publicKey);
                     this.displayedKeyLabel = publicKey.label;
                     this.displayedKeyHash = publicKey.keyHash;
                     this.displayCreationDate.set(publicKey.creationDate);
@@ -152,7 +155,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     saveSshKey() {
         const newUserSshKey: Partial<UserSshPublicKey> = {
             label: this.displayedKeyLabel,
-            publicKey: this.displayedSshKey,
+            publicKey: this.displayedSshKey().trim(),
             expiryDate: this.displayedExpiryDate(),
         };
         this.sshUserSettingsService.addNewSshPublicKey(newUserSshKey as UserSshPublicKey).subscribe({
@@ -207,16 +210,16 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private setMessageBasedOnOS(os: string): void {
         switch (os) {
             case 'Windows':
-                this.copyInstructions.set('cat ~/.ssh/id_ecdsa.pub | clip');
+                this.copyInstructions.set('cat ~/.ssh/id_ecdsa_artemis.pub | clip');
                 break;
             case 'MacOS':
-                this.copyInstructions.set('pbcopy < ~/.ssh/id_ecdsa.pub');
+                this.copyInstructions.set('pbcopy < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             case 'Linux':
-                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ecdsa.pub');
+                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             case 'Android':
-                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ecdsa.pub');
+                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             default:
                 this.copyInstructions.set('Ctrl + C');

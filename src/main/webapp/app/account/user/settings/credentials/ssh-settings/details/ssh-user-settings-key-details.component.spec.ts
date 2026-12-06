@@ -81,7 +81,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        comp.displayedSshKey = mockKey;
+        comp.displayedSshKey.set(mockKey);
         comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
         comp.displayedKeyLabel = 'label';
         comp.validateExpiryDate();
@@ -104,7 +104,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        comp.displayedSshKey = mockKey;
+        comp.displayedSshKey.set(mockKey);
         comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
         comp.displayedKeyLabel = 'label';
         comp.validateExpiryDate();
@@ -121,7 +121,7 @@ describe('SshUserSettingsComponent', () => {
         (errorKey) => {
             sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
             comp.ngOnInit();
-            comp.displayedSshKey = mockKey;
+            comp.displayedSshKey.set(mockKey);
             comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
             comp.displayedKeyLabel = 'label';
 
@@ -143,7 +143,7 @@ describe('SshUserSettingsComponent', () => {
             const paste = async (key: string) => {
                 const field: HTMLTextAreaElement = query('sshKeyField');
                 field.value = key;
-                field.dispatchEvent(new Event('input'));
+                field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: key }));
                 await fixture.whenStable();
                 fixture.detectChanges();
             };
@@ -154,9 +154,41 @@ describe('SshUserSettingsComponent', () => {
             expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
 
+            const keyField: HTMLTextAreaElement = query('sshKeyField');
+            expect(keyField.getAttribute('aria-invalid')).toBeNull();
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice');
+
+            keyField.value = 'ecdsa-sha2-nistp521 A';
+            keyField.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'A' }));
+            await fixture.whenStable();
+            expect(query('sshInvalidKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+            keyField.dispatchEvent(new Event('blur'));
+            await fixture.whenStable();
+            expect(query('sshInvalidKeyHint')).not.toBeNull();
+
             await paste(ED25519);
             expect(query('sshKeyTypeHint')).not.toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+            // The hint is tied to the field, so that assistive technology announces it with the field.
+            expect(keyField.getAttribute('aria-invalid')).toBe('true');
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice ssh-key-hint');
+            expect(query('sshKeyTypeHint').id).toBe('ssh-key-hint');
+
+            await paste(ECDSA_P521.padEnd(1001, 'c'));
+            expect(query('sshKeyTooLongHint')).not.toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(`${ECDSA_P521}\n${ED25519}`);
+            expect(query('sshInvalidKeyHint')).not.toBeNull();
+            expect(query('sshKeyTooLongHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            // Blank space is no key. There is nothing to say about it, but nothing to save either.
+            await paste('  \n ');
+            expect(query('sshInvalidKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(true);
 
             await paste(ECDSA_P521_CERTIFICATE);
@@ -174,11 +206,15 @@ describe('SshUserSettingsComponent', () => {
             expect(query('sshRsaKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(false);
 
-            await paste(ECDSA_P521);
+            await paste(`${ECDSA_P521}\r\n`);
             expect(query('sshCertificateHint')).toBeNull();
+            expect(query('sshInvalidKeyHint')).toBeNull();
+            expect(query('sshKeyTooLongHint')).toBeNull();
             expect(query('sshKeyTypeHint')).toBeNull();
             expect(query('sshRsaKeyHint')).toBeNull();
             expect(saveDisabled()).toBe(false);
+            expect(keyField.getAttribute('aria-invalid')).toBeNull();
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice');
         });
     });
 
@@ -304,7 +340,7 @@ describe('SshUserSettingsComponent', () => {
         });
 
         it('should render the picker with the required state and disable saving until the date is valid', () => {
-            comp.displayedSshKey = mockKey;
+            comp.displayedSshKey.set(mockKey);
             comp.selectedOption = 'useExpiration';
             fixture.detectChanges();
 
@@ -337,7 +373,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        expect(comp.displayedSshKey).toEqual(mockKey);
+        expect(comp.displayedSshKey()).toEqual(mockKey);
         comp.goBack();
         expect(router.navigate).toHaveBeenCalledWith(['/user-settings/credentials']);
     });
@@ -345,25 +381,25 @@ describe('SshUserSettingsComponent', () => {
     it('should detect Windows', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ecdsa.pub | clip');
+        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ecdsa_artemis.pub | clip');
     });
 
     it('should detect MacOS', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ecdsa.pub');
+        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect Linux', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ecdsa.pub');
+        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect Android', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 10; Pixel 3)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ecdsa.pub');
+        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect iOS', () => {

@@ -2,14 +2,17 @@ package de.tum.cit.aet.artemis.localvc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyByte;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.net.InetAddress;
@@ -27,6 +30,8 @@ import java.util.Optional;
 
 import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.util.buffer.Buffer;
+import org.apache.sshd.common.util.buffer.ByteArrayBuffer;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.server.session.ServerSession;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,13 +42,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.test_repository.UserTestRepository;
+import de.tum.cit.aet.artemis.admin.service.RateLimitConfigurationService;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
+import de.tum.cit.aet.artemis.communication.service.WebsocketMessagingService;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
+import de.tum.cit.aet.artemis.core.service.ProfileService;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.localci.service.BuildAgentAddressRegistryService;
@@ -65,6 +76,8 @@ import inet.ipaddr.IPAddress;
 class GitPublickeyAuthenticatorServiceTest {
 
     private static final long USER_ID = 42L;
+
+    private static final String SERVER_URL = "https://artemis.example.org";
 
     private static KeyPair keyPair;
 
@@ -108,7 +121,10 @@ class GitPublickeyAuthenticatorServiceTest {
     void setUp() {
         authenticatorService = new GitPublickeyAuthenticatorService(userRepository, Optional.of(distributedDataAccessService), userSshPublicKeyRepository, rateLimitService,
                 buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService), featureToggleService);
+        ReflectionTestUtils.setField(authenticatorService, "artemisServerUrl", SERVER_URL);
         lenient().when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(true);
+        // A notice to the client is written into a buffer that the session hands out.
+        lenient().when(session.createBuffer(anyByte(), anyInt())).thenAnswer(invocation -> new ByteArrayBuffer());
         // Rate limiting is keyed by the client address, so the session has to report one for every path that reaches it.
         lenient().when(session.getClientAddress()).thenReturn(new InetSocketAddress("192.0.2.10", 52000));
     }
@@ -162,6 +178,53 @@ class GitPublickeyAuthenticatorServiceTest {
         verify(session, never()).setAttribute(eq(SshConstants.USER_KEY), any());
     }
 
+    @Test
+    void authenticate_withALegacyKeyWhileLegacyKeysAreSwitchedOff_tellsTheClientWhyOnceForEachSession() throws Exception {
+        var legacyKey = publicKey("Ed25519");
+        when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
+        withStoredKey(storedKey(legacyKey, null));
+        // The session remembers that it was told: the first time nothing was stored, from then on the mark is.
+        when(session.setAttribute(SshConstants.LEGACY_KEY_NOTICE_SENT_KEY, true)).thenReturn(null, true);
+
+        assertThat(authenticatorService.authenticate("ge12abc", legacyKey, session)).isFalse();
+        assertThat(authenticatorService.authenticate("ge12abc", legacyKey, session)).isFalse();
+
+        ArgumentCaptor<Buffer> notice = ArgumentCaptor.forClass(Buffer.class);
+        verify(session).writePacket(notice.capture());
+        assertThat(notice.getValue().getString()).contains("no longer accepts", "ECDSA P-521", "HTTPS", SERVER_URL + "/user-settings/credentials");
+        // The client is told and offers its next key. Ending the session here would keep a user with an accepted key from ever offering it.
+        verify(session, never()).disconnect(anyInt(), anyString());
+    }
+
+    /**
+     * The state of the switch is kept in the distributed store, which can be unreachable while a node starts or reconnects. A key that can no longer be added is
+     * then refused, and a key of an accepted type is not affected, because it never asks for the switch.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void authenticate_whileTheStateOfTheSwitchCannotBeRead_refusesLegacyKeysAndStillAcceptsOthers(boolean storeIsRunning) throws Exception {
+        var distributedDataProvider = mock(DistributedDataProvider.class);
+        when(distributedDataProvider.isInstanceRunning()).thenReturn(storeIsRunning);
+        lenient().when(distributedDataProvider.getMap(anyString())).thenThrow(new IllegalStateException("the store does not answer"));
+        var unreadableToggles = new FeatureToggleService(mock(WebsocketMessagingService.class), distributedDataProvider, mock(ProfileService.class),
+                mock(RateLimitConfigurationService.class), false, true, true, false);
+        authenticatorService = new GitPublickeyAuthenticatorService(userRepository, Optional.of(distributedDataAccessService), userSshPublicKeyRepository, rateLimitService,
+                buildAgentNetworkPolicy, Optional.of(buildAgentAddressRegistryService), unreadableToggles);
+        var legacyKey = publicKey("Ed25519");
+        withStoredKey(storedKey(legacyKey, null));
+
+        assertThat(authenticatorService.authenticate("ge12abc", legacyKey, session)).isFalse();
+        verify(userRepository, never()).findById(any());
+
+        var acceptedKey = publicKey("P-521");
+        withStoredKey(storedKey(acceptedKey, null));
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user(true, false)));
+        Mockito.clearInvocations(distributedDataProvider);
+
+        assertThat(authenticatorService.authenticate("ge12abc", acceptedKey, session)).isTrue();
+        verifyNoInteractions(distributedDataProvider);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "RSA-1024", "RSA-2048", "P-256", "Ed25519" })
     void authenticate_withALegacyKeyWhileLegacyKeysAreSwitchedOn_succeeds(String kind) throws Exception {
@@ -200,17 +263,16 @@ class GitPublickeyAuthenticatorServiceTest {
     }
 
     @Test
-    void authenticate_withALegacyBuildAgentKeyWhileLegacyKeysAreSwitchedOff_isNotAffected() throws Exception {
+    void authenticate_withAnUnregisteredLegacyKeyWhileLegacyKeysAreSwitchedOff_receivesTheSamePolicyNotice() throws Exception {
         var legacyKey = publicKey("RSA-2048");
-        // Not consulted at all on the build agent path, which is what this test shows.
-        lenient().when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
+        when(featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)).thenReturn(false);
         when(userSshPublicKeyRepository.findByKeyHash(anyString())).thenReturn(Optional.empty());
         when(distributedDataAccessService.getBuildAgentInformation()).thenReturn(List.of());
 
         assertThat(authenticatorService.authenticate("git", legacyKey, session)).isFalse();
 
-        // The key was handed to the build agent check: the switch only concerns keys of users.
         verify(distributedDataAccessService).getBuildAgentInformation();
+        verify(session).writePacket(any(Buffer.class));
     }
 
     /**

@@ -136,7 +136,7 @@ class SshBuildAgentOriginTest {
     @Test
     void shouldRefuseAKeyThatMatchesNoBuildAgent() throws Exception {
         KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-        generator.initialize(2048);
+        generator.initialize(3072);
         PublicKey strangerKey = generator.generateKeyPair().getPublic();
 
         assertThat(createService(List.of()).authenticate(AGENT_NAME, strangerKey, sessionFrom(AGENT_ADDRESS))).isFalse();

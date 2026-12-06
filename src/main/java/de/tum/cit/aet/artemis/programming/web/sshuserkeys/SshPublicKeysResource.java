@@ -2,11 +2,8 @@ package de.tum.cit.aet.artemis.programming.web.sshuserkeys;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
 
-import java.io.IOException;
-import java.security.GeneralSecurityException;
 import java.util.List;
 
-import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -22,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
-import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
@@ -86,24 +82,17 @@ public class SshPublicKeysResource {
      *
      * @param sshPublicKey the ssh public key to create
      *
-     * @return 200 (OK) on success, 400 (Bad Request) for an invalid key format, a certificate, a key type or size that is not accepted, a key that is too long, long label, past
-     *         expiry
-     *         date, duplicate key or key limit violation, or 401 (Unauthorized) if the session predates the last credentials change
+     * @return 200 (OK) on success, 400 (Bad Request) if the key cannot be added, or 401 (Unauthorized) if the session predates the last credentials change. A key
+     *         cannot be added if its format is invalid, if it is too long, a certificate or of a type or size that is not accepted, if it is a duplicate or
+     *         exceeds the key limit, if the label is too long or if the expiry date lies in the past.
      */
     @PostMapping({ "public-keys", "public-key" })
     @EnforceAtLeastStudent
-    public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO sshPublicKey) throws GeneralSecurityException, IOException {
+    public ResponseEntity<Void> addSshPublicKey(@RequestBody UserSshPublicKeyDTO sshPublicKey) {
         sessionFreshnessService.requireCurrentSession();
         User user = userRepository.getUser();
         log.debug("REST request to add SSH key to user {}", user.getLogin());
-        AuthorizedKeyEntry keyEntry;
-        try {
-            keyEntry = AuthorizedKeyEntry.parseAuthorizedKeyEntry(sshPublicKey.publicKey());
-        }
-        catch (IllegalArgumentException e) {
-            throw new BadRequestAlertException("Invalid SSH key format", "SSH key", "invalidKeyFormat", true);
-        }
-        userSshPublicKeyService.createSshKeyForUser(user, keyEntry, sshPublicKey);
+        userSshPublicKeyService.createSshKeyForUser(user, sshPublicKey);
         return ResponseEntity.ok().build();
     }
 

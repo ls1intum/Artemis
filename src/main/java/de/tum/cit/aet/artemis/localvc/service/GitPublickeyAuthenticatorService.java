@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.localvc.service;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_LOCALVC;
+import static org.apache.sshd.common.SshConstants.SSH_MSG_USERAUTH_BANNER;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
@@ -10,6 +11,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
+import org.apache.sshd.common.util.buffer.Buffer;
 import org.apache.sshd.server.auth.pubkey.PublickeyAuthenticator;
 import org.apache.sshd.server.session.ServerSession;
 import org.slf4j.Logger;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.admin.service.RateLimitService;
+import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildAgentInformation;
 import de.tum.cit.aet.artemis.core.config.BuildAgentNetworkPolicy;
 import de.tum.cit.aet.artemis.core.security.RateLimitType;
@@ -79,45 +82,36 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
     public boolean authenticate(String username, PublicKey publicKey, ServerSession session) {
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
         var userSshPublicKey = userSshPublicKeyRepository.findByKeyHash(keyHash);
-        return userSshPublicKey.map(sshPublicKey -> {
-            ZonedDateTime expiryDate = sshPublicKey.getExpiryDate();
-            if (expiryDate == null || expiryDate.isAfter(ZonedDateTime.now())) {
-                return authenticateUser(sshPublicKey, publicKey, session);
+        if (userSshPublicKey.isEmpty()) {
+            var agent = localCIDistributedDataAccessService.stream().flatMap(service -> service.getBuildAgentInformation().stream())
+                    .filter(info -> checkPublicKeyMatchesBuildAgentPublicKey(info, publicKey)).findFirst();
+            if (agent.isPresent()) {
+                return authenticateBuildAgent(agent.get().buildAgent(), session);
             }
-            else {
-                disconnectBecauseKeyHasExpired(session);
-            }
+        }
 
+        // Apply the same user-key policy to unregistered keys. The banner may be sent before the client proves possession of the private key.
+        var acceptance = SshPublicKeyTypes.classify(publicKey);
+        if (acceptance == SshPublicKeyTypes.Acceptance.CERTIFICATE_NOT_ACCEPTED) {
             return false;
-        }).orElseGet(() -> authenticateBuildAgent(publicKey, session));
+        }
+        if (acceptance != SshPublicKeyTypes.Acceptance.ACCEPTED && !featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)) {
+            tellClientThatKeyTypeIsNoLongerAccepted(session);
+            return false;
+        }
+        if (userSshPublicKey.isEmpty()) {
+            return false;
+        }
+        var storedKey = userSshPublicKey.get();
+        ZonedDateTime expiryDate = storedKey.getExpiryDate();
+        if (expiryDate != null && !expiryDate.isAfter(ZonedDateTime.now())) {
+            disconnectBecauseKeyHasExpired(session);
+            return false;
+        }
+        return authenticateUser(storedKey, publicKey, session);
     }
 
-    /**
-     * Tries to authenticate a user by the provided key. A certificate is always refused. A key of a type or size that can no longer be added is refused while
-     * {@link Feature#SshLegacyUserKeys} is switched off.
-     *
-     * @param storedKey   The key stored in the Artemis database
-     * @param providedKey The key provided by the user for authentication
-     * @param session     The SSH server session
-     *
-     * @return true if the authentication succeeds, and false if it doesn't
-     */
     private boolean authenticateUser(UserSshPublicKey storedKey, PublicKey providedKey, ServerSession session) {
-        SshPublicKeyTypes.Acceptance acceptance = SshPublicKeyTypes.classify(providedKey);
-        // A certificate that was stored before certificates were refused never matched its stored copy, because two certificate objects are not equal. Refusing
-        // it here keeps that from depending on the SSH library, and Artemis knows no authority whose signature it could trust.
-        if (acceptance == SshPublicKeyTypes.Acceptance.CERTIFICATE_NOT_ACCEPTED) {
-            log.info("Refusing SSH authentication from {} with a certificate, because a user can only authenticate with a public key", session.getClientAddress());
-            return false;
-        }
-        // Such a key can no longer be added, but earlier ones stay valid until an administrator switches them off. The switch is read for every attempt, so it
-        // takes effect on all nodes at once and before the key, the account or the rate limit are looked at. Build agents are not affected.
-        if (acceptance != SshPublicKeyTypes.Acceptance.ACCEPTED && !featureToggleService.isFeatureEnabled(Feature.SshLegacyUserKeys)) {
-            log.info("Refusing SSH authentication from {} with a key of a type that can no longer be added because the feature {} is switched off", session.getClientAddress(),
-                    Feature.SshLegacyUserKeys);
-            return false;
-        }
-
         try {
             // getClientAddress rather than getRemoteAddress: behind a load balancer the latter is the balancer, so
             // every user would share one rate limit bucket. ProxyProtocolAcceptor fills in the real client where the
@@ -172,51 +166,33 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
         return false;
     }
 
-    /**
-     * Tries to authenticate a build agent by the provided key
-     *
-     * @param providedKey The key provided by the user for authentication
-     * @param session     The SSH server session
-     *
-     * @return true if the authentication succeeds, and false if it doesn't
-     */
-    private boolean authenticateBuildAgent(PublicKey providedKey, ServerSession session) {
-        if (localCIDistributedDataAccessService.isPresent()) {
-            // Find the build agent that matches the provided key
-            Optional<BuildAgentInformation> matchingAgent = localCIDistributedDataAccessService.get().getBuildAgentInformation().stream()
-                    .filter(agent -> checkPublicKeyMatchesBuildAgentPublicKey(agent, providedKey)).findFirst();
-
-            if (matchingAgent.isPresent()) {
-                var agent = matchingAgent.get().buildAgent();
-
-                // The key proves which agent this is; the address decides whether that agent may act from here. Behind
-                // a load balancer this is the client address recovered from the PROXY protocol header rather than the
-                // balancer, which is the whole reason ProxyProtocolAcceptor exists.
-                String clientAddress = AuthenticationContext.hostAddressOf(session.getClientAddress());
-                if (clientAddress == null) {
-                    // No usable address means the origin cannot be established. Refuse rather than fall through to the
-                    // checks below, both of which answer "yes" when they have nothing to constrain: an unconfigured
-                    // allowlist permits everything, and the registry permits everything while it cannot observe.
-                    log.warn("Refusing build agent {} because its client address could not be determined from {}", agent.name(), session.getClientAddress());
-                    return false;
-                }
-                if (!buildAgentNetworkPolicy.isWithinAllowedRanges(clientAddress)) {
-                    log.warn("Refusing build agent {} authenticating from {}, which is outside the configured build agent networks", agent.name(), clientAddress);
-                    return false;
-                }
-                if (buildAgentAddressRegistryService.isPresent() && !buildAgentAddressRegistryService.get().isRegisteredAddressOfAgent(agent.name(), clientAddress)) {
-                    log.warn("Refusing a key of build agent {} presented from {}, which is not an address that agent is connected from", agent.name(), clientAddress);
-                    return false;
-                }
-
-                log.debug("Authenticating build agent {} on address {}", agent.displayName(), agent.memberAddress());
-                session.setAttribute(SshConstants.IS_BUILD_AGENT_KEY, true);
-                // Recorded so the repository check can scope this session to the jobs this agent is actually running
-                session.setAttribute(SshConstants.BUILD_AGENT_NAME_KEY, agent.name());
-                return true;
-            }
+    /** Checks whether the agent identified by the public key may connect from this address. */
+    private boolean authenticateBuildAgent(BuildAgentDTO agent, ServerSession session) {
+        // The key proves which agent this is; the address decides whether that agent may act from here. Behind
+        // a load balancer this is the client address recovered from the PROXY protocol header rather than the
+        // balancer, which is the whole reason ProxyProtocolAcceptor exists.
+        String clientAddress = AuthenticationContext.hostAddressOf(session.getClientAddress());
+        if (clientAddress == null) {
+            // No usable address means the origin cannot be established. Refuse rather than fall through to the
+            // checks below, both of which answer "yes" when they have nothing to constrain: an unconfigured
+            // allowlist permits everything, and the registry permits everything while it cannot observe.
+            log.warn("Refusing build agent {} because its client address could not be determined from {}", agent.name(), session.getClientAddress());
+            return false;
         }
-        return false;
+        if (!buildAgentNetworkPolicy.isWithinAllowedRanges(clientAddress)) {
+            log.warn("Refusing build agent {} authenticating from {}, which is outside the configured build agent networks", agent.name(), clientAddress);
+            return false;
+        }
+        if (buildAgentAddressRegistryService.isPresent() && !buildAgentAddressRegistryService.get().isRegisteredAddressOfAgent(agent.name(), clientAddress)) {
+            log.warn("Refusing a key of build agent {} presented from {}, which is not an address that agent is connected from", agent.name(), clientAddress);
+            return false;
+        }
+
+        log.debug("Authenticating build agent {} on address {}", agent.displayName(), agent.memberAddress());
+        session.setAttribute(SshConstants.IS_BUILD_AGENT_KEY, true);
+        // Recorded so the repository check can scope this session to the jobs this agent is actually running
+        session.setAttribute(SshConstants.BUILD_AGENT_NAME_KEY, agent.name());
+        return true;
     }
 
     /**
@@ -242,6 +218,36 @@ public class GitPublickeyAuthenticatorService implements PublickeyAuthenticator 
         }
 
         return agentPublicKey.equals(publicKey);
+    }
+
+    /**
+     * Tells the client why a key of a type that is no longer accepted was refused, once for each session. The message is an authentication banner, which an
+     * SSH client prints, and not a disconnect as for an expired key: a client offers its keys one after the other, so a disconnect at the first refused key
+     * would keep a user who also has an accepted key from ever offering that one.
+     *
+     * @param session the session with the client
+     */
+    private void tellClientThatKeyTypeIsNoLongerAccepted(ServerSession session) {
+        if (Boolean.TRUE.equals(session.setAttribute(SshConstants.LEGACY_KEY_NOTICE_SENT_KEY, Boolean.TRUE))) {
+            return;
+        }
+        log.debug("Refusing SSH authentication from {} with a key of a type that can no longer be added because the feature {} is switched off", session.getClientAddress(),
+                Feature.SshLegacyUserKeys);
+        var message = """
+                Artemis no longer accepts this type of SSH key for user accounts.
+
+                Add an ECDSA P-521 key in your Artemis settings, or use HTTPS with a token:
+                %s/user-settings/credentials
+                """.formatted(artemisServerUrl);
+        try {
+            Buffer banner = session.createBuffer(SSH_MSG_USERAUTH_BANNER, message.length() + 2 * Integer.BYTES);
+            banner.putString(message);
+            banner.putString("en");
+            session.writePacket(banner);
+        }
+        catch (IOException e) {
+            log.info("Failed to tell the SSH client why its key was refused: {}", e.getMessage());
+        }
     }
 
     /**
