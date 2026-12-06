@@ -1,0 +1,279 @@
+package de.tum.cit.aet.artemis.localvc.service;
+
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.READ;
+import static java.nio.file.StandardOpenOption.WRITE;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedInputStream;
+import java.util.zip.ZipEntry;
+
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
+import org.eclipse.jgit.internal.storage.file.GC;
+import org.eclipse.jgit.lib.Ref;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.util.FileUtils;
+
+import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
+
+/**
+ * Turns a bare repository that nobody works on anymore into one ZIP file and back, without a database entry and without a lock.
+ * The state of a repository follows from the file system alone:
+ * <ul>
+ * <li>only the directory {@code X.git} exists: the repository is live</li>
+ * <li>only {@code X.git.zip} exists: the repository is archived and served from the ZIP, see {@link ArchivedGitRepository}</li>
+ * <li>both exist: an archiving or a reopening was interrupted, the content is the same, the directory is used and {@link #repair(Path)} cleans up</li>
+ * </ul>
+ * The ZIP only contains what a clone needs: HEAD, config, packed-refs and the pack files, which are stored uncompressed so that they can be read in place.
+ * A garbage collection before archiving puts all objects into packs. The ZIP becomes visible with one rename after it was read back and compared to the repository.
+ */
+final class RepositoryArchive {
+
+    static final String HEAD = "HEAD";
+
+    static final String CONFIG = "config";
+
+    static final String PACKED_REFS = "packed-refs";
+
+    static final String PACK_DIRECTORY = "objects/pack/";
+
+    private static final Pattern PACK_ENTRY = Pattern.compile("objects/pack/pack-[0-9a-f]{40,64}\\.(pack|idx)");
+
+    private static final String ARCHIVE_SUFFIX = ".zip";
+
+    private static final String STAGING_INFIX = ".staging-";
+
+    private RepositoryArchive() {
+    }
+
+    static Path zipPath(Path live) {
+        return live.resolveSibling(live.getFileName() + ARCHIVE_SUFFIX);
+    }
+
+    /** Whether the repository is archived: only the ZIP exists. */
+    static boolean isArchived(Path live) {
+        return !Files.exists(live) && Files.isRegularFile(zipPath(live));
+    }
+
+    /**
+     * Archives the bare repository.
+     *
+     * @param live the repository directory
+     * @return false if the repository stays live because its content cannot be archived or the archive did not match the repository, true if it is archived now
+     * @throws IOException if the file system fails, the repository is still complete in that case
+     */
+    static boolean archive(Path live) throws IOException {
+        var zip = zipPath(live);
+        if (Files.exists(zip)) {
+            throw new IOException("An archive already exists for " + live);
+        }
+        if (Files.exists(live.resolve("objects/info/alternates")) || Files.exists(live.resolve("shallow"))) {
+            return false;
+        }
+        var staging = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
+        try {
+            try (var repository = new FileRepository(live.toFile())) {
+                new GC(repository).gc();
+            }
+            catch (GitAPIException | ParseException e) {
+                throw new IOException("Cannot pack " + live, e);
+            }
+            write(live, staging);
+            if (!matchesRepository(live, staging)) {
+                return false;
+            }
+            force(staging);
+            if (!TempFileUtilService.publishIfAbsent(staging, zip)) {
+                return false;
+            }
+            force(zip.getParent());
+            FileUtils.delete(live.toFile(), FileUtils.RECURSIVE);
+            return true;
+        }
+        finally {
+            Files.deleteIfExists(staging);
+        }
+    }
+
+    /**
+     * Makes an archived repository a live repository again. Does nothing if the repository is live already, and keeps the directory if both exist.
+     *
+     * @param live the repository directory
+     * @throws IOException if the file system fails or the archive is damaged
+     */
+    static void reopen(Path live) throws IOException {
+        var zip = zipPath(live);
+        if (!Files.exists(live)) {
+            if (!Files.exists(zip)) {
+                return;
+            }
+            var staging = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
+            try {
+                extract(zip, staging);
+                TempFileUtilService.publishIfAbsent(staging, live);
+            }
+            catch (FileSystemException e) {
+                // A concurrent reopen published first (the rename onto a non-empty directory fails with a different exception than onto a file), which is as good as having done it
+                if (!Files.isDirectory(live)) {
+                    throw e;
+                }
+            }
+            finally {
+                deleteDirectory(staging);
+            }
+        }
+        Files.deleteIfExists(zip);
+    }
+
+    /**
+     * Cleans up after an interrupted archiving or reopening: if the directory and the ZIP agree, the archiving is finished, otherwise the ZIP is dropped.
+     *
+     * @param live the repository directory
+     * @throws IOException if the file system fails
+     */
+    static void repair(Path live) throws IOException {
+        var zip = zipPath(live);
+        if (!Files.exists(live) || !Files.exists(zip)) {
+            return;
+        }
+        if (matchesRepository(live, zip)) {
+            FileUtils.delete(live.toFile(), FileUtils.RECURSIVE);
+        }
+        else {
+            Files.delete(zip);
+        }
+    }
+
+    /** Opens the repository for reading, from the directory if it exists and otherwise from the ZIP. The caller closes it. */
+    static Repository open(Path live) throws IOException {
+        if (Files.exists(live)) {
+            return new FileRepository(live.toFile());
+        }
+        return ArchivedGitRepository.open(zipPath(live));
+    }
+
+    /** The entries of an archive, after checking that they are the files this class writes. */
+    static Map<String, ZipArchiveEntry> readEntries(Path zip) throws IOException {
+        var entries = new LinkedHashMap<String, ZipArchiveEntry>();
+        try (var file = ZipFile.builder().setPath(zip).get()) {
+            for (var iterator = file.getEntries().asIterator(); iterator.hasNext();) {
+                var entry = iterator.next();
+                var name = entry.getName();
+                boolean known = name.equals(HEAD) || name.equals(CONFIG) || name.equals(PACKED_REFS) || PACK_ENTRY.matcher(name).matches();
+                if (!known || entry.getMethod() != ZipEntry.STORED || entry.getGeneralPurposeBit().usesEncryption() || entries.putIfAbsent(name, entry) != null) {
+                    throw new IOException("Unexpected entry " + name + " in the archive " + zip);
+                }
+            }
+        }
+        if (!entries.containsKey(HEAD) || !entries.containsKey(CONFIG)) {
+            throw new IOException("The archive " + zip + " is incomplete");
+        }
+        return entries;
+    }
+
+    private static void write(Path live, Path zip) throws IOException {
+        var names = new ArrayList<>(List.of(HEAD, CONFIG));
+        if (Files.exists(live.resolve(PACKED_REFS))) {
+            names.add(PACKED_REFS);
+        }
+        try (DirectoryStream<Path> packs = Files.newDirectoryStream(live.resolve(PACK_DIRECTORY))) {
+            for (Path pack : packs) {
+                if (PACK_ENTRY.matcher(PACK_DIRECTORY + pack.getFileName()).matches()) {
+                    names.add(PACK_DIRECTORY + pack.getFileName());
+                }
+            }
+        }
+        Files.createFile(zip);
+        try (var out = new ZipArchiveOutputStream(zip, WRITE)) {
+            out.setMethod(ZipEntry.STORED);
+            for (String name : names) {
+                out.putArchiveEntry(new ZipArchiveEntry(name));
+                try (var in = Files.newInputStream(live.resolve(name))) {
+                    in.transferTo(out);
+                }
+                out.closeArchiveEntry();
+            }
+        }
+    }
+
+    private static void extract(Path zip, Path target) throws IOException {
+        var entries = readEntries(zip);
+        Files.createDirectories(target.resolve(PACK_DIRECTORY));
+        Files.createDirectories(target.resolve("objects/info"));
+        Files.createDirectories(target.resolve("refs/heads"));
+        Files.createDirectories(target.resolve("refs/tags"));
+        try (var file = ZipFile.builder().setPath(zip).get()) {
+            for (var entry : entries.values()) {
+                var crc = new CRC32();
+                try (InputStream in = new CheckedInputStream(file.getInputStream(entry), crc);
+                        OutputStream out = Files.newOutputStream(target.resolve(entry.getName()), CREATE_NEW)) {
+                    in.transferTo(out);
+                }
+                if (crc.getValue() != entry.getCrc()) {
+                    throw new IOException("The entry " + entry.getName() + " of the archive " + zip + " is damaged");
+                }
+            }
+        }
+    }
+
+    /** Whether the refs of the repository directory and of the ZIP are the same and the ZIP holds the objects they point to. */
+    private static boolean matchesRepository(Path live, Path zip) throws IOException {
+        try (var expected = new FileRepository(live.toFile()); var actual = ArchivedGitRepository.open(zip)) {
+            Map<String, Ref> expectedRefs = refsWithHead(expected);
+            Map<String, Ref> actualRefs = refsWithHead(actual);
+            if (!expectedRefs.keySet().equals(actualRefs.keySet())) {
+                return false;
+            }
+            for (var ref : expectedRefs.values()) {
+                var other = actualRefs.get(ref.getName());
+                if (!Objects.equals(ref.getObjectId(), other.getObjectId()) || !ref.getTarget().getName().equals(other.getTarget().getName())
+                        || (ref.getObjectId() != null && !actual.getObjectDatabase().has(ref.getObjectId()))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    private static Map<String, Ref> refsWithHead(Repository repository) throws IOException {
+        var refs = new LinkedHashMap<String, Ref>();
+        for (var ref : repository.getRefDatabase().getRefsByPrefix("refs/")) {
+            refs.put(ref.getName(), ref);
+        }
+        refs.put(HEAD, repository.exactRef(HEAD));
+        return refs;
+    }
+
+    private static void force(Path path) throws IOException {
+        // Opening a directory for reading is allowed on the platforms that run the server, and flushes the rename
+        try (var channel = FileChannel.open(path, Files.isDirectory(path) ? READ : WRITE)) {
+            channel.force(true);
+        }
+    }
+
+    private static void deleteDirectory(Path directory) throws IOException {
+        if (Files.exists(directory)) {
+            FileUtils.delete(directory.toFile(), FileUtils.RECURSIVE);
+        }
+    }
+}
