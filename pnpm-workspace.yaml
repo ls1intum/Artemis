@@ -165,7 +165,7 @@ overrides:
   'cross-spawn@>=7.0.0 <7.1.0': '7.1.2'
   debug: '4.4.3'
   diff: '9.0.0'
-  dompurify: '3.5.0'
+  dompurify: '3.5.1'
   esbuild: '0.28.2'
   # Moved to 4.x on 2026-11-14 although Ajv 8 asks for ^3: it is used by Angular build tooling,
   # and the production build, the client tests and lint pass.
