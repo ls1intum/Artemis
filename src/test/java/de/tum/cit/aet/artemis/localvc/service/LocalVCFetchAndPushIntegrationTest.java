@@ -15,6 +15,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
@@ -1379,6 +1380,113 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                 assertThat(Path.of(URI.create(checkout.getConfig().getString("remote", "origin", "url")))).isEqualTo(repositoryPath.toAbsolutePath().normalize());
             }
             assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class ArchiveScheduleTests {
+
+        private Path pathOf(String projectKey, String slug) {
+            return localVCBasePath.resolve(projectKey.toUpperCase(Locale.ROOT)).resolve(slug + ".git");
+        }
+
+        private RepositoryArchiveScheduleService schedule(boolean dryRun) {
+            return new RepositoryArchiveScheduleService(programmingExerciseRepository, programmingExerciseStudentParticipationRepository, localVCBasePath, Duration.ofDays(30),
+                    Duration.ofHours(1), dryRun);
+        }
+
+        private void setDates(ProgrammingExercise exercise, ZonedDateTime dueDate, ZonedDateTime courseEnd) {
+            // Reloaded, because saving the stale exercise would delete the participations created since
+            var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
+            reloaded.setDueDate(dueDate);
+            programmingExerciseRepository.save(reloaded);
+            course.setEndDate(courseEnd);
+            course = courseRepository.save(course);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_archivesTheRepositoriesOfAnEndedCourseAndKeepsTheOthers() throws Exception {
+            ProgrammingExercise ended = createProgrammingExerciseViaApi("test-archive-ended");
+            String endedKey = ended.getProjectKey();
+            String prefix = endedKey.toLowerCase(Locale.ROOT);
+
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + ended.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+
+            setDates(ended, null, ZonedDateTime.now().minusDays(60));
+
+            schedule(false).archiveIdleRepositories();
+
+            for (String slug : List.of(prefix + "-exercise", prefix + "-solution", prefix + "-tests", gradedSlug)) {
+                assertThat(RepositoryArchive.isArchived(pathOf(endedKey, slug))).as(slug).isTrue();
+            }
+            // Idempotent: a second run changes nothing
+            schedule(false).archiveIdleRepositories();
+            assertThat(RepositoryArchive.isArchived(pathOf(endedKey, prefix + "-tests"))).isTrue();
+            assertThat(pathOf(endedKey, prefix + "-tests").getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_doesNothingBeforeTheMarginHasPassedAndInADryRun() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archive-margin");
+            String projectKey = exercise.getProjectKey();
+            String testsSlug = projectKey.toLowerCase(Locale.ROOT) + "-tests";
+
+            setDates(exercise, null, ZonedDateTime.now().minusDays(10));
+            schedule(false).archiveIdleRepositories();
+            assertThat(pathOf(projectKey, testsSlug)).isDirectory();
+
+            setDates(exercise, null, ZonedDateTime.now().minusDays(60));
+            schedule(true).archiveIdleRepositories();
+            assertThat(pathOf(projectKey, testsSlug)).isDirectory();
+            assertThat(RepositoryArchive.zipPath(pathOf(projectKey, testsSlug))).doesNotExist();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_archivesAGradedRepositoryAfterItsDueDateWhileTheCourseRuns() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archive-due");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+
+            setDates(exercise, ZonedDateTime.now().minusDays(40), ZonedDateTime.now().plusDays(100));
+            schedule(false).archiveIdleRepositories();
+
+            assertThat(RepositoryArchive.isArchived(pathOf(projectKey, gradedSlug))).isTrue();
+            // The template, solution and tests repositories stay live until the course ends
+            assertThat(pathOf(projectKey, prefix + "-tests")).isDirectory();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testNightlyJob_repairsARepositoryThatHasBothDirectoryAndArchive() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-archive-repair");
+            String projectKey = exercise.getProjectKey();
+            Path tests = pathOf(projectKey, projectKey.toLowerCase(Locale.ROOT) + "-tests");
+            setDates(exercise, null, ZonedDateTime.now().minusDays(60));
+
+            // An interrupted archiving: the archive is published, the directory is not deleted yet
+            assertThat(RepositoryArchive.archive(tests)).isTrue();
+            Path backup = tests.resolveSibling("tests-backup.zip");
+            FileUtils.copyFile(RepositoryArchive.zipPath(tests).toFile(), backup.toFile());
+            RepositoryArchive.reopen(tests);
+            FileUtils.copyFile(backup.toFile(), RepositoryArchive.zipPath(tests).toFile());
+            FileUtils.deleteQuietly(backup.toFile());
+            assertThat(tests).isDirectory();
+
+            schedule(false).archiveIdleRepositories();
+
+            assertThat(RepositoryArchive.isArchived(tests)).isTrue();
         }
     }
 

@@ -107,6 +107,8 @@ public class LocalVCService extends AbstractVersionControlService {
 
         try {
             FileUtils.deleteDirectory(localRepositoryPath.toFile());
+            // An archived repository only exists as its ZIP
+            Files.deleteIfExists(RepositoryArchive.zipPath(localRepositoryPath));
         }
         catch (IOException e) {
             throw new LocalVCInternalException("Could not delete repository at " + localRepositoryPath, e);
@@ -258,6 +260,8 @@ public class LocalVCService extends AbstractVersionControlService {
         }
 
         try {
+            // The archive of an earlier repository with this name must not outlive it and be served for the new one
+            Files.deleteIfExists(RepositoryArchive.zipPath(remoteDirPath));
             Files.createDirectories(remoteDirPath);
 
             // Create a bare local repository with JGit.
