@@ -170,10 +170,20 @@ const isPracticeDeadlineOver = (exercise: Exercise, deadlineParticipation?: Stud
 };
 
 /**
+ * Whether the course of the exercise has ended. The server closes the practice repositories of programming exercises at that point, so practice can no longer be started.
+ * @param exercise the exercise whose course is checked, a missing course or end date means that the course does not end
+ */
+const isCourseEnded = (exercise: Exercise): boolean => {
+    const endDate = exercise.course?.endDate;
+    return endDate != undefined && dayjs().isAfter(endDate);
+};
+
+/**
  * The start practice button should be available for programming, quiz, text, and modeling exercises
  * - For quizzes when they are open for practice and the regular work period is over
  * - For programming, text, and modeling exercises when it's after the due date, also for a team exercise, which is practiced individually by each student.
  *   While the graded participation has an individual due date (an extension), practicing is only possible after that one, the server answers 403 before.
+ *   Programming practice ends with the course, the server refuses to start it and to push to a practice repository afterwards.
  * @param exercise the exercise that the student wants to practice
  * @param participation the potentially existing practice participation
  * @param deadlineParticipation the graded participation of the student (or of the team for a team exercise), which defines the individual due date.
@@ -183,7 +193,7 @@ export const isStartPracticeAvailable = (exercise: Exercise, participation?: Stu
         case ExerciseType.QUIZ:
             return hasDueDatePassed(exercise);
         case ExerciseType.PROGRAMMING:
-            return isPracticeDeadlineOver(exercise, deadlineParticipation) && (!participation || programmingSetupNotFinished(participation));
+            return !isCourseEnded(exercise) && isPracticeDeadlineOver(exercise, deadlineParticipation) && (!participation || programmingSetupNotFinished(participation));
         case ExerciseType.TEXT:
         case ExerciseType.MODELING:
             return isPracticeDeadlineOver(exercise, deadlineParticipation) && !isPracticeMode(participation);

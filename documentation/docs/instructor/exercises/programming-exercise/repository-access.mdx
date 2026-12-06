@@ -2,7 +2,7 @@
 id: repository-access
 title: Repository Access Configuration
 sidebar_label: Repository Access Configuration
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-06
 ---
 
 import Callout from '../../../../src/components/Callout/Callout';
@@ -61,6 +61,15 @@ For Instructor Exam Test Run, "Before start" is the test run start date and "Aft
 
 **Read access (R)** includes `git fetch`, `git clone`, `git pull`.
 **Write access (W)** corresponds to `git push`.
+
+## Course End
+
+Some repositories are not tied to the due date of the exercise. They close when the **course end date** passes, and the course end date is the only date that closes them:
+
+- **Practice repositories** of students. Nobody can push to them after the course end, and students cannot start practice mode anymore.
+- **Template, solution, tests and auxiliary repositories.** Instructors and editors can still read and clone them, but pushes and edits in the online editor are refused.
+
+Graded student repositories, exam repositories and quiz, text and modeling practice are not affected. To change a closed repository, move the course end date into the future.
 
 ## Access Rights Table
 

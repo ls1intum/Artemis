@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,8 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 @Lazy
 @Service
 public class RepositoryAccessService {
+
+    private static final String COURSE_ENDED_MESSAGE = "The course has ended. Extend the course end date to change this repository.";
 
     private final Optional<PlagiarismAccessApi> plagiarismAccessApi;
 
@@ -67,6 +70,28 @@ public class RepositoryAccessService {
     }
 
     /**
+     * Rejects a change of a repository that closes at the end of its course. Reading is never affected, and nothing closes for a course without an end date.
+     *
+     * @param courseEndDate the end date of the course, may be null
+     * @throws AccessForbiddenException if the course has ended
+     */
+    public void checkCourseOpenElseThrow(@Nullable ZonedDateTime courseEndDate) throws AccessForbiddenException {
+        if (ExerciseDateService.isCourseEnded(courseEndDate)) {
+            throw new AccessForbiddenException(COURSE_ENDED_MESSAGE);
+        }
+    }
+
+    /**
+     * Practice and instructor repositories close at the end of the course, graded student repositories close at their own deadline.
+     *
+     * @param participation the participation behind the repository
+     * @return whether the repository is a template, solution or practice repository
+     */
+    private static boolean closesAtCourseEnd(ProgrammingExerciseParticipation participation) {
+        return !(participation instanceof ProgrammingExerciseStudentParticipation studentParticipation) || studentParticipation.isPracticeMode();
+    }
+
+    /**
      * Checks if the user has access to the repository of the given participation.
      * Throws an {@link AccessForbiddenException} otherwise.
      *
@@ -79,6 +104,9 @@ public class RepositoryAccessService {
     public void checkAccessRepositoryElseThrow(ProgrammingExerciseParticipation programmingParticipation, User user, ProgrammingExercise programmingExercise,
             RepositoryActionType repositoryActionType) throws AccessForbiddenException {
         Course course = getCourseOrThrow(programmingExercise);
+        if (repositoryActionType != RepositoryActionType.READ && closesAtCourseEnd(programmingParticipation)) {
+            checkCourseOpenElseThrow(course.getEndDate());
+        }
         // Each of these resolves in memory when the user was loaded with its course roles, and costs a query otherwise, so
         // none of them is evaluated before its answer is actually needed. A student, the overwhelmingly common caller on
         // this path, reaches only isAtLeastStudentInCourse.
@@ -124,6 +152,9 @@ public class RepositoryAccessService {
     public void checkAccessRepositoryElseThrow(ProgrammingExerciseParticipation programmingParticipation, User user, GitRepositoryAccessDTO exercise,
             RepositoryActionType repositoryActionType) throws AccessForbiddenException {
         long courseId = exercise.courseId();
+        if (repositoryActionType != RepositoryActionType.READ && closesAtCourseEnd(programmingParticipation)) {
+            checkCourseOpenElseThrow(exercise.courseEndDate());
+        }
         // Each of these resolves in memory when the user was loaded with its course roles, and costs a query otherwise, so
         // none of them is evaluated before its answer is actually needed. A student, the overwhelmingly common caller on
         // this path, reaches only isAtLeastStudentInCourse.
@@ -267,13 +298,15 @@ public class RepositoryAccessService {
      * @param repositoryType the type of the repository.
      */
     public void checkAccessTestOrAuxRepositoryElseThrow(boolean atLeastEditor, ProgrammingExercise exercise, User user, String repositoryType) {
+        Course course = getCourseOrThrow(exercise);
         if (atLeastEditor) {
-            if (!authorizationCheckService.isAtLeastEditorInCourse(getCourseOrThrow(exercise), user)) {
+            if (!authorizationCheckService.isAtLeastEditorInCourse(course, user)) {
                 throw new AccessForbiddenException("You are not allowed to push to the " + repositoryType + " repository of this programming exercise.");
             }
+            checkCourseOpenElseThrow(course.getEndDate());
         }
         else {
-            if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(getCourseOrThrow(exercise), user)) {
+            if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(course, user)) {
                 throw new AccessForbiddenException("You are not allowed to access the " + repositoryType + " repository of this programming exercise.");
             }
         }

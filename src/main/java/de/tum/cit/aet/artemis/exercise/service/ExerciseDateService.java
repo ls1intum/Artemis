@@ -85,6 +85,17 @@ public class ExerciseDateService {
     }
 
     /**
+     * Whether a course has ended. Practice mode and the repositories of instructors (template, solution, tests, auxiliary) are closed for writing from that moment on.
+     * A course without an end date never ends.
+     *
+     * @param courseEndDate the end date of the course, may be null
+     * @return true if the end date is set and in the past
+     */
+    public static boolean isCourseEnded(@Nullable ZonedDateTime courseEndDate) {
+        return courseEndDate != null && ZonedDateTime.now().isAfter(courseEndDate);
+    }
+
+    /**
      * Finds the latest individual due date for participants. If no individual due dates exist, then the exercise due date is returned.
      * Returns nothing if the exercise itself has no due date.
      *

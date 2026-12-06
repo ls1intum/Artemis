@@ -65,7 +65,7 @@ class LocalVCAgentTokenServiceTest {
     }
 
     private static GitRepositoryAccessDTO exercise(Long examId) {
-        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
+        return new GitRepositoryAccessDTO(EXERCISE_ID, 3L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, examId, null, null);
     }
 
     @Test
