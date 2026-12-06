@@ -66,10 +66,12 @@ export class AssessmentLayoutComponent {
 
     /**
      * Whether another user cancelled or took over the assessment that is open. The result the page loaded still names the user as its assessor, so nothing else tells the
-     * page that the server now refuses their changes. The host binds it two-way and makes its editor read-only while it is set; it starts over with every submission.
+     * page that the server now refuses their changes. The host binds it two-way and makes its editor read-only while it is set; it starts over with every submission and
+     * with every other result of the same submission, because the lock belongs to a result.
      */
     readonly lockLost = model(false);
     private readonly submissionId = computed(() => this.submission()?.id);
+    private readonly openResultId = computed(() => this.result()?.id);
 
     readonly save = output();
     readonly onSubmit = output();
@@ -81,6 +83,8 @@ export class AssessmentLayoutComponent {
     constructor() {
         effect((onCleanup) => {
             const submissionId = this.submissionId();
+            // reading the open result makes the effect start over when the page moves to another result of the same submission
+            this.openResultId();
             untracked(() => this.lockLost.set(false));
             if (submissionId === undefined) {
                 return;
@@ -97,7 +101,7 @@ export class AssessmentLayoutComponent {
      * A message about a result that was released earlier (the assessor cancelled it and started again) does not concern the result that is open now.
      */
     private concernsOpenResult(message: AssessmentLockLostDTO): boolean {
-        const openResultId = this.result()?.id;
+        const openResultId = untracked(this.openResultId);
         return message.resultId === undefined || openResultId === undefined || message.resultId === openResultId;
     }
 

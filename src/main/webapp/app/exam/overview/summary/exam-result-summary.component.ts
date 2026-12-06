@@ -1,4 +1,4 @@
-import { EMPTY, Observable, Subject, Subscription, catchError, defer, expand, filter, interval, map, of, retry, switchMap, take, takeWhile, throwError, timer } from 'rxjs';
+import { EMPTY, Observable, Subject, Subscription, catchError, defer, expand, filter, interval, map, of, retry, switchMap, take, takeWhile, tap, throwError, timer } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
@@ -136,6 +136,10 @@ export class ExamResultSummaryComponent implements OnInit {
     private participationWebsocketService = inject(ParticipationWebsocketService);
 
     private gradeRequest?: { studentExamId: number; subscription: Subscription };
+    /** Numbers the grade requests in the order they were started, so that a response that was requested earlier never replaces one that was requested later. */
+    private gradeRequestsStarted = 0;
+    private latestAppliedGradeRequest = 0;
+    private readonly gradeRequestNumbers = new WeakMap<StudentExamWithGradeDTO, number>();
 
     // make constants available to html for comparison
     readonly TEXT = ExerciseType.TEXT;
@@ -257,7 +261,6 @@ export class ExamResultSummaryComponent implements OnInit {
         }
 
         this.exerciseInfos.set(this.getExerciseInfos());
-        this.listenForLiveProgrammingResults();
 
         if (this.instructorView() || (!this.isRealExam() ? studentExam.submitted : isExamResultPublished(this.isTestRun(), studentExam.exam, this.serverDateService))) {
             const suppliedGrades = this.managementGradeInfo();
@@ -265,11 +268,7 @@ export class ExamResultSummaryComponent implements OnInit {
                 ? suppliedGrades
                     ? of(suppliedGrades)
                     : this.studentExamService.find(this.courseId(), studentExam.exam.id, studentExam.id).pipe(map((response) => response.body!))
-                : defer(() =>
-                      this.studentExam().id === studentExam.id
-                          ? this.examParticipationService.loadStudentExamGradeInfoForSummary(this.courseId(), studentExam.exam!.id!, studentExam.id!)
-                          : EMPTY,
-                  ).pipe(
+                : defer(() => (this.studentExam().id === studentExam.id ? this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!) : EMPTY)).pipe(
                       retry({
                           delay: (error: unknown, retryCount) => {
                               if (!(error instanceof HttpErrorResponse) || (error.status !== 0 && (error.status < 500 || error.status >= 600))) {
@@ -298,7 +297,7 @@ export class ExamResultSummaryComponent implements OnInit {
                                 }
                                 return this.instructorView()
                                     ? this.studentExamService.find(this.courseId(), studentExam.exam!.id!, studentExam.id!).pipe(map((response) => response.body!))
-                                    : this.examParticipationService.loadStudentExamGradeInfoForSummary(this.courseId(), studentExam.exam!.id!, studentExam.id!);
+                                    : this.loadGradeInfo(studentExam.exam!.id!, studentExam.id!);
                             }),
                             // A transient refresh failure leaves the pending state visible and retries on the next interval.
                             catchError((error: unknown) =>
@@ -311,6 +310,8 @@ export class ExamResultSummaryComponent implements OnInit {
                 .subscribe((studentExamWithGrade: StudentExamWithGradeDTO) => this.applyGradeInfo(studentExam.id!, studentExamWithGrade));
             this.gradeRequest = { studentExamId: studentExam.id, subscription };
         }
+        // after the grade request exists: a result that the stream replays on subscription has to be reconciled with the grade information as well
+        this.listenForLiveProgrammingResults();
 
         this.exampleSolutionPublished.set(!!studentExam.exam?.exampleSolutionPublicationDate && dayjs().isAfter(studentExam.exam.exampleSolutionPublicationDate));
 
@@ -328,9 +329,26 @@ export class ExamResultSummaryComponent implements OnInit {
         if (this.studentExam().id !== studentExamId) {
             return;
         }
+        const requestNumber = this.gradeRequestNumbers.get(studentExamWithGrade);
+        if (requestNumber !== undefined) {
+            if (requestNumber < this.latestAppliedGradeRequest) {
+                // requested before the response that is shown, so it may predate a result the shown one already contains
+                return;
+            }
+            this.latestAppliedGradeRequest = requestNumber;
+        }
         studentExamWithGrade.studentExam = this.studentExam();
         this.studentExamGradeInfoDTO.set(studentExamWithGrade);
         this.refreshExerciseInfos(studentExamWithGrade);
+    }
+
+    private loadGradeInfo(examId: number, studentExamId: number): Observable<StudentExamWithGradeDTO> {
+        return defer(() => {
+            const requestNumber = ++this.gradeRequestsStarted;
+            return this.examParticipationService
+                .loadStudentExamGradeInfoForSummary(this.courseId(), examId, studentExamId)
+                .pipe(tap((gradeInfo) => this.gradeRequestNumbers.set(gradeInfo, requestNumber)));
+        });
     }
 
     private refreshExerciseInfos(studentExamWithGrade?: StudentExamWithGradeDTO): void {
@@ -355,6 +373,13 @@ export class ExamResultSummaryComponent implements OnInit {
         if (this.instructorView()) {
             return;
         }
+        // registered before the streams are subscribed: a stream replays its latest result on subscription, and that result has to trigger the reload as well
+        this.liveResultArrived
+            .pipe(
+                switchMap(() => this.reloadGradeInfoUntilItContainsTheLiveResults()),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(({ studentExamId, gradeInfo }) => this.applyGradeInfo(studentExamId, gradeInfo));
         for (const exercise of this.studentExam().exercises ?? []) {
             const participationId = exercise.studentParticipations?.[0]?.id;
             if (exercise.type !== ExerciseType.PROGRAMMING || exercise.id === undefined || participationId === undefined) {
@@ -374,12 +399,6 @@ export class ExamResultSummaryComponent implements OnInit {
                     this.liveResultArrived.next();
                 });
         }
-        this.liveResultArrived
-            .pipe(
-                switchMap(() => this.reloadGradeInfoUntilItContainsTheLiveResults()),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe(({ studentExamId, gradeInfo }) => this.applyGradeInfo(studentExamId, gradeInfo));
     }
 
     private isShownAlready(exerciseId: number, result: Result): boolean {
@@ -398,7 +417,7 @@ export class ExamResultSummaryComponent implements OnInit {
         }
         const studentExamId = studentExam.id;
         const load = () =>
-            this.examParticipationService.loadStudentExamGradeInfoForSummary(this.courseId(), studentExam.exam!.id!, studentExamId).pipe(
+            this.loadGradeInfo(studentExam.exam!.id!, studentExamId).pipe(
                 // The HTTP interceptor reports the failure. The next result, or a reload of the page, tries again.
                 catchError(() => EMPTY),
             );
@@ -631,11 +650,15 @@ export class ExamResultSummaryComponent implements OnInit {
         const updated = deepClone(participation);
         const resultWithoutBackReference = cloneWith(result, { submission: undefined });
         const submissions = updated.submissions ?? [];
-        const submission = submissions.find((candidate) => candidate.id !== undefined && candidate.id === result.submission?.id) ?? submissions[0];
+        const incomingSubmissionId = result.submission?.id;
+        // A rebuild creates a new submission after the page was loaded. Its result belongs to that submission, and so does its commit, so it must not end up on the older one.
+        // Only a result that does not name its submission falls back to the latest one the page knows.
+        const submission = incomingSubmissionId === undefined ? submissions[0] : submissions.find((candidate) => candidate.id === incomingSubmissionId);
         if (submission) {
             submission.results = [resultWithoutBackReference, ...(submission.results ?? []).filter((existing) => existing.id !== result.id)];
         } else {
-            updated.submissions = [cloneWith(result.submission ?? {}, { results: [resultWithoutBackReference] })];
+            // the newest submission comes first, as in the exam data
+            updated.submissions = [cloneWith(result.submission ?? {}, { results: [resultWithoutBackReference] }), ...submissions];
         }
         return updated;
     }

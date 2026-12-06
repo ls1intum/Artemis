@@ -1546,6 +1546,52 @@ describe('ExamResultSummaryComponent', () => {
             expect(component.exerciseInfos()[programmingExercise.id!].displayExampleSolution).toBe(true);
         });
 
+        it('does not let a grade response that was requested earlier replace one that was requested later', () => {
+            const initialResponse = new Subject<StudentExamWithGradeDTO>();
+            const load = vi
+                .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(initialResponse)
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+
+            // the result arrives while the first request is pending, and the reload is answered first
+            emitLiveResult(gradedResult);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            initialResponse.next(structuredClone(gradeBeforeGrading));
+
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            expect(component.studentExamGradeInfoDTO()?.studentResult.overallPointsAchieved).toBe(33.85);
+        });
+
+        it('reconciles a result that the stream replays when the page opens', () => {
+            liveResultStreams.set(programmingParticipation.id!, new BehaviorSubject<Result | undefined>(gradedResult));
+            const load = vi
+                .spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary')
+                .mockReturnValueOnce(of(structuredClone(gradeBeforeGrading)))
+                .mockReturnValue(of(structuredClone(gradeAfterGrading)));
+
+            fixture.detectChanges();
+
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(component.exerciseInfos()[programmingExercise.id!].achievedPoints).toBe(3.85);
+            expect(component.studentExamGradeInfoDTO()?.studentResult.overallPointsAchieved).toBe(33.85);
+        });
+
+        it('shows the result of a rebuilt submission on that submission and not on the one the page was loaded with', () => {
+            vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            const loadedSubmissionId = component.exerciseInfos()[programmingExercise.id!].participation?.submissions?.[0]?.id;
+
+            emitLiveResult({ ...gradedResult, submission: { id: 9999, commitHash: 'newcommit' } as ProgrammingSubmission } as Result);
+
+            const submissions = component.exerciseInfos()[programmingExercise.id!].participation?.submissions;
+            expect(submissions?.[0]?.id).toBe(9999);
+            expect(submissions?.[0]?.results?.map((result) => result.id)).toEqual([gradedResult.id]);
+            expect(submissions?.[1]?.id).toBe(loadedSubmissionId);
+            expect((submissions?.[1]?.results ?? []).map((result) => result.id)).not.toContain(gradedResult.id);
+        });
+
         it('does not reload anything for the result the page already shows', () => {
             const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeBeforeGrading)));
             fixture.detectChanges();

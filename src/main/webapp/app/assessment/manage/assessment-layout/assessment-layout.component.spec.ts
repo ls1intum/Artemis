@@ -195,6 +195,20 @@ describe('AssessmentLayoutComponent', () => {
             expect(component.lockLost()).toBe(false);
         });
 
+        it('starts over with another result of the same submission and listens for that result', () => {
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+            expect(component.lockLost()).toBe(true);
+
+            fixture.componentRef.setInput('result', { id: 71 } as Result);
+            fixture.detectChanges();
+            expect(component.lockLost()).toBe(false);
+
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+            expect(component.lockLost()).toBe(false);
+            lockLostMessages.next({ submissionId: 7, resultId: 71 });
+            expect(component.lockLost()).toBe(true);
+        });
+
         it('keeps the notice when the result of the same submission is replaced by a reload of its data', () => {
             lockLostMessages.next({ submissionId: 7, resultId: 70 });
 

@@ -538,11 +538,14 @@ public class ProgrammingSubmissionService extends SubmissionService {
      *
      * @param participationId the id of the programming participation
      * @param correctionRound the correction round
-     * @return the submission with its results, their feedback, assessors and assessment notes, or empty if no manual result exists for the correction round yet
+     * @return the submission with its results, their feedback, assessors and assessment notes, or empty if no manual result exists for the correction round (any more)
      */
     public Optional<ProgrammingSubmission> findSubmissionWithManualResultOfCorrectionRound(long participationId, int correctionRound) {
+        // A cancellation deletes the result without a lock, so the result found by the first query can be gone when the submission is loaded. Such a round counts as not
+        // taken: the callers then create a new result instead of dereferencing a result that does not exist or returning an assessment without a lock.
         return resultRepository.findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(participationId, correctionRound).stream().findFirst()
-                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessorAndAssessmentNote);
+                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessorAndAssessmentNote)
+                .filter(holder -> holder.getResultForCorrectionRound(correctionRound) != null);
     }
 
     // TODO SE: explain in what context this method is even called

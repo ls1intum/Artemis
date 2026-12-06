@@ -170,6 +170,22 @@ describe('ProgrammingExamSummaryComponent', () => {
         expect(component.commitHash()).toBe('ba987654321');
     });
 
+    it('renders the result details again when another result arrives, because they load their feedback only once', () => {
+        fixture.componentRef.setInput('isAfterResultsArePublished', true);
+        programmingSubmission.results = [result];
+        fixture.detectChanges();
+        const detailsOfFirstResult = fixture.debugElement.query(By.directive(FeedbackComponent)).componentInstance as FeedbackComponent;
+
+        const newerResult = { ...result, id: (result.id ?? 0) + 100, score: 100 } as Result;
+        const rebuiltSubmission = { ...programmingSubmission, id: 3, commitHash: 'cc87654321a', results: [newerResult] } as ProgrammingSubmission;
+        fixture.componentRef.setInput('participation', { ...programmingParticipation, submissions: [rebuiltSubmission] } as ProgrammingExerciseStudentParticipation);
+        fixture.detectChanges();
+
+        const detailsOfNewerResult = fixture.debugElement.query(By.directive(FeedbackComponent)).componentInstance as FeedbackComponent;
+        expect(detailsOfNewerResult).not.toBe(detailsOfFirstResult);
+        expect(detailsOfNewerResult.result().id).toBe(newerResult.id);
+    });
+
     it('should not show results if not yet published', () => {
         fixture.componentRef.setInput('isAfterResultsArePublished', false);
         programmingSubmission.results = [result];
