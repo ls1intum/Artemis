@@ -16,13 +16,14 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
-import java.security.spec.NamedParameterSpec;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
 import jakarta.annotation.PostConstruct;
 
+import org.apache.sshd.common.cipher.ECCurves;
+import org.apache.sshd.common.config.keys.KeyUtils;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
 import org.apache.sshd.common.util.security.SecurityUtils;
@@ -42,7 +43,11 @@ public class BuildAgentSshKeyService {
 
     private static final Logger log = LoggerFactory.getLogger(BuildAgentSshKeyService.class);
 
-    static final String PRIVATE_KEY_FILENAME = "artemis-build-agent-ed25519";
+    /**
+     * The file of the private key. Its name says the algorithm, so that the file of an earlier version, which used another algorithm, is a different file: it stays where
+     * it is and is not read.
+     */
+    static final String PRIVATE_KEY_FILENAME = "artemis-build-agent-ecdsa-p521";
 
     private final TempFileUtilService tempFileUtilService;
 
@@ -78,8 +83,8 @@ public class BuildAgentSshKeyService {
         Path keyDirectory = gitSshPrivateKeyPath.orElseThrow();
         try {
             // Use the SSHD provider so the OpenSSH writer can encode the generated private key.
-            KeyPairGenerator generator = SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA);
-            generator.initialize(NamedParameterSpec.ED25519);
+            KeyPairGenerator generator = SecurityUtils.getKeyPairGenerator(KeyUtils.EC_ALGORITHM);
+            generator.initialize(ECCurves.nistp521.getParameters());
             KeyPair newKeyPair = generator.generateKeyPair();
             writePrivateKey(keyDirectory, newKeyPair);
             keyPair = newKeyPair;
