@@ -10,7 +10,6 @@
          */
         max-height: max(14rem, 100dvh - var(--table-layout-offset, 12rem));
         overflow: hidden;
-
         background-color: var(--tumaet-ui-content-background);
     }
 
