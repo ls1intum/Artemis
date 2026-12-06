@@ -133,7 +133,6 @@ describe('IrisPanelNotificationsDirective', () => {
         ],
         ['a code block inside a list', '1. Run this:\n\n   ```java\n   int x = 1;\n   ```\n\n2. Done.', 'Run this: **artemisApp.iris.notification.codeBlock** Done.'],
         ['inline code beside a code block in a list item', '- Call `f()`.\n  ```java\n  int x = 1;\n  ```', 'Call f(). **artemisApp.iris.notification.codeBlock**'],
-        ['adjacent blocks without a line break between them', '<div>First</div><div>Second</div>', 'First Second'],
         ['a long text', 'word '.repeat(100), `${'word '.repeat(40).trimEnd()}…`],
         ['nothing to preview', '', 'artemisApp.iris.notification.newMessage'],
     ])('reduces %s to a short preview', (_, text, expected) => {

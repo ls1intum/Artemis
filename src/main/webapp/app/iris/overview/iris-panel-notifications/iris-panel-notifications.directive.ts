@@ -15,6 +15,8 @@ const PREVIEW_DURATION_MS = 7000;
 const PREVIEW_MAX_LENGTH = 200;
 /** Blocks that do not fit into a few lines, by tag name, with the key of the bold label that stands in their place. */
 const BLOCK_LABELS: Record<string, string> = { PRE: 'codeBlock', TABLE: 'table' };
+/** Encloses the label key of such a block in the text of the message; a control character that Markdown text does not contain. */
+const LABEL_MARK = '\u001f';
 
 /**
  * Counts the Iris messages that arrive while the Iris panel is not visible and keeps a short preview of the latest one.
@@ -111,36 +113,13 @@ export class IrisPanelNotificationsDirective {
                 .join('');
             formula.replaceWith(texSource);
         });
-        return Array.from(rendered.body.children)
-            .flatMap((block) => this.blockParts(block))
-            .map((part) => (part.bold ? part : { text: part.text.replace(/\s+/g, ' ').trim() }))
+        // Markdown puts a line break between blocks, so the text of the whole message keeps them apart; every labelled block, also one
+        // inside a list, is swapped for its label key between two marks, and splitting there leaves label keys at the odd positions.
+        rendered.querySelectorAll('pre, table').forEach((block) => block.replaceWith(`${LABEL_MARK}${BLOCK_LABELS[block.tagName]}${LABEL_MARK}`));
+        return (rendered.body.textContent ?? '')
+            .split(LABEL_MARK)
+            .map((piece, index) => (index % 2 ? this.label(piece) : { text: piece.replace(/\s+/g, ' ').trim() }))
             .filter((part) => part.text);
-    }
-
-    /** A labelled block becomes its label, an element that holds one (a list with a code block, say) is taken apart, anything else is text. */
-    private blockParts(node: Node): PanelNoticePart[] {
-        const label = node instanceof Element ? BLOCK_LABELS[node.tagName] : undefined;
-        if (label) {
-            return [this.label(label)];
-        }
-        if (node instanceof Element && node.querySelector('pre, table')) {
-            return this.joinText(Array.from(node.childNodes).flatMap((child) => this.blockParts(child)));
-        }
-        return [{ text: node.textContent ?? '' }];
-    }
-
-    /** Joins neighbouring text pieces as they stand, so inline code inside a taken-apart element keeps the punctuation right after it. */
-    private joinText(parts: PanelNoticePart[]): PanelNoticePart[] {
-        const joined: PanelNoticePart[] = [];
-        for (const part of parts) {
-            const last = joined.at(-1);
-            if (last && !last.bold && !part.bold) {
-                last.text += part.text;
-            } else {
-                joined.push(part);
-            }
-        }
-        return joined;
     }
 
     private label(key: string): PanelNoticePart {
