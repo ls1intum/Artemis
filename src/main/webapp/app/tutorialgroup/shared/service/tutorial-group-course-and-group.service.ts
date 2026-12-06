@@ -100,6 +100,28 @@ export class TutorialGroupCourseAndGroupService {
             });
     }
 
+    /**
+     * Updates the attendance figures of the loaded group from the server. Only the server computes them from the sessions, so they have to be requested again after a
+     * session was created, changed, cancelled or deleted. The sessions edited locally stay as they are and the page shows no loading state.
+     *
+     * @param courseId the id of the course of the group
+     * @param tutorialGroupId the id of the group
+     */
+    refreshAttendanceFigures(courseId: number, tutorialGroupId: number) {
+        this.tutorialGroupApiService
+            .getTutorialGroup(courseId, tutorialGroupId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: ({ averageAttendance, attendancePercentage }) => {
+                    this.tutorialGroup.update((tutorialGroup) => {
+                        if (tutorialGroup?.id !== tutorialGroupId) return tutorialGroup;
+                        return cloneWith(tutorialGroup, { averageAttendance, attendancePercentage });
+                    });
+                },
+                error: () => this.alertService.addErrorAlert('artemisApp.services.tutorialGroupCourseAndGroupService.networkError.fetchGroup'),
+            });
+    }
+
     fetchCourse(courseId: number) {
         this.courseRequest?.unsubscribe();
         this.isCourseLoading.set(true);

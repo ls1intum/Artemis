@@ -163,6 +163,57 @@ describe('TutorialGroupCourseAndGroupService', () => {
         expect(service.isTutorialGroupLoading()).toBe(false);
     });
 
+    it('should refresh only the attendance figures after a session changed and keep the local sessions', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of(createTutorialGroupDetailData([session])));
+        service.fetchTutorialGroup(2, 17);
+        service.toggleCancellationStatusOfSession(1);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), averageAttendance: 9.5, attendancePercentage: 48 }));
+
+        service.refreshAttendanceFigures(2, 17);
+
+        expect(tutorialGroupApiService.getTutorialGroup).toHaveBeenLastCalledWith(2, 17);
+        expect(service.tutorialGroup()?.averageAttendance).toBe(9.5);
+        expect(service.tutorialGroup()?.attendancePercentage).toBe(48);
+        expect(service.tutorialGroup()?.sessions[0].isCancelled).toBe(true);
+        expect(service.isTutorialGroupLoading()).toBe(false);
+    });
+
+    it('should drop the figures when the server no longer reports an attendance', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), averageAttendance: 9.5, attendancePercentage: 48 }));
+        service.fetchTutorialGroup(2, 17);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of(createTutorialGroupDetailData([session])));
+
+        service.refreshAttendanceFigures(2, 17);
+
+        expect(service.tutorialGroup()?.averageAttendance).toBeUndefined();
+        expect(service.tutorialGroup()?.attendancePercentage).toBeUndefined();
+    });
+
+    it('should ignore the refreshed figures of a group that is no longer shown', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of(createTutorialGroupDetailData([session])));
+        service.fetchTutorialGroup(2, 17);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), id: 99, attendancePercentage: 48 }));
+
+        service.refreshAttendanceFigures(2, 99);
+
+        expect(service.tutorialGroup()?.attendancePercentage).toBeUndefined();
+    });
+
+    it('should show an error alert and keep the figures if refreshing them fails', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), attendancePercentage: 48 }));
+        service.fetchTutorialGroup(2, 17);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(throwError(() => new Error('network error')));
+
+        service.refreshAttendanceFigures(2, 17);
+
+        expect(alertService.addErrorAlert).toHaveBeenCalledWith('artemisApp.services.tutorialGroupCourseAndGroupService.networkError.fetchGroup');
+        expect(service.tutorialGroup()?.attendancePercentage).toBe(48);
+    });
+
     it('clears a previous group and prevents an older response from replacing the requested group', () => {
         const first = new Subject<RawTutorialGroupDetailData>();
         const second = new Subject<RawTutorialGroupDetailData>();
