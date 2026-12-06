@@ -131,6 +131,7 @@ describe('IrisPanelNotificationsDirective', () => {
             'Try $x^2$ and `foo()` next.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```java\nint x = 1;\n```\n\nDone.',
             'Try x^2 and foo() next. **artemisApp.iris.notification.table** **artemisApp.iris.notification.codeBlock** Done.',
         ],
+        ['a code block inside a list', '1. Run this:\n\n   ```java\n   int x = 1;\n   ```\n\n2. Done.', 'Run this: **artemisApp.iris.notification.codeBlock** Done.'],
         ['a long text', 'word '.repeat(100), `${'word '.repeat(40).trimEnd()}…`],
         ['nothing to preview', '', 'artemisApp.iris.notification.newMessage'],
     ])('reduces %s to a short preview', (_, text, expected) => {

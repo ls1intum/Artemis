@@ -111,12 +111,19 @@ export class IrisPanelNotificationsDirective {
                 .join('');
             formula.replaceWith(texSource);
         });
-        return Array.from(rendered.body.children)
-            .map((block) => {
-                const label = BLOCK_LABELS[block.tagName];
-                return label ? this.label(label) : { text: (block.textContent ?? '').replace(/\s+/g, ' ').trim() };
-            })
-            .filter((part) => part.text);
+        return this.blockParts(rendered.body).filter((part) => part.text);
+    }
+
+    /** A labelled block becomes its label, an element that holds one (a list with a code block, say) is taken apart, anything else is text. */
+    private blockParts(node: Node): PanelNoticePart[] {
+        const label = node instanceof Element ? BLOCK_LABELS[node.tagName] : undefined;
+        if (label) {
+            return [this.label(label)];
+        }
+        if (node instanceof Element && node.querySelector('pre, table')) {
+            return Array.from(node.childNodes).flatMap((child) => this.blockParts(child));
+        }
+        return [{ text: (node.textContent ?? '').replace(/\s+/g, ' ').trim() }];
     }
 
     private label(key: string): PanelNoticePart {
