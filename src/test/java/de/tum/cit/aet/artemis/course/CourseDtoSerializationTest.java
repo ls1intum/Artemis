@@ -104,7 +104,7 @@ class CourseDtoSerializationTest {
         assertThat(tree.has("activeExams")).isTrue();
         JsonNode activeExam = tree.get("activeExams").get(0);
         assertThat(activeExam.get("examMode").asString()).isEqualTo(ExamMode.REAL.name());
-        assertThat(activeExam.has("testExam")).isFalse();
+        assertThat(activeExam.has("practiceExam")).isFalse();
         assertThat(activeExam.get("title").asString()).isEqualTo("Active Midterm");
         assertThat(activeExam.get("course").get("title").asString()).isEqualTo("Active Exam Course");
         assertThat(activeExam.get("examMaxPoints").asInt()).isEqualTo(80);

@@ -1043,9 +1043,9 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getModelingResult_testExam() throws Exception {
+    void getModelingResult_practiceExam() throws Exception {
         // create test exam
-        Exam exam = examUtilService.addTestExamWithExerciseGroup(course, true);
+        Exam exam = examUtilService.addPracticeExamWithExerciseGroup(course, true);
         exam.setStartDate(ZonedDateTime.now().minusHours(2));
         exam.setEndDate(ZonedDateTime.now().minusHours(1));
         exam.setVisibleDate(ZonedDateTime.now().minusHours(3));
@@ -1058,7 +1058,7 @@ class ModelingSubmissionIntegrationTest extends AbstractSpringIntegrationLocalCI
 
         exam = examRepository.save(exam);
 
-        var studentExam = examUtilService.addStudentExamForTestExam(exam, TEST_PREFIX + "student1");
+        var studentExam = examUtilService.addStudentExamForPracticeExam(exam, TEST_PREFIX + "student1");
         studentExam.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(5));
         studentExam.setSubmitted(true);
         studentExam.setSubmissionDate(ZonedDateTime.now().minusMinutes(2));

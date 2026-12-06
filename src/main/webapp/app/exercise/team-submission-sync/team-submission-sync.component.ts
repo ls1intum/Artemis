@@ -41,14 +41,11 @@ export class TeamSubmissionSyncComponent implements OnInit, OnDestroy {
     currentUser?: User;
     websocketTopic!: string; // set in ngOnInit() before any read
 
-    constructor() {
-        void this.accountService.identity().then((user: User | undefined) => (this.currentUser = user));
-    }
-
     /**
      * Life cycle hook to indicate component creation is done
      */
     ngOnInit(): void {
+        void this.accountService.identity().then((user: User | undefined) => (this.currentUser = user));
         this.websocketTopic = this.buildWebsocketTopic();
         this.setupReceiver();
         this.setupSender();

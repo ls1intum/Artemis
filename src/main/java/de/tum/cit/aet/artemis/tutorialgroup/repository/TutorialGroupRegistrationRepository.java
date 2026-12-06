@@ -64,8 +64,8 @@ public interface TutorialGroupRegistrationRepository extends ArtemisJpaRepositor
     @Query("""
             SELECT r
             FROM TutorialGroupRegistration r
-            LEFT JOIN FETCH r.tutorialGroup tg
-            LEFT JOIN FETCH tg.course
+                LEFT JOIN FETCH r.tutorialGroup tg
+                LEFT JOIN FETCH tg.course
             WHERE r.student.id = :userId
             ORDER BY tg.course.title, tg.title
             """)

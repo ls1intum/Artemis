@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCheckDouble } from '@fortawesome/free-solid-svg-icons/faCheckDouble';
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
 import { faPencilAlt } from '@fortawesome/free-solid-svg-icons/faPencilAlt';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
@@ -69,6 +70,7 @@ export class ProgrammingRepositoryBuildOverviewComponent {
     protected readonly faPencilAlt = faPencilAlt;
     protected readonly faCheckDouble = faCheckDouble;
     protected readonly faExclamationTriangle = faExclamationTriangle;
+    protected readonly faEye = faEye;
     protected readonly checkoutLoading = signal(false);
     protected readonly checkoutError = signal(false);
     private readonly checkoutDefaults = signal<CheckoutDirectoriesDto | undefined>(undefined);
