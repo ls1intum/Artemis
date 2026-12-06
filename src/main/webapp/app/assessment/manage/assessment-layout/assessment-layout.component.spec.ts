@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AssessmentLayoutComponent } from 'app/assessment/manage/assessment-layout/assessment-layout.component';
@@ -21,12 +21,19 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { Result } from '../../../exercise/shared/entities/result/result.model';
 import { AssessmentNote } from '../../shared/entities/assessment-note.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Subject } from 'rxjs';
+import { WebsocketService } from 'app/foundation/service/websocket.service';
+import { AssessmentLockLostDTO } from 'app/assessment/shared/entities/assessment-lock-lost.model';
 
 describe('AssessmentLayoutComponent', () => {
     let component: AssessmentLayoutComponent;
     let fixture: ComponentFixture<AssessmentLayoutComponent>;
+    let lockLostMessages: Subject<AssessmentLockLostDTO>;
+    let subscribe: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
+        lockLostMessages = new Subject<AssessmentLockLostDTO>();
+        subscribe = vi.fn().mockReturnValue(lockLostMessages);
         TestBed.configureTestingModule({
             imports: [
                 MockDirective(TumAetUiTooltipDirective),
@@ -44,6 +51,7 @@ describe('AssessmentLayoutComponent', () => {
                 MockProvider(TextAssessmentAnalytics),
                 { provide: ActivatedRoute, useValue: new MockActivatedRoute() },
                 { provide: TranslateService, useClass: MockTranslateService },
+                { provide: WebsocketService, useValue: { subscribe } },
             ],
         })
             .compileComponents()
@@ -127,6 +135,82 @@ describe('AssessmentLayoutComponent', () => {
         component.setAssessmentNoteForResult(mockAssessmentNote);
         expect(component.result()!.assessmentNote).toBe(mockAssessmentNote);
     });
+    describe('lock lost', () => {
+        beforeEach(() => {
+            fixture.componentRef.setInput('submission', { id: 7 } as Submission);
+            fixture.componentRef.setInput('result', { id: 70 } as Result);
+            fixture.detectChanges();
+        });
+
+        it('listens on the per-user topic once a submission is open', () => {
+            expect(subscribe).toHaveBeenCalledWith('/user/topic/assessment/lock-lost');
+        });
+
+        it('is lost when someone else took over the result that is open', () => {
+            expect(component.lockLost()).toBe(false);
+
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+
+            expect(component.lockLost()).toBe(true);
+        });
+
+        it('is lost when the message does not name a result', () => {
+            lockLostMessages.next({ submissionId: 7 });
+
+            expect(component.lockLost()).toBe(true);
+        });
+
+        it('stays as it is for another submission', () => {
+            lockLostMessages.next({ submissionId: 8, resultId: 70 });
+
+            expect(component.lockLost()).toBe(false);
+        });
+
+        it('stays as it is for another result of the submission, e.g. one that was released earlier', () => {
+            lockLostMessages.next({ submissionId: 7, resultId: 69 });
+
+            expect(component.lockLost()).toBe(false);
+        });
+
+        it('is told to the header, which shows a notice and refuses to save and to submit', () => {
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+            fixture.detectChanges();
+
+            const header = fixture.debugElement.query(By.directive(AssessmentHeaderComponent)).componentInstance as AssessmentHeaderComponent;
+            expect(header.lockLost()).toBe(true);
+            expect(header.saveDisabled).toBe(true);
+            expect(header.submitDisabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockLost"]')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).toBeNull();
+        });
+
+        it('starts over with the next submission', () => {
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+            expect(component.lockLost()).toBe(true);
+
+            fixture.componentRef.setInput('submission', { id: 9 } as Submission);
+            fixture.componentRef.setInput('result', { id: 90 } as Result);
+            fixture.detectChanges();
+
+            expect(component.lockLost()).toBe(false);
+        });
+
+        it('keeps the notice when the result of the same submission is replaced by a reload of its data', () => {
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+
+            fixture.componentRef.setInput('result', { id: 70, score: 50 } as Result);
+            fixture.detectChanges();
+
+            expect(component.lockLost()).toBe(true);
+        });
+
+        it('stops listening when the layout is destroyed', () => {
+            fixture.destroy();
+
+            expect(lockLostMessages.observed).toBe(false);
+        });
+    });
+
     describe('complaint section', () => {
         const complaint = { id: 1, complaintType: ComplaintType.COMPLAINT } as Complaint;
 
