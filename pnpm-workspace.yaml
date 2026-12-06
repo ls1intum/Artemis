@@ -229,7 +229,7 @@ overrides:
   # Vite 8 leaves decorators in external spec helpers untransformed. Keep the Vitest toolchain on
   # Vite 7 until @analogjs/vite-plugin-angular handles those helpers; Angular and Storybook use Vite 8.
   'vitest>vite': '7.3.7'
-  '@vitest/mocker>vite': '7.3.7'
+  '@vitest/mocker>vite': '8.4.1'
   '@analogjs/vite-plugin-angular>vite': '7.3.7'
   word-wrap: '1.2.5'
   ws: '8.23.0'
