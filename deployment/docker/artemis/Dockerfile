@@ -142,7 +142,7 @@ RUN set -eu; \
 #-----------------------------------------------------------------------------------------------------------------------
 # The runtime uses Oracle JDK 25.0.5.1 until a Temurin 25 image of the same update release is published.
 # The archive is pinned by version and verified against Oracle's published SHA-256 checksum.
-FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS runtime_jdk
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime_jdk
 
 ARG TARGETARCH
 ARG JDK_VERSION=25.0.5.1
@@ -169,7 +169,7 @@ RUN case "${TARGETARCH}" in \
 #-----------------------------------------------------------------------------------------------------------------------
 # runtime stage
 #-----------------------------------------------------------------------------------------------------------------------
-FROM docker.io/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS runtime_base
+FROM docker.io/library/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime_base
 
 # Same location as in the Temurin images, so that JAVA_HOME does not change for anything that relies on it.
 ENV JAVA_HOME=/opt/java/openjdk
