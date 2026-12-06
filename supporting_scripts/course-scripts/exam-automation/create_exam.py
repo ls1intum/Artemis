@@ -144,7 +144,6 @@ def create_programming_exercise_in_exam(session: requests.Session, exercise_grou
         "allowOfflineIde": True,
         "allowComplaintsForAutomaticAssessments": True,
         "buildConfig": {
-            "buildScript": "#!/usr/bin/env bash\nset -e\n\ngradle () {\n  echo '⚙️ executing gradle'\n  chmod +x ./gradlew\n  ./gradlew clean test\n}\n\nmain () {\n  gradle\n}\n\nmain \"${@}\"\n",
             "checkoutSolutionRepository": False
         },
         "packageName": "de.tum.in.www1.example",

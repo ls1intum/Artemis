@@ -123,6 +123,7 @@ async function createCourse(client) {
     const course = {
         title: `Test Course ${new Date().toISOString().split('T')[0]}`,
         shortName,
+        semester: 'Test',
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
         complaintsEnabled: true,
@@ -147,7 +148,8 @@ async function createCourse(client) {
         contentType: 'multipart',
     });
 
-    const createdCourse = response.data;
+    // The server answers with the id only, so the rest of the course is what was sent
+    const createdCourse = { ...course, id: response.data.id };
     console.log(`  Created course: ${createdCourse.title} (ID: ${createdCourse.id})`);
     return createdCourse;
 }
@@ -228,6 +230,7 @@ async function createUsers(client, studentCount, tutorCount, course, password) {
 async function createUser(client, userData) {
     const user = {
         activated: true,
+        internal: true,
         login: userData.login,
         email: userData.email,
         firstName: userData.firstName,

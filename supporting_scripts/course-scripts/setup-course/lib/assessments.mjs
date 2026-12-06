@@ -27,17 +27,16 @@ export async function updateExerciseDueDate(client, exercise, courseId) {
             };
             await client.put('/api/modeling/modeling-exercises', updateDTO);
         } else if (exerciseType === 'text') {
-            // Text exercises use TextExercise entity with nested course object
+            // Text exercises use UpdateTextExerciseDTO with courseId as direct field
             // includedInOverallScore is required by validateScoreSettings()
             const updateDTO = {
                 id: exercise.id,
-                type: 'text',
                 title: exercise.title,
                 shortName: exercise.shortName,
                 maxPoints: exercise.maxPoints,
                 dueDate: pastDate,
                 includedInOverallScore: exercise.includedInOverallScore || 'INCLUDED_COMPLETELY',
-                course: { id: courseId },
+                courseId,
             };
             await client.put('/api/text/text-exercises', updateDTO);
         } else {
@@ -142,7 +141,9 @@ async function createManualAssessment(client, exercise, exerciseType, assessorLo
     }
 
     // Get the result ID from the locked submission
-    const results = submission.results || [];
+    // Text submissions come with their participation, which carries the locked submission and its results
+    const lockedSubmission = (submission.participation?.submissions || []).find((candidate) => candidate.id === submission.id);
+    const results = submission.results || lockedSubmission?.results || [];
     const result = results[0];
     if (!result || !result.id) {
         console.log(`      No result in locked submission`);

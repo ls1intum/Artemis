@@ -155,18 +155,6 @@ Implement the required algorithm according to the specifications below.
 - Read the test cases carefully
 - Consider the time limit for your solution`,
         buildConfig: {
-            buildScript: `#!/usr/bin/env bash
-set -e
-gradle () {
-  echo '⚙️ executing gradle'
-  chmod +x ./gradlew
-  ./gradlew clean test
-}
-main () {
-  gradle
-}
-main "\${@}"
-`,
             checkoutSolutionRepository: false,
         },
     };
@@ -257,23 +245,15 @@ async function createExamQuizExercise(client, courseId, exerciseGroupId) {
 }
 
 /**
- * Register all students for the exam
+ * Register all students of the course for the exam
  */
 async function registerStudentsForExam(client, courseId, examId, students) {
-    // Register students one by one using the single student endpoint
-    let registeredCount = 0;
-    for (const student of students) {
-        try {
-            await client.post(`/api/exam/courses/${courseId}/exams/${examId}/students/${student.login}`);
-            registeredCount++;
-        } catch (error) {
-            // Student might already be registered
-            if (error.response?.status !== 400) {
-                console.log(`    Warning: Could not register ${student.login}: ${error.response?.status}`);
-            }
-        }
+    try {
+        await client.post(`/api/exam/courses/${courseId}/exams/${examId}/register-course-students`);
+        console.log(`    Registered ${students.length} students for exam`);
+    } catch (error) {
+        console.log(`    Warning: Could not register the students of the course: ${error.response?.status}`);
     }
-    console.log(`    Registered ${registeredCount} students for exam`);
 }
 
 /**
