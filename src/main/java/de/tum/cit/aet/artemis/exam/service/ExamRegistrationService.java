@@ -444,46 +444,56 @@ public class ExamRegistrationService {
     /**
      * Stores the registrations of students that are not registered yet, in one round trip if possible.
      * <p>
-     * A registration that was written by a request at the same time, for example a second instructor importing the same list, violates the unique constraint on exam and student.
-     * The batch is then rolled back as a whole, so one student who is registered already would fail the registration of all others. Each student is stored on its own instead, and
-     * the one whose registration exists already keeps it: that is what registering ensures. Any other violation, for example an exam that was deleted in the meantime, is an
-     * error.
+     * If a concurrent import rolls back the batch, keep the registrations it already created and retry the remaining students in a smaller batch.
      *
      * @param exam         the exam the students are registered for
      * @param examUsersNew the registrations to store, none of them stored yet
      * @return the stored registrations, including those that existed already
      */
     private List<ExamUser> saveNewExamUsers(Exam exam, List<ExamUser> examUsersNew) {
-        try {
-            return examUserRepository.saveAll(examUsersNew);
-        }
-        catch (DataIntegrityViolationException batchFailure) {
-            log.info("Registering {} students for exam {} in one batch violated a constraint, so each student is registered on its own", examUsersNew.size(), exam.getId());
-            List<ExamUser> saved = new ArrayList<>();
-            for (ExamUser rejected : examUsersNew) {
-                // The rolled back batch may have given the instances an id, so a fresh instance is stored instead of the same one again
-                ExamUser fresh = new ExamUser();
-                fresh.setExam(exam);
-                fresh.setUser(rejected.getUser());
-                fresh.setPlannedRoom(rejected.getPlannedRoom());
-                fresh.setPlannedSeat(rejected.getPlannedSeat());
-                try {
-                    saved.add(examUserRepository.save(fresh));
-                }
-                catch (DataIntegrityViolationException e) {
-                    ExamUser registeredAtTheSameTime = examUserRepository.findByExamIdAndUserId(exam.getId(), rejected.getUser().getId()).orElseThrow(() -> e);
-                    log.debug("User {} was registered for exam {} by a request at the same time", rejected.getUser().getLogin(), exam.getId());
-                    // Blank values of the list leave the stored ones alone. Only the room and seat are written: the registration may have been checked in at the same time too,
-                    // and saving this copy would reset that.
-                    String room = StringUtils.hasText(rejected.getPlannedRoom()) ? rejected.getPlannedRoom() : registeredAtTheSameTime.getPlannedRoom();
-                    String seat = StringUtils.hasText(rejected.getPlannedSeat()) ? rejected.getPlannedSeat() : registeredAtTheSameTime.getPlannedSeat();
-                    examUserRepository.updatePlannedRoomAndSeat(registeredAtTheSameTime.getId(), room, seat);
-                    registeredAtTheSameTime.setPlannedRoom(room);
-                    registeredAtTheSameTime.setPlannedSeat(seat);
-                    saved.add(registeredAtTheSameTime);
-                }
+        List<ExamUser> pending = examUsersNew;
+        List<ExamUser> saved = new ArrayList<>();
+        while (!pending.isEmpty()) {
+            try {
+                saved.addAll(examUserRepository.saveAll(pending));
+                break;
             }
-            return saved;
+            catch (DataIntegrityViolationException e) {
+                var userIds = pending.stream().map(registration -> registration.getUser().getId()).toList();
+                var existingByUserId = examUserRepository.findByExamIdAndUserIdIn(exam.getId(), userIds).stream()
+                        .collect(Collectors.toMap(registration -> registration.getUser().getId(), registration -> registration));
+                if (existingByUserId.isEmpty()) {
+                    throw e;
+                }
+                List<ExamUser> missing = new ArrayList<>();
+                for (ExamUser rejected : pending) {
+                    ExamUser existing = existingByUserId.get(rejected.getUser().getId());
+                    if (existing != null) {
+                        applyImportedSeat(existing, rejected);
+                        saved.add(existing);
+                        continue;
+                    }
+                    // A rolled-back insert may already have assigned an ID to the original instance.
+                    ExamUser fresh = new ExamUser();
+                    fresh.setExam(exam);
+                    fresh.setUser(rejected.getUser());
+                    fresh.setPlannedRoom(rejected.getPlannedRoom());
+                    fresh.setPlannedSeat(rejected.getPlannedSeat());
+                    missing.add(fresh);
+                }
+                pending = missing;
+            }
+        }
+        return saved;
+    }
+
+    private void applyImportedSeat(ExamUser existing, ExamUser imported) {
+        String room = imported.getPlannedRoom();
+        String seat = imported.getPlannedSeat();
+        if (room != null || seat != null) {
+            examUserRepository.updatePlannedRoomAndSeat(existing.getId(), room, seat);
+            existing.setPlannedRoom(room != null ? room : existing.getPlannedRoom());
+            existing.setPlannedSeat(seat != null ? seat : existing.getPlannedSeat());
         }
     }
 

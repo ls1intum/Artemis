@@ -748,9 +748,9 @@ public class UserService {
     }
 
     /**
-     * Batch variant of {@link #addUserToCourse(User, Course, CourseRole)} for bulk enrollment (CSV import, bulk exam
-     * registration). Replaces one existsBy query + insert (+ authority rebuild) per user with a single batch
-     * existence check, a single batch insert, and — if {@code role != STUDENT} — a single batch authority rebuild.
+     * Batch variant of {@link #addUserToCourse(User, Course, CourseRole)} for CSV imports and bulk exam registration.
+     * Checks existing roles in one query and inserts the remaining enrollments together. If another import enrolled some
+     * of the same users, only the missing enrollments are retried.
      *
      * @param users  the users to add; users who already hold the role in the course are skipped
      * @param course the course to add the users to
@@ -768,28 +768,19 @@ public class UserService {
         // with the same composite key (user, course, role), which would fail the whole bulk enrollment.
         Set<Long> seenIds = new HashSet<>();
         List<User> newlyEnrolled = users.stream().filter(user -> !alreadyEnrolledIds.contains(user.getId())).filter(user -> seenIds.add(user.getId())).toList();
-        if (newlyEnrolled.isEmpty()) {
-            return;
-        }
-        try {
-            userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
-        }
-        catch (DataIntegrityViolationException batchFailure) {
-            // A request at the same time may have enrolled some of these users after the check above, e.g. two instructors importing the same list. The batch is rolled back as a
-            // whole, so one user who is enrolled already would keep all the others out. Each user is enrolled on its own instead, and a user who holds the role by now is done.
-            log.info("Enrolling {} users in course {} with role {} in one batch violated a constraint, so each user is enrolled on its own", newlyEnrolled.size(), course.getId(),
-                    role);
-            for (User user : newlyEnrolled) {
-                try {
-                    userCourseRoleRepository.save(new UserCourseRole(user, course, role));
+        while (!newlyEnrolled.isEmpty()) {
+            try {
+                userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
+                return;
+            }
+            catch (DataIntegrityViolationException e) {
+                // The batch rolled back. Retry only the users still missing after the concurrent enrollment.
+                var pendingIds = newlyEnrolled.stream().map(User::getId).toList();
+                Set<Long> concurrentEnrollments = userCourseRoleRepository.findUserIdsByCourse_IdAndRoleAndUser_IdIn(course.getId(), role, pendingIds);
+                if (concurrentEnrollments.isEmpty()) {
+                    throw e;
                 }
-                catch (DataIntegrityViolationException e) {
-                    // Anything other than that duplicate must still surface, which the second check tells apart
-                    if (!userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(user.getId(), course.getId(), role)) {
-                        throw e;
-                    }
-                    log.debug("User {} was concurrently added to course {} with role {}", user.getLogin(), course.getId(), role);
-                }
+                newlyEnrolled = newlyEnrolled.stream().filter(user -> !concurrentEnrollments.contains(user.getId())).toList();
             }
         }
     }

@@ -58,15 +58,15 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
      * from a copy that may be outdated by the time it is written.
      *
      * @param examUserId the id of the registration
-     * @param room       the planned room
-     * @param seat       the planned seat
+     * @param room       the planned room, or null to keep the current room
+     * @param seat       the planned seat, or null to keep the current seat
      */
     @Modifying
     @Transactional // ok because of modifying query
     @Query("""
             UPDATE ExamUser eu
-            SET eu.plannedRoom = :room,
-                eu.plannedSeat = :seat
+            SET eu.plannedRoom = COALESCE(:room, eu.plannedRoom),
+                eu.plannedSeat = COALESCE(:seat, eu.plannedSeat)
             WHERE eu.id = :examUserId
             """)
     void updatePlannedRoomAndSeat(@Param("examUserId") long examUserId, @Param("room") String room, @Param("seat") String seat);
@@ -78,6 +78,9 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 AND eu.user.id = :userId
             """)
     Optional<ExamUser> findByExamIdAndUserId(@Param("examId") long examId, @Param("userId") long userId);
+
+    @EntityGraph(attributePaths = "user")
+    List<ExamUser> findByExamIdAndUserIdIn(long examId, List<Long> userIds);
 
     @EntityGraph(type = LOAD, attributePaths = { "exam" })
     Optional<ExamUser> findWithExamById(long examUserId);
