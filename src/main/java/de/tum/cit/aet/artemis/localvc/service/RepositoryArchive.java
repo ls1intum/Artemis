@@ -112,7 +112,7 @@ public final class RepositoryArchive {
                 return false;
             }
             force(zip.getParent());
-            FileUtils.delete(live.toFile(), FileUtils.RECURSIVE);
+            removeDirectory(live);
             return true;
         }
         finally {
@@ -162,7 +162,7 @@ public final class RepositoryArchive {
             return;
         }
         if (matchesRepository(live, zip)) {
-            FileUtils.delete(live.toFile(), FileUtils.RECURSIVE);
+            removeDirectory(live);
         }
         else {
             Files.delete(zip);
@@ -298,6 +298,18 @@ public final class RepositoryArchive {
         // Opening a directory for reading is allowed on the platforms that run the server, and flushes the rename
         try (var channel = FileChannel.open(path, Files.isDirectory(path) ? READ : WRITE)) {
             channel.force(true);
+        }
+    }
+
+    /**
+     * Removes the live directory of an archived repository. It is renamed first, because deleting it file by file can stop half way and a partial directory next to the
+     * complete ZIP would be mistaken for the repository. After the rename the repository is archived, and what the delete leaves behind is a staging directory that the
+     * nightly job removes.
+     */
+    private static void removeDirectory(Path live) throws IOException {
+        var trash = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
+        if (TempFileUtilService.publishIfAbsent(live, trash)) {
+            deleteDirectory(trash);
         }
     }
 

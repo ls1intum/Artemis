@@ -132,16 +132,24 @@ public class RepositoryArchiveScheduleService {
                     log.info("Would archive {}", repository);
                     archived++;
                 }
-                else if (RepositoryArchive.archive(repository)) {
-                    archived++;
-                }
                 else {
-                    log.warn("The repository {} cannot be archived and stays live", repository);
+                    try {
+                        if (RepositoryArchive.archive(repository)) {
+                            archived++;
+                        }
+                        else {
+                            log.warn("The repository {} cannot be archived and stays live", repository);
+                        }
+                    }
+                    catch (IOException | RuntimeException e) {
+                        // One repository that fails must not stop the others of the exercise, the next night tries again
+                        log.warn("Could not archive the repository {}", repository, e);
+                    }
                 }
             }
         }
         catch (IOException | RuntimeException e) {
-            // One repository or folder that fails must not stop the others, the next night tries again
+            // The folder or the participations of one exercise cannot be read, the next night tries again
             log.warn("Could not archive the repositories of the exercise {}", exercise.id(), e);
         }
         return archived;

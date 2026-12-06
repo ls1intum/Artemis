@@ -80,7 +80,7 @@ Students and staff can never reset a student repository in an **exam exercise**.
 
 Thirty days after a repository was closed, Artemis stores it as a single ZIP file to save space on the server. This happens by default and needs nothing from you. For a graded student repository, closed means the individual due date, else the due date of the exercise, else the course end date. For the repositories listed under [Course End](#course-end) it means the course end date, and for an exam it means the end of the exam.
 
-An archived repository is read-only, which it already was for pushes. Students and staff can still clone and fetch it, and Artemis still shows its code.
+An archived repository is read-only for everyone, including instructors and editors, who can otherwise still push to the graded repositories of students. Students and staff can still clone and fetch it, and Artemis still shows its code.
 
 If you move the course end date, the due date of a programming exercise or an individual due date into the future and this makes archived repositories writable again, Artemis tells you how many repositories it has to restore. After you confirm, it restores them and then saves the date. If you decline, nothing is saved. This takes a few seconds. Exam dates do not trigger this step.
 
