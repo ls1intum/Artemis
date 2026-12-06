@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attendanceLevel, attendancePercentageLabel, formatAverageAttendance, tutorialGroupUtilization } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
+import { attendanceColor, attendancePercentageLabel, formatAverageAttendance, tutorialGroupUtilization } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
 
 describe('tutorial group utilization', () => {
     it('should take the percentage as the server computed it', () => {
@@ -16,23 +16,23 @@ describe('tutorial group utilization', () => {
     });
 
     it.each([
-        { average: 6.666666, expected: 6.7 },
-        { average: 7, expected: 7 },
-        { average: 0.04, expected: 0 },
+        { average: 6.666666, expected: '6.7' },
+        { average: 7, expected: '7' },
+        { average: 0.04, expected: '0' },
     ])('should round the average $average to $expected for display', ({ average, expected }) => {
-        expect(formatAverageAttendance(average)).toBe(expected);
+        expect(formatAverageAttendance(average, 'en')).toBe(expected);
     });
 
     it.each([
-        { percentage: 0, expected: 'normal' },
-        { percentage: 69, expected: 'normal' },
-        { percentage: 70, expected: 'almostFull' },
-        { percentage: 79, expected: 'almostFull' },
-        { percentage: 80, expected: 'nearlyFull' },
-        { percentage: 89, expected: 'nearlyFull' },
-        { percentage: 90, expected: 'overfull' },
-        { percentage: 120, expected: 'overfull' },
-    ])('should classify $percentage% as $expected', ({ percentage, expected }) => {
-        expect(attendanceLevel(percentage)).toBe(expected);
+        { percentage: 0, expected: 'var(--success)' },
+        { percentage: 69, expected: 'var(--success)' },
+        { percentage: 70, expected: 'var(--warning)' },
+        { percentage: 79, expected: 'var(--warning)' },
+        { percentage: 80, expected: 'color-mix(in srgb, var(--warning) 50%, var(--danger))' },
+        { percentage: 89, expected: 'color-mix(in srgb, var(--warning) 50%, var(--danger))' },
+        { percentage: 90, expected: 'var(--danger)' },
+        { percentage: 120, expected: 'var(--danger)' },
+    ])('should use $expected for $percentage% attendance', ({ percentage, expected }) => {
+        expect(attendanceColor(percentage)).toBe(expected);
     });
 });

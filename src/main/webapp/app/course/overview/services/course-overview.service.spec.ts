@@ -733,7 +733,7 @@ describe('CourseOverviewService', () => {
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceText).toBe('Ø 70%');
-            expect(result.attendanceChipColor).toBe('var(--yellow)');
+            expect(result.attendanceChipColor).toBe('var(--warning)');
             expect(result.subtitleLeft).toBe('Oct 25, 2025');
             expect(result.subtitleRight).toBe('14:00–16:00');
         });
@@ -749,7 +749,7 @@ describe('CourseOverviewService', () => {
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceText).toBe('Ø 67%');
-            expect(result.attendanceChipColor).toBe('var(--green)');
+            expect(result.attendanceChipColor).toBe('var(--success)');
         });
 
         it('should prefer the average attendance over the registrations when staff receive both', () => {
@@ -763,7 +763,7 @@ describe('CourseOverviewService', () => {
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceText).toBe('Ø 50%');
-            expect(result.attendanceChipColor).toBe('var(--green)');
+            expect(result.attendanceChipColor).toBe('var(--success)');
         });
 
         it('should show no percentage when the server sends none for a capacity of zero', () => {
@@ -788,16 +788,16 @@ describe('CourseOverviewService', () => {
             const result = courseOverviewService.mapTutorialGroupToSidebarCardElement(tutorialGroup);
 
             expect(result.attendanceText).toBe('18 / 20');
-            expect(result.attendanceChipColor).toBe('var(--red)');
+            expect(result.attendanceChipColor).toBe('var(--danger)');
             expect(result.subtitleLeft).toBe('Oct 30, 2025');
             expect(result.subtitleRight).toBe('10:00–12:00');
         });
 
         it.each([
-            [0.9, 'var(--red)'],
-            [0.8, 'var(--orange)'],
-            [0.7, 'var(--yellow)'],
-            [0.6, 'var(--green)'],
+            [0.9, 'var(--danger)'],
+            [0.8, 'color-mix(in srgb, var(--warning) 50%, var(--danger))'],
+            [0.7, 'var(--warning)'],
+            [0.6, 'var(--success)'],
         ])('should assign correct chip color for percentage', (ratio, expectedColor) => {
             const tutorialGroup = new TutorialGroup();
             tutorialGroup.id = 3;

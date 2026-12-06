@@ -40,7 +40,7 @@ import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
-import { attendanceLevel, attendancePercentageLabel } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
+import { attendanceColor, attendancePercentageLabel, formatAverageAttendance } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
 import {
     TutorialSessionCreateOrEditModalComponent,
     UpdateTutorialGroupSessionData,
@@ -345,7 +345,7 @@ export class TutorialGroupDetailComponent {
         // Without a capacity there is no percentage, but sessions may still carry attendance: show the average headcount instead of hiding the chart.
         const averageAttendance = this.averageAttendance();
         if (averageAttendance !== undefined) {
-            return `Ø ${averageAttendance.toFixed(0)}`;
+            return `Ø ${formatAverageAttendance(averageAttendance, this.currentLocale())}`;
         }
         return undefined;
     }
@@ -366,24 +366,8 @@ export class TutorialGroupDetailComponent {
 
     private computePieChartColors(): string[] {
         const attendancePercentage = this.attendancePercentage();
-        if (attendancePercentage === undefined) {
-            return ['var(--tumaet-ui-disabled-background)'];
-        }
-        let color: string;
-        switch (attendanceLevel(attendancePercentage)) {
-            case 'overfull':
-                color = 'var(--tumaet-ui-state-danger)';
-                break;
-            case 'nearlyFull':
-                color = 'color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))';
-                break;
-            case 'almostFull':
-                color = 'var(--tumaet-ui-state-warning)';
-                break;
-            default:
-                color = 'var(--tumaet-ui-state-success)';
-        }
-        return [color, 'var(--tumaet-ui-disabled-background)'];
+        const emptyColor = 'var(--artemis-control-disabled-background)';
+        return attendancePercentage === undefined ? [emptyColor] : [attendanceColor(attendancePercentage), emptyColor];
     }
 
     private computeTutorChatLink() {

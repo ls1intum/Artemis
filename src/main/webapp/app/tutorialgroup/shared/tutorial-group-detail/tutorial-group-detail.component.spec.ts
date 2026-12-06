@@ -494,7 +494,10 @@ describe('TutorialGroupDetailComponent', () => {
         fixture.detectChanges();
 
         // Without a capacity there is no percentage: the chart shows the average headcount.
-        expect(component.attendanceChartLabel()).toBe('Ø 7');
+        expect(component.attendanceChartLabel()).toBe('Ø 6.6');
+        mockTranslateService.use('de');
+        expect(component.attendanceChartLabel()).toBe('Ø 6,6');
+        mockTranslateService.use('en');
     });
 
     it('should compute correct pieChartData', () => {
@@ -534,16 +537,16 @@ describe('TutorialGroupDetailComponent', () => {
     });
 
     it.each([
-        { percentage: 60, color: 'var(--tumaet-ui-state-success)' },
-        { percentage: 70, color: 'var(--tumaet-ui-state-warning)' },
-        { percentage: 80, color: 'color-mix(in srgb, var(--tumaet-ui-state-warning) 50%, var(--tumaet-ui-state-danger))' },
-        { percentage: 90, color: 'var(--tumaet-ui-state-danger)' },
+        { percentage: 60, color: 'var(--success)' },
+        { percentage: 70, color: 'var(--warning)' },
+        { percentage: 80, color: 'color-mix(in srgb, var(--warning) 50%, var(--danger))' },
+        { percentage: 90, color: 'var(--danger)' },
     ])('should colour the pie chart for $percentage% attendance', ({ percentage, color }) => {
         const tutorialGroup = createTutorialGroupDetailData({ capacity: 10, averageAttendance: percentage / 10, attendancePercentage: percentage });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        expect(component.pieChartColors()).toEqual([color, 'var(--tumaet-ui-disabled-background)']);
+        expect(component.pieChartColors()).toEqual([color, 'var(--artemis-control-disabled-background)']);
     });
 
     it.each([
@@ -554,7 +557,7 @@ describe('TutorialGroupDetailComponent', () => {
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        expect(component.pieChartColors()).toEqual(['var(--tumaet-ui-disabled-background)']);
+        expect(component.pieChartColors()).toEqual(['var(--artemis-control-disabled-background)']);
     });
 
     it('should display no data available disclaimer if no average attendance available', () => {

@@ -23,7 +23,7 @@
                 "registrationsWithCapacity": "Registrierungen / Kapazität",
                 "channelReverse": "Kanal der Übungsgruppe {{ title }}",
                 "utilization": "Auslastung",
-                "utilizationHelp": "Durchschnittliche Anwesenheit geteilt durch Kapazität (falls definiert). Die durchschnittliche Anwesenheit bezieht sich auf die letzten drei Sitzungen, die stattgefunden haben und nicht abgesagt wurden. Falls keine Anwesenheit eingetragen wurde, wird die entsprechende Sitzung ignoriert und die Berechnung mit zwei, bzw. einer Sitzung durchgeführt.",
+                "utilizationHelp": "Durchschnittliche Anwesenheit in Prozent der Kapazität. In den Durchschnitt gehen die bis zu drei jüngsten abgeschlossenen Sitzungen mit erfasster Anwesenheit ein. Abgesagte Sitzungen werden übersprungen.",
                 "averageAttendance": "Durchschnittliche Anwesenheit: {{ averageAttendance }}",
                 "room": "Raum",
                 "schedule": "Termin",

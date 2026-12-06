@@ -28,7 +28,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { AccordionGroups, ChannelGroupCategory, SidebarCardElement, TimeGroupCategory } from 'app/foundation/types/sidebar';
 import { TutorialGroup } from 'app/tutorialgroup/shared/entities/tutorial-group.model';
-import { attendanceLevel, attendancePercentageLabel } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
+import { attendanceColor, attendancePercentageLabel } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
 import dayjs, { Dayjs } from 'dayjs/esm';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
@@ -494,7 +494,7 @@ export class CourseOverviewService {
 
     mapTutorialGroupToSidebarCardElement(tutorialGroup: TutorialGroup): SidebarCardElement {
         const [attendanceText, attendancePercentage] = this.computeAttendanceChipData(tutorialGroup);
-        const attendanceChipColor = this.computeAttendanceChipColor(attendancePercentage);
+        const attendanceChipColor = attendancePercentage === undefined ? undefined : attendanceColor(attendancePercentage);
         const [subtitleLeft, subtitleRight] = this.computeTutorialSidebarCardSubtitles(tutorialGroup.nextSession?.start, tutorialGroup.nextSession?.end);
         return {
             title: tutorialGroup.title ?? '',
@@ -522,22 +522,6 @@ export class CourseOverviewService {
             return [numberOfRegisteredUsers + ' / ' + capacity, (numberOfRegisteredUsers / capacity) * 100];
         }
         return [undefined, undefined];
-    }
-
-    private computeAttendanceChipColor(attendancePercentage?: number): string | undefined {
-        if (attendancePercentage === undefined) {
-            return undefined;
-        }
-        switch (attendanceLevel(attendancePercentage)) {
-            case 'overfull':
-                return 'var(--red)';
-            case 'nearlyFull':
-                return 'var(--orange)';
-            case 'almostFull':
-                return 'var(--yellow)';
-            default:
-                return 'var(--green)';
-        }
     }
 
     private computeTutorialSidebarCardSubtitles(start?: Dayjs, end?: Dayjs): [string?, string?] {

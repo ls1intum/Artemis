@@ -7,7 +7,6 @@ import { TutorialGroupUtilizationIndicatorComponent } from 'app/tutorialgroup/ma
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
-import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 
 describe('TutorialGroupUtilizationIndicatorComponent', () => {
     let component: TutorialGroupUtilizationIndicatorComponent;
@@ -52,13 +51,16 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
     });
 
     it('should write the average attendance with the decimal separator of the language', () => {
-        TestBed.inject(LocaleConversionService).locale = 'de';
-        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        const translate = TestBed.inject(TranslateService);
+        const instant = vi.spyOn(translate, 'instant');
         tutorialGroup.capacity = undefined;
         tutorialGroup.averageAttendance = 6.7;
         tutorialGroup.attendancePercentage = undefined;
         render(tutorialGroup);
 
+        expect(instant).toHaveBeenCalledWith('artemisApp.entities.tutorialGroup.averageAttendance', { averageAttendance: '6.7' });
+        translate.use('de');
+        fixture.detectChanges();
         expect(instant).toHaveBeenCalledWith('artemisApp.entities.tutorialGroup.averageAttendance', { averageAttendance: '6,7' });
     });
 

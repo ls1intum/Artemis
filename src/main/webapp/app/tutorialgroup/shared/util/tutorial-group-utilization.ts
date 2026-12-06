@@ -13,12 +13,6 @@ const NEARLY_FULL_PERCENTAGE = 80;
 /** Utilization from which on a group is overfull. */
 const OVERFULL_PERCENTAGE = 90;
 
-/** Number of decimal places shown for an average number of attendees. */
-export const AVERAGE_ATTENDANCE_FRACTION_DIGITS = 1;
-
-/** How close the attendance of a group is to its capacity. */
-export type TutorialGroupAttendanceLevel = 'normal' | 'almostFull' | 'nearlyFull' | 'overfull';
-
 /** The attendance figures the server sends with a tutorial group. They are computed once on the server, so every view shows the same numbers. */
 export interface TutorialGroupAttendanceFigures {
     /** Average attendance of the last three sessions that took place, not rounded. */
@@ -48,27 +42,27 @@ export function attendancePercentageLabel(attendancePercentage: number): string 
 /**
  * The average number of attendees for display, rounded to one decimal place.
  * @param averageAttendance the average the server computed
- * @returns the rounded value
+ * @param locale the language selected by the user
+ * @returns the localized average with at most one decimal place
  */
-export function formatAverageAttendance(averageAttendance: number): number {
-    const scale = 10 ** AVERAGE_ATTENDANCE_FRACTION_DIGITS;
-    return Math.round(averageAttendance * scale) / scale;
+export function formatAverageAttendance(averageAttendance: number, locale: string): string {
+    return averageAttendance.toLocaleString(locale, { maximumFractionDigits: 1 });
 }
 
 /**
  * How close the attendance is to the capacity. Every view colours its attendance indicator from this one definition.
  * @param attendancePercentage the percentage the server computed
- * @returns the level
+ * @returns the color for the attendance chip and chart
  */
-export function attendanceLevel(attendancePercentage: number): TutorialGroupAttendanceLevel {
+export function attendanceColor(attendancePercentage: number): string {
     if (attendancePercentage >= OVERFULL_PERCENTAGE) {
-        return 'overfull';
+        return 'var(--danger)';
     }
     if (attendancePercentage >= NEARLY_FULL_PERCENTAGE) {
-        return 'nearlyFull';
+        return 'color-mix(in srgb, var(--warning) 50%, var(--danger))';
     }
     if (attendancePercentage >= ALMOST_FULL_PERCENTAGE) {
-        return 'almostFull';
+        return 'var(--warning)';
     }
-    return 'normal';
+    return 'var(--success)';
 }
