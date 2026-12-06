@@ -1484,15 +1484,14 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
      * @throws BadRequestAlertException if the quiz belongs to an exam or has not ended yet
      */
     public void updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
-        QuizExercise quizExercise = quizExerciseRepository.findByIdWithCategoriesElseThrow(quizExerciseId);
+        QuizExercise quizExercise = quizExerciseRepository.findByIdElseThrow(quizExerciseId);
         if (quizExercise.isExamExercise()) {
             throw new BadRequestAlertException("Exam quiz exercises have no categories", ENTITY_NAME, "notAllowedInExam");
         }
         if (!quizExercise.isQuizEnded()) {
             throw new BadRequestAlertException("Before the quiz has ended, change the categories by editing the quiz", ENTITY_NAME, "quizNotEnded");
         }
-        quizExercise.setCategories(new HashSet<>(categories));
-        quizExerciseRepository.save(quizExercise);
+        quizExerciseRepository.replaceCategories(quizExerciseId, categories);
     }
 
     /**

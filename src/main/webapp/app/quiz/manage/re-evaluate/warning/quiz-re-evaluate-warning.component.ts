@@ -23,7 +23,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 })
 export class QuizReEvaluateWarningComponent implements OnInit {
     private dialogRef = inject(TumAetUiDialogRef<boolean>);
-    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File> }>);
+    private dialogConfig = inject(TumAetUiDialogConfig<{ quizExercise: QuizExercise; files: Map<string, File>; isCourseQuiz: boolean }>);
     private quizExerciseService = inject(QuizExerciseService);
     private quizExerciseEvaluationApi = inject(QuizExerciseEvaluationApi);
     private navigationUtilService = inject(ArtemisNavigationUtilService);
@@ -259,16 +259,18 @@ export class QuizReEvaluateWarningComponent implements OnInit {
     confirmChange(): void {
         this.busy.set(true);
 
-        this.quizExerciseEvaluationApi.reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise), toNamedFiles(this.files)).subscribe({
-            next: () => {
-                this.busy.set(false);
-                this.successful.set(true);
-            },
-            error: () => {
-                this.busy.set(false);
-                this.failed.set(true);
-            },
-        });
+        this.quizExerciseEvaluationApi
+            .reEvaluateQuizExercise(this.quizExercise.id!, toQuizExerciseReEvaluate(this.quizExercise, this.dialogConfig.data!.isCourseQuiz), toNamedFiles(this.files))
+            .subscribe({
+                next: () => {
+                    this.busy.set(false);
+                    this.successful.set(true);
+                },
+                error: () => {
+                    this.busy.set(false);
+                    this.failed.set(true);
+                },
+            });
     }
 
     /**

@@ -598,10 +598,14 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
             return;
         }
         this.isSaving.set(true);
-        this.quizExerciseService.updateCategoriesAfterEnd(this.quizExercise().id!, this.exerciseCategories()).subscribe({
+        const sentCategories = this.exerciseCategories();
+        this.quizExerciseService.updateCategoriesAfterEnd(this.quizExercise().id!, sentCategories).subscribe({
             next: () => {
                 this.isSaving.set(false);
-                this.categoriesChangedAfterEnd.set(false);
+                // Categories changed while the request was in flight are still unsaved.
+                if (this.exerciseCategories() === sentCategories) {
+                    this.categoriesChangedAfterEnd.set(false);
+                }
                 this.alertService.success('artemisApp.quizExercise.edit.saved');
             },
             error: (error: HttpErrorResponse) => {

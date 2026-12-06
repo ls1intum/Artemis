@@ -50,7 +50,7 @@
                         </button>
                     </div>
                 </div>
-                @if (quizExercise().course) {
+                @if (isCourseQuiz()) {
                     <div class="relative mb-6">
                         <label class="text-base font-bold" for="field_categories">{{ 'artemisApp.exercise.categories' | artemisTranslate }}</label>
                         <jhi-help-icon text="artemisApp.exercise.categoriesTooltip" />

@@ -32,7 +32,7 @@ import { LocalStorageService } from 'app/foundation/service/local-storage.servic
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { MockRouter } from 'src/test/javascript/spec/helpers/mocks/mock-router';
 import { MockTranslateService } from 'src/test/javascript/spec/helpers/mocks/service/mock-translate.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
@@ -918,6 +918,20 @@ describe('QuizExerciseUpdateComponent', () => {
 
                 expect(comp.categoriesChangedAfterEnd()).toBe(true);
                 expect(comp.isSaving()).toBe(false);
+            });
+
+            it('keeps a change made while the save is in flight', () => {
+                setEndedCourseQuiz();
+                const response = new Subject<void>();
+                vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(response);
+                comp.updateCategories(categories);
+
+                comp.saveCategoriesAfterEnd();
+                comp.updateCategories([]);
+                response.next();
+
+                expect(comp.categoriesChangedAfterEnd()).toBe(true);
+                expect(comp.canDeactivate()).toBe(false);
             });
         });
 

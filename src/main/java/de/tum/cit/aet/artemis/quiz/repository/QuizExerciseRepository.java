@@ -207,14 +207,17 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     }
 
     /**
-     * Get one quiz exercise by id with its categories, but without its questions, so that saving it leaves the questions untouched.
+     * Replaces the categories of a quiz exercise. Only the category rows change: the exercise is loaded and changed in one transaction, so
+     * no other field is written back and concurrent changes to the exercise are kept.
      *
-     * @param quizExerciseId the id of the entity
-     * @return the entity
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categories     the new categories
      */
-    @NonNull
-    default QuizExercise findByIdWithCategoriesElseThrow(Long quizExerciseId) {
-        return getValueElseThrow(findWithEagerCategoriesById(quizExerciseId), quizExerciseId);
+    @Transactional // ok because the categories are loaded and replaced in one unit, so only the category rows change
+    default void replaceCategories(long quizExerciseId, Set<String> categories) {
+        QuizExercise quizExercise = getValueElseThrow(findWithEagerCategoriesById(quizExerciseId), quizExerciseId);
+        quizExercise.getCategories().clear();
+        quizExercise.getCategories().addAll(categories);
     }
 
     @NonNull

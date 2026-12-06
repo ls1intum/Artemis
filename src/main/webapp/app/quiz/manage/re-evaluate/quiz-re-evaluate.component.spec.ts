@@ -361,7 +361,7 @@ describe('QuizExercise Re-evaluate Component', () => {
         expect(comp.pendingChanges()).toBe(true);
         comp.save();
         await Promise.resolve();
-        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]));
+        expect(open).toHaveBeenCalledWith(expect.anything(), comp.quizExercise(), new Map([['diagram.png', file]]), comp.isCourseQuiz());
         close.next(confirmed);
         expect(comp.pendingChanges()).toBe(!confirmed);
         expect(comp.savedEntity.title).toBe(confirmed ? 'Changed title' : 'Fresh quiz');

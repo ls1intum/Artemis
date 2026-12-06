@@ -85,6 +85,8 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
     readonly duration = signal<Duration>(new Duration(0, 0));
     readonly exerciseCategories = signal<ExerciseCategory[]>([]);
     readonly existingCategories = signal<ExerciseCategory[]>([]);
+    // An exam quiz also carries its course, so the route tells whether it belongs to an exam.
+    readonly isCourseQuiz = signal(false);
 
     // Icons
     faUndo = faUndo;
@@ -95,6 +97,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
             (isExamExerciseRoute(this.route.snapshot) ? this.quizExerciseService.findForExam(params['exerciseId']) : this.quizExerciseService.find(params['exerciseId'])).subscribe(
                 (quizExercise) => {
                     this.quizExercise.set(quizExercise);
+                    this.isCourseQuiz.set(!isExamExerciseRoute(this.route.snapshot) && !!quizExercise.course);
                     this.prepareEntity(this.quizExercise());
                     this.savedEntity = deepClone(this.quizExercise());
                     this.updateDuration();
@@ -159,7 +162,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
                 files.set(filename, value.file);
             });
         }
-        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files).then((res) => {
+        void this.popupService.open(QuizReEvaluateWarningComponent, this.quizExercise(), files, this.isCourseQuiz()).then((res) => {
             res?.onClose.subscribe((confirmed) => {
                 if (confirmed) {
                     this.savedEntity = deepClone(this.quizExercise());
@@ -204,7 +207,7 @@ export class QuizReEvaluateComponent extends QuizExerciseValidationDirective imp
      */
     private loadCategories(): void {
         const courseId = this.quizExercise().course?.id;
-        if (courseId === undefined) {
+        if (!this.isCourseQuiz() || courseId === undefined) {
             return;
         }
         this.exerciseCategories.set(this.quizExercise().categories ?? []);

@@ -62,7 +62,7 @@ describe('QuizExercisePopupService', () => {
         const openSpy = vi.spyOn(dialogService, 'open').mockReturnValue(ref);
         const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-        const result = await service.open(MockModalComponent, quizExercise, files);
+        const result = await service.open(MockModalComponent, quizExercise, files, true);
 
         expect(result).toBe(ref);
         // Assert the full dialog-option contract: dismissableMask false keeps the dialog open on a backdrop click, and the
@@ -73,7 +73,7 @@ describe('QuizExercisePopupService', () => {
             dismissableMask: false,
             showHeader: false,
             ariaLabel: 'artemisApp.quizExercise.re-evaluate.warning.warning',
-            data: { quizExercise, files },
+            data: { quizExercise, files, isCourseQuiz: true },
         });
 
         // re-evaluate result navigates to the quiz exercises overview
@@ -87,7 +87,7 @@ describe('QuizExercisePopupService', () => {
         vi.spyOn(dialogService, 'open').mockReturnValue(ref);
         const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-        await service.open(MockModalComponent, quizExercise, files);
+        await service.open(MockModalComponent, quizExercise, files, true);
 
         onClose.next('re-evaluate');
         expect(navigateSpy).toHaveBeenCalledWith(['/course-management/123/quiz-exercises']);
@@ -99,7 +99,7 @@ describe('QuizExercisePopupService', () => {
         vi.spyOn(dialogService, 'open').mockReturnValue(ref);
         const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-        await service.open(MockModalComponent, quizExercise, files);
+        await service.open(MockModalComponent, quizExercise, files, true);
 
         onClose.next('other');
         expect(navigateSpy).toHaveBeenCalledWith([{ outlets: { popup: null } }], { replaceUrl: true, queryParamsHandling: 'merge' });
@@ -111,7 +111,7 @@ describe('QuizExercisePopupService', () => {
         vi.spyOn(dialogService, 'open').mockReturnValue(ref);
         const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-        await service.open(MockModalComponent, quizExercise, files);
+        await service.open(MockModalComponent, quizExercise, files, true);
 
         onClose.next(undefined);
         expect(navigateSpy).toHaveBeenCalledWith([{ outlets: { popup: null } }], { replaceUrl: true, queryParamsHandling: 'merge' });
@@ -123,8 +123,8 @@ describe('QuizExercisePopupService', () => {
 
         const openSpy = vi.spyOn(dialogService, 'open').mockReturnValue(ref);
 
-        const firstResult = await service.open(MockModalComponent, quizExercise, files);
-        const secondResult = await service.open(MockModalComponent, quizExercise, files);
+        const firstResult = await service.open(MockModalComponent, quizExercise, files, true);
+        const secondResult = await service.open(MockModalComponent, quizExercise, files, true);
 
         expect(firstResult).toBe(secondResult);
         expect(openSpy).toHaveBeenCalledOnce();
@@ -138,14 +138,14 @@ describe('QuizExercisePopupService', () => {
         const openSpy = vi.spyOn(dialogService, 'open').mockReturnValueOnce(first.ref).mockReturnValueOnce(second.ref);
         vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
-        const firstResult = await service.open(MockModalComponent, quizExercise, files);
+        const firstResult = await service.open(MockModalComponent, quizExercise, files, true);
         expect(firstResult).toBe(first.ref);
         expect(openSpy).toHaveBeenCalledOnce();
 
         // Closing via the 're-evaluate' path must clear the cached singleton ref.
         first.onClose.next('re-evaluate');
 
-        const secondResult = await service.open(MockModalComponent, quizExercise, files);
+        const secondResult = await service.open(MockModalComponent, quizExercise, files, true);
         expect(secondResult).toBe(second.ref);
         expect(secondResult).not.toBe(firstResult);
         expect(openSpy).toHaveBeenCalledTimes(2);
