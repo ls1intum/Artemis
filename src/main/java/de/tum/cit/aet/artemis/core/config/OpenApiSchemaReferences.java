@@ -41,8 +41,8 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
  * <li>A generic type has the name of its type arguments appended, so {@code SearchTermPageableSearchDTO<String>} is called
  * {@code SearchTermPageableSearchDTOString}. It contains a DTO, but does not end with the suffix, and is kept under that name. A generic
  * type that ends with a DTO, {@code SearchResultPageDTO<SimpleLectureDTO>}, is stripped like any other name.</li>
- * <li>Every other schema (entities, view models, helper types) is dropped, unless it is listed in {@link #KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX}.
- * A reference to a dropped schema is reported by {@link #unresolvedReferences}.</li>
+ * <li>Every other schema (entities, view models, helper types) is dropped. A type that a DTO needs in the specification is renamed to end with
+ * {@code DTO}. A reference to a dropped schema is reported by {@link #unresolvedReferences}.</li>
  * </ul>
  */
 public final class OpenApiSchemaReferences {
@@ -59,12 +59,6 @@ public final class OpenApiSchemaReferences {
      */
     private static final Pattern DTO_FOLLOWED_BY_TYPE_ARGUMENT = Pattern.compile(".*DTO[A-Z0-9].*");
 
-    /**
-     * Schemas without the suffix that are part of the specification nevertheless, because DTOs reference them. This is deliberately a decision per
-     * schema: whoever adds an entry accepts the type as part of the generated client. Prefer renaming the Java type to end with {@code DTO}.
-     */
-    private static final Set<String> KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX = Set.of();
-
     private OpenApiSchemaReferences() {
         // utility class
     }
@@ -79,7 +73,7 @@ public final class OpenApiSchemaReferences {
         if (springdocName.endsWith(DTO_SUFFIX)) {
             return Optional.of(springdocName.substring(0, springdocName.length() - DTO_SUFFIX.length()));
         }
-        if (DTO_FOLLOWED_BY_TYPE_ARGUMENT.matcher(springdocName).matches() || KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX.contains(springdocName)) {
+        if (DTO_FOLLOWED_BY_TYPE_ARGUMENT.matcher(springdocName).matches()) {
             return Optional.of(springdocName);
         }
         return Optional.empty();

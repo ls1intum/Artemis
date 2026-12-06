@@ -67,8 +67,7 @@ An operation whose request or response body is not a DTO is left out of the spec
 Therefore `pruneOpenApiSpec` fails and names the type and the first place that refers to it. To fix it:
 
 - let the Java type end with `DTO`, or
-- hide the member with `@Hidden` or `@JsonIgnore`, or
-- list the type in `KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX` in `OpenApiSchemaReferences` if it has to keep its name. The type then becomes part of the generated client.
+- hide the member with `@Hidden` or `@JsonIgnore`.
 
 A running server logs a warning for every `$ref` that points at a schema that is not in the document, which helps when you read `/api-docs` directly.
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -109,6 +110,12 @@ class OpenApiSchemaReferencesTest {
         assertThat(operation.getParameters().getFirst().getSchema().get$ref()).isEqualTo(SCHEMAS + "SearchTermPageableSearchDTOString");
         assertThat(operation.getResponses().get("200").getContent().get("application/json").getSchema().get$ref()).isEqualTo(SCHEMAS + "SearchResultPageDTOSimpleLecture");
         assertThat(OpenApiSchemaReferences.unresolvedReferences(openApi)).isEmpty();
+    }
+
+    @Test
+    void twoSchemasWithTheSameNameInTheSpecificationAreRejected() {
+        assertThatThrownBy(() -> OpenApiSchemaReferences.specificationNames(List.of("FooDTOBar", "FooDTOBarDTO"))).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("FooDTOBar").hasMessageContaining("FooDTOBarDTO");
     }
 
     @Test
