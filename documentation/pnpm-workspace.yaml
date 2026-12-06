@@ -88,7 +88,7 @@ overrides:
   websocket-driver: '0.7.5'
   # Must stay >= 7.5.14 and >= 8.23.0 respectively, which fixed GHSA-37g9-w4hg-h9qr.
   'ws@>=7.0.0 <7.5.14': '7.5.14'
-  'ws@>=8.0.0 <8.23.0': '8.23.0'
+  'ws@>=8.0.0 <8.23.0': '8.23.1'
 
 # Share the root/UI depth guard with Docusaurus's chokidar and glob tooling.
 # Version-based audit findings remain visible until upstream ships a fix.
