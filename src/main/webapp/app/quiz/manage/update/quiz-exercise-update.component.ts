@@ -198,6 +198,13 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
 
     /** Status constants **/
     readonly isSaving = signal(false);
+    /** Set while the categories of an ended quiz differ from the saved ones. */
+    readonly categoriesChangedAfterEnd = signal(false);
+    /** Whether the page offers only the categories for editing: a saved course quiz has ended, so the rest of it is locked. */
+    readonly canEditCategoriesAfterEnd = computed<boolean>(() => {
+        const quizExercise = this.quizExercise();
+        return !this.isExamMode() && !this.isImport() && !!quizExercise?.id && !!quizExercise.course && !!quizExercise.quizEnded;
+    });
     scheduleQuizStart = false;
 
     readonly exerciseCategories = signal<ExerciseCategory[]>([]);
@@ -576,7 +583,32 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
     updateCategories(categories: ExerciseCategory[]) {
         this.quizExercise().categories = categories;
         this.exerciseCategories.set(categories);
-        this.cacheValidation();
+        if (this.canEditCategoriesAfterEnd()) {
+            this.categoriesChangedAfterEnd.set(true);
+        } else {
+            this.cacheValidation();
+        }
+    }
+
+    /**
+     * Saves only the categories of a course quiz that has ended, without touching its questions or results.
+     */
+    saveCategoriesAfterEnd(): void {
+        if (!this.canEditCategoriesAfterEnd() || !this.categoriesChangedAfterEnd() || this.isSaving()) {
+            return;
+        }
+        this.isSaving.set(true);
+        this.quizExerciseService.updateCategoriesAfterEnd(this.quizExercise().id!, this.exerciseCategories()).subscribe({
+            next: () => {
+                this.isSaving.set(false);
+                this.categoriesChangedAfterEnd.set(false);
+                this.alertService.success('artemisApp.quizExercise.edit.saved');
+            },
+            error: (error: HttpErrorResponse) => {
+                this.isSaving.set(false);
+                onError(this.alertService, error);
+            },
+        });
     }
 
     /**
@@ -598,7 +630,7 @@ export class QuizExerciseUpdateComponent extends QuizExerciseValidationDirective
      */
     canDeactivate(): boolean {
         if (!this.quizExercise()?.isEditable) {
-            return true;
+            return !this.categoriesChangedAfterEnd();
         }
         return !this.pendingChangesCache();
     }

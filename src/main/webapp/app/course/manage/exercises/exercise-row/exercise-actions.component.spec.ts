@@ -302,12 +302,12 @@ describe('ExerciseActionsComponent', () => {
             expect(component.mainActions().map((a) => a.id)).not.toContain('edit');
         });
 
-        it('disables edit for a quiz that has ended', () => {
-            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, quizEnded: true, isEditable: true } as QuizExercise;
+        it('keeps edit enabled for a quiz that has ended, so its categories can still be changed', () => {
+            const quiz = { id: 2, type: ExerciseType.QUIZ, isAtLeastEditor: true, quizEnded: true, isEditable: false } as QuizExercise;
             fixture.componentRef.setInput('exercise', quiz);
             const edit = component.mainActions().find((a) => a.id === 'edit');
-            expect(edit?.disabled).toBe(true);
-            expect(edit?.disabledTooltip).toBe('artemisApp.quizExercise.edit.editNotPossibleAfterEnd');
+            expect(edit?.disabled).toBeUndefined();
+            expect(edit?.disabledTooltip).toBeUndefined();
         });
 
         it('disables edit for an active quiz that is not editable', () => {

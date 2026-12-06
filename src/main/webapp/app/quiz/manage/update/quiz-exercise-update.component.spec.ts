@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -863,6 +863,61 @@ describe('QuizExerciseUpdateComponent', () => {
                 const expected = [exerciseCategory1, exerciseCategory2];
                 comp.updateCategories([exerciseCategory1, exerciseCategory2]);
                 expect(comp.quizExercise().categories).toEqual(expected);
+            });
+        });
+
+        describe('categories after the quiz has ended', () => {
+            const categories = [new ExerciseCategory('Week 2', '#6ae8ac')];
+
+            const setEndedCourseQuiz = () => {
+                const endedQuiz = new QuizExercise(course, undefined);
+                endedQuiz.id = 789;
+                endedQuiz.quizEnded = true;
+                endedQuiz.isEditable = false;
+                comp.quizExercise.set(endedQuiz);
+            };
+
+            it('offers only the categories for an ended course quiz', () => {
+                setEndedCourseQuiz();
+                expect(comp.canEditCategoriesAfterEnd()).toBe(true);
+
+                comp.isExamMode.set(true);
+                expect(comp.canEditCategoriesAfterEnd()).toBe(false);
+            });
+
+            it('tracks unsaved category changes and blocks leaving the page', () => {
+                setEndedCourseQuiz();
+                comp.updateCategories(categories);
+                expect(comp.categoriesChangedAfterEnd()).toBe(true);
+                expect(comp.canDeactivate()).toBe(false);
+            });
+
+            it('saves only the categories', () => {
+                setEndedCourseQuiz();
+                const updateCategoriesStub = vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(of(undefined));
+                const fullUpdateStub = vi.spyOn(quizExerciseService, 'update');
+                const successStub = vi.spyOn(alertService, 'success');
+                comp.updateCategories(categories);
+
+                comp.saveCategoriesAfterEnd();
+
+                expect(updateCategoriesStub).toHaveBeenCalledExactlyOnceWith(789, categories);
+                expect(fullUpdateStub).not.toHaveBeenCalled();
+                expect(successStub).toHaveBeenCalledOnce();
+                expect(comp.categoriesChangedAfterEnd()).toBe(false);
+                expect(comp.isSaving()).toBe(false);
+                expect(comp.canDeactivate()).toBe(true);
+            });
+
+            it('keeps the changes when saving fails', () => {
+                setEndedCourseQuiz();
+                vi.spyOn(quizExerciseService, 'updateCategoriesAfterEnd').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+                comp.updateCategories(categories);
+
+                comp.saveCategoriesAfterEnd();
+
+                expect(comp.categoriesChangedAfterEnd()).toBe(true);
+                expect(comp.isSaving()).toBe(false);
             });
         });
 

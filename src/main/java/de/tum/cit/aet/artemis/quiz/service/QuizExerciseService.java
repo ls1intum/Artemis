@@ -1475,6 +1475,27 @@ public class QuizExerciseService extends QuizService<QuizExercise> {
     }
 
     /**
+     * Replaces the categories of a course quiz that has ended. Editing the rest of the quiz stays locked after its end, but the
+     * categories only organize the exercise list and do not affect any submission or result, so they remain editable.
+     * The quiz is loaded without its questions, so saving it neither touches the questions nor recalculates any result.
+     *
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categories     the new categories, each serialized as a JSON document; an empty set removes all categories
+     * @throws BadRequestAlertException if the quiz belongs to an exam or has not ended yet
+     */
+    public void updateCategoriesAfterEnd(long quizExerciseId, Set<String> categories) {
+        QuizExercise quizExercise = quizExerciseRepository.findByIdWithCategoriesElseThrow(quizExerciseId);
+        if (quizExercise.isExamExercise()) {
+            throw new BadRequestAlertException("Exam quiz exercises have no categories", ENTITY_NAME, "notAllowedInExam");
+        }
+        if (!quizExercise.isQuizEnded()) {
+            throw new BadRequestAlertException("Before the quiz has ended, change the categories by editing the quiz", ENTITY_NAME, "quizNotEnded");
+        }
+        quizExercise.setCategories(new HashSet<>(categories));
+        quizExerciseRepository.save(quizExercise);
+    }
+
+    /**
      * Determines if the given quiz exercise is editable.
      * For exam exercises, the quiz is not editable once the exam has started.
      * For course exercises, the quiz is not editable if any batch has started or the quiz has ended.

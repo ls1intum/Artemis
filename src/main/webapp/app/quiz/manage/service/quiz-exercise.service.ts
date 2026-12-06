@@ -19,8 +19,10 @@ import {
     toQuizStatisticsOverview,
 } from 'app/quiz/shared/util/generated-quiz-exercise.util';
 import { toUpdateQuizExercise } from 'app/quiz/shared/util/quiz-exercise-update-request.util';
-import { toNamedFiles, toQuizExerciseCreate } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
+import { toCategoryStrings, toNamedFiles, toQuizExerciseCreate } from 'app/quiz/shared/util/quiz-exercise-creation-request.util';
 import { QuizExerciseCreationUpdateApi } from 'app/openapi/api/quiz-exercise-creation-update-api';
+import { QuizExerciseApi } from 'app/openapi/api/quiz-exercise-api';
+import { ExerciseCategory } from 'app/exercise/shared/entities/exercise/exercise-category.model';
 import { QuizExerciseDetails } from 'app/openapi/model/quiz-exercise-details';
 import { QuizPointStatisticsResponse, QuizQuestionStatisticResponse, QuizStatisticsOverviewResponse } from 'app/quiz/manage/statistics/quiz-statistics-response.model';
 
@@ -32,6 +34,7 @@ export class QuizExerciseService {
     private quizExerciseRetrievalApi = inject(QuizExerciseRetrievalApi);
     private quizStatisticsApi = inject(QuizStatisticsApi);
     private quizExerciseCreationUpdateApi = inject(QuizExerciseCreationUpdateApi);
+    private quizExerciseApi = inject(QuizExerciseApi);
 
     /**
      * Create the given quiz exercise
@@ -63,6 +66,15 @@ export class QuizExerciseService {
         return this.quizExerciseCreationUpdateApi
             .updateQuizExercise(id, toUpdateQuizExercise(quizExercise), notificationText, toNamedFiles(files))
             .pipe(map((updated) => this.prepareForClient(toQuizExercise(updated))));
+    }
+
+    /**
+     * Replace the categories of a course quiz that has ended; the rest of the quiz can no longer be edited then.
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categories the new categories; an empty array removes all of them
+     */
+    updateCategoriesAfterEnd(quizExerciseId: number, categories: ExerciseCategory[]): Observable<void> {
+        return this.quizExerciseApi.updateQuizExerciseCategories(quizExerciseId, { categories: toCategoryStrings(categories) ?? [] });
     }
 
     /**

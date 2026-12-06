@@ -101,6 +101,9 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @EntityGraph(type = LOAD, attributePaths = { "quizBatches" })
     Optional<QuizExercise> findWithEagerBatchesById(Long quizExerciseId);
 
+    @EntityGraph(type = LOAD, attributePaths = { "categories" })
+    Optional<QuizExercise> findWithEagerCategoriesById(Long quizExerciseId);
+
     @Query("""
             SELECT q
             FROM QuizExercise q
@@ -201,6 +204,17 @@ public interface QuizExerciseRepository extends ArtemisJpaRepository<QuizExercis
     @NonNull
     default QuizExercise findByIdWithQuestionsAndBatchesElseThrow(Long quizExerciseId) {
         return getValueElseThrow(findWithEagerQuestionsAndBatchesById(quizExerciseId), quizExerciseId);
+    }
+
+    /**
+     * Get one quiz exercise by id with its categories, but without its questions, so that saving it leaves the questions untouched.
+     *
+     * @param quizExerciseId the id of the entity
+     * @return the entity
+     */
+    @NonNull
+    default QuizExercise findByIdWithCategoriesElseThrow(Long quizExerciseId) {
+        return getValueElseThrow(findWithEagerCategoriesById(quizExerciseId), quizExerciseId);
     }
 
     @NonNull

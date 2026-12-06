@@ -262,6 +262,22 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/QuizExerciseDates'}
+  /api/quiz/quiz-exercises/{quizExerciseId}/categories:
+    put:
+      tags: [quiz-exercise]
+      operationId: updateQuizExerciseCategories
+      parameters:
+      - name: quizExerciseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizExerciseCategories'}
+        required: true
+      responses:
+        '200': {description: OK}
   /api/quiz/quiz-exercises/{quizExerciseId}/add-batch:
     put:
       tags: [quiz-exercise-batch]
@@ -5507,6 +5523,13 @@ components:
           type: string
           enum: [DISABLED, COMMUNICATION_AND_MESSAGING, COMMUNICATION_ONLY]
         athenaFormativeFeedbackEnabled: {type: boolean}
+    QuizExerciseCategories:
+      type: object
+      properties:
+        categories:
+          type: array
+          items: {type: string}
+          uniqueItems: true
     QuizExerciseDates:
       type: object
       properties:

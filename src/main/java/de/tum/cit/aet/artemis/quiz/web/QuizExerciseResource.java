@@ -7,6 +7,8 @@ import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 
+import jakarta.validation.Valid;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,6 +46,7 @@ import de.tum.cit.aet.artemis.exercise.service.ExerciseVersionService;
 import de.tum.cit.aet.artemis.quiz.domain.QuizAction;
 import de.tum.cit.aet.artemis.quiz.domain.QuizExercise;
 import de.tum.cit.aet.artemis.quiz.domain.QuizMode;
+import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseCategoriesDTO;
 import de.tum.cit.aet.artemis.quiz.dto.exercise.QuizExerciseDatesDTO;
 import de.tum.cit.aet.artemis.quiz.repository.QuizBatchRepository;
 import de.tum.cit.aet.artemis.quiz.repository.QuizExerciseRepository;
@@ -166,6 +170,21 @@ public class QuizExerciseResource {
     @EnforceAtLeastInstructorInExercise(resourceIdFieldName = "quizExerciseId")
     public ResponseEntity<QuizExerciseDatesDTO> endQuizExercise(@PathVariable Long quizExerciseId) {
         return performQuizAction(quizExerciseId, QuizAction.END_NOW);
+    }
+
+    /**
+     * PUT /quiz-exercises/:quizExerciseId/categories : replaces the categories of a course quiz that has ended, while the rest of the quiz stays locked.
+     *
+     * @param quizExerciseId the id of the quiz exercise
+     * @param categoriesDTO  the new categories
+     * @return the response entity with status 200 (OK), or 400 (Bad Request) for an exam quiz or a quiz that has not ended yet
+     */
+    @PutMapping("quiz-exercises/{quizExerciseId}/categories")
+    @EnforceAtLeastEditorInExercise(resourceIdFieldName = "quizExerciseId")
+    public ResponseEntity<Void> updateQuizExerciseCategories(@PathVariable long quizExerciseId, @RequestBody @Valid QuizExerciseCategoriesDTO categoriesDTO) {
+        log.debug("REST request to update the categories of quiz exercise {}", quizExerciseId);
+        quizExerciseService.updateCategoriesAfterEnd(quizExerciseId, categoriesDTO.categories());
+        return ResponseEntity.ok().build();
     }
 
     private ResponseEntity<QuizExerciseDatesDTO> performQuizAction(Long quizExerciseId, QuizAction action) {
