@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, inject, input, signal, viewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { ExerciseSubmission } from 'app/exercise/shared/exercise-submission.interface';
 import { IncludedInScoreBadgeComponent } from 'app/exercise/exercise-headers/included-in-score-badge/included-in-score-badge.component';
 import { UpdatingResultComponent } from 'app/exercise/result/updating-result/updating-result.component';
@@ -81,6 +81,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
     readonly loadingParticipation = signal(false);
     readonly participationCouldNotBeFetched = signal(false);
     readonly repositoryIsLocked = signal(false);
+    readonly canSubmitExercise = computed(() => !!this.participation() && !this.repositoryIsLocked());
     // Written only in a template event handler, which schedules change detection itself — may stay plain.
     showEditorInstructions = true;
     readonly latestResult = signal<Result | undefined>(undefined);

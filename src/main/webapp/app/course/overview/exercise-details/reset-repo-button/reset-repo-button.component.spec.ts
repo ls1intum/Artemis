@@ -89,6 +89,11 @@ describe('JhiResetRepoButtonComponent', () => {
             exercise: { dueDate: dayjs().subtract(1, 'day') },
             shouldShowButton: true,
         },
+        {
+            participations: [{ testRun: true, initializationState: InitializationState.INITIALIZED }],
+            exercise: { course: { endDate: dayjs().subtract(1, 'day') }, dueDate: dayjs().subtract(2, 'days') },
+            shouldShowButton: false,
+        },
     ])('should show button for correct configurations', ({ participations, exercise, shouldShowButton }) => {
         fixture.componentRef.setInput('exercise', exercise as ProgrammingExercise);
         fixture.componentRef.setInput('participations', participations);
@@ -120,6 +125,23 @@ describe('JhiResetRepoButtonComponent', () => {
         resetSubject.next();
 
         expect(resetRepositoryStub).toHaveBeenCalledWith(expectedResetId, gradedParticipationId);
+    });
+
+    it('resets the graded repository when its extension outlasts the course and a practice repository exists', () => {
+        fixture.componentRef.setInput('exercise', { course: { endDate: dayjs().subtract(1, 'day') }, dueDate: dayjs().subtract(2, 'days') });
+        fixture.componentRef.setInput('participations', [
+            { ...gradedParticipation, initializationState: InitializationState.INITIALIZED, individualDueDate: dayjs().add(1, 'day') },
+            { ...practiceParticipation, initializationState: InitializationState.INITIALIZED },
+        ]);
+        fixture.componentRef.setInput('smallButtons', false);
+        TestBed.tick();
+        fixture.detectChanges();
+
+        expect(fixture.debugElement.query(By.css('[data-testid="reset-repository-action"]'))).toBeTruthy();
+        resetRepositoryStub.mockReturnValue(new Subject<void>());
+        comp.resetRepository();
+
+        expect(resetRepositoryStub).toHaveBeenCalledWith(gradedParticipation.id, undefined);
     });
 
     it('should ignore a second reset while a reset is in flight and allow a new one afterwards', () => {

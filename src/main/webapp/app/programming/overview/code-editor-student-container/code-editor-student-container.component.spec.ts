@@ -102,6 +102,7 @@ describe('CodeEditorStudentContainerComponent', () => {
         comp.ngOnInit();
 
         expect(comp.repositoryIsLocked()).toBe(ended);
+        expect(comp.canSubmitExercise()).toBe(!ended);
     });
 
     it.each([undefined, { active: false } as SubmissionPolicy])(

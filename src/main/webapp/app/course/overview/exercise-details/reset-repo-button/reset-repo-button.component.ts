@@ -6,7 +6,7 @@ import { ProgrammingExercise } from 'app/programming/shared/entities/programming
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { ProgrammingExerciseParticipationService } from 'app/programming/manage/services/programming-exercise-participation.service';
 import { InitializationState } from 'app/exercise/shared/entities/participation/participation.model';
-import { getExerciseDueDate } from 'app/exercise/util/exercise.utils';
+import { getExerciseDueDate, isCourseEnded } from 'app/exercise/util/exercise.utils';
 import { finalize } from 'rxjs/operators';
 import { AlertService } from 'app/foundation/service/alert.service';
 import dayjs from 'dayjs/esm';
@@ -71,7 +71,7 @@ export class ResetRepoButtonComponent {
                 }
                 const gradedParticipation = this.participationService.getSpecificStudentParticipation(participations, false);
                 this._gradedParticipation.set(gradedParticipation);
-                this._practiceParticipation.set(this.participationService.getSpecificStudentParticipation(participations, true));
+                this._practiceParticipation.set(isCourseEnded(exercise) ? undefined : this.participationService.getSpecificStudentParticipation(participations, true));
                 const individualDueDate = getExerciseDueDate(exercise, gradedParticipation);
                 this._beforeIndividualDueDate.set(!individualDueDate || dayjs().isBefore(individualDueDate));
             });
