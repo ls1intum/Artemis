@@ -21,6 +21,7 @@ import { SubmissionPolicy } from 'app/exercise/shared/entities/submission/submis
 import { ChatServiceMode, IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisBaseChatbotComponent } from 'app/iris/overview/base-chatbot/iris-base-chatbot.component';
 import { IrisLogoComponent, IrisLogoSize } from 'app/iris/overview/iris-logo/iris-logo.component';
+import { IrisPanelNotificationsDirective } from 'app/iris/overview/iris-panel-notifications/iris-panel-notifications.directive';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ResetRepoButtonComponent } from 'app/course/overview/exercise-details/reset-repo-button/reset-repo-button.component';
 import { ComplaintsStudentViewComponent } from 'app/assessment/overview/complaints-for-students/complaints-student-view.component';
@@ -51,6 +52,7 @@ import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelec
         RouterLink,
         ResizablePanelsComponent,
         PanelDirective,
+        IrisPanelNotificationsDirective,
         ExerciseHeadersInformationComponent,
         ProblemStatementComponent,
         IrisBaseChatbotComponent,

@@ -30,14 +30,25 @@
                     <div class="right-panel-header flex items-center">
                         <tumaet-ui-tab-list class="min-w-0 grow">
                             @for (panel of rightPanels(); track panel; let i = $index) {
-                                <tumaet-ui-tab [value]="i" data-testid="resizable-panel-tab">
+                                <tumaet-ui-tab [value]="i" data-testid="resizable-panel-tab" cdkOverlayOrigin #rightTabOrigin="cdkOverlayOrigin">
                                     @if (panel.iconTemplate()) {
                                         <ng-container [ngTemplateOutlet]="panel.iconTemplate()!" />
                                     } @else if (panel.icon()) {
                                         <fa-icon [icon]="panel.icon()!" />
                                     }
                                     <span [jhiTranslate]="panel.label()"></span>
+                                    <ng-container [ngTemplateOutlet]="tabBadge" [ngTemplateOutletContext]="{ $implicit: panel }" />
                                 </tumaet-ui-tab>
+                                <ng-template
+                                    cdkConnectedOverlay
+                                    [cdkConnectedOverlayOrigin]="rightTabOrigin"
+                                    [cdkConnectedOverlayDisableClose]="true"
+                                    (detach)="onNoticeDetached(rightTabOrigin, i)"
+                                    [cdkConnectedOverlayOpen]="!!panel.notice()?.length && !isRightPanelCollapsed() && !panel.visible()"
+                                    [cdkConnectedOverlayPositions]="tabNoticePositions"
+                                >
+                                    <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, index: i, tail: 'top' }" />
+                                </ng-template>
                             }
                         </tumaet-ui-tab-list>
                         <button
@@ -67,14 +78,35 @@
                             data-testid="collapsed-panel-tab"
                             [class.active]="activeRightIndex() === i"
                             (click)="expandRightPanel(i)"
-                            [attr.aria-label]="panel.label() | artemisTranslate"
+                            [attr.aria-label]="
+                                panel.badge() > 0
+                                    ? (panel.label() | artemisTranslate) +
+                                      ', ' +
+                                      ('artemisApp.courseOverview.exerciseDetails.unreadCount' | artemisTranslate: { count: panel.badge() })
+                                    : (panel.label() | artemisTranslate)
+                            "
+                            cdkOverlayOrigin
+                            #railTabOrigin="cdkOverlayOrigin"
                         >
                             @if (panel.iconTemplate()) {
                                 <ng-container [ngTemplateOutlet]="panel.iconTemplate()!" />
                             } @else if (panel.icon()) {
                                 <fa-icon [icon]="panel.icon()!" />
                             }
+                            @if (panel.badge() > 0) {
+                                <span class="panel-badge panel-badge-corner" data-testid="panel-badge" aria-hidden="true">{{ panel.badge() }}</span>
+                            }
                         </button>
+                        <ng-template
+                            cdkConnectedOverlay
+                            [cdkConnectedOverlayOrigin]="railTabOrigin"
+                            [cdkConnectedOverlayDisableClose]="true"
+                            (detach)="onNoticeDetached(railTabOrigin, i)"
+                            [cdkConnectedOverlayOpen]="!!panel.notice()?.length"
+                            [cdkConnectedOverlayPositions]="railNoticePositions"
+                        >
+                            <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, index: i, tail: 'right' }" />
+                        </ng-template>
                     }
                 </div>
             }
@@ -92,6 +124,7 @@
                             <fa-icon [icon]="panel.icon()!" />
                         }
                         <span [jhiTranslate]="panel.label()"></span>
+                        <ng-container [ngTemplateOutlet]="tabBadge" [ngTemplateOutletContext]="{ $implicit: panel }" />
                     </tumaet-ui-tab>
                 }
             </tumaet-ui-tab-list>
@@ -110,3 +143,41 @@
         </tumaet-ui-tab-panels>
     </tumaet-ui-tabs>
 }
+
+<!-- Announces a new notice once; the bubble itself appears and disappears, which screen readers do not reliably announce. -->
+<div class="sr-only" aria-live="polite">{{ announcedNotice() }}</div>
+
+<ng-template #tabBadge let-panel>
+    @if (panel.badge() > 0) {
+        <span class="panel-badge" data-testid="panel-badge">
+            <span aria-hidden="true">{{ panel.badge() }}</span>
+            <span class="sr-only">, {{ 'artemisApp.courseOverview.exerciseDetails.unreadCount' | artemisTranslate: { count: panel.badge() } }}</span>
+        </span>
+    }
+</ng-template>
+
+<!-- Not modal: no backdrop, no focus move and no global Escape handling (hence disableClose), so typing elsewhere on the page goes on. -->
+<ng-template #noticeBubble let-panel let-index="index" let-tail="tail">
+    <div class="panel-notice shadow" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="onNoticeFocusIn()" (focusout)="onNoticeFocusOut($event)">
+        <button type="button" class="panel-notice-text" data-testid="panel-notice-text" (click)="openFromNotice(index)" (keydown.escape)="panel.noticeDismiss.emit()">
+            @for (part of panel.notice(); track $index) {
+                @if (part.bold) {
+                    <strong>{{ part.text }}</strong>
+                } @else {
+                    {{ part.text }}
+                }
+                {{ $last ? '' : ' ' }}
+            }
+        </button>
+        <button
+            type="button"
+            class="panel-notice-close"
+            data-testid="panel-notice-close"
+            (click)="panel.noticeDismiss.emit()"
+            (keydown.escape)="panel.noticeDismiss.emit()"
+            [attr.aria-label]="'artemisApp.courseOverview.exerciseDetails.dismissNotice' | artemisTranslate"
+        >
+            <fa-icon [icon]="faXmark" />
+        </button>
+    </div>
+</ng-template>

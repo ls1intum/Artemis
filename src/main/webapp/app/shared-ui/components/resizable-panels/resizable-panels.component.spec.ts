@@ -9,7 +9,7 @@ import { faAlignLeft } from '@fortawesome/free-solid-svg-icons/faAlignLeft';
 import { faComment } from '@fortawesome/free-solid-svg-icons/faComment';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
-import { PanelDirective, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
+import { PanelDirective, PanelNotice, ResizablePanelsComponent } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 
 class ResizeObserverMock {
     static instances: ResizeObserverMock[] = [];
@@ -32,7 +32,16 @@ class ResizeObserverMock {
         <jhi-resizable-panels [useViewportWidthForCollapse]="useViewportWidthForCollapse" [storageKey]="storageKey" [flushLeftPanel]="flushLeftPanel">
             <ng-template jhiPanel [label]="'left'" [icon]="faAlignLeft"><div id="left-marker">Left Content</div></ng-template>
             <ng-template jhiPanel [label]="'right'">Right Content<input aria-label="Draft" value="Right Content" /></ng-template>
-            <ng-template jhiPanel [label]="'iris'" [icon]="faComment" [startsCollapsed]="irisStartsCollapsed()">Iris Content</ng-template>
+            <ng-template
+                jhiPanel
+                [label]="'iris'"
+                [icon]="faComment"
+                [startsCollapsed]="irisStartsCollapsed()"
+                [badge]="irisBadge()"
+                [notice]="irisNotice()"
+                (noticeDismiss)="noticeDismissCount = noticeDismissCount + 1"
+                >Iris Content</ng-template
+            >
         </jhi-resizable-panels>
     `,
     imports: [ResizablePanelsComponent, PanelDirective],
@@ -41,6 +50,9 @@ class ResizablePanelsTestComponent {
     protected readonly faAlignLeft = faAlignLeft;
     protected readonly faComment = faComment;
     readonly irisStartsCollapsed = signal(false);
+    readonly irisBadge = signal(0);
+    readonly irisNotice = signal<PanelNotice | undefined>(undefined);
+    noticeDismissCount = 0;
     useViewportWidthForCollapse = false;
     flushLeftPanel = false;
     storageKey: string | undefined = undefined;
@@ -465,6 +477,72 @@ describe('ResizablePanelsComponent', () => {
             const registeredContainers = Array.from(scrollDispatcher.scrollContainers.keys()).map((scrollable) => scrollable.getElementRef().nativeElement as HTMLElement);
             const ancestorScrollContainer = registeredContainers.find((element) => element.contains(projectedContent));
             expect(ancestorScrollContainer).toBeTruthy();
+        });
+    });
+
+    describe('badge, notice and visibility', () => {
+        const visibilityOf = (component: ResizablePanelsComponent) => component.panels().map((panel) => panel.visible());
+        const overlayNotice = (): HTMLElement | null => document.querySelector('.cdk-overlay-container [data-testid="panel-notice"]');
+
+        it('tells each panel whether its content is shown in every layout', () => {
+            const component = createFixture();
+            // Split, expanded: the left panel and the active right tab.
+            expect(visibilityOf(component)).toEqual([true, true, false]);
+
+            component.setActiveRight(1);
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([true, false, true]);
+
+            component.collapseRightPanel();
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([true, false, false]);
+
+            component['_isNarrow'].set(true);
+            component.setActiveSingle(2);
+            fixture.detectChanges();
+            expect(visibilityOf(component)).toEqual([false, false, true]);
+        });
+
+        it('shows the badge on the rail with the count in the accessible name', () => {
+            createFixture(true);
+            fixture.componentInstance.irisBadge.set(2);
+            fixture.detectChanges();
+
+            const irisRailTab: HTMLElement = fixture.nativeElement.querySelectorAll('[data-testid="collapsed-panel-tab"]')[1];
+            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')?.textContent?.trim()).toBe('2');
+            expect(irisRailTab.getAttribute('aria-label')).toContain('artemisApp.courseOverview.exerciseDetails.unreadCount');
+
+            fixture.componentInstance.irisBadge.set(0);
+            fixture.detectChanges();
+            expect(irisRailTab.querySelector('[data-testid="panel-badge"]')).toBeNull();
+        });
+
+        it('shows the notice of a hidden panel in a bubble that opens the panel or reports its dismissal', () => {
+            const component = createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
+            fixture.detectChanges();
+
+            expect(overlayNotice()?.textContent).toContain('Here is a hint');
+            expect(overlayNotice()?.querySelector('strong')?.textContent).toBe('Code block');
+            expect(fixture.nativeElement.querySelector('[aria-live="polite"]').textContent).toContain('Here is a hint');
+
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.click();
+            expect(fixture.componentInstance.noticeDismissCount).toBe(1);
+
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-text"]')!.click();
+            fixture.detectChanges();
+            expect(component.isRightPanelCollapsed()).toBe(false);
+            expect(component.activeRightIndex()).toBe(1);
+            // The panel is visible now, so its notice no longer shows even though the owner has not cleared it yet.
+            expect(overlayNotice()).toBeNull();
+        });
+
+        it('opens the bubble below the tab when the right side is expanded on another tab', () => {
+            createFixture();
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
+            fixture.detectChanges();
+
+            expect(overlayNotice()).not.toBeNull();
         });
     });
 });
