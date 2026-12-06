@@ -210,7 +210,7 @@ public class ExamRegistrationService {
         }
 
         // Batch-insert/update all exam users in two round trips instead of one INSERT/UPDATE per student.
-        examUserRepository.saveAll(examUsersToCreate).forEach(exam::addExamUser);
+        saveNewExamUsers(exam, examUsersToCreate).forEach(exam::addExamUser);
         examUserRepository.saveAll(examUsersToUpdate);
 
         examRepository.save(exam);
@@ -406,7 +406,7 @@ public class ExamRegistrationService {
         }
 
         // Batch-insert all new exam users in one round trip instead of one INSERT per student.
-        examUserRepository.saveAll(newExamUsers).forEach(exam::addExamUser);
+        saveNewExamUsers(exam, newExamUsers).forEach(exam::addExamUser);
 
         examRepository.save(exam);
         AuditEvent auditEvent = new AuditEvent(userRepository.getUser().getLogin(), Constants.ADD_USER_TO_EXAM, userData);
@@ -438,6 +438,51 @@ public class ExamRegistrationService {
             long start = System.nanoTime();
             studentExamService.startExercises(exam.getId()).thenAccept(numberOfGeneratedParticipations -> log.info("Generated {} participations in {} for student exams of exam {}",
                     numberOfGeneratedParticipations, formatDurationFrom(start), exam.getId()));
+        }
+    }
+
+    /**
+     * Stores the registrations of students that are not registered yet, in one round trip if possible.
+     * <p>
+     * A registration that was written by a request at the same time, for example a second instructor importing the same list, violates the unique constraint on exam and student.
+     * The batch is then rolled back as a whole, so one student who is registered already would fail the registration of all others. Each student is stored on its own instead, and
+     * the one whose registration exists already keeps it: that is what registering ensures. Any other violation, for example an exam that was deleted in the meantime, is an
+     * error.
+     *
+     * @param exam         the exam the students are registered for
+     * @param examUsersNew the registrations to store, none of them stored yet
+     * @return the stored registrations, including those that existed already
+     */
+    private List<ExamUser> saveNewExamUsers(Exam exam, List<ExamUser> examUsersNew) {
+        try {
+            return examUserRepository.saveAll(examUsersNew);
+        }
+        catch (DataIntegrityViolationException batchFailure) {
+            log.info("Registering {} students for exam {} in one batch violated a constraint, so each student is registered on its own", examUsersNew.size(), exam.getId());
+            List<ExamUser> saved = new ArrayList<>();
+            for (ExamUser rejected : examUsersNew) {
+                // The rolled back batch may have given the instances an id, so a fresh instance is stored instead of the same one again
+                ExamUser fresh = new ExamUser();
+                fresh.setExam(exam);
+                fresh.setUser(rejected.getUser());
+                fresh.setPlannedRoom(rejected.getPlannedRoom());
+                fresh.setPlannedSeat(rejected.getPlannedSeat());
+                try {
+                    saved.add(examUserRepository.save(fresh));
+                }
+                catch (DataIntegrityViolationException e) {
+                    ExamUser registeredAtTheSameTime = examUserRepository.findByExamIdAndUserId(exam.getId(), rejected.getUser().getId()).orElseThrow(() -> e);
+                    log.debug("User {} was registered for exam {} by a request at the same time", rejected.getUser().getLogin(), exam.getId());
+                    if (StringUtils.hasText(rejected.getPlannedRoom())) {
+                        registeredAtTheSameTime.setPlannedRoom(rejected.getPlannedRoom());
+                    }
+                    if (StringUtils.hasText(rejected.getPlannedSeat())) {
+                        registeredAtTheSameTime.setPlannedSeat(rejected.getPlannedSeat());
+                    }
+                    saved.add(examUserRepository.save(registeredAtTheSameTime));
+                }
+            }
+            return saved;
         }
     }
 

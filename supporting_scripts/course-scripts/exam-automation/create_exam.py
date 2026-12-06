@@ -66,7 +66,7 @@ def create_exam(session: requests.Session, course_id: int, title: str, short_nam
         "gracePeriod": 180,
         "numberOfCorrectionRoundsInExam": NUMBER_OF_CORRECTION_ROUNDS,
         "randomizeExerciseOrder": False,
-        "testExam": False,
+        "examMode": "REAL",
         "numberOfExercisesInExam": 1,
         "examStudentReviewStart": review_start_date,
         "examStudentReviewEnd": review_end_date,

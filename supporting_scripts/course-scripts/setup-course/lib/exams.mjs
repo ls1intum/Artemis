@@ -47,7 +47,7 @@ async function createExamEntity(client, courseId) {
 
     const exam = {
         title: `Programming Exam ${new Date().toISOString().split('T')[0]}`,
-        testExam: false,
+        examMode: 'REAL',
         visibleDate: now.toISOString(),
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),

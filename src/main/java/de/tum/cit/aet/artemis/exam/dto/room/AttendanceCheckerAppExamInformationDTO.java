@@ -15,10 +15,13 @@ import org.springframework.util.StringUtils;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import tools.jackson.databind.annotation.JsonSerialize;
+
 import de.tum.cit.aet.artemis.exam.domain.Exam;
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 import de.tum.cit.aet.artemis.exam.domain.ExamUser;
 import de.tum.cit.aet.artemis.exam.domain.room.ExamRoom;
+import de.tum.cit.aet.artemis.exam.util.AttendanceCheckerAppExamModeSerializer;
 
 // @formatter:off
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -128,7 +131,7 @@ public record AttendanceCheckerAppExamInformationDTO(
     @NotBlank String examTitle,
     @NotNull ZonedDateTime startDate,
     @NotNull ZonedDateTime endDate,
-    @NotNull ExamMode examMode,
+    @NotNull @JsonSerialize(using = AttendanceCheckerAppExamModeSerializer.class) ExamMode examMode,
     long courseId,
     @NotBlank String courseTitle,
     @NotNull Set<ExamRoomForAttendanceCheckerDTO> examRoomsUsedInExam,  // empty if legacy version
