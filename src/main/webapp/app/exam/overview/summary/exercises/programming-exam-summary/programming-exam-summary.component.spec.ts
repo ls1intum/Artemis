@@ -153,6 +153,23 @@ describe('ProgrammingExamSummaryComponent', () => {
         expect(feedbackComponent).toBeTruthy();
     });
 
+    it('follows a participation that receives its result after the summary was created', () => {
+        // the automatic grading finishes while the student looks at the summary, and the parent hands in a participation that contains the result
+        fixture.componentRef.setInput('isAfterResultsArePublished', true);
+        programmingSubmission.results = [];
+        fixture.detectChanges();
+        expect(component.feedbackComponentParameters()).toBeUndefined();
+
+        const gradedSubmission = { ...programmingSubmission, id: 2, commitHash: 'ba987654321', results: [result] } as ProgrammingSubmission;
+        const gradedParticipation = { ...programmingParticipation, submissions: [gradedSubmission] } as ProgrammingExerciseStudentParticipation;
+        fixture.componentRef.setInput('participation', gradedParticipation);
+        fixture.detectChanges();
+
+        expect(component.feedbackComponentParameters().result).toEqual(result);
+        expect(component.submission()?.id).toBe(2);
+        expect(component.commitHash()).toBe('ba987654321');
+    });
+
     it('should not show results if not yet published', () => {
         fixture.componentRef.setInput('isAfterResultsArePublished', false);
         programmingSubmission.results = [result];
