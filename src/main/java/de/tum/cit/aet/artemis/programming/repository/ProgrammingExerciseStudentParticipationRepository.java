@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParticipation;
+import de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationBuildTriggerDTO;
 import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 
@@ -31,6 +32,20 @@ import de.tum.cit.aet.artemis.programming.dto.ParticipationRepositoryUriDTO;
 @Lazy
 @Repository
 public interface ProgrammingExerciseStudentParticipationRepository extends ArtemisJpaRepository<ProgrammingExerciseStudentParticipation, Long> {
+
+    /**
+     * Reads what the archiving needs to know about the repositories of the participations of an exercise, without loading the participations.
+     *
+     * @param exerciseId the exercise
+     * @return the repository URI, practice flag and individual due date of each participation that has a repository
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.repositoryUri, p.testRun, p.individualDueDate)
+            FROM ProgrammingExerciseStudentParticipation p
+            WHERE p.exercise.id = :exerciseId
+                AND p.repositoryUri IS NOT NULL
+            """)
+    List<ArchiveParticipationDTO> findArchiveParticipationsByExerciseId(@Param("exerciseId") long exerciseId);
 
     /**
      * Loads a {@link ProgrammingExerciseStudentParticipation} by id with all related submissions and results in one query (avoiding N+1 issues via {@code LEFT JOIN FETCH}).
