@@ -56,6 +56,7 @@ export class ResetRepoButtonComponent {
 
     readonly gradedParticipation = computed(() => this._gradedParticipation());
     readonly practiceParticipation = computed(() => this._practiceParticipation());
+    private readonly resetTargetId = computed(() => this._practiceParticipation()?.id ?? this._gradedParticipation()?.id);
     readonly beforeIndividualDueDate = computed(() => this._beforeIndividualDueDate());
     readonly isLoading = computed(() => this._isLoading());
 
@@ -69,9 +70,13 @@ export class ResetRepoButtonComponent {
                 if (!exercise || !participations) {
                     return;
                 }
+                const previousTargetId = this.resetTargetId();
                 const gradedParticipation = this.participationService.getSpecificStudentParticipation(participations, false);
                 this._gradedParticipation.set(gradedParticipation);
                 this._practiceParticipation.set(isCourseEnded(exercise) ? undefined : this.participationService.getSpecificStudentParticipation(participations, true));
+                if (previousTargetId !== this.resetTargetId()) {
+                    this.popover()?.close();
+                }
                 const individualDueDate = getExerciseDueDate(exercise, gradedParticipation);
                 this._beforeIndividualDueDate.set(!individualDueDate || dayjs().isBefore(individualDueDate));
             });
@@ -80,12 +85,11 @@ export class ResetRepoButtonComponent {
 
     resetRepository(gradedParticipationId?: number) {
         // Ignore further clicks (or an Enter in the form) while a reset is already running
-        if (this._isLoading()) {
+        const participationId = this.resetTargetId();
+        if (this._isLoading() || participationId === undefined) {
             return;
         }
         this._isLoading.set(true);
-        // eslint-disable-next-line @typescript-eslint/no-non-null-asserted-optional-chain
-        const participationId = this._practiceParticipation()?.id ?? this._gradedParticipation()?.id!;
         this.programmingExerciseParticipationService
             .resetRepository(participationId, gradedParticipationId)
             .pipe(

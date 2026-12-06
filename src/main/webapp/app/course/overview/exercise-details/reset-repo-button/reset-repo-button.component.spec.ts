@@ -144,6 +144,39 @@ describe('JhiResetRepoButtonComponent', () => {
         expect(resetRepositoryStub).toHaveBeenCalledWith(gradedParticipation.id, undefined);
     });
 
+    it('requires fresh confirmation when an open practice reset switches to the graded repository', async () => {
+        const exercise = { id: 3, title: 'Programming', course: { endDate: dayjs().add(1, 'day') } };
+        fixture.componentRef.setInput('exercise', exercise);
+        fixture.componentRef.setInput('participations', [
+            { ...gradedParticipation, initializationState: InitializationState.INITIALIZED, individualDueDate: dayjs().add(1, 'day') },
+            { ...practiceParticipation, initializationState: InitializationState.INITIALIZED },
+        ]);
+        fixture.componentRef.setInput('smallButtons', false);
+        await fixture.whenStable();
+
+        const popover = comp.popover()!;
+        const openConfirmation = async () => {
+            popover.open(fixture.nativeElement.querySelector('button'));
+            await fixture.whenStable();
+        };
+        const resetButton = () => document.body.querySelector<HTMLButtonElement>('button[type="submit"][data-button-intent="destructive"]')!;
+        await openConfirmation();
+        const confirmation = document.body.querySelector<HTMLInputElement>('#confirm-entity-name')!;
+        confirmation.value = exercise.title;
+        confirmation.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(resetButton().disabled).toBe(false);
+
+        fixture.componentRef.setInput('exercise', { ...exercise, course: { endDate: dayjs().subtract(1, 'day') } });
+        await fixture.whenStable();
+        expect(popover.isOpen()).toBe(false);
+        expect(resetRepositoryStub).not.toHaveBeenCalled();
+
+        await openConfirmation();
+        expect(resetButton().disabled).toBe(true);
+        popover.close();
+    });
+
     it('should ignore a second reset while a reset is in flight and allow a new one afterwards', () => {
         const resetSubject = new Subject<void>();
 
