@@ -223,7 +223,7 @@
                 },
                 "SshLegacyUserKeys": {
                     "name": "Git über SSH mit Schlüsseltypen, die nicht mehr hinzugefügt werden können",
-                    "description": "Erlaubt Nutzenden, sich für Git-Operationen über SSH mit einem Schlüssel anzumelden, dessen Typ oder Länge nicht mehr hinzugefügt werden kann, zum Beispiel mit einem Ed25519-Schlüssel, einem ECDSA-P\u2011256-Schlüssel oder einem RSA-Schlüssel unter 3072 Bit. Das betrifft nur früher hinzugefügte Schlüssel. ECDSA P\u2011384, ECDSA P\u2011521 und RSA-Schlüssel mit mindestens 3072 Bit funktionieren immer. Build-Agenten sind nicht betroffen.",
+                    "description": "Erlaubt Nutzenden, sich für Git-Operationen über SSH mit einem Schlüssel anzumelden, dessen Typ oder Länge nicht mehr hinzugefügt werden kann, zum Beispiel mit Ed25519- oder DSA-Schlüsseln, Sicherheitsschlüsseln (sk-...), ECDSA-P\u2011256-Schlüsseln oder RSA-Schlüsseln unter 3072 Bit. Das betrifft nur früher hinzugefügte Schlüssel. ECDSA P\u2011384, ECDSA P\u2011521 und RSA-Schlüssel mit mindestens 3072 Bit funktionieren immer. Build-Agenten sind nicht betroffen.",
                     "disableWarning": "Nutzende, deren SSH-Schlüssel einen solchen Typ oder eine solche Länge hat, können SSH nicht mehr für Git-Operationen verwenden. Sie können HTTPS mit einem Token nutzen oder in ihren Einstellungen einen ECDSA-Schlüssel mit P\u2011521 hinzufügen."
                 }
             }
