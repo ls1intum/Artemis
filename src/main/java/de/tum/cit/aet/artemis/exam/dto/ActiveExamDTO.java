@@ -7,14 +7,11 @@ import jakarta.validation.constraints.NotNull;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-import tools.jackson.databind.annotation.JsonSerialize;
-
 import de.tum.cit.aet.artemis.exam.domain.ExamMode;
-import de.tum.cit.aet.artemis.exam.util.AttendanceCheckerAppExamModeSerializer;
 
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record ActiveExamDTO(long id, @NotBlank String title, @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate,
-        @JsonSerialize(using = AttendanceCheckerAppExamModeSerializer.class) ExamMode examMode, @NotNull CourseForActiveExamDTO course) {
+public record ActiveExamDTO(long id, @NotBlank String title, @NotNull ZonedDateTime startDate, @NotNull ZonedDateTime endDate, ExamMode examMode,
+        @NotNull CourseForActiveExamDTO course) {
 
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record CourseForActiveExamDTO(long id, @NotBlank String title) {
