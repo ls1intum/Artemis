@@ -30,5 +30,12 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @Schema(description = "Whether the question tests a line that describes a figure on a slide, which a language model wrote and reviewers should check against the slide") boolean onFigureDescription,
         @Valid @Schema(description = "The question") @Nullable GeneratedQuizQuestionDTO question,
         @Schema(description = "Model that generated the question") @Nullable String generatorModel,
-        @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt) {
+        @Schema(description = "Model that judged the question") @Nullable String judgeModel, @NotNull @Schema(description = "When the item last changed") ZonedDateTime updatedAt,
+        @Schema(description = "When an instructor last edited the question, absent while the question is as generated and accepted; the question shown is the edited one") @Nullable ZonedDateTime editedAt,
+        @Schema(description = "Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited it, and no edit was saved since, also when the edit was reverted") boolean materialChanged,
+        @Schema(description = "Id of the lecture of the question's lecture unit") @Nullable Long lectureId,
+        @Schema(description = "Title of the lecture of the question's lecture unit") @Nullable String lectureTitle,
+        @NotNull @Schema(description = "The pages of the lecture unit's PDF that the question tests, from 1, ascending; absent for a text unit or a unit without a stored PDF") List<Integer> testedPages,
+        @Schema(description = "The link of the lecture unit's stored PDF, present when the question tests pages of it") @Nullable String slidesLink,
+        @Schema(description = "The version of the lecture unit's stored PDF, present when the question tests pages of it") @Nullable Integer slidesVersion) {
 }

@@ -172,7 +172,7 @@ management:
 
 ## Configure the quiz question pool
 
-Hyperion can pre-generate a pool of multiple-choice questions per course and lecture unit. Each question is grounded in the unit's slides, transcript or text, assesses one or several of the competencies linked to the unit, and is checked by a second model call before an instructor reviews it. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives per slide, the mix of difficulties, and whether lecture transcripts and descriptions of slide figures are added to the material.
+Hyperion can pre-generate a pool of multiple-choice questions per course and lecture unit. Each question is grounded in the unit's slides, transcript or text, assesses one or several of the competencies linked to the unit, and is checked by a second model call before an instructor reviews it. Instructors do not choose models; on the pool page they choose the question types, how many questions each lecture unit receives per slide, the mix of difficulties, whether students see the explanations, and whether lecture transcripts and descriptions of slide figures are added to the material.
 
 Smart Quizzes requires Hyperion and Atlas. On a new installation it starts off by default. To enable it at startup, set
 `artemis.hyperion.quiz-pool.enabled-on-startup` to `true` on every core node. Set it to `false` to start with the

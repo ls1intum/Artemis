@@ -254,6 +254,20 @@
                 <div class="flex flex-col gap-3" data-testid="pool-material-options">
                     <div class="flex items-center gap-4">
                         <tumaet-ui-toggle-switch
+                            inputId="pool-explanations-enabled"
+                            [ngModel]="draftValue.explanationsEnabled"
+                            (ngModelChange)="setExplanationsEnabled($event)"
+                            [disabled]="saving()"
+                        />
+                        <div class="min-w-0">
+                            <label for="pool-explanations-enabled" class="m-0 inline">{{
+                                'artemisApp.hyperion.quizQuestionPool.settings.explanationsEnabled' | artemisTranslate
+                            }}</label>
+                            <jhi-help-icon class="ms-1" text="artemisApp.hyperion.quizQuestionPool.settings.explanationsHelp" data-testid="pool-explanations-info" />
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <tumaet-ui-toggle-switch
                             inputId="pool-transcripts-enabled"
                             [ngModel]="draftValue.transcriptsEnabled"
                             (ngModelChange)="setTranscriptsEnabled($event)"

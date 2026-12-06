@@ -8,7 +8,7 @@
                 "intro": "Smart Quizzes generates questions from slides, transcripts and texts linked to course competencies. You can use them for student practice or create a quiz from the pool.",
                 "setup": {
                     "title": "Your first question pool",
-                    "effects": "Setup starts generating questions now, schedules overnight updates and opens Smart Quizzes for students. Students can practise with every question from fully visible material that the automatic checks accept, unless you exclude it.",
+                    "effects": "Setup starts generating questions now and schedules overnight updates. Smart Quizzes opens for students automatically once the first question pool is complete. Students can practise with every question from fully visible material that the automatic checks accept, unless you exclude it.",
                     "estimate": "Questions planned for the first build",
                     "sources": "Lecture units included",
                     "noMaterial": "There is no material to build from yet. Link a lecture unit containing a PDF, transcript or text to a course competency, then refresh this page.",
@@ -19,11 +19,12 @@
                     "start": "Set up Smart Quizzes",
                     "starting": "Setting up…",
                     "editor": "An instructor can start generating questions. Once questions are available, you can review them here and use them to create a quiz.",
-                    "enableFailed": "Could not finish setup. Check student practice and overnight generation, then try again.",
-                    "buildFailedOvernightEnabled": "Student practice and overnight generation are on, but the first build could not start. Try setup again to start generating questions."
+                    "enableFailed": "Could not finish setup. Check overnight generation, then try again.",
+                    "buildFailedOvernightEnabled": "Overnight generation is on and Smart Quizzes opens for students once the first question pool is complete, but the first build could not start. Try setup again to start generating questions."
                 },
                 "access": {
                     "title": "Student practice",
+                    "opensWhenComplete": "Not active yet: opens for students once the first question pool is complete.",
                     "disabledDescription": "Turn practice on to show Smart Quizzes in the student course menu. Students practise with every question the automatic checks accepted, unless an instructor excluded it, as long as its material is fully visible to them.",
                     "enabledDescription": "Smart Quizzes is visible in the student course menu. Students practise with every question the automatic checks accepted, unless an instructor excluded it, as long as its material is fully visible to them.",
                     "confirmTitle": "Disable student practice?",
@@ -67,6 +68,8 @@
                     "singleChoiceHelp": "Each question has one correct answer. The number is an average. Between 1 and 50.",
                     "multipleChoiceEnabled": "Also generate multiple-choice questions",
                     "multipleChoiceHelp": "Adds questions that can have several correct answers.",
+                    "explanationsEnabled": "Show explanations to students",
+                    "explanationsHelp": "Students see the explanations of each question and its options in quizzes and practice. Off by default, since a wrong explanation teaches something false.",
                     "transcriptsEnabled": "Add lecture transcripts to the material",
                     "transcriptsHelp": "Adds what the lecturer says in the lecture video to the material of units with slides. It doubles each request to the language model and did not yield more usable questions in our tests.",
                     "visualAnalysisEnabled": "Describe the figures on slides",
@@ -97,6 +100,24 @@
                     "nextBuildMessage": "The running build keeps the settings it was started with. The saved settings apply from the next build on.",
                     "nextBuildAccept": "Save for the next build"
                 },
+                "filter": {
+                    "competency": "Competencies",
+                    "allCompetencies": "All competencies",
+                    "lectureUnit": "Lecture units",
+                    "allLectureUnits": "All lecture units",
+                    "noMatch": "No questions match the selected filters.",
+                    "quoted": "“{{ name }}”",
+                    "or": "or",
+                    "competencyCount": "any of {{ count }} competencies",
+                    "lectureUnitCount": "{{ count }} lecture units"
+                },
+                "searchableMultiSelect": {
+                    "search": "Search",
+                    "clearSearch": "Clear search",
+                    "noMatches": "No matches",
+                    "empty": "No options",
+                    "selected": "{{ count }} selected"
+                },
                 "createQuiz": {
                     "button": "Create quiz from pool",
                     "title": "Create a quiz from the pool",
@@ -115,12 +136,7 @@
                     "cancel": "Cancel",
                     "none": "No questions match the selection. Widen the selection or include excluded questions again.",
                     "fewer": "Only {{ selected }} of the {{ requested }} requested questions were available. The quiz editor opened with those.",
-                    "failed": "The questions could not be drawn.",
-                    "types": {
-                        "single-choice": "Single choice",
-                        "multiple-choice": "Multiple choice",
-                        "true-false": "True or false"
-                    }
+                    "failed": "The questions could not be drawn."
                 },
                 "list": {
                     "excludedTag": "Excluded",
@@ -139,16 +155,69 @@
                     "deleted": "Question deleted.",
                     "deleteFailed": "The question could not be deleted.",
                     "deleteScope": {
-                        "all": "This will delete all questions of this course."
+                        "all": "This will delete all questions of this course.",
+                        "units": "This will delete all questions associated with the selected lecture units.",
+                        "competencies": "This will delete all questions associated with the selected competencies.",
+                        "competenciesInUnits": "This will delete all questions of the selected competencies in the selected lecture units only."
                     },
                     "deleteCourseChanged": "Nothing was deleted because another course is shown now. Open the course again and repeat the deletion.",
                     "deleteBlocked": "Questions cannot be deleted while a build is running.",
                     "onFigureDescription": "Built on a figure description",
                     "onFigureDescriptionHint": "This question tests a sentence that a language model wrote to describe a figure on a slide. Such descriptions are now and then wrong, so check the question against the slide.",
-                    "difficulty": {
-                        "EASY": "Easy",
-                        "MEDIUM": "Medium",
-                        "HARD": "Hard"
+                    "outdated": "Outdated",
+                    "outdatedHint": "Written for an earlier version of the lecture material. Check it against the current slides.",
+                    "showSlide": "Show slide",
+                    "slide": "slide {{ pages }}",
+                    "slides": "slides {{ pages }}",
+                    "slideOutdated": "The slides changed since this question was written, so the page may not match it."
+                },
+                "edit": {
+                    "edit": "Edit",
+                    "title": "Title",
+                    "questionText": "Question text",
+                    "markdownHint": "Markdown: write code in backticks and math between dollar signs, as in $x^2$.",
+                    "textTooLong": "The question text may have at most {{ max }} characters.",
+                    "options": "Answer options",
+                    "optionsHintSingle": "Mark the one correct option.",
+                    "optionsHintMultiple": "Mark every correct option.",
+                    "option": "Option {{ number }}",
+                    "correct": "Correct",
+                    "optionExplanation": "Why this option is correct or wrong",
+                    "explanation": "Explanation of the question",
+                    "explanationTooLong": "The explanation may have at most {{ max }} characters.",
+                    "save": "Save",
+                    "cancel": "Cancel",
+                    "saved": "Question saved. Practice and quizzes use the edited version.",
+                    "edited": "Edited by an instructor",
+                    "editedHint": "Edited on {{ date }}. Practice and quizzes use the edited version.",
+                    "revert": "Revert to original",
+                    "revertConfirmHeader": "Revert to the original question?",
+                    "revertConfirmMessage": "The edit is discarded and the question returns to the version the pool generated.",
+                    "reverted": "The original question is restored.",
+                    "errors": {
+                        "notAccepted": "Only questions the filter accepted can be edited.",
+                        "conflict": "The question changed in the meantime. Reload the page and try again.",
+                        "notFound": "The question no longer exists, for example because the material of its lecture unit changed.",
+                        "saveFailed": "The question could not be saved.",
+                        "revertFailed": "The original question could not be restored.",
+                        "notEdited": "The question is not edited, so there is nothing to revert."
+                    },
+                    "defects": {
+                        "TYPE_NOT_REQUESTED": "The question has to keep its type.",
+                        "BLANK_TEXT": "Enter a title and a question text.",
+                        "TEXT_TOO_LONG": "A text is too long. A title can have up to 249 characters, a question text up to 5,000, an option up to 2,000, the explanation of the question up to 2,000 and that of an option up to 500.",
+                        "DANGLING_REFERENCE": "The question refers to a table, figure or program that it does not contain. Include it in the question text.",
+                        "OPTIONS_IN_QUESTION_TEXT": "The question text lists the answer options. Write the options only in their own fields.",
+                        "UNDELIMITED_MATH": "A LaTeX command stands outside math. Put math between dollar signs, as in $a \\leq b$.",
+                        "OPTION_COUNT": "The question needs exactly four answer options.",
+                        "BLANK_OPTION": "Every answer option needs a text.",
+                        "DUPLICATE_OPTIONS": "Two answer options have the same text.",
+                        "BANNED_CONSTRUCTION": "An option such as \"all of the above\" refers to the other options. Write an option about the subject instead.",
+                        "CONTAINED_OPTION": "One answer option contains another one. Make the options independent of each other.",
+                        "CORRECT_COUNT": "Mark between {{ min }} and {{ max }} options as correct, as this course asks of a multiple-choice question.",
+                        "CORRECT_COUNT_SINGLE_CHOICE": "Mark exactly one option as correct.",
+                        "POSITION_REFERENCE": "An option or explanation names another option by its position, letter or number. Students see the options in a shuffled order, so name its content instead.",
+                        "other": "The edited question does not pass the checks of a generated question."
                     }
                 },
                 "errors": {
@@ -157,6 +226,9 @@
                 },
                 "deleteDialog": {
                     "questionAll": "Delete all questions of this course? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
+                    "questionUnits": "Delete all questions of {{ units }}? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
+                    "questionCompetencies": "Delete all questions that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones. The next build generates them anew.",
+                    "questionCompetenciesInUnits": "Delete only the questions of {{ units }} that assess {{ competencies }}, including those that also assess other competencies? This deletes the {{ count }} questions listed and also those the list does not show, such as rejected ones; their questions in other lecture units stay. The next build generates the deleted questions anew.",
                     "typeCourseTitle": "Type the title of the course to confirm.",
                     "deleted": "{{ count }} questions deleted.",
                     "failed": "The questions could not be deleted."

@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiCardComponent } from '@tumaet/ui-angular/card';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -28,6 +29,7 @@ import { catchError, exhaustMap, finalize, map, shareReplay, switchMap, takeUnti
 import { HttpErrorResponse } from '@angular/common/http';
 import { TranslateService } from '@ngx-translate/core';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
+import { getCurrentLocaleSignal } from 'app/foundation/util/global.utils';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-dialog.service';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
@@ -37,6 +39,7 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
+import { SearchableMultiSelectComponent } from 'app/hyperion/manage/quiz-question-pool/searchable-multi-select/searchable-multi-select.component';
 import { EnabledToggleComponent } from 'app/shared-ui/enabled-toggle/enabled-toggle.component';
 import { CourseTitleBarTitleComponent } from 'app/course/shared/course-title-bar-title/course-title-bar-title.component';
 import { CourseTitleBarTitleDirective } from 'app/course/shared/directives/course-title-bar-title.directive';
@@ -50,8 +53,10 @@ import { QuizQuestionHandoffService } from 'app/quiz/manage/update/quiz-question
 import { QuizQuestionPoolSettingsDialogComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-settings-dialog/quiz-question-pool-settings-dialog.component';
 import {
     CompetencyOption,
+    PoolCompetency,
     PoolLectureUnit,
     PoolLectureUnitGroup,
+    PoolLectureUnitOption,
     PoolPlan,
     PoolProgress,
     PoolQuestion,
@@ -62,6 +67,13 @@ import {
     PoolSettings,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
+/** What the delete button deletes: every question of the course, or the questions of some competencies, of some lecture units or of both. */
+interface DeleteScope {
+    kind: 'all' | 'units' | 'competencies' | 'competenciesInUnits';
+    competencyIds: number[];
+    lectureUnitIds: number[];
+}
+
 interface LectureUnitGroup {
     id: number;
     name: string;
@@ -70,6 +82,8 @@ interface LectureUnitGroup {
 
 /** How many questions one request loads; the list grows by this many when its end scrolls into view or on "load more". */
 const PAGE_SIZE = 20;
+/** The most names the delete button's tooltip and confirmation list before they give the number instead. */
+const MAX_LISTED_NAMES = 3;
 /** The most questions one refresh reloads while a build runs; the server caps requests at this size. */
 const MAX_REFRESH_SIZE = 500;
 /** How often progress and questions are reloaded while a build runs. */
@@ -85,6 +99,7 @@ const POLL_TIMEOUT_MS = 10000;
     selector: 'jhi-quiz-question-pool',
     templateUrl: './quiz-question-pool.component.html',
     imports: [
+        FormsModule,
         NgTemplateOutlet,
         RouterLink,
         FaIconComponent,
@@ -95,6 +110,7 @@ const POLL_TIMEOUT_MS = 10000;
         TumAetUiMessageComponent,
         TumAetUiPanelComponent,
         TumAetUiProgressBarComponent,
+        SearchableMultiSelectComponent,
         TumAetUiTagComponent,
         EnabledToggleComponent,
         TumAetUiTooltipDirective,
@@ -124,6 +140,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     private readonly translateService = inject(TranslateService);
     private readonly confirmationService = inject(TumAetUiConfirmationService);
     private readonly deleteDialogService = inject(DeleteDialogService);
+    private readonly injector = inject(Injector);
+    /** The language of the texts the page composes itself, so that they follow a language switch. */
+    private readonly currentLocale = getCurrentLocaleSignal(this.translateService);
 
     readonly faPlay = faPlay;
     readonly faRotate = faRotate;
@@ -144,7 +163,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly plan = signal<PoolPlan | undefined>(undefined);
     readonly setupDetailsFailed = signal(false);
     readonly questions = signal<PoolQuestion[]>([]);
-    /** How many questions the pool holds across all pages. */
+    /** How many questions match the current competency and lecture unit filters across all pages. */
     readonly totalQuestionCount = signal(0);
     /** The lecture units the pool generates from; the panel listing them starts folded. */
     readonly lectureUnits = signal<PoolLectureUnit[]>([]);
@@ -152,11 +171,23 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     readonly setupSourceUnitCount = computed(() => (this.lectureUnitCount() ? this.lectureUnitCount() - this.excludedUnitCount() : undefined));
     readonly unitsCollapsed = signal(true);
     readonly busyLectureUnitIds = signal<ReadonlySet<number>>(new Set());
+    readonly competencyOptions = signal<PoolCompetency[]>([]);
     readonly isLoadingMore = signal(false);
+    /**
+     * The request sequence at which the filters last changed while the list of the new filters has not arrived yet. The old list stays shown,
+     * dimmed, until then, so that the page does not collapse and jump to the top; no further page is loaded onto it meanwhile.
+     */
+    readonly pendingFilterChange = signal<number | undefined>(undefined);
+    private readonly listToolbar = viewChild<ElementRef<HTMLElement>>('listToolbar');
     readonly isDeleting = signal(false);
     /** Error text for the bulk-delete dialog; an empty value closes it. */
     private readonly deleteError = new Subject<string>();
     readonly settings = signal<PoolSettings | undefined>(undefined);
+    /** Whether the practice switch shows practice on: while it is open, and while it waits for the first complete pool. */
+    readonly practiceShownOn = computed(() => {
+        const settings = this.settings();
+        return !!settings && (settings.studentPracticeEnabled || settings.openStudentPracticeWhenComplete);
+    });
     private readonly courseChanged = new Subject<void>();
     readonly settingsDialogVisible = signal(false);
     readonly createQuizDialogVisible = signal(false);
@@ -174,8 +205,84 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
         return [...competencies.values()];
     });
-    /** Whether the user may delete every question of the course. */
+    /** The competencies the list is filtered by; a question matches when it assesses any of them, and none means every competency. */
+    readonly selectedCompetencyIds = signal<number[]>([]);
+    /** The lecture units the filter offers: every unit that has questions in the pool, once, in the order of the lecture units panel. */
+    readonly lectureUnitOptions = computed<PoolLectureUnitOption[]>(() => {
+        const options = new Map<number, PoolLectureUnitOption>();
+        for (const unit of this.lectureUnits()) {
+            if (unit.questionCount > 0 && !options.has(unit.lectureUnitId)) {
+                const title = unit.lectureTitle ? `${unit.lectureUnitName} (${unit.lectureTitle})` : unit.lectureUnitName;
+                options.set(unit.lectureUnitId, { id: unit.lectureUnitId, title });
+            }
+        }
+        return [...options.values()];
+    });
+    /** The lecture units the list is filtered by; a question matches when it belongs to any of them, and none means every lecture unit. */
+    readonly selectedLectureUnitIds = signal<number[]>([]);
+    /**
+     * The competencies the competency filter lists: with lecture units selected, those linked to any of them, and always the selected ones;
+     * without, every competency.
+     */
+    readonly shownCompetencyOptions = computed<PoolCompetency[]>(() => {
+        const unitIds = new Set(this.selectedLectureUnitIds());
+        if (!unitIds.size) {
+            return this.competencyOptions();
+        }
+        const shown = new Set(this.selectedCompetencyIds());
+        for (const unit of this.lectureUnits()) {
+            if (unitIds.has(unit.lectureUnitId)) {
+                shown.add(unit.competencyId);
+            }
+        }
+        return this.competencyOptions().filter((option) => shown.has(option.id));
+    });
+    /**
+     * The lecture units the lecture unit filter lists: with competencies selected, those linked to any of them, and always the selected ones;
+     * without, every lecture unit with questions.
+     */
+    readonly shownLectureUnitOptions = computed<PoolLectureUnitOption[]>(() => {
+        const competencyIds = new Set(this.selectedCompetencyIds());
+        if (!competencyIds.size) {
+            return this.lectureUnitOptions();
+        }
+        const shown = new Set(this.selectedLectureUnitIds());
+        for (const unit of this.lectureUnits()) {
+            if (competencyIds.has(unit.competencyId)) {
+                shown.add(unit.lectureUnitId);
+            }
+        }
+        return this.lectureUnitOptions().filter((option) => shown.has(option.id));
+    });
+    /** Whether the list is filtered by a competency or a lecture unit. */
+    readonly isFiltered = computed(() => this.selectedCompetencyIds().length > 0 || this.selectedLectureUnitIds().length > 0);
+    /** Whether the user may delete the questions the filters select, every question of the course without a filter. */
     readonly canDeleteQuestions = computed(() => this.isInstructor() && !!this.progress() && !this.needsSetup());
+    /**
+     * What the delete button deletes: the questions of the selected competencies and lecture units, a filter of nothing or of every option
+     * restricting nothing, so that without a restriction every question of the course goes.
+     */
+    readonly deleteScope = computed<DeleteScope>(() => {
+        const competencyIds = this.selectedCompetencyIds().length < this.competencyOptions().length ? this.selectedCompetencyIds() : [];
+        const lectureUnitIds = this.selectedLectureUnitIds().length < this.lectureUnitOptions().length ? this.selectedLectureUnitIds() : [];
+        let kind: DeleteScope['kind'] = 'all';
+        if (competencyIds.length && lectureUnitIds.length) {
+            kind = 'competenciesInUnits';
+        } else if (competencyIds.length) {
+            kind = 'competencies';
+        } else if (lectureUnitIds.length) {
+            kind = 'units';
+        }
+        return { kind, competencyIds, lectureUnitIds };
+    });
+    /** The competencies and lecture units the delete button deletes, as its confirmation names them, in the current language. */
+    readonly deleteScopeNames = computed(() => {
+        this.currentLocale();
+        return {
+            competencies: this.namesOf(this.competencyOptions(), this.deleteScope().competencyIds, 'artemisApp.hyperion.quizQuestionPool.filter.competencyCount'),
+            units: this.namesOf(this.lectureUnitOptions(), this.deleteScope().lectureUnitIds, 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnitCount'),
+        };
+    });
     readonly isLoading = signal(false);
     readonly isStartingBuild = signal(false);
     /** Whether the running build was asked to stop and has not reported its end yet. */
@@ -202,7 +309,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Orders question-list requests against stored exclusions. */
     private requestSequence = 0;
 
-    /** The sequence number at which a question's exclusion was last stored, by question id. */
+    /** The sequence number at which a question's exclusion, edit or revert was last stored, by question id. */
     private readonly reviewSequences = new Map<number, number>();
 
     /** The sequence number of the question-list request whose response the list shows. */
@@ -321,11 +428,15 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.lectureUnits.set([]);
         this.unitsCollapsed.set(true);
         this.busyLectureUnitIds.set(new Set());
+        this.competencyOptions.set([]);
         this.settings.set(undefined);
         this.settingsDialogVisible.set(false);
         this.cancelDraw();
         this.createQuizDialogVisible.set(false);
         this.selectionCandidates.set([]);
+        this.selectedCompetencyIds.set([]);
+        this.selectedLectureUnitIds.set([]);
+        this.pendingFilterChange.set(undefined);
         this.busyQuestionIds.set(new Set());
         this.isCancelling.set(false);
         this.reviewSequences.clear();
@@ -425,7 +536,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Replaces the question list with a server response, unless the response of a later request is shown already. Questions whose
-     * exclusion was stored after the request started keep their newer state until a later response carries it.
+     * exclusion, edit or revert was stored after the request started keep their newer state until a later response carries it.
      *
      * @param page        the response
      * @param requestedAt the sequence number of the request
@@ -437,14 +548,28 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             return;
         }
         this.appliedQuestionsAt = requestedAt;
+        const tail = keepTail && this.pendingFilterChange() === undefined;
         this.questions.update((current) => {
             const refreshed = this.keepNewerDecisions(current, page.items, requestedAt);
-            return keepTail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
+            return tail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
         });
         this.totalQuestionCount.set(page.totalCount);
+        const filterChange = this.pendingFilterChange();
+        if (filterChange !== undefined && requestedAt > filterChange) {
+            this.pendingFilterChange.set(undefined);
+            afterNextRender(() => this.keepToolbarInView(), { injector: this.injector });
+        }
+        this.competencyOptions.set(page.competencies);
+        const offered = new Set(page.competencies.map((competency) => competency.id));
+        const kept = this.selectedCompetencyIds().filter((id) => offered.has(id));
+        const courseId = this.courseId();
+        if (kept.length < this.selectedCompetencyIds().length && courseId) {
+            this.selectedCompetencyIds.set(kept);
+            this.loadPool(courseId);
+        }
     }
 
-    /** Takes the server's questions, except those whose exclusion was stored after the request started. */
+    /** Takes the server's questions, except those whose exclusion, edit or revert was stored after the request started. */
     private keepNewerDecisions(current: PoolQuestion[], incoming: PoolQuestion[], requestedAt: number): PoolQuestion[] {
         const byId = new Map(current.map((question) => [question.id, question]));
         return incoming.map((question) => ((this.reviewSequences.get(question.id) ?? 0) > requestedAt ? (byId.get(question.id) ?? question) : question));
@@ -456,7 +581,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Reloads the first {@code size} questions and replaces the list with them.
+     * Reloads the first {@code size} questions of the current filters and replaces the list with them.
      *
      * @param courseId the course
      * @param size     how many questions to reload
@@ -465,7 +590,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      */
     private reloadQuestions(courseId: number, size: number, keepTail = false): Observable<unknown> {
         const requestedAt = ++this.requestSequence;
-        return this.poolService.getQuestions(courseId, { page: 0, size }).pipe(
+        return this.poolService.getQuestions(courseId, { competencyIds: this.selectedCompetencyIds(), lectureUnitIds: this.selectedLectureUnitIds(), page: 0, size }).pipe(
             tap((page) => {
                 if (this.isCurrent(courseId)) {
                     this.applyQuestions(page, requestedAt, keepTail);
@@ -477,14 +602,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Appends the next page of the grouped list. */
     loadMoreQuestions(): void {
         const courseId = this.courseId();
-        if (!courseId || this.isLoading() || this.isLoadingMore() || this.remainingQuestions() === 0) {
+        if (!courseId || this.isLoading() || this.isLoadingMore() || this.pendingFilterChange() !== undefined || this.remainingQuestions() === 0) {
             return;
         }
         this.isLoadingMore.set(true);
         const requestedAt = ++this.requestSequence;
         const page = Math.floor(this.questions().length / PAGE_SIZE);
         this.poolService
-            .getQuestions(courseId, { page, size: PAGE_SIZE })
+            .getQuestions(courseId, { competencyIds: this.selectedCompetencyIds(), lectureUnitIds: this.selectedLectureUnitIds(), page, size: PAGE_SIZE })
             .pipe(
                 finalize(() => this.isLoadingMore.set(false)),
                 takeUntilDestroyed(this.destroyRef),
@@ -529,13 +654,22 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.loadProgress(courseId);
         this.loadPlan(courseId);
         this.loadLectureUnits(courseId);
+        const filterChange = this.pendingFilterChange();
         this.reloadQuestions(courseId, PAGE_SIZE)
             .pipe(
                 finalize(() => this.isLoading.set(false)),
                 takeUntilDestroyed(this.destroyRef),
             )
             .subscribe({
-                error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
+                error: () => {
+                    // The old list does not match the new filters, so it goes once their list cannot be loaded.
+                    if (filterChange !== undefined && this.pendingFilterChange() === filterChange) {
+                        this.pendingFilterChange.set(undefined);
+                        this.questions.set([]);
+                        this.totalQuestionCount.set(0);
+                    }
+                    this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed');
+                },
             });
     }
 
@@ -558,7 +692,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             });
     }
 
-    /** Takes a progress response; a build that has stopped ends the cancelling state and brings the plan and the lecture units up to date. */
+    /**
+     * Takes a progress response; a build that has stopped ends the cancelling state and brings the plan up to date, and the settings too while
+     * student practice waits for the first complete pool, which the server opens when the build ends.
+     */
     private applyProgress(progress: PoolProgress): void {
         const wasRunning = !!this.progress()?.running;
         this.progress.set(progress);
@@ -568,11 +705,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             if (wasRunning && courseId) {
                 this.loadPlan(courseId);
                 this.loadLectureUnits(courseId);
+                if (this.isInstructor() && this.settings()?.openStudentPracticeWhenComplete) {
+                    this.loadSettings(courseId);
+                }
             }
         }
     }
 
-    /** Loads the lecture units the pool generates from. */
+    /** Loads the lecture units; a selected unit that has no questions any more leaves the filter, and the list is loaded again without it. */
     private loadLectureUnits(courseId: number): void {
         this.poolService
             .getLectureUnits(courseId)
@@ -583,6 +723,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     this.lectureUnits.set(units);
+                    const offered = new Set(this.lectureUnitOptions().map((option) => option.id));
+                    const kept = this.selectedLectureUnitIds().filter((id) => offered.has(id));
+                    if (kept.length < this.selectedLectureUnitIds().length) {
+                        this.selectLectureUnits(kept);
+                    }
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed'),
             });
@@ -680,7 +825,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed');
     }
 
-    /** Starts the first build with the saved generation settings and opts the course into overnight updates and student practice. */
+    /**
+     * Starts the first build with the saved generation settings and opts the course into overnight updates. Student practice opens on its own
+     * once the first pool is complete, so students never see a half-built pool.
+     */
     setupSmartQuizzes(): void {
         const courseId = this.courseId();
         if (
@@ -696,6 +844,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             return;
         }
         this.isSavingSettings.set(true);
+        // Practice is turned on before the pool holds a question in use, so the server opens it once the first pool is complete.
         const enableOptions = this.poolService.updateOvernightGeneration(courseId, true).pipe(switchMap(() => this.poolService.updateStudentPracticeAccess(courseId, true)));
         this.requestBuild(courseId, enableOptions);
     }
@@ -708,12 +857,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.requestBuild(courseId);
     }
 
-    private requestBuild(courseId: number, enableOptions?: Observable<void>): void {
+    private requestBuild(courseId: number, enableOptions?: Observable<PoolSettings>): void {
         this.isStartingBuild.set(true);
         let optionsSaved = false;
+        let storedSettings: PoolSettings | undefined;
         const build = enableOptions
             ? enableOptions.pipe(
-                  tap(() => (optionsSaved = true)),
+                  tap((stored) => {
+                      optionsSaved = true;
+                      storedSettings = stored;
+                  }),
                   switchMap(() => this.poolService.startBuild(courseId)),
                   // Once accepted by the instructor, finish setup for this course even if they navigate to another page.
                   shareReplay({ bufferSize: 1, refCount: false }),
@@ -735,9 +888,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
-                    if (enableOptions) {
+                    if (storedSettings) {
                         this.settingsRead?.unsubscribe();
-                        this.settings.update((settings) => settings && cloneWith(settings, { studentPracticeEnabled: true, poolGenerationEnabled: true }));
+                        this.settings.set(storedSettings);
                     }
                     if (this.needsSetup()) {
                         this.progress.update((progress) => progress && cloneWith(progress, { running: true }));
@@ -843,18 +996,19 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Turns practice on or off. Turning it on opens the student tab at once. Turning it off also interrupts access to active attempts, so it
-     * asks first.
+     * Turns practice on or off. The switch shows practice on while it waits for the first complete pool, too. Turning it on opens practice
+     * at once when the pool holds a question in use and otherwise once the first pool is complete, as the server decides. Turning open practice
+     * off also interrupts access to active attempts, so it asks first; turning off practice that only waits stops the waiting without asking.
      *
      * @param enabled whether students may practice
      */
     setStudentPractice(enabled: boolean): void {
         const courseId = this.courseId();
         const settings = this.settings();
-        if (!courseId || !settings || !this.isInstructor() || this.isSavingSettings() || settings.studentPracticeEnabled === enabled) {
+        if (!courseId || !settings || !this.isInstructor() || this.isSavingSettings() || this.practiceShownOn() === enabled) {
             return;
         }
-        if (enabled) {
+        if (enabled || !settings.studentPracticeEnabled) {
             this.storeStudentPractice(courseId, enabled);
             return;
         }
@@ -880,9 +1034,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
     }
 
-    /** Stores student access. */
+    /** Stores student access and takes the settings the server returns, which say whether practice opened or waits for the first complete pool. */
     private storeStudentPractice(courseId: number, enabled: boolean): void {
-        this.storeCourseOption(courseId, this.poolService.updateStudentPracticeAccess(courseId, enabled), (current) => cloneWith(current, { studentPracticeEnabled: enabled }));
+        this.storeCourseOption(courseId, this.poolService.updateStudentPracticeAccess(courseId, enabled), (current, stored) => stored ?? current);
     }
 
     /**
@@ -890,9 +1044,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      *
      * @param courseId the course
      * @param update   the request that stores the option
-     * @param apply    the settings after the change
+     * @param apply    the settings after the change, from the current ones and what the request returned
      */
-    private storeCourseOption(courseId: number, update: Observable<void>, apply: (current: PoolSettings) => PoolSettings): void {
+    private storeCourseOption<T>(courseId: number, update: Observable<T>, apply: (current: PoolSettings, stored: T | undefined) => PoolSettings): void {
         if (!this.isCurrent(courseId)) {
             this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
             return;
@@ -909,9 +1063,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                 finalize(() => this.isSavingSettings.set(false)),
             )
             .subscribe({
-                next: () => {
+                next: (stored) => {
                     this.settingsRead?.unsubscribe();
-                    this.settings.set(apply(this.settings() ?? settings));
+                    this.settings.set(apply(this.settings() ?? settings, stored));
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.settings.saveFailed'),
             });
@@ -997,6 +1151,60 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.questionsToggledOnTheirOwn.set(new Set());
     }
 
+    /** Shows the questions that assess any of the competencies, or those of every competency for none, within the selected lecture units. */
+    selectCompetencies(competencyIds: number[] | undefined): void {
+        this.selectedCompetencyIds.set(competencyIds ?? []);
+        this.reloadForFilters();
+    }
+
+    /** Shows the questions of any of the lecture units, or those of every unit for none, that assess one of the selected competencies. */
+    selectLectureUnits(lectureUnitIds: number[] | undefined): void {
+        this.selectedLectureUnitIds.set(lectureUnitIds ?? []);
+        this.reloadForFilters();
+    }
+
+    /**
+     * Names the selected options for the delete button: up to {@link MAX_LISTED_NAMES} quoted titles joined by "or", otherwise their number.
+     *
+     * @param options  the options of the filter
+     * @param ids      the selected options
+     * @param countKey the text that gives the number of the selected options
+     */
+    private namesOf(options: { id: number; title: string }[], ids: number[], countKey: string): string {
+        const selected = new Set(ids);
+        const titles = options.filter((option) => selected.has(option.id)).map((option) => option.title);
+        if (titles.length > MAX_LISTED_NAMES) {
+            return this.translateService.instant(countKey, { count: titles.length });
+        }
+        const quoted = titles.map((title) => this.translateService.instant('artemisApp.hyperion.quizQuestionPool.filter.quoted', { name: title }));
+        if (quoted.length < 2) {
+            return quoted.join('');
+        }
+        return `${quoted.slice(0, -1).join(', ')} ${this.translateService.instant('artemisApp.hyperion.quizQuestionPool.filter.or')} ${quoted[quoted.length - 1]}`;
+    }
+
+    /**
+     * Loads the list of the new filters and keeps the old one, dimmed, until it arrives. Answers to requests made before ignore the change, and
+     * no page is appended to the old list meanwhile.
+     */
+    private reloadForFilters(): void {
+        this.appliedQuestionsAt = ++this.requestSequence;
+        this.pendingFilterChange.set(this.appliedQuestionsAt);
+        const courseId = this.courseId();
+        if (courseId) {
+            this.loadPool(courseId);
+        }
+    }
+
+    /** Scrolls the filter bar back into view when the list of new filters is shorter and the page shrank past it. */
+    private keepToolbarInView(): void {
+        const toolbar = this.listToolbar()?.nativeElement;
+        const bounds = toolbar?.getBoundingClientRect();
+        if (toolbar && bounds && (bounds.bottom < 0 || bounds.top > window.innerHeight)) {
+            toolbar.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
     /** Excludes a question from practice and quizzes, or uses an excluded one again. */
     review(request: PoolReviewRequest): void {
         const courseId = this.courseId();
@@ -1025,6 +1233,70 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                 },
                 error: () => this.alertService.error('artemisApp.hyperion.quizQuestionPool.list.reviewFailed'),
             });
+    }
+
+    /** Shows a question as the server stored it after an instructor's edit. */
+    applyEditedQuestion(updated: PoolQuestion): void {
+        this.replaceQuestion(updated);
+        this.alertService.success('artemisApp.hyperion.quizQuestionPool.edit.saved');
+    }
+
+    /** Asks for confirmation, then restores the question as generated in place of an instructor's edit. */
+    confirmRevertQuestion(questionId: number): void {
+        const courseId = this.courseId();
+        if (!courseId) {
+            return;
+        }
+        this.confirmationService.confirm({
+            header: this.translateService.instant('artemisApp.hyperion.quizQuestionPool.edit.revertConfirmHeader'),
+            message: this.translateService.instant('artemisApp.hyperion.quizQuestionPool.edit.revertConfirmMessage'),
+            icon: faTriangleExclamation,
+            acceptLabel: this.translateService.instant('artemisApp.hyperion.quizQuestionPool.edit.revert'),
+            acceptSeverity: 'danger',
+            rejectLabel: this.translateService.instant('artemisApp.hyperion.quizQuestionPool.settings.cancel'),
+            rejectSeverity: 'secondary',
+            accept: () => this.revertQuestion(courseId, questionId),
+        });
+    }
+
+    private revertQuestion(courseId: number, questionId: number): void {
+        if (!this.isCurrent(courseId)) {
+            this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
+            return;
+        }
+        if (this.busyQuestionIds().has(questionId)) {
+            return;
+        }
+        this.busyQuestionIds.update((ids) => new Set([...ids, questionId]));
+        this.poolService
+            .revertQuestion(courseId, questionId)
+            .pipe(
+                finalize(() =>
+                    this.busyQuestionIds.update((ids) => {
+                        const next = new Set(ids);
+                        next.delete(questionId);
+                        return next;
+                    }),
+                ),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe({
+                next: (updated) => {
+                    if (this.isCurrent(courseId)) {
+                        this.replaceQuestion(updated);
+                        this.alertService.success('artemisApp.hyperion.quizQuestionPool.edit.reverted');
+                    }
+                },
+                error: (error: HttpErrorResponse) => this.alertService.error(this.revertErrorKey(error)),
+            });
+    }
+
+    /** A question that is not edited and a conflict each get their own text. */
+    private revertErrorKey(error: HttpErrorResponse): string {
+        if (error.status === 400 && error.error?.errorKey === 'notEdited') {
+            return 'artemisApp.hyperion.quizQuestionPool.edit.errors.notEdited';
+        }
+        return error.status === 409 ? 'artemisApp.hyperion.quizQuestionPool.edit.errors.conflict' : 'artemisApp.hyperion.quizQuestionPool.edit.errors.revertFailed';
     }
 
     /**
@@ -1096,8 +1368,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Opens the delete dialog for every question of the course and requires the course title. The dialog says how many listed questions that
-     * are. The deletion applies to the course shown when the dialog opened and is refused if another course is shown when it is confirmed.
+     * Opens the delete dialog for the questions the filters select, every question of the course without a filter, and requires the course
+     * title. The dialog names what it deletes and how many listed questions that are. The deletion applies to the course shown when the dialog
+     * opened and is refused if another course is shown when it is confirmed.
      */
     confirmDeleteQuestions(): void {
         const course = this.course();
@@ -1105,21 +1378,29 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (!course || !courseId) {
             return;
         }
+        const scope = this.deleteScope();
+        const names = this.deleteScopeNames();
         const prefix = 'artemisApp.hyperion.quizQuestionPool.deleteDialog.';
+        const questionKeys: Record<DeleteScope['kind'], string> = {
+            all: 'questionAll',
+            units: 'questionUnits',
+            competencies: 'questionCompetencies',
+            competenciesInUnits: 'questionCompetenciesInUnits',
+        };
         this.deleteDialogService.openDeleteDialog({
             entityTitle: course.title ?? '',
-            deleteQuestion: prefix + 'questionAll',
+            deleteQuestion: prefix + questionKeys[scope.kind],
             deleteConfirmationText: prefix + 'typeCourseTitle',
-            translateValues: { count: this.totalQuestionCount() },
+            translateValues: { competencies: names.competencies, units: names.units, count: this.totalQuestionCount() },
             actionType: ActionType.Delete,
             buttonType: ButtonType.ERROR,
             requireConfirmationOnlyForAdditionalChecks: false,
             dialogError: this.deleteError.asObservable(),
-            delete: () => this.deleteQuestions(courseId),
+            delete: () => this.deleteQuestions(courseId, scope),
         });
     }
 
-    private deleteQuestions(courseId: number): void {
+    private deleteQuestions(courseId: number, scope: DeleteScope): void {
         if (!this.isCurrent(courseId)) {
             this.deleteError.next('');
             this.alertService.warning('artemisApp.hyperion.quizQuestionPool.list.deleteCourseChanged');
@@ -1130,7 +1411,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
         this.isDeleting.set(true);
         this.poolService
-            .deleteQuestions(courseId)
+            .deleteQuestions(courseId, scope.competencyIds, scope.lectureUnitIds)
             .pipe(
                 finalize(() => this.isDeleting.set(false)),
                 takeUntilDestroyed(this.destroyRef),
@@ -1140,6 +1421,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.deleteError.next('');
                     if (this.isCurrent(courseId)) {
                         this.alertService.success('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: deleted });
+                        // The filter of what was deleted would show nothing; within lecture units, the competencies keep questions elsewhere.
+                        if (scope.kind === 'all' || scope.kind === 'competencies') {
+                            this.selectedCompetencyIds.set([]);
+                        }
+                        if (scope.kind !== 'competencies') {
+                            this.selectedLectureUnitIds.set([]);
+                        }
                         this.loadPool(courseId);
                     }
                 },

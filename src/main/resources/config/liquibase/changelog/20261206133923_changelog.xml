@@ -7,8 +7,8 @@
          excludes it. A change of a lecture unit's material now deletes all of the unit's questions; it used to keep the approved ones with
          material_changed set, which were not used. Those questions are deleted here as a change of material deletes every other question; the
          rows of quiz_question_pool_item_competency follow through their foreign key. The column flagged is no longer mapped and stays until a
-         later release drops it, so that the previous version still finds it after a rollback; material_changed is no longer
-         mapped either and stays in the table for the same reason. -->
+         later release drops it, so that the previous version still finds it after a rollback; material_changed is mapped again in
+         20261206140740, where it marks an edited question whose material changed after the edit. -->
     <changeSet id="20261206133923-01-delete-quiz-question-pool-items-of-changed-material" author="reyers">
         <delete tableName="quiz_question_pool_item">
             <where>material_changed = TRUE</where>

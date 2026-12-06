@@ -33,6 +33,7 @@ describe('QuizQuestionPoolItemListComponent', () => {
                 ],
             },
             onFigureDescription: false,
+            testedPages: [],
             updatedAt: '2026-10-13T10:00:00Z',
         };
     }
@@ -92,11 +93,26 @@ describe('QuizQuestionPoolItemListComponent', () => {
         expect(query('pool-include-2')).toBeNull();
     });
 
-    it('should relay deletions of the questions in use and the excluded ones', () => {
+    it('should offer editing for the questions in use and the excluded ones, and relay saved edits, reverts and deletions', () => {
         setup();
+        set('courseId', 5);
         set('canDelete', true);
+        const edited = vi.fn();
+        const reverted = vi.fn();
         const deleted = vi.fn();
+        component.edited.subscribe(edited);
+        component.revert.subscribe(reverted);
         component.delete.subscribe(deleted);
+
+        expect(query('pool-edit-1')).not.toBeNull();
+        expect(query('pool-edit-2')).not.toBeNull();
+        const item = fixture.debugElement.queryAll(By.directive(QuizQuestionPoolItemComponent))[0].componentInstance as QuizQuestionPoolItemComponent;
+        const stored = { ...question(1), editedAt: '2026-12-06T12:00:00Z' };
+        item.edited.emit(stored);
+        item.revert.emit(1);
+
+        expect(edited).toHaveBeenCalledWith(stored);
+        expect(reverted).toHaveBeenCalledWith(1);
 
         query('pool-delete-2').nativeElement.click();
         expect(deleted).toHaveBeenCalledWith(2);

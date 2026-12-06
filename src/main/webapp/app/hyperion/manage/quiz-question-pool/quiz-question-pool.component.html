@@ -86,6 +86,7 @@
         [competencies]="quizCompetencies()"
         [lectureUnits]="lectureUnits()"
         [candidates]="selectionCandidates()"
+        [initialCompetencyIds]="selectedCompetencyIds()"
         [busy]="isCreatingQuiz()"
         (create)="createQuiz($event)"
     />
@@ -275,7 +276,7 @@
                                 </div>
                                 <div class="w-60 max-w-full shrink-0">
                                     <jhi-enabled-toggle
-                                        [enabled]="courseSettings.studentPracticeEnabled"
+                                        [enabled]="practiceShownOn()"
                                         [disabled]="isSavingSettings() || isStartingBuild()"
                                         [ariaLabel]="'artemisApp.hyperion.quizQuestionPool.access.title' | artemisTranslate"
                                         testId="pool-student-practice-toggle"
@@ -283,6 +284,12 @@
                                     />
                                 </div>
                             </div>
+                            @if (courseSettings.openStudentPracticeWhenComplete && !courseSettings.studentPracticeEnabled) {
+                                <!-- Without a width of its own, the note wraps within the rows rather than widening the card. -->
+                                <p class="m-0 mt-2 w-0 min-w-full text-sm text-muted-color" data-testid="pool-student-practice-pending">
+                                    {{ 'artemisApp.hyperion.quizQuestionPool.access.opensWhenComplete' | artemisTranslate }}
+                                </p>
+                            }
                         </section>
                         <section class="mt-4 border-t border-border pt-4" aria-labelledby="pool-overnight-title">
                             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -392,8 +399,41 @@
         </tumaet-ui-panel>
     }
 
-    @if (questions().length > 0 || canDeleteQuestions()) {
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
+    @if (competencyOptions().length > 1 || lectureUnitOptions().length > 1 || questions().length > 0 || canDeleteQuestions()) {
+        <!-- The filters combine: the list shows the questions that match both. Each filter searches its options as the instructor types. -->
+        <div #listToolbar class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
+            @if (competencyOptions().length > 1) {
+                <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
+                    <label for="pool-competency-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.competency' | artemisTranslate }}</label>
+                    <jhi-searchable-multi-select
+                        inputId="pool-competency-filter"
+                        class="w-full sm:w-72"
+                        data-testid="pool-competency-filter"
+                        [options]="shownCompetencyOptions()"
+                        optionLabel="title"
+                        optionValue="id"
+                        [ngModel]="selectedCompetencyIds()"
+                        (ngModelChange)="selectCompetencies($event)"
+                        [placeholder]="'artemisApp.hyperion.quizQuestionPool.filter.allCompetencies' | artemisTranslate"
+                    />
+                </div>
+            }
+            @if (lectureUnitOptions().length > 1) {
+                <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
+                    <label for="pool-lecture-unit-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit' | artemisTranslate }}</label>
+                    <jhi-searchable-multi-select
+                        inputId="pool-lecture-unit-filter"
+                        class="w-full sm:w-72"
+                        data-testid="pool-lecture-unit-filter"
+                        [options]="shownLectureUnitOptions()"
+                        optionLabel="title"
+                        optionValue="id"
+                        [ngModel]="selectedLectureUnitIds()"
+                        (ngModelChange)="selectLectureUnits($event)"
+                        [placeholder]="'artemisApp.hyperion.quizQuestionPool.filter.allLectureUnits' | artemisTranslate"
+                    />
+                </div>
+            }
             @if (questions().length > 0) {
                 <button
                     tumAetUiButton
@@ -410,9 +450,12 @@
                     ></span>
                 </button>
             }
-            <!-- The button deletes every question of the course. It only says "Delete"; its tooltip and the visually hidden description it is described by say so. -->
+            <!--
+                One button deletes what the filters select, every question of the course without a filter. It only says "Delete"; its tooltip and the
+                visually hidden description it is described by name what it deletes.
+            -->
             @if (canDeleteQuestions()) {
-                <ng-template #deleteScopeText>{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteScope.all' | artemisTranslate }}</ng-template>
+                <ng-template #deleteScopeText>{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteScope.' + deleteScope().kind | artemisTranslate }}</ng-template>
                 <span
                     class="inline-flex"
                     [tumAetUiTooltip]="isRunning() ? deleteBlockedTooltip : deleteScopeTooltip"
@@ -442,12 +485,24 @@
         </div>
     }
 
+    <!-- After a filter change, the old list stays, dimmed and busy, until the new one replaces it, so that the page keeps its scroll position. -->
     <!--
         The infinite scroll inserts its sentinels as first and last children of its host; outside the column of groups, they add no gap above the
         first group.
     -->
-    <div infiniteScroll [infiniteScrollDisabled]="isLoadingMore() || remainingQuestions() === 0" (scrolled)="loadMoreQuestions()" data-testid="pool-question-list">
+    <div
+        class="transition-opacity"
+        [class.opacity-50]="pendingFilterChange() !== undefined"
+        [attr.aria-busy]="pendingFilterChange() !== undefined"
+        infiniteScroll
+        [infiniteScrollDisabled]="isLoadingMore() || pendingFilterChange() !== undefined || remainingQuestions() === 0"
+        (scrolled)="loadMoreQuestions()"
+        data-testid="pool-question-list"
+    >
         <div class="flex flex-col gap-6">
+            @if (!isLoading() && !questions().length && isFiltered()) {
+                <p class="m-0 text-muted-color" role="status" data-testid="pool-filter-no-match" jhiTranslate="artemisApp.hyperion.quizQuestionPool.filter.noMatch"></p>
+            }
             @for (unit of groups(); track unit.id) {
                 <section class="flex flex-col gap-2" [attr.data-testid]="'pool-unit-' + unit.id">
                     <p class="m-0 font-semibold">
@@ -456,6 +511,7 @@
                     </p>
                     <jhi-quiz-question-pool-item-list
                         [questions]="unit.questions"
+                        [courseId]="courseId()"
                         [canReview]="canReview()"
                         [canDelete]="canDelete()"
                         [deletionBlocked]="isRunning()"
@@ -464,6 +520,8 @@
                         (toggleCollapsed)="toggleQuestionCollapsed($event)"
                         (review)="review($event)"
                         (delete)="confirmDeleteQuestion($event)"
+                        (edited)="applyEditedQuestion($event)"
+                        (revert)="confirmRevertQuestion($event)"
                     />
                 </section>
             }
@@ -479,7 +537,7 @@
                             variant="outlined"
                             size="small"
                             data-testid="pool-load-more"
-                            [disabled]="isLoadingMore()"
+                            [disabled]="isLoadingMore() || pendingFilterChange() !== undefined"
                             (click)="loadMoreQuestions()"
                         >
                             <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.loadMore" [translateValues]="{ count: remainingQuestions() }"></span>

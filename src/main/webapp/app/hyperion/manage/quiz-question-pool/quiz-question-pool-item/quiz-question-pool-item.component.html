@@ -9,9 +9,19 @@
 <ng-template #figureTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.onFigureDescriptionHint' | artemisTranslate }}</p>
 </ng-template>
+<ng-template #editedTooltip>
+    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.edit.editedHint' | artemisTranslate: { date: question.editedAt | artemisDate: 'short' } }}</p>
+</ng-template>
+<ng-template #outdatedTooltip>
+    <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.outdatedHint' | artemisTranslate }}</p>
+</ng-template>
 <ng-template #deleteBlockedTooltip>
     <p class="m-0">{{ 'artemisApp.hyperion.quizQuestionPool.list.deleteBlocked' | artemisTranslate }}</p>
 </ng-template>
+<!-- The dialog exists only while it is open, so the PDF of the slides loads when it opens. -->
+@if (slideDialogVisible()) {
+    <jhi-quiz-question-pool-slide-dialog [(visible)]="slideDialogVisible" [question]="question" />
+}
 <div class="border-l-[3px] border-l-border pl-2 sm:pl-3" [class.opacity-60]="excluded" [attr.data-testid]="'pool-item-' + question.id">
     <!-- While folded, the title fills its own line on a phone and the tags go below it, in line with the title text. -->
     <div class="flex items-start gap-1" [class.flex-wrap]="view.collapsed">
@@ -31,17 +41,31 @@
             >
         </button>
         @if (view.collapsed) {
-            @if (excluded) {
+            @if (excluded || question.materialChanged || question.editedAt) {
                 <div class="flex flex-wrap gap-1 max-sm:ps-6">
-                    <tumaet-ui-tag severity="contrast" size="sm" [attr.data-testid]="'pool-excluded-collapsed-' + question.id">
-                        <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.excludedTag"></span>
-                    </tumaet-ui-tag>
+                    @if (excluded) {
+                        <tumaet-ui-tag severity="contrast" size="sm" [attr.data-testid]="'pool-excluded-collapsed-' + question.id">
+                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.excludedTag"></span>
+                        </tumaet-ui-tag>
+                    }
+                    @if (question.materialChanged) {
+                        <tumaet-ui-tag severity="warn" size="sm" [attr.data-testid]="'pool-outdated-collapsed-' + question.id">
+                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.outdated"></span>
+                        </tumaet-ui-tag>
+                    }
+                    @if (question.editedAt) {
+                        <tumaet-ui-tag severity="info" size="sm" [attr.data-testid]="'pool-edited-collapsed-' + question.id">
+                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.edited"></span>
+                        </tumaet-ui-tag>
+                    }
                 </div>
             }
         } @else {
             <!-- The student view scrolls sideways rather than reach beyond the item when its table of options is wider than a phone. -->
             <div class="min-w-0 flex-1 overflow-x-auto" [id]="bodyId" [attr.data-testid]="'pool-item-body-' + question.id">
-                @if (studentQuestion(); as studentView) {
+                @if (editing() && courseId(); as editCourseId) {
+                    <jhi-quiz-question-pool-item-editor [courseId]="editCourseId" [question]="question" (saved)="onSaved($event)" (cancelled)="stopEditing()" />
+                } @else if (studentQuestion(); as studentView) {
                     <!-- The sample solution a student sees after answering, without an answer of their own. -->
                     <!--
                         The student header, the points and "Please choose …", means nothing to a reviewer; utilities scoped to this element hide it
@@ -80,9 +104,66 @@
                             </tumaet-ui-tag>
                         </span>
                     }
+                    @if (question.editedAt) {
+                        <span class="inline-flex" [tumAetUiTooltip]="editedTooltip" tumAetUiTooltipPlacement="top" [attr.data-testid]="'pool-edited-' + question.id">
+                            <tumaet-ui-tag severity="info" size="sm">
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.edited"></span>
+                            </tumaet-ui-tag>
+                        </span>
+                    }
+                    @if (question.materialChanged) {
+                        <span class="inline-flex" [tumAetUiTooltip]="outdatedTooltip" tumAetUiTooltipPlacement="top" [attr.data-testid]="'pool-outdated-' + question.id">
+                            <tumaet-ui-tag severity="warn" size="sm">
+                                <fa-icon [icon]="faTriangleExclamation" class="me-1" />
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.outdated"></span>
+                            </tumaet-ui-tag>
+                        </span>
+                    }
+                    @if (canShowSlides()) {
+                        <button
+                            tumAetUiButton
+                            type="button"
+                            severity="secondary"
+                            variant="text"
+                            size="small"
+                            class="ms-auto"
+                            [attr.data-testid]="'pool-show-slide-' + question.id"
+                            (click)="slideDialogVisible.set(true)"
+                        >
+                            <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.list.showSlide"></span>
+                        </button>
+                    }
                 </div>
-                @if (canReview() || canDelete()) {
+                @if (!editing() && (canReview() || canDelete())) {
                     <div class="mt-2 flex flex-wrap items-center gap-2">
+                        @if (canEdit()) {
+                            <button
+                                tumAetUiButton
+                                type="button"
+                                size="small"
+                                severity="warn"
+                                variant="outlined"
+                                [disabled]="view.busy"
+                                [attr.data-testid]="'pool-edit-' + question.id"
+                                (click)="startEditing()"
+                            >
+                                <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.edit"></span>
+                            </button>
+                            @if (question.editedAt) {
+                                <button
+                                    tumAetUiButton
+                                    type="button"
+                                    size="small"
+                                    severity="danger"
+                                    variant="outlined"
+                                    [disabled]="view.busy"
+                                    [attr.data-testid]="'pool-revert-' + question.id"
+                                    (click)="revert.emit(question.id)"
+                                >
+                                    <span jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.revert"></span>
+                                </button>
+                            }
+                        }
                         @if (canReview()) {
                             @if (excluded) {
                                 <button

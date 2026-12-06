@@ -1,0 +1,107 @@
+<div class="jhi-sms-field" cdkOverlayOrigin #origin="cdkOverlayOrigin">
+    <div
+        #trigger
+        [id]="fieldId()"
+        class="jhi-sms-trigger"
+        [class.jhi-sms-trigger-open]="isOpen()"
+        [class.jhi-sms-trigger-disabled]="isDisabled()"
+        role="combobox"
+        aria-haspopup="listbox"
+        [attr.aria-expanded]="isOpen() ? 'true' : 'false'"
+        [attr.aria-controls]="isOpen() ? listboxId : null"
+        [attr.aria-label]="ariaLabel()"
+        [attr.aria-disabled]="isDisabled() ? 'true' : null"
+        [attr.tabindex]="isDisabled() ? -1 : 0"
+        (click)="toggleOpen()"
+        (keydown)="onTriggerKeydown($event)"
+    >
+        @if (selectedCount() === 0) {
+            <span class="jhi-sms-placeholder">{{ placeholder() }}</span>
+        } @else if (showCount()) {
+            <span class="jhi-sms-summary">{{ keyPrefix + 'selected' | artemisTranslate: { count: selectedCount() } }}</span>
+        } @else {
+            <span class="jhi-sms-summary">{{ summary() }}</span>
+        }
+    </div>
+    <span class="jhi-sms-chevron" aria-hidden="true"><fa-icon [icon]="faChevronDown" /></span>
+</div>
+
+<ng-template
+    cdkConnectedOverlay
+    [cdkConnectedOverlayOrigin]="origin"
+    [cdkConnectedOverlayOpen]="isOpen()"
+    [cdkConnectedOverlayPositions]="positions"
+    [cdkConnectedOverlayWidth]="panelWidth()"
+    [cdkConnectedOverlayPush]="true"
+    [cdkConnectedOverlayViewportMargin]="viewportMargin"
+    [cdkConnectedOverlayHasBackdrop]="true"
+    cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+    (backdropClick)="close(false)"
+    (detach)="close(false)"
+    (attach)="focusSearch()"
+>
+    <div class="jhi-sms-panel" tabindex="-1" (keydown)="onPanelKeydown($event)">
+        <div class="jhi-sms-search">
+            <input
+                #searchInput
+                [id]="searchId"
+                type="text"
+                class="jhi-sms-search-input"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="true"
+                [attr.aria-controls]="listboxId"
+                [attr.aria-activedescendant]="activeOptionId() ?? null"
+                [attr.aria-label]="keyPrefix + 'search' | artemisTranslate"
+                [placeholder]="keyPrefix + 'search' | artemisTranslate"
+                autocomplete="off"
+                [value]="search()"
+                (input)="onSearchInput($event)"
+                data-testid="searchable-multi-select-search"
+            />
+            @if (search()) {
+                <button
+                    type="button"
+                    class="jhi-sms-clear"
+                    [attr.aria-label]="keyPrefix + 'clearSearch' | artemisTranslate"
+                    (click)="clearSearch()"
+                    data-testid="searchable-multi-select-clear"
+                >
+                    <fa-icon [icon]="faXmark" />
+                </button>
+            }
+        </div>
+        <ul [id]="listboxId" class="jhi-sms-list" role="listbox" aria-multiselectable="true" [attr.aria-label]="ariaLabel()">
+            @for (option of filteredOptions(); track $index; let index = $index) {
+                <li
+                    [id]="optionId(index)"
+                    class="jhi-sms-option"
+                    [class.jhi-sms-option-active]="activeIndex() === index"
+                    role="option"
+                    [attr.aria-selected]="isSelected(option) ? 'true' : 'false'"
+                    tabindex="-1"
+                    (mousedown)="$event.preventDefault()"
+                    (mouseenter)="activeIndex.set(index)"
+                    (click)="toggleOption(option)"
+                    (keydown.enter)="toggleOption(option)"
+                    (keydown.space)="$event.preventDefault(); toggleOption(option)"
+                >
+                    <span class="jhi-sms-box" [class.jhi-sms-box-checked]="isSelected(option)" aria-hidden="true">
+                        @if (isSelected(option)) {
+                            <fa-icon [icon]="faCheck" />
+                        }
+                    </span>
+                    <span class="jhi-sms-label">{{ label(option) }}</span>
+                </li>
+            } @empty {
+                <li class="jhi-sms-empty" role="presentation" data-testid="searchable-multi-select-empty">
+                    @if (options().length === 0) {
+                        {{ emptyMessage() ?? (keyPrefix + 'empty' | artemisTranslate) }}
+                    } @else {
+                        {{ keyPrefix + 'noMatches' | artemisTranslate }}
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+</ng-template>

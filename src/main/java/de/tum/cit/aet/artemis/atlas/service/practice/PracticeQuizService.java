@@ -151,7 +151,7 @@ public class PracticeQuizService {
      * @return the review DTO with solutions, explanations, and scores
      */
     public PracticeSessionReviewDTO submitPracticeSession(long courseId, long sessionId, User user, PracticeSubmissionDTO submissionDTO) {
-        requireEnabledPool(courseId);
+        boolean explanationsShown = requireEnabledPool(courseId).isExplanationsEnabled(courseId);
         PracticeSession session = practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(sessionId, courseId, user.getId());
         if (session.getCompletedAt() != null) {
             throw new BadRequestAlertException("This practice session has already been completed", "practiceQuiz", "sessionAlreadyCompleted");
@@ -175,7 +175,7 @@ public class PracticeQuizService {
 
         for (PracticeLog logEntry : logs) {
             Long poolItemId = logEntry.getPoolItemId();
-            PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(poolItemId), true);
+            PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(poolItemId), true, explanationsShown);
             if (questionDTO == null) {
                 // A withdrawn question is skipped when calculating the score and assembling the review.
                 continue;
@@ -251,7 +251,7 @@ public class PracticeQuizService {
      * @return the review DTO
      */
     public PracticeSessionReviewDTO getPracticeSessionForReview(long courseId, long sessionId, User user) {
-        requireEnabledPool(courseId);
+        boolean explanationsShown = requireEnabledPool(courseId).isExplanationsEnabled(courseId);
         PracticeSession session = practiceSessionRepository.findByIdAndCourseIdAndUserIdOrElseThrow(sessionId, courseId, user.getId());
         if (session.getCompletedAt() == null) {
             throw new BadRequestAlertException("This practice session is not completed yet", "practiceQuiz", "sessionNotCompleted");
@@ -262,7 +262,7 @@ public class PracticeQuizService {
         // Only graded questions whose material is still visible belong in the completed review.
         List<PracticeQuestionReviewDTO> reviewQuestions = new ArrayList<>();
         for (PracticeLog logEntry : logs) {
-            PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(logEntry.getPoolItemId()), true);
+            PracticeQuestionDTO questionDTO = toPracticeQuestionDTO(itemsById.get(logEntry.getPoolItemId()), true, explanationsShown);
             if (questionDTO != null && logEntry.getScore() != null) {
                 reviewQuestions.add(new PracticeQuestionReviewDTO(questionDTO, logEntry.getScore(), logEntry.getSubmittedAnswer()));
             }
@@ -321,7 +321,7 @@ public class PracticeQuizService {
 
     private PracticeSessionDTO toActiveSessionDTO(PracticeSession session, List<PracticeLog> logs) {
         Map<Long, QuizQuestionPoolItem> itemsById = findPoolItemsById(session, logs);
-        List<PracticeQuestionDTO> questions = logs.stream().map(l -> toPracticeQuestionDTO(itemsById.get(l.getPoolItemId()), false)).filter(Objects::nonNull).toList();
+        List<PracticeQuestionDTO> questions = logs.stream().map(l -> toPracticeQuestionDTO(itemsById.get(l.getPoolItemId()), false, false)).filter(Objects::nonNull).toList();
         return PracticeSessionDTO.of(session, questions);
     }
 
@@ -340,11 +340,13 @@ public class PracticeQuizService {
     /**
      * Converts a QuizQuestionPoolItem to a PracticeQuestionDTO, with or without solutions.
      *
-     * @param item            the pool item
-     * @param includeSolution whether to include isCorrect flags and explanations
+     * @param item                the pool item
+     * @param includeSolution     whether to include isCorrect flags
+     * @param includeExplanations whether to include the explanations of the question and its options; only together with the solution, and only
+     *                                when the course shows explanations to students
      * @return the PracticeQuestionDTO
      */
-    public PracticeQuestionDTO toPracticeQuestionDTO(QuizQuestionPoolItem item, boolean includeSolution) {
+    public PracticeQuestionDTO toPracticeQuestionDTO(QuizQuestionPoolItem item, boolean includeSolution, boolean includeExplanations) {
         if (item == null || item.getQuestion() == null) {
             return null;
         }
@@ -355,7 +357,7 @@ public class PracticeQuizService {
         for (int i = 0; i < options.size(); i++) {
             GeneratedQuizAnswerOptionDTO opt = options.get(i);
             if (includeSolution) {
-                optionDTOs.add(PracticeAnswerOptionDTO.withSolution(i, opt.text(), opt.hint(), opt.correct(), opt.explanation()));
+                optionDTOs.add(PracticeAnswerOptionDTO.withSolution(i, opt.text(), opt.hint(), opt.correct(), includeExplanations ? opt.explanation() : null));
             }
             else {
                 optionDTOs.add(PracticeAnswerOptionDTO.withoutSolution(i, opt.text(), opt.hint()));
@@ -363,7 +365,7 @@ public class PracticeQuizService {
         }
 
         boolean singleChoice = question.type() == QuizQuestionGenerationType.SINGLE_CHOICE;
-        String explanation = includeSolution ? question.explanation() : null;
+        String explanation = includeSolution && includeExplanations ? question.explanation() : null;
 
         return new PracticeQuestionDTO(item.getId(), question.title(), question.questionText(), question.hint(), explanation, 1.0, "multiple-choice", optionDTOs, singleChoice);
     }

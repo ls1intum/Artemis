@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.local.LocalMap;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
@@ -54,6 +55,8 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildDTO;
@@ -72,6 +75,9 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepositor
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
+import de.tum.cit.aet.artemis.lecture.domain.Attachment;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentType;
+import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
@@ -320,6 +326,7 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L, 10L), null, 3, null, null);
         when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(item), List.of(10L)));
         when(itemRepository.findCompetencyIdsPerItem(List.of(11L))).thenReturn(Map.of(11L, Set.of(9L)));
+        when(settingsService.getSettings(5L)).thenReturn(HyperionCourseSettings.defaultSettings());
 
         QuizQuestionPoolSelectionDTO selection = service.selectQuestions(5L, request);
 
@@ -330,6 +337,31 @@ class HyperionQuizQuestionPoolServiceTest {
             assertThat(question.competencies()).containsExactly(new QuizQuestionPoolCompetencyDTO(9L, "Arrays"));
             assertThat(question.lectureUnitName()).isEqualTo("Arrays in Java");
         });
+    }
+
+    @Test
+    void selectQuestions_leavesOutTheExplanationsUnlessTheCourseShowsThemToStudents() {
+        QuizQuestionPoolItem item = item(11L);
+        item.setQuestion(new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "Arrays", "What does new int[3] hold?",
+                List.of(new GeneratedQuizAnswerOptionDTO("Three zeros", true, "Think of defaults", "int elements start at 0."),
+                        new GeneratedQuizAnswerOptionDTO("Three nulls", false, null, "Only object arrays start with null.")),
+                null, "Arrays of a primitive type start with its default value."));
+        QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L), null, 1, null, null);
+        when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(item), List.of()));
+        HyperionCourseSettings hidden = HyperionCourseSettings.defaultSettings();
+        HyperionCourseSettings shown = new HyperionCourseSettings(hidden.poolGenerationEnabled(), hidden.singleChoiceQuestionsPerTenSlides(), hidden.multipleChoiceEnabled(),
+                hidden.multipleChoiceQuestionsPerTenSlides(), hidden.multipleChoiceMinCorrectOptions(), hidden.multipleChoiceMaxCorrectOptions(), hidden.easyPercent(),
+                hidden.mediumPercent(), hidden.hardPercent(), true, false, false);
+        when(settingsService.getSettings(5L)).thenReturn(hidden, shown);
+
+        GeneratedQuizQuestionDTO withoutExplanations = service.selectQuestions(5L, request).questions().getFirst().question();
+        GeneratedQuizQuestionDTO withExplanations = service.selectQuestions(5L, request).questions().getFirst().question();
+
+        assertThat(withoutExplanations.explanation()).isNull();
+        assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::explanation).containsOnlyNulls();
+        assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::text, GeneratedQuizAnswerOptionDTO::correct, GeneratedQuizAnswerOptionDTO::hint)
+                .containsExactly(tuple("Three zeros", true, "Think of defaults"), tuple("Three nulls", false, null));
+        assertThat(withExplanations).isEqualTo(item.getQuestion());
     }
 
     @Test
@@ -531,6 +563,56 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolPageDTO page = service.getItems(5L, List.of(), List.of(), 0, 100);
 
         assertThat(page.items()).extracting(QuizQuestionPoolItemDTO::onFigureDescription).containsExactly(true, false, false);
+    }
+
+    @Test
+    void getItems_namesThePagesOfTheUnitsPdfThatAQuestionTestsAndWhereToLoadIt() {
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
+        when(itemRepository.findPoolCompetencyIdsForCourse(5L)).thenReturn(List.of());
+        AttachmentVideoUnit slideUnit = new AttachmentVideoUnit();
+        slideUnit.setId(4L);
+        slideUnit.setName("Loops");
+        Lecture lecture = new Lecture();
+        lecture.setId(3L);
+        lecture.setTitle("Lecture 3");
+        slideUnit.setLecture(lecture);
+        Attachment slides = new Attachment();
+        slides.setAttachmentType(AttachmentType.FILE);
+        slides.setLink("attachments/attachment-video-units/4/Loops.pdf");
+        slides.setVersion(2);
+        slides.setAttachmentVideoUnit(slideUnit);
+        slideUnit.setAttachment(slides);
+        AttachmentVideoUnit videoOnly = new AttachmentVideoUnit();
+        videoOnly.setId(6L);
+        videoOnly.setLecture(lecture);
+        TextUnit text = unitOfCourse(8L, "Notes", 5L);
+        when(lectureUnitApi.findAllByIds(anyCollection())).thenReturn(List.of(slideUnit, videoOnly, text));
+        QuizQuestionPoolItem onSlides = judgedItem(1L, true);
+        onSlides.setTestedLines(List.of("p53.2", "p50.5", "p53.i1", "p50.t2"));
+        QuizQuestionPoolItem withoutPdf = judgedItem(2L, true);
+        withoutPdf.setLectureUnitId(6L);
+        withoutPdf.setTestedLines(List.of("p1.1"));
+        QuizQuestionPoolItem onText = judgedItem(3L, true);
+        onText.setLectureUnitId(8L);
+        onText.setTestedLines(List.of("l3"));
+        when(itemRepository.findPoolPageForCourse(5L, List.of(), List.of(), PageRequest.of(0, 100)))
+                .thenReturn(new PageImpl<>(List.of(onSlides, withoutPdf, onText), PageRequest.of(0, 100), 3));
+
+        List<QuizQuestionPoolItemDTO> items = service.getItems(5L, List.of(), List.of(), 0, 100).items();
+
+        assertThat(items.getFirst()).satisfies(item -> {
+            assertThat(item.testedPages()).containsExactly(50, 53);
+            assertThat(item.slidesLink()).isEqualTo("attachments/attachment-video-units/4/Loops.pdf");
+            assertThat(item.slidesVersion()).isEqualTo(2);
+            assertThat(item.lectureId()).isEqualTo(3L);
+            assertThat(item.lectureTitle()).isEqualTo("Lecture 3");
+            assertThat(item.lectureUnitName()).isEqualTo("Loops");
+        });
+        assertThat(items.subList(1, 3)).as("a unit without a stored PDF and a text unit have no pages to show").allSatisfy(item -> {
+            assertThat(item.testedPages()).isEmpty();
+            assertThat(item.slidesLink()).isNull();
+            assertThat(item.slidesVersion()).isNull();
+        });
     }
 
     @Test

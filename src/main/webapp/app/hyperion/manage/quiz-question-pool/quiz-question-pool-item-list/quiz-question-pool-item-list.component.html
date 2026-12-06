@@ -2,12 +2,15 @@
     @for (item of views(); track item.question.id) {
         <jhi-quiz-question-pool-item
             [item]="item"
+            [courseId]="courseId()"
             [canReview]="canReview()"
             [canDelete]="canDelete()"
             [deletionBlocked]="deletionBlocked()"
             (toggleCollapsed)="toggleCollapsed.emit($event)"
             (review)="review.emit($event)"
             (delete)="delete.emit($event)"
+            (edited)="edited.emit($event)"
+            (revert)="revert.emit($event)"
         />
     }
 </div>

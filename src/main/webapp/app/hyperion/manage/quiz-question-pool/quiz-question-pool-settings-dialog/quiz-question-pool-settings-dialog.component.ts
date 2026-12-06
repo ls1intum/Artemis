@@ -26,7 +26,7 @@ const MAX_CORRECT_OPTIONS = 4;
 /**
  * Lets an instructor edit the pool settings of a course in a dialog: the single-choice questions per 10 slides and the optional multiple-choice
  * questions per 10 slides, and in a folded section of advanced settings the range of correct options of a multiple-choice question, the difficulty
- * mix and whether the material includes lecture transcripts and descriptions of slide figures. Each setting
+ * mix, whether students see explanations and whether the material includes lecture transcripts and descriptions of slide figures. Each setting
  * explains itself in the tooltip of a help icon. Edits stay in the dialog's draft until it emits them to save.
  */
 @Component({
@@ -108,6 +108,10 @@ export class QuizQuestionPoolSettingsDialogComponent {
 
     setSingleChoiceQuestionsPerTenSlides(questionsPerTenSlides: number | undefined): void {
         this.change({ singleChoiceQuestionsPerTenSlides: questionsPerTenSlides ?? 0 });
+    }
+
+    setExplanationsEnabled(enabled: boolean): void {
+        this.change({ explanationsEnabled: enabled });
     }
 
     /** Sets whether the material of lecture units with slides includes their transcripts, for material read from the next build on. */

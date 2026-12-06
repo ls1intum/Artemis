@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
+import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
@@ -78,7 +79,9 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * The condition under which a pool question is used, in student practice and in quizzes: it belongs to the pool (see {@link #IN_POOL})
-     * and no instructor excluded it. A change of a unit's material deletes the unit's questions.
+     * and no instructor excluded it. An instructor's edit replaces the question that is used. A change of a unit's material deletes the unit's
+     * questions, except those an instructor edited, which stay in use marked as written for the earlier material, also after their edit is
+     * reverted.
      */
     String IN_USE = IN_POOL + """
                 AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
@@ -643,7 +646,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int recordSelection(@Param("itemIds") Collection<Long> itemIds, @Param("now") ZonedDateTime now);
 
     /**
-     * Deletes every item of a lecture unit, as when an instructor excluded it or its material changed.
+     * Deletes every item of a lecture unit, edited questions included, as when an instructor excluded it.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -656,6 +659,83 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
             """)
     int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+
+    /**
+     * Deletes the items of a lecture unit that no instructor edited, as when its material changed: an edited question is the instructor's work and
+     * is kept.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @return the number of deleted items
+     */
+    @Modifying
+    @Transactional // ok because of the delete
+    @Query("""
+            DELETE FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NULL
+            """)
+    int deleteUneditedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
+
+    /**
+     * Records on the edited questions of a lecture unit that the unit's material changed after the edit. The version is incremented, so that an
+     * edit or revert that read the item before the change fails, and the instructor sees that the question was written for the earlier material.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param now           the update time
+     * @return the number of edited questions
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.materialChanged = TRUE, item.updatedAt = :now, item.version = item.version + 1
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NOT NULL
+            """)
+    int markMaterialChangedOfEditedItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
+
+    /**
+     * Stores an instructor's edit of a question, unless another write changed the item since the caller read it. The edit is written against
+     * the current material, so it clears the mark that the question was written for earlier material.
+     *
+     * @param itemId           the item
+     * @param version          the item's version as the caller read it
+     * @param question         the edited question
+     * @param originalQuestion the question as generated and accepted: the stored question on the first edit, the stored original on later ones
+     * @param now              the time of the edit
+     * @return 1 when the edit was stored, 0 when the item had changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.question = :question, item.originalQuestion = :originalQuestion, item.editedAt = :now, item.materialChanged = FALSE, item.updatedAt = :now,
+                item.version = item.version + 1
+            WHERE item.id = :itemId AND item.version = :version
+            """)
+    int updateEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("question") GeneratedQuizQuestionDTO question,
+            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("now") ZonedDateTime now);
+
+    /**
+     * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller
+     * read it, and forgets the edit. A question whose material changed after the edit keeps that mark, since its original was generated from
+     * the earlier material.
+     *
+     * @param itemId           the item
+     * @param version          the item's version as the caller read it
+     * @param originalQuestion the stored original question
+     * @param now              the update time
+     * @return 1 when the original was restored, 0 when the item had changed or no longer exists
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.question = :originalQuestion, item.originalQuestion = NULL, item.editedAt = NULL, item.updatedAt = :now, item.version = item.version + 1
+            WHERE item.id = :itemId AND item.version = :version
+            """)
+    int revertEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion,
+            @Param("now") ZonedDateTime now);
 
     /**
      * Lists the items a draw may take, the items in use (see {@link #IN_USE}), with their lecture unit, question type and difficulty: once per
@@ -688,7 +768,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Finds the material lines that the questions in use (see {@link #IN_USE}) of a course's pool test. Questions generated before the pool
-     * recorded tested lines are left out.
+     * recorded tested lines are left out, and so are questions marked as written for earlier material of their unit, since their lines belong
+     * to that material.
      *
      * @param courseId the course
      * @return the tested lines of every such question, with its lecture unit
@@ -696,7 +777,20 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Query("""
             SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO(item.lectureUnitId, item.testedLines)
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL
+            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL AND item.materialChanged = FALSE
             """ + IN_USE)
     List<QuizQuestionPoolTestedLinesDTO> findTestedLinesOfItemsForUseByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Whether the course's pool holds a question in use (see {@link #IN_USE}), which student practice can show.
+     *
+     * @param courseId the course
+     * @return whether any question of the course is in use
+     */
+    @Query("""
+            SELECT COUNT(item) > 0
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + IN_USE)
+    boolean existsInUseForCourse(@Param("courseId") long courseId);
 }

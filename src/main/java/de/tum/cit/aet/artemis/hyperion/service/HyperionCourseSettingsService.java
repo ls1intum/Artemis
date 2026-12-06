@@ -50,8 +50,9 @@ public class HyperionCourseSettingsService {
      * @return the settings including the student access decision
      */
     public HyperionCourseSettingsDTO getManagementSettings(long courseId) {
-        return settingsRepository.findByCourseId(courseId).map(entity -> HyperionCourseSettingsDTO.of(entity.getSettings(), entity.isStudentPracticeEnabled()))
-                .orElseGet(() -> HyperionCourseSettingsDTO.of(HyperionCourseSettings.defaultSettings(), false));
+        return settingsRepository.findByCourseId(courseId)
+                .map(entity -> HyperionCourseSettingsDTO.of(entity.getSettings(), entity.isStudentPracticeEnabled(), entity.isOpenStudentPracticeWhenComplete()))
+                .orElseGet(() -> HyperionCourseSettingsDTO.of(HyperionCourseSettings.defaultSettings(), false, false));
     }
 
     /**
@@ -77,5 +78,36 @@ public class HyperionCourseSettingsService {
             courseRepository.ensureDefaultConfigurations(courseId);
             settingsRepository.updateStudentPracticeEnabled(courseId, enabled);
         }
+    }
+
+    /**
+     * Sets or clears whether student practice opens on its own once the course's first pool is complete.
+     *
+     * @param courseId the course
+     * @param enabled  whether practice opens then
+     */
+    public void setOpenStudentPracticeWhenComplete(long courseId, boolean enabled) {
+        if (settingsRepository.updateOpenStudentPracticeWhenComplete(courseId, enabled) == 0) {
+            courseRepository.ensureDefaultConfigurations(courseId);
+            settingsRepository.updateOpenStudentPracticeWhenComplete(courseId, enabled);
+        }
+    }
+
+    /**
+     * @param courseId the course
+     * @return whether student practice opens on its own once the course's first pool is complete
+     */
+    public boolean opensStudentPracticeWhenComplete(long courseId) {
+        return settingsRepository.existsByCourseIdAndOpenStudentPracticeWhenCompleteTrue(courseId);
+    }
+
+    /**
+     * Opens student practice when the course asked for that once its first pool is complete, and clears the request.
+     *
+     * @param courseId the course
+     * @return whether practice opened
+     */
+    public boolean openStudentPracticeRequestedWhenComplete(long courseId) {
+        return settingsRepository.openStudentPracticeRequestedWhenComplete(courseId) > 0;
     }
 }

@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolBuildStartDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolDeletionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolEditDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitRelevanceDTO;
@@ -208,17 +209,18 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
+     * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
+     * instead; turned off, it also stops waiting for that.
+     *
      * @param courseId the course
      * @param toggle   whether students may practice using its pool
-     * @return no content after saving the course preference
+     * @return the stored settings, with the student access and whether practice waits for the first complete pool
      */
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/student-practice")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public ResponseEntity<Void> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle) {
+    public ResponseEntity<HyperionCourseSettingsDTO> updateStudentPracticeAccess(@PathVariable long courseId, @Valid @RequestBody QuizQuestionPoolToggleDTO toggle) {
         courseRepository.findByIdElseThrow(courseId);
-        poolService.updateStudentPracticeAccess(courseId, toggle.enabled());
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(poolService.updateStudentPracticeAccess(courseId, toggle.enabled()));
     }
 
     /**
@@ -290,6 +292,42 @@ public class HyperionQuizQuestionPoolResource {
         log.debug("REST request to review quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.updateReviewState(courseId, questionId, review.reviewState()));
+    }
+
+    /**
+     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId} : Replace one pool question the filter accepted with an edited version,
+     * which practice and quizzes use from then on. The question keeps its type, its tested lines and its competencies; the first edit keeps the
+     * question as generated, so that the edit can be reverted.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @param edit       the edited title, text, options and explanations
+     * @return the updated item; 400 when the filter has not accepted the question or the edited question fails a check, 409 when the item
+     *         changed meanwhile
+     */
+    @EnforceAtLeastEditorInCourse
+    @PutMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}")
+    public ResponseEntity<QuizQuestionPoolItemDTO> editQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId,
+            @Valid @RequestBody QuizQuestionPoolEditDTO edit) {
+        log.debug("REST request to edit quiz question pool item [{}] of course [{}]", questionId, courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.editQuestion(courseId, questionId, edit));
+    }
+
+    /**
+     * DELETE /courses/{courseId}/quiz-question-pool/questions/{questionId}/edit : Revert an edited pool question to the question as generated.
+     * A question whose material changed after the edit stays marked as written for the earlier material.
+     *
+     * @param courseId   the id of the course
+     * @param questionId the id of the pool item
+     * @return the updated item; 400 when the question is not edited, 409 when the item changed meanwhile
+     */
+    @EnforceAtLeastEditorInCourse
+    @DeleteMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/edit")
+    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId) {
+        log.debug("REST request to revert the edit of quiz question pool item [{}] of course [{}]", questionId, courseId);
+        courseRepository.findByIdElseThrow(courseId);
+        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId));
     }
 
     /**

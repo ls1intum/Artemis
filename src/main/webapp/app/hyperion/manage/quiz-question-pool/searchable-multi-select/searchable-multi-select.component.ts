@@ -1,0 +1,287 @@
+import { ChangeDetectionStrategy, Component, ElementRef, booleanAttribute, computed, effect, forwardRef, input, output, signal, viewChild } from '@angular/core';
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
+import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
+
+const KEY_PREFIX = 'artemisApp.hyperion.quizQuestionPool.searchableMultiSelect.';
+
+/** The panel opens below the field, aligned with its start or else its end, and flips above it when there is no room. */
+const PANEL_POSITIONS: ConnectedPosition[] = [
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 4 },
+    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
+    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
+];
+
+/** The margin the panel keeps to the edges of the viewport, so that it never reaches beyond the screen of a phone. */
+const VIEWPORT_MARGIN_PX = 8;
+
+/** The panel is at least as wide as the field and never narrower than this, so that long option labels stay readable. */
+const MIN_PANEL_WIDTH_PX = 192;
+
+let nextId = 0;
+
+/**
+ * Chooses any number of values from a list that a search field narrows, as `tumaet-ui-multi-select` does without one: the closed field
+ * shows the chosen labels, or their number beyond {@link maxSelectedLabels}, and the open panel holds the search field above a checkbox
+ * per option. Typing filters the options by their label, ignoring case and accents; chosen options stay listed while they match.
+ *
+ * Keyboard: Enter, Space and the arrow keys open the panel from the field. In the panel, the arrow keys move between the options, Enter
+ * toggles the active one, and so does Space while the search field is empty; Escape closes the panel and returns focus to the field, and
+ * Tab closes it and moves on from the field. The value is the array of the chosen options, or of their `optionValue` property, for
+ * `ngModel` and reactive forms.
+ */
+@Component({
+    selector: 'jhi-searchable-multi-select',
+    templateUrl: './searchable-multi-select.component.html',
+    styleUrl: './searchable-multi-select.component.scss',
+    imports: [CdkConnectedOverlay, CdkOverlayOrigin, FaIconComponent, ArtemisTranslatePipe],
+    providers: [{ provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SearchableMultiSelectComponent), multi: true }],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class SearchableMultiSelectComponent implements ControlValueAccessor {
+    readonly options = input<readonly unknown[]>([]);
+    /** Property name used as the visible label for object options. */
+    readonly optionLabel = input<string>();
+    /** Property name written to the value; omit it to write the option itself. */
+    readonly optionValue = input<string>();
+    readonly placeholder = input<string>();
+    readonly ariaLabel = input<string>();
+    /** `id` of the field, so that an external `<label for>` names it. */
+    readonly inputId = input<string>();
+    /** How many chosen labels the closed field lists before it shows their number instead. */
+    readonly maxSelectedLabels = input(3);
+    /** The text shown when there are no options at all; a search without matches says so with its own text. */
+    readonly emptyMessage = input<string>();
+    readonly disabled = input(false, { transform: booleanAttribute });
+    /** Emits the new array of chosen values whenever an option is toggled. */
+    readonly selectionChange = output<unknown[]>();
+
+    protected readonly faCheck = faCheck;
+    protected readonly faChevronDown = faChevronDown;
+    protected readonly faXmark = faXmark;
+    protected readonly keyPrefix = KEY_PREFIX;
+    protected readonly positions = PANEL_POSITIONS;
+    protected readonly viewportMargin = VIEWPORT_MARGIN_PX;
+
+    private readonly instance = nextId++;
+    protected readonly fieldId = computed(() => this.inputId() ?? `jhi-searchable-multi-select-${this.instance}`);
+    protected readonly listboxId = `jhi-searchable-multi-select-${this.instance}-listbox`;
+    protected readonly searchId = `jhi-searchable-multi-select-${this.instance}-search`;
+
+    private readonly trigger = viewChild.required<ElementRef<HTMLElement>>('trigger');
+    private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+
+    readonly isOpen = signal(false);
+    /** The text typed into the search field. */
+    readonly search = signal('');
+    readonly activeIndex = signal(-1);
+    /** The width of the panel: at least that of the field. */
+    protected readonly panelWidth = signal(MIN_PANEL_WIDTH_PX);
+    private readonly selectedValues = signal<readonly unknown[]>([]);
+    private readonly disabledByForm = signal(false);
+
+    private onChange: (value: unknown[]) => void = () => {};
+    private onTouched: () => void = () => {};
+
+    readonly isDisabled = computed(() => this.disabled() || this.disabledByForm());
+    /** The options whose label contains the search text, ignoring case and accents, in the order of the option list. */
+    readonly filteredOptions = computed(() => {
+        const query = normalize(this.search().trim());
+        return query ? this.options().filter((option) => normalize(this.label(option)).includes(query)) : this.options();
+    });
+    /** The chosen options in the order of the option list, so the summary does not depend on the order of choosing. */
+    private readonly selectedOptions = computed(() => this.options().filter((option) => this.isSelected(option)));
+    protected readonly selectedCount = computed(() => this.selectedOptions().length);
+    protected readonly showCount = computed(() => this.selectedCount() > this.maxSelectedLabels());
+    protected readonly summary = computed(() =>
+        this.selectedOptions()
+            .map((option) => this.label(option))
+            .join(', '),
+    );
+    protected readonly activeOptionId = computed(() => (this.activeIndex() >= 0 ? this.optionId(this.activeIndex()) : undefined));
+
+    constructor() {
+        effect(() => {
+            if (this.isDisabled()) {
+                this.close(false);
+            }
+        });
+        // A narrower search keeps the active option within the matches.
+        effect(() => {
+            const count = this.filteredOptions().length;
+            this.activeIndex.update((index) => (count === 0 ? -1 : Math.min(Math.max(index, 0), count - 1)));
+        });
+    }
+
+    writeValue(value: unknown): void {
+        this.selectedValues.set(Array.isArray(value) ? value : []);
+    }
+
+    registerOnChange(fn: (value: unknown[]) => void): void {
+        this.onChange = fn;
+    }
+
+    registerOnTouched(fn: () => void): void {
+        this.onTouched = fn;
+    }
+
+    setDisabledState(isDisabled: boolean): void {
+        this.disabledByForm.set(isDisabled);
+    }
+
+    label(option: unknown): string {
+        const value = this.property(option, this.optionLabel());
+        return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+    }
+
+    isSelected(option: unknown): boolean {
+        const value = this.property(option, this.optionValue());
+        return this.selectedValues().some((selected) => Object.is(selected, value));
+    }
+
+    protected optionId(index: number): string {
+        return `${this.listboxId}-option-${index}`;
+    }
+
+    /** Opens or closes the panel from the field. */
+    toggleOpen(): void {
+        if (this.isOpen()) {
+            this.close();
+        } else {
+            this.open();
+        }
+    }
+
+    /** Opens the panel with an empty search, the first chosen option active, and focus in the search field. */
+    open(): void {
+        if (this.isOpen() || this.isDisabled()) {
+            return;
+        }
+        this.search.set('');
+        const firstSelected = this.options().findIndex((option) => this.isSelected(option));
+        this.activeIndex.set(firstSelected >= 0 ? firstSelected : this.options().length ? 0 : -1);
+        const viewportWidth = this.trigger().nativeElement.ownerDocument.defaultView?.innerWidth ?? Number.MAX_SAFE_INTEGER;
+        const width = Math.max(MIN_PANEL_WIDTH_PX, this.trigger().nativeElement.getBoundingClientRect().width);
+        this.panelWidth.set(Math.min(width, viewportWidth - 2 * VIEWPORT_MARGIN_PX));
+        this.isOpen.set(true);
+    }
+
+    /**
+     * Closes the panel.
+     *
+     * @param returnFocus whether focus returns to the field
+     */
+    close(returnFocus = true): void {
+        if (!this.isOpen()) {
+            return;
+        }
+        this.isOpen.set(false);
+        this.onTouched();
+        if (returnFocus) {
+            this.trigger().nativeElement.focus();
+        }
+    }
+
+    /** Moves focus into the search field once the panel is attached. */
+    protected focusSearch(): void {
+        this.searchInput()?.nativeElement.focus();
+    }
+
+    toggleOption(option: unknown): void {
+        const value = this.property(option, this.optionValue());
+        const next = this.isSelected(option) ? this.selectedValues().filter((selected) => !Object.is(selected, value)) : [...this.selectedValues(), value];
+        this.selectedValues.set(next);
+        this.onChange([...next]);
+        this.selectionChange.emit([...next]);
+    }
+
+    protected onSearchInput(event: Event): void {
+        this.search.set((event.target as HTMLInputElement).value);
+    }
+
+    /** Empties the search and keeps focus in the search field. */
+    clearSearch(): void {
+        this.search.set('');
+        this.focusSearch();
+    }
+
+    protected onTriggerKeydown(event: KeyboardEvent): void {
+        if (!this.isOpen() && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+            event.preventDefault();
+            this.open();
+        }
+    }
+
+    /** Handles the keys pressed while focus is in the panel, which lies outside the field in the overlay. */
+    protected onPanelKeydown(event: KeyboardEvent): void {
+        const options = this.filteredOptions();
+        switch (event.key) {
+            case 'ArrowDown':
+                event.preventDefault();
+                this.activeIndex.update((index) => Math.min(index + 1, options.length - 1));
+                this.scrollActiveIntoView();
+                break;
+            case 'ArrowUp':
+                event.preventDefault();
+                this.activeIndex.update((index) => Math.max(index - 1, 0));
+                this.scrollActiveIntoView();
+                break;
+            case 'Home':
+            case 'End':
+                if (options.length && !this.search()) {
+                    event.preventDefault();
+                    this.activeIndex.set(event.key === 'Home' ? 0 : options.length - 1);
+                    this.scrollActiveIntoView();
+                }
+                break;
+            case 'Enter':
+                event.preventDefault();
+                this.toggleActive();
+                break;
+            case ' ':
+                // Space types into a search that has text, which may hold several words.
+                if (!this.search()) {
+                    event.preventDefault();
+                    this.toggleActive();
+                }
+                break;
+            case 'Escape':
+                event.preventDefault();
+                event.stopPropagation();
+                this.close();
+                break;
+            case 'Tab':
+                // Focus returns to the field before the browser moves it, so Tab continues from the field.
+                this.close();
+                break;
+        }
+    }
+
+    private toggleActive(): void {
+        const option = this.filteredOptions()[this.activeIndex()];
+        if (option !== undefined) {
+            this.toggleOption(option);
+        }
+    }
+
+    private scrollActiveIntoView(): void {
+        const id = this.activeOptionId();
+        if (id) {
+            this.trigger().nativeElement.ownerDocument.getElementById(id)?.scrollIntoView?.({ block: 'nearest' });
+        }
+    }
+
+    private property(option: unknown, key: string | undefined): unknown {
+        return key && option !== null && typeof option === 'object' ? (option as Record<string, unknown>)[key] : option;
+    }
+}
+
+/** The text in lower case without accents, so that "e" finds "é". */
+function normalize(text: string): string {
+    return text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase();
+}

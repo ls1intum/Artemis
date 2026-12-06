@@ -41,6 +41,20 @@ export interface QuizQuestionPoolItem {
     judgeModel?: string;
     /** When the item last changed */
     updatedAt: string;
+    /** When an instructor last edited the question, absent while the question is as generated and accepted; the question shown is the edited one */
+    editedAt?: string;
+    /** Whether the question was written for an earlier version of its lecture unit\'s material: the material changed after an instructor edited it, and no edit was saved since, also when the edit was reverted */
+    materialChanged?: boolean;
+    /** Id of the lecture of the question\'s lecture unit */
+    lectureId?: number;
+    /** Title of the lecture of the question\'s lecture unit */
+    lectureTitle?: string;
+    /** The pages of the lecture unit\'s PDF that the question tests, from 1, ascending; absent for a text unit or a unit without a stored PDF */
+    testedPages: Array<number>;
+    /** The link of the lecture unit\'s stored PDF, present when the question tests pages of it */
+    slidesLink?: string;
+    /** The version of the lecture unit\'s stored PDF, present when the question tests pages of it */
+    slidesVersion?: number;
 }
 
 export type QuizQuestionPoolItemLanguageEnum = 'en' | 'de';

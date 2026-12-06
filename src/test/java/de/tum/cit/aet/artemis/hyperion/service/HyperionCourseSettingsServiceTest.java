@@ -54,24 +54,24 @@ class HyperionCourseSettingsServiceTest {
 
         HyperionCourseSettings settings = service.getSettings(5L);
 
-        assertThat(settings).isEqualTo(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 20, 50, 30, false, false));
+        assertThat(settings).isEqualTo(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 20, 50, 30, false, false, false));
     }
 
     @Test
     void getSettings_returnsTheStoredPayload() {
         HyperionCourseSettingsEntity entity = new HyperionCourseSettingsEntity();
         entity.setCourseId(5L);
-        entity.setSettings(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false));
+        entity.setSettings(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
         when(settingsRepository.findByCourseId(5L)).thenReturn(Optional.of(entity));
 
-        assertThat(service.getSettings(5L)).isEqualTo(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false));
+        assertThat(service.getSettings(5L)).isEqualTo(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
     }
 
     @Test
     void updateSettings_replacesTheRowInPlace() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 15, false, 10, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 15, false, 10, 1, 4, 20, 50, 30, false, false, false);
         UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
-        HyperionCourseSettingsDTO stored = HyperionCourseSettingsDTO.of(settings, true);
+        HyperionCourseSettingsDTO stored = HyperionCourseSettingsDTO.of(settings, true, false);
         when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.of(stored));
 
         assertThat(service.updateSettings(5L, edit)).isEqualTo(stored);
@@ -82,7 +82,7 @@ class HyperionCourseSettingsServiceTest {
     void updateSettings_addsTheMissingRowBeforeWriting() {
         HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
         UnaryOperator<HyperionCourseSettings> edit = previous -> settings;
-        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.empty()).thenReturn(Optional.of(HyperionCourseSettingsDTO.of(settings, false)));
+        when(settingsRepository.editSettings(5L, edit)).thenReturn(Optional.empty()).thenReturn(Optional.of(HyperionCourseSettingsDTO.of(settings, false, false)));
 
         service.updateSettings(5L, edit);
 
@@ -94,7 +94,7 @@ class HyperionCourseSettingsServiceTest {
 
     @Test
     void settings_substituteDefaultsForFieldsAnOlderPayloadLacks() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(null, null, null, null, null, null, null, null, null, null, null);
+        HyperionCourseSettings settings = new HyperionCourseSettings(null, null, null, null, null, null, null, null, null, null, null, null);
 
         assertThat(settings).isEqualTo(HyperionCourseSettings.defaultSettings());
     }
@@ -111,17 +111,17 @@ class HyperionCourseSettingsServiceTest {
                   "multipleChoiceQuestionsPerLectureUnit": 10 }
                 """, HyperionCourseSettings.class);
 
-        assertThat(current).isEqualTo(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 20, 50, 30, false, false));
-        assertThat(former).isEqualTo(new HyperionCourseSettings(true, 10, true, 10, 1, 4, 20, 50, 30, false, false));
+        assertThat(current).isEqualTo(new HyperionCourseSettings(true, 25, true, 5, 1, 4, 20, 50, 30, false, false, false));
+        assertThat(former).isEqualTo(new HyperionCourseSettings(true, 10, true, 10, 1, 4, 20, 50, 30, false, false, false));
         assertThat(mapper.readValue(mapper.writeValueAsString(current), HyperionCourseSettings.class)).isEqualTo(current);
     }
 
     @Test
     void settings_readTheCorrectOptionRangeOnlyWhenItIsInOrderAndWithinTheOptions() {
-        assertThat(new HyperionCourseSettings(null, null, null, null, 2, 3, null, null, null, null, null))
-                .isEqualTo(new HyperionCourseSettings(false, 10, false, 10, 2, 3, 20, 50, 30, false, false));
-        assertThat(new HyperionCourseSettings(null, null, null, null, 3, 2, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
-        assertThat(new HyperionCourseSettings(null, null, null, null, 1, 5, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
-        assertThat(new HyperionCourseSettings(null, null, null, null, 2, null, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
+        assertThat(new HyperionCourseSettings(null, null, null, null, 2, 3, null, null, null, null, null, null))
+                .isEqualTo(new HyperionCourseSettings(false, 10, false, 10, 2, 3, 20, 50, 30, false, false, false));
+        assertThat(new HyperionCourseSettings(null, null, null, null, 3, 2, null, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
+        assertThat(new HyperionCourseSettings(null, null, null, null, 1, 5, null, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
+        assertThat(new HyperionCourseSettings(null, null, null, null, 2, null, null, null, null, null, null, null)).isEqualTo(HyperionCourseSettings.defaultSettings());
     }
 }

@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.course.dto.CourseAvailableTabsDTO;
+import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
@@ -367,15 +368,20 @@ class PracticeQuizIntegrationTest extends AbstractSpringIntegrationLocalCILocalV
         assertThat(reviewDTO.id()).isEqualTo(sessionId);
         assertThat(reviewDTO.completedAt()).isNotNull();
         assertThat(reviewDTO.questions()).isNotEmpty();
-        // Verify question explanation is exposed in review DTO
-        assertThat(reviewDTO.questions().getFirst().question().explanation()).isEqualTo("Overall Explanation");
+        // The course shows students no explanations (the default), so the review leaves them out
+        assertThat(reviewDTO.questions().getFirst().question().explanation()).isNull();
+        assertThat(reviewDTO.questions().getFirst().question().answerOptions()).allSatisfy(option -> assertThat(option.explanation()).isNull());
 
         // 4b. A second submission of the completed session is rejected, and it can no longer be resumed
         request.postWithResponseBody("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId + "/submit", submission, PracticeSessionReviewDTO.class,
                 HttpStatus.BAD_REQUEST);
         request.get("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId + "/resume", HttpStatus.BAD_REQUEST, PracticeSessionDTO.class);
 
-        // 5. Verify review endpoint
+        // 5. Verify review endpoint; once the course shows explanations, the review includes them
+        settingsRepository.editSettings(course.getId(),
+                settings -> new HyperionCourseSettings(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerTenSlides(), settings.multipleChoiceEnabled(),
+                        settings.multipleChoiceQuestionsPerTenSlides(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(),
+                        settings.easyPercent(), settings.mediumPercent(), settings.hardPercent(), true, false, false));
         PracticeSessionReviewDTO fetchedReview = request.get("/api/atlas/courses/" + course.getId() + "/smart-quizzes/sessions/" + sessionId, HttpStatus.OK,
                 PracticeSessionReviewDTO.class);
         assertThat(fetchedReview).isNotNull();

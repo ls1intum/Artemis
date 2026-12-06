@@ -641,7 +641,11 @@ paths:
             schema: {$ref: '#/components/schemas/QuizQuestionPoolToggle'}
         required: true
       responses:
-        '204': {description: No Content}
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/settings:
     get:
       tags: [hyperion-quiz-question-pool]
@@ -677,6 +681,29 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/HyperionCourseSettings'}
   /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}:
+    put:
+      tags: [hyperion-quiz-question-pool]
+      operationId: editQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuizQuestionPoolEdit'}
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
     delete:
       tags: [hyperion-quiz-question-pool]
       operationId: deleteQuizQuestionPoolQuestion
@@ -5019,6 +5046,25 @@ paths:
         schema: {type: string}
       responses:
         '200': {description: OK}
+  /api/hyperion/courses/{courseId}/quiz-question-pool/questions/{questionId}/edit:
+    delete:
+      tags: [hyperion-quiz-question-pool]
+      operationId: revertQuizQuestionPoolQuestion
+      parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      - name: questionId
+        in: path
+        required: true
+        schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QuizQuestionPoolItem'}
   /api/hyperion/admin/exercises/{exerciseId}/wedged-slot/{token}:
     delete:
       tags: [admin-hyperion-generation]
@@ -7550,8 +7596,51 @@ components:
         judgeModel: {type: string, description: Model that judged the question}
         updatedAt: {type: string, format: date-time, description: When the item last
             changed}
+        editedAt: {type: string, format: date-time, description: 'When an instructor
+            last edited the question, absent while the question is as generated and
+            accepted; the question shown is the edited one'}
+        materialChanged: {type: boolean, description: 'Whether the question was written
+            for an earlier version of its lecture unit''s material: the material changed
+            after an instructor edited it, and no edit was saved since, also when
+            the edit was reverted'}
+        lectureId: {type: integer, format: int64, description: Id of the lecture of
+            the question's lecture unit}
+        lectureTitle: {type: string, description: Title of the lecture of the question's
+            lecture unit}
+        testedPages:
+          type: array
+          description: The pages of the lecture unit's PDF that the question tests,
+            from 1, ascending; absent for a text unit or a unit without a stored PDF
+          items: {type: integer, format: int32}
+        slidesLink: {type: string, description: 'The link of the lecture unit''s stored
+            PDF, present when the question tests pages of it'}
+        slidesVersion: {type: integer, format: int32, description: 'The version of
+            the lecture unit''s stored PDF, present when the question tests pages
+            of it'}
       required: [competencies, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, updatedAt]
+        reviewState, testedPages, updatedAt]
+    QuizQuestionPoolEdit:
+      type: object
+      description: An instructor's edit of one quiz question pool item; the question
+        keeps its type
+      properties:
+        title: {type: string, description: Question title}
+        questionText: {type: string, description: Question text in Markdown}
+        options:
+          type: array
+          description: The answer options in the order the question shows them
+          items: {$ref: '#/components/schemas/QuizQuestionPoolEditOption'}
+        explanation: {type: string, description: Explanation of the question}
+      required: [options, questionText, title]
+    QuizQuestionPoolEditOption:
+      type: object
+      description: One answer option of an instructor's edit of a quiz question pool
+        item
+      properties:
+        text: {type: string, description: Answer option text}
+        correct: {type: boolean, description: Whether this option is correct}
+        explanation: {type: string, description: Why the option is correct or wrong}
+      required: [correct, text]
     GradingInstruction:
       type: object
       properties:
@@ -9912,6 +10001,10 @@ components:
         hardPercent: {type: integer, format: int32, description: 'Share of each lecture
             unit''s questions generated at the hard difficulty, in percent; the three
             shares add up to 100', maximum: 100, minimum: 0}
+        explanationsEnabled: {type: boolean, description: Whether students see the
+            explanations of the question and of every option in quizzes and practice;
+            the explanations are always generated. Omit on update to keep the current
+            value.}
         transcriptsEnabled: {type: boolean, description: 'Whether the material of
             a lecture unit with slides and a completed transcription also holds what
             the lecturer said, about one line per minute of speech attached to the
@@ -9927,6 +10020,9 @@ components:
             to keep the current value.'}
         studentPracticeEnabled: {type: boolean, description: Whether students may
             use Smart Quizzes in this course; ignored on update., readOnly: true}
+        openStudentPracticeWhenComplete: {type: boolean, description: 'Whether student
+            practice opens on its own once the course''s first pool is complete, as
+            setup asks; ignored on update.', readOnly: true}
       required: [easyPercent, hardPercent, mediumPercent, multipleChoiceEnabled, multipleChoiceMaxCorrectOptions,
         multipleChoiceMinCorrectOptions, multipleChoiceQuestionsPerTenSlides, singleChoiceQuestionsPerTenSlides]
     QuizQuestionPoolBuildStart:

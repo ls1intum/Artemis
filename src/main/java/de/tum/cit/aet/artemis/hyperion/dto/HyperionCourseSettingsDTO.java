@@ -25,34 +25,39 @@ public record HyperionCourseSettingsDTO(
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the easy difficulty, in percent", requiredMode = Schema.RequiredMode.REQUIRED) int easyPercent,
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the medium difficulty, in percent", requiredMode = Schema.RequiredMode.REQUIRED) int mediumPercent,
         @Min(0) @Max(100) @Schema(description = "Share of each lecture unit's questions generated at the hard difficulty, in percent; the three shares add up to 100", requiredMode = Schema.RequiredMode.REQUIRED) int hardPercent,
+        @Schema(description = "Whether students see the explanations of the question and of every option in quizzes and practice; the explanations are always generated. Omit on update to keep the current value.") @Nullable Boolean explanationsEnabled,
         @Schema(description = "Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, about one line per minute of speech attached to the slide page it is most similar to. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value.") @Nullable Boolean transcriptsEnabled,
         @Schema(description = "Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page's text, as the pool's generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value.") @Nullable Boolean visualAnalysisEnabled,
-        @Schema(description = "Whether students may use Smart Quizzes in this course; ignored on update.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean studentPracticeEnabled) {
+        @Schema(description = "Whether students may use Smart Quizzes in this course; ignored on update.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean studentPracticeEnabled,
+        @Schema(description = "Whether student practice opens on its own once the course's first pool is complete, as setup asks; ignored on update.", accessMode = Schema.AccessMode.READ_ONLY) @Nullable Boolean openStudentPracticeWhenComplete) {
 
     /**
      * Converts the persisted settings to their DTO.
      *
-     * @param settings               the persisted settings
-     * @param studentPracticeEnabled whether students may use Smart Quizzes in the course
+     * @param settings                        the persisted settings
+     * @param studentPracticeEnabled          whether students may use Smart Quizzes in the course
+     * @param openStudentPracticeWhenComplete whether student practice opens on its own once the course's first pool is complete
      * @return the DTO
      */
-    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings, boolean studentPracticeEnabled) {
+    public static HyperionCourseSettingsDTO of(HyperionCourseSettings settings, boolean studentPracticeEnabled, boolean openStudentPracticeWhenComplete) {
         return new HyperionCourseSettingsDTO(settings.poolGenerationEnabled(), settings.singleChoiceQuestionsPerTenSlides(), settings.multipleChoiceEnabled(),
                 settings.multipleChoiceQuestionsPerTenSlides(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions(), settings.easyPercent(),
-                settings.mediumPercent(), settings.hardPercent(), settings.transcriptsEnabled(), settings.visualAnalysisEnabled(), studentPracticeEnabled);
+                settings.mediumPercent(), settings.hardPercent(), settings.explanationsEnabled(), settings.transcriptsEnabled(), settings.visualAnalysisEnabled(),
+                studentPracticeEnabled, openStudentPracticeWhenComplete);
     }
 
     /**
      * Converts this DTO to the settings to persist.
      *
-     * @param current the stored settings, retaining their overnight preference, transcript use and visual analysis when the request
+     * @param current the stored settings, retaining their overnight preference, explanation visibility, transcript use and visual analysis when the request
      *                    omitted them
      * @return the settings
      */
     public HyperionCourseSettings toSettings(HyperionCourseSettings current) {
         return new HyperionCourseSettings(poolGenerationEnabled != null ? poolGenerationEnabled : current.poolGenerationEnabled(), singleChoiceQuestionsPerTenSlides,
                 multipleChoiceEnabled, multipleChoiceQuestionsPerTenSlides, multipleChoiceMinCorrectOptions, multipleChoiceMaxCorrectOptions, easyPercent, mediumPercent,
-                hardPercent, transcriptsEnabled != null ? transcriptsEnabled : current.transcriptsEnabled(),
+                hardPercent, explanationsEnabled != null ? explanationsEnabled : current.explanationsEnabled(),
+                transcriptsEnabled != null ? transcriptsEnabled : current.transcriptsEnabled(),
                 visualAnalysisEnabled != null ? visualAnalysisEnabled : current.visualAnalysisEnabled());
     }
 

@@ -2,15 +2,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
+import { MockComponent } from 'ng-mocks';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
+import { QuizQuestionPoolSlideDialogComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-slide-dialog/quiz-question-pool-slide-dialog.component';
 import { QuizQuestionPoolItemComponent } from './quiz-question-pool-item.component';
 import { MultipleChoiceQuestionComponent } from 'app/quiz/shared/questions/multiple-choice-question/multiple-choice-question.component';
 import { MultipleChoiceQuestion } from 'app/quiz/shared/entities/multiple-choice-question.model';
+import { QuizQuestionPoolItemEditorComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-item-editor/quiz-question-pool-item-editor.component';
+import { QuizQuestionPoolService } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.service';
 import { PoolQuestion, PoolQuestionView } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 describe('QuizQuestionPoolItemComponent', () => {
     let fixture: ComponentFixture<QuizQuestionPoolItemComponent>;
     let component: QuizQuestionPoolItemComponent;
+
+    const EDITED = { editedAt: '2026-12-06T12:00:00Z', materialChanged: false };
+    /** Pages of the lecture unit's stored PDF that the question tests. */
+    const ON_SLIDES = { testedPages: [50, 53], slidesLink: 'attachments/attachment-video-units/4/Loops.pdf', slidesVersion: 2 };
 
     /** The view of question 7, the third of its list, with the given changes to the question and to the view. */
     function view(changes: Partial<PoolQuestion> = {}, viewChanges: Partial<PoolQuestionView> = {}): PoolQuestionView {
@@ -26,6 +34,7 @@ describe('QuizQuestionPoolItemComponent', () => {
                 reviewState: 'PENDING',
                 question: { id: 'pool-7', type: 'single-choice', title: 'Q7', questionText: 'What?', options: [{ text: 'A', correct: true }] },
                 onFigureDescription: false,
+                testedPages: [],
                 updatedAt: '2026-10-13T10:00:00Z',
                 ...changes,
             },
@@ -36,14 +45,21 @@ describe('QuizQuestionPoolItemComponent', () => {
         };
     }
 
-    function setup(item: PoolQuestionView, canReview = true): void {
+    function setup(item: PoolQuestionView, canReview = true, courseId?: number): void {
         TestBed.configureTestingModule({
-            providers: [{ provide: TranslateService, useClass: MockTranslateService }],
+            providers: [
+                { provide: TranslateService, useClass: MockTranslateService },
+                { provide: QuizQuestionPoolService, useValue: { editQuestion: vi.fn() } },
+            ],
+        }).overrideComponent(QuizQuestionPoolItemComponent, {
+            remove: { imports: [QuizQuestionPoolSlideDialogComponent] },
+            add: { imports: [MockComponent(QuizQuestionPoolSlideDialogComponent)] },
         });
         fixture = TestBed.createComponent(QuizQuestionPoolItemComponent);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('item', item);
         fixture.componentRef.setInput('canReview', canReview);
+        fixture.componentRef.setInput('courseId', courseId);
         fixture.detectChanges();
     }
 
@@ -74,13 +90,13 @@ describe('QuizQuestionPoolItemComponent', () => {
         }
     }
 
-    it('should neither dim nor tag a question in use and offer to exclude it, without approval', () => {
-        setup(view(), true);
+    it('should neither dim nor tag a question in use and offer to exclude it, without approval and without revert', () => {
+        setup(view(), true, 1);
         const emitted = vi.fn();
         component.review.subscribe(emitted);
 
         expect(query('pool-item-7').nativeElement.classList).not.toContain('opacity-60');
-        for (const absent of ['pool-excluded-7', 'pool-approve-7', 'pool-include-7']) {
+        for (const absent of ['pool-excluded-7', 'pool-approve-7', 'pool-include-7', 'pool-edited-7', 'pool-revert-7']) {
             expect(query(absent)).toBeNull();
         }
         query('pool-exclude-7').nativeElement.click();
@@ -224,6 +240,35 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(component.studentQuestion()?.text).toBe('Why?');
     });
 
+    it('should offer the slides a question tests at the end of its tags and open them in a dialog only on request', () => {
+        setup(view(ON_SLIDES));
+        const slideDialog = () => fixture.debugElement.query(By.directive(QuizQuestionPoolSlideDialogComponent));
+        const button = query('pool-show-slide-7').nativeElement as HTMLButtonElement;
+        expect(button.textContent?.trim()).toBe('artemisApp.hyperion.quizQuestionPool.list.showSlide');
+        expect(button.classList).toContain('ms-auto');
+        expect(button.parentElement?.lastElementChild).toBe(button);
+        expect(slideDialog()).toBeNull();
+
+        button.click();
+        fixture.detectChanges();
+
+        const dialog = slideDialog().componentInstance as QuizQuestionPoolSlideDialogComponent;
+        expect(dialog.question().testedPages).toEqual([50, 53]);
+        expect(dialog.visible()).toBe(true);
+
+        component.slideDialogVisible.set(false);
+        fixture.detectChanges();
+        expect(slideDialog()).toBeNull();
+    });
+
+    it('should offer no slides for a question without pages of a stored PDF or without review rights', () => {
+        setup(view());
+        expect(query('pool-show-slide-7')).toBeNull();
+
+        change({ item: view(ON_SLIDES), canReview: false });
+        expect(query('pool-show-slide-7')).toBeNull();
+    });
+
     it('should show the whole question with a chevron that folds it', () => {
         setup(view());
         const toggled = vi.fn();
@@ -270,18 +315,92 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(toggled).toHaveBeenCalledWith(7);
     });
 
-    it.each([{ case: 'an excluded question', tags: ['excluded'], changes: { reviewState: 'EXCLUDED' } as const }])(
-        'should tag $case in its folded title line',
-        ({ tags, changes }) => {
-            setup(view(changes, { collapsed: true }), true);
-            for (const tag of tags) {
-                expect(query(`pool-${tag}-collapsed-7`)).not.toBeNull();
-            }
+    it('should open the editor in place of the question and close it on cancel', () => {
+        setup(view(), true, 1);
 
-            change({ item: view({}, { collapsed: true }) });
-            for (const tag of tags) {
-                expect(query(`pool-${tag}-collapsed-7`)).toBeNull();
-            }
-        },
-    );
+        query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+
+        expect(query('pool-editor-7')).not.toBeNull();
+        expect(studentView()).toBeNull();
+        expect(query('pool-edit-7')).toBeNull();
+        expect(query('pool-exclude-7')).toBeNull();
+
+        query('pool-editor-cancel-7').nativeElement.click();
+        fixture.detectChanges();
+
+        expect(query('pool-editor-7')).toBeNull();
+        expect(studentView()).not.toBeNull();
+        expect(query('pool-edit-7')).not.toBeNull();
+    });
+
+    it('should offer to edit an excluded question but neither edits nor exclusions without review rights', () => {
+        setup(view({ reviewState: 'EXCLUDED' }), true, 1);
+        expect(query('pool-edit-7')).not.toBeNull();
+
+        change({ item: view(), canReview: false });
+        for (const absent of ['pool-edit-7', 'pool-exclude-7', 'pool-include-7']) {
+            expect(query(absent)).toBeNull();
+        }
+    });
+
+    it('should close the editor once the edit is saved and hand the stored question on', () => {
+        setup(view(), true, 1);
+        const edited = vi.fn();
+        component.edited.subscribe(edited);
+        query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+        const stored = view(EDITED).question;
+
+        fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance.saved.emit(stored);
+        fixture.detectChanges();
+
+        expect(edited).toHaveBeenCalledWith(stored);
+        expect(component.editing()).toBe(false);
+        expect(query('pool-editor-7')).toBeNull();
+    });
+
+    it('should tag an edited question and offer to revert it to the original', () => {
+        setup(view(EDITED), true, 1);
+        const reverted = vi.fn();
+        component.revert.subscribe(reverted);
+
+        expect(query('pool-edited-7').nativeElement.textContent).toContain('artemisApp.hyperion.quizQuestionPool.edit.edited');
+        expect(query('pool-outdated-7')).toBeNull();
+        query('pool-revert-7').nativeElement.click();
+
+        expect(reverted).toHaveBeenCalledWith(7);
+    });
+
+    it('should tag an edited question whose material changed since as outdated and still offer to revert it', async () => {
+        setup(view({ ...EDITED, materialChanged: true }), true, 1);
+
+        expect(query('pool-outdated-7').nativeElement.textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.outdated');
+        expect(await tooltipOf('pool-outdated-7')).toContain('artemisApp.hyperion.quizQuestionPool.list.outdatedHint');
+        expect(query('pool-revert-7')).not.toBeNull();
+        expect(query('pool-edit-7')).not.toBeNull();
+    });
+
+    it('should keep the outdated tag on a reverted question, which has nothing to revert', () => {
+        setup(view({ materialChanged: true }), true, 1);
+
+        expect(query('pool-outdated-7')).not.toBeNull();
+        expect(query('pool-edited-7')).toBeNull();
+        expect(query('pool-revert-7')).toBeNull();
+    });
+
+    it.each([
+        { case: 'an edited question', tags: ['edited'], changes: EDITED },
+        { case: 'an excluded and outdated question', tags: ['excluded', 'outdated'], changes: { reviewState: 'EXCLUDED', materialChanged: true } as const },
+    ])('should tag $case in its folded title line', ({ tags, changes }) => {
+        setup(view(changes, { collapsed: true }), true, 1);
+        for (const tag of tags) {
+            expect(query(`pool-${tag}-collapsed-7`)).not.toBeNull();
+        }
+
+        change({ item: view({}, { collapsed: true }) });
+        for (const tag of tags) {
+            expect(query(`pool-${tag}-collapsed-7`)).toBeNull();
+        }
+    });
 });

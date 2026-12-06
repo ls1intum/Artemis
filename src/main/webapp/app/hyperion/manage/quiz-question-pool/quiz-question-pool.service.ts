@@ -1,5 +1,5 @@
 import { Service, inject } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Observable, of, throwError } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { HyperionQuizQuestionPoolApi } from 'app/openapi/api/hyperion-quiz-question-pool-api';
@@ -10,12 +10,14 @@ import { QuizQuestionPoolLectureUnit } from 'app/openapi/model/quiz-question-poo
 import { QuizQuestionPoolSelection } from 'app/openapi/model/quiz-question-pool-selection';
 import { HyperionCourseSettings } from 'app/openapi/model/hyperion-course-settings';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import {
     PoolBuildStart,
     PoolLectureUnit,
     PoolPlan,
     PoolProgress,
     PoolQuestion,
+    PoolQuestionEdit,
     PoolQuestionPage,
     PoolQuestionQuery,
     PoolReviewState,
@@ -72,14 +74,15 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or excluded.
+     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or excluded, optionally only those that assess
+     * any of some competencies, only those of some lecture units, or both.
      *
      * @param courseId the course
-     * @param query    the page to load
+     * @param query    the competency and lecture unit filters and the page to load
      * @returns the page with its items, the matching total and the competencies that have questions
      */
     getQuestions(courseId: number, query: PoolQuestionQuery): Observable<PoolQuestionPage> {
-        return this.api.getQuizQuestionPoolQuestions(courseId, undefined, undefined, query.page, query.size).pipe(
+        return this.api.getQuizQuestionPoolQuestions(courseId, query.competencyIds, query.lectureUnitIds, query.page, query.size).pipe(
             map((page) => ({
                 items: (page.items ?? []).map((item) => this.toPoolQuestion(item)),
                 totalCount: page.totalCount,
@@ -127,13 +130,20 @@ export class QuizQuestionPoolService {
      * @param settings the settings to store
      */
     updateSettings(courseId: number, settings: PoolSettings): Observable<PoolSettings> {
-        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = settings;
+        const { studentPracticeEnabled, openStudentPracticeWhenComplete, poolGenerationEnabled, ...generation } = settings;
         return this.api.updateQuizQuestionPoolSettings(courseId, generation).pipe(map((stored) => this.toSettings(stored)));
     }
 
-    /** Changes student access independently of question generation. */
-    updateStudentPracticeAccess(courseId: number, enabled: boolean): Observable<void> {
-        return this.api.updateStudentPracticeAccess(courseId, { enabled });
+    /**
+     * Turns student practice on or off. Turned on while the pool holds no question in use, practice opens once the first pool is complete
+     * instead, which the stored settings say.
+     *
+     * @param courseId the course
+     * @param enabled  whether students may practice
+     * @returns the stored settings
+     */
+    updateStudentPracticeAccess(courseId: number, enabled: boolean): Observable<PoolSettings> {
+        return this.api.updateStudentPracticeAccess(courseId, { enabled }).pipe(map((stored) => this.toSettings(stored)));
     }
 
     /** Changes scheduling independently of the generation parameters and student access. */
@@ -153,6 +163,30 @@ export class QuizQuestionPoolService {
     }
 
     /**
+     * Replaces a pool question with an instructor's edit, which practice and quizzes use from then on. A refusal is not shown as an alert, since
+     * the editor shows it at the form.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @param edit       the edited title, text, options and explanations; the question keeps its type
+     * @returns the updated question
+     */
+    editQuestion(courseId: number, questionId: number, edit: PoolQuestionEdit): Observable<PoolQuestion> {
+        return this.api.editQuizQuestionPoolQuestion(courseId, questionId, edit, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
+     * Restores the question as generated in place of an instructor's edit. A refusal is not shown as an alert, since the page reports it.
+     *
+     * @param courseId   the course
+     * @param questionId the pool question
+     * @returns the updated question
+     */
+    revertQuestion(courseId: number, questionId: number): Observable<PoolQuestion> {
+        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+    }
+
+    /**
      * Removes one question from the pool; the next build generates a new one for its slot.
      *
      * @param courseId   the course
@@ -163,13 +197,16 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Removes every question of the pool; the next build generates them anew.
+     * Removes every question of the pool, the questions that assess any of some competencies, or those questions within some lecture units; the
+     * next build generates them anew.
      *
-     * @param courseId the course
+     * @param courseId       the course
+     * @param competencyIds  the competencies to clear, or none for the whole pool
+     * @param lectureUnitIds the lecture units within which to clear the competencies, or none for every lecture unit
      * @returns how many questions were removed
      */
-    deleteQuestions(courseId: number): Observable<number> {
-        return this.api.deleteQuizQuestionPoolQuestions(courseId).pipe(map((result) => result.deleted));
+    deleteQuestions(courseId: number, competencyIds: number[] = [], lectureUnitIds: number[] = []): Observable<number> {
+        return this.api.deleteQuizQuestionPoolQuestions(courseId, competencyIds, lectureUnitIds).pipe(map((result) => result.deleted));
     }
 
     /**
@@ -199,6 +236,10 @@ export class QuizQuestionPoolService {
                 })),
             ),
         );
+    }
+
+    private withoutErrorAlert(): HttpContext {
+        return new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
     }
 
     private toSelection(selection: QuizQuestionPoolSelection, requested: number): PoolSelection {
@@ -252,6 +293,7 @@ export class QuizQuestionPoolService {
     private toSettings(settings: HyperionCourseSettings): PoolSettings {
         return {
             studentPracticeEnabled: !!settings.studentPracticeEnabled,
+            openStudentPracticeWhenComplete: !!settings.openStudentPracticeWhenComplete,
             poolGenerationEnabled: !!settings.poolGenerationEnabled,
             singleChoiceQuestionsPerTenSlides: settings.singleChoiceQuestionsPerTenSlides,
             multipleChoiceEnabled: settings.multipleChoiceEnabled,
@@ -261,6 +303,7 @@ export class QuizQuestionPoolService {
             easyPercent: settings.easyPercent,
             mediumPercent: settings.mediumPercent,
             hardPercent: settings.hardPercent,
+            explanationsEnabled: !!settings.explanationsEnabled,
             transcriptsEnabled: !!settings.transcriptsEnabled,
             visualAnalysisEnabled: !!settings.visualAnalysisEnabled,
         };
@@ -281,6 +324,13 @@ export class QuizQuestionPoolService {
             generatorModel: item.generatorModel ?? undefined,
             judgeModel: item.judgeModel ?? undefined,
             updatedAt: item.updatedAt,
+            editedAt: item.editedAt ?? undefined,
+            materialChanged: !!item.materialChanged,
+            lectureId: item.lectureId ?? undefined,
+            lectureTitle: item.lectureTitle ?? undefined,
+            testedPages: item.testedPages ?? [],
+            slidesLink: item.slidesLink ?? undefined,
+            slidesVersion: item.slidesVersion ?? undefined,
         };
     }
 

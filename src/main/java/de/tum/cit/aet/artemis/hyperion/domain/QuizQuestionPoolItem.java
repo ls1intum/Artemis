@@ -38,8 +38,10 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
  * decision once judged. The generator names the competencies a question assesses among
  * those linked to its lecture unit, so a question belongs to one or several competencies.
  * A judged question is used in practice and quizzes when the filter accepted it, unless an instructor excluded it ({@code reviewState}).
- * When the lecture unit's material changes after generation, the unit's items are deleted and generated anew. Drawing a question into a quiz
- * increments {@code selectionCount} and sets {@code lastSelectedAt}.
+ * An instructor can edit a question the filter accepted: {@code question} then holds the edited version, {@code originalQuestion} the question
+ * as generated and accepted, and {@code editedAt} the time of the last edit; reverting restores the original. When the lecture unit's
+ * material changes after generation, the unit's items are deleted and generated anew, except edited questions, which are kept with
+ * {@code materialChanged} set. Drawing a question into a quiz increments {@code selectionCount} and sets {@code lastSelectedAt}.
  */
 @Entity
 @Table(name = "quiz_question_pool_item")
@@ -123,6 +125,27 @@ public class QuizQuestionPoolItem extends DomainObject {
     @Column(name = "question", columnDefinition = "json")
     @Nullable
     private GeneratedQuizQuestionDTO question;
+
+    /**
+     * The question as generated and as the filter accepted or repaired it, kept when an instructor first edits the question so that the edit can be
+     * reverted; {@code null} while the question is not edited.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "original_question", columnDefinition = "json")
+    @Nullable
+    private GeneratedQuizQuestionDTO originalQuestion;
+
+    /** When an instructor last edited the question; {@code null} while the question is as generated. */
+    @Column(name = "edited_at")
+    @Nullable
+    private ZonedDateTime editedAt;
+
+    /**
+     * Whether the material of the lecture unit changed after an instructor edited the question. A change of material deletes the unit's other
+     * questions, but keeps an edited one, which may no longer match the material and whose original was generated from the earlier material.
+     */
+    @Column(name = "material_changed", nullable = false)
+    private boolean materialChanged;
 
     /** The IDs of the material lines the question tests, as the generator named them, such as {@code p4.2}; {@code null} until generated. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -339,6 +362,20 @@ public class QuizQuestionPoolItem extends DomainObject {
 
     public void setQuestion(@Nullable GeneratedQuizQuestionDTO question) {
         this.question = question;
+    }
+
+    @Nullable
+    public GeneratedQuizQuestionDTO getOriginalQuestion() {
+        return originalQuestion;
+    }
+
+    @Nullable
+    public ZonedDateTime getEditedAt() {
+        return editedAt;
+    }
+
+    public boolean isMaterialChanged() {
+        return materialChanged;
     }
 
     @Nullable

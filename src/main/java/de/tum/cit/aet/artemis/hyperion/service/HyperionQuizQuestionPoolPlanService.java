@@ -47,8 +47,9 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
  * Plans a course's quiz question pool: one cell per combination of lecture unit linked to a competency, language, question type and
  * difficulty, sized by the unit's slides and the course's settings. A unit linked to several competencies has one set of cells; the
  * generator names the competencies each of its questions assesses. Before planning, every lecture unit is reconciled with the material it
- * was last built from: the questions of a unit whose material changed or disappeared are deleted and generated anew; the screening of the
- * earlier material is cleared and the unit's slides are counted again.
+ * was last built from: the questions of a unit whose material changed or disappeared are deleted and generated anew, except those an
+ * instructor edited, which are kept, count towards their cells and are marked as edited before the change; the screening of the earlier
+ * material is cleared and the unit's slides are counted again.
  */
 @Service
 @Lazy
@@ -188,7 +189,7 @@ public class HyperionQuizQuestionPoolPlanService {
     /**
      * Reconciles the course's lecture units with the material they were last built from and tops every cell of the pool up to its
      * target, creating the missing items in state {@link QuizQuestionPoolItemState#PENDING}. Cells exist for every lecture unit that is
-     * linked to a competency, carries readable material and is not excluded. A unit whose material changed loses its items
+     * linked to a competency, carries readable material and is not excluded. A unit whose material changed loses the items no instructor edited
      * and the screening of its earlier material; an excluded unit loses all of its items and gets no cells. The slides of a new unit, of a unit whose material changed and of a
      * unit whose record lacks them
      * are counted and stored.
@@ -407,7 +408,7 @@ public class HyperionQuizQuestionPoolPlanService {
         }
         slidesByUnit.put(unitId, slides);
         if (reconciliation == Reconciliation.CHANGED) {
-            replaceQuestions(course.getId(), unitId, "changed");
+            replaceQuestions(course.getId(), unitId, now, "changed");
             lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, storedSlides, now);
         }
         else {
@@ -418,23 +419,27 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /**
      * Applies the removal of a lecture unit's material: a unit that was built before but no longer yields readable material, or is no longer
-     * linked to any competency, loses its items and its slide count, and gets no cells until it has material again.
+     * linked to any competency, loses the items no instructor edited and its slide count, and gets no cells until it has material again.
      */
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
-        replaceQuestions(course.getId(), unitId, "lost its material");
+        replaceQuestions(course.getId(), unitId, now, "lost its material");
         lectureUnitRepository.replaceMaterial(course.getId(), unitId, null, null, now);
         return Reconciliation.MATERIAL_REMOVED;
     }
 
     /**
-     * Deletes the unit's items, which were generated from its earlier material, so the next build generates its questions anew. The caller records
-     * the new material afterwards with {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the
-     * earlier material: each write commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change
-     * again and repeats the replacement, which deletes only what is left.
+     * Deletes the unit's items, which were generated from its earlier material, so the next build generates its questions anew. A question an
+     * instructor edited is kept, since that work must not be lost when the slides are uploaded again, and is marked as edited before the material
+     * changed. The edited questions are marked after the others are deleted, so that a question whose first edit is stored in between is either
+     * deleted before the edit or marked after it. The caller records the new material afterwards with
+     * {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the earlier material: each write
+     * commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change again and repeats the
+     * replacement, which deletes and marks only what is left.
      */
-    private void replaceQuestions(long courseId, long unitId, String reason) {
-        int deleted = itemRepository.deleteAllByLectureUnit(courseId, unitId);
-        log.info("Lecture unit [{}] of course [{}] {}: {} items deleted", unitId, courseId, reason, deleted);
+    private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
+        int deleted = itemRepository.deleteUneditedByLectureUnit(courseId, unitId);
+        int kept = itemRepository.markMaterialChangedOfEditedItems(courseId, unitId, now);
+        log.info("Lecture unit [{}] of course [{}] {}: {} items deleted, {} edited questions kept", unitId, courseId, reason, deleted, kept);
     }
 
     static QuizQuestionGenerationLanguage languageOf(Course course) {

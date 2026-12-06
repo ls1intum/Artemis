@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Instructors can edit a question of the quiz question pool that the filter accepted. The first edit keeps the question as it was generated,
+         or as the filter repaired it, in original_question, so that the edit can be reverted, and every edit sets edited_at; both are NULL while
+         the question is not edited. An edited question survives a change of its lecture unit's material; the existing column material_changed,
+         which no version maps since 20261206133923 and which is FALSE on every row since then, marks such a question again. -->
+    <changeSet id="20261206140740-01-add-quiz-question-pool-item-edit" author="reyers">
+        <addColumn tableName="quiz_question_pool_item">
+            <column name="original_question" type="json"/>
+            <column name="edited_at" type="datetime(3)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

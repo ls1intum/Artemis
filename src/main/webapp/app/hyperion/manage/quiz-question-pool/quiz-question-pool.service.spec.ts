@@ -4,6 +4,7 @@ import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Observable } from 'rxjs';
 import { QuizQuestionPoolService } from './quiz-question-pool.service';
+import { SKIP_HTTP_ERROR_ALERT } from 'app/core/interceptor/errorhandler.interceptor';
 import { PoolBuildStart, PoolLectureUnit, PoolProgress, PoolQuestionPage, PoolSelection, PoolSelectionCandidate, PoolSettings } from './quiz-question-pool.types';
 
 describe('QuizQuestionPoolService', () => {
@@ -84,8 +85,21 @@ describe('QuizQuestionPoolService', () => {
         expect(result!.items[0].lectureUnitName).toBe('Arrays in Java');
     });
 
-    it('should delete every question of the pool', () => {
+    it('should pass the competency and lecture unit filters and the page as query parameters, each selected id once and no empty filter', () => {
+        const empty = { items: [], totalCount: 0, competencies: [] };
+        call(service.getQuestions(7, { competencyIds: [9], lectureUnitIds: [], page: 2, size: 50 }), 'GET', '/questions?competencyIds=9&page=2&size=50', empty);
+        call(
+            service.getQuestions(7, { competencyIds: [9, 10], lectureUnitIds: [4, 6], page: 0, size: 20 }),
+            'GET',
+            '/questions?competencyIds=9&competencyIds=10&lectureUnitIds=4&lectureUnitIds=6&page=0&size=20',
+            empty,
+        );
+    });
+
+    it('should delete the questions of the pool, of competencies or of competencies within lecture units', () => {
         expect(call(service.deleteQuestions(7), 'DELETE', '/questions', { deleted: 10 }).value).toBe(10);
+        expect(call(service.deleteQuestions(7, [9, 10]), 'DELETE', '/questions?competencyIds=9&competencyIds=10', { deleted: 4 }).value).toBe(4);
+        expect(call(service.deleteQuestions(7, [9], [4, 6]), 'DELETE', '/questions?competencyIds=9&lectureUnitIds=4&lectureUnitIds=6', { deleted: 1 }).value).toBe(1);
     });
 
     it('should ask the server to cancel the running build', () => {
@@ -215,6 +229,7 @@ describe('QuizQuestionPoolService', () => {
     it('should read and update the settings', () => {
         const stored: PoolSettings = {
             studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
             poolGenerationEnabled: false,
             singleChoiceQuestionsPerTenSlides: 10,
             multipleChoiceEnabled: false,
@@ -224,6 +239,7 @@ describe('QuizQuestionPoolService', () => {
             easyPercent: 20,
             mediumPercent: 50,
             hardPercent: 30,
+            explanationsEnabled: false,
             transcriptsEnabled: false,
             visualAnalysisEnabled: false,
         };
@@ -239,23 +255,28 @@ describe('QuizQuestionPoolService', () => {
             singleChoiceQuestionsPerTenSlides: 25,
             multipleChoiceEnabled: true,
             hardPercent: 30,
+            explanationsEnabled: true,
             transcriptsEnabled: true,
             visualAnalysisEnabled: true,
         };
         let updated: PoolSettings | undefined;
         service.updateSettings(7, changed).subscribe((settings) => (updated = settings));
         const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
-        const { studentPracticeEnabled, poolGenerationEnabled, ...generation } = changed;
+        const { studentPracticeEnabled, openStudentPracticeWhenComplete, poolGenerationEnabled, ...generation } = changed;
         expect(req.request.body).toEqual(generation);
         req.flush(changed);
         expect(updated).toEqual(changed);
     });
 
     it('should update each course switch independently of the other settings', () => {
-        service.updateStudentPracticeAccess(7, true).subscribe();
+        let stored: PoolSettings | undefined;
+        service.updateStudentPracticeAccess(7, true).subscribe((settings) => (stored = settings));
         const access = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/student-practice' });
         expect(access.request.body).toEqual({ enabled: true });
-        access.flush(null, { status: 204, statusText: 'No Content' });
+        // Without a question in use, the server lets practice wait for the first complete pool.
+        access.flush({ studentPracticeEnabled: false, openStudentPracticeWhenComplete: true, singleChoiceQuestionsPerTenSlides: 10, multipleChoiceQuestionsPerTenSlides: 10 });
+        expect(stored?.studentPracticeEnabled).toBe(false);
+        expect(stored?.openStudentPracticeWhenComplete).toBe(true);
 
         service.updateOvernightGeneration(7, false).subscribe();
         const overnight = httpMock.expectOne({ method: 'PUT', url: '/api/hyperion/courses/7/quiz-question-pool/overnight-generation' });
@@ -305,5 +326,23 @@ describe('QuizQuestionPoolService', () => {
         expect(review.request.body).toEqual({ reviewState: 'EXCLUDED' });
         expect(review.value!.reviewState).toBe('EXCLUDED');
         expect(review.value!.id).toBe(11);
+    });
+
+    it('should send an edit without the error alert and map the edited item', () => {
+        const edit = { title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }], explanation: 'Because.' };
+        const response = call(service.editQuestion(7, 11, edit), 'PUT', '/questions/11', { ...item, editedAt: '2026-12-06T12:00:00Z' });
+
+        expect(response.request.body).toEqual(edit);
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.editedAt).toBe('2026-12-06T12:00:00Z');
+        expect(response.value!.materialChanged).toBe(false);
+    });
+
+    it('should revert an edit without the error alert and map the restored item', () => {
+        const response = call(service.revertQuestion(7, 11), 'DELETE', '/questions/11/edit', { ...item, materialChanged: false });
+
+        expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+        expect(response.value!.editedAt).toBeUndefined();
+        expect(response.value!.id).toBe(11);
     });
 });

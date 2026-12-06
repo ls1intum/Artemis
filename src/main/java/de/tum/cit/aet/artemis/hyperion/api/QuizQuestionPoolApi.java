@@ -44,6 +44,14 @@ public class QuizQuestionPoolApi implements AbstractApi {
     }
 
     /**
+     * @param courseId the ID of the course
+     * @return whether its instructors show students the explanations of the pool's questions; hidden while the course has no settings
+     */
+    public boolean isExplanationsEnabled(long courseId) {
+        return settingsRepository.findByCourseId(courseId).map(entity -> entity.getSettings().explanationsEnabled()).orElse(false);
+    }
+
+    /**
      * Finds lightweight candidate metadata for all items in a course's quiz question pool that are eligible
      * for adaptive practice quizzing, avoiding full question JSON loading until items are sampled.
      *

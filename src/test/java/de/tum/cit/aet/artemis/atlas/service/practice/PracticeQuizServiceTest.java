@@ -92,6 +92,7 @@ class PracticeQuizServiceTest {
         course = new Course();
         course.setId(20L);
         lenient().when(quizQuestionPoolApi.isStudentPracticeEnabled(course.getId())).thenReturn(true);
+        lenient().when(quizQuestionPoolApi.isExplanationsEnabled(course.getId())).thenReturn(true);
 
         poolItems = new ArrayList<>();
         for (long i = 1; i <= 10; i++) {

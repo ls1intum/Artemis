@@ -8,7 +8,7 @@
                 "intro": "Smart Quizzes erstellt Fragen aus Folien, Transkripten und Texten, die mit Kurskompetenzen verknüpft sind. Studierende können mit den Fragen üben und du kannst aus dem Fragenpool ein Quiz erstellen.",
                 "setup": {
                     "title": "Dein erster Fragenpool",
-                    "effects": "Die Einrichtung startet die Fragengenerierung, aktiviert nächtliche Aktualisierungen und öffnet Smart Quizzes für Studierende. Sie können mit jeder Frage zu vollständig freigegebenem Material üben, die die automatische Prüfung annimmt, sofern du sie nicht ausschließt.",
+                    "effects": "Die Einrichtung startet jetzt die Fragengenerierung und aktiviert nächtliche Aktualisierungen. Smart Quizzes öffnet für Studierende automatisch, sobald der erste Fragenpool vollständig ist. Sie können mit jeder Frage zu vollständig freigegebenem Material üben, die die automatische Prüfung annimmt, sofern du sie nicht ausschließt.",
                     "estimate": "Geplante Fragen für den ersten Lauf",
                     "sources": "Einbezogene Vorlesungseinheiten",
                     "noMaterial": "Für die Generierung fehlt noch Material. Verknüpfe eine Vorlesungseinheit mit PDF, Transkript oder Text mit einer Kurskompetenz und aktualisiere anschließend diese Seite.",
@@ -19,11 +19,12 @@
                     "start": "Smart Quizzes einrichten",
                     "starting": "Wird eingerichtet…",
                     "editor": "Eine Lehrperson kann die Fragengenerierung starten. Sobald Fragen verfügbar sind, kannst du sie hier prüfen und für ein Quiz verwenden.",
-                    "enableFailed": "Die Einrichtung konnte nicht abgeschlossen werden. Prüfe die Einstellungen für Übungsquizze und die nächtliche Generierung und versuche es erneut.",
-                    "buildFailedOvernightEnabled": "Übungsquizze und die nächtliche Generierung sind aktiviert, aber der erste Lauf konnte nicht starten. Starte die Einrichtung erneut, um Fragen zu generieren."
+                    "enableFailed": "Die Einrichtung konnte nicht abgeschlossen werden. Prüfe die Einstellung für die nächtliche Generierung und versuche es erneut.",
+                    "buildFailedOvernightEnabled": "Die nächtliche Generierung ist aktiviert und Smart Quizzes öffnet für Studierende, sobald der erste Fragenpool vollständig ist, aber der erste Lauf konnte nicht starten. Starte die Einrichtung erneut, um Fragen zu generieren."
                 },
                 "access": {
                     "title": "Übungsquizze für Studierende",
+                    "opensWhenComplete": "Noch nicht aktiv: öffnet für Studierende, sobald der erste Fragenpool vollständig ist.",
                     "disabledDescription": "Schalte die Übungsquizze ein, damit Smart Quizzes im Kursmenü der Studierenden erscheint. Studierende üben mit jeder Frage, die die automatische Prüfung angenommen hat, sofern das Kursteam sie nicht ausgeschlossen hat und ihr Material vollständig freigegeben ist.",
                     "enabledDescription": "Smart Quizzes ist im Kursmenü der Studierenden sichtbar. Studierende üben mit jeder Frage, die die automatische Prüfung angenommen hat, sofern das Kursteam sie nicht ausgeschlossen hat und ihr Material vollständig freigegeben ist.",
                     "confirmTitle": "Übungsquizze deaktivieren?",
@@ -67,6 +68,8 @@
                     "singleChoiceHelp": "Jede Frage hat eine richtige Antwort. Der Wert ist ein Durchschnitt. Zwischen 1 und 50.",
                     "multipleChoiceEnabled": "Zusätzlich Multiple-Choice-Fragen generieren",
                     "multipleChoiceHelp": "Ergänzt Fragen, die mehrere richtige Antworten haben können.",
+                    "explanationsEnabled": "Erklärungen für Studierende anzeigen",
+                    "explanationsHelp": "Studierende sehen die Erklärungen jeder Frage und ihrer Optionen in Quizzen und beim Üben. Standardmäßig aus, weil eine falsche Erklärung etwas Falsches lehrt.",
                     "transcriptsEnabled": "Vorlesungstranskripte zum Material hinzufügen",
                     "transcriptsHelp": "Ergänzt das Material von Einheiten mit Folien um das, was die Lehrperson im Vorlesungsvideo sagt. Das verdoppelt jede Anfrage an das Sprachmodell und brachte in unseren Tests keine zusätzlichen brauchbaren Fragen.",
                     "visualAnalysisEnabled": "Abbildungen auf Folien beschreiben",
@@ -97,6 +100,24 @@
                     "nextBuildMessage": "Der aktive Lauf behält die Einstellungen, mit denen er gestartet wurde. Die gespeicherten Einstellungen gelten ab dem nächsten Lauf.",
                     "nextBuildAccept": "Für den nächsten Lauf speichern"
                 },
+                "filter": {
+                    "competency": "Kompetenzen",
+                    "allCompetencies": "Alle Kompetenzen",
+                    "lectureUnit": "Vorlesungseinheiten",
+                    "allLectureUnits": "Alle Vorlesungseinheiten",
+                    "noMatch": "Keine Fragen passen zu den gewählten Filtern.",
+                    "quoted": "„{{ name }}“",
+                    "or": "oder",
+                    "competencyCount": "eine von {{ count }} Kompetenzen",
+                    "lectureUnitCount": "{{ count }} Vorlesungseinheiten"
+                },
+                "searchableMultiSelect": {
+                    "search": "Suchen",
+                    "clearSearch": "Suche leeren",
+                    "noMatches": "Keine Treffer",
+                    "empty": "Keine Optionen",
+                    "selected": "{{ count }} ausgewählt"
+                },
                 "createQuiz": {
                     "button": "Quiz aus dem Pool erstellen",
                     "title": "Quiz aus dem Pool erstellen",
@@ -115,12 +136,7 @@
                     "cancel": "Abbrechen",
                     "none": "Keine Fragen passen zur Auswahl. Erweitere die Auswahl oder nimm ausgeschlossene Fragen wieder auf.",
                     "fewer": "Nur {{ selected }} der {{ requested }} angeforderten Fragen waren verfügbar. Der Quiz-Editor wurde mit diesen geöffnet.",
-                    "failed": "Die Fragen konnten nicht gezogen werden.",
-                    "types": {
-                        "single-choice": "Single Choice",
-                        "multiple-choice": "Multiple Choice",
-                        "true-false": "Richtig oder falsch"
-                    }
+                    "failed": "Die Fragen konnten nicht gezogen werden."
                 },
                 "list": {
                     "excludedTag": "Ausgeschlossen",
@@ -139,16 +155,69 @@
                     "deleted": "Frage gelöscht.",
                     "deleteFailed": "Die Frage konnte nicht gelöscht werden.",
                     "deleteScope": {
-                        "all": "Damit werden alle Fragen dieses Kurses gelöscht."
+                        "all": "Damit werden alle Fragen dieses Kurses gelöscht.",
+                        "units": "Damit werden alle Fragen der ausgewählten Vorlesungseinheiten gelöscht.",
+                        "competencies": "Damit werden alle Fragen der ausgewählten Kompetenzen gelöscht.",
+                        "competenciesInUnits": "Damit werden nur die Fragen der ausgewählten Kompetenzen in den ausgewählten Vorlesungseinheiten gelöscht."
                     },
                     "deleteCourseChanged": "Es wurde nichts gelöscht, weil inzwischen ein anderer Kurs angezeigt wird. Öffne den Kurs erneut und wiederhole das Löschen.",
                     "deleteBlocked": "Während ein Lauf läuft, können keine Fragen gelöscht werden.",
                     "onFigureDescription": "Beruht auf einer Abbildungsbeschreibung",
                     "onFigureDescriptionHint": "Diese Frage prüft einen Satz, den ein Sprachmodell zur Beschreibung einer Abbildung auf einer Folie geschrieben hat. Solche Beschreibungen sind gelegentlich falsch; gleiche die Frage deshalb mit der Folie ab.",
-                    "difficulty": {
-                        "EASY": "Leicht",
-                        "MEDIUM": "Mittel",
-                        "HARD": "Schwer"
+                    "outdated": "Veraltet",
+                    "outdatedHint": "Für eine frühere Version des Vorlesungsmaterials geschrieben. Prüfe die Frage anhand der aktuellen Folien.",
+                    "showSlide": "Folie anzeigen",
+                    "slide": "Folie {{ pages }}",
+                    "slides": "Folien {{ pages }}",
+                    "slideOutdated": "Die Folien haben sich geändert, seit diese Frage geschrieben wurde; die Seite passt daher womöglich nicht zu ihr."
+                },
+                "edit": {
+                    "edit": "Bearbeiten",
+                    "title": "Titel",
+                    "questionText": "Fragetext",
+                    "markdownHint": "Markdown: Schreibe Code in Backticks und Mathematik zwischen Dollarzeichen, etwa $x^2$.",
+                    "textTooLong": "Der Fragetext darf höchstens {{ max }} Zeichen haben.",
+                    "options": "Antwortoptionen",
+                    "optionsHintSingle": "Markiere die eine richtige Option.",
+                    "optionsHintMultiple": "Markiere jede richtige Option.",
+                    "option": "Option {{ number }}",
+                    "correct": "Richtig",
+                    "optionExplanation": "Warum diese Option richtig oder falsch ist",
+                    "explanation": "Erklärung der Frage",
+                    "explanationTooLong": "Die Erklärung darf höchstens {{ max }} Zeichen haben.",
+                    "save": "Speichern",
+                    "cancel": "Abbrechen",
+                    "saved": "Frage gespeichert. Übungen und Quizze verwenden die bearbeitete Fassung.",
+                    "edited": "Vom Kursteam bearbeitet",
+                    "editedHint": "Bearbeitet am {{ date }}. Übungen und Quizze verwenden die bearbeitete Fassung.",
+                    "revert": "Original wiederherstellen",
+                    "revertConfirmHeader": "Die ursprüngliche Frage wiederherstellen?",
+                    "revertConfirmMessage": "Die Bearbeitung wird verworfen und die Frage kehrt zu der Fassung zurück, die der Pool generiert hat.",
+                    "reverted": "Die ursprüngliche Frage ist wiederhergestellt.",
+                    "errors": {
+                        "notAccepted": "Nur Fragen, die der Filter angenommen hat, können bearbeitet werden.",
+                        "conflict": "Die Frage hat sich inzwischen geändert. Lade die Seite neu und versuche es erneut.",
+                        "notFound": "Die Frage gibt es nicht mehr, etwa weil sich das Material ihrer Vorlesungseinheit geändert hat.",
+                        "saveFailed": "Die Frage konnte nicht gespeichert werden.",
+                        "revertFailed": "Die ursprüngliche Frage konnte nicht wiederhergestellt werden.",
+                        "notEdited": "Die Frage ist nicht bearbeitet, es gibt also nichts wiederherzustellen."
+                    },
+                    "defects": {
+                        "TYPE_NOT_REQUESTED": "Die Frage muss ihren Typ behalten.",
+                        "BLANK_TEXT": "Gib einen Titel und einen Fragetext ein.",
+                        "TEXT_TOO_LONG": "Ein Text ist zu lang. Ein Titel darf bis zu 249 Zeichen haben, ein Fragetext bis zu 5.000, eine Option bis zu 2.000, die Erklärung der Frage bis zu 2.000 und die einer Option bis zu 500.",
+                        "DANGLING_REFERENCE": "Die Frage verweist auf eine Tabelle, Abbildung oder ein Programm, das sie nicht enthält. Nimm es in den Fragetext auf.",
+                        "OPTIONS_IN_QUESTION_TEXT": "Der Fragetext zählt die Antwortoptionen auf. Schreibe die Optionen nur in ihre eigenen Felder.",
+                        "UNDELIMITED_MATH": "Ein LaTeX-Befehl steht außerhalb einer Formel. Setze Mathematik zwischen Dollarzeichen, etwa $a \\leq b$.",
+                        "OPTION_COUNT": "Die Frage braucht genau vier Antwortoptionen.",
+                        "BLANK_OPTION": "Jede Antwortoption braucht einen Text.",
+                        "DUPLICATE_OPTIONS": "Zwei Antwortoptionen haben denselben Text.",
+                        "BANNED_CONSTRUCTION": "Eine Option wie „alle oben genannten“ verweist auf die anderen Optionen. Schreibe stattdessen eine Option zum Thema.",
+                        "CONTAINED_OPTION": "Eine Antwortoption enthält eine andere. Mache die Optionen voneinander unabhängig.",
+                        "CORRECT_COUNT": "Markiere zwischen {{ min }} und {{ max }} Optionen als richtig, wie es dieser Kurs für eine Multiple-Choice-Frage vorsieht.",
+                        "CORRECT_COUNT_SINGLE_CHOICE": "Markiere genau eine Option als richtig.",
+                        "POSITION_REFERENCE": "Eine Option oder Erklärung nennt eine andere Option über ihre Position, ihren Buchstaben oder ihre Nummer. Studierende sehen die Optionen in gemischter Reihenfolge; nenne stattdessen ihren Inhalt.",
+                        "other": "Die bearbeitete Frage besteht die Prüfungen einer generierten Frage nicht."
                     }
                 },
                 "errors": {
@@ -157,6 +226,9 @@
                 },
                 "deleteDialog": {
                     "questionAll": "Alle Fragen dieses Kurses löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
+                    "questionUnits": "Alle Fragen von {{ units }} löschen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
+                    "questionCompetencies": "Alle Fragen löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte. Der nächste Lauf generiert sie neu.",
+                    "questionCompetenciesInUnits": "Nur die Fragen von {{ units }} löschen, die {{ competencies }} prüfen, auch die, die zusätzlich andere Kompetenzen prüfen? Gelöscht werden die {{ count }} aufgelisteten Fragen und auch die, die die Liste nicht zeigt, etwa abgelehnte; ihre Fragen in anderen Vorlesungseinheiten bleiben erhalten. Der nächste Lauf generiert die gelöschten Fragen neu.",
                     "typeCourseTitle": "Gib den Titel des Kurses ein, um zu bestätigen.",
                     "deleted": "{{ count }} Fragen gelöscht.",
                     "failed": "Die Fragen konnten nicht gelöscht werden."

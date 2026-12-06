@@ -223,6 +223,10 @@ public class HyperionQuizQuestionPoolBuildService {
     /** The failure a build records when it failed; the exception itself is only logged, since the record is shown to course staff. */
     static final String BUILD_FAILED = "The build failed; the server log has the details";
 
+    /** The states of items a build still has to generate or judge, as the progress counts them; items that failed for good are done. */
+    private static final Set<QuizQuestionPoolItemState> UNFINISHED_STATES = Set.of(QuizQuestionPoolItemState.PENDING, QuizQuestionPoolItemState.GENERATING,
+            QuizQuestionPoolItemState.GENERATED, QuizQuestionPoolItemState.FILTERING);
+
     /** The failure a build records when it could not be handed to the executor. */
     static final String DISPATCH_FAILED = "The build could not be started; the server log has the details";
 
@@ -657,6 +661,7 @@ public class HyperionQuizQuestionPoolBuildService {
         }
         try {
             recordFinish(buildId, outcome, failure);
+            openStudentPracticeIfRequestedAndComplete(courseId);
         }
         finally {
             release(courseId, leaseToken);
@@ -694,6 +699,33 @@ public class HyperionQuizQuestionPoolBuildService {
     /** The section of an item as the log names it: its first and last page, or "unknown" before a question named one. */
     private static String sectionLabel(QuizQuestionPoolItem item) {
         return item.getSectionFirstPage() == null ? "unknown" : item.getSectionFirstPage() + "-" + item.getSectionLastPage();
+    }
+
+    /**
+     * Opens student practice once, when setup asked to open it with the first complete pool and the build that just ended leaves nothing in
+     * the course's pool to generate or judge; items that failed for good do not count. Practice stays open when later material adds gaps.
+     *
+     * @param courseId the course whose build ended
+     */
+    private void openStudentPracticeIfRequestedAndComplete(long courseId) {
+        try {
+            if (settingsService.opensStudentPracticeWhenComplete(courseId) && !hasWorkLeft(courseId) && settingsService.openStudentPracticeRequestedWhenComplete(courseId)) {
+                log.info("Quiz question pool of course [{}]: the first pool is complete; student practice opened", courseId);
+            }
+        }
+        catch (Exception e) {
+            log.error("Quiz question pool of course [{}]: could not open student practice after the first pool was complete", courseId, e);
+        }
+    }
+
+    /**
+     * Whether the course's pool holds items to generate or to judge, counted as the progress counts them.
+     *
+     * @param courseId the course
+     * @return whether a build has work left
+     */
+    private boolean hasWorkLeft(long courseId) {
+        return itemRepository.countByStateForCourse(courseId).stream().anyMatch(count -> count.count() > 0 && UNFINISHED_STATES.contains(count.state()));
     }
 
     /**

@@ -12,6 +12,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
     const settings: PoolSettings = {
         studentPracticeEnabled: false,
+        openStudentPracticeWhenComplete: false,
         poolGenerationEnabled: false,
         singleChoiceQuestionsPerTenSlides: 10,
         multipleChoiceEnabled: false,
@@ -21,6 +22,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         easyPercent: 20,
         mediumPercent: 50,
         hardPercent: 30,
+        explanationsEnabled: false,
         transcriptsEnabled: false,
         visualAnalysisEnabled: false,
     };
@@ -142,7 +144,13 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
     it('should show the counts per 10 slides and the multiple-choice switch, and fold every other setting into the panel of advanced settings', () => {
         setup(false, withMultipleChoice);
         const panel = query('[data-testid="pool-advanced-settings"]')!;
-        const advanced = ['[data-testid="pool-correct-options"]', '[data-testid="pool-difficulty-mix"]', '#pool-transcripts-enabled', '#pool-visual-analysis-enabled'];
+        const advanced = [
+            '[data-testid="pool-correct-options"]',
+            '[data-testid="pool-difficulty-mix"]',
+            '#pool-explanations-enabled',
+            '#pool-transcripts-enabled',
+            '#pool-visual-analysis-enabled',
+        ];
 
         expect(query('#pool-single-choice-questions')?.closest('[inert]')).toBeNull();
         expect(query('#pool-multiple-choice-enabled')?.closest('[inert]')).toBeNull();
@@ -222,6 +230,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         ['multiple-choice', 'artemisApp.hyperion.quizQuestionPool.settings.multipleChoiceHelp'],
         ['correct-options', 'artemisApp.hyperion.quizQuestionPool.settings.correctOptionsHelp'],
         ['difficulty', 'artemisApp.hyperion.quizQuestionPool.settings.difficultyMixHelp'],
+        ['explanations', 'artemisApp.hyperion.quizQuestionPool.settings.explanationsHelp'],
         ['transcripts', 'artemisApp.hyperion.quizQuestionPool.settings.transcriptsHelp'],
         ['visual-analysis', 'artemisApp.hyperion.quizQuestionPool.settings.visualAnalysisHelp'],
     ])('should describe the %s setting through the shared help icon, a focusable icon with a tooltip, instead of a text below it', (setting, helpKey) => {
@@ -265,6 +274,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
     });
 
     it.each([
+        ['explanations', 'explanationsEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setExplanationsEnabled(true)],
         ['transcripts', 'transcriptsEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setTranscriptsEnabled(true)],
         ['visual-analysis', 'visualAnalysisEnabled', (dialog: QuizQuestionPoolSettingsDialogComponent) => dialog.setVisualAnalysisEnabled(true)],
     ])('should switch the %s option on, which is off by default', (option, setting, switchOn) => {

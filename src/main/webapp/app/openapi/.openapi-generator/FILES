@@ -305,6 +305,8 @@ model/quiz-question-pool-build-start.ts
 model/quiz-question-pool-build.ts
 model/quiz-question-pool-competency.ts
 model/quiz-question-pool-deletion.ts
+model/quiz-question-pool-edit-option.ts
+model/quiz-question-pool-edit.ts
 model/quiz-question-pool-item.ts
 model/quiz-question-pool-lecture-unit-relevance.ts
 model/quiz-question-pool-lecture-unit.ts

@@ -22,6 +22,35 @@ export interface PoolQuestion {
     generatorModel?: string;
     judgeModel?: string;
     updatedAt: string;
+    /** When an instructor last edited the question; absent while the question is as generated. The question shown is the edited one. */
+    editedAt?: string;
+    /**
+     * Whether the question was written for an earlier version of its lecture unit's material: the material changed after an instructor edited it,
+     * and no edit was saved since, also when the edit was reverted.
+     */
+    materialChanged?: boolean;
+    lectureId?: number;
+    lectureTitle?: string;
+    /** The pages of the lecture unit's PDF that the question tests, from 1, ascending; empty for a text unit or a unit without a stored PDF. */
+    testedPages: number[];
+    /** The link of the lecture unit's stored PDF, relative to the public file path, present when the question tests pages of it. */
+    slidesLink?: string;
+    slidesVersion?: number;
+}
+
+/** One answer option of an instructor's edit of a pool question. */
+export interface PoolOptionEdit {
+    text: string;
+    correct: boolean;
+    explanation?: string;
+}
+
+/** An instructor's edit of a pool question the filter accepted; the question keeps its type, tested lines and competencies. */
+export interface PoolQuestionEdit {
+    title: string;
+    questionText: string;
+    options: PoolOptionEdit[];
+    explanation?: string;
 }
 
 export interface PoolProgress {
@@ -86,6 +115,8 @@ export interface CompetencyOption {
 
 export interface PoolSettings {
     studentPracticeEnabled: boolean;
+    /** Whether student practice opens on its own once the first pool is complete, as setup asks; an instructor's choice of practice clears it. */
+    openStudentPracticeWhenComplete: boolean;
     poolGenerationEnabled: boolean;
     /**
      * The single-choice questions per 10 slides of a lecture unit, on average, a whole number from 1 to 50; a text unit counts its paragraphs as
@@ -102,6 +133,8 @@ export interface PoolSettings {
     easyPercent: number;
     mediumPercent: number;
     hardPercent: number;
+    /** Whether students see the explanations of the question and of every option in quizzes and practice; questions are always generated with them. */
+    explanationsEnabled: boolean;
     /** Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, attached to the slides it explains. */
     transcriptsEnabled: boolean;
     /** Whether the material of a lecture unit with slides also holds what the figure on each slide shows beyond its text, as a language model describes it. */
@@ -141,6 +174,13 @@ export interface PoolCompetency {
     title: string;
 }
 
+/** One lecture unit that has questions in the pool, as the lecture unit filter offers it. */
+export interface PoolLectureUnitOption {
+    id: number;
+    /** The unit's name with the title of its lecture, so that units of the same name in different lectures stay apart. */
+    title: string;
+}
+
 /** One page of the pool's question list. */
 export interface PoolQuestionPage {
     items: PoolQuestion[];
@@ -148,8 +188,13 @@ export interface PoolQuestionPage {
     competencies: PoolCompetency[];
 }
 
-/** The request for one page of the question list. */
+/**
+ * The request for one page of the question list: a question matches when it assesses any of the competencies and belongs to any of the lecture
+ * units; an empty or absent list restricts nothing.
+ */
 export interface PoolQuestionQuery {
+    competencyIds?: number[];
+    lectureUnitIds?: number[];
     page: number;
     size: number;
 }

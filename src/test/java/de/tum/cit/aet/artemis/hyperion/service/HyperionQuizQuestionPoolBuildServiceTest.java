@@ -203,7 +203,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void planCells_splitsEachTypeOfAUnitByItsSlidesOverTheDifficultiesInAFixedOrder() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 20, true, 5, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 20, true, 5, 1, 4, 20, 50, 30, false, false, false);
 
         Map<Cell, Integer> targets = HyperionQuizQuestionPoolPlanService.planCells(Map.of(5L, 20, 2L, 10, 1L, 47), QuizQuestionGenerationLanguage.DE, settings, 10);
 
@@ -222,7 +222,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void planCells_leavesOutDisabledMultipleChoiceDifficultiesWithoutAQuestionAndUnitsWithoutSlides() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 1, false, 10, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 1, false, 10, 1, 4, 20, 50, 30, false, false, false);
 
         Map<Cell, Integer> targets = HyperionQuizQuestionPoolPlanService.planCells(Map.of(1L, 1, 2L, 0), QuizQuestionGenerationLanguage.EN, settings, 1);
 
@@ -238,7 +238,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void targetOf_roundsTheSlidesTimesTheQuestionsPerTenSlidesUpToWholeGenerationCalls() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 20, true, 30, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 20, true, 30, 1, 4, 20, 50, 30, false, false, false);
 
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(20, QuizQuestionGenerationType.SINGLE_CHOICE, settings, 10)).as("40 questions, four calls").isEqualTo(40);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(47, QuizQuestionGenerationType.MULTIPLE_CHOICE, settings, 10)).as("141 questions, 15 calls").isEqualTo(150);
@@ -246,19 +246,19 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(1, QuizQuestionGenerationType.SINGLE_CHOICE, settings, 10)).as("a single slide fills one call").isEqualTo(10);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(0, QuizQuestionGenerationType.SINGLE_CHOICE, settings, 10)).isZero();
         // the converted settings of a course that had 0.3 and 0.7 questions per slide plan as before
-        HyperionCourseSettings converted = new HyperionCourseSettings(false, 3, false, 7, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings converted = new HyperionCourseSettings(false, 3, false, 7, 1, 4, 20, 50, 30, false, false, false);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(100, QuizQuestionGenerationType.SINGLE_CHOICE, converted, 10)).as("exactly 30 questions, three calls")
                 .isEqualTo(30);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(100, QuizQuestionGenerationType.MULTIPLE_CHOICE, converted, 10)).isEqualTo(70);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(101, QuizQuestionGenerationType.MULTIPLE_CHOICE, converted, 10)).as("70.7 questions, eight calls").isEqualTo(80);
-        HyperionCourseSettings bounds = new HyperionCourseSettings(false, 1, true, 50, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings bounds = new HyperionCourseSettings(false, 1, true, 50, 1, 4, 20, 50, 30, false, false, false);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(10, QuizQuestionGenerationType.SINGLE_CHOICE, bounds, 10)).as("one question, one call").isEqualTo(10);
         assertThat(HyperionQuizQuestionPoolPlanService.targetOf(10, QuizQuestionGenerationType.MULTIPLE_CHOICE, bounds, 10)).as("50 questions, five calls").isEqualTo(50);
     }
 
     @Test
     void perDifficulty_splitsTheTargetOfAUnitByTheCourseShares() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 10, false, 10, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 10, false, 10, 1, 4, 20, 50, 30, false, false, false);
 
         assertThat(HyperionQuizQuestionPoolPlanService.perDifficulty(150, settings)).containsExactly(30, 75, 45);
         assertThat(HyperionQuizQuestionPoolPlanService.perDifficulty(10, settings)).containsExactly(2, 5, 3);
@@ -267,9 +267,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void describe_namesTheQuestionsPerTenSlidesTheCorrectOptionRangeAndTheDifficultyMix() {
-        assertThat(HyperionQuizQuestionPoolBuildService.describe(new HyperionCourseSettings(false, 10, true, 5, 2, 3, 20, 50, 30, false, false)))
+        assertThat(HyperionQuizQuestionPoolBuildService.describe(new HyperionCourseSettings(false, 10, true, 5, 2, 3, 20, 50, 30, false, false, false)))
                 .isEqualTo("10 single-choice, 5 multiple-choice (2-3 correct) per 10 slides, difficulty 20/50/30 %");
-        assertThat(HyperionQuizQuestionPoolBuildService.describe(new HyperionCourseSettings(false, 25, false, 5, 1, 4, 20, 50, 30, false, false)))
+        assertThat(HyperionQuizQuestionPoolBuildService.describe(new HyperionCourseSettings(false, 25, false, 5, 1, 4, 20, 50, 30, false, false, false)))
                 .isEqualTo("25 single-choice, no multiple-choice per 10 slides, difficulty 20/50/30 %");
     }
 
@@ -300,7 +300,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
         when(materialService.slideCount(unit)).thenReturn(new SlideCount(12, "fp-1"));
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 10, 9)));
 
@@ -360,7 +360,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
         when(materialService.slideCount(unit)).thenReturn(new SlideCount(2, "fp-1"));
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 7, 7)));
 
@@ -385,7 +385,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
         when(materialService.slideCount(unit)).thenReturn(new SlideCount(10, "fp-1"));
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 15, true, 5, 1, 4, 0, 100, 0, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 15, true, 5, 1, 4, 0, 100, 0, false, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 17, 16),
                         new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.MULTIPLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 1, 0)));
@@ -428,7 +428,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         Course course = new Course();
         course.setId(5L);
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 30, true, 20, 1, 4, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 30, true, 20, 1, 4, 20, 50, 30, false, false, false);
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of());
         when(materialService.findGroundableUnits(List.of())).thenReturn(Map.of());
         when(settingsService.getSettings(5L)).thenReturn(settings);
@@ -446,7 +446,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     @Test
     void correctOptionCountFor_rotatesOverTheCourseRangeForMultipleChoiceItemsAndIsOneOtherwise() {
         HyperionCourseSettings defaults = HyperionCourseSettings.defaultSettings();
-        HyperionCourseSettings narrow = new HyperionCourseSettings(false, 120, true, 120, 2, 3, 20, 50, 30, false, false);
+        HyperionCourseSettings narrow = new HyperionCourseSettings(false, 120, true, 120, 2, 3, 20, 50, 30, false, false, false);
 
         assertThat(List.of(1L, 2L, 3L, 4L, 5L).stream()
                 .map(id -> HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item(id, QuizQuestionGenerationType.MULTIPLE_CHOICE), defaults)).toList())
@@ -729,7 +729,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void release_removesOnlyTheSettingsOfItsOwnBuildWhenTheLeaseChangesHandsDuringTheRelease() {
         HyperionQuizQuestionPoolBuildService service = service();
         String expired = service.tryStart(5L);
-        buildSettings.put(expired, new HyperionCourseSettings(false, 30, false, 10, 1, 4, 20, 50, 30, false, false));
+        buildSettings.put(expired, new HyperionCourseSettings(false, 30, false, 10, 1, 4, 20, 50, 30, false, false, false));
         buildSettings.put("other-node/replacement", HyperionCourseSettings.defaultSettings());
 
         // the lease of the stalled build still names it when the release checks it, and another build takes the course afterwards
@@ -1167,7 +1167,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();
         AttachmentVideoUnit slideUnit = slideUnitFour();
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, false, true));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, true, false, true));
         List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Every layer only calls the layer below it."));
         when(materialService.numberedMaterial(slideUnit)).thenReturn(material(slides));
         String leaseToken = service.tryStart(5L);
@@ -1697,7 +1697,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         /** Plans the course with the given single-choice questions per 10 slides, without multiple-choice questions and with the default difficulty mix. */
         private void setQuestionsPerTenSlides(int questionsPerTenSlides) {
-            settings.set(new HyperionCourseSettings(false, questionsPerTenSlides, false, 10, 1, 4, 20, 50, 30, false, false));
+            settings.set(new HyperionCourseSettings(false, questionsPerTenSlides, false, 10, 1, 4, 20, 50, 30, false, false, false));
         }
 
         /** Runs one build as the pool page starts it: it plans the missing items with the current settings, then works the pool. */
@@ -1883,7 +1883,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
         // the course asks for two to three correct options in a multiple-choice question
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 2, 3, 20, 50, 30, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 2, 3, 20, 50, 30, false, false, false));
         PoolQuestionOutput oneCorrect = new PoolQuestionOutput(null, "Base cases", "Which claims hold?", null, List.of(new PoolOptionOutput("One", true, "a"),
                 new PoolOptionOutput("Two", false, "b"), new PoolOptionOutput("Six", false, "c"), new PoolOptionOutput("Ten", false, "d")), "Because.", null, null, null);
         when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any()))
@@ -2118,7 +2118,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void build_attachesTheTranscriptToTheScreenedSlidesWhenTheCourseUsesTranscripts() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, true, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, false, true, false));
         List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Learning goals\nYou can name a base case", "Every recursion ends at a base case."));
         when(materialService.numberedMaterial(any(LectureUnit.class))).thenReturn(material(slides));
         when(screeningService.screeningOf(eq(course), eq(7L), any(LectureUnit.class), eq(material(slides)), any()))
@@ -2159,7 +2159,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();
         AttachmentVideoUnit slideUnit = slideUnitFour();
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, true, true));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 120, false, 120, 1, 4, 20, 50, 30, false, true, true));
         List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Architecture\nClient\nServer", "Every layer only calls the layer below it."));
         when(materialService.numberedMaterial(slideUnit)).thenReturn(material(slides));
         when(screeningService.screeningOf(eq(course), eq(7L), eq(slideUnit), eq(material(slides)), any()))
@@ -2384,11 +2384,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(items.getValue()).hasSize(UNIT_SLIDES).allSatisfy(item -> {
             assertThat(item.getLectureUnitId()).isEqualTo(4L);
         });
-        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test
-    void enqueue_deletesTheItemsOfAChangedUnitAndCountsItsSlidesAgain() {
+    void enqueue_deletesTheUneditedItemsOfAChangedUnitKeepsTheEditedOnesAndCountsItsSlidesAgain() {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-2");
@@ -2399,10 +2399,13 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isEqualTo(UNIT_SLIDES);
         // the questions go first and the record last, which takes the new fingerprint and clears the earlier analysis in one statement: a failure
-        // in between leaves the earlier fingerprint, so the next build finds the change again
+        // in between leaves the earlier fingerprint, so the next build finds the change again; the questions an instructor edited are kept and
+        // marked as edited before the change, the others are deleted first, so that a question edited in between is either gone or marked
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
-        order.verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
+        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
+        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any(), any());
     }
 
@@ -2412,19 +2415,20 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-2");
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
-        when(itemRepository.deleteAllByLectureUnit(5L, 4L)).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
+        when(itemRepository.markMaterialChangedOfEditedItems(eq(5L), eq(4L), any())).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
 
         assertThatThrownBy(() -> service.enqueue(course, "lease")).isInstanceOf(IllegalStateException.class);
         // the record still names the earlier material, so the next build replaces the questions again before it records the new material
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
         service.enqueue(course, "lease");
 
-        verify(itemRepository, times(2)).deleteAllByLectureUnit(5L, 4L);
+        verify(itemRepository, times(2)).deleteUneditedByLectureUnit(5L, 4L);
+        verify(itemRepository, times(2)).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
     }
 
     @Test
-    void enqueue_deletesTheItemsOfAUnitThatLostItsMaterial() {
+    void enqueue_deletesTheUneditedItemsOfAUnitThatLostItsMaterial() {
         HyperionQuizQuestionPoolBuildService service = service();
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
         when(settingsService.getSettings(5L)).thenReturn(HyperionCourseSettings.defaultSettings());
@@ -2433,11 +2437,15 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int created = service.enqueue(course, "lease");
 
         assertThat(created).isZero();
+        // the questions an instructor edited are kept and marked as edited before the change
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
-        order.verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
+        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), isNull(), any(ZonedDateTime.class));
+        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(eq(5L), eq(6L), any(), any(), any());
-        verify(itemRepository, never()).deleteAllByLectureUnit(5L, 7L);
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 6L);
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(5L, 7L);
     }
 
     @Test
@@ -2451,7 +2459,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(excludedUnit, includedUnit)));
         when(materialService.fingerprintOf(eq(includedUnit), any())).thenReturn("fp-1");
         when(materialService.slideCount(includedUnit)).thenReturn(new SlideCount(UNIT_SLIDES, "fp-1"));
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false, false));
         QuizQuestionPoolLectureUnit excluded = record(4L, "fp-1", true);
         QuizQuestionPoolLectureUnit included = record(6L, "fp-1", false);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(excluded, included));
@@ -2500,7 +2508,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isZero();
         verify(materialService, never()).slideCount(any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(20), any(ZonedDateTime.class));
-        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).markMaterialChangedOfEditedItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
     }
 
@@ -2514,7 +2523,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.enqueue(course, "lease");
 
-        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).markMaterialChangedOfEditedItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
         // the 20 slides were counted under the earlier fingerprint, so the slides are counted again from the material the current one names
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
@@ -2532,7 +2542,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
-        verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test
@@ -2586,6 +2596,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
+        verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
     }
 
     @Test
@@ -2703,7 +2714,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void correctOptionCounts_listsTheCountOfEveryMultipleChoiceQuestion() {
-        HyperionCourseSettings settings = new HyperionCourseSettings(false, 0, true, 60, 1, 3, 20, 50, 30, false, false);
+        HyperionCourseSettings settings = new HyperionCourseSettings(false, 0, true, 60, 1, 3, 20, 50, 30, false, false, false);
 
         assertThat(HyperionQuizQuestionPoolBuildService.correctOptionCounts(
                 List.of(indexedItem(3L, 0, QuizQuestionGenerationType.MULTIPLE_CHOICE), indexedItem(4L, 1, QuizQuestionGenerationType.MULTIPLE_CHOICE)), settings))
@@ -2775,11 +2786,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.findGroundableUnits(List.of(competencyId))).thenReturn(Map.of(competencyId, List.of(unit)));
         lenient().when(materialService.fingerprintOf(eq(unit), any())).thenReturn(fingerprint);
         lenient().when(materialService.slideCount(unit)).thenReturn(new SlideCount(UNIT_SLIDES, fingerprint));
-        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false, false));
     }
 
     /** Planned at ten single-choice questions per 10 slides, all of medium difficulty, without multiple-choice questions. */
-    private static final HyperionCourseSettings TEN_MEDIUM_SINGLE_CHOICE = new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false);
+    private static final HyperionCourseSettings TEN_MEDIUM_SINGLE_CHOICE = new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false, false);
 
     /** The count of the medium single-choice cell of unit 4: how many items it holds and the highest index among them. */
     private static QuizQuestionPoolCellCountDTO cellOfUnitFour(int count, int highestIndex) {
