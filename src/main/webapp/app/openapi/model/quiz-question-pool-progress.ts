@@ -9,7 +9,6 @@
  */
 
 import type { QuizQuestionPoolBuild } from './quiz-question-pool-build';
-import type { HyperionCourseSettings } from './hyperion-course-settings';
 
 /**
  * Progress of a course\'s quiz question pool build
@@ -31,10 +30,16 @@ export interface QuizQuestionPoolProgress {
     rejected?: number;
     /** Items whose generation or filtering failed permanently */
     failed?: number;
-    /** The settings the running build planned its cells with; absent while no build is running */
-    buildSettings?: HyperionCourseSettings;
+    /** Planned items that are not accepted, which the next build works on; with the accepted items they add up to the total */
+    toRetry?: number;
+    /** Items given up after their second build without a usable question; they keep their places but are not planned */
+    givenUp?: number;
     /** The most recent build, absent before the first */
     lastBuild?: QuizQuestionPoolBuild;
     /** Whether the pool has a usable model configuration; builds are refused without one */
     modelConfigured?: boolean;
+    /** How many courses wait before this one in the running overnight run; absent when the course does not wait in one */
+    overnightCoursesAhead?: number;
+    /** When the next overnight run starts, as the schedule configures it; absent when the schedule is disabled */
+    nextOvernightBuild?: string;
 }

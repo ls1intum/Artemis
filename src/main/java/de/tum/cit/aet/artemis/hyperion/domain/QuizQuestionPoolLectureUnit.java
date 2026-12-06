@@ -20,8 +20,8 @@ import de.tum.cit.aet.artemis.course.domain.Course;
 
 /**
  * What the quiz question pool knows about one lecture unit of a course: the fingerprint of the unit's material at the last build, the
- * screening of that material, the descriptions of the figures on its slides and which of its slide pages hold something to test, whether an instructor excluded the unit from
- * generation, and when it was last built.
+ * number of slides the pool sizes the unit's questions by, the screening of that material, the descriptions of the figures on its slides
+ * and which of its slide pages hold something to test, whether an instructor excluded the unit from generation, and when it was last built.
  * A row exists once a build has seen the unit or an instructor has excluded it.
  */
 @Entity
@@ -40,6 +40,15 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
     @Column(name = "fingerprint")
     @Nullable
     private String fingerprint;
+
+    /**
+     * The number of slides of the material the unit's questions are planned by: the pages of its numbered material, or the paragraphs of a
+     * text. Counted when a build finds the unit new or its material changed, and when the plan needs it and finds none; {@code null} before
+     * that, and after the unit lost its material.
+     */
+    @Column(name = "slide_count")
+    @Nullable
+    private Integer slideCount;
 
     /**
      * The ranges of the material that offer nothing to test; {@code null} until a build screened the material, and again after it changed.
@@ -103,6 +112,15 @@ public class QuizQuestionPoolLectureUnit extends DomainObject {
 
     public void setFingerprint(@Nullable String fingerprint) {
         this.fingerprint = fingerprint;
+    }
+
+    @Nullable
+    public Integer getSlideCount() {
+        return slideCount;
+    }
+
+    public void setSlideCount(@Nullable Integer slideCount) {
+        this.slideCount = slideCount;
     }
 
     @Nullable

@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -61,6 +63,9 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
 
     private final HyperionPromptTemplateService templateService;
 
+    /** The presets and schemas whose endpoint refused the structured output; their calls go without it from then on. */
+    private final Set<String> unconstrainedCalls = ConcurrentHashMap.newKeySet();
+
     @Nullable
     private final String generatorPreset;
 
@@ -97,23 +102,14 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
     }
 
     /**
-     * Returns the client of the preset that generates the pool's questions.
+     * Fails unless both presets of the pool are assigned, so that a build stops before it claims any work.
      *
-     * @return the client
      * @throws ServiceUnavailableAlertException if the pool is not configured
      */
-    public ChatClient generatorChatClient() {
-        return llmClientService.chatClient(requireConfigured(generatorPreset));
-    }
-
-    /**
-     * Returns the client of the preset that judges the pool's questions.
-     *
-     * @return the client
-     * @throws ServiceUnavailableAlertException if the pool is not configured
-     */
-    public ChatClient judgeChatClient() {
-        return llmClientService.chatClient(requireConfigured(judgePreset));
+    public void checkConfigured() {
+        if (!isConfigured()) {
+            throw notConfigured();
+        }
     }
 
     /**
@@ -135,10 +131,12 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
     }
 
     /**
-     * Asks a model of the pool for output of the given shape, whose format the prompt describes. An answer that cannot be read is repaired once
-     * with the same model (see {@link HyperionStructuredOutputs#read}). After every call, the repair's included and whatever its outcome,
-     * {@code afterEachCall} tells whether the build that asks may go on; when it may not, no further call is made and the answer is discarded
-     * as {@link Reading#STOPPED}, so that the caller stores nothing from it.
+     * Asks a model of the pool for output of the given shape. The call asks the endpoint to constrain the answer to the shape's JSON schema,
+     * and the prompt still describes the format, so an endpoint that ignores the constraint gets the same instructions as before. An endpoint
+     * that refuses the constraint is asked again without it, and from then on every call of that preset and schema goes without it. An
+     * answer that still cannot be read is repaired once with the same model (see {@link HyperionStructuredOutputs#read}). After every call,
+     * the repair's included and whatever its outcome, {@code afterEachCall} tells whether the build that asks may go on; when it may not, no
+     * further call is made and the answer is discarded as {@link Reading#STOPPED}, so that the caller stores nothing from it.
      *
      * @param model         the model to ask
      * @param systemPrompt  the system prompt
@@ -196,7 +194,7 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         String preset = presetOf(model);
         ChatResponse response;
         try {
-            response = call(preset, systemPrompt, userPrompt, jpeg);
+            response = call(preset, systemPrompt, userPrompt, jpeg, shape.jsonSchema());
         }
         catch (RuntimeException e) {
             if (!afterEachCall.getAsBoolean()) {
@@ -226,7 +224,7 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         String systemPrompt = templateService.render(PROMPT_REPAIR_JSON_SYSTEM, Map.of());
         String userPrompt = templateService.render(PROMPT_REPAIR_JSON_USER, Map.of("format", shape.format(), "answer", broken));
         try {
-            ChatResponse response = call(preset, systemPrompt, userPrompt, null);
+            ChatResponse response = call(preset, systemPrompt, userPrompt, null, shape.jsonSchema());
             usage.accept(response);
             return LLMTokenUsageService.extractResponseText(response);
         }
@@ -236,14 +234,30 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         }
     }
 
-    private ChatResponse call(String preset, String systemPrompt, String userPrompt, byte @Nullable [] jpeg) {
+    private ChatResponse call(String preset, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, String jsonSchema) {
+        ChatClient client = llmClientService.chatClient(preset);
         Consumer<ChatClient.PromptUserSpec> user = spec -> {
             spec.text(userPrompt);
             if (jpeg != null) {
                 spec.media(MimeTypeUtils.IMAGE_JPEG, new ByteArrayResource(jpeg));
             }
         };
-        return llmClientService.chatClient(preset).prompt().system(systemPrompt).user(user).call().chatResponse();
+        String constrained = preset + "\n" + jsonSchema;
+        if (!unconstrainedCalls.contains(constrained)) {
+            try {
+                return client.prompt().options(llmClientService.structuredOutputOptions(preset, jsonSchema)).system(systemPrompt).user(user).call().chatResponse();
+            }
+            catch (RuntimeException e) {
+                if (!LlmClientService.isStructuredOutputRejection(e)) {
+                    throw e;
+                }
+                if (unconstrainedCalls.add(constrained)) {
+                    log.warn("Quiz question pool: the endpoint of LLM preset {} refused a structured output; its calls with this schema now go without it: {}", preset,
+                            e.getMessage());
+                }
+            }
+        }
+        return client.prompt().system(systemPrompt).user(user).call().chatResponse();
     }
 
     private String presetOf(Model model) {

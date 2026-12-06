@@ -193,6 +193,19 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     }
 
     @Test
+    void slideCount_countsTheParagraphsOfATextOrOfATranscriptAndNothingWithoutMaterial() {
+        AttachmentVideoUnit transcribed = videoUnit(2L);
+        when(transcriptionsApi.findByLectureUnit_Id(2L)).thenReturn(Optional.of(transcription(transcribed, "First sentence.", "Second sentence.")));
+        AttachmentVideoUnit empty = videoUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
+
+        assertThat(service.slideCount(textUnit(1L, "Loops repeat a block.\n\nA base case ends a recursion.\n\nA loop needs a condition."))).isEqualTo(3);
+        assertThat(service.slideCount(transcribed)).as("the speech of a unit without slides is one paragraph").isEqualTo(1);
+        assertThat(service.slideCount(empty)).isZero();
+        assertThat(service.slideCount(new OnlineUnit())).isZero();
+    }
+
+    @Test
     void withTranscript_attachesTheCompletedTranscriptOfAUnitWithSlidesToThePagesItExplains() {
         AttachmentVideoUnit unit = videoUnit(3L);
         List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Stubs\nA stub returns canned answers", "Mocks\nA mock verifies interactions"));

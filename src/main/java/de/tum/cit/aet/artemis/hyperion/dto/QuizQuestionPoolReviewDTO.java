@@ -8,9 +8,10 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * DTO carrying the instructor's review decision for one pool question.
+ * DTO carrying whether an instructor excludes one pool question the filter accepted.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-@Schema(description = "The review decision for one quiz question pool item")
-public record QuizQuestionPoolReviewDTO(@NotNull @Schema(description = "The review decision") QuizQuestionReviewState reviewState) {
+@Schema(description = "Whether an instructor excludes one quiz question pool item")
+public record QuizQuestionPoolReviewDTO(
+        @NotNull @Schema(description = "EXCLUDED to exclude the question from practice and quizzes, PENDING to use it again") QuizQuestionReviewState reviewState) {
 }

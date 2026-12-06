@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A quiz pool question assesses one or several competencies, which the generator names among those linked to the question's lecture unit,
+         instead of the one competency its cell was planned for. Deleting a competency removes it from the questions that assess it; the questions
+         stay. Every existing item keeps the competency it was planned for. -->
+    <changeSet id="20261205193624-01-create-quiz-question-pool-item-competency" author="reyers">
+        <createTable tableName="quiz_question_pool_item_competency">
+            <column name="item_id" type="bigint">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_quiz_question_pool_item_competency"/>
+            </column>
+            <column name="competency_id" type="bigint">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_quiz_question_pool_item_competency"/>
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseColumnNames="item_id" baseTableName="quiz_question_pool_item_competency"
+                                 constraintName="fk_quiz_question_pool_item_competency_item_id" referencedColumnNames="id"
+                                 referencedTableName="quiz_question_pool_item" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <addForeignKeyConstraint baseColumnNames="competency_id" baseTableName="quiz_question_pool_item_competency"
+                                 constraintName="fk_quiz_question_pool_item_competency_competency_id" referencedColumnNames="id"
+                                 referencedTableName="competency" onDelete="CASCADE" onUpdate="RESTRICT"/>
+        <createIndex indexName="idx_quiz_question_pool_item_competency_competency_id" tableName="quiz_question_pool_item_competency">
+            <column name="competency_id"/>
+        </createIndex>
+        <sql>
+            INSERT INTO quiz_question_pool_item_competency (item_id, competency_id)
+            SELECT id, competency_id FROM quiz_question_pool_item WHERE competency_id IS NOT NULL
+        </sql>
+    </changeSet>
+
+    <!-- The column is no longer written. It stays, nullable, so that the previous version can still read the pool after a rollback; a later
+         release drops it. -->
+    <changeSet id="20261205193624-02-quiz-question-pool-item-competency-id-nullable" author="reyers">
+        <dropNotNullConstraint tableName="quiz_question_pool_item" columnName="competency_id" columnDataType="bigint"/>
+    </changeSet>
+</databaseChangeLog>

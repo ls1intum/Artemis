@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.intThat;
 import static org.mockito.Mockito.lenient;
@@ -102,6 +103,7 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         mocks = MockitoAnnotations.openMocks(this);
         LlmClientService llmClientService = mock(LlmClientService.class);
         lenient().when(llmClientService.chatClient("generator")).thenReturn(ChatClient.create(chatModel));
+        lenient().when(llmClientService.structuredOutputOptions(eq("generator"), anyString())).thenAnswer(_ -> ChatOptions.builder());
         lenient().when(llmClientService.preset("generator")).thenReturn(LlmTestCatalog.preset("logos", "generator-x", Api.RESPONSES));
         lenient().when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         var models = new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");

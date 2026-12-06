@@ -6,11 +6,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.tum.cit.aet.artemis.core.config.Constants;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
@@ -19,6 +23,42 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionChecks.Defect
 class HyperionQuizQuestionChecksTest {
 
     private static final Set<QuizQuestionGenerationType> ALL_TYPES = Set.of(QuizQuestionGenerationType.values());
+
+    private static final String PUT_REPLACES = "PUT replaces the target resource with the enclosed representation";
+
+    private static final String DELETE_REPEATS = "DELETE leaves the server in the same state when it is repeated";
+
+    private static final List<String> METHODS = List.of("PUT", "POST", "PATCH", "GET");
+
+    private static final String IDEMPOTENT = "Which method is idempotent?";
+
+    /** Single-choice questions, the first option correct, each with the defect the checks find in it or none. */
+    private static Stream<Arguments> singleChoiceQuestions() {
+        return Stream.of(Arguments.of("an option named by its position", IDEMPOTENT, List.of("PUT", "POST", "PATCH", "Option 2"), Defect.POSITION_REFERENCE),
+                Arguments.of("a position word in the text", "Which method does the first option of the form use?", METHODS, null));
+    }
+
+    @ParameterizedTest(name = "{0}: {3}")
+    @MethodSource("singleChoiceQuestions")
+    void defectOf_findsTheDefectOfASingleChoiceQuestion(String description, String text, List<String> options, Defect defect) {
+        assertThat(defectOf(question(text, options.getFirst(), options.subList(1, options.size()).toArray(String[]::new)))).isEqualTo(Optional.ofNullable(defect));
+    }
+
+    /** Explanations of the correct option of a single-choice question, each with the defect the checks find in it or none. */
+    private static Stream<Arguments> optionExplanations() {
+        return Stream.of(Arguments.of("e".repeat(500), null), Arguments.of("e".repeat(501), null), Arguments.of("e".repeat(Constants.MAX_QUIZ_EXPLANATION_LENGTH), null),
+                Arguments.of("e".repeat(Constants.MAX_QUIZ_EXPLANATION_LENGTH + 1), Defect.TEXT_TOO_LONG),
+                Arguments.of("Unlike the first option, PUT replaces the resource.", Defect.POSITION_REFERENCE),
+                Arguments.of("Anders als Antwort B ersetzt PUT die Ressource.", Defect.POSITION_REFERENCE),
+                Arguments.of("Wie die letzte Antwortmöglichkeit zeigt, ist PUT idempotent.", Defect.POSITION_REFERENCE),
+                Arguments.of("The call `answer B` names a variable, and PUT is idempotent.", null), Arguments.of("Die Antwort 4 ergibt sich aus zwei Aufrufen.", null));
+    }
+
+    @ParameterizedTest(name = "[{index}] {1}")
+    @MethodSource("optionExplanations")
+    void defectOf_findsTheDefectOfAnOptionExplanation(String explanation, Defect defect) {
+        assertThat(defectOf(withOptionExplanation(explanation))).isEqualTo(Optional.ofNullable(defect));
+    }
 
     @Test
     void defectOf_acceptsAWellFormedQuestion() {
@@ -56,15 +96,6 @@ class HyperionQuizQuestionChecksTest {
 
         assertThat(defectOf(longExplanation)).contains(Defect.TEXT_TOO_LONG);
         assertThat(defectOf(longTitle)).contains(Defect.TEXT_TOO_LONG);
-        assertThat(defectOf(fitting)).isEmpty();
-    }
-
-    @Test
-    void defectOf_rejectsAnOptionExplanationLongerThanAnAnswerOptionStores() {
-        GeneratedQuizQuestionDTO longOptionExplanation = withOptionExplanation("e".repeat(501));
-        GeneratedQuizQuestionDTO fitting = withOptionExplanation("e".repeat(500));
-
-        assertThat(defectOf(longOptionExplanation)).contains(Defect.TEXT_TOO_LONG);
         assertThat(defectOf(fitting)).isEmpty();
     }
 
@@ -153,6 +184,18 @@ class HyperionQuizQuestionChecksTest {
     }
 
     @Test
+    void defectOf_holdsAMultipleChoiceQuestionToTheGivenRangeOfCorrectOptions() {
+        GeneratedQuizQuestionDTO oneCorrect = multipleChoice(option("PUT", true), option("GET", false), option("POST", false), option("PATCH", false));
+        GeneratedQuizQuestionDTO twoCorrect = multipleChoice(option("PUT", true), option("GET", true), option("POST", false), option("PATCH", false));
+        GeneratedQuizQuestionDTO fourCorrect = multipleChoice(option("PUT", true), option("GET", true), option("POST", true), option("PATCH", true));
+
+        assertThat(HyperionQuizQuestionChecks.defectOf(oneCorrect, ALL_TYPES, 2, 3)).contains(Defect.CORRECT_COUNT);
+        assertThat(HyperionQuizQuestionChecks.defectOf(twoCorrect, ALL_TYPES, 2, 3)).isEmpty();
+        assertThat(HyperionQuizQuestionChecks.defectOf(fourCorrect, ALL_TYPES, 2, 3)).contains(Defect.CORRECT_COUNT);
+        assertThat(HyperionQuizQuestionChecks.defectOf(fourCorrect, ALL_TYPES, 2, 4)).isEmpty();
+    }
+
+    @Test
     void defectOf_acceptsUpToThreeCorrectOptionsForMultipleChoice() {
         GeneratedQuizQuestionDTO question = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "HTTP", "Which methods are idempotent?",
                 List.of(option("PUT", true), option("GET", true), option("DELETE", true), option("POST", false)), null, null);
@@ -161,11 +204,59 @@ class HyperionQuizQuestionChecksTest {
     }
 
     @Test
-    void defectOf_rejectsAConspicuouslyLongCorrectOption() {
-        GeneratedQuizQuestionDTO question = question("Which method is idempotent?", "PUT, because repeating the same request leaves the resource in the same state", "POST",
-                "PATCH", "CONNECT");
+    void defectOf_leavesTheLengthOfTheOptionsToTheLengthRepair() {
+        GeneratedQuizQuestionDTO question = question(IDEMPOTENT, "PUT, because repeating the same request leaves the resource in the same state", "POST", "PATCH", "CONNECT");
 
-        assertThat(defectOf(question)).contains(Defect.CONSPICUOUS_LENGTH);
+        assertThat(defectOf(question)).isEmpty();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(question)).isTrue();
+    }
+
+    @Test
+    void optionLengthsGiveAnswerAway_flagsACorrectOptionClearlyShorterThanEveryWrongOne() {
+        GeneratedQuizQuestionDTO shorterCorrect = question(IDEMPOTENT, "PUT", "POST, because the server creates a new resource for every request",
+                "PATCH, because it applies a partial change", "CONNECT, because it opens a tunnel");
+
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(shorterCorrect)).isTrue();
+    }
+
+    @Test
+    void optionLengthsGiveAnswerAway_passesOverlappingOrBarelyDifferentLengths() {
+        GeneratedQuizQuestionDTO longerWrongOption = question("Which statement about HTTP methods holds?", PUT_REPLACES,
+                "DELETE removes the target resource together with its whole history", "POST", "PATCH");
+        GeneratedQuizQuestionDTO equallyLongWrongOption = question("Which method is not idempotent?", "POST", "PUT", "GET", "HEAD");
+        GeneratedQuizQuestionDTO slightlyLongerCorrectOption = question("Which statement about HTTP methods holds?", PUT_REPLACES,
+                "DELETE removes the target resource together with its history", "POST", "PATCH");
+        GeneratedQuizQuestionDTO shortOptions = question("Which running time does merge sort have in the worst case?", "O(n log n)", "O(n)", "O(n^2)", "O(1)");
+        GeneratedQuizQuestionDTO trueFalse = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.TRUE_FALSE, "HTTP", "PUT is idempotent.",
+                List.of(option("False", true), option("True", false)), null, null);
+
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(longerWrongOption)).isFalse();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(equallyLongWrongOption)).isFalse();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(slightlyLongerCorrectOption)).isFalse();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(shortOptions)).as("short options that differ by fewer than ten characters").isFalse();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(trueFalse)).as("a true/false question").isFalse();
+    }
+
+    @Test
+    void optionLengthsGiveAnswerAway_flagsAMultipleChoiceQuestionWhoseLengthsSeparateCorrectFromWrongOptions() {
+        GeneratedQuizQuestionDTO longerCorrect = multipleChoice(option(PUT_REPLACES, true), option(DELETE_REPEATS, true), option("GET is safe", false),
+                option("POST is safe", false));
+        GeneratedQuizQuestionDTO longestSingleWrong = multipleChoice(option("GET is safe", true), option("HEAD is safe", true), option("PUT is idempotent", true),
+                option("GET requests must always carry a request body to be processed by the server", false));
+        GeneratedQuizQuestionDTO overlapping = multipleChoice(option(PUT_REPLACES, true), option("GET is safe", true),
+                option("GET requests must always carry a request body", false), option("POST is safe", false));
+
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(longerCorrect)).isTrue();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(longestSingleWrong)).isTrue();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(overlapping)).isFalse();
+    }
+
+    @Test
+    void optionLengthsGiveAnswerAway_passesAMultipleChoiceQuestionWithoutWrongOptions() {
+        GeneratedQuizQuestionDTO question = multipleChoice(option(PUT_REPLACES, true), option(DELETE_REPEATS, true), option("GET is safe", true), option("HEAD is safe", true));
+
+        assertThat(HyperionQuizQuestionChecks.defectOf(question, ALL_TYPES, 4)).isEmpty();
+        assertThat(HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(question)).isFalse();
     }
 
     @Test
@@ -229,6 +320,10 @@ class HyperionQuizQuestionChecksTest {
     @Test
     void normalise_collapsesCaseAndWhitespace() {
         assertThat(HyperionQuizQuestionChecks.normalise("  Which  Method\nis Idempotent? ")).isEqualTo("which method is idempotent?");
+    }
+
+    private static GeneratedQuizQuestionDTO multipleChoice(GeneratedQuizAnswerOptionDTO... options) {
+        return new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "HTTP Methods", "Which statements about HTTP methods hold?", List.of(options), null, null);
     }
 
     private static Optional<Defect> defectOf(GeneratedQuizQuestionDTO question) {

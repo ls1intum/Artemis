@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The Smart Quizzes settings payload counts the questions of each type per 10 slides as whole numbers from 1 to 50 instead of per slide
+         from 0.1 to 5.0. Every payload gets the new counts, ten times the old ones rounded and clamped to 1..50, and loses the old ones; a payload
+         without an old count gets the default of 10. The payload is JSON, so each database rewrites it with its own JSON functions. -->
+    <changeSet id="20261206195517-01-quiz-pool-questions-per-ten-slides" author="reyers" dbms="postgresql">
+        <sql>
+            UPDATE hyperion_course_settings SET settings = (
+                (settings::jsonb - 'singleChoiceQuestionsPerSlide' - 'multipleChoiceQuestionsPerSlide')
+                || jsonb_build_object(
+                    'singleChoiceQuestionsPerTenSlides',
+                    LEAST(50, GREATEST(1, ROUND(COALESCE((settings::jsonb ->> 'singleChoiceQuestionsPerSlide')::numeric, 1.0) * 10)))::int,
+                    'multipleChoiceQuestionsPerTenSlides',
+                    LEAST(50, GREATEST(1, ROUND(COALESCE((settings::jsonb ->> 'multipleChoiceQuestionsPerSlide')::numeric, 1.0) * 10)))::int)
+            )::json;
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE hyperion_course_settings SET settings = (
+                    (settings::jsonb - 'singleChoiceQuestionsPerTenSlides' - 'multipleChoiceQuestionsPerTenSlides')
+                    || jsonb_build_object(
+                        'singleChoiceQuestionsPerSlide', COALESCE((settings::jsonb ->> 'singleChoiceQuestionsPerTenSlides')::numeric, 10) / 10,
+                        'multipleChoiceQuestionsPerSlide', COALESCE((settings::jsonb ->> 'multipleChoiceQuestionsPerTenSlides')::numeric, 10) / 10)
+                )::json;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261206195517-02-quiz-pool-questions-per-ten-slides" author="reyers" dbms="mysql,mariadb">
+        <sql>
+            UPDATE hyperion_course_settings SET settings = JSON_REMOVE(
+                JSON_SET(settings,
+                    '$.singleChoiceQuestionsPerTenSlides',
+                    CAST(LEAST(50, GREATEST(1, ROUND(COALESCE(CAST(JSON_EXTRACT(settings, '$.singleChoiceQuestionsPerSlide') AS DECIMAL(10, 4)), 1.0) * 10))) AS SIGNED),
+                    '$.multipleChoiceQuestionsPerTenSlides',
+                    CAST(LEAST(50, GREATEST(1, ROUND(COALESCE(CAST(JSON_EXTRACT(settings, '$.multipleChoiceQuestionsPerSlide') AS DECIMAL(10, 4)), 1.0) * 10))) AS SIGNED)),
+                '$.singleChoiceQuestionsPerSlide', '$.multipleChoiceQuestionsPerSlide');
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE hyperion_course_settings SET settings = JSON_REMOVE(
+                    JSON_SET(settings,
+                        '$.singleChoiceQuestionsPerSlide',
+                        COALESCE(CAST(JSON_EXTRACT(settings, '$.singleChoiceQuestionsPerTenSlides') AS DECIMAL(10, 1)), 10) / 10,
+                        '$.multipleChoiceQuestionsPerSlide',
+                        COALESCE(CAST(JSON_EXTRACT(settings, '$.multipleChoiceQuestionsPerTenSlides') AS DECIMAL(10, 1)), 10) / 10),
+                    '$.singleChoiceQuestionsPerTenSlides', '$.multipleChoiceQuestionsPerTenSlides');
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -2,20 +2,16 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,7 +21,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -34,18 +29,30 @@ import org.springframework.ai.chat.prompt.Prompt;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
+import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
+import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
+import de.tum.cit.aet.artemis.core.util.JsonObjectMapper;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterVerdictDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionFilterService.Candidate;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionFilterService.Outcome;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionFilterService.Verdict;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.PoolOptionOutput;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.PoolQuestionOutput;
 
 class HyperionQuizQuestionFilterServiceTest {
 
-    private static final String GROUNDING_BLOCK = "-----BEGIN UNTRUSTED INPUT-----\nPUT is idempotent.\n-----END UNTRUSTED INPUT-----";
+    private static final String MATERIAL = "-----BEGIN UNTRUSTED INPUT-----\n[p3.1] PUT is idempotent.\n-----END UNTRUSTED INPUT-----";
+
+    private static final String COMPETENCIES = "[C1] Competency: HTTP\nIntended cognitive level: UNDERSTAND";
 
     @Mock
     private ChatModel chatModel;
@@ -63,7 +70,8 @@ class HyperionQuizQuestionFilterServiceTest {
     void setup() {
         mocks = MockitoAnnotations.openMocks(this);
         lenient().when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        service = new HyperionQuizQuestionFilterService(configuredModels(ChatClient.create(chatModel), "judge-x"), new HyperionPromptTemplateService(), llmTokenUsageService);
+        service = new HyperionQuizQuestionFilterService(configuredModels(ChatClient.create(chatModel), "judge-x"), new HyperionPromptTemplateService(), llmTokenUsageService,
+                JsonObjectMapper.get());
         course = new Course();
         course.setId(42L);
         course.setTitle("Software Engineering");
@@ -75,156 +83,185 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
-    void evaluate_acceptsAQuestionWithoutDefects() {
-        respondWith(verdict(Map.of()));
-
-        Optional<QuizQuestionFilterDecisionDTO> decision = evaluate();
-
-        assertThat(decision).isPresent();
-        assertThat(decision.orElseThrow().accepted()).isTrue();
-        assertThat(decision.orElseThrow().aggregateScore()).isEqualTo(1.0);
-        assertThat(decision.orElseThrow().verdicts()).hasSize(QuizQuestionFailureMode.values().length);
-        assertThat(decision.orElseThrow().rationale()).isEqualTo("checked");
-        verify(llmTokenUsageService).trackChatResponseTokenUsage(any(ChatResponse.class), eq(LLMServiceType.HYPERION), eq("HYPERION_QUIZ_QUESTION_FILTER"), any());
-    }
-
-    @Test
-    void evaluate_derivesTheAggregateFromTheWorstGatingSeverity() {
-        respondWith(verdict(Map.of(QuizQuestionFailureMode.FACTUAL_ERROR, 0.5, QuizQuestionFailureMode.OFF_TOPIC, 0.2)));
-
-        QuizQuestionFilterDecisionDTO decision = evaluate().orElseThrow();
-
-        assertThat(decision.aggregateScore()).isCloseTo(0.5, within(1e-9));
-        assertThat(decision.accepted()).isFalse();
-    }
-
-    @Test
-    void evaluate_doesNotRejectOnNearDuplicateAlone() {
-        respondWith(verdict(Map.of(QuizQuestionFailureMode.NEAR_DUPLICATE, 1.0)));
-
-        QuizQuestionFilterDecisionDTO decision = evaluate().orElseThrow();
-
-        assertThat(decision.accepted()).isTrue();
-        assertThat(decision.aggregateScore()).isEqualTo(1.0);
-        assertThat(verdictFor(decision, QuizQuestionFailureMode.NEAR_DUPLICATE).severity()).isEqualTo(1.0);
-    }
-
-    @Test
-    void evaluate_acceptsAQuestionWhoseAggregateMeetsTheThreshold() {
-        respondWith(verdict(Map.of(QuizQuestionFailureMode.ILL_FORMED_DISTRACTORS, 0.3)));
-
-        QuizQuestionFilterDecisionDTO decision = evaluate().orElseThrow();
-
-        assertThat(decision.accepted()).isTrue();
-        assertThat(decision.aggregateScore()).isCloseTo(0.7, within(1e-9));
-    }
-
-    @Test
-    void evaluate_recordsTheTriggeredFlagWithoutDecidingOnIt() {
-        respondWith(verdict(Map.of(QuizQuestionFailureMode.FACTUAL_ERROR, 0.1), QuizQuestionFailureMode.FACTUAL_ERROR));
-
-        QuizQuestionFilterDecisionDTO decision = evaluate().orElseThrow();
-
-        assertThat(verdictFor(decision, QuizQuestionFailureMode.FACTUAL_ERROR).triggered()).isTrue();
-        assertThat(decision.accepted()).isTrue();
-    }
-
-    @Test
-    void evaluate_clampsSeveritiesOutsideTheUnitInterval() {
-        respondWith(verdict(Map.of(QuizQuestionFailureMode.FACTUAL_ERROR, -3.0, QuizQuestionFailureMode.NEAR_DUPLICATE, 9.0)));
-
-        QuizQuestionFilterDecisionDTO decision = evaluate().orElseThrow();
-
-        assertThat(verdictFor(decision, QuizQuestionFailureMode.FACTUAL_ERROR).severity()).isEqualTo(0.0);
-        assertThat(verdictFor(decision, QuizQuestionFailureMode.NEAR_DUPLICATE).severity()).isEqualTo(1.0);
-    }
-
-    @Test
-    void evaluate_discardsAVerdictThatOmitsModes() {
-        respondWith("""
-                { "rationale": "partial", "modes": [
-                  { "mode": "FACTUAL_ERROR", "severity": 0.0, "triggered": false, "justification": "fine" } ] }
-                """);
-
-        assertThat(evaluate()).isEmpty();
-    }
-
-    @Test
-    void evaluate_discardsAVerdictWhoseEntriesCarryNoSeverity() {
-        respondWith("""
-                { "rationale": "scores under another name", "modes": [
-                  { "mode": "FACTUAL_ERROR", "score": 0.9, "triggered": true, "justification": "wrong key" },
-                  { "mode": "AMBIGUOUS_CORRECT_ANSWER", "score": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "OFF_TOPIC", "score": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "NEAR_DUPLICATE", "score": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "ILL_FORMED_DISTRACTORS", "score": 0.0, "triggered": false, "justification": "fine" } ] }
-                """);
-
-        assertThat(evaluate()).isEmpty();
-    }
-
-    @Test
-    void evaluate_discardsAVerdictWithANullEntryInsteadOfFailing() {
-        respondWith("""
-                { "rationale": "one entry missing", "modes": [
-                  null,
-                  { "mode": "AMBIGUOUS_CORRECT_ANSWER", "severity": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "OFF_TOPIC", "severity": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "NEAR_DUPLICATE", "severity": 0.0, "triggered": false, "justification": "fine" },
-                  { "mode": "ILL_FORMED_DISTRACTORS", "severity": 0.0, "triggered": false, "justification": "fine" } ] }
-                """);
-
-        assertThat(evaluate()).isEmpty();
-    }
-
-    @Test
-    void evaluate_ignoresUnknownModesRatherThanFailing() {
-        String json = verdict(Map.of()).replace("\"NEAR_DUPLICATE\"",
-                "\"NEAR_DUPLICATE\", \"severity\": 0.0, \"triggered\": false, \"justification\": \"x\" }, { \"mode\": \"SOMETHING_ELSE\"");
-
-        QuizQuestionFilterDecisionDTO decision = evaluateWith(json).orElseThrow();
-
-        assertThat(decision.verdicts()).hasSize(QuizQuestionFailureMode.values().length);
-    }
-
-    @Test
-    void evaluate_returnsEmptyWhenTheCallFails() {
-        when(chatModel.call(any(Prompt.class))).thenThrow(new RuntimeException("no route to host"));
-
-        assertThat(evaluate()).isEmpty();
-    }
-
-    @Test
-    void evaluate_returnsEmptyWhenTheVerdictIsNotJson() {
-        respondWith("I cannot judge this question.");
-
-        assertThat(evaluate()).isEmpty();
-    }
-
-    @Test
-    void evaluate_throwsWithoutAConfiguredModel() {
-        HyperionQuizQuestionPoolModelService models = mock(HyperionQuizQuestionPoolModelService.class);
-        when(models.judgeChatClient()).thenThrow(HyperionQuizQuestionPoolModelService.notConfigured());
-        var serviceWithoutModel = new HyperionQuizQuestionFilterService(models, new HyperionPromptTemplateService(), llmTokenUsageService);
-
-        assertThatThrownBy(() -> serviceWithoutModel.evaluate(course, 7L, question(), GROUNDING_BLOCK)).isInstanceOf(ServiceUnavailableAlertException.class)
-                .hasMessageContaining("no LLM presets assigned");
-        verify(chatModel, never()).call(any(Prompt.class));
-    }
-
-    @Test
-    void evaluate_sendsTheQuestionAndTheMaterialToTheModel() {
-        respondWith(verdict(Map.of()));
-
-        service.evaluate(course, 7L, question(), GROUNDING_BLOCK);
-
+    void judge_showsEveryQuestionWithLetteredOptionsTheKeyAndTheExplanations() {
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
-        verify(chatModel).call(prompt.capture());
-        String userMessage = prompt.getValue().getInstructions().stream().filter(message -> message instanceof UserMessage).map(message -> message.getText()).findFirst()
-                .orElseThrow();
-        assertThat(userMessage).contains("PUT is idempotent.").contains("Question type: single-choice").contains("Which method is idempotent?").contains("- [correct] PUT")
-                .contains("  Explanation: Repeating PUT leaves the same state.").contains("- [wrong] POST\n- [wrong] PATCH")
-                .contains("Explanation of the question: PUT is idempotent.");
+        when(chatModel.call(prompt.capture())).thenReturn(response("{ \"results\": [] }"));
+
+        service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(prompt.getValue().getSystemMessage().getText()).startsWith("You check generated exam questions");
+        assertThat(prompt.getValue().getUserMessage().getText()).contains("Course: Software Engineering").contains(COMPETENCIES).contains(MATERIAL).contains("## Questions (2)")
+                .contains("### Q1: single-choice, requested difficulty MEDIUM; about page 3").contains("### Q2: single-choice").contains("A) PUT\nB) POST\nC) PATCH\nD) GET")
+                .contains("**Keyed correct:** A").contains("- A: Repeating PUT leaves the same state.").contains("- B: (none)").contains("- Question: PUT is idempotent.");
+        verify(llmTokenUsageService).trackModelCallTokenUsage(any(ChatResponse.class), eq(LLMServiceType.HYPERION), eq("HYPERION_QUIZ_QUESTION_FILTER"), any());
+    }
+
+    @Test
+    void judge_readsAcceptRepairAndRejectByTheQuestionsIds() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response(
+                """
+                        { "results": [
+                          { "id": "Q3", "solved": "A", "verdict": "REJECT", "issues": ["KEY", "UNKNOWN"], "reason": "Two options are correct.", "repaired": null },
+                          { "id": "Q1", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "", "repaired": null },
+                          { "id": "Q2", "solved": "A", "verdict": "repair", "issues": ["EXPLANATIONS", "STANDALONE"], "reason": "The code is missing.",
+                            "repaired": { "title": "Idempotent methods", "questionText": "Which method is idempotent?",
+                                          "options": [ { "text": "A) PUT", "correct": true, "explanation": "Same state." }, { "text": "B) POST", "correct": false, "explanation": "New resource." },
+                                                       { "text": "C) PATCH", "correct": false, "explanation": "Relative change." }, { "text": "D) GET", "correct": false, "explanation": "Reads only." } ],
+                                          "explanation": "Repeat it." } }
+                        ] }"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate(), candidate()), () -> true);
+
+        assertThat(verdicts).extracting(Verdict::outcome).containsExactly(Outcome.ACCEPT, Outcome.REPAIR, Outcome.REJECT);
+        assertThat(verdicts.get(0).reason()).isEmpty();
+        assertThat(verdicts.get(1).failures()).containsExactlyInAnyOrder(QuizQuestionFailureMode.EXPLANATION, QuizQuestionFailureMode.STANDALONE);
+        assertThat(verdicts.get(1).repaired()).isNotNull();
+        assertThat(HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdicts.get(1).repaired(), QuizQuestionGenerationType.SINGLE_CHOICE, 3).question())
+                .satisfies(repaired -> assertThat(repaired.options()).extracting(GeneratedQuizAnswerOptionDTO::text).containsExactly("PUT", "POST", "PATCH", "GET"));
+        assertThat(verdicts.get(2).failures()).containsExactly(QuizQuestionFailureMode.FACTUAL_ERROR);
+        assertThat(verdicts.get(2).reason()).isEqualTo("Two options are correct.");
+    }
+
+    @Test
+    void judge_leavesAQuestionWithoutAUsableVerdictEmpty() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                { "results": [
+                  { "id": "Q1", "solved": "A", "verdict": "MAYBE", "issues": [], "reason": "" },
+                  { "id": "Q2", "solved": "A", "verdict": "REPAIR", "issues": ["KEY"], "reason": "Wrong key." }
+                ] }"""));
+
+        assertThat(service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate(), candidate()), () -> true)).containsExactly(null, null, null);
+    }
+
+    @Test
+    void judge_takesAResultWithoutAnIdForItsPosition() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response(
+                """
+                        [ { "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" }, { "id": "", "solved": "B", "verdict": "REJECT", "issues": ["AMBIGUOUS"], "reason": "Unclear." } ]"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(verdicts).extracting(Verdict::outcome).containsExactly(Outcome.ACCEPT, Outcome.REJECT);
+    }
+
+    @Test
+    void judge_givesNoVerdictWhenTheCallFailsOrTheAnswerCannotBeRead() {
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("judge unavailable")).thenReturn(response("not json at all"));
+
+        assertThat(service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate()), () -> true)).containsExactly((Verdict) null);
+        assertThat(service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate()), () -> true)).containsExactly((Verdict) null);
+    }
+
+    @Test
+    void judge_failsWithoutAJudgePreset() {
+        HyperionQuizQuestionFilterService unconfigured = new HyperionQuizQuestionFilterService(
+                new HyperionQuizQuestionPoolModelService(mock(LlmClientService.class), new HyperionPromptTemplateService(), "", ""), new HyperionPromptTemplateService(),
+                llmTokenUsageService, JsonObjectMapper.get());
+
+        assertThatThrownBy(() -> unconfigured.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate()), () -> true)).isInstanceOf(ServiceUnavailableAlertException.class);
+    }
+
+    @Test
+    void repairLength_namesTheLengthsOfEveryQuestionAndReadsTheRewrittenQuestionsInOrder() {
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        when(chatModel.call(prompt.capture())).thenReturn(response("""
+                { "questions": [
+                  { "title": "HTTP Methods", "questionText": "Which method is idempotent?",
+                    "options": [ { "text": "PUT", "correct": true, "explanation": "Same state." },
+                                 { "text": "POST, which the server applies once per request", "correct": false, "explanation": "New resource." },
+                                 { "text": "PATCH", "correct": false, "explanation": "Relative change." }, { "text": "GET", "correct": false, "explanation": "Reads only." } ],
+                    "explanation": "PUT is idempotent." }
+                ] }"""));
+
+        List<PoolQuestionOutput> rewritten = service.repairLength(course, 7L, MATERIAL, List.of(candidate().question(), candidate().question()), () -> true);
+
+        assertThat(prompt.getValue().getSystemMessage().getText()).startsWith("You repair multiple-choice questions");
+        assertThat(prompt.getValue().getUserMessage().getText()).contains(MATERIAL).contains("## Questions (2)")
+                .contains("### Q1\nProblem: The correct option has 3 characters, the wrong options 3 to 5 characters.").contains("### Q2\nProblem:")
+                .contains("\"text\" : \"PATCH\"");
+        assertThat(rewritten).hasSize(2);
+        assertThat(rewritten.get(0)).isNotNull();
+        assertThat(rewritten.get(0).options()).extracting(PoolOptionOutput::text).containsExactly("PUT", "POST, which the server applies once per request", "PATCH", "GET");
+        assertThat(rewritten.get(1)).isNull();
+        verify(llmTokenUsageService).trackModelCallTokenUsage(any(ChatResponse.class), eq(LLMServiceType.HYPERION), eq("HYPERION_QUIZ_QUESTION_LENGTH_REPAIR"), any());
+    }
+
+    @Test
+    void lengthProblem_namesTheLengthsAndWhetherTheCorrectOptionsAreLongerOrShorter() {
+        GeneratedQuizQuestionDTO longer = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "HTTP", "Which method is idempotent?",
+                List.of(new GeneratedQuizAnswerOptionDTO("PUT, which replaces the resource", true, null, "a"), new GeneratedQuizAnswerOptionDTO("POST", false, null, "b"),
+                        new GeneratedQuizAnswerOptionDTO("PATCH", false, null, "c"), new GeneratedQuizAnswerOptionDTO("CONNECT", false, null, "d")),
+                null, "Because.");
+        GeneratedQuizQuestionDTO shorter = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "HTTP", "Which methods are idempotent?",
+                List.of(new GeneratedQuizAnswerOptionDTO("GET", true, null, "a"), new GeneratedQuizAnswerOptionDTO("PUT", true, null, "b"),
+                        new GeneratedQuizAnswerOptionDTO("POST, which creates a resource", false, null, "c"),
+                        new GeneratedQuizAnswerOptionDTO("PATCH, which changes a part", false, null, "d")),
+                null, "Because.");
+
+        assertThat(HyperionQuizQuestionFilterService.lengthProblem(longer))
+                .startsWith("The correct option has 32 characters, the wrong options 4 to 7 characters. Every correct option is longer than every wrong one.");
+        assertThat(HyperionQuizQuestionFilterService.lengthProblem(shorter))
+                .startsWith("The correct options have 3 characters, the wrong options 27 to 30 characters. Every correct option is shorter than every wrong one.");
+    }
+
+    @Test
+    void repairLength_givesNoQuestionWhenTheCallFailsOrTheAnswerCannotBeRead() {
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("judge unavailable")).thenReturn(response("not json at all"));
+
+        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).containsExactly((PoolQuestionOutput) null);
+        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).containsExactly((PoolQuestionOutput) null);
+    }
+
+    @Test
+    void decisionOf_rejectsWithTheFailingModesAndAcceptsOrRepairsWithoutAFlag() {
+        QuizQuestionFilterDecisionDTO rejected = HyperionQuizQuestionFilterService.decisionOf(Outcome.REJECT, Set.of(QuizQuestionFailureMode.FACTUAL_ERROR), "Wrong key.");
+        QuizQuestionFilterDecisionDTO repaired = HyperionQuizQuestionFilterService.decisionOf(Outcome.REPAIR, Set.of(QuizQuestionFailureMode.EXPLANATION), "Wrong numbers.");
+        QuizQuestionFilterDecisionDTO accepted = HyperionQuizQuestionFilterService.decisionOf(Outcome.ACCEPT, Set.of(), "");
+
+        assertThat(rejected.accepted()).isFalse();
+        assertThat(rejected.aggregateScore()).isZero();
+        assertThat(rejected.verdicts()).extracting(QuizQuestionFilterVerdictDTO::mode).containsExactlyElementsOf(HyperionQuizQuestionFilterService.JUDGED_MODES);
+        assertThat(rejected.verdicts()).filteredOn(QuizQuestionFilterVerdictDTO::triggered).singleElement().satisfies(verdict -> {
+            assertThat(verdict.mode()).isEqualTo(QuizQuestionFailureMode.FACTUAL_ERROR);
+            assertThat(verdict.severity()).isEqualTo(1.0);
+            assertThat(verdict.justification()).isEqualTo("Wrong key.");
+        });
+        assertThat(repaired.accepted()).isTrue();
+        assertThat(repaired.repaired()).isTrue();
+        assertThat(repaired.verdicts()).allSatisfy(verdict -> assertThat(verdict.severity()).isZero());
+        assertThat(repaired.verdicts()).filteredOn(verdict -> verdict.mode() == QuizQuestionFailureMode.EXPLANATION).singleElement()
+                .satisfies(verdict -> assertThat(verdict.justification()).isEqualTo("Repaired: Wrong numbers."));
+        assertThat(accepted.accepted()).isTrue();
+        assertThat(accepted.repaired()).isFalse();
+        assertThat(accepted.aggregateScore()).isEqualTo(1.0);
+    }
+
+    @Test
+    void rejectedRepair_keepsTheFailuresAndSaysWhyTheRepairWasDiscarded() {
+        Verdict verdict = new Verdict(Outcome.REPAIR, Set.of(QuizQuestionFailureMode.STANDALONE), "The data is missing.", null);
+
+        QuizQuestionFilterDecisionDTO decision = verdict.rejectedRepair("The repaired question was discarded: CORRECT_COUNT.");
+
+        assertThat(decision.accepted()).isFalse();
+        assertThat(decision.repaired()).isFalse();
+        assertThat(decision.rationale()).isEqualTo("The data is missing. The repaired question was discarded: CORRECT_COUNT.");
+        assertThat(decision.verdicts()).filteredOn(QuizQuestionFilterVerdictDTO::triggered).extracting(QuizQuestionFilterVerdictDTO::mode)
+                .containsExactly(QuizQuestionFailureMode.STANDALONE);
+    }
+
+    @Test
+    void failureModeOf_mapsEveryCriterionOfThePrompt() {
+        assertThat(List.of("KEY", "explanations", "Explanation", "AMBIGUOUS", "DISTRACTORS", "STANDALONE", "COMPETENCY", "DIFFICULTY"))
+                .extracting(issue -> HyperionQuizQuestionFilterService.failureModeOf(issue).orElseThrow()).containsExactly(QuizQuestionFailureMode.FACTUAL_ERROR,
+                        QuizQuestionFailureMode.EXPLANATION, QuizQuestionFailureMode.EXPLANATION, QuizQuestionFailureMode.AMBIGUOUS_CORRECT_ANSWER,
+                        QuizQuestionFailureMode.ILL_FORMED_DISTRACTORS, QuizQuestionFailureMode.STANDALONE, QuizQuestionFailureMode.OFF_TOPIC, QuizQuestionFailureMode.DIFFICULTY);
+        assertThat(HyperionQuizQuestionFilterService.failureModeOf("STYLE")).isEmpty();
+    }
+
+    @Test
+    void outputSchemaLetsTheModelLeaveOutTheRepairedQuestion() {
+        assertThat(HyperionQuizQuestionFilterService.OUTPUT.jsonSchema()).contains("\"repaired\"")
+                .containsPattern("\"required\" : \\[ \"id\", \"solved\", \"verdict\", \"issues\", \"reason\" \\]");
     }
 
     @Test
@@ -233,64 +270,23 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     private static HyperionQuizQuestionPoolModelService configuredModels(ChatClient chatClient, String judgeModel) {
-        HyperionQuizQuestionPoolModelService models = mock(HyperionQuizQuestionPoolModelService.class);
-        lenient().when(models.isConfigured()).thenReturn(true);
-        lenient().when(models.judgeChatClient()).thenReturn(chatClient);
-        lenient().when(models.judgeModel()).thenReturn(judgeModel);
-        return models;
+        LlmClientService llmClientService = mock(LlmClientService.class);
+        lenient().when(llmClientService.chatClient("judge")).thenReturn(chatClient);
+        lenient().when(llmClientService.structuredOutputOptions(eq("judge"), anyString())).thenAnswer(_ -> ChatOptions.builder());
+        lenient().when(llmClientService.preset("judge")).thenReturn(LlmTestCatalog.preset("logos", judgeModel, Api.RESPONSES));
+        return new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
     }
 
-    @Test
-    void decide_rejectsWhenAGatingModeAloneIsSevere() {
-        Map<QuizQuestionFailureMode, QuizQuestionFilterVerdictDTO> verdicts = new EnumMap<>(QuizQuestionFailureMode.class);
-        for (QuizQuestionFailureMode mode : QuizQuestionFailureMode.values()) {
-            verdicts.put(mode, new QuizQuestionFilterVerdictDTO(mode, mode == QuizQuestionFailureMode.OFF_TOPIC ? 0.6 : 0.0, false, "fine"));
-        }
-
-        QuizQuestionFilterDecisionDTO decision = HyperionQuizQuestionFilterService.decide(verdicts, 0.7, HyperionQuizQuestionFilterService.GATING_MODES, "r");
-
-        assertThat(decision.accepted()).isFalse();
-        assertThat(decision.aggregateScore()).isCloseTo(0.4, within(1e-9));
-        assertThat(decision.verdicts()).extracting(QuizQuestionFilterVerdictDTO::mode).containsExactly(QuizQuestionFailureMode.values());
+    private static ChatResponse response(String content) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
     }
 
-    private Optional<QuizQuestionFilterDecisionDTO> evaluate() {
-        return service.evaluate(course, 7L, question(), GROUNDING_BLOCK);
-    }
-
-    private Optional<QuizQuestionFilterDecisionDTO> evaluateWith(String json) {
-        respondWith(json);
-        return evaluate();
-    }
-
-    private void respondWith(String content) {
-        when(chatModel.call(any(Prompt.class))).thenAnswer(_ -> new ChatResponse(List.of(new Generation(new AssistantMessage(content)))));
-    }
-
-    private static QuizQuestionFilterVerdictDTO verdictFor(QuizQuestionFilterDecisionDTO decision, QuizQuestionFailureMode mode) {
-        return decision.verdicts().stream().filter(verdict -> verdict.mode() == mode).findFirst().orElseThrow();
-    }
-
-    private static GeneratedQuizQuestionDTO question() {
+    private static Candidate candidate() {
         List<GeneratedQuizAnswerOptionDTO> options = List.of(new GeneratedQuizAnswerOptionDTO("PUT", true, null, "Repeating PUT leaves the same state."),
                 new GeneratedQuizAnswerOptionDTO("POST", false, null, null), new GeneratedQuizAnswerOptionDTO("PATCH", false, null, null),
                 new GeneratedQuizAnswerOptionDTO("GET", false, null, null));
-        return new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "HTTP Methods", "Which method is idempotent?", options, null, "PUT is idempotent.");
-    }
-
-    private static String verdict(Map<QuizQuestionFailureMode, Double> severities) {
-        return verdict(severities, null);
-    }
-
-    private static String verdict(Map<QuizQuestionFailureMode, Double> severities, QuizQuestionFailureMode triggered) {
-        StringBuilder modes = new StringBuilder();
-        for (QuizQuestionFailureMode mode : QuizQuestionFailureMode.values()) {
-            if (!modes.isEmpty()) {
-                modes.append(",\n");
-            }
-            modes.append("  { \"mode\": \"").append(mode.name()).append("\", \"severity\": ").append(severities.getOrDefault(mode, 0.0)).append(", \"triggered\": ")
-                    .append(mode == triggered).append(", \"justification\": \"").append(mode.name().toLowerCase(Locale.ROOT)).append("\" }");
-        }
-        return "{ \"rationale\": \"checked\", \"modes\": [\n" + modes + "\n] }";
+        return new Candidate(
+                new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "HTTP Methods", "Which method is idempotent?", options, null, "PUT is idempotent."),
+                QuizQuestionDifficulty.MEDIUM, "page 3");
     }
 }

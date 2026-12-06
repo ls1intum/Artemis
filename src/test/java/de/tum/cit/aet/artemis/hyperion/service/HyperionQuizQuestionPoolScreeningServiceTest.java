@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -89,6 +90,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         mocks = MockitoAnnotations.openMocks(this);
         LlmClientService llmClientService = mock(LlmClientService.class);
         lenient().when(llmClientService.chatClient("judge")).thenReturn(ChatClient.create(chatModel));
+        lenient().when(llmClientService.structuredOutputOptions(eq("judge"), anyString())).thenAnswer(_ -> ChatOptions.builder());
         lenient().when(llmClientService.preset("judge")).thenReturn(LlmTestCatalog.preset("logos", "judge-x", Api.RESPONSES));
         lenient().when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         var models = new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
@@ -267,7 +269,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
 
     @Test
     void screeningOutput_namesEachRangeBeforeItClassifiesItFromTheGivenCategories() {
-        String schema = HyperionQuizQuestionPoolScreeningService.SCREENING_OUTPUT.format();
+        String schema = HyperionQuizQuestionPoolScreeningService.SCREENING_OUTPUT.jsonSchema();
 
         assertThat(schema).contains("\"enum\"").contains("\"LEARNING_GOALS\"").contains("\"ORGANISATIONAL\"").doesNotContain("FIGURE_LABELS");
         assertThat(schema.indexOf("\"from\"")).isLessThan(schema.indexOf("\"to\""));

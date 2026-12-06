@@ -1,16 +1,14 @@
 package de.tum.cit.aet.artemis.hyperion.domain;
 
 /**
- * The instructor's decision on a pool question, taken after the filter has judged it.
+ * An instructor's decision on a pool question. Questions are used by default: an instructor only excludes the questions that should not
+ * be used.
  */
 public enum QuizQuestionReviewState {
 
-    /** Not reviewed yet. */
+    /** No instructor excluded the question: it is used in practice and quizzes unless the filter rejected it. */
     PENDING,
 
-    /** Approved for use in quizzes. */
-    APPROVED,
-
-    /** Excluded from use in quizzes. */
+    /** An instructor excluded the question from practice and quizzes. */
     EXCLUDED
 }

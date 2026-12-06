@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import jakarta.validation.Valid;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Conditional;
@@ -26,7 +27,6 @@ import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
 import de.tum.cit.aet.artemis.core.exception.BadRequestAlertException;
-import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastEditorInCourse;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
@@ -95,8 +95,7 @@ public class HyperionQuizQuestionPoolResource {
         log.debug("REST request to build the Hyperion quiz question pool of course [{}]", courseId);
         requireCompetencies(courseId);
         Course course = courseRepository.findByIdElseThrow(courseId);
-        Long userId = SecurityUtils.getCurrentUserLogin().flatMap(userRepository::findIdByLogin).orElse(null);
-        QuizQuestionPoolBuildStartDTO result = poolService.startBuild(course, userId);
+        QuizQuestionPoolBuildStartDTO result = poolService.startBuild(course, userRepository.getUserIdElseThrow());
         return ResponseEntity.status(result.started() ? HttpStatus.ACCEPTED : HttpStatus.CONFLICT).body(result);
     }
 
@@ -135,7 +134,8 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
-     * GET /courses/{courseId}/quiz-question-pool/progress : How far the course's pool has come.
+     * GET /courses/{courseId}/quiz-question-pool/progress : How far the course's pool has come, how many courses wait before it in the running
+     * overnight run and when the next overnight run starts.
      *
      * @param courseId the id of the course
      * @return the progress
@@ -150,23 +150,24 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
-     * GET /courses/{courseId}/quiz-question-pool/questions : One page of the course's pool items, in pool order.
+     * GET /courses/{courseId}/quiz-question-pool/questions : One page of the questions of the course's pool, in pool order: those the filter
+     * accepted, in use or excluded. Questions the filter rejected and questions still being generated or judged are left out.
      *
-     * @param courseId     the id of the course
-     * @param competencyId restricts the page to one competency when given
-     * @param flagged      returns only questions flagged for review when {@code true}, those awaiting a decision first
-     * @param page         the zero-based page
-     * @param size         the page size, at most 500
-     * @return the page with its items, the matching total and the competencies that have items
+     * @param courseId       the id of the course
+     * @param competencyIds  restricts the page to the questions that assess at least one of these competencies when given
+     * @param lectureUnitIds restricts the page to the questions of these lecture units when given
+     * @param page           the zero-based page
+     * @param size           the page size, at most 500
+     * @return the page with its questions, the matching total and the competencies that have questions in the pool
      */
     @EnforceAtLeastEditorInCourse
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @GetMapping("courses/{courseId}/quiz-question-pool/questions")
-    public ResponseEntity<QuizQuestionPoolPageDTO> getQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) Long competencyId,
-            @RequestParam(defaultValue = "false") boolean flagged, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) {
+    public ResponseEntity<QuizQuestionPoolPageDTO> getQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) List<Long> competencyIds,
+            @RequestParam(required = false) List<Long> lectureUnitIds, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) {
         log.debug("REST request for page [{}] of the Hyperion quiz question pool of course [{}]", page, courseId);
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.getItems(courseId, competencyId, flagged, page, size));
+        return ResponseEntity.ok(poolService.getItems(courseId, orEmpty(competencyIds), orEmpty(lectureUnitIds), page, size));
     }
 
     /**
@@ -250,26 +251,30 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
-     * DELETE /courses/{courseId}/quiz-question-pool/questions : Remove every question of the pool, or of one competency.
+     * DELETE /courses/{courseId}/quiz-question-pool/questions : Remove the questions of the pool, in every state, that assess at least one of
+     * some competencies and belong to one of some lecture units; an omitted list restricts nothing, so without both every question goes.
      *
-     * @param courseId     the id of the course
-     * @param competencyId clears only this competency when given
-     * @return how many questions were removed
+     * @param courseId       the id of the course
+     * @param competencyIds  clears only the questions that assess at least one of these competencies when given
+     * @param lectureUnitIds clears only the questions of these lecture units when given
+     * @return how many questions were removed; 404 for a lecture unit of another course, 409 while a build of the course is running
      */
     @EnforceAtLeastInstructorInCourse
     @DeleteMapping("courses/{courseId}/quiz-question-pool/questions")
-    public ResponseEntity<QuizQuestionPoolDeletionDTO> deleteQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) Long competencyId) {
-        log.debug("REST request to delete the Hyperion quiz question pool of course [{}] for competency [{}]", courseId, competencyId);
+    public ResponseEntity<QuizQuestionPoolDeletionDTO> deleteQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) List<Long> competencyIds,
+            @RequestParam(required = false) List<Long> lectureUnitIds) {
+        log.debug("REST request to delete the Hyperion quiz question pool of course [{}] for competencies {} and lecture units {}", courseId, competencyIds, lectureUnitIds);
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.deleteItems(courseId, competencyId));
+        return ResponseEntity.ok(poolService.deleteItems(courseId, orEmpty(competencyIds), orEmpty(lectureUnitIds)));
     }
 
     /**
-     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/review : Record the review decision on one pool question.
+     * PUT /courses/{courseId}/quiz-question-pool/questions/{questionId}/review : Exclude one pool question the filter accepted from practice
+     * and quizzes ({@code EXCLUDED}), or use it again ({@code PENDING}).
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
-     * @param review     the decision
+     * @param review     whether the question is excluded
      * @return the updated item
      */
     @EnforceAtLeastEditorInCourse
@@ -303,7 +308,7 @@ public class HyperionQuizQuestionPoolResource {
      * @param courseId      the id of the course
      * @param lectureUnitId the id of the lecture unit
      * @param relevance     whether the unit is excluded
-     * @return the stored decision; 409 when a unit is to be excluded while a build of the course is running
+     * @return the stored decision; 409 while a build of the course is running, in either direction
      */
     @EnforceAtLeastInstructorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/lecture-units/{lectureUnitId}/relevance")
@@ -344,6 +349,11 @@ public class HyperionQuizQuestionPoolResource {
         log.debug("REST request to draw {} questions from the Hyperion quiz question pool of course [{}]", request.count(), courseId);
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.selectQuestions(courseId, request));
+    }
+
+    /** The ids of an omitted query parameter are none. */
+    private static List<Long> orEmpty(@Nullable List<Long> ids) {
+        return ids == null ? List.of() : ids;
     }
 
     private void requireCompetencies(long courseId) {

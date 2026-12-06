@@ -1,41 +1,60 @@
 package de.tum.cit.aet.artemis.hyperion.service;
 
+import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitizedCourseDescription;
+import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitizedCourseTitle;
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
-import java.util.EnumMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
-import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
+import tools.jackson.databind.json.JsonMapper;
+
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
+import de.tum.cit.aet.artemis.core.exception.ServiceUnavailableAlertException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterVerdictDTO;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.PoolOptionOutput;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.PoolQuestionOutput;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Judges a generated quiz question on every {@link QuizQuestionFailureMode} in a single model call and decides whether to accept it.
+ * Checks generated quiz pool questions with the pool's judge model, up to {@link #QUESTIONS_PER_CALL} questions of one lecture unit per call,
+ * and accepts, repairs or rejects each of them.
  * <p>
- * Every mode is recorded, but only a gating mode's severity can reject: the aggregate score is one minus the worst gating severity,
- * and the question is accepted when the aggregate reaches {@link #ACCEPT_THRESHOLD}. A verdict that does not cover every mode is
- * discarded rather than defaulted. The call goes to the pool's own endpoint with its judge model, both provided by
+ * The call shows the lecture pages the questions are about and asks the model to solve every question before it looks at the key, to check
+ * every option and every explanation, and to decide: accept a question it is sure of, repair one that a small edit fixes and give the
+ * complete repaired question, or reject it. The call goes to the pool's own endpoint with its judge model, both provided by
  * {@link HyperionQuizQuestionPoolModelService}.
  */
 @Service
@@ -45,21 +64,35 @@ public class HyperionQuizQuestionFilterService {
 
     private static final Logger log = LoggerFactory.getLogger(HyperionQuizQuestionFilterService.class);
 
-    private static final String PROMPT_FILTER_QUIZ_QUESTION_SYSTEM = "/prompts/hyperion/filter_quiz_question_system.st";
+    private static final String PROMPT_FILTER_SYSTEM = "/prompts/hyperion/filter_quiz_question_pool_system.st";
 
-    private static final String PROMPT_FILTER_QUIZ_QUESTION_USER = "/prompts/hyperion/filter_quiz_question_user.st";
+    private static final String PROMPT_FILTER_USER = "/prompts/hyperion/filter_quiz_question_pool_user.st";
 
     private static final String FILTER_PIPELINE_ID = "HYPERION_QUIZ_QUESTION_FILTER";
 
-    /** Minimum aggregate score in [0, 1] a question needs to be accepted. */
-    static final double ACCEPT_THRESHOLD = 0.7;
+    private static final String PROMPT_LENGTH_REPAIR_SYSTEM = "/prompts/hyperion/repair_quiz_question_length_system.st";
 
-    /**
-     * Modes whose severity decides acceptance. {@link QuizQuestionFailureMode#NEAR_DUPLICATE} is judged and reported but never
-     * rejects on its own, because a question grounded in lecture material necessarily resembles it.
-     */
-    static final Set<QuizQuestionFailureMode> GATING_MODES = Set.of(QuizQuestionFailureMode.FACTUAL_ERROR, QuizQuestionFailureMode.AMBIGUOUS_CORRECT_ANSWER,
-            QuizQuestionFailureMode.OFF_TOPIC, QuizQuestionFailureMode.ILL_FORMED_DISTRACTORS);
+    private static final String PROMPT_LENGTH_REPAIR_USER = "/prompts/hyperion/repair_quiz_question_length_user.st";
+
+    private static final String LENGTH_REPAIR_PIPELINE_ID = "HYPERION_QUIZ_QUESTION_LENGTH_REPAIR";
+
+    private static final String UNTRUSTED_BEGIN = "-----BEGIN UNTRUSTED INPUT-----";
+
+    private static final String UNTRUSTED_END = "-----END UNTRUSTED INPUT-----";
+
+    /** The questions one filter call checks at most. */
+    static final int QUESTIONS_PER_CALL = 10;
+
+    /** The failure modes the filter judges, in the order a decision lists them. */
+    static final List<QuizQuestionFailureMode> JUDGED_MODES = List.of(QuizQuestionFailureMode.FACTUAL_ERROR, QuizQuestionFailureMode.EXPLANATION,
+            QuizQuestionFailureMode.AMBIGUOUS_CORRECT_ANSWER, QuizQuestionFailureMode.ILL_FORMED_DISTRACTORS, QuizQuestionFailureMode.STANDALONE, QuizQuestionFailureMode.OFF_TOPIC,
+            QuizQuestionFailureMode.DIFFICULTY);
+
+    /** The letters the prompt labels the options of a question with. */
+    private static final String OPTION_LETTERS = "ABCDEFGH";
+
+    /** A question's ID as the prompt gives it, {@code Q} and its position counted from 1. */
+    private static final Pattern QUESTION_ID = Pattern.compile("[Qq]\\s*(\\d{1,2})");
 
     private final HyperionQuizQuestionPoolModelService modelService;
 
@@ -67,11 +100,14 @@ public class HyperionQuizQuestionFilterService {
 
     private final LLMTokenUsageService llmTokenUsageService;
 
+    private final JsonMapper jsonMapper;
+
     public HyperionQuizQuestionFilterService(HyperionQuizQuestionPoolModelService modelService, HyperionPromptTemplateService templateService,
-            LLMTokenUsageService llmTokenUsageService) {
+            LLMTokenUsageService llmTokenUsageService, JsonMapper jsonMapper) {
         this.modelService = modelService;
         this.templateService = templateService;
         this.llmTokenUsageService = llmTokenUsageService;
+        this.jsonMapper = jsonMapper;
     }
 
     /**
@@ -84,131 +120,333 @@ public class HyperionQuizQuestionFilterService {
     }
 
     /**
-     * Judges one question against the material it was generated from.
+     * One question to check.
      *
-     * @param course         the course the question was generated for
-     * @param userId         the user the token usage is attributed to; may be {@code null}
-     * @param question       the question to judge
-     * @param groundingBlock the material block the generator saw, or a note that none was supplied
-     * @return the decision, or empty when the filter call failed or returned no usable verdict
+     * @param question   the question as stored
+     * @param difficulty the difficulty it was generated at
+     * @param pages      the pages it is about, as the prompt names them, such as {@code pages 3 to 5}
      */
-    public Optional<QuizQuestionFilterDecisionDTO> evaluate(Course course, @Nullable Long userId, GeneratedQuizQuestionDTO question, String groundingBlock) {
-        ChatClient chatClient = modelService.judgeChatClient();
-        var outputConverter = HyperionStructuredOutputs.converterFor(FilterOutput.class);
-        String systemPrompt = templateService.render(PROMPT_FILTER_QUIZ_QUESTION_SYSTEM, Map.of());
-        String userPrompt = templateService.renderObject(PROMPT_FILTER_QUIZ_QUESTION_USER,
-                Map.ofEntries(Map.entry("groundingBlock", groundingBlock), Map.entry("questionType", question.type().getValue()), Map.entry("questionTitle", question.title()),
-                        Map.entry("questionText", question.questionText()), Map.entry("options", renderOptions(question.options())),
-                        Map.entry("explanation", question.explanation() == null ? "" : question.explanation()), Map.entry("format", outputConverter.getFormat())));
-
-        ChatResponse chatResponse;
-        try {
-            chatResponse = chatClient.prompt().system(systemPrompt).user(userPrompt).call().chatResponse();
-        }
-        catch (Exception e) {
-            log.warn("Failed to filter quiz question '{}' for course [{}]", question.title(), course.getId(), e);
-            return Optional.empty();
-        }
-
-        llmTokenUsageService.trackChatResponseTokenUsage(chatResponse, LLMServiceType.HYPERION, FILTER_PIPELINE_ID, builder -> builder.withCourse(course.getId()).withUser(userId));
-
-        String responseText = LLMTokenUsageService.extractResponseText(chatResponse);
-        if (responseText == null) {
-            log.warn("Filter returned an empty response for quiz question '{}' in course [{}]", question.title(), course.getId());
-            return Optional.empty();
-        }
-
-        FilterOutput output;
-        try {
-            output = outputConverter.convert(responseText);
-        }
-        catch (Exception e) {
-            log.warn("Failed to parse the filter verdict for quiz question '{}' in course [{}]: {}", question.title(), course.getId(), e.getMessage());
-            return Optional.empty();
-        }
-        if (output == null || output.modes() == null) {
-            return Optional.empty();
-        }
-
-        Map<QuizQuestionFailureMode, QuizQuestionFilterVerdictDTO> verdicts = toVerdicts(output.modes());
-        if (verdicts.size() != QuizQuestionFailureMode.values().length) {
-            log.warn("Filter judged {} of {} failure modes for quiz question '{}'; discarding the incomplete verdict", verdicts.size(), QuizQuestionFailureMode.values().length,
-                    question.title());
-            return Optional.empty();
-        }
-        return Optional.of(decide(verdicts, ACCEPT_THRESHOLD, GATING_MODES, sanitizeInput(output.rationale())));
+    record Candidate(GeneratedQuizQuestionDTO question, QuizQuestionDifficulty difficulty, String pages) {
     }
 
     /**
-     * Derives a decision from judged verdicts.
-     *
-     * @param verdicts    every judged mode and its verdict, in the order they are reported
-     * @param threshold   minimum aggregate score in [0, 1] required for acceptance
-     * @param gatingModes modes whose severity decides acceptance; the aggregate is one minus the worst severity among these
-     * @param rationale   the filter's overall rationale
-     * @return the decision
+     * What the filter decided about one question.
      */
-    static QuizQuestionFilterDecisionDTO decide(Map<QuizQuestionFailureMode, QuizQuestionFilterVerdictDTO> verdicts, double threshold, Set<QuizQuestionFailureMode> gatingModes,
-            String rationale) {
-        double worstSeverity = verdicts.entrySet().stream().filter(entry -> gatingModes.contains(entry.getKey())).mapToDouble(entry -> entry.getValue().severity()).max().orElse(0);
-        double aggregate = 1 - worstSeverity;
-        return new QuizQuestionFilterDecisionDTO(aggregate >= threshold, aggregate, List.copyOf(verdicts.values()), rationale);
+    enum Outcome {
+        ACCEPT, REPAIR, REJECT
     }
 
     /**
-     * Maps the judged entries to verdicts. Entries that are {@code null}, name no known mode or carry no severity are skipped, so a reply
-     * with such entries fails the completeness check and is retried instead of defaulting a missing severity to "absent".
+     * The filter's verdict on one question.
+     *
+     * @param outcome  whether the question is accepted, repaired or rejected
+     * @param failures the failure modes the filter found, before a repair
+     * @param reason   what is wrong, empty for an accepted question
+     * @param repaired the repaired question as the model wrote it, present only for a repair
      */
-    private static Map<QuizQuestionFailureMode, QuizQuestionFilterVerdictDTO> toVerdicts(@Nullable List<ModeScore> scores) {
-        Map<QuizQuestionFailureMode, QuizQuestionFilterVerdictDTO> verdicts = new EnumMap<>(QuizQuestionFailureMode.class);
-        if (scores == null) {
+    record Verdict(Outcome outcome, Set<QuizQuestionFailureMode> failures, String reason, @Nullable PoolQuestionOutput repaired) {
+
+        /**
+         * Returns the decision this verdict stands for.
+         *
+         * @return the decision
+         */
+        QuizQuestionFilterDecisionDTO decision() {
+            return decisionOf(outcome, failures, reason);
+        }
+
+        /**
+         * Returns the decision for this verdict's question when its repair cannot be used: the question counts as rejected for the failures the
+         * filter found.
+         *
+         * @param why why the repair cannot be used
+         * @return the decision
+         */
+        QuizQuestionFilterDecisionDTO rejectedRepair(String why) {
+            return decisionOf(Outcome.REJECT, failures, (reason + " " + why).strip());
+        }
+    }
+
+    /**
+     * Checks up to {@link #QUESTIONS_PER_CALL} questions of one lecture unit in one call.
+     *
+     * @param course          the course the questions were generated for
+     * @param userId          the user the token usage is attributed to; may be {@code null}
+     * @param competencyBlock the labelled competencies of the unit, as the generation prompt lists them
+     * @param material        the fenced lecture pages the questions are about
+     * @param candidates      the questions to check, at most {@link #QUESTIONS_PER_CALL}
+     * @param afterEachCall   runs after every model call and returns whether the build may go on, see {@link HyperionQuizQuestionPoolModelService#ask}
+     * @return one verdict per candidate, in order; an entry is {@code null} when the answer has no usable verdict for that candidate, and every
+     *         entry is when the call failed or its answer cannot be read
+     * @throws ServiceUnavailableAlertException if the pool has no judge preset
+     */
+    List<@Nullable Verdict> judge(Course course, @Nullable Long userId, String competencyBlock, String material, List<Candidate> candidates, BooleanSupplier afterEachCall) {
+        String systemPrompt = templateService.render(PROMPT_FILTER_SYSTEM, Map.of());
+        List<String> questions = new ArrayList<>();
+        for (int index = 0; index < candidates.size(); index++) {
+            questions.add(renderQuestion(index, candidates.get(index)));
+        }
+        String userPrompt = templateService.renderObject(PROMPT_FILTER_USER,
+                Map.ofEntries(Map.entry("courseTitle", getSanitizedCourseTitle(course)), Map.entry("courseDescription", getSanitizedCourseDescription(course)),
+                        Map.entry("competencies", competencyBlock), Map.entry("material", material), Map.entry("count", candidates.size()),
+                        Map.entry("questions", String.join("\n---\n\n", questions)), Map.entry("format", OUTPUT.format())));
+        List<@Nullable Verdict> verdicts = new ArrayList<>(Collections.nCopies(candidates.size(), null));
+        Answer<FilterOutput> answer;
+        try {
+            answer = modelService.ask(Model.JUDGE, systemPrompt, userPrompt, OUTPUT,
+                    HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, FILTER_PIPELINE_ID, course.getId(), userId), afterEachCall);
+        }
+        catch (ServiceUnavailableAlertException e) {
+            throw e;
+        }
+        catch (Exception e) {
+            log.warn("Quiz question pool of course [{}]: the filter call for {} questions failed", course.getId(), candidates.size(), e);
             return verdicts;
         }
-        for (ModeScore score : scores) {
-            if (score == null || score.severity() == null) {
+        if (answer.output() == null || answer.output().results() == null) {
+            log.warn("Quiz question pool of course [{}]: the filter answer for {} questions cannot be read ({})", course.getId(), candidates.size(), answer.reading());
+            return verdicts;
+        }
+        if (answer.reading() != Reading.STRICT) {
+            log.info("Quiz question pool of course [{}]: the filter answer was read as {}", course.getId(), answer.reading());
+        }
+        List<ResultOutput> results = answer.output().results();
+        for (int position = 0; position < results.size(); position++) {
+            ResultOutput result = results.get(position);
+            if (result == null) {
                 continue;
             }
-            parseMode(score.mode()).ifPresent(mode -> verdicts.put(mode,
-                    new QuizQuestionFilterVerdictDTO(mode, clamp(score.severity()), Boolean.TRUE.equals(score.triggered()), sanitizeInput(score.justification()))));
+            int index = indexOf(result.id(), position);
+            Optional<Verdict> verdict = verdictOf(result);
+            if (index < candidates.size() && verdicts.get(index) == null && verdict.isPresent()) {
+                verdicts.set(index, verdict.get());
+            }
+        }
+        long missing = verdicts.stream().filter(Objects::isNull).count();
+        if (missing > 0) {
+            log.info("Quiz question pool of course [{}]: the filter answer has no usable verdict for {} of {} questions", course.getId(), missing, candidates.size());
         }
         return verdicts;
     }
 
-    private static Optional<QuizQuestionFailureMode> parseMode(@Nullable String raw) {
-        if (raw == null) {
-            return Optional.empty();
+    /**
+     * Rewrites questions whose option lengths separate the correct from the wrong options, in one call to the judge model: for each question the
+     * prompt names the lengths of its correct and its wrong options and whether the correct ones are longer or shorter, and asks to bring the
+     * options to similar lengths, by lengthening the shorter side with believable detail or shortening the longer side by detail the question
+     * does not need, keeping the question, the key and the order of the options. The caller checks every rewritten question again.
+     *
+     * @param course        the course the questions were generated for
+     * @param userId        the user the token usage is attributed to; may be {@code null}
+     * @param material      the fenced lecture pages the questions are about
+     * @param questions     the questions to rewrite, at most {@link #QUESTIONS_PER_CALL}
+     * @param afterEachCall runs after every model call and returns whether the build may go on, see {@link HyperionQuizQuestionPoolModelService#ask}
+     * @return one rewritten question per question, in order; an entry is {@code null} when the answer has none for that question, and every
+     *         entry is when the call failed or its answer cannot be read
+     * @throws ServiceUnavailableAlertException if the pool has no judge preset
+     */
+    List<@Nullable PoolQuestionOutput> repairLength(Course course, @Nullable Long userId, String material, List<GeneratedQuizQuestionDTO> questions,
+            BooleanSupplier afterEachCall) {
+        List<String> shown = new ArrayList<>();
+        for (int index = 0; index < questions.size(); index++) {
+            GeneratedQuizQuestionDTO question = questions.get(index);
+            List<RepairedOptionOutput> options = question.options().stream().map(option -> new RepairedOptionOutput(option.text(), option.correct(), option.explanation()))
+                    .toList();
+            String json = jsonMapper.writerWithDefaultPrettyPrinter()
+                    .writeValueAsString(new RepairedQuestionOutput(question.title(), question.questionText(), options, question.explanation()));
+            shown.add("### Q" + (index + 1) + "\nProblem: " + lengthProblem(question) + "\n" + UNTRUSTED_BEGIN + "\n" + json + "\n" + UNTRUSTED_END);
         }
-        String normalised = raw.trim().toUpperCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+        String systemPrompt = templateService.render(PROMPT_LENGTH_REPAIR_SYSTEM, Map.of());
+        String userPrompt = templateService.renderObject(PROMPT_LENGTH_REPAIR_USER, Map.ofEntries(Map.entry("material", material), Map.entry("count", questions.size()),
+                Map.entry("questions", String.join("\n\n", shown)), Map.entry("format", LENGTH_REPAIR_OUTPUT.format())));
+        List<@Nullable PoolQuestionOutput> repaired = new ArrayList<>(Collections.nCopies(questions.size(), null));
+        Answer<LengthRepairOutput> answer;
         try {
-            return Optional.of(QuizQuestionFailureMode.valueOf(normalised));
+            answer = modelService.ask(Model.JUDGE, systemPrompt, userPrompt, LENGTH_REPAIR_OUTPUT,
+                    HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, LENGTH_REPAIR_PIPELINE_ID, course.getId(), userId), afterEachCall);
         }
-        catch (IllegalArgumentException e) {
-            log.debug("Unknown failure mode in filter output: {}", raw);
-            return Optional.empty();
+        catch (ServiceUnavailableAlertException e) {
+            throw e;
         }
-    }
-
-    private static double clamp(double value) {
-        return Math.max(0, Math.min(1, value));
-    }
-
-    private static String renderOptions(List<GeneratedQuizAnswerOptionDTO> options) {
-        StringBuilder rendered = new StringBuilder();
-        for (GeneratedQuizAnswerOptionDTO option : options) {
-            rendered.append("- [").append(option.correct() ? "correct" : "wrong").append("] ").append(option.text()).append('\n');
-            if (option.explanation() != null) {
-                rendered.append("  Explanation: ").append(option.explanation()).append('\n');
+        catch (Exception e) {
+            log.warn("Quiz question pool of course [{}]: the length repair call for {} questions failed", course.getId(), questions.size(), e);
+            return repaired;
+        }
+        if (answer.output() == null || answer.output().questions() == null) {
+            log.warn("Quiz question pool of course [{}]: the length repair answer for {} questions cannot be read ({})", course.getId(), questions.size(), answer.reading());
+            return repaired;
+        }
+        List<RepairedQuestionOutput> results = answer.output().questions();
+        for (int index = 0; index < Math.min(results.size(), questions.size()); index++) {
+            if (results.get(index) != null) {
+                repaired.set(index, toQuestionOutput(results.get(index)));
             }
         }
-        return rendered.toString().strip();
+        return repaired;
     }
 
-    private record FilterOutput(@JsonPropertyDescription("one entry per failure mode") List<ModeScore> modes,
-            @JsonPropertyDescription("overall rationale in one or two sentences") String rationale) {
+    /**
+     * Describes the length cue of a question for the repair prompt: the lengths of its correct and its wrong options, which side is longer, and
+     * how to even them out.
+     *
+     * @param question a question whose option lengths separate the correct from the wrong options
+     * @return the problem statement
+     */
+    static String lengthProblem(GeneratedQuizQuestionDTO question) {
+        IntSummaryStatistics correct = HyperionQuizQuestionChecks.optionLengths(question, true);
+        IntSummaryStatistics wrong = HyperionQuizQuestionChecks.optionLengths(question, false);
+        String lengths = (correct.getCount() == 1 ? "The correct option has " : "The correct options have ") + characters(correct) + ", the wrong options " + characters(wrong)
+                + ".";
+        if (correct.getMin() > wrong.getMax()) {
+            return lengths + " Every correct option is longer than every wrong one. Lengthen one or two wrong options with believable detail, or shorten a correct "
+                    + "option by detail the question does not need, until the lengths no longer separate the correct from the wrong options.";
+        }
+        return lengths + " Every correct option is shorter than every wrong one. Lengthen a correct option with true detail that fits the question, or shorten one "
+                + "or two wrong options by detail the question does not need, until the lengths no longer separate the correct from the wrong options.";
     }
 
-    private record ModeScore(@JsonPropertyDescription("the failure mode name") String mode, @JsonPropertyDescription("severity from 0.0 (absent) to 1.0 (severe)") Double severity,
-            @JsonPropertyDescription("whether an instructor would reject or rewrite the question for this defect") Boolean triggered,
-            @JsonPropertyDescription("one-sentence justification of the severity") String justification) {
+    private static String characters(IntSummaryStatistics lengths) {
+        return lengths.getMin() == lengths.getMax() ? lengths.getMin() + " characters" : lengths.getMin() + " to " + lengths.getMax() + " characters";
+    }
+
+    /** The position a result's ID names, such as 2 for {@code Q3}, or the result's own position when its ID names none. */
+    private static int indexOf(@Nullable String id, int position) {
+        if (id != null) {
+            Matcher matcher = QUESTION_ID.matcher(id.strip());
+            if (matcher.matches()) {
+                return Integer.parseInt(matcher.group(1)) - 1;
+            }
+        }
+        return position;
+    }
+
+    /** The verdict of one result, empty when its verdict names no outcome or a repair comes without its question. */
+    private static Optional<Verdict> verdictOf(ResultOutput result) {
+        if (result.verdict() == null) {
+            return Optional.empty();
+        }
+        Outcome outcome;
+        try {
+            outcome = Outcome.valueOf(result.verdict().strip().toUpperCase(Locale.ROOT));
+        }
+        catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        if (outcome == Outcome.REPAIR && result.repaired() == null) {
+            return Optional.empty();
+        }
+        Set<QuizQuestionFailureMode> failures = EnumSet.noneOf(QuizQuestionFailureMode.class);
+        if (result.issues() != null) {
+            result.issues().stream().filter(Objects::nonNull).map(HyperionQuizQuestionFilterService::failureModeOf).flatMap(Optional::stream).forEach(failures::add);
+        }
+        String reason = outcome == Outcome.ACCEPT ? "" : sanitizeInput(result.reason());
+        return Optional.of(new Verdict(outcome, failures, reason, outcome == Outcome.REPAIR ? toQuestionOutput(result.repaired()) : null));
+    }
+
+    /** The failure mode a criterion of the prompt stands for, empty for an unknown criterion. */
+    static Optional<QuizQuestionFailureMode> failureModeOf(String issue) {
+        return switch (issue.strip().toUpperCase(Locale.ROOT)) {
+            case "KEY" -> Optional.of(QuizQuestionFailureMode.FACTUAL_ERROR);
+            case "EXPLANATION", "EXPLANATIONS" -> Optional.of(QuizQuestionFailureMode.EXPLANATION);
+            case "AMBIGUOUS" -> Optional.of(QuizQuestionFailureMode.AMBIGUOUS_CORRECT_ANSWER);
+            case "DISTRACTORS" -> Optional.of(QuizQuestionFailureMode.ILL_FORMED_DISTRACTORS);
+            case "STANDALONE" -> Optional.of(QuizQuestionFailureMode.STANDALONE);
+            case "COMPETENCY" -> Optional.of(QuizQuestionFailureMode.OFF_TOPIC);
+            case "DIFFICULTY" -> Optional.of(QuizQuestionFailureMode.DIFFICULTY);
+            default -> Optional.empty();
+        };
+    }
+
+    /**
+     * Derives a decision from the filter's outcome. Every judged mode gets a verdict: for a rejected question, each mode the filter found
+     * failing has severity one; an accepted or repaired question has severity zero everywhere, so none of its verdicts flags it, and a
+     * repaired question's verdicts say what the repair fixed.
+     *
+     * @param outcome  the outcome
+     * @param failures the failure modes the filter found
+     * @param reason   what is wrong
+     * @return the decision
+     */
+    static QuizQuestionFilterDecisionDTO decisionOf(Outcome outcome, Set<QuizQuestionFailureMode> failures, String reason) {
+        boolean rejected = outcome == Outcome.REJECT;
+        List<QuizQuestionFilterVerdictDTO> verdicts = JUDGED_MODES.stream().map(mode -> {
+            boolean failing = failures.contains(mode);
+            String justification = !failing ? "" : outcome == Outcome.REPAIR ? "Repaired: " + reason : reason;
+            return new QuizQuestionFilterVerdictDTO(mode, rejected && failing ? 1 : 0, rejected && failing, justification);
+        }).toList();
+        return new QuizQuestionFilterDecisionDTO(!rejected, rejected ? 0 : 1, verdicts, reason, outcome == Outcome.REPAIR);
+    }
+
+    private static PoolQuestionOutput toQuestionOutput(RepairedQuestionOutput repaired) {
+        List<PoolOptionOutput> options = repaired.options() == null ? null
+                : repaired.options().stream().map(option -> option == null ? null : new PoolOptionOutput(option.text(), option.correct(), option.explanation())).toList();
+        return new PoolQuestionOutput(null, repaired.title(), repaired.questionText(), null, options, repaired.explanation(), null, null, null);
+    }
+
+    /** Renders one question as the prompt shows it, with lettered options, the keyed letters and every explanation. */
+    private static String renderQuestion(int index, Candidate candidate) {
+        GeneratedQuizQuestionDTO question = candidate.question();
+        List<String> lines = new ArrayList<>();
+        lines.add("### Q" + (index + 1) + ": " + question.type().getValue() + ", requested difficulty " + candidate.difficulty().name() + "; about " + candidate.pages());
+        lines.add("");
+        lines.add("**Title:** " + question.title());
+        lines.add("");
+        lines.add("**Question:**");
+        lines.add("");
+        lines.add(question.questionText());
+        lines.add("");
+        lines.add("**Options:**");
+        lines.add("");
+        List<String> keyed = new ArrayList<>();
+        List<String> explanations = new ArrayList<>();
+        for (int option = 0; option < question.options().size(); option++) {
+            GeneratedQuizAnswerOptionDTO answer = question.options().get(option);
+            String letter = String.valueOf(OPTION_LETTERS.charAt(option));
+            lines.add(letter + ") " + answer.text());
+            if (answer.correct()) {
+                keyed.add(letter);
+            }
+            explanations.add("- " + letter + ": " + Objects.requireNonNullElse(answer.explanation(), "(none)"));
+        }
+        lines.add("");
+        lines.add("**Keyed correct:** " + (keyed.isEmpty() ? "none" : String.join(", ", keyed)));
+        lines.add("");
+        lines.add("**Explanations:**");
+        lines.add("");
+        lines.addAll(explanations);
+        lines.add("- Question: " + Objects.requireNonNullElse(question.explanation(), "(none)"));
+        return String.join("\n", lines) + "\n";
+    }
+
+    /** The output of a filter call: one result per question, or a bare array of them. */
+    static final OutputShape<FilterOutput> OUTPUT = HyperionStructuredOutputs.listShapeOf(FilterOutput.class, ResultOutput.class, FilterOutput::new);
+
+    record FilterOutput(@JsonPropertyDescription("one result per question, in the order given") List<ResultOutput> results) {
+    }
+
+    /**
+     * The verdict on one question. A grammar engine generates the fields in the order of the schema, which is fixed here rather than
+     * alphabetical, so the model solves the question before it decides.
+     */
+    @JsonPropertyOrder({ "id", "solved", "verdict", "issues", "reason", "repaired" })
+    record ResultOutput(@JsonPropertyDescription("the question's ID as given, such as Q3") String id,
+            @JsonPropertyDescription("the letters of the options you found correct, such as A or A, C; none if no option is correct") String solved, @Schema(allowableValues = {
+                    "ACCEPT", "REPAIR", "REJECT" }) @JsonPropertyDescription("ACCEPT, REPAIR or REJECT") String verdict,
+            @JsonPropertyDescription("the failing criteria, from KEY, AMBIGUOUS, DISTRACTORS, STANDALONE, COMPETENCY, DIFFICULTY and EXPLANATIONS; empty for ACCEPT") List<String> issues,
+            @JsonPropertyDescription("one English sentence on what is wrong; empty for ACCEPT") String reason,
+            @JsonPropertyDescription("for REPAIR only, the complete repaired question; left out otherwise") @Nullable RepairedQuestionOutput repaired){
+    }
+
+    /** The output of a length repair call: one rewritten question per question, or a bare array of them. */
+    static final OutputShape<LengthRepairOutput> LENGTH_REPAIR_OUTPUT = HyperionStructuredOutputs.listShapeOf(LengthRepairOutput.class, RepairedQuestionOutput.class,
+            LengthRepairOutput::new);
+
+    record LengthRepairOutput(@JsonPropertyDescription("one rewritten question per question, in the order given") List<RepairedQuestionOutput> questions) {
+    }
+
+    record RepairedQuestionOutput(String title, String questionText, List<RepairedOptionOutput> options,
+            @JsonPropertyDescription("the work the reader must do to reach the answer") String explanation) {
+    }
+
+    record RepairedOptionOutput(String text, Boolean correct, @JsonPropertyDescription("why this option is correct or wrong") String explanation) {
     }
 }

@@ -22,9 +22,7 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
             lectureUnitName: name,
             lectureTitle: 'Lecture 1',
             excluded: false,
-            materialChanged: false,
             questionCount: 1,
-            approvedCount: 1,
         };
     }
 

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,6 +24,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.web.client.RestClientResponseException;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.domain.LLMTokenUsageTrace;
@@ -50,8 +53,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(service.llmPresetAssignments()).isEmpty();
         assertThat(service.generatorModel()).isEmpty();
         assertThat(service.judgeModel()).isEmpty();
-        assertThatThrownBy(service::generatorChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
-        assertThatThrownBy(service::judgeChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
+        assertThatThrownBy(service::checkConfigured).isInstanceOf(ServiceUnavailableAlertException.class);
         assertThatThrownBy(() -> service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
         }, () -> true)).isInstanceOf(ServiceUnavailableAlertException.class);
         verifyNoInteractions(llmClientService);
@@ -65,17 +67,13 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(service.llmPresetAssignments()).extracting(LlmPresetAssignment::propertyKey, LlmPresetAssignment::preset).containsExactly(
                 org.assertj.core.groups.Tuple.tuple(HyperionQuizQuestionPoolModelService.GENERATOR_KEY, "local"),
                 org.assertj.core.groups.Tuple.tuple(HyperionQuizQuestionPoolModelService.JUDGE_KEY, null));
-        assertThatThrownBy(service::generatorChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
+        assertThatThrownBy(service::checkConfigured).isInstanceOf(ServiceUnavailableAlertException.class);
         assertThatThrownBy(() -> service.ask(Model.GENERATOR, "system", "user", VERDICT, _ -> {
         }, () -> true)).isInstanceOf(ServiceUnavailableAlertException.class);
     }
 
     @Test
-    void bothPresetsGiveTheClientsAndModelsOfTheirPresets() {
-        ChatClient generator = mock(ChatClient.class);
-        ChatClient judge = mock(ChatClient.class);
-        when(llmClientService.chatClient("local")).thenReturn(generator);
-        when(llmClientService.chatClient("judge")).thenReturn(judge);
+    void bothPresetsGiveTheModelsOfTheirPresets() {
         when(llmClientService.preset("local")).thenReturn(LlmTestCatalog.preset("logos", "Qwen/Qwen3.8-27B", LlmProperties.Api.RESPONSES));
         when(llmClientService.preset("judge")).thenReturn(LlmTestCatalog.preset("logos", "openai/gpt-oss-120b", LlmProperties.Api.RESPONSES));
 
@@ -83,8 +81,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
 
         assertThat(service.isConfigured()).isTrue();
         assertThat(service.llmPresetAssignments()).extracting(LlmPresetAssignment::preset).containsExactly("local", "judge");
-        assertThat(service.generatorChatClient()).isSameAs(generator);
-        assertThat(service.judgeChatClient()).isSameAs(judge);
+        service.checkConfigured();
         assertThat(service.generatorModel()).isEqualTo("Qwen/Qwen3.8-27B");
         assertThat(service.judgeModel()).isEqualTo("openai/gpt-oss-120b");
     }
@@ -95,7 +92,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
     private static final HyperionStructuredOutputs.OutputShape<Verdict> VERDICT = HyperionStructuredOutputs.shapeOf(Verdict.class);
 
     @Test
-    void askReadsTheAnswerAsTheShape() {
+    void askConstrainsTheAnswerToTheSchemaOfTheShape() {
         ChatModel chatModel = chatModelAnswering("{\"verdict\": \"fine\"}");
         HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
         List<ChatResponse> usage = new ArrayList<>();
@@ -105,10 +102,32 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(answer.output()).isEqualTo(new Verdict("fine"));
         assertThat(answer.reading()).isEqualTo(Reading.STRICT);
         assertThat(usage).hasSize(1);
+        verify(llmClientService).structuredOutputOptions("judge", VERDICT.jsonSchema());
     }
 
     @Test
-    void askRethrowsAFailedCall() {
+    void askGoesWithoutTheSchemaOnceTheEndpointRefusedIt() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        RestClientResponseException refusal = new RestClientResponseException("LLM provider returned HTTP 400", HttpStatusCode.valueOf(400), "Bad Request", null,
+                "{\"object\":\"error\",\"message\":\"The provided JSON schema contains features not supported by xgrammar.\",\"code\":400}".getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
+        when(chatModel.call(any(Prompt.class))).thenThrow(refusal).thenAnswer(_ -> response("{\"verdict\": \"fine\"}"));
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+
+        Answer<Verdict> first = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> true);
+        Answer<Verdict> second = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> true);
+
+        assertThat(first.output()).isEqualTo(new Verdict("fine"));
+        assertThat(second.output()).isEqualTo(new Verdict("fine"));
+        verify(chatModel, times(3)).call(any(Prompt.class));
+        verify(llmClientService, times(1)).structuredOutputOptions("judge", VERDICT.jsonSchema());
+    }
+
+    @Test
+    void askRethrowsAFailureThatIsNoRefusalOfTheSchema() {
         ChatModel chatModel = mock(ChatModel.class);
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("no route to host"));
@@ -137,6 +156,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(answer.output()).isEqualTo(new Verdict("fine"));
         assertThat(usage).hasSize(2);
         assertThat(prompts.get(1).getUserMessage().getText()).contains("{\"verdict\": \"fine\"").contains(VERDICT.format());
+        verify(llmClientService, times(2)).structuredOutputOptions("generator", VERDICT.jsonSchema());
     }
 
     @Test
@@ -217,6 +237,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
 
     private HyperionQuizQuestionPoolModelService configuredWith(ChatModel chatModel) {
         when(llmClientService.chatClient(anyString())).thenReturn(ChatClient.create(chatModel));
+        when(llmClientService.structuredOutputOptions(anyString(), anyString())).thenAnswer(_ -> ChatOptions.builder());
         return new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
     }
 

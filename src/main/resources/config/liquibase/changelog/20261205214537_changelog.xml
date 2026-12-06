@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- A quiz pool cell is a lecture unit, language, question type and difficulty; the competency is no longer part of it, and new items leave
+         competency_id empty, so the unique index of an item in its cell must not include it (empty values never collide in a unique constraint).
+         Pools planned per competency can hold the same index twice in a cell of a unit linked to two competencies, so the items of every cell are
+         numbered anew, in the order of their old index and id, before the constraint is added. The old constraint goes first, so that the
+         renumbering never collides with it on the way. -->
+    <changeSet id="20261205214537-01-drop-quiz-question-pool-item-cell-index-with-competency" author="reyers">
+        <dropUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"/>
+        <rollback>
+            <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_cell_index"
+                                 columnNames="course_id, competency_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261205214537-02-renumber-quiz-question-pool-items-per-unit-cell" author="reyers" dbms="postgresql">
+        <sql>
+            UPDATE quiz_question_pool_item item
+            SET item_index = numbered.cell_index
+            FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY course_id, lecture_unit_id, language, question_type, difficulty ORDER BY item_index, id) - 1 AS cell_index
+                  FROM quiz_question_pool_item) numbered
+            WHERE item.id = numbered.id AND item.item_index &lt;&gt; numbered.cell_index
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261205214537-03-renumber-quiz-question-pool-items-per-unit-cell" author="reyers" dbms="mysql">
+        <sql>
+            UPDATE quiz_question_pool_item item
+            JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY course_id, lecture_unit_id, language, question_type, difficulty ORDER BY item_index, id) - 1 AS cell_index
+                  FROM quiz_question_pool_item) numbered ON numbered.id = item.id
+            SET item.item_index = numbered.cell_index
+            WHERE item.item_index &lt;&gt; numbered.cell_index
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet id="20261205214537-04-unique-unit-cell-index-on-quiz-question-pool-item" author="reyers">
+        <addUniqueConstraint tableName="quiz_question_pool_item" constraintName="uc_quiz_question_pool_item_unit_cell_index"
+                             columnNames="course_id, lecture_unit_id, language, question_type, difficulty, item_index"/>
+    </changeSet>
+</databaseChangeLog>

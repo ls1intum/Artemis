@@ -1,27 +1,37 @@
 package de.tum.cit.aet.artemis.hyperion.web;
 
+import static de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType.MULTIPLE_CHOICE;
+import static de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType.SINGLE_CHOICE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,17 +50,26 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MimeTypeUtils;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import de.tum.cit.aet.artemis.atlas.competency.util.CompetencyUtilService;
 import de.tum.cit.aet.artemis.atlas.domain.competency.Competency;
 import de.tum.cit.aet.artemis.core.domain.CourseRole;
+import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
+import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
+import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.core.test_repository.CourseTestRepository;
 import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.domain.HyperionCourseSettings;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionFailureMode;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions.Page;
@@ -64,6 +83,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.HyperionCourseSettingsDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterVerdictDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
@@ -72,17 +92,23 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitRelevanceDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPageDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolProgressDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolReviewDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionCourseSettingsService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolBuildService;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolScheduleService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
+import de.tum.cit.aet.artemis.hyperion.service.QuizQuestionPoolModelTestSupport;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.Lecture;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -101,23 +127,72 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     private static final String TEST_PREFIX = "hyperionquizpool";
 
     /**
-     * The first competency has a text unit and a slide-deck unit, the second a text unit: three lecture units, each with the default
-     * twelve single-choice questions split 20/50/30 over the difficulties, give nine cells holding two, six and four items.
+     * The single-choice questions per 10 slides the test course plans with, multiple-choice questions being off. A text unit has one paragraph,
+     * which counts as its one slide, and gets one call of ten questions; the deck has between 101 and 200 slides with text and gets two calls of
+     * ten, rounded up from its slides times this number divided by 10.
      */
-    private static final int EXPECTED_ITEMS = 36;
+    private static final int QUESTIONS_PER_TEN_SLIDES = 1;
 
-    private static final int EXPECTED_CELLS = 9;
+    /** The questions of each text unit: one generation call. */
+    private static final int TEXT_UNIT_ITEMS = 10;
 
-    private static final int EXPECTED_ITEMS_OF_FIRST_COMPETENCY = 24;
+    /** The questions of the slide deck: two generation calls, one per page range. */
+    private static final int SLIDE_DECK_ITEMS = 20;
+
+    /**
+     * The first competency has a text unit and a slide-deck unit, the second a text unit, and every unit's questions are split 20/50/30 over
+     * the difficulties.
+     */
+    private static final int EXPECTED_ITEMS = 2 * TEXT_UNIT_ITEMS + SLIDE_DECK_ITEMS;
+
+    /**
+     * The mocked generator writes the first question of every call so that the filter repairs it and the last one so that the filter rejects it. A text unit is
+     * one section: its ten questions go out in one call, whose rejected question leaves the section one short, so it is generated twice more
+     * on its own and then kept rejected. The slide deck has enough lines for two sections of ten questions, and each section's rejected
+     * question is generated twice more as well.
+     */
+    private static final int EXPECTED_REJECTED = 4;
+
+    /** The first question of each of the four calls of ten questions. */
+    private static final int EXPECTED_REPAIRED = 4;
+
+    /** Every kept rejected question is generated three times. */
+    private static final int EXPECTED_GENERATED = EXPECTED_ITEMS + 2 * EXPECTED_REJECTED;
+
+    private static final int EXPECTED_ITEMS_OF_FIRST_COMPETENCY = TEXT_UNIT_ITEMS + SLIDE_DECK_ITEMS;
+
+    /** The rejected questions of the first competency: one of its text unit and one of each of the two sections of its slide deck. */
+    private static final int REJECTED_OF_FIRST_COMPETENCY = 3;
+
+    /** The rejected questions of the slide deck, one per section. */
+    private static final int REJECTED_OF_SLIDE_DECK = 2;
 
     /** A phrase on the first slide of the test deck, which must reach the generation prompt through the PDF text extraction. */
     private static final String SLIDE_DECK_PHRASE = "Control Structures";
 
     private static final Pattern NUMBER_OF_QUESTIONS = Pattern.compile("Number of Questions: (\\d+)");
 
-    private static final Pattern QUESTION_TYPE = Pattern.compile("Question Type: ([a-z-]+)");
+    private static final Pattern QUESTION_TYPE = Pattern.compile("Question Types: ([a-z-]+)");
 
     private static final Pattern CORRECT_OPTIONS = Pattern.compile("question (\\d+): exactly (\\d+)");
+
+    /** A question of a filter prompt: its position and its title. */
+    private static final Pattern FILTERED_QUESTION = Pattern.compile("### Q(\\d+): .*\\n\\n\\*\\*Title:\\*\\* (.*)");
+
+    /** The first line of the page range a generation prompt asks for, when it is a slide line such as {@code p14.1}. */
+    private static final Pattern FIRST_SLIDE_LINE_OF_RANGE = Pattern.compile("\\(lines \\[(p\\d+\\.\\d+)\\] to \\[");
+
+    /** The lecture unit of a generation prompt, as its material block names it. */
+    private static final Pattern PROMPT_UNIT = Pattern.compile("Lecture: .*, Unit: (.*)\\n");
+
+    /** The page of a slide line such as {@code p14.1}. */
+    private static final Pattern SLIDE_PAGE = Pattern.compile("p(\\d+)\\.");
+
+    /** The pages of the test deck. */
+    private static final int SLIDE_DECK_PAGES = 102;
+
+    /** What the figure on the first page of the test deck shows, as the mocked generator describes it; the other pages show nothing more. */
+    private static final String FIGURE_SENTENCE = "A loop runs its body again while its condition holds.";
 
     @Autowired
     private CourseTestRepository courseRepository;
@@ -149,6 +224,15 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     @Autowired
     private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
 
+    @Autowired
+    private HyperionCourseSettingsService settingsService;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @Autowired
+    private DistributedDataProvider distributedDataProvider;
+
     private long courseId;
 
     private Competency firstCompetency;
@@ -164,6 +248,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     private final AtomicInteger generationDelayMillis = new AtomicInteger();
 
     private final AtomicBoolean slideDeckReachedThePrompt = new AtomicBoolean(false);
+
+    private final AtomicInteger screeningCalls = new AtomicInteger();
+
+    private final AtomicInteger figureCalls = new AtomicInteger();
+
+    private final AtomicInteger figureCallsWithoutImage = new AtomicInteger();
 
     @BeforeEach
     void setupTestData() {
@@ -185,6 +275,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         competencyUtilService.linkLectureUnitToCompetency(firstCompetency, firstTextUnit);
         competencyUtilService.linkLectureUnitToCompetency(firstCompetency, slideDeck);
         competencyUtilService.linkLectureUnitToCompetency(secondCompetency, secondTextUnit);
+        settingsService.updateSettings(courseId, defaults -> new HyperionCourseSettings(false, QUESTIONS_PER_TEN_SLIDES, false,
+                HyperionCourseSettings.DEFAULT_QUESTIONS_PER_TEN_SLIDES, 1, 4, 20, 50, 30, false, false));
 
         userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "student1"), course, CourseRole.STUDENT);
         userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "tutor1"), course, CourseRole.TEACHING_ASSISTANT);
@@ -195,12 +287,19 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         generationFails.set(false);
         generationDelayMillis.set(0);
         slideDeckReachedThePrompt.set(false);
+        screeningCalls.set(0);
+        figureCalls.set(0);
+        figureCallsWithoutImage.set(0);
         mockModel();
         when(quizQuestionPoolModelService.isConfigured()).thenReturn(true);
-        // each preset's client carries its model as default option, as the clients of LlmClientService do
-        when(quizQuestionPoolModelService.generatorChatClient())
-                .thenReturn(ChatClient.builder(azureOpenAiChatModel).defaultOptions(ChatOptions.builder().model(GENERATOR_MODEL)).build());
-        when(quizQuestionPoolModelService.judgeChatClient()).thenReturn(ChatClient.builder(azureOpenAiChatModel).defaultOptions(ChatOptions.builder().model(JUDGE_MODEL)).build());
+        // the pool's calls run through a real model service whose presets reach the test chat model, each preset's client and options
+        // carrying its model, as those of LlmClientService do
+        LlmClientService llmClientService = mock(LlmClientService.class);
+        when(llmClientService.chatClient("generator")).thenReturn(ChatClient.builder(azureOpenAiChatModel).defaultOptions(ChatOptions.builder().model(GENERATOR_MODEL)).build());
+        when(llmClientService.chatClient("judge")).thenReturn(ChatClient.builder(azureOpenAiChatModel).defaultOptions(ChatOptions.builder().model(JUDGE_MODEL)).build());
+        when(llmClientService.structuredOutputOptions(eq("generator"), anyString())).thenAnswer(_ -> ChatOptions.builder().model(GENERATOR_MODEL));
+        when(llmClientService.structuredOutputOptions(eq("judge"), anyString())).thenAnswer(_ -> ChatOptions.builder().model(JUDGE_MODEL));
+        QuizQuestionPoolModelTestSupport.routeCallsTo(quizQuestionPoolModelService, llmClientService);
         when(quizQuestionPoolModelService.generatorModel()).thenReturn(GENERATOR_MODEL);
         when(quizQuestionPoolModelService.judgeModel()).thenReturn(JUDGE_MODEL);
         featureToggleService.enableFeature(Feature.SmartQuizzes);
@@ -214,15 +313,32 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     /**
      * Answers generation prompts with the requested number of questions, the last of every batch titled so the filter rejects it, and
-     * filter prompts with a verdict that rejects exactly those questions. Generation throws while {@link #generationFails} is set.
+     * filter prompts with a verdict that rejects exactly those questions. Every question of a slide range names the range's first line as the
+     * line it tests, and also the description of the figure on page 1 when the prompt shows it. Generation throws while {@link #generationFails}
+     * is set. A screening marks the only line of a text unit as its title and nothing of the slide deck. A figure description call describes
+     * the figure on page 1 of the deck with {@link #FIGURE_SENTENCE} and finds nothing more on the other pages.
      */
     private void mockModel() {
         doAnswer(invocation -> {
             Prompt prompt = invocation.getArgument(0);
             String system = text(prompt, SystemMessage.class);
             String user = text(prompt, UserMessage.class);
-            if (system.startsWith("You are a strict reviewer")) {
-                return response(verdict(user.contains("Title: Reject") ? 1.0 : user.contains("Title: Flag") ? 0.2 : 0.0));
+            if (system.startsWith("You check generated exam questions")) {
+                return response(verdicts(user));
+            }
+            if (system.startsWith("You prepare lecture material")) {
+                screeningCalls.incrementAndGet();
+                return response(
+                        user.contains("[l1] Lorem Ipsum") ? "{ \"ranges\": [ { \"from\": \"l1\", \"to\": \"l1\", \"category\": \"TITLE\", \"reason\": \"A placeholder.\" } ] }"
+                                : "{ \"ranges\": [] }");
+            }
+            if (system.startsWith("You describe the figures on lecture slides")) {
+                figureCalls.incrementAndGet();
+                var media = ((UserMessage) prompt.getUserMessage()).getMedia();
+                if (media.size() != 1 || !MimeTypeUtils.IMAGE_JPEG.equals(media.getFirst().getMimeType()) || media.getFirst().getDataAsByteArray()[0] != (byte) 0xFF) {
+                    figureCallsWithoutImage.incrementAndGet();
+                }
+                return response(user.contains("Page 1 of the slides") ? "{ \"sentences\": [ \"" + FIGURE_SENTENCE + "\" ] }" : "{ \"sentences\": [] }");
             }
             if (generationFails.get()) {
                 throw new RuntimeException("model unavailable");
@@ -238,6 +354,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             assertThat(count.find()).isTrue();
             assertThat(type.find()).isTrue();
             int number = Integer.parseInt(count.group(1));
+            Matcher firstSlideLine = FIRST_SLIDE_LINE_OF_RANGE.matcher(user);
+            String testedLine = firstSlideLine.find() ? "\"" + firstSlideLine.group(1) + "\"" : "";
+            if (user.contains("[p1.i1] " + FIGURE_SENTENCE)) {
+                testedLine += ", \"p1.i1\"";
+            }
             Map<Integer, Integer> correctCounts = new HashMap<>();
             Matcher correct = CORRECT_OPTIONS.matcher(user);
             while (correct.find()) {
@@ -250,7 +371,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 }
                 int id = questionCounter.incrementAndGet();
                 String prefix = index == number - 1 ? "Reject " : index == 0 ? "Flag " : "";
-                questions.append(question(type.group(1), prefix + "Q" + id, correctCounts.getOrDefault(index, 1)));
+                questions.append(question(type.group(1), prefix + "Q" + id, correctCounts.getOrDefault(index, 1), testedLine));
             }
             return response("{ \"questions\": [" + questions + "] }");
         }).when(azureOpenAiChatModel).call(any(Prompt.class));
@@ -300,55 +421,64 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(azureOpenAiChatModel, atLeastOnce()).call(prompts.capture());
         assertThat(prompts.getAllValues()).extracting(prompt -> prompt.getOptions().getModel()).containsOnly(GENERATOR_MODEL, JUDGE_MODEL);
-        assertThat(progress.accepted()).isEqualTo(EXPECTED_ITEMS - EXPECTED_CELLS);
-        assertThat(progress.rejected()).isEqualTo(EXPECTED_CELLS);
+        assertThat(screeningCalls.get()).as("every lecture unit is screened once").isEqualTo(3);
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId()).map(QuizQuestionPoolLectureUnit::getScreening))
+                .contains(new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "A placeholder."))));
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).map(QuizQuestionPoolLectureUnit::getScreening))
+                .contains(new QuizQuestionPoolScreening(List.of()));
+        assertThat(prompts.getAllValues()).extracting(prompt -> text(prompt, UserMessage.class)).anyMatch(user -> user.contains("[l1] [not assessable] title"));
+        assertThat(progress.accepted()).isEqualTo(EXPECTED_ITEMS - EXPECTED_REJECTED);
+        assertThat(progress.rejected()).isEqualTo(EXPECTED_REJECTED);
         assertThat(progress.toGenerate()).isZero();
         assertThat(progress.toJudge()).isZero();
         assertThat(progress.failed()).isZero();
-        assertThat(questionCounter.get()).as("the rejected question of every cell is generated three times before it is kept").isEqualTo(EXPECTED_ITEMS + 2 * EXPECTED_CELLS);
+        assertThat(questionCounter.get()).as("a rejected question is generated again, alone, on the section it left short").isEqualTo(EXPECTED_GENERATED);
 
+        List<QuizQuestionPoolItem> stored = itemRepository.findAll().stream().filter(item -> item.getCourse().getId() == courseId).toList();
+        assertThat(stored).hasSize(EXPECTED_ITEMS).allSatisfy(item -> {
+            assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+            assertThat(item.getDecision()).isNotNull();
+            assertThat(item.getDecision().verdicts()).hasSize(7);
+        });
+        assertThat(stored).filteredOn(item -> !item.getDecision().accepted()).hasSize(EXPECTED_REJECTED);
+        assertThat(stored).as("the first question of every call of several questions is repaired and stored in its repaired form")
+                .filteredOn(item -> Boolean.TRUE.equals(item.getDecision().repaired())).hasSize(EXPECTED_REPAIRED).allSatisfy(item -> {
+                    assertThat(item.getDecision().accepted()).isTrue();
+                    assertThat(item.getQuestion().title()).startsWith("Repaired ");
+                    assertThat(item.getDecision().verdicts()).filteredOn(verdict -> verdict.justification() != null && !verdict.justification().isEmpty())
+                            .extracting(QuizQuestionFilterVerdictDTO::mode).containsExactly(QuizQuestionFailureMode.EXPLANATION);
+                });
+
+        // the list shows the pool: the questions the filter accepted, but not those it rejected
         QuizQuestionPoolPageDTO firstPage = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class);
-        assertThat(firstPage.totalCount()).isEqualTo(EXPECTED_ITEMS);
+        assertThat(firstPage.totalCount()).isEqualTo(EXPECTED_ITEMS - EXPECTED_REJECTED);
         assertThat(firstPage.competencies()).hasSize(2);
         List<QuizQuestionPoolItemDTO> items = firstPage.items();
-        assertThat(items).hasSize(EXPECTED_ITEMS);
+        assertThat(items).extracting(QuizQuestionPoolItemDTO::id)
+                .containsExactlyInAnyOrderElementsOf(stored.stream().filter(item -> item.getDecision().accepted()).map(QuizQuestionPoolItem::getId).toList());
         assertThat(items).allSatisfy(item -> {
-            assertThat(item.state()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
             assertThat(item.question()).isNotNull();
             assertThat(item.question().options()).hasSize(4);
             assertThat(item.question().type()).isEqualTo(item.questionType());
-            assertThat(item.decision()).isNotNull();
-            assertThat(item.decision().verdicts()).hasSize(5);
-            assertThat(item.competencyTitle()).isNotBlank();
+            assertThat(item.competencies()).singleElement().satisfies(competency -> assertThat(competency.title()).isNotBlank());
             assertThat(item.lectureUnitId()).isNotNull();
             assertThat(item.lectureUnitName()).isNotBlank();
         });
-        assertThat(items).filteredOn(item -> item.decision().accepted()).hasSize(EXPECTED_ITEMS - EXPECTED_CELLS);
         assertThat(items.stream().map(QuizQuestionPoolItemDTO::lectureUnitId).distinct()).hasSize(3);
         assertThat(slideDeckReachedThePrompt).isTrue();
 
         List<QuizQuestionPoolItemDTO> ofFirstCompetency = request
-                .get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?competencyId=" + firstCompetency.getId(), HttpStatus.OK, QuizQuestionPoolPageDTO.class)
+                .get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?competencyIds=" + firstCompetency.getId(), HttpStatus.OK, QuizQuestionPoolPageDTO.class)
                 .items();
-        assertThat(ofFirstCompetency).hasSize(EXPECTED_ITEMS_OF_FIRST_COMPETENCY);
-        assertThat(ofFirstCompetency).allMatch(item -> item.competencyId().equals(firstCompetency.getId()));
+        assertThat(ofFirstCompetency).hasSize(EXPECTED_ITEMS_OF_FIRST_COMPETENCY - REJECTED_OF_FIRST_COMPETENCY);
+        assertThat(ofFirstCompetency).allMatch(item -> item.competencies().stream().anyMatch(competency -> competency.id().equals(firstCompetency.getId())));
         assertThat(ofFirstCompetency.stream().map(QuizQuestionPoolItemDTO::lectureUnitId).distinct()).hasSize(2);
 
         QuizQuestionPoolPageDTO secondPage = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?page=1&size=10", HttpStatus.OK,
                 QuizQuestionPoolPageDTO.class);
-        assertThat(secondPage.totalCount()).isEqualTo(EXPECTED_ITEMS);
+        assertThat(secondPage.totalCount()).isEqualTo(EXPECTED_ITEMS - EXPECTED_REJECTED);
         assertThat(secondPage.items()).hasSize(10);
         assertThat(secondPage.items()).containsExactlyElementsOf(items.subList(10, 20));
-
-        QuizQuestionPoolPageDTO flagged = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?flagged=true", HttpStatus.OK,
-                QuizQuestionPoolPageDTO.class);
-        assertThat(flagged.totalCount()).as("the first question of every cell has a factual-error severity of 0.2, which flags but passes the gate").isEqualTo(EXPECTED_CELLS);
-        assertThat(flagged.items()).allSatisfy(item -> {
-            assertThat(item.flagged()).isTrue();
-            assertThat(item.decision().accepted()).isTrue();
-            assertThat(item.decision().verdicts()).filteredOn(QuizQuestionFilterVerdictDTO::flagged).hasSize(1);
-        });
-        assertThat(items).filteredOn(item -> Boolean.TRUE.equals(item.flagged())).hasSize(EXPECTED_CELLS);
 
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.started").value(true)).andExpect(jsonPath("$.enqueued").value(0));
@@ -357,28 +487,20 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldServeThePendingFlaggedQuestionsFirstAndStoreMissingFlags() throws Exception {
+    void shouldListAndUseAQuestionTheFilterAcceptedWithAVerdictAboveZero() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted());
-        awaitBuild();
-        List<QuizQuestionPoolItemDTO> flagged = request
-                .get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?flagged=true", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items();
-        assertThat(flagged).hasSize(EXPECTED_CELLS);
-        for (QuizQuestionPoolItemDTO item : flagged.subList(0, EXPECTED_CELLS - 2)) {
-            request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.id() + "/review",
-                    new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
-        }
-        QuizQuestionPoolItem unflagged = itemRepository.findByIdElseThrow(flagged.getLast().id());
-        unflagged.setFlagged(null);
-        itemRepository.save(unflagged);
+        QuizQuestionPoolItem flagged = withFlaggedDecision(saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 0, QuizQuestionReviewState.PENDING, true));
 
-        QuizQuestionPoolPageDTO firstPage = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?flagged=true&size=2", HttpStatus.OK,
-                QuizQuestionPoolPageDTO.class);
+        QuizQuestionPoolPageDTO page = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class);
+        List<QuizQuestionPoolSelectionCandidateDTO> candidates = request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/selection-candidates", HttpStatus.OK,
+                QuizQuestionPoolSelectionCandidateDTO.class);
 
-        assertThat(firstPage.totalCount()).as("the item without a stored flag is flagged again on access").isEqualTo(EXPECTED_CELLS);
-        assertThat(firstPage.pendingCount()).isEqualTo(2);
-        assertThat(firstPage.items()).extracting(QuizQuestionPoolItemDTO::reviewState).containsOnly(QuizQuestionReviewState.PENDING);
-        assertThat(itemRepository.findByIdElseThrow(unflagged.getId()).getFlagged()).isTrue();
+        assertThat(page.items()).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(flagged.getId());
+            assertThat(item.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+        });
+        assertThat(candidates).containsExactly(new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
+                QuizQuestionDifficulty.MEDIUM, 1));
     }
 
     @Test
@@ -394,9 +516,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 .andExpect(jsonPath("$.enqueued").value(1));
         awaitBuild();
 
-        assertThat(poolService.getProgress(courseId).total()).isEqualTo(EXPECTED_ITEMS);
-        assertThat(itemRepository.findAll()).filteredOn(item -> item.getCourse().getId() == courseId && item.getCompetencyId().equals(first.getCompetencyId())
-                && item.getLectureUnitId().equals(first.getLectureUnitId()) && item.getQuestionType() == first.getQuestionType() && item.getDifficulty() == first.getDifficulty())
+        QuizQuestionPoolProgressDTO progress = poolService.getProgress(courseId);
+        // the second build also gives up the questions the filter rejected in both builds, which keep their places
+        assertThat(progress.total() + progress.givenUp()).isEqualTo(EXPECTED_ITEMS);
+        assertThat(itemRepository.findAll())
+                .filteredOn(item -> item.getCourse().getId() == courseId && item.getLectureUnitId().equals(first.getLectureUnitId())
+                        && item.getQuestionType() == first.getQuestionType() && item.getDifficulty() == first.getDifficulty())
                 .extracting(QuizQuestionPoolItem::getItemIndex).doesNotHaveDuplicates().doesNotContain(0);
     }
 
@@ -429,6 +554,81 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldRetryAQuestionThatEndedABuildWithoutAUsableOneOnceAndThenGiveItUpForGood() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        build();
+        // the filter rejects the last question of every call, so the text unit ends its first build with one rejected question
+        QuizQuestionPoolItem rejected = itemsOfUnit(firstTextUnit.getId()).stream().filter(item -> Boolean.FALSE.equals(item.getAccepted())).findFirst().orElseThrow();
+        assertThat(rejected.getFailedBuilds()).isEqualTo(1);
+        QuizQuestionPoolProgressDTO first = poolService.getProgress(courseId);
+        assertThat(first.toRetry()).as("the rejected questions are tried again").isPositive();
+        assertThat(first.accepted() + first.toRetry()).as("generated and next build add up to the planned questions").isEqualTo(first.total());
+
+        // the second build gives the rejected question fresh attempts; its single questions are rejected again, so it is given up
+        build(0);
+        QuizQuestionPoolItem givenUp = itemRepository.findById(rejected.getId()).orElseThrow();
+        assertThat(givenUp.getState()).isEqualTo(QuizQuestionPoolItemState.ABANDONED);
+        assertThat(givenUp.getFailedBuilds()).isEqualTo(2);
+        assertThat(givenUp.getQuestion()).as("a question of the fresh attempts").isNotEqualTo(rejected.getQuestion());
+        QuizQuestionPoolProgressDTO second = poolService.getProgress(courseId);
+        assertThat(second.givenUp()).isPositive();
+        assertThat(second.total()).as("a given-up question leaves the planned ones").isEqualTo(first.total() - second.givenUp());
+        assertThat(second.accepted() + second.toRetry()).isEqualTo(second.total());
+        assertThat(second.toRetry()).as("the pool is complete").isZero();
+        assertThat(plan().missing()).as("a given-up question keeps its place").isZero();
+
+        // a third build neither revives nor plans it again
+        build(0);
+        assertThat(itemRepository.findById(rejected.getId()).orElseThrow().getState()).isEqualTo(QuizQuestionPoolItemState.ABANDONED);
+        assertThat(questionsOfUnit(firstTextUnit.getId())).noneMatch(question -> question.id().equals(rejected.getId()));
+    }
+
+    @Test
+    void shouldGiveItemsThatFailedForGoodFreshAttemptsOnlyBeforeTheirSecondFailedBuild() {
+        ZonedDateTime now = ZonedDateTime.now();
+        QuizQuestionPoolItem noQuestion = failedItem(1, QuizQuestionPoolItemState.FAILED_GENERATION, "NO_VALID_QUESTION:CONSPICUOUS_LENGTH", 1);
+        QuizQuestionPoolItem callFailed = failedItem(2, QuizQuestionPoolItemState.FAILED_GENERATION, "CALL_FAILED", 0);
+        QuizQuestionPoolItem uncheckable = inPool(savePendingItem(courseId, firstCompetency.getId(), 3));
+        uncheckable.setState(QuizQuestionPoolItemState.FAILED_FILTER);
+        uncheckable.setAccepted(null);
+        uncheckable.setFailure("COMPETENCY_MISSING");
+        uncheckable.setFilterAttempts(1);
+        uncheckable = itemRepository.save(uncheckable);
+        QuizQuestionPoolItem secondTime = failedItem(4, QuizQuestionPoolItemState.FAILED_GENERATION, "NO_VALID_QUESTION:BLANK_TEXT", 2);
+        QuizQuestionPoolItem abandoned = failedItem(5, QuizQuestionPoolItemState.ABANDONED, "NO_VALID_QUESTION:BLANK_TEXT", 2);
+
+        assertThat(itemRepository.reviveFailedForGoodToGenerate(courseId, "CALL_FAILED", "FILTER_UNUSABLE", 2, now)).isEqualTo(1);
+        assertThat(itemRepository.reviveFailedForGoodToJudge(courseId, "FILTER_UNUSABLE", 2, now)).isEqualTo(1);
+
+        assertThat(itemRepository.findById(noQuestion.getId()).orElseThrow()).satisfies(item -> {
+            assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
+            assertThat(item.getGenerationAttempts()).isZero();
+            assertThat(item.getFailure()).isNull();
+            assertThat(item.getFailedBuilds()).as("counted when it fails again").isEqualTo(1);
+        });
+        assertThat(itemRepository.findById(uncheckable.getId()).orElseThrow()).satisfies(item -> {
+            assertThat(item.getState()).as("checked again with its question").isEqualTo(QuizQuestionPoolItemState.GENERATED);
+            assertThat(item.getQuestion()).isNotNull();
+            assertThat(item.getFilterAttempts()).isZero();
+        });
+        assertThat(itemRepository.findById(callFailed.getId()).orElseThrow().getState()).as("revived by the retry of failed calls instead")
+                .isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        assertThat(itemRepository.findById(secondTime.getId()).orElseThrow().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        assertThat(itemRepository.findById(abandoned.getId()).orElseThrow().getState()).isEqualTo(QuizQuestionPoolItemState.ABANDONED);
+    }
+
+    /** An item of the first text unit in the given state and failure, after the given builds without a usable question. */
+    private QuizQuestionPoolItem failedItem(int index, QuizQuestionPoolItemState state, String failure, int failedBuilds) {
+        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), index);
+        item.setState(state);
+        item.setFailure(failure);
+        item.setGenerationAttempts(3);
+        item.setFailedBuilds(failedBuilds);
+        return itemRepository.save(item);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldReturnBadRequestWhenCourseHasNoCompetencies() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         Course empty = CourseFactory.generateMinimalCourse();
@@ -452,10 +652,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(progress.lastBuild().trigger()).isEqualTo(QuizQuestionPoolBuildTrigger.MANUAL);
         assertThat(progress.lastBuild().finishedAt()).isNotNull();
         assertThat(progress.lastBuild().enqueued()).isEqualTo(EXPECTED_ITEMS);
-        assertThat(progress.lastBuild().generated()).as("every cell's rejected question is generated three times").isEqualTo(EXPECTED_ITEMS + 2 * EXPECTED_CELLS);
+        assertThat(progress.lastBuild().generated()).as("a rejected question is generated again, alone, on the section it left short").isEqualTo(EXPECTED_GENERATED);
         assertThat(progress.lastBuild().judged()).isEqualTo(EXPECTED_ITEMS);
-        assertThat(progress.lastBuild().accepted()).isEqualTo(EXPECTED_ITEMS - EXPECTED_CELLS);
-        assertThat(progress.lastBuild().rejected()).isEqualTo(EXPECTED_CELLS);
+        assertThat(progress.lastBuild().accepted()).isEqualTo(EXPECTED_ITEMS - EXPECTED_REJECTED);
+        assertThat(progress.lastBuild().rejected()).isEqualTo(EXPECTED_REJECTED);
         assertThat(progress.lastBuild().failed()).isZero();
         assertThat(progress.lastBuild().failure()).isNull();
 
@@ -464,48 +664,50 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(units).hasSize(3);
         assertThat(units).filteredOn(unit -> unit.competencyId().equals(firstCompetency.getId())).hasSize(2);
         assertThat(units).allSatisfy(unit -> {
-            assertThat(unit.questionCount()).isEqualTo(EXPECTED_ITEMS / 3);
-            assertThat(unit.approvedCount()).isZero();
+            assertThat(unit.questionCount()).isEqualTo(unit.lectureUnitId().equals(slideDeckUnit.getId()) ? SLIDE_DECK_ITEMS : TEXT_UNIT_ITEMS);
             assertThat(unit.excluded()).isFalse();
-            assertThat(unit.materialChanged()).isFalse();
-            assertThat(unit.lastBuiltAt()).isNotNull();
             assertThat(unit.lectureUnitName()).isNotBlank();
             assertThat(unit.lectureTitle()).isNotBlank();
+        });
+        assertThat(units).filteredOn(unit -> unit.lectureUnitId().equals(slideDeckUnit.getId())).singleElement().satisfies(unit -> {
+            // the questions of each of the deck's two page ranges test the range's first line, and the filter accepts all but one of them
+            assertThat(unit.slidesWithQuestions()).isEqualTo(2);
+            assertThat(unit.testableSlides()).isBetween(2, SLIDE_DECK_PAGES);
+        });
+        assertThat(units).filteredOn(unit -> !unit.lectureUnitId().equals(slideDeckUnit.getId())).hasSize(2).allSatisfy(unit -> {
+            assertThat(unit.slidesWithQuestions()).isNull();
+            assertThat(unit.testableSlides()).isNull();
         });
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldReplaceUnreviewedAndFlagApprovedQuestionsWhenMaterialChanges() throws Exception {
+    void shouldReplaceTheQuestionsOfAUnitWhoseMaterialChanged() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted());
-        awaitBuild();
+        build();
         List<QuizQuestionPoolItemDTO> before = questionsOfUnit(firstTextUnit.getId());
-        assertThat(before).hasSize(EXPECTED_ITEMS / 3);
-        QuizQuestionPoolItemDTO approved = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + before.getFirst().id() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
+        assertThat(before).as("the unit's questions but the one the filter rejected").hasSize(TEXT_UNIT_ITEMS - 1);
+        QuizQuestionPoolItemDTO excluded = before.get(1);
+        // a question the pool gave up goes with the others, which gives its place a fresh start
+        QuizQuestionPoolItem givenUp = itemsOfUnit(firstTextUnit.getId()).stream().filter(item -> Boolean.FALSE.equals(item.getAccepted())).findFirst().orElseThrow();
+        givenUp.setState(QuizQuestionPoolItemState.ABANDONED);
+        givenUp.setFailedBuilds(2);
+        itemRepository.save(givenUp);
+        review(excluded.id(), QuizQuestionReviewState.EXCLUDED);
+        assertThat(questionsOfUnit(firstTextUnit.getId())).filteredOn(item -> item.reviewState() == QuizQuestionReviewState.EXCLUDED).singleElement()
+                .satisfies(item -> assertThat(item.id()).isEqualTo(excluded.id()));
 
         TextUnit changed = textUnitRepository.findByIdElseThrow(firstTextUnit.getId());
         changed.setContent("Loops repeat a block of statements while a condition holds.");
         textUnitRepository.save(changed);
-        request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.enqueued").value(EXPECTED_ITEMS / 3));
-        awaitBuild();
+        build(TEXT_UNIT_ITEMS);
 
         List<QuizQuestionPoolItemDTO> after = questionsOfUnit(firstTextUnit.getId());
-        assertThat(after).hasSize(EXPECTED_ITEMS / 3 + 1);
-        assertThat(after).filteredOn(QuizQuestionPoolItemDTO::materialChanged).singleElement().satisfies(item -> {
-            assertThat(item.id()).isEqualTo(approved.id());
-            assertThat(item.reviewState()).isEqualTo(QuizQuestionReviewState.APPROVED);
-        });
-        assertThat(after).filteredOn(item -> !item.materialChanged()).allMatch(item -> before.stream().noneMatch(old -> old.id().equals(item.id())));
-        List<QuizQuestionPoolLectureUnitDTO> units = request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units", HttpStatus.OK,
-                QuizQuestionPoolLectureUnitDTO.class);
-        assertThat(units).filteredOn(unit -> unit.lectureUnitId().equals(firstTextUnit.getId())).singleElement().satisfies(unit -> {
-            assertThat(unit.materialChanged()).isTrue();
-            assertThat(unit.approvedCount()).isEqualTo(1);
-            assertThat(unit.questionCount()).isEqualTo(EXPECTED_ITEMS / 3 + 1);
-        });
+        assertThat(itemRepository.findById(givenUp.getId())).isEmpty();
+        assertThat(after).as("the new questions the filter accepted; the excluded question goes with the others").hasSize(TEXT_UNIT_ITEMS - 1);
+        assertThat(after).as("every question is generated anew").allMatch(item -> before.stream().noneMatch(old -> old.id().equals(item.id())))
+                .allSatisfy(item -> assertThat(item.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING));
+        assertThat(lectureUnit(firstTextUnit.getId()).questionCount()).isEqualTo(TEXT_UNIT_ITEMS);
     }
 
     @Test
@@ -531,9 +733,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units/" + slideDeckUnit.getId() + "/relevance",
                 new QuizQuestionPoolLectureUnitRelevanceDTO(false), QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
         request.performMvcRequest(post("/api/hyperion/courses/{courseId}/quiz-question-pool/build", courseId)).andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.enqueued").value(EXPECTED_ITEMS / 3));
+                .andExpect(jsonPath("$.enqueued").value(SLIDE_DECK_ITEMS));
         awaitBuild();
-        assertThat(questionsOfUnit(slideDeckUnit.getId())).hasSize(EXPECTED_ITEMS / 3);
+        assertThat(questionsOfUnit(slideDeckUnit.getId())).hasSize(SLIDE_DECK_ITEMS - REJECTED_OF_SLIDE_DECK);
     }
 
     @Test
@@ -557,6 +759,31 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units/" + firstTextUnit.getId() + "/relevance",
                 new QuizQuestionPoolLectureUnitRelevanceDTO(true), HttpStatus.FORBIDDEN);
         assertThat(request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units", HttpStatus.OK, QuizQuestionPoolLectureUnitDTO.class)).hasSize(3);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldRefuseToExcludeOrIncludeALectureUnitWhileABuildRuns() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String relevance = "/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units/" + slideDeckUnit.getId() + "/relevance";
+        request.putWithResponseBody(relevance, new QuizQuestionPoolLectureUnitRelevanceDTO(true), QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
+        String leaseToken = buildService.tryStart(courseId);
+        assertThat(leaseToken).isNotNull();
+        try {
+            request.performMvcRequest(
+                    put(relevance).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(new QuizQuestionPoolLectureUnitRelevanceDTO(false))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorKey").value("buildRunning"));
+            request.performMvcRequest(
+                    put(relevance).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(new QuizQuestionPoolLectureUnitRelevanceDTO(true))))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.errorKey").value("buildRunning"));
+        }
+        finally {
+            buildService.release(courseId, leaseToken);
+        }
+        assertThat(request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/lecture-units", HttpStatus.OK, QuizQuestionPoolLectureUnitDTO.class))
+                .filteredOn(unit -> unit.lectureUnitId().equals(slideDeckUnit.getId())).singleElement()
+                .satisfies(unit -> assertThat(unit.excluded()).as("still excluded").isTrue());
+        request.putWithResponseBody(relevance, new QuizQuestionPoolLectureUnitRelevanceDTO(false), QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
     }
 
     @Test
@@ -626,14 +853,56 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldStoreTheSlidesOfEveryUnitAndPlanByThem() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String pool = "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+        request.performMvcRequest(post(pool + "/build")).andExpect(status().isAccepted());
+        awaitBuild();
+
+        // a text unit's one paragraph counts as one slide; the deck's slides with text are counted from its PDF
+        QuizQuestionPoolLectureUnit deck = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).orElseThrow();
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount).isEqualTo(1);
+        assertThat(deck.getSlideCount()).isBetween(101, SLIDE_DECK_PAGES);
+
+        // the plan counts the slides of a recorded unit that has none and stores them
+        lectureUnitRepository.updateBuildState(courseId, slideDeckUnit.getId(), deck.getFingerprint(), null, ZonedDateTime.now());
+        assertThat(request.get(pool + "/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class)).isEqualTo(new QuizQuestionPoolPlanDTO(EXPECTED_ITEMS, 0));
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId())).get().extracting(QuizQuestionPoolLectureUnit::getSlideCount)
+                .isEqualTo(deck.getSlideCount());
+
+        // at 3 questions per 10 slides the deck gets its slides times 3 divided by 10, rounded up to whole calls of ten; a text unit's one slide
+        // still fills one call
+        settingsService.updateSettings(courseId,
+                settings -> new HyperionCourseSettings(false, 3, false, settings.multipleChoiceQuestionsPerTenSlides(), 1, 4, 20, 50, 30, false, false));
+        int deckItems = Math.ceilDiv(3 * deck.getSlideCount(), 100) * 10;
+        assertThat(deckItems).isGreaterThan(SLIDE_DECK_ITEMS);
+        assertThat(request.get(pool + "/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class))
+                .isEqualTo(new QuizQuestionPoolPlanDTO(2 * TEXT_UNIT_ITEMS + deckItems, deckItems - SLIDE_DECK_ITEMS));
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldReturnProgressAndQuestionsForEditor() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
 
-        QuizQuestionPoolProgressDTO progress = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/progress", HttpStatus.OK, QuizQuestionPoolProgressDTO.class);
+        String progressPath = "/api/hyperion/courses/" + courseId + "/quiz-question-pool/progress";
+        QuizQuestionPoolProgressDTO progress = request.get(progressPath, HttpStatus.OK, QuizQuestionPoolProgressDTO.class);
         assertThat(progress.total()).isZero();
         assertThat(progress.running()).isFalse();
+        assertThat(progress.overnightCoursesAhead()).isNull();
+        assertThat(progress.nextOvernightBuild()).as("the next start of the configured schedule").isAfter(ZonedDateTime.now().minusMinutes(1));
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items()).isNullOrEmpty();
+
+        // while an overnight run lasts, the page learns how many courses wait before the course, also when none does
+        DistributedMap<String, List<Long>> overnightQueue = distributedDataProvider.getExpiringMap(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE, Duration.ofMinutes(5));
+        overnightQueue.put(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY, new ArrayList<>(List.of(courseId, courseId + 1)));
+        try {
+            assertThat(request.get(progressPath, HttpStatus.OK, QuizQuestionPoolProgressDTO.class).overnightCoursesAhead()).isZero();
+        }
+        finally {
+            overnightQueue.remove(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY);
+        }
     }
 
     @Test
@@ -676,7 +945,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(stored.getTestablePages()).containsExactly(1);
 
         // the material changes: the record takes the new fingerprint and loses the analysis of the earlier material in one statement
-        assertThat(lectureUnitRepository.replaceMaterial(courseId, unitId, "text:changed", now)).isEqualTo(1);
+        assertThat(lectureUnitRepository.replaceMaterial(courseId, unitId, "text:changed", null, now)).isEqualTo(1);
         QuizQuestionPoolLectureUnit cleared = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
         assertThat(cleared.getScreening()).isNull();
         assertThat(cleared.getFigureDescriptions()).isNull();
@@ -703,18 +972,176 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldFindTheTestedLinesOnlyOfTheQuestionsForUse() {
+        withTestedLines(withFlaggedDecision(saveItemInUse(SINGLE_CHOICE, 0)), "p1.1", "p1.2");
+        withTestedLines(saveItemInUse(SINGLE_CHOICE, 1), "p2.1");
+        withTestedLines(saveJudgedItem(SINGLE_CHOICE, 2, QuizQuestionReviewState.PENDING, false), "p3.1");
+        withTestedLines(saveJudgedItem(SINGLE_CHOICE, 3, QuizQuestionReviewState.EXCLUDED, true), "p4.1");
+        QuizQuestionPoolItem notJudged = saveItemInUse(SINGLE_CHOICE, 4);
+        notJudged.setState(QuizQuestionPoolItemState.GENERATED);
+        withTestedLines(notJudged, "p5.1");
+        saveItemInUse(SINGLE_CHOICE, 5);
+
+        assertThat(itemRepository.findTestedLinesOfItemsForUseByCourseId(courseId)).containsExactlyInAnyOrder(
+                new QuizQuestionPoolTestedLinesDTO(firstTextUnit.getId(), List.of("p1.1", "p1.2")), new QuizQuestionPoolTestedLinesDTO(firstTextUnit.getId(), List.of("p2.1")));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldBuildTheLectureUnitsInCourseOrderAndStoreTheSectionOfEveryQuestion() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        // a lecture created after the undated one of the other units, but with a start date, so that its unit comes first
+        ZonedDateTime start = ZonedDateTime.now().minusWeeks(2);
+        Lecture dated = lectureUtilService.createLecture(courseRepository.findByIdElseThrow(courseId), start, start.plusHours(2));
+        TextUnit datedUnit = lectureUtilService.createTextUnit(dated);
+        datedUnit.setName("Unit of the dated lecture");
+        datedUnit = textUnitRepository.save(datedUnit);
+        competencyUtilService.linkLectureUnitToCompetency(firstCompetency, datedUnit);
+
+        build();
+
+        List<String> generationPrompts = generationPrompts();
+        List<String> unitsInOrder = new ArrayList<>();
+        for (String prompt : generationPrompts) {
+            Matcher unit = PROMPT_UNIT.matcher(prompt);
+            assertThat(unit.find()).isTrue();
+            if (unitsInOrder.isEmpty() || !unitsInOrder.getLast().equals(unit.group(1))) {
+                unitsInOrder.add(unit.group(1));
+            }
+        }
+        // the units of the undated lecture follow in their order, the first text unit, the deck and the second text unit, each built to the end before the next
+        assertThat(unitsInOrder).containsExactly("Unit of the dated lecture", firstTextUnit.getName(), slideDeckUnit.getName(), firstTextUnit.getName());
+        // the deck's two sections are filled from the first page to the last, and every question stores the section it was generated on
+        List<Integer> deckSections = generationPrompts.stream().filter(prompt -> prompt.contains("Unit: " + slideDeckUnit.getName())).map(prompt -> {
+            Matcher firstLine = FIRST_SLIDE_LINE_OF_RANGE.matcher(prompt);
+            assertThat(firstLine.find()).isTrue();
+            return slidePage(firstLine.group(1));
+        }).distinct().toList();
+        assertThat(deckSections).hasSize(2).isSorted();
+        assertThat(itemsOfUnit(slideDeckUnit.getId()).stream().collect(Collectors.groupingBy(QuizQuestionPoolItem::getSectionFirstPage, Collectors.counting())))
+                .containsOnlyKeys(deckSections).allSatisfy((firstPage, questions) -> assertThat(questions).isEqualTo(TEXT_UNIT_ITEMS));
+        assertThat(itemsOfUnit(datedUnit.getId())).hasSize(TEXT_UNIT_ITEMS).allSatisfy(item -> {
+            assertThat(item.getSectionFirstPage()).isEqualTo(1);
+            assertThat(item.getSectionLastPage()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldFillTheNewSectionsOfTheSlideDeckWhenTheQuestionsPerTenSlidesAreRaised() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        build();
+        List<QuizQuestionPoolItem> before = itemsOfUnit(slideDeckUnit.getId());
+        Set<Integer> sectionsOfTheFirstBuild = before.stream().map(QuizQuestionPoolItem::getSectionFirstPage).collect(Collectors.toSet());
+        assertThat(sectionsOfTheFirstBuild).hasSize(2);
+
+        // the fewest questions per 10 slides that give the deck more than 30 questions, rounded up to four calls and so four sections; a text unit
+        // still gets one call
+        int slides = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).orElseThrow().getSlideCount();
+        int perTenSlides = 300 / slides + 1;
+        assertThat(Math.ceilDiv(slides * perTenSlides, 100)).isEqualTo(4);
+        settingsService.updateSettings(courseId,
+                settings -> new HyperionCourseSettings(false, perTenSlides, false, settings.multipleChoiceQuestionsPerTenSlides(), 1, 4, 20, 50, 30, false, false));
+        build(SLIDE_DECK_ITEMS);
+
+        List<QuizQuestionPoolItem> after = itemsOfUnit(slideDeckUnit.getId());
+        // a question the filter rejected in the first build is retried and, rejected again, given up
+        assertThat(after).hasSize(2 * SLIDE_DECK_ITEMS)
+                .allSatisfy(item -> assertThat(item.getState()).isIn(QuizQuestionPoolItemState.FILTERED, QuizQuestionPoolItemState.ABANDONED));
+        // the questions of the first build lie in the first and the third of the four sections, so the new ones go mostly to the second and the
+        // fourth; a question the filter rejected in the first build is retried in the section that lacks most, so every section holds its share
+        assertThat(after.stream().filter(item -> before.stream().noneMatch(old -> old.getId().equals(item.getId()))).map(QuizQuestionPoolItem::getSectionFirstPage))
+                .hasSize(SLIDE_DECK_ITEMS).filteredOn(firstPage -> !sectionsOfTheFirstBuild.contains(firstPage)).hasSizeGreaterThanOrEqualTo(SLIDE_DECK_ITEMS - 1);
+        assertThat(after.stream().collect(Collectors.groupingBy(QuizQuestionPoolItem::getSectionFirstPage, Collectors.counting()))).hasSize(4)
+                .allSatisfy((firstPage, questions) -> assertThat(questions).isEqualTo(TEXT_UNIT_ITEMS));
+        // counted by the page of the line each question tests, every one of the four sections holds its ten questions
+        assertThat(after.stream().collect(Collectors.groupingBy(item -> slidePage(item.getTestedLines().getFirst()), Collectors.counting()))).hasSize(4)
+                .allSatisfy((page, questions) -> assertThat(questions).isEqualTo(TEXT_UNIT_ITEMS));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldFindThePendingUnitsInTheirPlaceInTheCourseAndWhereTheQuestionsOfAUnitLie() {
+        savePendingItem(courseId);
+        QuizQuestionPoolItem rejected = saveJudgedItem(SINGLE_CHOICE, 1, QuizQuestionReviewState.EXCLUDED, false);
+        rejected.setSectionFirstPage(1);
+        rejected.setSectionLastPage(1);
+        withTestedLines(rejected, "l1");
+        QuizQuestionPoolItem generated = savePendingItem(courseId, firstCompetency.getId(), 2);
+        generated.setState(QuizQuestionPoolItemState.GENERATED);
+        generated.setQuestion(rejected.getQuestion());
+        itemRepository.save(generated);
+        // a pending item still carries the question whose option lengths gave the answer away until it is generated again, and holds no place
+        QuizQuestionPoolItem toRegenerate = savePendingItem(courseId, firstCompetency.getId(), 3);
+        toRegenerate.setQuestion(rejected.getQuestion());
+        itemRepository.save(toRegenerate);
+
+        assertThat(itemRepository.findPendingUnits(courseId)).containsExactly(
+                new QuizQuestionPoolPendingUnitDTO(firstTextUnit.getId(), QuizQuestionGenerationLanguage.EN, SINGLE_CHOICE, firstTextUnit.getLecture().getId(), null, 0));
+        assertThat(itemRepository.findQuestionSections(courseId, firstTextUnit.getId(), QuizQuestionGenerationLanguage.EN, SINGLE_CHOICE))
+                .containsExactlyInAnyOrder(new QuizQuestionPoolQuestionSectionDTO(List.of("l1"), 1, 1), new QuizQuestionPoolQuestionSectionDTO(null, null, null));
+        assertThat(itemRepository.findQuestionSections(courseId, firstTextUnit.getId(), QuizQuestionGenerationLanguage.EN, MULTIPLE_CHOICE)).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldReadAndUpdateSettingsForInstructor() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        HyperionCourseSettingsDTO defaults = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
-        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 12, false, 12, 1, 4, 20, 50, 30, false, false, false));
+        Course fresh = CourseFactory.generateMinimalCourse();
+        fresh.setTitle("Hyperion Pool Settings Course");
+        fresh = courseRepository.save(fresh);
+        userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1"), fresh, CourseRole.INSTRUCTOR);
+        HyperionCourseSettingsDTO defaults = request.get("/api/hyperion/courses/" + fresh.getId() + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
+        assertThat(defaults).isEqualTo(new HyperionCourseSettingsDTO(false, 10, false, 10, 1, 4, 20, 50, 30, false, false, false));
 
         HyperionCourseSettingsDTO updated = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings",
-                new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
+                new HyperionCourseSettingsDTO(true, 25, true, 5, 1, 4, 25, 50, 25, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(updated).isEqualTo(new HyperionCourseSettingsDTO(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
 
         HyperionCourseSettingsDTO reloaded = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class);
         assertThat(reloaded).isEqualTo(updated);
+
+        // The visual analysis of slide figures is switched on explicitly, and an update that omits the flag keeps it
+        HyperionCourseSettingsDTO analysed = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings",
+                new HyperionCourseSettingsDTO(true, 20, true, 5, 1, 4, 25, 50, 25, null, true, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(analysed.visualAnalysisEnabled()).isTrue();
+        assertThat(analysed.transcriptsEnabled()).isFalse();
+        HyperionCourseSettingsDTO stillAnalysed = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings",
+                new HyperionCourseSettingsDTO(true, 20, true, 5, 1, 4, 25, 50, 25, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        assertThat(stillAnalysed.visualAnalysisEnabled()).isTrue();
+        assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class).visualAnalysisEnabled())
+                .isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldDescribeEveryPageOfTheSlidesAndMarkTheQuestionsOnADescriptionWhenTheCourseUsesVisualAnalysis() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        putSettings(new HyperionCourseSettingsDTO(null, QUESTIONS_PER_TEN_SLIDES, false, 10, 1, 4, 20, 50, 30, null, true, null));
+
+        build();
+
+        assertThat(figureCalls.get()).as("every page of the deck is described once, and no text unit").isEqualTo(SLIDE_DECK_PAGES);
+        assertThat(figureCallsWithoutImage.get()).as("every description call carries the rendered page as a JPEG image").isZero();
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).map(QuizQuestionPoolLectureUnit::getFigureDescriptions))
+                .hasValueSatisfying(descriptions -> {
+                    assertThat(descriptions.pages()).extracting(Page::page).containsExactlyElementsOf(IntStream.rangeClosed(1, SLIDE_DECK_PAGES).boxed().toList());
+                    assertThat(descriptions.pages().getFirst().sentences()).containsExactly(FIGURE_SENTENCE);
+                    assertThat(descriptions.pages().subList(1, SLIDE_DECK_PAGES)).allSatisfy(page -> assertThat(page.sentences()).isEmpty());
+                });
+        assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId()).map(QuizQuestionPoolLectureUnit::getFigureDescriptions)).isEmpty();
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(azureOpenAiChatModel, atLeastOnce()).call(prompts.capture());
+        assertThat(prompts.getAllValues()).extracting(prompt -> text(prompt, UserMessage.class)).filteredOn(user -> user.contains("[p1.i1] " + FIGURE_SENTENCE)).isNotEmpty()
+                .allSatisfy(user -> assertThat(user).contains("Lines with IDs such as [p11.i1] describe the figure on a page"));
+        assertThat(poolService.getProgress(courseId).failed()).isZero();
+
+        // the questions of the deck also test the description, and only they are marked for the reviewer
+        List<QuizQuestionPoolItemDTO> questions = request.get(pool() + "/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).items();
+        assertThat(questions).filteredOn(QuizQuestionPoolItemDTO::onFigureDescription).isNotEmpty()
+                .allSatisfy(question -> assertThat(question.lectureUnitId()).isEqualTo(slideDeckUnit.getId()));
+        assertThat(questions).filteredOn(question -> !question.lectureUnitId().equals(slideDeckUnit.getId())).noneMatch(QuizQuestionPoolItemDTO::onFigureDescription);
     }
 
     @Test
@@ -728,16 +1155,16 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         request.put(pool + "/overnight-generation", enabled, HttpStatus.NO_CONTENT);
 
         // A form opened before the changes saves its generation parameters. Its student access field must be ignored.
-        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 30, true, 10, 1, 4, 25, 50, 25, false, false, false);
+        HyperionCourseSettingsDTO form = new HyperionCourseSettingsDTO(null, 25, true, 5, 1, 4, 25, 50, 25, null, null, false);
         HyperionCourseSettingsDTO stored = request.putWithResponseBody(pool + "/settings", form, HyperionCourseSettingsDTO.class, HttpStatus.OK);
-        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, true));
+        assertThat(stored).isEqualTo(new HyperionCourseSettingsDTO(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, true));
 
         request.put(pool + "/student-practice", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(true, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(true, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
         request.put(pool + "/overnight-generation", new QuizQuestionPoolToggleDTO(false), HttpStatus.NO_CONTENT);
         assertThat(request.get(pool + "/settings", HttpStatus.OK, HyperionCourseSettingsDTO.class))
-                .isEqualTo(new HyperionCourseSettingsDTO(false, 30, true, 10, 1, 4, 25, 50, 25, false, false, false));
+                .isEqualTo(new HyperionCourseSettingsDTO(false, 25, true, 5, 1, 4, 25, 50, 25, false, false, false));
     }
 
     @Test
@@ -753,13 +1180,23 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldRejectSettingsOutsideTheAllowedRange() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String settings = "/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings";
 
-        request.performMvcRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/hyperion/courses/{courseId}/quiz-question-pool/settings", courseId)
-                .contentType(MediaType.APPLICATION_JSON).content(
-                        "{ \"poolGenerationEnabled\": true, \"singleChoiceQuestionsPerLectureUnit\": 0, \"multipleChoiceEnabled\": false, \"multipleChoiceQuestionsPerLectureUnit\": 12, "
-                                + "\"multipleChoiceMinCorrectOptions\": 1, \"multipleChoiceMaxCorrectOptions\": 4, "
-                                + "\"easyPercent\": 20, \"mediumPercent\": 50, \"hardPercent\": 30 }"))
+        // a payload without the questions per 10 slides, such as one written for the former counts per lecture unit, is refused
+        request.performMvcRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(settings).contentType(MediaType.APPLICATION_JSON).content(
+                "{ \"poolGenerationEnabled\": true, \"singleChoiceQuestionsPerLectureUnit\": 12, \"multipleChoiceEnabled\": false, \"multipleChoiceQuestionsPerLectureUnit\": 12, "
+                        + "\"multipleChoiceMinCorrectOptions\": 1, \"multipleChoiceMaxCorrectOptions\": 4, \"easyPercent\": 20, \"mediumPercent\": 50, \"hardPercent\": 30 }"))
                 .andExpect(status().isBadRequest());
+        for (int outside : new int[] { -1, 0, 51, 120 }) {
+            request.put(settings, new HyperionCourseSettingsDTO(true, outside, false, 10, 1, 4, 20, 50, 30, null, null, null), HttpStatus.BAD_REQUEST);
+            request.put(settings, new HyperionCourseSettingsDTO(true, 10, true, outside, 1, 4, 20, 50, 30, null, null, null), HttpStatus.BAD_REQUEST);
+        }
+        assertThat(request.get(settings, HttpStatus.OK, HyperionCourseSettingsDTO.class).singleChoiceQuestionsPerTenSlides()).isEqualTo(QUESTIONS_PER_TEN_SLIDES);
+
+        request.putWithResponseBody(settings, new HyperionCourseSettingsDTO(true, 1, true, 50, 1, 4, 20, 50, 30, null, null, null), HyperionCourseSettingsDTO.class, HttpStatus.OK);
+        HyperionCourseSettingsDTO bounds = request.get(settings, HttpStatus.OK, HyperionCourseSettingsDTO.class);
+        assertThat(bounds.singleChoiceQuestionsPerTenSlides()).isEqualTo(1);
+        assertThat(bounds.multipleChoiceQuestionsPerTenSlides()).isEqualTo(50);
     }
 
     @Test
@@ -767,7 +1204,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectACorrectOptionRangeThatIsOutOfOrder() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, true, 12, 3, 2, 20, 50, 30, null, null, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 10, true, 10, 3, 2, 20, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -801,7 +1238,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     void shouldRejectADifficultyMixThatDoesNotAddUpToOneHundredPercent() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
 
-        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 12, false, 12, 1, 4, 30, 50, 30, null, null, null),
+        request.put("/api/hyperion/courses/" + courseId + "/quiz-question-pool/settings", new HyperionCourseSettingsDTO(true, 10, false, 10, 1, 4, 30, 50, 30, null, null, null),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -818,60 +1255,62 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldRecordReviewDecisionsForEditor() throws Exception {
+    void shouldExcludeAQuestionAndUseItAgainForEditor() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
         QuizQuestionPoolItem item = saveJudgedItem(courseId);
 
-        QuizQuestionPoolItemDTO approved = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
-        assertThat(approved.reviewState()).isEqualTo(QuizQuestionReviewState.APPROVED);
-        assertThat(approved.competencyTitle()).isNotBlank();
-
-        QuizQuestionPoolItemDTO excluded = request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
+        QuizQuestionPoolItemDTO excluded = review(item.getId(), QuizQuestionReviewState.EXCLUDED);
         assertThat(excluded.reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
+        assertThat(excluded.competencies()).singleElement().satisfies(competency -> assertThat(competency.title()).isNotBlank());
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
+
+        assertThat(review(item.getId(), QuizQuestionReviewState.PENDING).reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldDrawApprovedQuestionsForEditorAndRotateThroughThePool() throws Exception {
+    void shouldRefuseToExcludeAQuestionTheFilterRejected() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
-        QuizQuestionPoolItem first = saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
-        QuizQuestionPoolItem second = saveApprovedItem(QuizQuestionGenerationType.MULTIPLE_CHOICE, 1);
-        QuizQuestionPoolItem third = saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 2);
-        savePendingItem(courseId);
-        QuizQuestionPoolSelectionRequestDTO requestBody = new QuizQuestionPoolSelectionRequestDTO(List.of(firstCompetency.getId()), null, 2, null, null);
+        QuizQuestionPoolItem rejected = saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 1, QuizQuestionReviewState.PENDING, false);
 
-        QuizQuestionPoolSelectionDTO firstDraw = request.postWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/select", requestBody,
-                QuizQuestionPoolSelectionDTO.class, HttpStatus.OK);
+        request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + rejected.getId() + "/review",
+                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.BAD_REQUEST);
+        assertThat(itemRepository.findByIdElseThrow(rejected.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldDrawQuestionsInUseForEditorAndRotateThroughThePool() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        QuizQuestionPoolItem first = saveItemInUse(SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem second = saveItemInUse(MULTIPLE_CHOICE, 1);
+        QuizQuestionPoolItem third = saveItemInUse(SINGLE_CHOICE, 2);
+        savePendingItem(courseId);
+
+        QuizQuestionPoolSelectionDTO firstDraw = select(null, 2);
 
         assertThat(firstDraw.requested()).isEqualTo(2);
         assertThat(firstDraw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(first.getId(), second.getId());
         assertThat(firstDraw.questions()).allSatisfy(question -> {
             assertThat(question.question()).isNotNull();
-            assertThat(question.competencyTitle()).isNotBlank();
+            assertThat(question.competencies()).singleElement().satisfies(competency -> assertThat(competency.title()).isNotBlank());
             assertThat(question.lectureUnitName()).isNotBlank();
         });
         assertThat(itemRepository.findByIdElseThrow(first.getId()).getSelectionCount()).isEqualTo(1);
         assertThat(itemRepository.findByIdElseThrow(third.getId()).getSelectionCount()).isZero();
 
-        QuizQuestionPoolSelectionDTO secondDraw = request.postWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/select", requestBody,
-                QuizQuestionPoolSelectionDTO.class, HttpStatus.OK);
-
-        assertThat(secondDraw.questions()).extracting(QuizQuestionPoolItemDTO::id).contains(third.getId());
+        assertThat(select(null, 2).questions()).extracting(QuizQuestionPoolItemDTO::id).contains(third.getId());
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
     void shouldCountTheQuestionsADrawMayTakePerCell() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
-        saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
-        saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 2);
-        saveApprovedItem(QuizQuestionGenerationType.MULTIPLE_CHOICE, 3);
-        QuizQuestionPoolItem changed = saveApprovedItem(QuizQuestionGenerationType.MULTIPLE_CHOICE, 4);
-        changed.setMaterialChanged(true);
-        itemRepository.save(changed);
+        saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+        saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 2);
+        saveItemInUse(QuizQuestionGenerationType.MULTIPLE_CHOICE, 3);
+        saveJudgedItem(QuizQuestionGenerationType.MULTIPLE_CHOICE, 4, QuizQuestionReviewState.EXCLUDED, true);
         savePendingItem(courseId);
 
         List<QuizQuestionPoolSelectionCandidateDTO> candidates = request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/selection-candidates", HttpStatus.OK,
@@ -894,14 +1333,20 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldDrawUnreviewedQuestionsOnlyWhenTheFilterAcceptedThemWithoutAFlag() throws Exception {
+    void shouldDrawEveryQuestionTheFilterAcceptedUnlessAnInstructorExcludedIt() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
-        QuizQuestionPoolItem approved = saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
-        QuizQuestionPoolItem unreviewed = saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 2, QuizQuestionReviewState.PENDING, true, false);
-        QuizQuestionPoolItem approvedDespiteRejection = saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 3, QuizQuestionReviewState.APPROVED, false, false);
-        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 4, QuizQuestionReviewState.PENDING, true, true);
-        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 5, QuizQuestionReviewState.PENDING, false, false);
-        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 6, QuizQuestionReviewState.EXCLUDED, true, false);
+        QuizQuestionPoolItem accepted = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem flagged = withFlaggedDecision(saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 2));
+        QuizQuestionPoolItem repaired = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 3);
+        repaired.setDecision(new QuizQuestionFilterDecisionDTO(true, 1.0, List.of(new QuizQuestionFilterVerdictDTO(QuizQuestionFailureMode.EXPLANATION, 0, false, "Repaired: b")),
+                "repaired", true));
+        itemRepository.save(repaired);
+        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 4, QuizQuestionReviewState.PENDING, false);
+        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 5, QuizQuestionReviewState.EXCLUDED, true);
+        saveJudgedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 6, QuizQuestionReviewState.EXCLUDED, false);
+        QuizQuestionPoolItem withoutQuestion = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 7);
+        withoutQuestion.setQuestion(null);
+        itemRepository.save(withoutQuestion);
 
         List<QuizQuestionPoolSelectionCandidateDTO> candidates = request.getList("/api/hyperion/courses/" + courseId + "/quiz-question-pool/selection-candidates", HttpStatus.OK,
                 QuizQuestionPoolSelectionCandidateDTO.class);
@@ -910,12 +1355,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         assertThat(candidates).containsExactly(new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
                 QuizQuestionDifficulty.MEDIUM, 3));
-        assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(approved.getId(), unreviewed.getId(), approvedDespiteRejection.getId());
+        assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(accepted.getId(), flagged.getId(), repaired.getId());
     }
 
     @Test
     void shouldKeepAnExclusionMadeWhileADrawIsRecorded() {
-        QuizQuestionPoolItem item = saveApprovedItem(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem item = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
         QuizQuestionPoolItem drawn = itemRepository.findByIdElseThrow(item.getId());
         itemRepository.updateReviewState(item.getId(), QuizQuestionReviewState.EXCLUDED, ZonedDateTime.now());
 
@@ -971,7 +1416,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         userUtilService.enrollUserInCourse(userUtilService.getUserByLogin(TEST_PREFIX + "editor1"), other, CourseRole.EDITOR);
 
         request.putWithResponseBody("/api/hyperion/courses/" + other.getId() + "/quiz-question-pool/questions/" + item.getId() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.NOT_FOUND);
+                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.NOT_FOUND);
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
     }
 
@@ -982,7 +1427,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem item = savePendingItem(courseId);
 
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.BAD_REQUEST);
+                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.BAD_REQUEST);
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getReviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
     }
 
@@ -1018,10 +1463,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         saveJudgedItem(courseId);
         savePendingItem(courseId, firstCompetency.getId(), 1);
-        QuizQuestionPoolItem ofOtherCompetency = savePendingItem(courseId, firstCompetency.getId() + 1, 0);
+        QuizQuestionPoolItem ofOtherCompetency = savePendingItem(courseId, firstCompetency.getId() + 1, 2);
 
         LinkedMultiValueMap<String, String> ofFirst = new LinkedMultiValueMap<>();
-        ofFirst.add("competencyId", String.valueOf(firstCompetency.getId()));
+        ofFirst.add("competencyIds", String.valueOf(firstCompetency.getId()));
         QuizQuestionPoolDeletionDTO deleted = request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", ofFirst, null,
                 QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
         assertThat(deleted.deleted()).isEqualTo(2);
@@ -1031,6 +1476,113 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
         assertThat(rest.deleted()).isEqualTo(1);
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).totalCount()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldListAndDeleteTheQuestionsOfCompetenciesWithinLectureUnitsAndOfLectureUnitsAlone() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String questions = pool() + "/questions";
+        long otherCompetencyId = firstCompetency.getId() + 1;
+        QuizQuestionPoolItem inUnit = inPool(savePendingItem(courseId, firstCompetency.getId(), 1));
+        QuizQuestionPoolItem ofOtherCompetencyInUnit = inPool(savePendingItem(courseId, otherCompetencyId, 2));
+        QuizQuestionPoolItem inOtherUnit = inPool(savePendingItemOfUnit(firstCompetency.getId(), slideDeckUnit.getId(), 3));
+        QuizQuestionPoolItem pendingInUnit = savePendingItem(courseId, firstCompetency.getId(), 4);
+        QuizQuestionPoolItem rejectedInUnit = saveJudgedItem(SINGLE_CHOICE, 5, QuizQuestionReviewState.PENDING, false);
+
+        QuizQuestionPoolPageDTO ofUnit = request.get(questions + "?lectureUnitIds=" + firstTextUnit.getId(), HttpStatus.OK, QuizQuestionPoolPageDTO.class);
+        assertThat(ofUnit.items()).as("the questions of the pool, but not those still pending or rejected").extracting(QuizQuestionPoolItemDTO::id)
+                .containsExactlyInAnyOrder(inUnit.getId(), ofOtherCompetencyInUnit.getId());
+        assertThat(ofUnit.competencies()).as("the filters leave the competencies of the whole pool").hasSize(2);
+        QuizQuestionPoolPageDTO ofCompetencyInUnit = request.get(questions + "?competencyIds=" + firstCompetency.getId() + "&lectureUnitIds=" + firstTextUnit.getId(),
+                HttpStatus.OK, QuizQuestionPoolPageDTO.class);
+        assertThat(ofCompetencyInUnit.totalCount()).isEqualTo(1);
+        assertThat(ofCompetencyInUnit.items()).extracting(QuizQuestionPoolItemDTO::id).containsExactly(inUnit.getId());
+
+        // a question matches when it assesses any of the competencies and belongs to any of the lecture units
+        assertThat(idsOf(questions + "?competencyIds=" + firstCompetency.getId() + "&competencyIds=" + otherCompetencyId)).containsExactlyInAnyOrder(inUnit.getId(),
+                ofOtherCompetencyInUnit.getId(), inOtherUnit.getId());
+        assertThat(idsOf(questions + "?lectureUnitIds=" + firstTextUnit.getId() + "&lectureUnitIds=" + slideDeckUnit.getId())).containsExactlyInAnyOrder(inUnit.getId(),
+                ofOtherCompetencyInUnit.getId(), inOtherUnit.getId());
+        assertThat(idsOf(questions + "?competencyIds=" + otherCompetencyId + "&lectureUnitIds=" + firstTextUnit.getId() + "&lectureUnitIds=" + slideDeckUnit.getId()))
+                .containsExactly(ofOtherCompetencyInUnit.getId());
+        assertThat(idsOf(questions + "?competencyIds=" + firstCompetency.getId() + "&competencyIds=" + otherCompetencyId + "&lectureUnitIds=" + slideDeckUnit.getId()))
+                .containsExactly(inOtherUnit.getId());
+
+        QuizQuestionPoolDeletionDTO deleted = deleteQuestions(
+                params("competencyIds", firstCompetency.getId(), "competencyIds", otherCompetencyId, "lectureUnitIds", firstTextUnit.getId()));
+
+        assertThat(deleted.deleted()).as("the questions of either competency in the unit, also those the list does not show").isEqualTo(4);
+        assertThat(itemRepository.findAllById(List.of(inUnit.getId(), ofOtherCompetencyInUnit.getId(), pendingInUnit.getId(), rejectedInUnit.getId()))).isEmpty();
+        assertThat(itemRepository.findById(inOtherUnit.getId())).isPresent();
+
+        // without a competency, the deletion takes every question of the lecture units, whatever it assesses and in every state
+        QuizQuestionPoolItem ofOtherCompetencyInOtherUnit = savePendingItemOfUnit(otherCompetencyId, slideDeckUnit.getId(), 6);
+        QuizQuestionPoolItem keptInUnit = savePendingItem(courseId, firstCompetency.getId(), 7);
+        assertThat(deleteQuestions(params("lectureUnitIds", slideDeckUnit.getId())).deleted()).isEqualTo(2);
+        assertThat(itemRepository.findAllById(List.of(inOtherUnit.getId(), ofOtherCompetencyInOtherUnit.getId()))).isEmpty();
+        assertThat(itemRepository.findById(keptInUnit.getId())).isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldPageTheFilteredQuestionsWithinTheMatchingOnes() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        long otherCompetencyId = firstCompetency.getId() + 1;
+        List<Long> matching = new ArrayList<>();
+        for (int index = 1; index <= 3; index++) {
+            // the questions of the filters lie between others, which a page must skip rather than count
+            matching.add(inPool(savePendingItem(courseId, firstCompetency.getId(), 2 * index)).getId());
+            inPool(savePendingItem(courseId, otherCompetencyId, 2 * index + 1));
+            inPool(savePendingItemOfUnit(firstCompetency.getId(), slideDeckUnit.getId(), 10 + index));
+        }
+        String filtered = pool() + "/questions?competencyIds=" + firstCompetency.getId() + "&lectureUnitIds=" + firstTextUnit.getId() + "&size=2";
+
+        QuizQuestionPoolPageDTO first = request.get(filtered + "&page=0", HttpStatus.OK, QuizQuestionPoolPageDTO.class);
+        QuizQuestionPoolPageDTO second = request.get(filtered + "&page=1", HttpStatus.OK, QuizQuestionPoolPageDTO.class);
+
+        assertThat(first.totalCount()).isEqualTo(3);
+        assertThat(second.totalCount()).isEqualTo(3);
+        assertThat(first.items()).extracting(QuizQuestionPoolItemDTO::id).hasSize(2).isSubsetOf(matching);
+        assertThat(second.items()).as("the rest of the matching questions, none of the others").extracting(QuizQuestionPoolItemDTO::id).hasSize(1).isSubsetOf(matching)
+                .doesNotContainAnyElementsOf(first.items().stream().map(QuizQuestionPoolItemDTO::id).toList());
+    }
+
+    /** The ids of the questions one page of the list holds. */
+    private List<Long> idsOf(String path) throws Exception {
+        List<QuizQuestionPoolItemDTO> items = request.get(path, HttpStatus.OK, QuizQuestionPoolPageDTO.class).items();
+        return items == null ? List.of() : items.stream().map(QuizQuestionPoolItemDTO::id).toList();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldRefuseToDeleteInALectureUnitOutsideTheCourseOrDuringABuild() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        String questions = "/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions";
+        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), 1);
+
+        Course other = CourseFactory.generateMinimalCourse();
+        other.setTitle("Hyperion Pool Other Course");
+        other = courseRepository.save(other);
+        LectureUnit unitOfOtherCourse = lectureUtilService.createTextUnit(lectureUtilService.createLecture(other));
+        LinkedMultiValueMap<String, String> ofOtherCourse = new LinkedMultiValueMap<>();
+        ofOtherCourse.add("competencyIds", String.valueOf(firstCompetency.getId()));
+        ofOtherCourse.add("lectureUnitIds", String.valueOf(firstTextUnit.getId()));
+        ofOtherCourse.add("lectureUnitIds", String.valueOf(unitOfOtherCourse.getId()));
+        request.delete(questions, HttpStatus.NOT_FOUND, ofOtherCourse);
+
+        LinkedMultiValueMap<String, String> scope = new LinkedMultiValueMap<>();
+        scope.add("competencyIds", String.valueOf(firstCompetency.getId()));
+        scope.add("lectureUnitIds", String.valueOf(firstTextUnit.getId()));
+        String leaseToken = buildService.tryStart(courseId);
+        assertThat(leaseToken).isNotNull();
+        try {
+            request.delete(questions, HttpStatus.CONFLICT, scope);
+        }
+        finally {
+            buildService.release(courseId, leaseToken);
+        }
+        assertThat(itemRepository.findById(item.getId())).isPresent();
     }
 
     @Test
@@ -1051,12 +1603,92 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem item = saveJudgedItem(courseId);
 
         request.putWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + item.getId() + "/review",
-                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.APPROVED), QuizQuestionPoolItemDTO.class, HttpStatus.FORBIDDEN);
+                new QuizQuestionPoolReviewDTO(QuizQuestionReviewState.EXCLUDED), QuizQuestionPoolItemDTO.class, HttpStatus.FORBIDDEN);
     }
 
+    private String questionPath(long itemId) {
+        return "/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions/" + itemId;
+    }
+
+    private String pool() {
+        return "/api/hyperion/courses/" + courseId + "/quiz-question-pool";
+    }
+
+    private ResultActions startBuild() throws Exception {
+        return request.performMvcRequest(post(pool() + "/build")).andExpect(status().isAccepted());
+    }
+
+    private void build() throws Exception {
+        startBuild();
+        awaitBuild();
+    }
+
+    /** Builds the pool and expects the build to enqueue the given number of items. */
+    private void build(int enqueued) throws Exception {
+        startBuild().andExpect(jsonPath("$.enqueued").value(enqueued));
+        awaitBuild();
+    }
+
+    private QuizQuestionPoolPlanDTO plan() throws Exception {
+        return request.get(pool() + "/plan", HttpStatus.OK, QuizQuestionPoolPlanDTO.class);
+    }
+
+    private HyperionCourseSettingsDTO putSettings(HyperionCourseSettingsDTO settings) throws Exception {
+        return request.putWithResponseBody(pool() + "/settings", settings, HyperionCourseSettingsDTO.class, HttpStatus.OK);
+    }
+
+    private List<QuizQuestionPoolLectureUnitDTO> lectureUnits() throws Exception {
+        return request.getList(pool() + "/lecture-units", HttpStatus.OK, QuizQuestionPoolLectureUnitDTO.class);
+    }
+
+    /** The only entry of the given lecture unit in the list of lecture units. */
+    private QuizQuestionPoolLectureUnitDTO lectureUnit(long lectureUnitId) throws Exception {
+        List<QuizQuestionPoolLectureUnitDTO> units = lectureUnits().stream().filter(unit -> unit.lectureUnitId().equals(lectureUnitId)).toList();
+        assertThat(units).hasSize(1);
+        return units.getFirst();
+    }
+
+    private QuizQuestionPoolLectureUnitRelevanceDTO relevance(long lectureUnitId, boolean excluded) throws Exception {
+        return request.putWithResponseBody(pool() + "/lecture-units/" + lectureUnitId + "/relevance", new QuizQuestionPoolLectureUnitRelevanceDTO(excluded),
+                QuizQuestionPoolLectureUnitRelevanceDTO.class, HttpStatus.OK);
+    }
+
+    private QuizQuestionPoolItemDTO review(long itemId, QuizQuestionReviewState reviewState) throws Exception {
+        return request.putWithResponseBody(questionPath(itemId) + "/review", new QuizQuestionPoolReviewDTO(reviewState), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
+    }
+
+    private QuizQuestionPoolDeletionDTO deleteQuestions(LinkedMultiValueMap<String, String> scope) throws Exception {
+        return request.delete(pool() + "/questions", scope, null, QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
+    }
+
+    /** Draws the given number of questions of the first competency, from the given lecture units or from all when they are null. */
+    private QuizQuestionPoolSelectionDTO select(List<Long> lectureUnitIds, int count) throws Exception {
+        return request.postWithResponseBody(pool() + "/select", new QuizQuestionPoolSelectionRequestDTO(List.of(firstCompetency.getId()), lectureUnitIds, count, null, null),
+                QuizQuestionPoolSelectionDTO.class, HttpStatus.OK);
+    }
+
+    /** Query parameters from alternating names and values. */
+    private static LinkedMultiValueMap<String, String> params(Object... namesAndValues) {
+        LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        for (int index = 0; index < namesAndValues.length; index += 2) {
+            params.add((String) namesAndValues[index], String.valueOf(namesAndValues[index + 1]));
+        }
+        return params;
+    }
+
+    /** A pending single-choice item of the given competency and lecture unit at the given index. */
+    private QuizQuestionPoolItem savePendingItemOfUnit(long competencyId, long lectureUnitId, int itemIndex) {
+        QuizQuestionPoolItem item = savePendingItem(courseId, competencyId, itemIndex);
+        item.setLectureUnitId(lectureUnitId);
+        return itemRepository.save(item);
+    }
+
+    /** Sends the edit and expects it to be refused for the given defect of a generated question. */
+    /** A question of the given course that the filter accepted. */
     private QuizQuestionPoolItem saveJudgedItem(long ownerCourseId) {
         QuizQuestionPoolItem item = savePendingItem(ownerCourseId);
         item.setState(QuizQuestionPoolItemState.FILTERED);
+        item.setAccepted(true);
         return itemRepository.save(item);
     }
 
@@ -1065,38 +1697,81 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     }
 
     private QuizQuestionPoolItem savePendingItem(long ownerCourseId, long competencyId, int itemIndex) {
+        return savePendingItem(ownerCourseId, competencyId, itemIndex, QuizQuestionGenerationType.SINGLE_CHOICE);
+    }
+
+    /** A pending item of the first text unit; the cell and the index are unique, so every item of a cell needs its own index. */
+    private QuizQuestionPoolItem savePendingItem(long ownerCourseId, long competencyId, int itemIndex, QuizQuestionGenerationType type) {
         QuizQuestionPoolItem item = new QuizQuestionPoolItem();
         item.setCourse(courseRepository.findByIdElseThrow(ownerCourseId));
-        item.setCompetencyId(competencyId);
+        item.setCompetencyIds(Set.of(competencyId));
         item.setLectureUnitId(firstTextUnit.getId());
         item.setLanguage(QuizQuestionGenerationLanguage.EN);
-        item.setQuestionType(QuizQuestionGenerationType.SINGLE_CHOICE);
+        item.setQuestionType(type);
         item.setDifficulty(QuizQuestionDifficulty.MEDIUM);
         item.setItemIndex(itemIndex);
         return itemRepository.save(item);
     }
 
-    private QuizQuestionPoolItem saveApprovedItem(QuizQuestionGenerationType type, int index) {
-        return saveJudgedItem(type, index, QuizQuestionReviewState.APPROVED, true, false);
+    /** Makes the item a question of the pool: one the filter accepted, with a question. */
+    private QuizQuestionPoolItem inPool(QuizQuestionPoolItem item) {
+        item.setState(QuizQuestionPoolItemState.FILTERED);
+        item.setAccepted(true);
+        item.setQuestion(new GeneratedQuizQuestionDTO(item.getQuestionType(), "Question " + item.getItemIndex(), "What about " + item.getItemIndex() + "?",
+                List.of(new GeneratedQuizAnswerOptionDTO("A", true, null, null), new GeneratedQuizAnswerOptionDTO("B", false, null, null)), null, "Because."));
+        return itemRepository.save(item);
     }
 
-    private QuizQuestionPoolItem saveJudgedItem(QuizQuestionGenerationType type, int index, QuizQuestionReviewState reviewState, boolean accepted, boolean flagged) {
-        QuizQuestionPoolItem item = savePendingItem(courseId);
-        item.setQuestionType(type);
-        item.setItemIndex(index);
+    /** A question the filter accepted and no instructor excluded, which practice and quizzes use. */
+    private QuizQuestionPoolItem saveItemInUse(QuizQuestionGenerationType type, int index) {
+        return saveJudgedItem(type, index, QuizQuestionReviewState.PENDING, true);
+    }
+
+    private QuizQuestionPoolItem saveJudgedItem(QuizQuestionGenerationType type, int index, QuizQuestionReviewState reviewState, boolean accepted) {
+        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), index, type);
         item.setState(QuizQuestionPoolItemState.FILTERED);
         item.setReviewState(reviewState);
         item.setAccepted(accepted);
-        item.setFlagged(flagged);
         item.setQuestion(new GeneratedQuizQuestionDTO(type, "Question " + index, "What about " + index + "?",
                 List.of(new GeneratedQuizAnswerOptionDTO("A", true, null, null), new GeneratedQuizAnswerOptionDTO("B", false, null, null)), null, "Because."));
         return itemRepository.save(item);
+    }
+
+    /** Gives the item the decision of the earlier filter, which accepted questions with a factual-error severity of 0.2 that flags them. */
+    private QuizQuestionPoolItem withFlaggedDecision(QuizQuestionPoolItem item) {
+        item.setDecision(
+                new QuizQuestionFilterDecisionDTO(true, 0.8, List.of(new QuizQuestionFilterVerdictDTO(QuizQuestionFailureMode.FACTUAL_ERROR, 0.2, false, "a")), "checked", null));
+        return itemRepository.save(item);
+    }
+
+    private void withTestedLines(QuizQuestionPoolItem item, String... testedLines) {
+        item.setTestedLines(List.of(testedLines));
+        itemRepository.save(item);
     }
 
     private List<QuizQuestionPoolItemDTO> questionsOfUnit(Long lectureUnitId) throws Exception {
         QuizQuestionPoolPageDTO page = request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?size=" + HyperionQuizQuestionPoolService.MAX_PAGE_SIZE,
                 HttpStatus.OK, QuizQuestionPoolPageDTO.class);
         return page.items() == null ? List.of() : page.items().stream().filter(item -> item.lectureUnitId().equals(lectureUnitId)).toList();
+    }
+
+    /** The items of a lecture unit of the test course, with the section each question was generated on. */
+    private List<QuizQuestionPoolItem> itemsOfUnit(long lectureUnitId) {
+        return itemRepository.findAll().stream().filter(item -> item.getCourse().getId() == courseId && item.getLectureUnitId() == lectureUnitId).toList();
+    }
+
+    /** The user prompts of the generation calls so far, in order. */
+    private List<String> generationPrompts() {
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(azureOpenAiChatModel, atLeastOnce()).call(prompts.capture());
+        return prompts.getAllValues().stream().map(prompt -> text(prompt, UserMessage.class)).filter(user -> NUMBER_OF_QUESTIONS.matcher(user).find()).toList();
+    }
+
+    /** The page of a slide line such as {@code p14.1}. */
+    private static int slidePage(String lineId) {
+        Matcher page = SLIDE_PAGE.matcher(lineId);
+        assertThat(page.find()).isTrue();
+        return Integer.parseInt(page.group(1));
     }
 
     private void awaitBuild() {
@@ -1111,24 +1786,45 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         return new ChatResponse(List.of(new Generation(new AssistantMessage(content))));
     }
 
-    /** A question whose first {@code correctCount} options are correct. */
-    private static String question(String type, String title, int correctCount) {
+    /** A question whose first {@code correctCount} options are correct and that tests the given lines, written as JSON strings. */
+    private static String question(String type, String title, int correctCount, String testedLines) {
         return """
                 { "type": "%s", "title": "%s", "questionText": "Which statement about %s holds?",
                   "options": [ { "text": "First claim", "correct": %s }, { "text": "Second claim", "correct": %s },
                                { "text": "Third claim", "correct": %s }, { "text": "Fourth claim", "correct": %s } ],
-                  "explanation": "Because the marked claims follow from the material." }
-                """.formatted(type, title, title, correctCount >= 1, correctCount >= 2, correctCount >= 3, correctCount >= 4);
+                  "explanation": "Because the marked claims follow from the material.", "lines": [%s] }
+                """.formatted(type, title, title, correctCount >= 1, correctCount >= 2, correctCount >= 3, correctCount >= 4, testedLines);
     }
 
-    private static String verdict(double factualError) {
-        return """
-                { "rationale": "checked", "modes": [
-                  { "mode": "FACTUAL_ERROR", "severity": %s, "triggered": false, "justification": "a" },
-                  { "mode": "AMBIGUOUS_CORRECT_ANSWER", "severity": 0.0, "triggered": false, "justification": "b" },
-                  { "mode": "OFF_TOPIC", "severity": 0.0, "triggered": false, "justification": "c" },
-                  { "mode": "NEAR_DUPLICATE", "severity": 0.9, "triggered": false, "justification": "d" },
-                  { "mode": "ILL_FORMED_DISTRACTORS", "severity": 0.0, "triggered": false, "justification": "e" } ] }
-                """.formatted(factualError);
+    /**
+     * Answers a filter call: every question titled "Reject …" is rejected for a wrong key, every question titled "Flag …" is repaired into a
+     * question titled "Repaired …" with one correct option, and every other question is accepted.
+     */
+    private static String verdicts(String user) {
+        List<String> results = new ArrayList<>();
+        Matcher question = FILTERED_QUESTION.matcher(user);
+        while (question.find()) {
+            String id = "Q" + question.group(1);
+            String title = question.group(2);
+            if (title.startsWith("Reject")) {
+                results.add("""
+                        { "id": "%s", "solved": "B", "verdict": "REJECT", "issues": ["KEY"], "reason": "The key is wrong." }""".formatted(id));
+            }
+            else if (title.startsWith("Flag")) {
+                results.add(
+                        """
+                                { "id": "%s", "solved": "A", "verdict": "REPAIR", "issues": ["EXPLANATIONS"], "reason": "An explanation was wrong.",
+                                  "repaired": { "title": "Repaired %s", "questionText": "Which statement about the repaired question holds?",
+                                    "options": [ { "text": "First claim", "correct": true, "explanation": "It holds." }, { "text": "Second claim", "correct": false, "explanation": "It does not." },
+                                                 { "text": "Third claim", "correct": false, "explanation": "It does not." }, { "text": "Fourth claim", "correct": false, "explanation": "It does not." } ],
+                                    "explanation": "Because the first claim follows from the material." } }"""
+                                .formatted(id, title));
+            }
+            else {
+                results.add("""
+                        { "id": "%s", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" }""".formatted(id));
+            }
+        }
+        return "{ \"results\": [" + String.join(",", results) + "] }";
     }
 }

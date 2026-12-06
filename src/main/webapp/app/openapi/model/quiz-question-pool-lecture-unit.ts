@@ -25,14 +25,10 @@ export interface QuizQuestionPoolLectureUnit {
     lectureTitle?: string;
     /** Whether an instructor excluded the unit from generation */
     excluded?: boolean;
-    /** Whether approved questions of the unit were generated from material that has changed since */
-    materialChanged?: boolean;
     /** Questions the pool holds for the unit */
     questionCount?: number;
-    /** Approved questions of the unit */
-    approvedCount?: number;
-    /** When the unit was last built, absent before the first build */
-    lastBuiltAt?: string;
+    /** Slide pages of the unit on which a question of the pool for use tests a line; absent for a text and before a build counted the unit\'s slides */
+    slidesWithQuestions?: number;
     /** Slide pages of the unit that hold something to test; absent for a text and before a build counted the unit\'s slides */
     testableSlides?: number;
 }

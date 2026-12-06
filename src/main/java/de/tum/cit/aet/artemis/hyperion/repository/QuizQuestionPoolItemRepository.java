@@ -3,6 +3,10 @@ package de.tum.cit.aet.artemis.hyperion.repository;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Conditional;
@@ -17,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
@@ -25,9 +28,13 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO;
 
 /**
  * Spring Data repository for the quiz question pool.
@@ -57,46 +64,98 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
                 AND restrictedSlide.id IS NULL
             """;
 
-    String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + """
+    /**
+     * The condition under which a question belongs to the pool, whether it is in use or an instructor excluded it: the filter judged it and
+     * accepted it, which includes a question it repaired, and it has a question. Questions the filter rejected and questions still being
+     * generated or judged stay stored but are not part of the pool.
+     */
+    String IN_POOL = """
                 AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
-                AND item.materialChanged = FALSE
+                AND item.accepted = TRUE
                 AND item.question IS NOT NULL
-                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
-                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
             """;
 
     /**
-     * Returns one page of a course's items in pool order, optionally only those of one competency.
+     * The condition under which a pool question is used, in student practice and in quizzes: it belongs to the pool (see {@link #IN_POOL})
+     * and no instructor excluded it. A change of a unit's material deletes the unit's questions.
+     */
+    String IN_USE = IN_POOL + """
+                AND item.reviewState <> de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.EXCLUDED
+            """;
+
+    String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + IN_USE;
+
+    /**
+     * The condition under which an item assesses at least one of the competencies {@code :competencyIds}, unless {@code :anyCompetency} lifts
+     * the restriction, and belongs to one of the lecture units {@code :lectureUnitIds}, unless {@code :anyLectureUnit} lifts it. A lifted
+     * restriction takes {@code null} for its list, so that no query binds an empty list.
+     */
+    String MATCHES_FILTERS = """
+                AND (:anyCompetency = TRUE OR EXISTS (SELECT competency FROM QuizQuestionPoolItem owner JOIN owner.competencyIds competency
+                    WHERE owner.id = item.id AND competency IN :competencyIds))
+                AND (:anyLectureUnit = TRUE OR item.lectureUnitId IN :lectureUnitIds)
+            """;
+
+    /**
+     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}), in use or excluded, in pool order: those that assess at least
+     * one of the given competencies and belong to one of the given lecture units. An empty collection restricts nothing.
      *
-     * @param courseId     the course
-     * @param competencyId the competency to restrict to, or {@code null} for the whole pool
-     * @param pageable     the page to return
+     * @param courseId       the course
+     * @param competencyIds  the competencies of which a question assesses at least one, or none for every competency
+     * @param lectureUnitIds the lecture units to one of which a question belongs, or none for every lecture unit
+     * @param pageable       the page to return
+     * @return the page
+     */
+    default Page<QuizQuestionPoolItem> findPoolPageForCourse(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds, Pageable pageable) {
+        return findPoolPageMatchingFilters(courseId, competencyIds.isEmpty(), nullIfEmpty(competencyIds), lectureUnitIds.isEmpty(), nullIfEmpty(lectureUnitIds), pageable);
+    }
+
+    /**
+     * Returns one page of the questions of a course's pool (see {@link #IN_POOL}) that match the filters (see {@link #MATCHES_FILTERS}), in pool
+     * order.
+     *
+     * @param courseId       the course
+     * @param anyCompetency  whether every competency matches
+     * @param competencyIds  the competencies of which a question assesses at least one, or {@code null} when every competency matches
+     * @param anyLectureUnit whether every lecture unit matches
+     * @param lectureUnitIds the lecture units to one of which a question belongs, or {@code null} when every lecture unit matches
+     * @param pageable       the page to return
      * @return the page
      */
     @Query(value = """
             SELECT item
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND (:competencyId IS NULL OR item.competencyId = :competencyId)
-            ORDER BY item.competencyId, item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
+            WHERE item.course.id = :courseId
+            """ + MATCHES_FILTERS + IN_POOL + """
+            ORDER BY item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
             """, countQuery = """
             SELECT COUNT(item)
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND (:competencyId IS NULL OR item.competencyId = :competencyId)
-            """)
-    Page<QuizQuestionPoolItem> findPageForCourse(@Param("courseId") long courseId, @Param("competencyId") @Nullable Long competencyId, Pageable pageable);
+            WHERE item.course.id = :courseId
+            """ + MATCHES_FILTERS + IN_POOL)
+    Page<QuizQuestionPoolItem> findPoolPageMatchingFilters(@Param("courseId") long courseId, @Param("anyCompetency") boolean anyCompetency,
+            @Param("competencyIds") @Nullable Collection<Long> competencyIds, @Param("anyLectureUnit") boolean anyLectureUnit,
+            @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds, Pageable pageable);
+
+    /** The ids, or {@code null} for none, so that a query binds no empty list. */
+    private static @Nullable Collection<Long> nullIfEmpty(Collection<Long> ids) {
+        return ids.isEmpty() ? null : ids;
+    }
 
     /**
-     * Finds lightweight candidate metadata for all items of a course that are eligible for adaptive practice quizzing: the same review rules as
-     * {@link #findAllForSelection} apply, and the item's source material must be fully visible to students.
-     * Selects only ID, competency ID, and difficulty to avoid loading full question JSON for candidates that are not sampled.
+     * Finds lightweight candidate metadata for all items of a course that are eligible for adaptive practice quizzing: items in use (see
+     * {@link #IN_USE}) whose source material is fully visible to students.
+     * Selects only ID, competency ID, and difficulty to avoid loading full question JSON for candidates that are not sampled. A question
+     * that assesses several competencies is a candidate once, under the competency with the lowest id.
      *
      * @param courseId the course ID
      * @return the list of lightweight practice-eligible candidate DTOs
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO(item.id, item.competencyId, item.difficulty)
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO(item.id,
+                (SELECT MIN(competency) FROM QuizQuestionPoolItem owner JOIN owner.competencyIds competency WHERE owner.id = item.id), item.difficulty)
             """ + PRACTICE_ELIGIBLE_ITEMS + """
-            ORDER BY item.competencyId, item.difficulty, item.itemIndex
+            ORDER BY item.lectureUnitId, item.difficulty, item.itemIndex
             """)
     List<QuizQuestionPoolCandidateDTO> findAllPracticeEligibleCandidatesByCourseId(@Param("courseId") long courseId);
 
@@ -134,82 +193,65 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
-     * Returns one page of the items flagged for review, those awaiting a decision first and then in pool order.
+     * Deletes every item of a course.
      *
      * @param courseId the course
-     * @param pageable the page to return
-     * @return the page
-     */
-    @Query(value = """
-            SELECT item
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.flagged = TRUE
-            ORDER BY CASE WHEN item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING THEN 0 ELSE 1 END, item.competencyId,
-                item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
-            """, countQuery = """
-            SELECT COUNT(item)
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.flagged = TRUE
-            """)
-    Page<QuizQuestionPoolItem> findFlaggedPageForCourse(@Param("courseId") long courseId, Pageable pageable);
-
-    /**
-     * Counts the items of a course that are flagged for review and still await a decision.
-     *
-     * @param courseId the course
-     * @return the number of such items
-     */
-    @Query("""
-            SELECT COUNT(item)
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.flagged = TRUE AND item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING
-            """)
-    long countFlaggedPendingForCourse(@Param("courseId") long courseId);
-
-    /**
-     * Finds the judged items of a course whose review flag has not been stored yet.
-     *
-     * @param courseId the course
-     * @param state    the judged state
-     * @return the items
-     */
-    @Query("""
-            SELECT item
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.state = :state AND item.flagged IS NULL
-            """)
-    List<QuizQuestionPoolItem> findAllWithoutFlagForCourse(@Param("courseId") long courseId, @Param("state") QuizQuestionPoolItemState state);
-
-    /**
-     * Stores the review flag of one item without touching its version, so that a build working on the item is not disturbed.
-     *
-     * @param itemId  the item
-     * @param flagged whether the item is flagged for review
-     * @return the number of updated rows
-     */
-    @Modifying
-    @Transactional // ok because of the update
-    @Query("""
-            UPDATE QuizQuestionPoolItem item
-            SET item.flagged = :flagged
-            WHERE item.id = :itemId AND item.flagged IS NULL
-            """)
-    int storeFlag(@Param("itemId") long itemId, @Param("flagged") boolean flagged);
-
-    /**
-     * Deletes every item of a course, or every item of one of its competencies.
-     *
-     * @param courseId     the course
-     * @param competencyId the competency to clear, or {@code null} for the whole pool
      * @return the number of deleted items
      */
     @Modifying
     @Transactional // ok because of the delete
     @Query("""
             DELETE FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND (:competencyId IS NULL OR item.competencyId = :competencyId)
+            WHERE item.course.id = :courseId
             """)
-    int deleteAllForCourse(@Param("courseId") long courseId, @Param("competencyId") @Nullable Long competencyId);
+    int deleteAllForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Finds the items of a course, in every state, that assess at least one of the given competencies, including items that also assess others,
+     * and belong to one of the given lecture units. An empty collection restricts nothing. A bulk delete cannot select them itself: it removes
+     * the items' competencies before the items, after which no item assesses the competencies any more.
+     *
+     * @param courseId       the course
+     * @param competencyIds  the competencies of which an item assesses at least one, or none for every competency
+     * @param lectureUnitIds the lecture units to one of which an item belongs, or none for every lecture unit
+     * @return the ids of the items
+     */
+    default List<Long> findIdsForCourse(long courseId, Collection<Long> competencyIds, Collection<Long> lectureUnitIds) {
+        return findIdsMatchingFilters(courseId, competencyIds.isEmpty(), nullIfEmpty(competencyIds), lectureUnitIds.isEmpty(), nullIfEmpty(lectureUnitIds));
+    }
+
+    /**
+     * Finds the items of a course, in every state, that match the filters (see {@link #MATCHES_FILTERS}).
+     *
+     * @param courseId       the course
+     * @param anyCompetency  whether every competency matches
+     * @param competencyIds  the competencies of which an item assesses at least one, or {@code null} when every competency matches
+     * @param anyLectureUnit whether every lecture unit matches
+     * @param lectureUnitIds the lecture units to one of which an item belongs, or {@code null} when every lecture unit matches
+     * @return the ids of the items
+     */
+    @Query("""
+            SELECT item.id
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + MATCHES_FILTERS)
+    List<Long> findIdsMatchingFilters(@Param("courseId") long courseId, @Param("anyCompetency") boolean anyCompetency,
+            @Param("competencyIds") @Nullable Collection<Long> competencyIds, @Param("anyLectureUnit") boolean anyLectureUnit,
+            @Param("lectureUnitIds") @Nullable Collection<Long> lectureUnitIds);
+
+    /**
+     * Deletes the given items.
+     *
+     * @param itemIds the items
+     * @return the number of deleted items
+     */
+    @Modifying
+    @Transactional // ok because of the delete
+    @Query("""
+            DELETE FROM QuizQuestionPoolItem item
+            WHERE item.id IN :itemIds
+            """)
+    int deleteAllByIdIn(@Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Deletes every item of a course that is in one state.
@@ -227,57 +269,87 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int deleteAllByCourseIdAndState(@Param("courseId") long courseId, @Param("state") QuizQuestionPoolItemState state);
 
     /**
-     * Lists the competencies that have items in a course's pool.
+     * Lists the competencies that the questions of a course's pool (see {@link #IN_POOL}) assess.
      *
      * @param courseId the course
      * @return the competency ids in ascending order
      */
     @Query("""
-            SELECT DISTINCT item.competencyId
+            SELECT DISTINCT competency
             FROM QuizQuestionPoolItem item
+                JOIN item.competencyIds competency
             WHERE item.course.id = :courseId
-            ORDER BY item.competencyId
+            """ + IN_POOL + """
+            ORDER BY competency
             """)
-    List<Long> findCompetencyIdsForCourse(@Param("courseId") long courseId);
+    List<Long> findPoolCompetencyIdsForCourse(@Param("courseId") long courseId);
 
     /**
-     * Finds the items of the given competencies that a quiz may draw from, least often drawn first: items in the given state whose material
-     * has not changed and that were approved, or that await a decision after the filter accepted them without flagging them for review.
+     * Lists the competencies each of the given items assesses, one row per item and competency.
+     *
+     * @param itemIds the items
+     * @return the pairs of item and competency; items without competencies are absent
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO(item.id, competency)
+            FROM QuizQuestionPoolItem item
+                JOIN item.competencyIds competency
+            WHERE item.id IN :itemIds
+            """)
+    List<QuizQuestionPoolItemCompetencyDTO> findCompetencyIdsByItemIds(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * Returns the competencies each of the given items assesses.
+     *
+     * @param itemIds the items
+     * @return the competency ids of every item that assesses at least one, in ascending order
+     */
+    default Map<Long, Set<Long>> findCompetencyIdsPerItem(Collection<Long> itemIds) {
+        if (itemIds.isEmpty()) {
+            return Map.of();
+        }
+        return findCompetencyIdsByItemIds(itemIds).stream().collect(Collectors.groupingBy(QuizQuestionPoolItemCompetencyDTO::itemId,
+                Collectors.mapping(QuizQuestionPoolItemCompetencyDTO::competencyId, Collectors.toCollection(TreeSet::new))));
+    }
+
+    /**
+     * Finds the items in use (see {@link #IN_USE}) that assess at least one of the given competencies, which a quiz may draw from, least often
+     * drawn first.
      *
      * @param courseId      the course
      * @param competencyIds the competencies to draw from
-     * @param state         the lifecycle state the items must have
      * @return the items ordered by selection count, then id
      */
     @Query("""
             SELECT item
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.competencyId IN :competencyIds AND item.state = :state AND item.materialChanged = FALSE
-                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
-                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            WHERE item.course.id = :courseId
+                AND EXISTS (SELECT competency FROM QuizQuestionPoolItem owner JOIN owner.competencyIds competency
+                    WHERE owner.id = item.id AND competency IN :competencyIds)
+            """ + IN_USE + """
             ORDER BY item.selectionCount, item.id
             """)
-    List<QuizQuestionPoolItem> findAllForSelection(@Param("courseId") long courseId, @Param("competencyIds") Collection<Long> competencyIds,
-            @Param("state") QuizQuestionPoolItemState state);
+    List<QuizQuestionPoolItem> findAllForSelection(@Param("courseId") long courseId, @Param("competencyIds") Collection<Long> competencyIds);
 
     /**
-     * Counts the items of a course per cell whose material is unchanged, together with the highest index any item of the cell uses.
-     * Cells without items are absent from the result.
+     * Counts the items of a course per cell, together with the highest index any item of the cell uses. Cells without items are absent from
+     * the result.
      *
      * @param courseId the course
      * @return one entry per cell that holds at least one item
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO(item.competencyId, item.lectureUnitId, item.language, item.questionType, item.difficulty,
-                SUM(CASE WHEN item.materialChanged = FALSE THEN 1 ELSE 0 END), MAX(item.itemIndex))
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO(item.lectureUnitId, item.language, item.questionType, item.difficulty,
+                COUNT(item), MAX(item.itemIndex))
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId
-            GROUP BY item.competencyId, item.lectureUnitId, item.language, item.questionType, item.difficulty
+            GROUP BY item.lectureUnitId, item.language, item.questionType, item.difficulty
             """)
     List<QuizQuestionPoolCellCountDTO> countByCellForCourse(@Param("courseId") long courseId);
 
     /**
-     * Finds the items of a course in a state, ordered by cell and index, so the first result names the next cell to work on.
+     * Finds the items of a course in a state, ordered by cell and index, so the first result names the cell whose generated items the filter
+     * checks next.
      *
      * @param courseId the course
      * @param state    the state to look for
@@ -288,20 +360,71 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             SELECT item
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId AND item.state = :state
-            ORDER BY item.competencyId, item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
+            ORDER BY item.lectureUnitId, item.language, item.questionType, item.difficulty, item.itemIndex
             """)
     List<QuizQuestionPoolItem> findAllByCourseIdAndState(@Param("courseId") long courseId, @Param("state") QuizQuestionPoolItemState state, Pageable pageable);
 
+    /**
+     * Finds the items of one lecture unit, language and question type that are in a state, over all difficulties.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param language      the language
+     * @param questionType  the question type
+     * @param state         the state to look for
+     * @return the items ordered by difficulty, then index
+     */
     @Query("""
             SELECT item
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.competencyId = :competencyId AND item.lectureUnitId = :lectureUnitId AND item.language = :language
-                AND item.questionType = :questionType AND item.difficulty = :difficulty AND item.state = :state
-            ORDER BY item.itemIndex
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.language = :language AND item.questionType = :questionType
+                AND item.state = :state
+            ORDER BY item.difficulty, item.itemIndex
             """)
-    List<QuizQuestionPoolItem> findAllInCellWithState(@Param("courseId") long courseId, @Param("competencyId") long competencyId, @Param("lectureUnitId") long lectureUnitId,
+    List<QuizQuestionPoolItem> findAllOfUnitWithState(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId,
             @Param("language") QuizQuestionGenerationLanguage language, @Param("questionType") QuizQuestionGenerationType questionType,
-            @Param("difficulty") QuizQuestionDifficulty difficulty, @Param("state") QuizQuestionPoolItemState state, Pageable pageable);
+            @Param("state") QuizQuestionPoolItemState state);
+
+    /**
+     * Lists the lecture units, languages and question types of a course that have pending items, each with the lecture of its unit, the
+     * lecture's start date and the unit's place in the lecture, so that a build can work through the course in its order. Deleting a lecture
+     * unit deletes its items, so every listed unit exists.
+     *
+     * @param courseId the course
+     * @return one entry per lecture unit, language and question type with pending items, in no particular order
+     */
+    @Query("""
+            SELECT DISTINCT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO(item.lectureUnitId, item.language, item.questionType, lecture.id,
+                lecture.startDate, lectureUnit.lectureUnitOrder)
+            FROM QuizQuestionPoolItem item
+                JOIN LectureUnit lectureUnit ON lectureUnit.id = item.lectureUnitId
+                JOIN lectureUnit.lecture lecture
+            WHERE item.course.id = :courseId AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.PENDING
+            """)
+    List<QuizQuestionPoolPendingUnitDTO> findPendingUnits(@Param("courseId") long courseId);
+
+    /**
+     * Finds where the questions of one lecture unit, language and question type lie: the lines each question tests and the section of the
+     * unit it was generated on. Every item that holds a question counts, from its generation on: generated, judged, accepted or rejected, in use
+     * or excluded, edited, and also one whose verdict was unusable; an item that waits for generation, is being generated or failed it does not.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param language      the language
+     * @param questionType  the question type
+     * @return one entry per question
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO(item.testedLines, item.sectionFirstPage, item.sectionLastPage)
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.language = :language AND item.questionType = :questionType
+                AND item.question IS NOT NULL
+                AND item.state IN (de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.GENERATED,
+                    de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERING, de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED,
+                    de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER)
+            """)
+    List<QuizQuestionPoolQuestionSectionDTO> findQuestionSections(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId,
+            @Param("language") QuizQuestionGenerationLanguage language, @Param("questionType") QuizQuestionGenerationType questionType);
 
     /**
      * Moves one item from an expected state into a claimed state.
@@ -364,6 +487,81 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("failure") String failure, @Param("now") ZonedDateTime now);
 
     /**
+     * The condition under which an item ended a build without a usable question: its generation or its filtering failed for good, other
+     * than through a failed call ({@code :callFailed}) or an unusable verdict ({@code :filterUnusable}), which every build retries anyway, or
+     * the filter rejected its last question.
+     */
+    String FAILED_FOR_GOOD = """
+                AND ((item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_GENERATION AND item.failure <> :callFailed)
+                    OR (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER AND item.failure <> :filterUnusable)
+                    OR (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED AND item.accepted = FALSE))
+            """;
+
+    /**
+     * Gives the items of a course that ended fewer than {@code maxFailedBuilds} builds without a usable question (see {@link #FAILED_FOR_GOOD})
+     * a fresh start at generation: their question, its verdict and their attempts are cleared. An item whose filtering failed for good with a
+     * question is checked again instead, see {@link #reviveFailedForGoodToJudge}.
+     *
+     * @param courseId        the course
+     * @param callFailed      the failure of a failed generation call, which is not a failure for good
+     * @param filterUnusable  the failure of an unusable verdict, which is not a failure for good
+     * @param maxFailedBuilds the builds without a usable question after which an item is given up
+     * @param now             the update time
+     * @return the number of revived items
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.PENDING, item.generationAttempts = 0, item.filterAttempts = 0,
+                item.failure = NULL, item.question = NULL, item.decision = NULL, item.accepted = NULL, item.generatorModel = NULL, item.judgeModel = NULL,
+                item.testedLines = NULL, item.sectionFirstPage = NULL, item.sectionLastPage = NULL, item.updatedAt = :now, item.version = item.version + 1
+            WHERE item.course.id = :courseId AND item.failedBuilds < :maxFailedBuilds AND NOT (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER
+                AND item.question IS NOT NULL)
+            """
+            + FAILED_FOR_GOOD)
+    int reviveFailedForGoodToGenerate(@Param("courseId") long courseId, @Param("callFailed") String callFailed, @Param("filterUnusable") String filterUnusable,
+            @Param("maxFailedBuilds") int maxFailedBuilds, @Param("now") ZonedDateTime now);
+
+    /**
+     * Gives the items of a course whose filtering failed for good with a question, in fewer than {@code maxFailedBuilds} builds, fresh
+     * attempts at the filter.
+     *
+     * @param courseId        the course
+     * @param filterUnusable  the failure of an unusable verdict, which is not a failure for good
+     * @param maxFailedBuilds the builds without a usable question after which an item is given up
+     * @param now             the update time
+     * @return the number of revived items
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolItem item
+            SET item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.GENERATED, item.filterAttempts = 0, item.failure = NULL,
+                item.updatedAt = :now, item.version = item.version + 1
+            WHERE item.course.id = :courseId AND item.failedBuilds < :maxFailedBuilds
+                AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER AND item.failure <> :filterUnusable
+                AND item.question IS NOT NULL
+            """)
+    int reviveFailedForGoodToJudge(@Param("courseId") long courseId, @Param("filterUnusable") String filterUnusable, @Param("maxFailedBuilds") int maxFailedBuilds,
+            @Param("now") ZonedDateTime now);
+
+    /**
+     * Finds the items of a course that ended the build that just ran without a usable question, see {@link #FAILED_FOR_GOOD}.
+     *
+     * @param courseId       the course
+     * @param callFailed     the failure of a failed generation call, which is not a failure for good
+     * @param filterUnusable the failure of an unusable verdict, which is not a failure for good
+     * @return the items
+     */
+    @Query("""
+            SELECT item
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+            """ + FAILED_FOR_GOOD)
+    List<QuizQuestionPoolItem> findFailedForGood(@Param("courseId") long courseId, @Param("callFailed") String callFailed, @Param("filterUnusable") String filterUnusable);
+
+    /**
      * Counts the items of a course per state and, for judged items, per filter outcome.
      *
      * @param courseId the course
@@ -378,10 +576,10 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<QuizQuestionPoolStateCountDTO> countByStateForCourse(@Param("courseId") long courseId);
 
     /**
-     * Records the review decision on one item.
+     * Records whether an instructor excluded one item.
      *
      * @param itemId      the item
-     * @param reviewState the decision
+     * @param reviewState {@link QuizQuestionReviewState#EXCLUDED} to exclude the item, {@link QuizQuestionReviewState#PENDING} to use it again
      * @param now         the time of the decision
      * @return the number of updated rows
      */
@@ -396,7 +594,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Records a draw into a quiz on the given items: increments their selection count and sets their last selection and update time. Every
-     * other column, including the review decision, keeps its stored value.
+     * other column, including the exclusion, keeps its stored value.
      *
      * @param itemIds the drawn items
      * @param now     the time of the draw
@@ -412,64 +610,63 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int recordSelection(@Param("itemIds") Collection<Long> itemIds, @Param("now") ZonedDateTime now);
 
     /**
-     * Deletes the items of a lecture unit that do not carry the given review state, so that approved items can be kept while the rest goes.
+     * Deletes every item of a lecture unit, as when an instructor excluded it or its material changed.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
-     * @param reviewState   the review state that spares an item
      * @return the number of deleted items
      */
     @Modifying
     @Transactional // ok because of the delete
     @Query("""
             DELETE FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.reviewState <> :reviewState
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
             """)
-    int deleteAllByLectureUnitExceptReviewState(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId,
-            @Param("reviewState") QuizQuestionReviewState reviewState);
+    int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Flags the remaining items of a lecture unit as generated from material that has changed since.
-     *
-     * @param courseId      the course
-     * @param lectureUnitId the lecture unit
-     * @param now           the update time
-     * @return the number of flagged items
-     */
-    @Modifying
-    @Transactional // ok because of the update
-    @Query("""
-            UPDATE QuizQuestionPoolItem item
-            SET item.materialChanged = TRUE, item.updatedAt = :now, item.version = item.version + 1
-            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.materialChanged = FALSE
-            """)
-    int markMaterialChangedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
-
-    /**
-     * Counts, per cell, the items a draw may take: items in the given state whose material has not changed and that were approved, or that
-     * await a decision after the filter accepted them without flagging them for review.
+     * Counts, per competency, lecture unit, question type and difficulty, the items a draw may take: the items in use (see {@link #IN_USE}).
+     * An item that assesses several competencies is counted under each of them.
      *
      * @param courseId the course
-     * @param state    the lifecycle state the items must have
-     * @return one count per cell that holds such items
+     * @return one count per combination that holds such items
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO(item.competencyId, item.lectureUnitId, item.questionType, item.difficulty,
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO(competency, item.lectureUnitId, item.questionType, item.difficulty,
                 COUNT(item))
             FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId AND item.state = :state AND item.materialChanged = FALSE AND item.question IS NOT NULL
-                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
-                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
-            GROUP BY item.competencyId, item.lectureUnitId, item.questionType, item.difficulty
+                JOIN item.competencyIds competency
+            WHERE item.course.id = :courseId
+            """ + IN_USE + """
+            GROUP BY competency, item.lectureUnitId, item.questionType, item.difficulty
             """)
-    List<QuizQuestionPoolSelectionCandidateDTO> countSelectionCandidates(@Param("courseId") long courseId, @Param("state") QuizQuestionPoolItemState state);
+    List<QuizQuestionPoolSelectionCandidateDTO> countSelectionCandidates(@Param("courseId") long courseId);
 
+    /**
+     * Counts the items of a course per lecture unit.
+     *
+     * @param courseId the course
+     * @return one count per lecture unit that holds items
+     */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO(item.lectureUnitId, COUNT(item),
-                SUM(CASE WHEN item.reviewState = :approved THEN 1 ELSE 0 END), SUM(CASE WHEN item.materialChanged = TRUE THEN 1 ELSE 0 END))
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO(item.lectureUnitId, COUNT(item))
             FROM QuizQuestionPoolItem item
             WHERE item.course.id = :courseId
             GROUP BY item.lectureUnitId
             """)
-    List<QuizQuestionPoolLectureUnitCountDTO> countByLectureUnitForCourse(@Param("courseId") long courseId, @Param("approved") QuizQuestionReviewState approved);
+    List<QuizQuestionPoolLectureUnitCountDTO> countByLectureUnitForCourse(@Param("courseId") long courseId);
+
+    /**
+     * Finds the material lines that the questions in use (see {@link #IN_USE}) of a course's pool test. Questions generated before the pool
+     * recorded tested lines are left out.
+     *
+     * @param courseId the course
+     * @return the tested lines of every such question, with its lecture unit
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolTestedLinesDTO(item.lectureUnitId, item.testedLines)
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL
+            """ + IN_USE)
+    List<QuizQuestionPoolTestedLinesDTO> findTestedLinesOfItemsForUseByCourseId(@Param("courseId") long courseId);
 }

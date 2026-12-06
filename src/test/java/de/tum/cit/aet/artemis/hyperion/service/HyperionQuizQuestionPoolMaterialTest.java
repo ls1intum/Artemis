@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -310,6 +311,18 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void slidePageOf_readsThePageOfASlideOrSpeechLineAndNoneOfATextLine() {
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14.3")).isEqualTo(14);
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p1.12")).isEqualTo(1);
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("l7")).isNull();
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14")).isNull();
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14.3–p14.5")).isNull();
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14.t2")).as("speech about page 14").isEqualTo(14);
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14.i1")).as("the description of the figure on page 14").isEqualTo(14);
+        assertThat(HyperionQuizQuestionPoolMaterial.slidePageOf("p14.x1")).isNull();
+    }
+
+    @Test
     void idsIn_returnsTheLinesBetweenTwoIdsOfTheMaterialInEitherOrder() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Mocks\nVerify calls", "Stubs\nReturn answers"));
 
@@ -346,6 +359,67 @@ class HyperionQuizQuestionPoolMaterialTest {
                 .contains(speech).endsWith("[p1.t1] (spoken, minute 0) A mock verifies calls.\n-----END UNTRUSTED INPUT-----");
         assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p1.1] A mock replaces a collaborator")).doesNotContain("lecture video");
         assertThat(HyperionQuizQuestionPoolMaterial.groundingBlock(unit, "[p1.1] The talk mentions [p7.t1] in passing")).doesNotContain("lecture video");
+    }
+
+    @Test
+    void pageRanges_cutsWholePagesWithAboutTheSameNumberOfTestableLines() {
+        List<MaterialLine> lines = slides(10, 10, 10, 10);
+
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 1))).containsExactly(List.of(1, 2, 3, 4));
+        assertThat(HyperionQuizQuestionPoolMaterial.pageRanges(List.of(), Map.of(), 3)).isEmpty();
+    }
+
+    @Test
+    void pageRanges_countsOnlyTestableLinesAndEndsARangeAtTheNearestPageBoundary() {
+        List<MaterialLine> screenedFirstPage = slides(10, 10, 10, 10);
+        Map<String, String> outline = new HashMap<>();
+        screenedFirstPage.stream().filter(line -> line.page() == 1).forEach(line -> outline.put(line.id(), "outline"));
+
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(screenedFirstPage, outline, 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(45, 40, 15), Map.of(), 2))).containsExactly(List.of(1), List.of(2, 3));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(5, 30, 5, 5, 5), Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4, 5));
+    }
+
+    @Test
+    void pageCount_countsThePagesThatHoldALineOrTheParagraphsOfAText() {
+        assertThat(HyperionQuizQuestionPoolMaterial.pageCount(slides(3, 1, 4))).isEqualTo(3);
+        assertThat(HyperionQuizQuestionPoolMaterial.pageCount(HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Mocks\nVerify calls", "", "Stubs")))).isEqualTo(2);
+        assertThat(HyperionQuizQuestionPoolMaterial
+                .pageCount(HyperionQuizQuestionPoolMaterial.numberText("# Loops\nA loop repeats.\n\nA base case ends it.\n## Recursion\nIt calls itself."))).isEqualTo(3);
+        assertThat(HyperionQuizQuestionPoolMaterial.pageCount(List.of())).isZero();
+    }
+
+    @Test
+    void pageRanges_givesEveryRangeAPageWhenThereAreFewerPagesThanRanges() {
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(30, 2), Map.of(), 3))).containsExactly(List.of(1), List.of(2));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(1, 1, 1, 30), Map.of(), 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+    }
+
+    /** Slides whose pages hold the given numbers of lines. */
+    private static List<MaterialLine> slides(int... linesPerPage) {
+        List<MaterialLine> lines = new ArrayList<>();
+        for (int page = 1; page <= linesPerPage.length; page++) {
+            for (int line = 1; line <= linesPerPage[page - 1]; line++) {
+                lines.add(new MaterialLine("p" + page + "." + line, Part.SLIDES, page, "fact " + page + "." + line));
+            }
+        }
+        return lines;
+    }
+
+    /** The pages of every range. */
+    private static List<List<Integer>> pagesOf(List<List<MaterialLine>> ranges) {
+        return ranges.stream().map(range -> range.stream().map(MaterialLine::page).distinct().toList()).toList();
+    }
+
+    @Test
+    void pageRanges_balancesTheRangesOnSlideLinesWithoutTheSpeech() {
+        List<MaterialLine> lines = new ArrayList<>(slides(10, 10, 10, 10));
+        for (int line = 1; line <= 30; line++) {
+            lines.add(10, new MaterialLine("p1.t" + line, Part.SLIDES, 1, "speech " + line));
+        }
+
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4));
     }
 
     @Test
@@ -389,6 +463,25 @@ class HyperionQuizQuestionPoolMaterialTest {
                 Map.of(1, List.of("The client sends every request to the server."), 2, List.of(), 3, List.of("Each layer only calls the layer below.")));
         assertThat(HyperionQuizQuestionPoolMaterial.testableSlidePages(withFigures, notAssessable)).containsExactly(1, 3);
         assertThat(HyperionQuizQuestionPoolMaterial.countedLines(withFigures, notAssessable)).containsExactlyInAnyOrder("p1.i1", "p3.1");
+    }
+
+    @Test
+    void pageRanges_balancesTheRangesOnSlideLinesWithoutTheDescriptionsOfFiguresOnPagesWithLinesOfTheirOwn() {
+        List<MaterialLine> slides = slides(10, 10, 10, 10);
+        Map<Integer, List<String>> descriptions = new HashMap<>();
+        descriptions.put(1, new ArrayList<>());
+        for (int sentence = 1; sentence <= 30; sentence++) {
+            descriptions.get(1).add("Figure fact " + sentence + ".");
+        }
+
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), Map.of(), 2)))
+                .containsExactly(List.of(1, 2), List.of(3, 4));
+        // the description of a page that only labels its figure counts, since nothing else on the page does
+        Map<String, String> labelsOnly = new HashMap<>();
+        slides.stream().filter(line -> line.page() == 1).forEach(line -> labelsOnly.put(line.id(), "title"));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides, labelsOnly, 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), labelsOnly, 3)))
+                .containsExactly(List.of(1), List.of(2), List.of(3, 4));
     }
 
     @Test

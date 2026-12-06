@@ -1,51 +1,24 @@
 import { GeneratedQuestion, GeneratedQuestionType, GenerationLanguage } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 
-export type PoolFailureMode = 'FACTUAL_ERROR' | 'AMBIGUOUS_CORRECT_ANSWER' | 'OFF_TOPIC' | 'NEAR_DUPLICATE' | 'ILL_FORMED_DISTRACTORS';
-
-export type PoolItemState = 'PENDING' | 'GENERATING' | 'GENERATED' | 'FILTERING' | 'FILTERED' | 'FAILED_GENERATION' | 'FAILED_FILTER';
-
-export type PoolReviewState = 'PENDING' | 'APPROVED' | 'EXCLUDED';
+/** Whether an instructor excluded a question of the pool: a question that is not excluded is used. */
+export type PoolReviewState = 'PENDING' | 'EXCLUDED';
 
 export type PoolDifficulty = 'EASY' | 'MEDIUM' | 'HARD';
 
-export type PoolBuildTrigger = 'MANUAL' | 'SCHEDULED';
-
-/** The filter's judgement on one failure mode; severity runs from 0 (absent) to 1 (severe). */
-export interface PoolFilterVerdict {
-    mode: PoolFailureMode;
-    severity: number;
-    triggered: boolean;
-    justification?: string;
-    /** Whether this verdict asks a reviewer to look at the question; decided by the server. */
-    flagged: boolean;
-}
-
-/** The filter's decision on one pool question; aggregateScore is 1 minus the worst gating severity. */
-export interface PoolFilterDecision {
-    accepted: boolean;
-    aggregateScore: number;
-    verdicts: PoolFilterVerdict[];
-    rationale?: string;
-}
-
+/** One question of the pool: a question the filter accepted, in use or excluded by an instructor. */
 export interface PoolQuestion {
     id: number;
-    competencyId: number;
-    competencyTitle: string;
+    /** The competencies the question assesses, named by the generator among those linked to its lecture unit; empty until generated. */
+    competencies: PoolCompetency[];
     lectureUnitId: number;
     lectureUnitName: string;
     language: GenerationLanguage;
     questionType: GeneratedQuestionType;
     difficulty: PoolDifficulty;
-    state: PoolItemState;
     reviewState: PoolReviewState;
-    /** Whether the filter's verdicts ask for a review; decided by the server once the question is judged. */
-    flagged?: boolean;
-    /** The lecture unit's material changed after the question was generated; such a question is kept but no longer counted. */
-    materialChanged: boolean;
+    /** The question tests a sentence a language model wrote to describe a figure on a slide, which the reviewer should check against the slide. */
+    onFigureDescription: boolean;
     question?: GeneratedQuestion;
-    decision?: PoolFilterDecision;
-    failure?: string;
     generatorModel?: string;
     judgeModel?: string;
     updatedAt: string;
@@ -60,27 +33,16 @@ export interface PoolProgress {
     accepted: number;
     rejected: number;
     failed: number;
-    /** The settings the running build planned its questions with; absent while no build is running. */
-    buildSettings?: PoolSettings;
+    /** Planned items that are not accepted, which the next build works on; with the accepted items they add up to the total. */
+    toRetry: number;
     /** Whether the administrator assigned the pool's generator and judge LLM presets; builds are refused without them. */
     modelConfigured: boolean;
-    /** The most recent build; absent before the first. */
-    lastBuild?: PoolBuild;
-}
-
-/** One build of the pool; finishedAt is absent while it runs and failure is set when it stopped early. */
-export interface PoolBuild {
-    id: number;
-    trigger: PoolBuildTrigger;
-    startedAt: string;
-    finishedAt?: string;
-    enqueued: number;
-    generated: number;
-    judged: number;
-    accepted: number;
-    rejected: number;
-    failed: number;
-    failure?: string;
+    /** Whether the pool was built at least once, which tells a pool emptied by deletions from one that was never set up. */
+    built: boolean;
+    /** How many courses wait before this one in the running overnight run; absent when the course does not wait in one. */
+    overnightCoursesAhead?: number;
+    /** When the next overnight run starts, as the server's schedule configures it; absent when the schedule is disabled. */
+    nextOvernightBuild?: string;
 }
 
 /** One lecture unit the pool can generate from, for one competency it is linked to. */
@@ -91,12 +53,20 @@ export interface PoolLectureUnit {
     lectureUnitName: string;
     lectureTitle?: string;
     excluded: boolean;
-    materialChanged: boolean;
+    /** The questions the pool holds for the unit, in every state. */
     questionCount: number;
-    approvedCount: number;
-    lastBuiltAt?: string;
-    /** Slide pages of the unit that hold something to test; absent for a text and before a build numbered the unit's slides. */
-    testableSlides?: number;
+    /** How many of the unit's testable slide pages the questions cover; absent for a text, before a build counted the slides and without testable slides. */
+    slideCoverage?: PoolSlideCoverage;
+}
+
+/** How many of a slide unit's testable slide pages the questions the pool holds for use test. */
+export interface PoolSlideCoverage {
+    /** Slide pages on which a question tests a line. */
+    covered: number;
+    /** Slide pages that hold a line to test, excluding repeats, titles, credits and screened-out ranges. */
+    testable: number;
+    /** `covered` as a rounded percentage of `testable`. */
+    percent: number;
 }
 
 /** The lecture units of one competency, as the lecture units panel lists them. */
@@ -115,9 +85,14 @@ export interface CompetencyOption {
 export interface PoolSettings {
     studentPracticeEnabled: boolean;
     poolGenerationEnabled: boolean;
-    singleChoiceQuestionsPerLectureUnit: number;
+    /**
+     * The single-choice questions per 10 slides of a lecture unit, on average, a whole number from 1 to 50; a text unit counts its paragraphs as
+     * slides. A unit's target is its slides times this divided by 10, rounded up to whole generation calls.
+     */
+    singleChoiceQuestionsPerTenSlides: number;
     multipleChoiceEnabled: boolean;
-    multipleChoiceQuestionsPerLectureUnit: number;
+    /** The multiple-choice questions per 10 slides of a lecture unit, on average, a whole number from 1 to 50, while they are enabled. */
+    multipleChoiceQuestionsPerTenSlides: number;
     /** The fewest answer options a multiple-choice question marks correct. */
     multipleChoiceMinCorrectOptions: number;
     /** The most answer options a multiple-choice question marks correct; not below the fewest. */
@@ -131,13 +106,6 @@ export interface PoolSettings {
     visualAnalysisEnabled: boolean;
 }
 
-/** One fact of the settings summary: its label key, the label's values and whether the running build was planned with another value. */
-export interface PoolSettingsFact {
-    key: string;
-    values: Record<string, number>;
-    changed: boolean;
-}
-
 /** The pool a build would plan with the stored settings: its size and how many questions that build would add. */
 export interface PoolPlan {
     planned: number;
@@ -149,35 +117,20 @@ export interface PoolBuildStart {
     enqueued: number;
 }
 
-/** A reviewer's decision on one pool question. */
+/** Excludes one pool question ('EXCLUDED') or uses it again ('PENDING'). */
 export interface PoolReviewRequest {
     questionId: number;
     reviewState: PoolReviewState;
 }
 
-/** One verdict as the list shows it: its label key and its severity as an integer percentage. */
-export interface PoolVerdictView {
-    verdict: PoolFilterVerdict;
-    labelKey: string;
-    percent: number;
-}
-
 /** One listed question with everything the list shows, computed once per change. */
 export interface PoolQuestionView {
     question: PoolQuestion;
-    /** Position across all three sections, starting at 0. */
+    /** Position in the list, starting at 0. */
     index: number;
-    /** The verdicts worth a badge, worst first. */
-    flaggedVerdicts: PoolVerdictView[];
-    verdicts: PoolVerdictView[];
-    scorePercent: number;
-    expanded: boolean;
-    /** Whether the question or one of its options carries an explanation. */
-    hasExplanations: boolean;
-    explanationsShown: boolean;
+    /** Whether the question is folded to a single line with its title. */
+    collapsed: boolean;
     busy: boolean;
-    reviewSeverity: 'success' | 'secondary' | 'contrast';
-    reviewLabelKey: string;
 }
 
 /** One competency that has questions in the pool. */
@@ -191,15 +144,10 @@ export interface PoolQuestionPage {
     items: PoolQuestion[];
     totalCount: number;
     competencies: PoolCompetency[];
-    /** For a request of the flagged questions, how many of them across all pages await a decision. */
-    pendingCount?: number;
 }
 
 /** The request for one page of the question list. */
 export interface PoolQuestionQuery {
-    competencyId?: number;
-    /** Only questions flagged for review, those awaiting a decision first. */
-    flagged?: boolean;
     page: number;
     size: number;
 }
@@ -220,7 +168,7 @@ export interface PoolSelection {
     competencyIdsWithoutQuestions: number[];
 }
 
-/** How many questions a draw may take from one cell of the pool: approved, judged, with current material. */
+/** How many questions a draw may take from one cell of the pool: those the filter accepted that no instructor excluded. */
 export interface PoolSelectionCandidate {
     competencyId: number;
     lectureUnitId: number;

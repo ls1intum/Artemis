@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,7 +21,6 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
@@ -30,12 +30,13 @@ import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository
  * Draws questions from a course's quiz question pool for a new quiz.
  * <p>
  * A draw is deterministic and involves no model call. It takes questions round-robin over the requested competencies, within a
- * competency over the lecture units and within a unit over the question types and difficulties. At every level the round-robin starts
+ * competency over the lecture units and within a unit over the question types and difficulties. A question counts for a competency when
+ * it assesses the competency and its lecture unit is still linked to it; a question that counts for several requested competencies is
+ * drawn at most once. At every level the round-robin starts
  * with the queue holding the question drawn least often and longest ago, and within each queue it takes those questions first, so
- * consecutive draws move on to other questions even when every cell holds only one. Eligible are judged questions whose material has not
- * changed and that are approved, or await a decision after the filter accepted them without flagging them for review: an excluded question
- * never takes part, and one flagged for review or rejected by the filter only once approved. Every drawn question's selection count and
- * time are updated, so repeated draws rotate through the pool.
+ * consecutive draws move on to other questions even when every cell holds only one. Eligible are the questions in use: those the filter
+ * accepted, repaired ones included, that no instructor excluded; a question the filter rejected never takes part. Every drawn question's
+ * selection count and time are updated, so repeated draws rotate through the pool.
  */
 @Conditional(HyperionEnabled.class)
 @Lazy
@@ -48,8 +49,11 @@ public class HyperionQuizQuestionPoolSelectionService {
 
     private final QuizQuestionPoolItemRepository itemRepository;
 
-    public HyperionQuizQuestionPoolSelectionService(QuizQuestionPoolItemRepository itemRepository) {
+    private final HyperionQuizQuestionPoolMaterialService materialService;
+
+    public HyperionQuizQuestionPoolSelectionService(QuizQuestionPoolItemRepository itemRepository, HyperionQuizQuestionPoolMaterialService materialService) {
         this.itemRepository = itemRepository;
+        this.materialService = materialService;
     }
 
     /**
@@ -70,11 +74,17 @@ public class HyperionQuizQuestionPoolSelectionService {
      */
     public Selection select(long courseId, QuizQuestionPoolSelectionRequestDTO request) {
         List<Long> competencyIds = request.competencyIds().stream().distinct().toList();
-        List<QuizQuestionPoolItem> eligible = itemRepository.findAllForSelection(courseId, competencyIds, QuizQuestionPoolItemState.FILTERED).stream()
-                .filter(item -> item.getQuestion() != null).filter(item -> matches(request.lectureUnitIds(), item.getLectureUnitId()))
-                .filter(item -> matches(request.questionTypes(), item.getQuestionType())).filter(item -> matches(request.difficulties(), item.getDifficulty())).sorted(DRAW_ORDER)
-                .toList();
-        List<QuizQuestionPoolItem> drawn = draw(eligible, competencyIds, request.count());
+        List<QuizQuestionPoolItem> eligible = itemRepository.findAllForSelection(courseId, competencyIds).stream()
+                .filter(item -> matches(request.lectureUnitIds(), item.getLectureUnitId())).filter(item -> matches(request.questionTypes(), item.getQuestionType()))
+                .filter(item -> matches(request.difficulties(), item.getDifficulty())).sorted(DRAW_ORDER).toList();
+        Map<Long, Set<Long>> competenciesPerItem = itemRepository.findCompetencyIdsPerItem(eligible.stream().map(QuizQuestionPoolItem::getId).toList());
+        Map<Long, Set<Long>> linkedUnitIds = materialService.findLinkedUnitIds(competencyIds);
+        Map<Long, List<Long>> countsFor = new HashMap<>();
+        for (QuizQuestionPoolItem item : eligible) {
+            countsFor.put(item.getId(), competenciesPerItem.getOrDefault(item.getId(), Set.of()).stream()
+                    .filter(competencyId -> linkedUnitIds.getOrDefault(competencyId, Set.of()).contains(item.getLectureUnitId())).toList());
+        }
+        List<QuizQuestionPoolItem> drawn = draw(eligible, countsFor, competencyIds, request.count());
         ZonedDateTime now = ZonedDateTime.now();
         for (QuizQuestionPoolItem item : drawn) {
             item.setSelectionCount(item.getSelectionCount() + 1);
@@ -84,19 +94,21 @@ public class HyperionQuizQuestionPoolSelectionService {
         if (!drawn.isEmpty()) {
             itemRepository.recordSelection(drawn.stream().map(QuizQuestionPoolItem::getId).toList(), now);
         }
-        List<Long> empty = competencyIds.stream().filter(competencyId -> eligible.stream().noneMatch(item -> item.getCompetencyId().equals(competencyId))).toList();
+        List<Long> empty = competencyIds.stream().filter(competencyId -> countsFor.values().stream().noneMatch(competencies -> competencies.contains(competencyId))).toList();
         return new Selection(drawn, empty);
     }
 
     /**
-     * Counts the questions a draw may take, per competency, lecture unit, question type and difficulty: judged questions whose
-     * material has not changed and that are approved, or await a decision after the filter accepted them without flagging them for review.
+     * Counts the questions a draw may take, per competency, lecture unit, question type and difficulty: the questions the filter accepted
+     * that no instructor excluded. A question counts under every competency it assesses whose link to its lecture unit still exists.
      *
      * @param courseId the course
      * @return one count per cell that holds such questions
      */
     public List<QuizQuestionPoolSelectionCandidateDTO> candidates(long courseId) {
-        return itemRepository.countSelectionCandidates(courseId, QuizQuestionPoolItemState.FILTERED);
+        List<QuizQuestionPoolSelectionCandidateDTO> candidates = itemRepository.countSelectionCandidates(courseId);
+        Map<Long, Set<Long>> linkedUnitIds = materialService.findLinkedUnitIds(candidates.stream().map(QuizQuestionPoolSelectionCandidateDTO::competencyId).distinct().toList());
+        return candidates.stream().filter(candidate -> linkedUnitIds.getOrDefault(candidate.competencyId(), Set.of()).contains(candidate.lectureUnitId())).toList();
     }
 
     private static <T> boolean matches(@Nullable Collection<T> wanted, T value) {
@@ -106,29 +118,40 @@ public class HyperionQuizQuestionPoolSelectionService {
     /**
      * Takes up to {@code count} items round-robin over the competencies, within a competency over its lecture units and within a unit
      * over its cells of question type and difficulty. Every level visits its queues in the order in which their first item appears in
-     * {@code eligible}, and every queue holds its items in that order.
+     * {@code eligible}, and every queue holds its items in that order. An item queued for several competencies is taken once, from the
+     * first of its queues the round-robin reaches.
      *
      * @param eligible      the items to draw from, already in draw order
+     * @param countsFor     the competencies each item counts for, by item id
      * @param competencyIds the competencies to draw from
      * @param count         how many items to take at most
      * @return the drawn items in draw order
      */
-    static List<QuizQuestionPoolItem> draw(List<QuizQuestionPoolItem> eligible, List<Long> competencyIds, int count) {
+    static List<QuizQuestionPoolItem> draw(List<QuizQuestionPoolItem> eligible, Map<Long, List<Long>> countsFor, List<Long> competencyIds, int count) {
         Set<Long> requested = new HashSet<>(competencyIds);
         Map<Long, Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>>> queues = new LinkedHashMap<>();
         for (QuizQuestionPoolItem item : eligible) {
-            if (requested.contains(item.getCompetencyId())) {
-                queues.computeIfAbsent(item.getCompetencyId(), competencyId -> new LinkedHashMap<>()).computeIfAbsent(item.getLectureUnitId(), unitId -> new LinkedHashMap<>())
-                        .computeIfAbsent(new Cell(item.getQuestionType(), item.getDifficulty()), cell -> new ArrayDeque<>()).add(item);
+            for (Long competencyId : countsFor.getOrDefault(item.getId(), List.of())) {
+                if (requested.contains(competencyId)) {
+                    queues.computeIfAbsent(competencyId, id -> new LinkedHashMap<>()).computeIfAbsent(item.getLectureUnitId(), unitId -> new LinkedHashMap<>())
+                            .computeIfAbsent(new Cell(item.getQuestionType(), item.getDifficulty()), cell -> new ArrayDeque<>()).add(item);
+                }
             }
         }
+        Set<Long> taken = new HashSet<>();
         List<Source> competencies = new ArrayList<>();
         for (Map<Long, Map<Cell, Deque<QuizQuestionPoolItem>>> units : queues.values()) {
             List<Source> unitSources = new ArrayList<>();
             for (Map<Cell, Deque<QuizQuestionPoolItem>> cells : units.values()) {
                 List<Source> cellSources = new ArrayList<>();
                 for (Deque<QuizQuestionPoolItem> cell : cells.values()) {
-                    cellSources.add(cell::pollFirst);
+                    cellSources.add(() -> {
+                        QuizQuestionPoolItem item = cell.pollFirst();
+                        while (item != null && !taken.add(item.getId())) {
+                            item = cell.pollFirst();
+                        }
+                        return item;
+                    });
                 }
                 unitSources.add(new RoundRobin(cellSources));
             }

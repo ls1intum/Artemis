@@ -6,13 +6,11 @@ import { HyperionQuizQuestionPoolApi } from 'app/openapi/api/hyperion-quiz-quest
 import { GeneratedQuizQuestion } from 'app/openapi/model/generated-quiz-question';
 import { QuizQuestionPoolItem } from 'app/openapi/model/quiz-question-pool-item';
 import { QuizQuestionPoolProgress } from 'app/openapi/model/quiz-question-pool-progress';
-import { QuizQuestionPoolBuild } from 'app/openapi/model/quiz-question-pool-build';
 import { QuizQuestionPoolLectureUnit } from 'app/openapi/model/quiz-question-pool-lecture-unit';
 import { QuizQuestionPoolSelection } from 'app/openapi/model/quiz-question-pool-selection';
 import { HyperionCourseSettings } from 'app/openapi/model/hyperion-course-settings';
 import { GeneratedQuestion } from 'app/hyperion/quiz/quiz-ai-generation-modal/quiz-ai-generation.types';
 import {
-    PoolBuild,
     PoolBuildStart,
     PoolLectureUnit,
     PoolPlan,
@@ -25,6 +23,7 @@ import {
     PoolSelectionCandidate,
     PoolSelectionRequest,
     PoolSettings,
+    PoolSlideCoverage,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 @Service()
@@ -41,7 +40,7 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Loads the lecture units the pool generates from, per competency, with their counts, exclusion and material state.
+     * Loads the lecture units the pool generates from, per competency, with their counts and exclusion.
      *
      * @param courseId the course
      */
@@ -50,8 +49,8 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Excludes a lecture unit from generation or includes it again. Excluding drops the unit's unreviewed questions and is refused
-     * with 409 while a build runs.
+     * Excludes a lecture unit from generation or includes it again. Excluding drops the unit's questions and is refused with 409 while a
+     * build runs.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
@@ -73,20 +72,18 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Loads one page of the pool's questions in pool order, optionally only those of one competency or only those flagged for
-     * review, the undecided ones first.
+     * Loads one page of the pool's questions in pool order, those the filter accepted, in use or excluded.
      *
      * @param courseId the course
-     * @param query    the competency filter, the review filter and the page to load
+     * @param query    the page to load
      * @returns the page with its items, the matching total and the competencies that have questions
      */
     getQuestions(courseId: number, query: PoolQuestionQuery): Observable<PoolQuestionPage> {
-        return this.api.getQuizQuestionPoolQuestions(courseId, query.competencyId, query.flagged ?? false, query.page, query.size).pipe(
+        return this.api.getQuizQuestionPoolQuestions(courseId, undefined, undefined, query.page, query.size).pipe(
             map((page) => ({
                 items: (page.items ?? []).map((item) => this.toPoolQuestion(item)),
                 totalCount: page.totalCount,
                 competencies: (page.competencies ?? []).map((competency) => ({ id: competency.id, title: competency.title ?? '' })),
-                pendingCount: page.pendingCount ?? undefined,
             })),
         );
     }
@@ -145,11 +142,11 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Records the review decision on one pool question.
+     * Excludes one pool question from practice and quizzes, or uses it again.
      *
      * @param courseId    the course
      * @param questionId  the pool question
-     * @param reviewState the decision
+     * @param reviewState 'EXCLUDED' to exclude the question, 'PENDING' to use it again
      */
     review(courseId: number, questionId: number, reviewState: PoolReviewState): Observable<PoolQuestion> {
         return this.api.updateQuizQuestionPoolReview(courseId, questionId, { reviewState }).pipe(map((item) => this.toPoolQuestion(item)));
@@ -166,18 +163,17 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Removes every question of the pool, or of one competency; the next build generates them anew.
+     * Removes every question of the pool; the next build generates them anew.
      *
-     * @param courseId     the course
-     * @param competencyId the competency to clear, or undefined for the whole pool
+     * @param courseId the course
      * @returns how many questions were removed
      */
-    deleteQuestions(courseId: number, competencyId?: number): Observable<number> {
-        return this.api.deleteQuizQuestionPoolQuestions(courseId, competencyId).pipe(map((result) => result.deleted));
+    deleteQuestions(courseId: number): Observable<number> {
+        return this.api.deleteQuizQuestionPoolQuestions(courseId).pipe(map((result) => result.deleted));
     }
 
     /**
-     * Draws approved questions from the pool for a new quiz and records the draw on the server.
+     * Draws questions in use from the pool for a new quiz and records the draw on the server.
      *
      * @param courseId the course
      * @param request  the competencies, lecture units, count, question types and difficulties to draw
@@ -223,25 +219,11 @@ export class QuizQuestionPoolService {
             accepted: progress.accepted ?? 0,
             rejected: progress.rejected ?? 0,
             failed: progress.failed ?? 0,
-            buildSettings: progress.buildSettings ? this.toSettings(progress.buildSettings) : undefined,
+            toRetry: progress.toRetry ?? 0,
             modelConfigured: !!progress.modelConfigured,
-            lastBuild: progress.lastBuild ? this.toBuild(progress.lastBuild) : undefined,
-        };
-    }
-
-    private toBuild(build: QuizQuestionPoolBuild): PoolBuild {
-        return {
-            id: build.id,
-            trigger: build.trigger,
-            startedAt: build.startedAt,
-            finishedAt: build.finishedAt ?? undefined,
-            enqueued: build.enqueued ?? 0,
-            generated: build.generated ?? 0,
-            judged: build.judged ?? 0,
-            accepted: build.accepted ?? 0,
-            rejected: build.rejected ?? 0,
-            failed: build.failed ?? 0,
-            failure: build.failure ?? undefined,
+            built: !!progress.lastBuild,
+            overnightCoursesAhead: progress.overnightCoursesAhead ?? undefined,
+            nextOvernightBuild: progress.nextOvernightBuild ?? undefined,
         };
     }
 
@@ -253,21 +235,26 @@ export class QuizQuestionPoolService {
             lectureUnitName: unit.lectureUnitName ?? '',
             lectureTitle: unit.lectureTitle ?? undefined,
             excluded: !!unit.excluded,
-            materialChanged: !!unit.materialChanged,
             questionCount: unit.questionCount ?? 0,
-            approvedCount: unit.approvedCount ?? 0,
-            lastBuiltAt: unit.lastBuiltAt ?? undefined,
-            testableSlides: unit.testableSlides ?? undefined,
+            slideCoverage: this.toSlideCoverage(unit),
         };
+    }
+
+    private toSlideCoverage(unit: QuizQuestionPoolLectureUnit): PoolSlideCoverage | undefined {
+        if (!unit.testableSlides) {
+            return undefined;
+        }
+        const covered = unit.slidesWithQuestions ?? 0;
+        return { covered, testable: unit.testableSlides, percent: Math.round((100 * covered) / unit.testableSlides) };
     }
 
     private toSettings(settings: HyperionCourseSettings): PoolSettings {
         return {
             studentPracticeEnabled: !!settings.studentPracticeEnabled,
             poolGenerationEnabled: !!settings.poolGenerationEnabled,
-            singleChoiceQuestionsPerLectureUnit: settings.singleChoiceQuestionsPerLectureUnit,
+            singleChoiceQuestionsPerTenSlides: settings.singleChoiceQuestionsPerTenSlides,
             multipleChoiceEnabled: settings.multipleChoiceEnabled,
-            multipleChoiceQuestionsPerLectureUnit: settings.multipleChoiceQuestionsPerLectureUnit,
+            multipleChoiceQuestionsPerTenSlides: settings.multipleChoiceQuestionsPerTenSlides,
             multipleChoiceMinCorrectOptions: settings.multipleChoiceMinCorrectOptions,
             multipleChoiceMaxCorrectOptions: settings.multipleChoiceMaxCorrectOptions,
             easyPercent: settings.easyPercent,
@@ -281,33 +268,15 @@ export class QuizQuestionPoolService {
     private toPoolQuestion(item: QuizQuestionPoolItem): PoolQuestion {
         return {
             id: item.id,
-            competencyId: item.competencyId,
-            competencyTitle: item.competencyTitle ?? '',
+            competencies: (item.competencies ?? []).map((competency) => ({ id: competency.id, title: competency.title ?? '' })),
             lectureUnitId: item.lectureUnitId,
             lectureUnitName: item.lectureUnitName ?? '',
             language: item.language,
             questionType: item.questionType,
             difficulty: item.difficulty,
-            state: item.state,
             reviewState: item.reviewState,
-            flagged: item.flagged ?? undefined,
-            materialChanged: !!item.materialChanged,
+            onFigureDescription: !!item.onFigureDescription,
             question: item.question ? this.toGeneratedQuestion(item.question, item.id) : undefined,
-            decision: item.decision
-                ? {
-                      accepted: !!item.decision.accepted,
-                      aggregateScore: item.decision.aggregateScore ?? 0,
-                      verdicts: (item.decision.verdicts ?? []).map((verdict) => ({
-                          mode: verdict.mode,
-                          severity: verdict.severity ?? 0,
-                          triggered: !!verdict.triggered,
-                          justification: verdict.justification ?? undefined,
-                          flagged: !!verdict.flagged,
-                      })),
-                      rationale: item.decision.rationale ?? undefined,
-                  }
-                : undefined,
-            failure: item.failure ?? undefined,
             generatorModel: item.generatorModel ?? undefined,
             judgeModel: item.judgeModel ?? undefined,
             updatedAt: item.updatedAt,

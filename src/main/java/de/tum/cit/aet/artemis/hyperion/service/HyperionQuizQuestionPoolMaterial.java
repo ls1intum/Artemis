@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -86,6 +87,12 @@ final class HyperionQuizQuestionPoolMaterial {
      * numbers on almost every page.
      */
     private static final Pattern STANDALONE_NUMBER = Pattern.compile("(?<![\\p{L}\\d])\\d{1,5}(?![\\p{L}\\d])");
+
+    /**
+     * The ID of a line of a slide page, of the description of its figure or of the speech attached to it, such as {@code p14.3}, {@code p14.i1}
+     * or {@code p14.t2}, with its page as the first group.
+     */
+    private static final Pattern SLIDE_LINE_ID = Pattern.compile("p(\\d{1,6})\\.[it]?\\d{1,6}");
 
     /** The ID of a sentence of the description of a figure, such as {@code p11.i1}. */
     private static final Pattern FIGURE_LINE_ID = Pattern.compile("p\\d{1,6}\\.i\\d{1,6}");
@@ -391,6 +398,19 @@ final class HyperionQuizQuestionPoolMaterial {
     }
 
     /**
+     * Returns the slide page a line ID names, such as 14 for {@code p14.3}, for {@code p14.i1}, the description of the figure on page 14, or for
+     * {@code p14.t2}, the speech the lecturer gave about page 14.
+     *
+     * @param lineId the ID of a line, as {@link #numberSlides} or {@link #numberText} gave it
+     * @return the page, or {@code null} for a line of a text, such as {@code l7}, or an ID of no slide line
+     */
+    @Nullable
+    static Integer slidePageOf(String lineId) {
+        Matcher matcher = SLIDE_LINE_ID.matcher(lineId);
+        return matcher.matches() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    /**
      * Returns the IDs of the lines from one line to another, both included, in the order of the material; reversed ends are swapped.
      *
      * @param lines the numbered material
@@ -531,6 +551,67 @@ final class HyperionQuizQuestionPoolMaterial {
         }
         int end = Character.isLowSurrogate(text.charAt(length)) ? length - 1 : length;
         return text.substring(0, Math.max(0, end));
+    }
+
+    /**
+     * Cuts the material into consecutive ranges of whole pages (or paragraphs) with about the same number of testable lines, the lines that count by
+     * {@link #countedLines}: not counting speech attached to a page or the description of a figure on a page with lines to test of its own, so that
+     * the ranges are the same with and without transcripts and visual analysis. A range ends at the page boundary nearest to its share of the
+     * testable lines, and every range holds at least one page, so a material with fewer pages than ranges is cut into one range per page.
+     *
+     * @param lines         the numbered lines
+     * @param notAssessable why lines hold nothing to test, by line ID
+     * @param count         how many ranges to cut, at least one
+     * @return the ranges in order, each with its lines in order; empty when there are no lines
+     */
+    static List<List<MaterialLine>> pageRanges(List<MaterialLine> lines, Map<String, String> notAssessable, int count) {
+        List<List<MaterialLine>> pages = pagesOf(lines);
+        int ranges = Math.max(1, Math.min(count, pages.size()));
+        Set<String> counted = countedLines(lines, notAssessable);
+        int[] testable = new int[pages.size()];
+        int total = 0;
+        for (int index = 0; index < pages.size(); index++) {
+            testable[index] = (int) pages.get(index).stream().filter(line -> counted.contains(line.id())).count();
+            total += testable[index];
+        }
+        List<List<MaterialLine>> result = new ArrayList<>();
+        List<MaterialLine> current = new ArrayList<>();
+        int closed = 0;
+        int cumulative = 0;
+        for (int index = 0; index < pages.size(); index++) {
+            double target = (double) (closed + 1) * total / ranges;
+            boolean rangesLeftToOpen = closed < ranges - 1;
+            // Close before this page when the range is nearer to its share without it than with it.
+            if (rangesLeftToOpen && !current.isEmpty() && cumulative + testable[index] > target && target - cumulative < cumulative + testable[index] - target) {
+                result.add(current);
+                current = new ArrayList<>();
+                closed++;
+                target = (double) (closed + 1) * total / ranges;
+            }
+            current.addAll(pages.get(index));
+            cumulative += testable[index];
+            int pagesLeft = pages.size() - index - 1;
+            int rangesToOpen = ranges - closed - 1;
+            if (rangesToOpen > 0 && (cumulative >= target || pagesLeft == rangesToOpen)) {
+                result.add(current);
+                current = new ArrayList<>();
+                closed++;
+            }
+        }
+        if (!current.isEmpty()) {
+            result.add(current);
+        }
+        return result;
+    }
+
+    /**
+     * Counts the pages of the material as {@link #pageRanges} cuts it: the slide pages that hold a line, or the paragraphs of a text.
+     *
+     * @param lines the numbered lines
+     * @return the number of pages; 0 when there are no lines
+     */
+    static int pageCount(List<MaterialLine> lines) {
+        return pagesOf(lines).size();
     }
 
     /** The lines grouped by page (or paragraph), in order. */
