@@ -47,7 +47,7 @@ overrides:
   # Must stay >= 2.0.3, which fixed GHSA-5p2g-fcmc-qvqq (JXL/HEIF) and GHSA-w3rx-r6r6-pgpr (ICNS): crafted images made
   # the parsers loop forever. @docusaurus/mdx-loader calls it to size every local image in the docs. Until 2.0.3 this
   # repository shipped its own patch for 2.0.2, the last release of the archived upstream.
-  image-size: '2.1.0'
+  image-size: '2.3.0'
   joi: '18.3.2'
   # Kept on the 4.x line (consumers require ^4; 5.x is an API break).
   js-yaml: '5.5.0'
