@@ -826,6 +826,72 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         assertThat(resultRepository.countBySubmissionId(submission.getId())).as("opening the existing result creates no further result").isEqualTo(numberOfResults);
     }
 
+    /**
+     * Retriggering a build or a later commit creates a newer submission, while an assessment dashboard or a link that is already open still points to the older one. The manual
+     * result belongs to the submission of the latest commit, so opening the outdated submission must find it there instead of creating another result with every request.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testLockAndGetProgrammingSubmissionOfAnOutdatedSubmissionNeverCreatesASecondManualResult() throws Exception {
+        prepareExerciseForManualAssessment();
+        ProgrammingSubmission outdatedSubmission = addSubmissionWithAutomaticResult("outdated-commit", ZonedDateTime.now().minusHours(3));
+        ProgrammingSubmission latestSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(2));
+
+        String url = "/api/programming/programming-submissions/" + outdatedSubmission.getId() + "/lock";
+        for (int request = 1; request <= 3; request++) {
+            var response = this.request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+
+            assertThat(response.getId()).as("the manual result is created on the submission of the latest commit, request %d", request).isEqualTo(latestSubmission.getId());
+            assertThat(manualResultsOf(outdatedSubmission)).as("no manual result on the outdated submission, request %d", request).isEmpty();
+            assertThat(manualResultsOf(latestSubmission)).as("exactly one manual result after request %d", request).singleElement().satisfies(manualResult -> {
+                assertThat(manualResult.getCorrectionRound()).isZero();
+                assertThat(manualResult.getAssessor().getLogin()).isEqualTo(TEST_PREFIX + "tutor1");
+            });
+        }
+    }
+
+    /**
+     * The student pushes a commit after the tutor started assessing: the new submission has the latest commit, but the correction round is already taken by the result on the
+     * older submission. Opening the new submission reopens that result.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testLockAndGetProgrammingSubmissionReopensTheManualResultOfAnOlderSubmission() throws Exception {
+        prepareExerciseForManualAssessment();
+        ProgrammingSubmission assessedSubmission = addSubmissionWithAutomaticResult("assessed-commit", ZonedDateTime.now().minusHours(3));
+        participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, ZonedDateTime.now().minusHours(2), assessedSubmission);
+        ProgrammingSubmission newerSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(1));
+
+        String url = "/api/programming/programming-submissions/" + newerSubmission.getId() + "/lock";
+        var response = request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
+
+        assertThat(response.getId()).as("the result of the correction round is reopened where it is").isEqualTo(assessedSubmission.getId());
+        assertThat(manualResultsOf(assessedSubmission)).hasSize(1);
+        assertThat(manualResultsOf(newerSubmission)).as("the correction round is taken, so no second result is created").isEmpty();
+    }
+
+    private void prepareExerciseForManualAssessment() {
+        exercise.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
+        exercise = programmingExerciseRepository.save(exercise);
+        exerciseUtilService.updateExerciseDueDate(exercise.getId(), ZonedDateTime.now().minusHours(1));
+    }
+
+    private String latestCommitHashOfParticipation() {
+        return participationCommitHashes.get(programmingExerciseStudentParticipation.getParticipantIdentifier());
+    }
+
+    private ProgrammingSubmission addSubmissionWithAutomaticResult(String commitHash, ZonedDateTime submissionDate) {
+        ProgrammingSubmission submission = ParticipationFactory.generateProgrammingSubmission(true, commitHash, SubmissionType.MANUAL);
+        submission.setSubmissionDate(submissionDate);
+        submission = programmingExerciseUtilService.addProgrammingSubmission(exercise, submission, TEST_PREFIX + "student2");
+        participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, submissionDate.plusMinutes(1), submission);
+        return submission;
+    }
+
+    private Set<Result> manualResultsOf(ProgrammingSubmission submission) {
+        return submissionRepository.findByIdWithResultsFeedbacksAssessor(submission.getId()).getManualResults();
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testLockAndGetProgrammingSubmissionKeepsAutomaticFeedback() throws Exception {

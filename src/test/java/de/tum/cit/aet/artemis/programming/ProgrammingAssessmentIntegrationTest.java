@@ -70,7 +70,6 @@ import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingManualResultRequestDTO.ProgrammingManualFeedbackDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingSubmissionForTutorAssessmentDTO;
 import de.tum.cit.aet.artemis.programming.dto.ResultDTO;
-import de.tum.cit.aet.artemis.programming.service.ProgrammingSubmissionService;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 import de.tum.cit.aet.artemis.text.util.TextExerciseFactory;
@@ -97,9 +96,6 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
 
     @Autowired
     private AssessmentNoteRepository assessmentNoteRepository;
-
-    @Autowired
-    private ProgrammingSubmissionService programmingSubmissionService;
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
@@ -1119,18 +1115,17 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     /**
-     * A submission can hold several manual results, e.g. after two overlapping lock requests. The editor loads the one with the lowest id and posts its feedback,
-     * including the automatic submission policy feedback copied by the lock, so the save has to write the loaded result and not the most recent one.
+     * A submission can hold several manual results, e.g. left behind by two overlapping lock requests. The lock itself no longer creates a second result for a correction
+     * round that is taken, but such results exist in the database. The editor loads the one with the lowest id and posts its feedback, including the automatic submission
+     * policy feedback copied by the lock, so the save has to write the loaded result and not the most recent one.
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentWhenTheSubmissionHasSeveralManualResults() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        // what an overlapping second lock request read before the first one created its manual result
-        var submissionBeforeLock = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(submission.getId());
 
         Result loadedResult = lockAndGetManualResult(submission.getId());
-        Result concurrentResult = programmingSubmissionService.lockSubmission(submissionBeforeLock, 0);
+        Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
         assertThat(concurrentResult.getId()).isGreaterThan(loadedResult.getId());
 
         // opening the assessment again loads the same result
@@ -1183,9 +1178,8 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void submitLoadedAssessmentRejectsFeedbackAndResultsItDoesNotOwn() throws Exception {
         var submission = createSubmissionWithAutomaticPolicyFeedback();
-        var submissionBeforeLock = programmingSubmissionRepository.findByIdWithResultsFeedbacksAssessor(submission.getId());
         Result loadedResult = lockAndGetManualResult(submission.getId());
-        Result concurrentResult = programmingSubmissionService.lockSubmission(submissionBeforeLock, 0);
+        Result concurrentResult = addSecondManualResultWithPolicyFeedback(submission);
         Long foreignFeedbackId = concurrentResult.getFeedbacks().iterator().next().getId();
         long participationId = submission.getParticipation().getId();
         String url = "/api/programming/participations/" + participationId + "/manual-results?submit=true";
@@ -1213,6 +1207,16 @@ class ProgrammingAssessmentIntegrationTest extends AbstractProgrammingIntegratio
         var automaticResult = participationUtilService.addResultToSubmission(AssessmentType.AUTOMATIC, ZonedDateTime.now().minusHours(2), submission);
         participationUtilService.addFeedbackToResult(policyFeedback(-1.0), automaticResult);
         return submission;
+    }
+
+    /**
+     * Adds the manual result that an overlapping second lock request used to leave behind: an unfinished result of the next correction round with a copy of the automatic
+     * policy feedback. The lock no longer creates it, so the test has to.
+     */
+    private Result addSecondManualResultWithPolicyFeedback(ProgrammingSubmission submission) {
+        Result secondResult = participationUtilService.addResultToSubmission(AssessmentType.SEMI_AUTOMATIC, null, submission, TEST_PREFIX + "tutor1",
+                List.of(policyFeedback(-1.0)));
+        return resultRepository.findByIdWithEagerFeedbacksElseThrow(secondResult.getId());
     }
 
     private static Feedback policyFeedback(double credits) {

@@ -529,11 +529,28 @@ public class ProgrammingSubmissionService extends SubmissionService {
         return (ProgrammingSubmission) manualResult.getSubmission();
     }
 
+    /**
+     * Finds the submission of the given participation that already holds the manual result of the given correction round.
+     * <p>
+     * The manual result of a programming participation does not necessarily live on the submission a tutor asked for: it is attached to the submission of the latest commit,
+     * and a retriggered build or a later commit creates a newer submission for the same commit or participation while a link or dashboard still points to the older one.
+     * Whether a correction round is taken is therefore a property of the participation.
+     *
+     * @param participationId the id of the programming participation
+     * @param correctionRound the correction round
+     * @return the submission with its results, their feedback and assessors, or empty if no manual result exists for the correction round yet
+     */
+    public Optional<ProgrammingSubmission> findSubmissionWithManualResultOfCorrectionRound(long participationId, int correctionRound) {
+        return resultRepository.findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(participationId, correctionRound).stream().findFirst()
+                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessor);
+    }
+
     // TODO SE: explain in what context this method is even called
 
     /**
-     * Locks the programmingSubmission submission. If the submission only has automatic results, and no manual,
-     * create a new manual result. In the second correction round add a second manual result to the submission
+     * Locks the programmingSubmission submission. If the participation has no manual result for the correction round yet, create one on the submission of the latest commit,
+     * copying the automatic feedback (first round) or the feedback of the previous round. If the correction round is already taken, nothing is created and the existing result
+     * is returned, wherever it lives, so that locking is idempotent per participation and correction round.
      *
      * @param submission      the submission to lock
      * @param correctionRound the correction round for the assessment
@@ -543,6 +560,13 @@ public class ProgrammingSubmissionService extends SubmissionService {
     // TODO: why do we override this method and why do we not try to reuse the method in the super class?
     public Result lockSubmission(Submission submission, int correctionRound) {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
+        Optional<ProgrammingSubmission> submissionWithResultOfRound = findSubmissionWithManualResultOfCorrectionRound(submission.getParticipation().getId(), correctionRound);
+        if (submissionWithResultOfRound.isPresent()) {
+            ProgrammingSubmission holder = submissionWithResultOfRound.get();
+            Result existingManualResult = holder.getResultForCorrectionRound(correctionRound);
+            existingManualResult.setSubmission(holder);
+            return existingManualResult;
+        }
         Optional<Result> optionalExistingResult;
         if (correctionRound == 0 && submission.getLatestResult() != null && AssessmentType.AUTOMATIC == submission.getLatestResult().getAssessmentType()) {
             optionalExistingResult = Optional.of(submission.getLatestResult());
@@ -563,6 +587,8 @@ public class ProgrammingSubmissionService extends SubmissionService {
                 SubmissionType.MANUAL);
         Result newResult = saveNewEmptyResult(existingSubmission);
         newResult.setAssessor(userRepository.getUser());
+        // The round the tutor asked for, not the next free round of the submission of the latest commit: the result of an earlier round may live on an older submission.
+        newResult.setCorrectionRound(correctionRound);
         newResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
 
         // Copy automatic feedbacks into the manual result

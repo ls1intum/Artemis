@@ -441,12 +441,16 @@ public class ProgrammingSubmissionResource {
             throw new AccessForbiddenException("Creating manual results is disabled for this exercise!");
         }
 
-        long numberOfManualResults = programmingSubmission.getResults().stream().filter(Result::isManual).count();
-
-        // this makes sure that new results are only created if it is really necessary.
+        // A correction round is taken as soon as the participation has a manual result for it, on whichever of its submissions. The requested submission may be outdated
+        // (a retriggered build or a later commit creates a newer one), so looking only at its own results would create another result with every request.
         // At max 1 for course exercises and at max 2 results in exams with 2 correction rounds enabled.
         // The second (or third) result for complaint responses is not created here.
-        if (numberOfManualResults < correctionRound + 1 && numberOfManualResults < numberOfEnabledCorrectionRounds) {
+        Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService.findSubmissionWithManualResultOfCorrectionRound(participation.getId(),
+                correctionRound);
+        if (submissionWithResultOfCorrectionRound.isPresent()) {
+            programmingSubmission = submissionWithResultOfCorrectionRound.get();
+        }
+        else if (correctionRound < numberOfEnabledCorrectionRounds) {
             // Check lock limit
             programmingSubmissionService.checkSubmissionLockLimit(programmingExercise.getCourseViaExerciseGroupOrCourseMember().getId());
 
