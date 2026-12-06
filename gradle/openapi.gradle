@@ -34,7 +34,6 @@
     // it afterwards. Override the host port with -PopenApiDatabasePort=<port> when 55432 is taken.
     def openApiDatabasePort = project.findProperty("openApiDatabasePort") ?: "55432"
     def openApiDatabaseContainer = "artemis-openapi-database-${openApiDatabasePort}".toString()
-    def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
 
     def openApiExec = objects.newInstance(OpenApiExecOperations).execOperations
     def openApiDatabaseId = new ByteArrayOutputStream()
@@ -42,8 +41,13 @@
     tasks.register('startOpenApiDatabase', Exec) {
         group = "openapi"
         description = "Starts the throwaway PostgreSQL database that the OpenAPI documentation server uses."
-        commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
-            "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        // The image version comes from .env, which the Docker image build does not copy into its context. Resolve it when the
+        // task runs, not while the project is configured, or every build without .env fails before it reaches a task.
+        doFirst {
+            def openApiDatabaseImage = "postgres:${project.property('postgres_version')}${project.property('postgres_image_variant')}".toString()
+            commandLine "docker", "run", "--rm", "--detach", "--name", openApiDatabaseContainer, "--publish", "127.0.0.1:${openApiDatabasePort}:5432".toString(),
+                "--tmpfs", "/var/lib/postgresql", "--env", "POSTGRES_DB=artemis", "--env", "POSTGRES_USER=artemis", "--env", "POSTGRES_PASSWORD=artemis", openApiDatabaseImage
+        }
         standardOutput = openApiDatabaseId
         doLast {
             def id = openApiDatabaseId.toString().trim()
