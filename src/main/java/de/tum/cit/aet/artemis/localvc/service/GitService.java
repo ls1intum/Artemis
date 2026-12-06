@@ -262,6 +262,11 @@ public class GitService extends AbstractGitService {
                 () -> checkoutRepositoryLocked(sourceRepoUri, targetRepoUri, localPath, pullOnGet, defaultBranch, writeAccess, selectCloneBranch));
     }
 
+    private boolean isArchived(LocalVCRepositoryUri repoUri) {
+        var gitUri = getGitUri(repoUri);
+        return "file".equals(gitUri.getScheme()) && RepositoryArchive.isArchived(Path.of(gitUri));
+    }
+
     private Repository checkoutRepositoryLocked(LocalVCRepositoryUri sourceRepoUri, LocalVCRepositoryUri targetRepoUri, Path localPath, boolean pullOnGet, String defaultBranch,
             boolean writeAccess, boolean selectCloneBranch) throws GitAPIException {
         // First try to just retrieve the git repository from our server, as it might already be checked out.
@@ -272,7 +277,8 @@ public class GitService extends AbstractGitService {
         // Note: in case the actual git repository in the file system is corrupt (e.g. by accident), we will get an exception here
         // the exception will then delete the folder, so that the next attempt would be successful.
         if (repository != null) {
-            if (pullOnGet) {
+            // An archived repository never changes and its directory is gone, so a working copy cloned from it has nothing to pull
+            if (pullOnGet && !isArchived(sourceRepoUri)) {
                 try {
                     pull(repository);
                 }

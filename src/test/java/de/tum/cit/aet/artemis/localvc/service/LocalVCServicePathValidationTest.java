@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -116,6 +117,15 @@ class LocalVCServicePathValidationTest {
         LocalVCRepositoryUri validUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise");
 
         assertThat(localVCService.isValidGitRepository(validUri)).isFalse();
+    }
+
+    @Test
+    void isValidGitRepository_withAnArchivedRepository_returnsTrue() throws IOException {
+        // Importing an exercise of a finished course and checking its consistency read repositories that were archived, which must count as valid
+        LocalVCRepositoryUri validUri = new LocalVCRepositoryUri(URI.create("https://artemis.example.com"), "ABC", "abc-exercise");
+        FileUtils.writeStringToFile(baseDir.resolve("ABC").resolve("abc-exercise.git.zip").toFile(), "archive", StandardCharsets.UTF_8);
+
+        assertThat(localVCService.isValidGitRepository(validUri)).isTrue();
     }
 
     @Test

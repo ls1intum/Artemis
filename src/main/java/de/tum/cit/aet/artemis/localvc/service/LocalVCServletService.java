@@ -713,7 +713,7 @@ public class LocalVCServletService {
             RepositoryActionType repositoryActionType, LocalVCRepositoryUri localVCRepositoryUri, boolean usingSSH,
             Supplier<ProgrammingExerciseParticipation> participationForRepository) throws LocalVCForbiddenException {
 
-        // The archive of a repository is read-only for everyone. The deadlines that close a repository for writing always pass long before it is archived.
+        // The archive of a repository is read-only for everyone, staff included. A repository is archived only after the date that closes it for students plus the margin.
         if (repositoryActionType == RepositoryActionType.WRITE && repositoryResolver.isArchived(localVCRepositoryUri)) {
             throw new LocalVCForbiddenException("The repository is archived and read-only");
         }

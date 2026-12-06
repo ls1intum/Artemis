@@ -1383,6 +1383,10 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
                 assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
                 assertThat(Path.of(URI.create(checkout.getConfig().getString("remote", "origin", "url")))).isEqualTo(repositoryPath.toAbsolutePath().normalize());
             }
+            // Reading it again with a pull finds the working copy and has nothing to pull from, because the directory is gone
+            try (var checkout = gitServiceSpy.getOrCheckoutRepository(repositoryUri, true, false)) {
+                assertThat(checkout.resolve("HEAD").name()).isEqualTo(liveHead);
+            }
             assertThat(repositoryPath.getParent().toFile().list((_, name) -> name.contains(".staging-"))).isEmpty();
         }
     }
@@ -1609,6 +1613,18 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             reopen("/api/programming/courses/" + course.getId() + "/repository-archive/reopen", change, HttpStatus.FORBIDDEN);
             reopen("/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen", change, HttpStatus.FORBIDDEN);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "editor1", roles = "EDITOR")
+        void testReopen_editorsMaySaveTheDueDateOfAnExerciseButNotTheCourseEnd() throws Exception {
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-editor");
+            userUtilService.changeUser(TEST_PREFIX + "editor1");
+            var change = new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(1), true);
+
+            assertThat(reopen("/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen", change, HttpStatus.OK)).isZero();
+            reopen("/api/programming/courses/" + course.getId() + "/repository-archive/reopen", change, HttpStatus.FORBIDDEN);
         }
     }
 

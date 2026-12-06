@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastEditorInExercise;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -65,7 +66,7 @@ public class RepositoryReopenResource {
      * @return the number of repositories that were or, for a dry run, would be reopened
      */
     @PostMapping("programming-exercises/{exerciseId}/repository-archive/reopen")
-    @EnforceAtLeastInstructorInExercise(resourceIdFieldName = "exerciseId")
+    @EnforceAtLeastEditorInExercise(resourceIdFieldName = "exerciseId")
     public ResponseEntity<ReopenResultDTO> reopenForExerciseDueDate(@PathVariable long exerciseId, @Valid @RequestBody ReopenDateChangeDTO change) {
         return ResponseEntity.ok(new ReopenResultDTO(reopenService.reopenForExerciseDueDate(exerciseId, change.newDate(), change.dryRun())));
     }
