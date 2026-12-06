@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-04
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -285,17 +285,6 @@ inodes inherit on Linux.
     to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
     creates them. The e-mail that tells a user that a personal token has expired now says so.
 </Callout>
-
-### 10.9: Only Some Key Types Can Be Added for Git over SSH
-
-Users can now add only ECDSA keys on the curves P-384 and P-521 and RSA keys with at least 3072 bits, and no certificates. The settings page tells them to
-create a key with `ssh-keygen -t ecdsa -b 521`. Keys that users added before the upgrade keep working, whatever their type, while the feature toggle
-**Git over SSH with key types that can no longer be added** is on. It is on by default, so a server that comes from 10.8 needs no action.
-
-The toggle replaces **Git over SSH with RSA keys**, which only development builds of 10.9 had, and keeps the value that was stored for it. A server that ran
-such a build with that toggle switched off therefore starts with the new toggle switched off, and then also refuses the Ed25519 and ECDSA P-256 keys that
-users added earlier. Switch the toggle on after the upgrade if you do not want that. See
-[Key types of users](/admin/production-setup/security#key-types-of-users) for what the toggle does.
 
 ### 10.9: A Student Is Registered Once for an Exam
 
