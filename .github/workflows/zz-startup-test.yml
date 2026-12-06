@@ -1,8 +1,8 @@
 name: zz startup test
 
 on:
-  push:
-    branches: [tmp/pr-automation-startup-test]
+  pull_request:
+    types: [opened, edited, ready_for_review, synchronize, reopened, labeled, closed]
 
 permissions: {}
 
