@@ -32,10 +32,10 @@ class RepositoryArchivePolicyTest {
     }
 
     private static ArchiveParticipationDTO graded(ZonedDateTime individualDueDate) {
-        return new ArchiveParticipationDTO("http://localhost/git/KEY/key-student.git", false, individualDueDate);
+        return new ArchiveParticipationDTO(1, "http://localhost/git/KEY/key-student.git", false, individualDueDate);
     }
 
-    private static final ArchiveParticipationDTO PRACTICE = new ArchiveParticipationDTO("http://localhost/git/KEY/key-practice-student.git", true, null);
+    private static final ArchiveParticipationDTO PRACTICE = new ArchiveParticipationDTO(1, "http://localhost/git/KEY/key-practice-student.git", true, null);
 
     @Test
     void gradedRepositoryClosesWithItsIndividualDueDateThenTheExerciseDueDateThenTheCourseEnd() {

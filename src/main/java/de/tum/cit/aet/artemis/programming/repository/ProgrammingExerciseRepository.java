@@ -398,6 +398,54 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
     List<ArchiveExerciseDTO> findArchiveCandidatesAfter(@Param("afterId") long afterId, @Param("threshold") ZonedDateTime threshold, Pageable pageable);
 
     /**
+     * Reads the archive dates of the programming exercises of a course, including the exercises of its exams.
+     *
+     * @param courseId the course
+     * @return the exercises of the course
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO(
+                pe.id,
+                pe.projectKey,
+                pe.dueDate,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
+                e.endDate,
+                e.examMode)
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE (c.id = :courseId OR ec.id = :courseId)
+                AND pe.projectKey IS NOT NULL
+            """)
+    List<ArchiveExerciseDTO> findArchiveExercisesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Reads the archive dates of one programming exercise.
+     *
+     * @param exerciseId the exercise
+     * @return the exercise, empty if it does not exist or has no project key
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveExerciseDTO(
+                pe.id,
+                pe.projectKey,
+                pe.dueDate,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
+                e.endDate,
+                e.examMode)
+            FROM ProgrammingExercise pe
+                LEFT JOIN pe.course c
+                LEFT JOIN pe.exerciseGroup eg
+                LEFT JOIN eg.exam e
+                LEFT JOIN e.course ec
+            WHERE pe.id = :exerciseId
+                AND pe.projectKey IS NOT NULL
+            """)
+    Optional<ArchiveExerciseDTO> findArchiveExerciseById(@Param("exerciseId") long exerciseId);
+
+    /**
      * Reads the titles of an exercise and of its course, for messages that name the exercise a user accessed. As for the access projection, the course is taken from the
      * exercise group's exam when there is one.
      *

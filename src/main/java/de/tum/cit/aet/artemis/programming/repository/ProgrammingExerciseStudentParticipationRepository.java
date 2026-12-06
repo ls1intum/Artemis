@@ -40,7 +40,7 @@ public interface ProgrammingExerciseStudentParticipationRepository extends Artem
      * @return the repository URI, practice flag and individual due date of each participation that has a repository
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.repositoryUri, p.testRun, p.individualDueDate)
+            SELECT new de.tum.cit.aet.artemis.programming.dto.ArchiveParticipationDTO(p.id, p.repositoryUri, p.testRun, p.individualDueDate)
             FROM ProgrammingExerciseStudentParticipation p
             WHERE p.exercise.id = :exerciseId
                 AND p.repositoryUri IS NOT NULL

@@ -64,6 +64,10 @@ import de.tum.cit.aet.artemis.programming.domain.OnlineIdeExperienceLevel;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
+import de.tum.cit.aet.artemis.programming.dto.ReopenDateChangeDTO;
+import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDateDTO;
+import de.tum.cit.aet.artemis.programming.dto.ReopenIndividualDueDatesDTO;
+import de.tum.cit.aet.artemis.programming.dto.ReopenResultDTO;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 
 /**
@@ -1487,6 +1491,124 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             schedule(false).archiveIdleRepositories();
 
             assertThat(RepositoryArchive.isArchived(tests)).isTrue();
+        }
+    }
+
+    @Nested
+    @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+    class ReopenArchivedRepositoriesTests {
+
+        private Path pathOf(String projectKey, String slug) {
+            return localVCBasePath.resolve(projectKey.toUpperCase(Locale.ROOT)).resolve(slug + ".git");
+        }
+
+        private int reopen(String url, Object body, HttpStatus status) throws Exception {
+            var result = request.postWithResponseBody(url, body, ReopenResultDTO.class, status);
+            return result == null ? -1 : result.repositories();
+        }
+
+        private void archiveAll(String projectKey, List<String> slugs) throws Exception {
+            for (String slug : slugs) {
+                assertThat(RepositoryArchive.archive(pathOf(projectKey, slug))).as(slug).isTrue();
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForCourseEnd_reopensOnlyWhatTheNewDateLeavesArchived() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-course");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            List<String> slugs = List.of(prefix + "-exercise", prefix + "-solution", prefix + "-tests");
+            course.setEndDate(ZonedDateTime.now().minusDays(100));
+            course = courseRepository.save(course);
+            archiveAll(projectKey, slugs);
+            String url = "/api/programming/courses/" + course.getId() + "/repository-archive/reopen";
+
+            // Another date that is far enough in the past leaves everything archived
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().minusDays(50), false), HttpStatus.OK)).isZero();
+            slugs.forEach(slug -> assertThat(RepositoryArchive.isArchived(pathOf(projectKey, slug))).isTrue());
+
+            // A dry run counts and changes nothing
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(1), true), HttpStatus.OK)).isEqualTo(3);
+            slugs.forEach(slug -> assertThat(RepositoryArchive.isArchived(pathOf(projectKey, slug))).isTrue());
+
+            // Within the margin after the new date the repositories are live again, and so are the ones that are called again
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().minusDays(10), false), HttpStatus.OK)).isEqualTo(3);
+            slugs.forEach(slug -> assertThat(pathOf(projectKey, slug)).isDirectory());
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().minusDays(10), false), HttpStatus.OK)).isZero();
+
+            // They accept pushes again as soon as the course end allows it
+            course.setEndDate(ZonedDateTime.now().plusDays(1));
+            course = courseRepository.save(course);
+            try (Git git = cloneRepository(instructor1.getLogin(), projectKey, prefix + "-tests")) {
+                commitFile(git, "after-reopen.txt");
+                testPushSuccessful(git, instructor1.getLogin(), projectKey, prefix + "-tests");
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForExerciseDueDate_reopensTheGradedRepositories() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-due");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+            var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
+            reloaded.setDueDate(ZonedDateTime.now().minusDays(60));
+            programmingExerciseRepository.save(reloaded);
+            course.setEndDate(ZonedDateTime.now().minusDays(100));
+            course = courseRepository.save(course);
+            archiveAll(projectKey, List.of(gradedSlug, prefix + "-tests"));
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+            String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen";
+
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().minusDays(50), false), HttpStatus.OK)).isZero();
+            assertThat(reopen(url, new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(2), false), HttpStatus.OK)).isEqualTo(1);
+
+            assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+            // The tests repository follows the course end and not the due date of the exercise
+            assertThat(RepositoryArchive.isArchived(pathOf(projectKey, prefix + "-tests"))).isTrue();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testReopenForIndividualDueDates_reopensTheRepositoryOfThatStudentOnly() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-individual");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            var participation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class,
+                    HttpStatus.CREATED);
+            String gradedSlug = prefix + "-" + student1.getLogin();
+            var reloaded = programmingExerciseRepository.findById(exercise.getId()).orElseThrow();
+            reloaded.setDueDate(ZonedDateTime.now().minusDays(60));
+            programmingExerciseRepository.save(reloaded);
+            archiveAll(projectKey, List.of(gradedSlug));
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+            String url = "/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen-individual";
+
+            var other = new ReopenIndividualDueDatesDTO(List.of(new ReopenIndividualDueDateDTO(participation.id() + 1000, ZonedDateTime.now())), false);
+            assertThat(reopen(url, other, HttpStatus.OK)).isZero();
+            var changes = new ReopenIndividualDueDatesDTO(List.of(new ReopenIndividualDueDateDTO(participation.id(), ZonedDateTime.now().plusDays(2))), false);
+            assertThat(reopen(url, changes, HttpStatus.OK)).isEqualTo(1);
+            assertThat(pathOf(projectKey, gradedSlug)).isDirectory();
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testReopen_isOnlyAllowedForInstructors() throws Exception {
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-reopen-forbidden");
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            var change = new ReopenDateChangeDTO(ZonedDateTime.now().plusDays(1), true);
+
+            reopen("/api/programming/courses/" + course.getId() + "/repository-archive/reopen", change, HttpStatus.FORBIDDEN);
+            reopen("/api/programming/programming-exercises/" + exercise.getId() + "/repository-archive/reopen", change, HttpStatus.FORBIDDEN);
         }
     }
 
