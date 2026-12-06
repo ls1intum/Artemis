@@ -76,7 +76,7 @@ export class CreateAgentTokenDialogComponent {
             this.alertService.success('artemisApp.userSettings.agentTokens.createSuccess');
             this.created.emit();
         } catch {
-            this.alertService.error('artemisApp.userSettings.agentTokens.createFailure');
+            // HTTP errors are handled by the global interceptor.
         } finally {
             this.isCreatingToken.set(false);
         }

@@ -18,7 +18,7 @@ import { EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY, Loc
     templateUrl: './personal-vcs-access-token-nudge.component.html',
 })
 export class PersonalVcsAccessTokenNudgeComponent {
-    private readonly userNudgeCoordinator = inject(UserNudgeCoordinatorService);
+    private readonly userNudgeCoordinatorService = inject(UserNudgeCoordinatorService);
     private readonly accountService = inject(AccountService);
     private readonly alertService = inject(AlertService);
     private readonly localStorageService = inject(LocalStorageService);
@@ -34,12 +34,12 @@ export class PersonalVcsAccessTokenNudgeComponent {
         const currentDate = new Date();
         const futureDate = new Date(currentDate.setDate(currentDate.getDate() + 1));
         this.localStorageService.store<Date>(EARLIEST_PERSONAL_VCS_ACCESS_TOKEN_REMINDER_DATE_LOCAL_STORAGE_KEY, futureDate);
-        this.userNudgeCoordinator.dismissActiveNudge();
+        this.userNudgeCoordinatorService.dismissActiveNudge();
     }
 
     goToSettings(): void {
         void this.router.navigate(['/user-settings/credentials']);
-        this.userNudgeCoordinator.dismissActiveNudge();
+        this.userNudgeCoordinatorService.dismissActiveNudge();
     }
 
     revokeToken(): void {
@@ -55,7 +55,7 @@ export class PersonalVcsAccessTokenNudgeComponent {
             )
             .subscribe({
                 next: () => {
-                    this.userNudgeCoordinator.dismissActiveNudge();
+                    this.userNudgeCoordinatorService.dismissActiveNudge();
                     this.alertService.success('artemisApp.userSettings.vcsAccessTokensSettingsPage.deleteSuccess');
                 },
                 error: (error) => {

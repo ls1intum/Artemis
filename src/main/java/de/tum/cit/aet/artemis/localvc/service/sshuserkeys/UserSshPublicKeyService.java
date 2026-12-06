@@ -57,9 +57,6 @@ public class UserSshPublicKeyService {
         }
         String keyHash = HashUtils.getSha512Fingerprint(publicKey);
 
-        if (sshPublicKey.expiryDate() != null && sshPublicKey.expiryDate().isBefore(ZonedDateTime.now())) {
-            throw new BadRequestAlertException("The expiry date of the key must not lie in the past", "SSH key", "keyExpiryDateInPast");
-        }
         if (userSshPublicKeyRepository.findByKeyHash(keyHash).isPresent()) {
             throw new BadRequestAlertException("The key cannot be added", "SSH key", "keyNotAccepted");
         }
@@ -85,7 +82,7 @@ public class UserSshPublicKeyService {
      *
      * @param newSshPublicKey the {@link UserSshPublicKey} for which the label is being set.
      * @param label           the label to assign to the SSH key, or null/empty to use the default logic.
-     * @throws BadRequestAlertException if the key label is longer than 50 characters
+     * @throws BadRequestAlertException if the label extracted from the key comment is longer than 50 characters
      */
     private void setLabelForKey(UserSshPublicKey newSshPublicKey, String label) {
         if (StringUtils.isBlank(label)) {
@@ -95,17 +92,15 @@ public class UserSshPublicKeyService {
             // ssh-rsa AAAAB3NzaC1yc2EAAAADAYVTLQ== comment
             if (parts.length >= 3) {
                 label = String.join(" ", Arrays.copyOfRange(parts, 2, parts.length));
+                if (label.length() > 50) {
+                    throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong");
+                }
             }
             else {
                 label = "Key " + (userSshPublicKeyRepository.findAllByUserId(newSshPublicKey.getUserId()).size() + 1);
             }
         }
-        if (label.length() <= 50) {
-            newSshPublicKey.setLabel(label);
-        }
-        else {
-            throw new BadRequestAlertException("Key label is too long", "SSH key", "keyLabelTooLong");
-        }
+        newSshPublicKey.setLabel(label);
     }
 
     /**

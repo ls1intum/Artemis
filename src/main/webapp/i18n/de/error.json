@@ -3,7 +3,6 @@
         "invalidKeyFormat": "SSH-Schlüssel konnte nicht gespeichert werden. Stelle sicher, dass es ein gültiger und unterstützter Schlüssel im richtigen Format ist.",
         "keyNotAccepted": "SSH-Schlüssel konnte nicht gespeichert werden. Der Schlüssel kann nicht hinzugefügt werden. Möglicherweise hast du ihn bereits hinzugefügt, andernfalls verwende einen anderen Schlüssel.",
         "keyLabelTooLong": "SSH-Schlüssel konnte nicht gespeichert werden. Das Label darf maximal 50 Zeichen besitzen.",
-        "keyExpiryDateInPast": "SSH-Schlüssel konnte nicht gespeichert werden. Das Ablaufdatum darf nicht in der Vergangenheit liegen.",
         "tooManyKeys": "SSH-Schlüssel konnte nicht gespeichert werden. Du hast die maximale Anzahl an Schlüsseln erreicht. Lösche zuerst einen nicht mehr benötigten Schlüssel.",
         "branchRegexNotSupported": "Der Branch-Regex verwendet nicht unterstützte Syntax. Erlaubt sind Zeichen, Klassen wie [a-z0-9-], Gruppen mit Alternativen, die Anker ^ und $ sowie die Quantifizierer * + ? und gezählte Wiederholungen mit Werten bis 1000. Eine wiederholte Gruppe darf keine Alternativen, Quantifizierer oder Anker enthalten. Jede Alternative innerhalb einer Gruppe muss mindestens ein Zeichen erfordern.",
         "stagedContentNotAllowed": {

@@ -116,7 +116,7 @@ describe('AgentTokenSettingsComponent', () => {
         expect(alertService.success).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.createSuccess');
     });
 
-    it('reports a failed creation and keeps the form', async () => {
+    it('keeps the form open after a failed creation without showing a local error alert', async () => {
         vi.spyOn(api, 'createToken').mockRejectedValue(new Error('400'));
         component.creating.set(true);
         fixture.detectChanges();
@@ -126,7 +126,7 @@ describe('AgentTokenSettingsComponent', () => {
 
         await creationDialog.createToken();
 
-        expect(alertService.error).toHaveBeenCalledWith('artemisApp.userSettings.agentTokens.createFailure');
+        expect(alertService.error).not.toHaveBeenCalled();
         expect(component.creating()).toBe(true);
         expect(creationDialog.createdSecret()).toBeUndefined();
     });
