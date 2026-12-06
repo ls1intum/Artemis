@@ -28,6 +28,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.service.ldap.LdapUserDto;
+import de.tum.cit.aet.artemis.account.service.user.UserService;
 import de.tum.cit.aet.artemis.account.util.UserFactory;
 import de.tum.cit.aet.artemis.assessment.service.ParticipantScoreScheduleService;
 import de.tum.cit.aet.artemis.communication.domain.conversation.Channel;
@@ -74,6 +75,9 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
 
     @Autowired
     private ExamRegistrationService examRegistrationService;
+
+    @Autowired
+    private UserService userService;
 
     @Autowired
     private StudentExamService studentExamService;
@@ -311,6 +315,30 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
                     assertThat(registration.getPlannedSeat()).isEqualTo("11");
                     assertThat(registration.getDidCheckName()).as("the attendance check of the student is not reset").isTrue();
                 });
+    }
+
+    /**
+     * Two imports of the same list enroll the same students in the course at the same time. Whoever inserts second hits the unique constraint on user, course and role, which
+     * must not fail the enrollment of the students that are left.
+     */
+    @Test
+    void testAddUsersToCourse_concurrentRequestsEnrollEveryUserOnce() throws Exception {
+        List<User> users = userUtilService.addUsers(TEST_PREFIX + "bulk", 300, 0, 0, 0);
+        Course notEnrolledCourse = courseUtilService.addEmptyCourse();
+        var startTogether = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Void> enroll = () -> {
+                startTogether.await();
+                userService.addUsersToCourse(users, notEnrolledCourse, CourseRole.STUDENT);
+                return null;
+            };
+            // Both requests must succeed, whichever of them inserts a user first
+            for (Future<Void> result : executor.invokeAll(List.of(enroll, enroll))) {
+                result.get();
+            }
+        }
+
+        assertThat(userCourseRoleTestRepository.findByCourse_IdAndRole(notEnrolledCourse.getId(), CourseRole.STUDENT)).hasSize(users.size());
     }
 
     @Test

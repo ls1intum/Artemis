@@ -771,7 +771,27 @@ public class UserService {
         if (newlyEnrolled.isEmpty()) {
             return;
         }
-        userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
+        try {
+            userCourseRoleRepository.saveAll(newlyEnrolled.stream().map(user -> new UserCourseRole(user, course, role)).toList());
+        }
+        catch (DataIntegrityViolationException batchFailure) {
+            // A request at the same time may have enrolled some of these users after the check above, e.g. two instructors importing the same list. The batch is rolled back as a
+            // whole, so one user who is enrolled already would keep all the others out. Each user is enrolled on its own instead, and a user who holds the role by now is done.
+            log.info("Enrolling {} users in course {} with role {} in one batch violated a constraint, so each user is enrolled on its own", newlyEnrolled.size(), course.getId(),
+                    role);
+            for (User user : newlyEnrolled) {
+                try {
+                    userCourseRoleRepository.save(new UserCourseRole(user, course, role));
+                }
+                catch (DataIntegrityViolationException e) {
+                    // Anything other than that duplicate must still surface, which the second check tells apart
+                    if (!userCourseRoleRepository.existsByUser_IdAndCourse_IdAndRole(user.getId(), course.getId(), role)) {
+                        throw e;
+                    }
+                    log.debug("User {} was concurrently added to course {} with role {}", user.getLogin(), course.getId(), role);
+                }
+            }
+        }
     }
 
     /**
