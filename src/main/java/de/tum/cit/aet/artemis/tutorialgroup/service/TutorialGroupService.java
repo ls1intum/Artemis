@@ -60,6 +60,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupSessionDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.dto.TutorialGroupStudentImportDataDTO;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationRepository;
+import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRegistrationSummary;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.repository.TutorialGroupSessionRepository;
 import de.tum.cit.aet.artemis.tutorialgroup.util.RawTutorialGroupDTO;
@@ -112,22 +113,7 @@ public class TutorialGroupService {
      * @param user          the user for which the transient fields should be set
      * @param tutorialGroup the tutorial group for which the transient fields should be set
      */
-    public void setTransientPropertiesForUser(User user, TutorialGroup tutorialGroup) {
-
-        if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.REGISTRATIONS) && tutorialGroup.getRegistrations() != null) {
-            tutorialGroup.setIsUserRegistered(tutorialGroup.getRegistrations().stream().anyMatch(registration -> registration.getStudent().equals(user)));
-            int numberOfRegisteredUsers = tutorialGroup.getRegistrations().size();
-            tutorialGroup.setNumberOfRegisteredUsers(numberOfRegisteredUsers);
-            Integer capacity = tutorialGroup.getCapacity();
-            // Derived here while the count is available; it survives hidePrivacySensitiveInformation, so students keep it.
-            tutorialGroup.setCapacityReached(capacity != null && numberOfRegisteredUsers >= capacity);
-        }
-        else {
-            tutorialGroup.setIsUserRegistered(null);
-            tutorialGroup.setNumberOfRegisteredUsers(null);
-            tutorialGroup.setCapacityReached(null);
-        }
-
+    private void setTransientPropertiesForUser(User user, TutorialGroup tutorialGroup) {
         if (getPersistenceUtil().isLoaded(tutorialGroup, TutorialGroup_.COURSE) && tutorialGroup.getCourse() != null) {
             tutorialGroup.setCourseTitle(tutorialGroup.getCourse().getTitle());
         }
@@ -556,9 +542,20 @@ public class TutorialGroupService {
      * @return A list of tutorial groups for the given course with the transient properties set for the given user.
      */
     public Set<TutorialGroup> findAllForCourse(@NonNull Course course, @NonNull User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
-        // do not load all sessions here as they are not needed for the overview page and would slow down the request
-        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(course.getId());
-        // TODO: this is some overkill, we calculate way too many information with way too many database calls, we must reduce this
+        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllForCourseOverview(course.getId());
+        var registrationsByGroup = tutorialGroupRegistrationRepository.findRegistrationSummariesForCourse(course.getId(), user.getId()).stream()
+                .collect(Collectors.toMap(TutorialGroupRegistrationSummary::groupId, Function.identity()));
+        for (TutorialGroup group : tutorialGroups) {
+            var registrations = registrationsByGroup.get(group.getId());
+            int count = registrations == null ? 0 : Math.toIntExact(registrations.registrationCount());
+            group.setNumberOfRegisteredUsers(count);
+            group.setIsUserRegistered(registrations != null && registrations.viewerRegistered());
+            group.setCapacityReached(group.getCapacity() != null && count >= group.getCapacity());
+        }
+        return prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, revealStaffOverview);
+    }
+
+    private Set<TutorialGroup> prepareGroupsForUser(Set<TutorialGroup> tutorialGroups, Course course, User user, boolean isAdminOrInstructor, boolean revealStaffOverview) {
         tutorialGroups.forEach(tutorialGroup -> this.setTransientPropertiesForUser(user, tutorialGroup));
         // The flag only tells the requesting user which groups they teach, which the student view shows as their own groups. It is kept there for a user who
         // still is a tutor of the course, but not for one whose tutor role was revoked while the group is still assigned to them.
@@ -659,7 +656,9 @@ public class TutorialGroupService {
      * @throws IOException if an I/O error occurs
      */
     public String exportTutorialGroupsToCSV(Course course, User user, boolean isAdminOrInstructor, List<String> fields) throws IOException {
-        Set<TutorialGroup> tutorialGroups = findAllForCourse(course, user, isAdminOrInstructor, isAdminOrInstructor);
+        // CSV can include the individual students, subject to the same visibility rules as the overview.
+        Set<TutorialGroup> tutorialGroups = tutorialGroupRepository.findAllByCourseIdWithTeachingAssistantRegistrationsAndSchedule(course.getId());
+        prepareGroupsForUser(tutorialGroups, course, user, isAdminOrInstructor, isAdminOrInstructor);
 
         StringWriter out = new StringWriter();
 
