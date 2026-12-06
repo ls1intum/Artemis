@@ -545,6 +545,40 @@ describe('ResizablePanelsComponent', () => {
             expect(overlayNotice()).not.toBeNull();
         });
 
+        it.each([
+            ['the rail icon when the bubble there closes', true, () => {}, 1],
+            ['the rail icon when the right side collapses under the bubble of a tab', false, (component: ResizablePanelsComponent) => component.collapseRightPanel(), 1],
+        ])('gives the focus back to %s while the bubble has it', async (_, startsCollapsed, act, railIndex) => {
+            const component = createFixture(startsCollapsed);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+
+            act(component);
+            fixture.componentInstance.irisNotice.set(undefined);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(document.activeElement).toBe(fixture.nativeElement.querySelectorAll('[data-testid="collapsed-panel-tab"]')[railIndex]);
+        });
+
+        it('leaves the focus alone when it moved out of the bubble before the bubble closed', async () => {
+            createFixture(true);
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
+            fixture.detectChanges();
+            overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.focus();
+            const outside = document.createElement('button');
+            document.body.appendChild(outside);
+            outside.focus();
+
+            fixture.componentInstance.irisNotice.set(undefined);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            expect(document.activeElement).toBe(outside);
+            outside.remove();
+        });
+
         it('gives the focus to the panel tab of the combined layout when the layout narrows while the bubble has it', async () => {
             createFixture(true);
             fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint' }]);
