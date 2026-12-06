@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, model, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, model, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
@@ -35,6 +35,7 @@ export class CreateSshKeyDialogComponent {
     private readonly sshService = inject(SshService);
     private readonly alertService = inject(AlertService);
     private readonly destroyRef = inject(DestroyRef);
+    private readonly expiryDatePicker = viewChild(TumAetUiDatePickerComponent);
 
     readonly visible = model(false);
     readonly saved = output<void>();
@@ -51,13 +52,7 @@ export class CreateSshKeyDialogComponent {
     protected readonly label = signal('');
     protected readonly expiryDate = signal<dayjs.Dayjs | undefined>(undefined);
 
-    protected readonly publicKeyError = computed(() => {
-        const keyType = this.publicKey().trim().split(/\s+/, 1)[0];
-        if (keyType.startsWith('ssh-rsa')) {
-            return 'artemisApp.userSettings.sshSettingsPage.rsaKeyHint';
-        }
-        return this.publicKey().length > 1000 ? 'artemisApp.userSettings.sshSettingsPage.publicKeyTooLong' : undefined;
-    });
+    protected readonly publicKeyError = computed(() => this.computePublicKeyError());
     protected readonly expiryDateTooEarly = computed(() => this.expiryDateInputValid() && (this.expiryDate()?.isBefore(this.earliestExpiryDay, 'day') ?? false));
     protected readonly expiryDateInputValid = signal(true);
 
@@ -65,6 +60,7 @@ export class CreateSshKeyDialogComponent {
         this.label.set('');
         this.publicKey.set('');
         this.expiryDate.set(undefined);
+        this.expiryDatePicker()?.replaceValue(undefined);
         this.expiryDateInputValid.set(true);
     }
 
@@ -111,6 +107,14 @@ export class CreateSshKeyDialogComponent {
             default:
                 return undefined;
         }
+    }
+
+    private computePublicKeyError(): string | undefined {
+        const keyType = this.publicKey().trim().split(/\s+/, 1)[0];
+        if (keyType.startsWith('ssh-rsa')) {
+            return 'artemisApp.userSettings.sshSettingsPage.rsaKeyHint';
+        }
+        return this.publicKey().length > 1000 ? 'artemisApp.userSettings.sshSettingsPage.publicKeyTooLong' : undefined;
     }
 
     private computeCanSave(): boolean {

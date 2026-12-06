@@ -240,7 +240,7 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 await page.goto('/user-settings/credentials');
                 await page.getByTestId('addNewSshKeyButton').click();
                 await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.rsa));
-                await expect(page.getByTestId('sshRsaKeyHint')).toBeVisible();
+                await expect(page.getByTestId('ssh-public-key-form-field').getByRole('alert')).toHaveText('RSA keys are not supported.');
                 await expect(page.getByTestId('saveSshKeyButton').getByRole('button')).toBeDisabled();
             });
 
