@@ -90,8 +90,17 @@ class OpenApiSchemaReferencesTest {
         assertThat(operation.getParameters().get(1).getContent().get("application/json").getSchema().get$ref()).isEqualTo(SCHEMAS + "ContentParameter");
         assertThat(pathItem.getParameters().getFirst().getSchema().get$ref()).isEqualTo(SCHEMAS + "PathLevel");
         assertThat(operation.getResponses().get("200").getHeaders().get("X-Page").getSchema().get$ref()).isEqualTo(SCHEMAS + "PagedSearch");
+        assertThat(operation.getRequestBody().getContent().get("application/json").getSchema().get$ref()).isEqualTo(SCHEMAS + "Request");
+        assertThat(operation.getResponses().get("200").getContent().get("application/json").getSchema().get$ref()).isEqualTo(SCHEMAS + "Response");
         Schema<?> parent = openApi.getComponents().getSchemas().get("Parent");
         assertThat(parent.getDiscriminator().getMapping()).containsEntry("member", SCHEMAS + "Member");
+        Map<String, Schema> parentProperties = parent.getProperties();
+        assertThat(parentProperties.get("elements").getItems().get$ref()).isEqualTo(SCHEMAS + "Element");
+        assertThat(((Schema<?>) parentProperties.get("values").getAdditionalProperties()).get$ref()).isEqualTo(SCHEMAS + "Value");
+        assertThat(parentProperties.get("not").getNot().get$ref()).isEqualTo(SCHEMAS + "Negated");
+        List<Schema> oneOf = parentProperties.get("one").getOneOf();
+        assertThat(oneOf).hasSize(1);
+        assertThat(oneOf.getFirst().get$ref()).isEqualTo(SCHEMAS + "Member");
     }
 
     @Test

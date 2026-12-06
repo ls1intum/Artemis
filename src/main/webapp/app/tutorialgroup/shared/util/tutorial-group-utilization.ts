@@ -14,7 +14,7 @@ const NEARLY_FULL_PERCENTAGE = 80;
 const OVERFULL_PERCENTAGE = 90;
 
 /** Number of decimal places shown for an average number of attendees. */
-const AVERAGE_ATTENDANCE_FRACTION_DIGITS = 1;
+export const AVERAGE_ATTENDANCE_FRACTION_DIGITS = 1;
 
 /** How close the attendance of a group is to its capacity. */
 export type TutorialGroupAttendanceLevel = 'normal' | 'almostFull' | 'nearlyFull' | 'overfull';

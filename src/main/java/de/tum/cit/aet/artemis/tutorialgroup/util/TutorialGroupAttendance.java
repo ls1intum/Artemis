@@ -1,5 +1,7 @@
 package de.tum.cit.aet.artemis.tutorialgroup.util;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.Comparator;
@@ -67,6 +69,7 @@ public final class TutorialGroupAttendance {
         if (averageAttendance == null || capacity == null || capacity <= 0) {
             return null;
         }
-        return (int) Math.round(averageAttendance / capacity * PERCENTAGE_SCALE);
+        // Decimal arithmetic with one rounding at the end: dividing doubles first would turn 14.5 of 100 into 14.499999999999998 and round it down
+        return BigDecimal.valueOf(averageAttendance).multiply(BigDecimal.valueOf(PERCENTAGE_SCALE)).divide(BigDecimal.valueOf(capacity), 0, RoundingMode.HALF_UP).intValueExact();
     }
 }

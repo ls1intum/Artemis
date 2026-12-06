@@ -73,7 +73,7 @@ class TutorialGroupAttendanceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "7.5, 12, 63", "7.4, 12, 62", "12.0, 12, 100", "0.5, 10, 5", "6.0, 8, 75" })
+    @CsvSource({ "7.5, 12, 63", "7.4, 12, 62", "12.0, 12, 100", "0.5, 10, 5", "6.0, 8, 75", "14.5, 100, 15", "14.4, 100, 14", "0.29, 100, 0", "0.5, 100, 1" })
     void thePercentageIsTheAverageInRelationToTheCapacityRoundedOnce(double average, int capacity, int expected) {
         assertThat(TutorialGroupAttendance.percentage(average, capacity)).isEqualTo(expected);
     }

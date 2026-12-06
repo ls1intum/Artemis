@@ -446,9 +446,8 @@
      * <p>Only DTOs are part of the specification. An operation whose request or response body is not a DTO is dropped on purpose,
      * see {@link #removeOperationsWithNullSchemas}. A DTO property or a parameter that refers to a non-DTO schema is different:
      * {@code pruneInvalidReferences} would remove just that property or parameter, and the generated client would lack it with no
-     * sign of why. Fix it by letting the Java type end with {@code DTO}, by hiding the member with {@code @Hidden} or
-     * {@code @JsonIgnore}, or, for a type that must keep its name, by adding it to {@code KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX} in
-     * {@code OpenApiSchemaReferences}.</p>
+     * sign of why. Fix it by letting the Java type end with {@code DTO} or by hiding the member with {@code @Hidden} or
+     * {@code @JsonIgnore}.</p>
      */
     private static void failOnDanglingReferencesOutsideOperationBodies(
         Map<String, Object> specificationMap,
@@ -486,7 +485,7 @@
                 + locationsByMissingSchema.collect { String schemaName, List<String> locations ->
                     "  ${schemaName} (${locations.size()} reference(s)), for example at ${locations.first()}"
                 }.join('\n')
-                + "\nOnly DTOs are part of the specification: let the Java type end with DTO, hide the member with @Hidden or @JsonIgnore, or list the type in KEPT_SCHEMAS_WITHOUT_DTO_SUFFIX in OpenApiSchemaReferences.")
+                + "\nOnly DTOs are part of the specification: let the Java type end with DTO or hide the member with @Hidden or @JsonIgnore.")
         }
     }
 

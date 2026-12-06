@@ -202,6 +202,37 @@ describe('TutorialGroupCourseAndGroupService', () => {
         expect(service.tutorialGroup()?.attendancePercentage).toBeUndefined();
     });
 
+    it('should not let a superseded attendance refresh replace the figures of a later one', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of(createTutorialGroupDetailData([session])));
+        service.fetchTutorialGroup(2, 17);
+        const cancellationRefresh = new Subject<RawTutorialGroupDetailData>();
+        tutorialGroupApiService.getTutorialGroup.mockReturnValueOnce(cancellationRefresh);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValueOnce(of({ ...createTutorialGroupDetailData([session]), attendancePercentage: 62 }));
+
+        // a session is cancelled and activated again, and the answer to the first refresh arrives last
+        service.refreshAttendanceFigures(2, 17);
+        service.refreshAttendanceFigures(2, 17);
+        cancellationRefresh.next({ ...createTutorialGroupDetailData([session]), attendancePercentage: 47 });
+
+        expect(service.tutorialGroup()?.attendancePercentage).toBe(62);
+    });
+
+    it('should cancel a pending attendance refresh when the group is fetched again', () => {
+        const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), attendancePercentage: 62 }));
+        service.fetchTutorialGroup(2, 17);
+        const pendingRefresh = new Subject<RawTutorialGroupDetailData>();
+        tutorialGroupApiService.getTutorialGroup.mockReturnValueOnce(pendingRefresh);
+        service.refreshAttendanceFigures(2, 17);
+
+        tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), attendancePercentage: 55 }));
+        service.fetchTutorialGroup(2, 17);
+        pendingRefresh.next({ ...createTutorialGroupDetailData([session]), attendancePercentage: 47 });
+
+        expect(service.tutorialGroup()?.attendancePercentage).toBe(55);
+    });
+
     it('should show an error alert and keep the figures if refreshing them fails', () => {
         const session = createRawTutorialGroupSession(1, '2026-04-20T10:15:00.000Z', '2026-04-20T11:45:00.000Z', false);
         tutorialGroupApiService.getTutorialGroup.mockReturnValue(of({ ...createTutorialGroupDetailData([session]), attendancePercentage: 48 }));

@@ -60,7 +60,7 @@ The generated client files are stored in the `src/main/webapp/app/openapi` direc
 
 ### Which Schemas Are Part of the Specification
 
-Only DTOs are part of the specification, under their name without the `DTO` suffix: `ExampleDTO` becomes `Example`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
+Only DTOs are part of the specification, under their name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
 `OpenApiSchemaReferences` decides this in one place and updates every `$ref` of the document accordingly, in request bodies, responses, parameters, headers and schema properties.
 
 An operation whose request or response body is not a DTO is left out of the specification on purpose. A DTO property or a parameter that refers to a type that is not a DTO is different: the property or parameter would disappear from the generated client without any sign of why.

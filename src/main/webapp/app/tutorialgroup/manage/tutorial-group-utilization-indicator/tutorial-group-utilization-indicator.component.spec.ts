@@ -7,6 +7,7 @@ import { TutorialGroupUtilizationIndicatorComponent } from 'app/tutorialgroup/ma
 import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { TumAetUiProgressBarComponent } from '@tumaet/ui-angular/progress-bar';
+import { LocaleConversionService } from 'app/foundation/service/locale-conversion.service';
 
 describe('TutorialGroupUtilizationIndicatorComponent', () => {
     let component: TutorialGroupUtilizationIndicatorComponent;
@@ -40,12 +41,25 @@ describe('TutorialGroupUtilizationIndicatorComponent', () => {
     it('should show the attendance percentage the server computed', () => {
         tutorialGroup.capacity = 18;
         tutorialGroup.averageAttendance = 6;
-        tutorialGroup.attendancePercentage = 33;
+        // 6 of 18 would be 33%, so only the value of the server can produce 40
+        tutorialGroup.attendancePercentage = 40;
         render(tutorialGroup);
 
-        expect(component.utilization()).toBe(33);
-        expect(progressBar()?.value()).toBe(33);
-        expect(fixture.nativeElement.textContent).toContain('33%');
+        expect(component.utilization()).toBe(40);
+        expect(progressBar()?.value()).toBe(40);
+        expect(fixture.nativeElement.textContent).toContain('40%');
+        expect(fixture.nativeElement.textContent).not.toContain('33%');
+    });
+
+    it('should write the average attendance with the decimal separator of the language', () => {
+        TestBed.inject(LocaleConversionService).locale = 'de';
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+        tutorialGroup.capacity = undefined;
+        tutorialGroup.averageAttendance = 6.7;
+        tutorialGroup.attendancePercentage = undefined;
+        render(tutorialGroup);
+
+        expect(instant).toHaveBeenCalledWith('artemisApp.entities.tutorialGroup.averageAttendance', { averageAttendance: '6,7' });
     });
 
     // Attendance out of a capacity of 100, so the percentage equals the attendance and the bands read directly.
