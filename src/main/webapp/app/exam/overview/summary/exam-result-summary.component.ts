@@ -2,7 +2,7 @@ import { EMPTY, Observable, Subject, Subscription, catchError, defer, expand, fi
 import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { StudentExamService } from 'app/exam/manage/student-exams/student-exam.service';
-import { Component, DestroyRef, ElementRef, OnInit, effect, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { Exercise, ExerciseType, IncludedInOverallScore, getIcon } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
@@ -21,7 +21,7 @@ import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { roundScorePercentSpecifiedByCourseSettings } from 'app/foundation/util/utils';
 import { getLatestResultOfStudentParticipation } from 'app/exercise/participation/participation.utils';
 import { evaluateTemplateStatus, getResultIconClass, getTextColorClass } from 'app/exercise/result/result.utils';
-import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { Submission, getLatestSubmissionResult } from 'app/exercise/shared/entities/submission/submission.model';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
@@ -172,11 +172,17 @@ export class ExamResultSummaryComponent implements OnInit {
      * The newest result of each programming exercise that the student received through the websocket while the page was open, by exercise id.
      * The participation the exam was loaded with does not contain it, so everything that is derived from the participation reads it through this overlay.
      */
-    private readonly liveResultsByExerciseId = signal<Record<number, Result>>({});
+    private readonly liveResultsByExerciseId = new Map<number, { participationId: number; result: Result }>();
     private readonly liveResultArrived = new Subject<void>();
 
     constructor() {
         this.destroyRef.onDestroy(() => (this.destroyed = true));
+        effect((onCleanup) => {
+            const studentExam = this.studentExam();
+            const instructorView = this.instructorView();
+            const subscriptions = untracked(() => this.watchProgrammingResults(studentExam, instructorView));
+            onCleanup(() => subscriptions.unsubscribe());
+        });
         effect(() => {
             const se = this.studentExam();
             const gradeInfo = this.studentExamGradeInfoDTO();
@@ -260,8 +266,6 @@ export class ExamResultSummaryComponent implements OnInit {
             throw new Error('studentExam.user.id should be present to fetch grade info');
         }
 
-        this.exerciseInfos.set(this.getExerciseInfos());
-
         if (this.instructorView() || (!this.isRealExam() ? studentExam.submitted : isExamResultPublished(this.isTestRun(), studentExam.exam, this.serverDateService))) {
             const suppliedGrades = this.managementGradeInfo();
             const grades = this.instructorView()
@@ -311,7 +315,12 @@ export class ExamResultSummaryComponent implements OnInit {
             this.gradeRequest = { studentExamId: studentExam.id, subscription };
         }
         // after the grade request exists: a result that the stream replays on subscription has to be reconciled with the grade information as well
-        this.listenForLiveProgrammingResults();
+        this.liveResultArrived
+            .pipe(
+                switchMap(() => this.reloadGradeInfoUntilItContainsTheLiveResults()),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe(({ studentExamId, gradeInfo }) => this.applyGradeInfo(studentExamId, gradeInfo));
 
         this.exampleSolutionPublished.set(!!studentExam.exam?.exampleSolutionPublicationDate && dayjs().isAfter(studentExam.exam.exampleSolutionPublicationDate));
 
@@ -364,55 +373,69 @@ export class ExamResultSummaryComponent implements OnInit {
         this.exerciseInfos.set(refreshed);
     }
 
-    /**
-     * The automatic grading of a programming exercise can finish after the student has handed in and opened this page. The task indicators of the problem statement follow the
-     * websocket on their own, but the points, the percentage, the icon and the total of the page are derived from the participation and from the grade information, which have
-     * to be brought up to date from the same result.
-     */
-    private listenForLiveProgrammingResults(): void {
-        if (this.instructorView()) {
-            return;
-        }
-        // registered before the streams are subscribed: a stream replays its latest result on subscription, and that result has to trigger the reload as well
-        this.liveResultArrived
-            .pipe(
-                switchMap(() => this.reloadGradeInfoUntilItContainsTheLiveResults()),
-                takeUntilDestroyed(this.destroyRef),
-            )
-            .subscribe(({ studentExamId, gradeInfo }) => this.applyGradeInfo(studentExamId, gradeInfo));
-        for (const exercise of this.studentExam().exercises ?? []) {
-            const participationId = exercise.studentParticipations?.[0]?.id;
-            if (exercise.type !== ExerciseType.PROGRAMMING || exercise.id === undefined || participationId === undefined) {
+    /** Reconcile a refreshed exam with the results already received, then listen to its current participations. */
+    private watchProgrammingResults(studentExam: StudentExam, instructorView: boolean): Subscription {
+        const subscriptions = new Subscription();
+        const previousResults = new Map(this.liveResultsByExerciseId);
+        this.liveResultsByExerciseId.clear();
+        for (const exercise of studentExam.exercises ?? []) {
+            const participation = exercise.studentParticipations?.[0];
+            if (instructorView || exercise.type !== ExerciseType.PROGRAMMING || exercise.id === undefined || participation?.id === undefined) {
                 continue;
             }
-            const exerciseId = exercise.id;
-            this.participationWebsocketService
-                .subscribeForLatestResultOfParticipation(participationId, true, exerciseId)
-                .pipe(
-                    // the stream starts empty and replays its latest value, which is the result the page already shows
-                    filter((result): result is Result => !!result?.id && !!result.completionDate && !this.isShownAlready(exerciseId, result)),
-                    takeUntilDestroyed(this.destroyRef),
-                )
-                .subscribe((result) => {
-                    this.liveResultsByExerciseId.update((current) => cloneWith(current, { [exerciseId]: result }));
-                    this.refreshExerciseInfos(this.studentExamGradeInfoDTO());
-                    this.liveResultArrived.next();
-                });
+            const submission = participation.submissions?.[0];
+            const previous = previousResults.get(exercise.id);
+            if (previous?.participationId === participation.id && this.isNewerExamResult(previous.result, submission?.id, getLatestSubmissionResult(submission))) {
+                this.liveResultsByExerciseId.set(exercise.id, previous);
+            }
+            subscriptions.add(this.listenForLiveProgrammingResult(exercise.id, participation.id, submission));
         }
+        const gradeInfo = this.studentExamGradeInfoDTO();
+        this.refreshExerciseInfos(gradeInfo?.studentExam?.id === studentExam.id ? gradeInfo : undefined);
+        return subscriptions;
     }
 
-    private isShownAlready(exerciseId: number, result: Result): boolean {
-        if (this.liveResultsByExerciseId()[exerciseId]?.id === result.id) {
+    private listenForLiveProgrammingResult(exerciseId: number, participationId: number, loadedSubmission?: Submission): Subscription {
+        return this.participationWebsocketService
+            .subscribeForLatestResultOfParticipation(participationId, true, exerciseId)
+            .pipe(
+                filter(
+                    (result): result is Result =>
+                        !!result?.id && !!result.completionDate && (result.assessmentType !== AssessmentType.AUTOMATIC_ATHENA || result.successful === true),
+                ),
+            )
+            .subscribe((result) => {
+                const live = this.liveResultsByExerciseId.get(exerciseId)?.result;
+                const current = live ?? getLatestSubmissionResult(loadedSubmission);
+                if (!this.isNewerExamResult(result, live?.submission?.id ?? loadedSubmission?.id, current)) {
+                    return;
+                }
+                this.liveResultsByExerciseId.set(exerciseId, { participationId, result });
+                this.refreshExerciseInfos(this.studentExamGradeInfoDTO());
+                this.liveResultArrived.next();
+            });
+    }
+
+    /** The exam summary loads the newest submission and, on it, the latest completed result by completion date and then id. */
+    private isNewerExamResult(result: Result, shownSubmissionId?: number, shownResult?: Result): boolean {
+        const submissionId = result.submission?.id;
+        if (submissionId !== undefined && shownSubmissionId !== undefined && submissionId !== shownSubmissionId) {
+            return submissionId > shownSubmissionId;
+        }
+        if (!shownResult?.completionDate) {
             return true;
         }
-        const exercise = this.studentExam().exercises?.find((candidate) => candidate.id === exerciseId);
-        return getLatestResultOfStudentParticipation(exercise?.studentParticipations?.[0], true)?.id === result.id;
+        if (shownResult.id === result.id) {
+            return false;
+        }
+        const difference = dayjs(result.completionDate).diff(shownResult.completionDate);
+        return difference > 0 || (difference === 0 && (result.id ?? 0) > (shownResult.id ?? 0));
     }
 
     private reloadGradeInfoUntilItContainsTheLiveResults(): Observable<{ studentExamId: number; gradeInfo: StudentExamWithGradeDTO }> {
         // Without grade information (the results are not published yet) there is nothing to bring up to date
         const studentExam = this.studentExam();
-        if (!this.gradeRequest || !studentExam.exam?.id || !studentExam.id) {
+        if (this.gradeRequest?.studentExamId !== studentExam.id || !studentExam.exam?.id || !studentExam.id) {
             return EMPTY;
         }
         const studentExamId = studentExam.id;
@@ -433,8 +456,8 @@ export class ExamResultSummaryComponent implements OnInit {
     }
 
     private containsLiveResults(gradeInfo: StudentExamWithGradeDTO): boolean {
-        return Object.entries(this.liveResultsByExerciseId()).every(([exerciseId, result]) => {
-            const exerciseResult = Object.values(gradeInfo.studentResult?.exerciseGroupIdToExerciseResult ?? {}).find((candidate) => candidate.exerciseId === Number(exerciseId));
+        return Array.from(this.liveResultsByExerciseId).every(([exerciseId, { result }]) => {
+            const exerciseResult = Object.values(gradeInfo.studentResult?.exerciseGroupIdToExerciseResult ?? {}).find((candidate) => candidate.exerciseId === exerciseId);
             // no entry for the exercise: nothing is known about it, and asking again would not change that
             return !exerciseResult || Math.abs((exerciseResult.achievedScore ?? 0) - (result.score ?? 0)) <= SCORE_TOLERANCE_IN_PERCENT;
         });
@@ -638,7 +661,7 @@ export class ExamResultSummaryComponent implements OnInit {
      */
     getParticipationForExercise(exercise: Exercise): StudentParticipation | undefined {
         const participation = exercise.studentParticipations?.[0] || undefined;
-        const liveResult = exercise.id === undefined ? undefined : this.liveResultsByExerciseId()[exercise.id];
+        const liveResult = exercise.id === undefined ? undefined : this.liveResultsByExerciseId.get(exercise.id)?.result;
         return participation && liveResult ? this.withResult(participation, liveResult) : participation;
     }
 
@@ -655,7 +678,7 @@ export class ExamResultSummaryComponent implements OnInit {
         // Only a result that does not name its submission falls back to the latest one the page knows.
         const submission = incomingSubmissionId === undefined ? submissions[0] : submissions.find((candidate) => candidate.id === incomingSubmissionId);
         if (submission) {
-            submission.results = [resultWithoutBackReference, ...(submission.results ?? []).filter((existing) => existing.id !== result.id)];
+            submission.results = [resultWithoutBackReference];
         } else {
             // the newest submission comes first, as in the exam data
             updated.submissions = [cloneWith(result.submission ?? {}, { results: [resultWithoutBackReference] }), ...submissions];

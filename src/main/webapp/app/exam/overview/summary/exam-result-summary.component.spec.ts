@@ -14,6 +14,7 @@ import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise
 import { ModelingSubmission } from 'app/modeling/shared/entities/modeling-submission.model';
 import { StudentParticipation } from 'app/exercise/shared/entities/participation/student-participation.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
 import { QuizExercise } from 'app/quiz/shared/entities/quiz-exercise.model';
@@ -1590,6 +1591,47 @@ describe('ExamResultSummaryComponent', () => {
             expect(submissions?.[0]?.results?.map((result) => result.id)).toEqual([gradedResult.id]);
             expect(submissions?.[1]?.id).toBe(loadedSubmissionId);
             expect((submissions?.[1]?.results ?? []).map((result) => result.id)).not.toContain(gradedResult.id);
+        });
+
+        it('ignores a pending or failed Athena result when choosing the latest completed result', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeBeforeGrading)));
+            fixture.detectChanges();
+            emitLiveResult({ ...gradedResult, assessmentType: AssessmentType.AUTOMATIC_ATHENA, successful: false });
+
+            expect(load).toHaveBeenCalledTimes(1);
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results ?? []).toHaveLength(0);
+        });
+
+        it('orders results for the same submission by completion time and breaks ties by id', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            emitLiveResult(gradedResult);
+            const loadsAfterLatestBuild = load.mock.calls.length;
+
+            emitLiveResult({ ...gradedResult, id: 80, completionDate: dayjs(gradedResult.completionDate).subtract(1, 'minute') });
+            expect(load).toHaveBeenCalledTimes(loadsAfterLatestBuild);
+
+            emitLiveResult({ ...gradedResult, id: 76, completionDate: dayjs(gradedResult.completionDate).add(1, 'minute') });
+            emitLiveResult({ ...gradedResult, id: 75, completionDate: dayjs(gradedResult.completionDate).add(1, 'minute') });
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results?.map((result) => result.id)).toEqual([76]);
+            expect(load).toHaveBeenCalledTimes(loadsAfterLatestBuild + 1);
+        });
+
+        it('keeps the refreshed submission when a delayed build for the earlier commit finishes', () => {
+            const load = vi.spyOn(examParticipationService, 'loadStudentExamGradeInfoForSummary').mockReturnValue(of(structuredClone(gradeAfterGrading)));
+            fixture.detectChanges();
+            emitLiveResult({ ...gradedResult, submission: { id: 10 } });
+            const updatedSubmission = { id: 11, results: [{ ...gradedResult, id: 78 }] };
+            const exercise = { ...programmingExercise, studentParticipations: [{ ...programmingParticipation, submissions: [updatedSubmission] }] };
+            fixture.componentRef.setInput('studentExam', { ...component.studentExam(), exercises: [exercise] });
+            fixture.detectChanges();
+            const loadsAfterRefresh = load.mock.calls.length;
+
+            emitLiveResult({ ...gradedResult, id: 79, completionDate: dayjs().add(1, 'minute'), submission: { id: 10 } });
+
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.id).toBe(11);
+            expect(component.exerciseInfos()[programmingExercise.id!].submission?.results?.[0]?.id).toBe(78);
+            expect(load).toHaveBeenCalledTimes(loadsAfterRefresh);
         });
 
         it('does not reload anything for the result the page already shows', () => {

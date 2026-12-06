@@ -570,24 +570,9 @@ public class ProgrammingSubmissionService extends SubmissionService {
             existingManualResult.setSubmission(holder);
             return existingManualResult;
         }
-        Optional<Result> optionalExistingResult;
-        if (correctionRound == 0 && submission.getLatestResult() != null && AssessmentType.AUTOMATIC == submission.getLatestResult().getAssessmentType()) {
-            optionalExistingResult = Optional.of(submission.getLatestResult());
-        }
-        else if (correctionRound == 0 && submission.getLatestResult() == null) {
-            // Older programming Exercises have only one result in each submission. One submission for the automatic result, another one for the manual one.
-            // When the assessment of such a submission is cancelled, this leaves behind a programming-submission without any results.
-            // We still want to be able to assess the result-less submission again, so we need to avoid the below else branch, and the following out of bounds Exception.
-            // New automatic results can be easily created by using the "trigger all" feature
-            optionalExistingResult = Optional.empty();
-        }
-        else {
-            optionalExistingResult = Optional.ofNullable(submission.getResultForCorrectionRound(correctionRound - 1));
-        }
-
-        // Create a new manual result and try to reuse the existing submission with the latest commit hash
         ProgrammingSubmission existingSubmission = getOrCreateSubmissionWithLastCommitHashForParticipation((ProgrammingExerciseStudentParticipation) submission.getParticipation(),
                 SubmissionType.MANUAL);
+        Optional<Result> optionalExistingResult = findFeedbackSource((ProgrammingSubmission) submission, existingSubmission, correctionRound);
         Result newResult = saveNewEmptyResult(existingSubmission);
         newResult.setAssessor(userRepository.getUser());
         // The round the tutor asked for, not the next free round of the submission of the latest commit: the result of an earlier round may live on an older submission.
@@ -624,6 +609,21 @@ public class ProgrammingSubmissionService extends SubmissionService {
         // Make sure that submission is set back after saving
         newResult.setSubmission(existingSubmission);
         return newResult;
+    }
+
+    private Optional<Result> findFeedbackSource(ProgrammingSubmission requested, ProgrammingSubmission target, int correctionRound) {
+        if (correctionRound > 0) {
+            int previousRound = correctionRound - 1;
+            return Optional.ofNullable(target.getResultForCorrectionRound(previousRound))
+                    .or(() -> findSubmissionWithManualResultOfCorrectionRound(target.getParticipation().getId(), previousRound)
+                            .map(holder -> holder.getResultForCorrectionRound(previousRound)));
+        }
+        Result latestBuild = target.getLatestResult();
+        // Older exercises can store the automatic result on a separate submission, sometimes without a commit hash.
+        if (latestBuild == null && (requested.getCommitHash() == null || requested.getCommitHash().equals(target.getCommitHash()))) {
+            latestBuild = requested.getLatestResult();
+        }
+        return Optional.ofNullable(latestBuild).filter(Result::isAutomatic);
     }
 
     /**

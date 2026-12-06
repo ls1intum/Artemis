@@ -39,6 +39,7 @@ import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentNote;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.ComplaintType;
+import de.tum.cit.aet.artemis.assessment.domain.Feedback;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -838,11 +839,16 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
         ProgrammingSubmission outdatedSubmission = addSubmissionWithAutomaticResult("outdated-commit", ZonedDateTime.now().minusHours(3));
         ProgrammingSubmission latestSubmission = addSubmissionWithAutomaticResult(latestCommitHashOfParticipation(), ZonedDateTime.now().minusHours(2));
 
+        var testCase = programmingExerciseUtilService.addTestCaseToProgrammingExercise(exercise, "latestCommitTest");
+        Result latestBuild = submissionRepository.findByIdWithResultsFeedbacksAssessor(latestSubmission.getId()).getLatestResult();
+        participationUtilService.addTestCaseFeedbackToResult(latestBuild, testCase, false, "latest commit failure");
+
         String url = "/api/programming/programming-submissions/" + outdatedSubmission.getId() + "/lock";
         for (int request = 1; request <= 3; request++) {
             var response = this.request.get(url, HttpStatus.OK, ProgrammingSubmission.class);
 
             assertThat(response.getId()).as("the manual result is created on the submission of the latest commit, request %d", request).isEqualTo(latestSubmission.getId());
+            assertThat(response.getLatestResult().getFeedbacks()).extracting(Feedback::getDetailText).contains("latest commit failure");
             assertThat(manualResultsOf(outdatedSubmission)).as("no manual result on the outdated submission, request %d", request).isEmpty();
             assertThat(manualResultsOf(latestSubmission)).as("exactly one manual result after request %d", request).singleElement().satisfies(manualResult -> {
                 assertThat(manualResult.getCorrectionRound()).isZero();

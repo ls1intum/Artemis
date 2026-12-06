@@ -184,6 +184,16 @@ describe('AssessmentLayoutComponent', () => {
             expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).toBeNull();
         });
 
+        it('makes the open assessment note read-only when the assessor loses the lock', () => {
+            const textarea = fixture.nativeElement.querySelector('textarea[name="assessment_note"]') as HTMLTextAreaElement;
+            expect(textarea.readOnly).toBe(false);
+
+            lockLostMessages.next({ submissionId: 7, resultId: 70 });
+            fixture.detectChanges();
+
+            expect(textarea.readOnly).toBe(true);
+        });
+
         it('starts over with the next submission', () => {
             lockLostMessages.next({ submissionId: 7, resultId: 70 });
             expect(component.lockLost()).toBe(true);
