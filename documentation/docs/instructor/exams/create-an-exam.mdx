@@ -2,7 +2,7 @@
 id: create-an-exam
 title: Create an Exam
 sidebar_label: Create an Exam
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-06
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -98,6 +98,8 @@ To make an exam visible immediately, open the calendar beside **Visible from** a
 moves the end date. **Grace period (seconds)** is the extra time students get to hand in after the working time
 ends, and defaults to 180 seconds. No new submissions are possible during the grace period — it exists so that
 pressing submit at the last second still works.
+
+The exam has to end no later than its course. After the course end date, the template, solution, tests and auxiliary repositories of the programming exercises become read-only (see [Repository Access Configuration](/instructor/exercises/programming-exercise/repository-access#course-end)), so an exam that ended later could not be fixed anymore. Artemis refuses to create, import or update an exam with an end date after the course end date. If an exam must run longer, extend the course end date first.
 
 <Image src={examConduction} alt="Exam Conduction section with the visible, start and end dates" size={ImageSize.large} caption="Exam Conduction" />
 

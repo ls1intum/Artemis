@@ -709,6 +709,78 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST);
     }
 
+    private void setCourseEndDate(ZonedDateTime endDate) {
+        Course course = courseRepository.findByIdElseThrow(course1.getId());
+        course.setEndDate(endDate);
+        course1 = courseRepository.save(course);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreateExam_failsWhenTheExamEndsAfterTheCourseEnd() throws Exception {
+        Exam exam = ExamFactory.generateExam(course1, "examAfterCourseEnd");
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam.getEndDate().minusMinutes(1));
+        try {
+            request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST, "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testCreateExam_succeedsWhenTheExamEndsAtTheCourseEnd() throws Exception {
+        // whole seconds, so that the end date survives the round trip through the database unchanged
+        ZonedDateTime start = now().truncatedTo(ChronoUnit.SECONDS).plusDays(1);
+        Exam exam = ExamFactory.generateExam(course1, start.minusHours(1), start, start.plusHours(2), false);
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        try {
+            setCourseEndDate(exam.getEndDate());
+            request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testImportExam_failsWhenTheExamEndsAfterTheCourseEnd() throws Exception {
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam1.getEndDate().minusMinutes(1));
+        try {
+            request.postAndExpectError("/api/exam/courses/" + course1.getId() + "/exam-import", ExamImportDTO.of(exam1, course1.getId()), HttpStatus.BAD_REQUEST,
+                    "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testUpdateExam_checksTheCourseEndOnlyWhenTheEndDateMoves() throws Exception {
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        Exam exam = examRepository.findByIdElseThrow(exam1.getId());
+        setCourseEndDate(exam.getEndDate().minusMinutes(1));
+        try {
+            // an exam that already ends after its course stays editable, so that old exams do not get stuck
+            exam.setTitle("Title edited after the course end");
+            var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), Exam.class, HttpStatus.OK);
+            assertThat(returnedExam.getTitle()).isEqualTo("Title edited after the course end");
+
+            // moving the end date of the exam keeps it beyond the course end and is refused
+            exam.setEndDate(exam.getEndDate().plusMinutes(10));
+            exam.setWorkingTime(exam.getWorkingTime() + 600);
+            request.putAndExpectError("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.BAD_REQUEST, "examEndAfterCourseEnd");
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateExam_withValidExamSummaryPublicationDate() throws Exception {
@@ -1382,8 +1454,16 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         ZonedDateTime newStart = futureExam.getStartDate().plusMinutes(30);
         futureExam.setVisibleDate(newStart.minusMinutes(5));
         futureExam.setStartDate(newStart);
-        var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(futureExam), Exam.class, HttpStatus.OK);
-        assertThat(returnedExam.getStartDate()).isCloseTo(newStart, within(1, ChronoUnit.SECONDS));
+        // the exam has to end within its course, the default course ends sooner than the exam
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(futureExam.getEndDate().plusDays(1));
+        try {
+            var returnedExam = request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(futureExam), Exam.class, HttpStatus.OK);
+            assertThat(returnedExam.getStartDate()).isCloseTo(newStart, within(1, ChronoUnit.SECONDS));
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
     }
 
     @Test
@@ -2955,11 +3035,19 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         exam.setEndDate(visibleDate.plusMinutes(5).plusSeconds(workingTimeSeconds));
         exam.setWorkingTime(workingTimeSeconds);
 
-        final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
+        // the exam has to end within its course, the default course ends sooner than the longest delay
+        ZonedDateTime originalCourseEnd = course1.getEndDate();
+        setCourseEndDate(exam.getEndDate().plusDays(1));
+        try {
+            final URI receivedExamURI = request.post("/api/exam/courses/" + course1.getId() + "/exams", ExamUpdateDTO.of(exam), HttpStatus.CREATED);
 
-        /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
-        final Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
-        assertThat(receivedExam.isVisibleToStudents()).isFalse();
+            /// GETS the "/api/exam/courses/{course-id}/exams/{exam-id}" endpoint
+            final Exam receivedExam = request.get(String.valueOf(receivedExamURI), HttpStatus.OK, Exam.class);
+            assertThat(receivedExam.isVisibleToStudents()).isFalse();
+        }
+        finally {
+            setCourseEndDate(originalCourseEnd);
+        }
     }
 
     @Nested

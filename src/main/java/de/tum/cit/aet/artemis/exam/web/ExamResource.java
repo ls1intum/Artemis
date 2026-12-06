@@ -282,6 +282,7 @@ public class ExamResource {
         exam.setCourse(course);
 
         checkForExamConflictsElseThrow(courseId, exam);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // New exams don't have exercise groups, so no need to check
 
@@ -336,6 +337,10 @@ public class ExamResource {
 
         // Validate the updated exam
         checkForExamConflictsElseThrow(courseId, originalExam);
+        // An exam that already ends after its course stays editable, only moving its end date is checked, so that old exams do not get stuck
+        if (originalEndDate == null || !originalEndDate.isEqual(originalExam.getEndDate())) {
+            checkExamEndsBeforeCourseEndElseThrow(originalExam);
+        }
         // Separate from the generic conflict checks because it needs the pre-update duration: a duration change rescales
         // the individual working time extensions further down, so the invariant has to hold for the PROJECTED state.
         checkExamSummaryPublicationDateAfterIndividualEndDatesElseThrow(originalExam, originalExamDuration);
@@ -556,6 +561,7 @@ public class ExamResource {
 
         // Validate the Exam dates and configuration
         checkForExamConflictsElseThrow(courseId, examToBeImported);
+        checkExamEndsBeforeCourseEndElseThrow(examToBeImported);
 
         // Import Exam with Exercises and create a channel for the exam. When the client supplies an importId, live progress
         // is reported to the importing user over a websocket so the UI can show a progress dialog while this request runs.
@@ -705,6 +711,18 @@ public class ExamResource {
             if (exam.getPublishResultsDate() != null && exam.getExamSummaryPublicationDate().isAfter(exam.getPublishResultsDate())) {
                 throw new BadRequestAlertException("The exam summary cannot be published after the results are published.", ENTITY_NAME, "examTimes");
             }
+        }
+    }
+
+    /**
+     * Checks that the exam ends no later than its course. The template, solution, tests and auxiliary repositories of the programming exercises of an exam are read-only after the
+     * course end, so an exam that ends later could no longer be fixed while it is running or being corrected.
+     *
+     * @param exam the exam to be checked, with its course and its dates set
+     */
+    private void checkExamEndsBeforeCourseEndElseThrow(Exam exam) {
+        if (exam.getEndDate().isAfter(exam.getCourse().getEndDate())) {
+            throw new BadRequestAlertException("The exam cannot end after the end date of its course.", ENTITY_NAME, "examEndAfterCourseEnd");
         }
     }
 
