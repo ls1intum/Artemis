@@ -28,7 +28,7 @@ image:
   repository: ghcr.io/ls1intum/artemis
   # Image tag. Defaults to .Chart.appVersion when empty.
   # For local validation this is built from deployment/docker/artemis/Dockerfile.
-  tag: ""
+  tag: "@sha256:0adabd733c2bc9ad6194644a9d456cba5b23d97a19c63cb62cd77c41f6c19eb3"
   pullPolicy: IfNotPresent
   # Optional immutable image id used only to trigger a rollout when a mutable
   # local tag is rebuilt. The Docker Desktop workflow supplies this value.
@@ -280,7 +280,7 @@ postgresql:
   deploy: true
   image:
     repository: postgres
-    tag: "18.7-alpine"
+    tag: "18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71"
     pullPolicy: IfNotPresent
   auth:
     database: "Artemis"
@@ -312,7 +312,7 @@ postgresql:
 redis:
   image:
     repository: valkey/valkey
-    tag: "9.1.4"
+    tag: "9.1.4@sha256:27dd9c06d1b21ee6043699c635a9a2ce8f0d17d32c826190f9fdfcab83bf8508"
     pullPolicy: IfNotPresent
   password: ""  # Required for the Redis provider.
   persistence:
@@ -335,7 +335,7 @@ broker:
   deploy: true
   image:
     repository: apache/artemis
-    tag: "2.57.0-alpine"
+    tag: "2.57.0-alpine@sha256:fb886e019eea08d40e90dab904259a4d226745f6c407af2d7c406e92d809e1c1"
     pullPolicy: IfNotPresent
   auth:
     username: "guest"
