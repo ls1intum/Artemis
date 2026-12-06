@@ -519,11 +519,11 @@ describe('ResizablePanelsComponent', () => {
 
         it('shows the notice of a hidden panel in a bubble that opens the panel or reports its dismissal', () => {
             const component = createFixture(true);
-            fixture.componentInstance.irisNotice.set({ title: 'Quiz question', text: 'Here is a hint' });
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
             fixture.detectChanges();
 
             expect(overlayNotice()?.textContent).toContain('Here is a hint');
-            expect(overlayNotice()?.querySelector('strong')?.textContent).toBe('Quiz question');
+            expect(overlayNotice()?.querySelector('strong')?.textContent).toBe('Code block');
             expect(fixture.nativeElement.querySelector('[aria-live="polite"]').textContent).toContain('Here is a hint');
 
             overlayNotice()!.querySelector<HTMLButtonElement>('[data-testid="panel-notice-close"]')!.click();
@@ -539,7 +539,7 @@ describe('ResizablePanelsComponent', () => {
 
         it('opens the bubble below the tab when the right side is expanded on another tab', () => {
             createFixture();
-            fixture.componentInstance.irisNotice.set({ title: 'Quiz question', text: 'Here is a hint' });
+            fixture.componentInstance.irisNotice.set([{ text: 'Here is a hint:' }, { text: 'Code block', bold: true }]);
             fixture.detectChanges();
 
             expect(overlayNotice()).not.toBeNull();

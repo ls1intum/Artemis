@@ -25,7 +25,7 @@ class HostComponent {
     readonly notifications = viewChild.required(IrisPanelNotificationsDirective);
 }
 
-const assistantMessage = (text: string): IrisMessage => {
+const assistantMessage = (text: string): IrisAssistantMessage => {
     const message = new IrisAssistantMessage();
     message.sender = IrisSender.LLM;
     message.content = [new IrisTextMessageContent(text)];
@@ -64,6 +64,14 @@ describe('IrisPanelNotificationsDirective', () => {
         vi.unstubAllGlobals();
     });
 
+    /** The preview as one string, with bold labels in double asterisks. */
+    const previewText = () =>
+        fixture.componentInstance
+            .notifications()
+            .preview()
+            ?.map((part) => (part.bold ? `**${part.text}**` : part.text))
+            .join(' ');
+
     // The details tab is active at first, so the Iris tab is hidden until it is selected.
     const showIrisPanel = () => {
         fixture.componentInstance.panels().setActiveRight(1);
@@ -78,7 +86,7 @@ describe('IrisPanelNotificationsDirective', () => {
         newIrisMessage.next(assistantMessage('Second'));
 
         expect(notifications.unreadCount()).toBe(2);
-        expect(notifications.preview()).toEqual({ text: 'Second' });
+        expect(previewText()).toBe('Second');
     });
 
     it('hides the preview after a few seconds or on dismiss but keeps the count', () => {
@@ -118,18 +126,22 @@ describe('IrisPanelNotificationsDirective', () => {
 
     it.each([
         ['Markdown and citations', '## Hint\n\nUse **recursion** here [cite:L:1:2:::keyword:summary]', 'Hint Use recursion here'],
-        ['formulas, tables and code blocks', 'Try $x^2$ next.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```java\nint x = 1;\n```\n\nDone.', 'Try x^2 next. Done.'],
+        [
+            'formulas, tables and code blocks',
+            'Try $x^2$ and `foo()` next.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```java\nint x = 1;\n```\n\nDone.',
+            'Try x^2 and foo() next. **artemisApp.iris.notification.table** **artemisApp.iris.notification.codeBlock** Done.',
+        ],
         ['a long text', 'word '.repeat(100), `${'word '.repeat(40).trimEnd()}…`],
-        ['nothing left to preview', '| a | b |\n|---|---|\n| 1 | 2 |', 'artemisApp.iris.notification.newMessage'],
-    ])('reduces %s to a short plain-text preview', (_, text, expected) => {
+        ['nothing to preview', '', 'artemisApp.iris.notification.newMessage'],
+    ])('reduces %s to a short preview', (_, text, expected) => {
         newIrisMessage.next(assistantMessage(text));
 
-        expect(fixture.componentInstance.notifications().preview()?.text).toContain(expected);
+        expect(previewText()).toBe(expected);
     });
 
-    it('previews a quiz without text by its first question', () => {
-        const quiz = assistantMessage('');
-        quiz.content = [
+    it('puts a bold label where a quiz question stands between texts', () => {
+        const message = assistantMessage('Try this one:');
+        message.content.push(
             new IrisJsonMessageContent({
                 type: 'mcq',
                 question: 'What is a loop invariant?',
@@ -139,13 +151,11 @@ describe('IrisPanelNotificationsDirective', () => {
                 ],
                 explanation: 'Because.',
             }),
-        ];
+            new IrisTextMessageContent('Good luck.'),
+        );
 
-        newIrisMessage.next(quiz);
+        newIrisMessage.next(message);
 
-        expect(fixture.componentInstance.notifications().preview()).toEqual({
-            title: expect.stringContaining('artemisApp.iris.notification.quizQuestion'),
-            text: 'What is a loop invariant?',
-        });
+        expect(previewText()).toBe('Try this one: **artemisApp.iris.notification.quizQuestion** Good luck.');
     });
 });

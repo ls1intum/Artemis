@@ -1,7 +1,7 @@
 import { DestroyRef, Directive, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { distinctUntilChanged, filter, skip } from 'rxjs';
-import { PanelDirective, PanelNotice } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
+import { PanelDirective, PanelNotice, PanelNoticePart } from 'app/shared-ui/components/resizable-panels/resizable-panels.component';
 import { IrisChatService } from 'app/iris/overview/services/iris-chat.service';
 import { IrisMessage } from 'app/iris/shared/entities/iris-message.model';
 import { getMcqData, getMcqSetData, getTextContent } from 'app/iris/shared/entities/iris-content-type.model';
@@ -13,6 +13,8 @@ import { htmlForMarkdown } from 'app/foundation/util/markdown.conversion.util';
 const PREVIEW_DURATION_MS = 7000;
 /** The bubble shows three lines at most; longer text is cut here so the live region does not read a whole answer. */
 const PREVIEW_MAX_LENGTH = 200;
+/** Blocks that do not fit into a few lines, by tag name, with the key of the bold label that stands in their place. */
+const BLOCK_LABELS: Record<string, string> = { PRE: 'codeBlock', TABLE: 'table' };
 
 /**
  * Counts the Iris messages that arrive while the Iris panel is not visible and keeps a short preview of the latest one.
@@ -80,30 +82,62 @@ export class IrisPanelNotificationsDirective {
     }
 
     /**
-     * The text of the message as plain prose on one line: without citations, tables and code blocks, which do not fit into a few lines,
-     * and with formulas as their TeX source. A quiz without text shows its first question under a bold title, anything else a generic line.
+     * The message as a short line in its own order: prose and inline code as text, formulas as their TeX source, citations left out, and
+     * every block that does not fit into a few lines (code block, table, quiz question) as a bold label in its place.
      */
     private toPreview(message: IrisMessage): PanelNotice {
-        const contents = message.content ?? [];
-        const markdown = removeCitationBlocks(
-            contents
-                .map((content) => getTextContent(content))
-                .filter((text): text is string => !!text)
-                .join('\n\n'),
-        );
+        const parts = (message.content ?? []).flatMap((content): PanelNoticePart[] => {
+            if (getMcqData(content) || getMcqSetData(content)) {
+                return [this.label('quizQuestion')];
+            }
+            const markdown = getTextContent(content);
+            return markdown ? this.textParts(markdown) : [];
+        });
+        if (!parts.length) {
+            return [{ text: this.translateService.instant('artemisApp.iris.notification.newMessage') }];
+        }
+        return this.shorten(parts);
+    }
+
+    private textParts(markdown: string): PanelNoticePart[] {
         // DOMParser builds an inert document, so images in the message are not loaded.
-        const rendered = new DOMParser().parseFromString(htmlForMarkdown(markdown), 'text/html');
-        rendered.querySelectorAll('table, pre').forEach((element) => element.remove());
-        // KaTeX renders each formula twice, visually and for screen readers; its TeX source is the readable short form.
-        rendered.querySelectorAll('.katex').forEach((formula) => formula.replaceWith(formula.querySelector('annotation')?.textContent ?? ''));
-        const text = (rendered.body.textContent ?? '').replace(/\s+/g, ' ').trim();
-        if (text) {
-            return { text: text.length > PREVIEW_MAX_LENGTH ? `${text.slice(0, PREVIEW_MAX_LENGTH).trimEnd()}…` : text };
+        const rendered = new DOMParser().parseFromString(htmlForMarkdown(removeCitationBlocks(markdown)), 'text/html');
+        // KaTeX renders each formula twice, visually and for screen readers. The sanitizer drops the annotation element of the latter but keeps
+        // its TeX source as a bare text node of the math element; that source is the readable short form.
+        rendered.querySelectorAll('.katex').forEach((formula) => {
+            const texSource = Array.from(formula.querySelector('math')?.childNodes ?? [])
+                .filter((node) => node.nodeType === Node.TEXT_NODE)
+                .map((node) => node.textContent)
+                .join('');
+            formula.replaceWith(texSource);
+        });
+        return Array.from(rendered.body.children)
+            .map((block) => {
+                const label = BLOCK_LABELS[block.tagName];
+                return label ? this.label(label) : { text: (block.textContent ?? '').replace(/\s+/g, ' ').trim() };
+            })
+            .filter((part) => part.text);
+    }
+
+    private label(key: string): PanelNoticePart {
+        return { text: this.translateService.instant(`artemisApp.iris.notification.${key}`), bold: true };
+    }
+
+    /** Keeps the parts up to the preview length and cuts the text part that crosses it. */
+    private shorten(parts: PanelNoticePart[]): PanelNotice {
+        const shortened: PanelNoticePart[] = [];
+        let remaining = PREVIEW_MAX_LENGTH;
+        for (const part of parts) {
+            if (remaining <= 0) {
+                break;
+            }
+            if (!part.bold && part.text.length > remaining) {
+                shortened.push({ text: `${part.text.slice(0, remaining).trimEnd()}…` });
+                break;
+            }
+            shortened.push(part);
+            remaining -= part.text.length;
         }
-        const question = contents.map((content) => getMcqData(content)?.question ?? getMcqSetData(content)?.questions[0]?.question).find((value) => !!value);
-        if (question) {
-            return { title: this.translateService.instant('artemisApp.iris.notification.quizQuestion'), text: question };
-        }
-        return { text: this.translateService.instant('artemisApp.iris.notification.newMessage') };
+        return shortened;
     }
 }

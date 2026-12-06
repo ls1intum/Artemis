@@ -30,11 +30,14 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { parseJson } from 'app/foundation/util/json.util';
 
-/** Content of a notice bubble: a short text, optionally led by a bold title. */
-export interface PanelNotice {
-    title?: string;
+/** A piece of a notice: plain text, or a bold label that stands in for something the bubble cannot show. */
+export interface PanelNoticePart {
     text: string;
+    bold?: boolean;
 }
+
+/** Content of a notice bubble: its pieces in reading order. */
+export type PanelNotice = readonly PanelNoticePart[];
 
 @Directive({ selector: 'ng-template[jhiPanel]' })
 export class PanelDirective {
@@ -147,7 +150,7 @@ export class ResizablePanelsComponent implements AfterViewInit, OnDestroy {
         const notice = this.panels()
             .find((panel) => panel.notice() && !panel.visible())
             ?.notice();
-        return notice ? [notice.title, notice.text].filter(Boolean).join(' ') : '';
+        return notice?.map((part) => part.text).join(' ') ?? '';
     });
 
     readonly panelSizesForSplitter = computed(() => this.savedSizes() ?? ResizablePanelsComponent.DEFAULT_SIZES);

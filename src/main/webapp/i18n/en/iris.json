@@ -399,7 +399,9 @@
             "logoButtonLabel": "Iris",
             "notification": {
                 "newMessage": "New message from Iris",
-                "quizQuestion": "Quiz question"
+                "quizQuestion": "Quiz question",
+                "codeBlock": "Code block",
+                "table": "Table"
             }
         },
         "pyrisSearchAskRequest": {

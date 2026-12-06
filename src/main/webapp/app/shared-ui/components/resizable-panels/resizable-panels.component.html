@@ -44,7 +44,7 @@
                                     [cdkConnectedOverlayOrigin]="rightTabOrigin"
                                     [cdkConnectedOverlayDisableClose]="true"
                                     (detach)="onNoticeDetached(rightTabOrigin, i)"
-                                    [cdkConnectedOverlayOpen]="!!panel.notice() && !isRightPanelCollapsed() && !panel.visible()"
+                                    [cdkConnectedOverlayOpen]="!!panel.notice()?.length && !isRightPanelCollapsed() && !panel.visible()"
                                     [cdkConnectedOverlayPositions]="tabNoticePositions"
                                 >
                                     <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, index: i, tail: 'top' }" />
@@ -102,7 +102,7 @@
                             [cdkConnectedOverlayOrigin]="railTabOrigin"
                             [cdkConnectedOverlayDisableClose]="true"
                             (detach)="onNoticeDetached(railTabOrigin, i)"
-                            [cdkConnectedOverlayOpen]="!!panel.notice()"
+                            [cdkConnectedOverlayOpen]="!!panel.notice()?.length"
                             [cdkConnectedOverlayPositions]="railNoticePositions"
                         >
                             <ng-container [ngTemplateOutlet]="noticeBubble" [ngTemplateOutletContext]="{ $implicit: panel, index: i, tail: 'right' }" />
@@ -160,10 +160,14 @@
 <ng-template #noticeBubble let-panel let-index="index" let-tail="tail">
     <div class="panel-notice shadow" [class]="'panel-notice-tail-' + tail" data-testid="panel-notice" (focusin)="onNoticeFocusIn()" (focusout)="onNoticeFocusOut($event)">
         <button type="button" class="panel-notice-text" data-testid="panel-notice-text" (click)="openFromNotice(index)" (keydown.escape)="panel.noticeDismiss.emit()">
-            @if (panel.notice()?.title) {
-                <strong>{{ panel.notice()?.title }}</strong>
+            @for (part of panel.notice(); track $index) {
+                @if (part.bold) {
+                    <strong>{{ part.text }}</strong>
+                } @else {
+                    {{ part.text }}
+                }
+                {{ $last ? '' : ' ' }}
             }
-            {{ panel.notice()?.text }}
         </button>
         <button
             type="button"
