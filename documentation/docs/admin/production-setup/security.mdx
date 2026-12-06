@@ -313,6 +313,20 @@ If the fingerprint is none of the published ones, the clone fails and the log of
 
 The table applies when the agent has no fingerprints cached. Fingerprints that the agent read before stay valid when a later refresh fails, also after the five minutes: while the core node cannot be reached, a key from the cached list is still accepted in both modes, and another key is refused in both modes. Use `required` once every agent reaches the endpoint over `https`. With several core nodes behind a load balancer, give all of them the same host key (`artemis.version-control.ssh-host-key-path`), otherwise the agent sees fingerprints of different nodes.
 
+#### Key exchange methods of the SSH server
+
+The SSH server offers a fixed list of key exchange methods. Of the methods that a client and the server both support, the one that the client lists first is used. The list is part of the server and has no setting.
+
+| Kind | Methods |
+|------|---------|
+| Hybrid: ML-KEM or sntrup761 combined with an elliptic curve | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem1024nistp384-sha384`, `mlkem768nistp256-sha256` |
+| Elliptic-curve Diffie-Hellman on P-384 and P-521 | `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` |
+| Diffie-Hellman with 3072 bits or more | `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512` |
+
+OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512`, `ecdh-sha2-nistp256`, `diffie-hellman-group14-sha256` and `diffie-hellman-group-exchange-sha256`.
+
+A client that supports none of the listed methods cannot connect and reports that it found no matching key exchange method. This also happens when the SSH configuration of a user allows only a method that the server does not offer. The user then updates the client or removes that restriction, or uses HTTPS with a token instead. To see which method a client uses, connect with `ssh -v` and look for the line that starts with `kex: algorithm`.
+
 ### Database Credentials
 
 The database services used by `deployment/docker/artemis-prod-postgres.yml` and `deployment/docker/artemis-prod-mysql.yml` extend the shared `deployment/docker/postgres.yml`/`deployment/docker/mysql.yml` service definitions, which default to `deployment/docker/postgres/default.env` and `deployment/docker/mysql/default.env` for local development and testing. Those default env files intentionally use no real authentication (Postgres `POSTGRES_HOST_AUTH_METHOD=trust`, MySQL `MYSQL_ALLOW_EMPTY_PASSWORD=yes` with an empty root password) so a fresh local setup works without any configuration.
