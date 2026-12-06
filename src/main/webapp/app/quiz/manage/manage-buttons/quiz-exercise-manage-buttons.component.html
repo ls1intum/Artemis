@@ -172,7 +172,7 @@
 
 <ng-template #editingActions>
     <!-- After the end, the edit page of a course quiz still lets editors change its categories. -->
-    @if (quizExercise().isAtLeastEditor && (!quizExercise().quizEnded || !isExamMode)) {
+    @if (quizExercise().isAtLeastEditor && (!quizExercise().quizEnded || !isExamMode())) {
         @let canOpenEdit = quizExercise().isEditable || quizExercise().quizEnded;
         <span class="flex min-w-0" [tumAetUiTooltip]="!canOpenEdit ? ('artemisApp.quizExercise.editNotPossibleDuringQuiz' | artemisTranslate) : ''">
             <a

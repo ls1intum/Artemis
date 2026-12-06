@@ -204,7 +204,7 @@ describe('QuizExercise Management Buttons Component', () => {
         comp.ngOnInit();
 
         expect(comp.courseId).toBe(123);
-        expect(comp.isExamMode).toBeFalsy();
+        expect(comp.isExamMode()).toBe(false);
         expect(comp.baseUrl()).toBe('/course-management/123');
     });
 });
@@ -259,7 +259,7 @@ describe('QuizExercise Management Buttons Component - Exam Mode', () => {
 
         expect(comp.courseId).toBe(123);
         expect(comp.examId).toBe(789);
-        expect(comp.isExamMode).toBe(true);
+        expect(comp.isExamMode()).toBe(true);
         expect(comp.baseUrl()).toBe('/course-management/123/exams/789/exercise-groups/111');
     });
 
