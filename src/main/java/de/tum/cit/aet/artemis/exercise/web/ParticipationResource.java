@@ -268,6 +268,10 @@ public class ParticipationResource {
         if (!isAllowedToParticipateInProgrammingExercise(programmingExercise, participation)) {
             throw new AccessForbiddenException("You are not allowed to resume that participation.");
         }
+        // A practice participation that is resumed after the course end would be initialized with a read-only repository
+        if (participation.isPracticeMode() && ExerciseDateService.isCourseEnded(programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {
+            throw new AccessForbiddenException("The practice mode cannot be resumed after the course end");
+        }
 
         // There is a second participation of that student in the exercise that is inactive/finished now
         Optional<StudentParticipation> optionalOtherStudentParticipation = participation.isPracticeMode()

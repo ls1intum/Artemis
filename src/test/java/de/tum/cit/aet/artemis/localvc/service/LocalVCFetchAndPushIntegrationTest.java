@@ -1303,7 +1303,16 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
 
             setCourseEnd(ZonedDateTime.now().plusDays(1));
             mockDockerClientForStudentBuild();
-            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
+                    StudentParticipationDTO.class, HttpStatus.CREATED);
+
+            // resuming the practice participation is closed with the course as well
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+            String resumePath = "/api/exercise/exercises/" + exercise.getId() + "/participations/" + practiceParticipation.id() + "/resume-programming-participation";
+            request.put(resumePath, null, HttpStatus.FORBIDDEN);
+
+            setCourseEnd(ZonedDateTime.now().plusDays(1));
+            request.put(resumePath, null, HttpStatus.OK);
         }
     }
 
