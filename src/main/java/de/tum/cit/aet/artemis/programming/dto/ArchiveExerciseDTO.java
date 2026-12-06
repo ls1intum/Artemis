@@ -21,4 +21,25 @@ import de.tum.cit.aet.artemis.exam.domain.ExamMode;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record ArchiveExerciseDTO(long id, String projectKey, @Nullable ZonedDateTime dueDate, @Nullable ZonedDateTime courseEndDate, @Nullable ZonedDateTime examEndDate,
         @Nullable ExamMode examMode) {
+
+    /**
+     * The same exercise with another due date, to ask what would happen if the date were changed.
+     *
+     * @param newDueDate the new due date
+     * @return the changed exercise
+     */
+    public ArchiveExerciseDTO withDueDate(@Nullable ZonedDateTime newDueDate) {
+        return new ArchiveExerciseDTO(id, projectKey, newDueDate, courseEndDate, examEndDate, examMode);
+    }
+
+    /**
+     * The same exercise in a course with another end date, to ask what would happen if the date were changed. An exam exercise changes as well, because its repositories
+     * other than the ones of the real exam follow the course end.
+     *
+     * @param newCourseEndDate the new end date of the course
+     * @return the changed exercise
+     */
+    public ArchiveExerciseDTO withCourseEndDate(@Nullable ZonedDateTime newCourseEndDate) {
+        return new ArchiveExerciseDTO(id, projectKey, dueDate, newCourseEndDate, examEndDate, examMode);
+    }
 }

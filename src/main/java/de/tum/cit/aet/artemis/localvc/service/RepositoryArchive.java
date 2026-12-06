@@ -70,7 +70,12 @@ public final class RepositoryArchive {
         return live.resolveSibling(live.getFileName() + ARCHIVE_SUFFIX);
     }
 
-    /** Whether the repository is archived: only the ZIP exists. */
+    /**
+     * Whether the repository is archived: only the ZIP exists.
+     *
+     * @param live the path of the repository directory, which does not exist for an archived repository
+     * @return true if the repository is archived
+     */
     public static boolean isArchived(Path live) {
         return !Files.exists(live) && Files.isRegularFile(zipPath(live));
     }
@@ -164,7 +169,13 @@ public final class RepositoryArchive {
         }
     }
 
-    /** Opens the repository for reading, from the directory if it exists and otherwise from the ZIP. The caller closes it. */
+    /**
+     * Opens the repository for reading, from the directory if it exists and otherwise from the ZIP. The caller closes it.
+     *
+     * @param live the path of the repository directory
+     * @return the repository, read-only if it is archived
+     * @throws IOException if neither the directory nor the ZIP can be read
+     */
     public static Repository open(Path live) throws IOException {
         if (Files.exists(live)) {
             return new FileRepository(live.toFile());
