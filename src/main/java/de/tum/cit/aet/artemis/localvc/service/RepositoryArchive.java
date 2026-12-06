@@ -252,11 +252,16 @@ public final class RepositoryArchive {
         Files.createDirectories(target.resolve("objects/info"));
         Files.createDirectories(target.resolve("refs/heads"));
         Files.createDirectories(target.resolve("refs/tags"));
+        Path base = target.toAbsolutePath().normalize();
         try (var file = ZipFile.builder().setPath(zip).get()) {
             for (var entry : entries.values()) {
+                // readEntries only lets known names through, this keeps an entry from ever leaving the target directory even if that changed
+                Path destination = base.resolve(entry.getName()).normalize();
+                if (!destination.startsWith(base)) {
+                    throw new IOException("The entry " + entry.getName() + " of the archive " + zip + " is outside the target directory");
+                }
                 var crc = new CRC32();
-                try (InputStream in = new CheckedInputStream(file.getInputStream(entry), crc);
-                        OutputStream out = Files.newOutputStream(target.resolve(entry.getName()), CREATE_NEW)) {
+                try (InputStream in = new CheckedInputStream(file.getInputStream(entry), crc); OutputStream out = Files.newOutputStream(destination, CREATE_NEW)) {
                     in.transferTo(out);
                 }
                 if (crc.getValue() != entry.getCrc()) {

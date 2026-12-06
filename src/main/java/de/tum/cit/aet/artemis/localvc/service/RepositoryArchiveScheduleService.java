@@ -22,6 +22,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.SchedulingConfigurer;
 import org.springframework.scheduling.config.CronTask;
@@ -83,8 +84,9 @@ public class RepositoryArchiveScheduleService {
 
     /** Registers the nightly run at startup, the service itself is only created when the run starts. */
     @Bean
-    static SchedulingConfigurer repositoryArchiveSchedule(@Value("${artemis.version-control.repository-archive.cron:0 0 2 * * *}") String cron,
-            @Value("${artemis.version-control.repository-archive.zone:UTC}") String zone, ObjectProvider<RepositoryArchiveScheduleService> service) {
+    static SchedulingConfigurer repositoryArchiveSchedule(Environment environment, ObjectProvider<RepositoryArchiveScheduleService> service) {
+        String cron = environment.getProperty("artemis.version-control.repository-archive.cron", "0 0 2 * * *");
+        String zone = environment.getProperty("artemis.version-control.repository-archive.zone", "UTC");
         CronTrigger trigger = new CronTrigger(cron, ZoneId.of(zone));
         return tasks -> tasks.addCronTask(new CronTask(() -> service.getObject().archiveIdleRepositories(), trigger));
     }
