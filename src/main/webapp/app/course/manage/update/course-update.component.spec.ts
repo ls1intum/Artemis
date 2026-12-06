@@ -20,6 +20,7 @@ import { ImageCropperComponent } from 'app/shared-ui/image-cropper/component/ima
 import { OrganizationManagementService } from 'app/admin/organization-management/organization-management.service';
 import { Organization } from 'app/admin/organization-management/organization.model';
 import dayjs from 'dayjs/esm';
+import { RepositoryReopenService } from 'app/programming/shared/services/repository-reopen.service';
 import { CourseAdminService } from 'app/course/manage/services/course-admin.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { MockAccountService } from 'test/helpers/mocks/service/mock-account.service';
@@ -536,6 +537,43 @@ describe('Course Management Update Component', () => {
             expect(updateStub).toHaveBeenCalledOnce();
             expect(updateStub).toHaveBeenCalledWith(entity.id, entity, undefined);
             expect(comp.isSaving()).toBe(false);
+        });
+
+        describe('with a changed end date', () => {
+            const oldEndDate = dayjs('2030-01-01T10:00:00Z');
+            const newEndDate = dayjs('2030-03-01T10:00:00Z');
+
+            const saveWithEndDate = () => {
+                const entity = new Course();
+                entity.id = 123;
+                entity.endDate = oldEndDate;
+                entity.courseConfiguration = { gradeRelevant: true, dataRetentionHold: false, autoOrchestratorEnabled: false };
+                // ngOnInit reads the loaded course from the route data and remembers its end date
+                (comp as unknown as { originalEndDate?: dayjs.Dayjs }).originalEndDate = oldEndDate;
+                comp.course = entity;
+                comp.courseForm = new FormGroup({ id: new FormControl(entity.id), endDate: new FormControl(newEndDate) });
+                comp.save();
+            };
+
+            it('should save the course once archived repositories are restored', () => {
+                const prepareStub = vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareCourseEnd').mockReturnValue(of(true));
+                const updateStub = vi.spyOn(courseManagementService, 'update').mockReturnValue(of(new HttpResponse({ body: new Course() })));
+
+                saveWithEndDate();
+
+                expect(prepareStub).toHaveBeenCalledWith(123, newEndDate);
+                expect(updateStub).toHaveBeenCalledOnce();
+            });
+
+            it('should not save the course when the instructor declined to restore archived repositories', () => {
+                vi.spyOn(TestBed.inject(RepositoryReopenService), 'prepareCourseEnd').mockReturnValue(of(false));
+                const updateStub = vi.spyOn(courseManagementService, 'update');
+
+                saveWithEndDate();
+
+                expect(updateStub).not.toHaveBeenCalled();
+                expect(comp.isSaving()).toBe(false);
+            });
         });
 
         it('should call create service on save for new entity', async () => {
