@@ -99,7 +99,9 @@ moves the end date. **Grace period (seconds)** is the extra time students get to
 ends, and defaults to 180 seconds. No new submissions are possible during the grace period — it exists so that
 pressing submit at the last second still works.
 
-The exam has to end no later than its course. After the course end date, the template, solution, tests and auxiliary repositories of the programming exercises become read-only (see [Repository Access Configuration](/instructor/exercises/programming-exercise/repository-access#course-end)), so an exam that ended later could not be fixed anymore. Artemis refuses to create, import or update an exam with an end date after the course end date. If an exam must run longer, extend the course end date first.
+When creating or importing an exam, choose an end date on or before the course end. The same limit applies when you reschedule the exam or extend its working time for all students. To run it later, extend the course end date first. You can still edit other settings on an existing exam whose end date falls after the course end.
+
+The course end also makes the template, solution, tests and auxiliary repositories read-only. See [Repository Access Configuration](/instructor/exercises/programming-exercise/repository-access#course-end).
 
 <Image src={examConduction} alt="Exam Conduction section with the visible, start and end dates" size={ImageSize.large} caption="Exam Conduction" />
 

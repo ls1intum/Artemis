@@ -219,9 +219,8 @@ public class ParticipationResource {
         if (exercise instanceof ProgrammingExercise && !featureToggleService.isFeatureEnabled(Feature.ProgrammingExercises)) {
             throw new ServiceUnavailableAlertException("The feature for programming exercises is disabled", ENTITY_NAME, "dueDateOver.programmingExercisesDisabled");
         }
-        // The practice repository would be read-only from its first moment, so a programming exercise cannot start it any more once the course has ended.
-        if (exercise instanceof ProgrammingExercise && ExerciseDateService.isCourseEnded(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {
-            throw new AccessForbiddenException("The practice mode cannot be started after the course end");
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
         }
         if ((exercise instanceof TextExercise || exercise instanceof ModelingExercise) && !moduleFeatureService.isAthenaEnabled()) {
             throw new ServiceUnavailableAlertException("Practice mode for text and modeling exercises requires Athena to be enabled (artemis.athena.enabled=true)", ENTITY_NAME,
@@ -268,9 +267,8 @@ public class ParticipationResource {
         if (!isAllowedToParticipateInProgrammingExercise(programmingExercise, participation)) {
             throw new AccessForbiddenException("You are not allowed to resume that participation.");
         }
-        // A practice participation that is resumed after the course end would be initialized with a read-only repository
-        if (participation.isPracticeMode() && ExerciseDateService.isCourseEnded(programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {
-            throw new AccessForbiddenException("The practice mode cannot be resumed after the course end");
+        if (participation.isPracticeMode()) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
         }
 
         // There is a second participation of that student in the exercise that is inactive/finished now

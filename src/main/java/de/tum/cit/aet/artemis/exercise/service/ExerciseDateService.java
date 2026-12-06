@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.exam.api.ExamDateApi;
 import de.tum.cit.aet.artemis.exam.api.StudentExamApi;
 import de.tum.cit.aet.artemis.exam.config.ExamApiNotPresentException;
@@ -93,6 +94,17 @@ public class ExerciseDateService {
      */
     public static boolean isCourseEnded(@Nullable ZonedDateTime courseEndDate) {
         return courseEndDate != null && ZonedDateTime.now().isAfter(courseEndDate);
+    }
+
+    /**
+     * Checks the course deadline before a student starts or resumes programming practice.
+     *
+     * @param exercise the programming exercise being practiced
+     */
+    public static void checkProgrammingPracticeOpenElseThrow(ProgrammingExercise exercise) {
+        if (isCourseEnded(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow().getEndDate())) {
+            throw new AccessForbiddenException("Programming practice is closed after the course end");
+        }
     }
 
     /**

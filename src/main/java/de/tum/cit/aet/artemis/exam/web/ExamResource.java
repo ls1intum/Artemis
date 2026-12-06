@@ -471,6 +471,7 @@ public class ExamResource {
         // 1. Update the end date & working time of the exam
         exam.setEndDate(exam.getEndDate().plusSeconds(workingTimeChange));
         exam.setWorkingTime((int) newWorkingTime);
+        checkExamEndsBeforeCourseEndElseThrow(exam);
 
         // The submission overview must never become visible while a student is still writing, so validate against the
         // PROJECTED latest individual end date: step 2 rescales the existing individual extensions by the same duration

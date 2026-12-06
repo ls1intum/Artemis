@@ -1,4 +1,4 @@
-import { Exercise, ExerciseType, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, getCourseFromExercise, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
 import { InitializationState, Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -154,8 +154,11 @@ export const isStartExerciseAvailable = (exercise: Exercise, participation?: Stu
  */
 export const isResumeExerciseAvailable = (exercise: Exercise, participation?: StudentParticipation): boolean => {
     const dueDate = participation?.individualDueDate ?? exercise.dueDate;
-    // A normal participation may only be resumed before the due date, a testrun only afterwards
-    return (!dueDate || dayjs().isBefore(dueDate)) === !isPracticeMode(participation);
+    const beforeDeadline = !dueDate || dayjs().isBefore(dueDate);
+    if (isPracticeMode(participation)) {
+        return !beforeDeadline && (exercise.type !== ExerciseType.PROGRAMMING || !isCourseEnded(exercise));
+    }
+    return beforeDeadline;
 };
 
 /**
@@ -173,8 +176,8 @@ const isPracticeDeadlineOver = (exercise: Exercise, deadlineParticipation?: Stud
  * Whether the course of the exercise has ended. The server closes the practice repositories of programming exercises at that point, so practice can no longer be started.
  * @param exercise the exercise whose course is checked, a missing course or end date means that the course does not end
  */
-const isCourseEnded = (exercise: Exercise): boolean => {
-    const endDate = exercise.course?.endDate;
+export const isCourseEnded = (exercise: Exercise): boolean => {
+    const endDate = getCourseFromExercise(exercise)?.endDate;
     return endDate != undefined && dayjs().isAfter(endDate);
 };
 

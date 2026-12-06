@@ -165,6 +165,23 @@ class ProgrammingSubmissionIntegrationTest extends AbstractProgrammingIntegratio
     }
 
     @Test
+    @WithMockUser(username = TEST_PREFIX + "student2", roles = "USER")
+    void manualBuildCannotResumeClosedPractice() throws Exception {
+        var practice = programmingExerciseStudentParticipation;
+        practice.setPracticeMode(true);
+        practice.setBuildPlanId(null);
+        participationRepository.save(practice);
+        var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        course.setEndDate(ZonedDateTime.now().minusMinutes(1));
+        courseRepository.save(course);
+        String path = "/api/programming/participations/" + practice.getId();
+
+        request.postWithoutLocation(path + "/trigger-build", null, HttpStatus.FORBIDDEN, new HttpHeaders());
+        request.postWithoutLocation(path + "/trigger-failed-build", null, HttpStatus.FORBIDDEN, new HttpHeaders());
+        assertThat(submissionRepository.findAllByParticipationIdWithResults(practice.getId())).isEmpty();
+    }
+
+    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void triggerBuildStudentSubmissionNotFound() throws Exception {
         String login = TEST_PREFIX + "student1";
