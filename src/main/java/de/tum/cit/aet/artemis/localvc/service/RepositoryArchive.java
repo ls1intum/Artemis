@@ -47,7 +47,7 @@ import de.tum.cit.aet.artemis.core.service.TempFileUtilService;
  * The ZIP only contains what a clone needs: HEAD, config, packed-refs and the pack files, which are stored uncompressed so that they can be read in place.
  * A garbage collection before archiving puts all objects into packs. The ZIP becomes visible with one rename after it was read back and compared to the repository.
  */
-final class RepositoryArchive {
+public final class RepositoryArchive {
 
     static final String HEAD = "HEAD";
 
@@ -66,12 +66,12 @@ final class RepositoryArchive {
     private RepositoryArchive() {
     }
 
-    static Path zipPath(Path live) {
+    public static Path zipPath(Path live) {
         return live.resolveSibling(live.getFileName() + ARCHIVE_SUFFIX);
     }
 
     /** Whether the repository is archived: only the ZIP exists. */
-    static boolean isArchived(Path live) {
+    public static boolean isArchived(Path live) {
         return !Files.exists(live) && Files.isRegularFile(zipPath(live));
     }
 
@@ -82,7 +82,7 @@ final class RepositoryArchive {
      * @return false if the repository stays live because its content cannot be archived or the archive did not match the repository, true if it is archived now
      * @throws IOException if the file system fails, the repository is still complete in that case
      */
-    static boolean archive(Path live) throws IOException {
+    public static boolean archive(Path live) throws IOException {
         var zip = zipPath(live);
         if (Files.exists(zip)) {
             throw new IOException("An archive already exists for " + live);
@@ -121,7 +121,7 @@ final class RepositoryArchive {
      * @param live the repository directory
      * @throws IOException if the file system fails or the archive is damaged
      */
-    static void reopen(Path live) throws IOException {
+    public static void reopen(Path live) throws IOException {
         var zip = zipPath(live);
         if (!Files.exists(live)) {
             if (!Files.exists(zip)) {
@@ -151,7 +151,7 @@ final class RepositoryArchive {
      * @param live the repository directory
      * @throws IOException if the file system fails
      */
-    static void repair(Path live) throws IOException {
+    public static void repair(Path live) throws IOException {
         var zip = zipPath(live);
         if (!Files.exists(live) || !Files.exists(zip)) {
             return;
@@ -165,11 +165,30 @@ final class RepositoryArchive {
     }
 
     /** Opens the repository for reading, from the directory if it exists and otherwise from the ZIP. The caller closes it. */
-    static Repository open(Path live) throws IOException {
+    public static Repository open(Path live) throws IOException {
         if (Files.exists(live)) {
             return new FileRepository(live.toFile());
         }
         return ArchivedGitRepository.open(zipPath(live));
+    }
+
+    /**
+     * Extracts an archived repository into a new directory next to it, for a reader that needs a directory. The caller deletes the directory.
+     *
+     * @param live the repository directory the repository has when it is live
+     * @return the new directory, a bare repository
+     * @throws IOException if the archive cannot be read or extracted
+     */
+    public static Path extractForReading(Path live) throws IOException {
+        var directory = live.resolveSibling(live.getFileName() + STAGING_INFIX + UUID.randomUUID());
+        try {
+            extract(zipPath(live), directory);
+        }
+        catch (IOException | RuntimeException e) {
+            deleteDirectory(directory);
+            throw e;
+        }
+        return directory;
     }
 
     /** The entries of an archive, after checking that they are the files this class writes. */
