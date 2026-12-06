@@ -1334,7 +1334,7 @@ jobs:
       - name: "Test validation scope: ${{ needs.detect-changes.outputs.tests_deferred == 'true' && 'deferred' || needs.test.outputs.affected_tests == 'true' && 'affected' || needs.test.result == 'success' && 'full' || 'unavailable' }} (${{ needs.test.result }})"
         run: echo 'Test validation scope and result are recorded in the step name.'
       - name: Render run timeline
-        uses: Kesin11/actions-timeline@460b1f8a750077029ad3589824d371b200e91dcf  # v3.2.1
+        uses: Kesin11/actions-timeline@d547cc51bd6e8016ac50219eeb29a9eb385a2546  # v4.0.0
         with:
           show-waiting-runner: true
       - name: Render summary
