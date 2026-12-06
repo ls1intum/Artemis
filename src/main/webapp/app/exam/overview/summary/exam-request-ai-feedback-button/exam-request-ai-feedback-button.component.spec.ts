@@ -45,7 +45,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
     const course = { id: 1, accuracyOfScores: 2, athenaFormativeFeedbackEnabled: true } as Course;
 
     const exam = { id: 1, title: 'ExamForTesting', examMode: ExamMode.REAL, course } as Exam;
-    const testExam = { id: 2, title: 'TestExam for Testing', examMode: ExamMode.PRACTICE, course } as Exam;
+    const practiceExam = { id: 2, title: 'PracticeExam for Testing', examMode: ExamMode.PRACTICE, course } as Exam;
     const exerciseGroup = { exam, title: 'exercise group' } as ExerciseGroup;
 
     const textSubmission = { id: 1, submitted: true } as TextSubmission;
@@ -58,9 +58,9 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
     } as TextExercise;
 
     const studentExam = { id: 1, exam, user, exercises: [textExercise] } as StudentExam;
-    const studentExamForTestExam = { id: 2, exam: testExam, user, exercises: [textExercise] } as StudentExam;
+    const studentExamForPracticeExam = { id: 2, exam: practiceExam, user, exercises: [textExercise] } as StudentExam;
 
-    const feedbackRequestedKey = `artemis_exam_ai_feedback_requested_${studentExamForTestExam.id}`;
+    const feedbackRequestedKey = `artemis_exam_ai_feedback_requested_${studentExamForPracticeExam.id}`;
 
     beforeEach(async () => {
         await TestBed.configureTestingModule({
@@ -82,7 +82,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
 
         fixture.componentRef.setInput('courseId', 1);
         fixture.componentRef.setInput('studentExam', studentExam);
-        fixture.componentRef.setInput('testExamConduction', false);
+        fixture.componentRef.setInput('practiceExamConduction', false);
     });
 
     afterEach(() => {
@@ -120,7 +120,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             acceptLLMUsage();
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -131,7 +131,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             acceptLLMUsage();
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button: HTMLElement = fixture.debugElement.query(By.css('#requestAIFeedbackButton')).nativeElement;
@@ -179,8 +179,8 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
 
             const courseWithoutAthena = { id: 1, accuracyOfScores: 2 } as Course;
-            const examWithoutAthena = { ...testExam, course: courseWithoutAthena };
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exam: examWithoutAthena }));
+            const examWithoutAthena = { ...practiceExam, course: courseWithoutAthena };
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exam: examWithoutAthena }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -191,7 +191,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             const profileService = TestBed.inject(ProfileService);
             vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -202,7 +202,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             acceptLLMUsage();
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
             component.isRequestingFeedback.set(true);
             fixture.detectChanges();
@@ -217,7 +217,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
 
             const requestSpy = vi.spyOn(examParticipationService, 'requestAthenaFeedback').mockReturnValue(of(undefined));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -235,7 +235,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             acceptLLMUsage();
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -249,7 +249,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
 
             vi.spyOn(examParticipationService, 'requestAthenaFeedback').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -264,7 +264,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
 
             vi.spyOn(examParticipationService, 'requestAthenaFeedback').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const button = fixture.debugElement.query(By.css('#requestAIFeedbackButton'));
@@ -282,11 +282,11 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             const usageSpy = vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage').mockReturnValue(of(athenaUsage));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             expect(usageSpy).toHaveBeenCalledOnce();
-            expect(usageSpy).toHaveBeenCalledWith(1, studentExamForTestExam.exam!.id, studentExamForTestExam.id);
+            expect(usageSpy).toHaveBeenCalledWith(1, studentExamForPracticeExam.exam!.id, studentExamForPracticeExam.id);
             expect(component.athenaFeedbackUsed()).toBe(3);
             expect(component.athenaFeedbackLimit()).toBe(10);
         });
@@ -296,7 +296,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             acceptLLMUsage();
             vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage').mockReturnValue(of({ used: 0, limit: 10 }));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             expect(component.athenaFeedbackUsed()).toBe(0);
@@ -323,7 +323,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             vi.spyOn(profileService, 'isModuleFeatureActive').mockReturnValue(false);
             const usageSpy = vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage');
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             expect(usageSpy).not.toHaveBeenCalled();
@@ -333,7 +333,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             const usageSpy = vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage');
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: false }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: false }));
             fixture.detectChanges();
 
             expect(usageSpy).not.toHaveBeenCalled();
@@ -357,7 +357,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
                 exerciseGroup,
             } as TextExercise;
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exercises: [athenaTextExercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exercises: [athenaTextExercise] }));
             fixture.detectChanges();
 
             // Usage is reservation-based on the server; handleAthenaResult only tracks per-exercise completion for the
@@ -373,7 +373,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage').mockReturnValue(of({ used: 0, limit: 10 }));
             const requestSpy = vi.spyOn(examParticipationService, 'requestAthenaFeedback').mockReturnValue(of(undefined));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             return {
@@ -424,7 +424,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             const accountService = TestBed.inject(AccountService);
             vi.spyOn(accountService, 'userIdentity').mockReturnValue({ selectedLLMUsage: LLMSelectionDecision.LOCAL_AI } as any);
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             expect(component.hasUserAcceptedLLMUsage()).toBe(true);
@@ -489,7 +489,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             enableAthena();
             vi.spyOn(examParticipationService, 'getAthenaFeedbackUsage').mockReturnValue(of({ used: 0, limit: 10 }));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exercises: [textExercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exercises: [textExercise] }));
             fixture.detectChanges();
             // Simulate a post-click state to exercise the spinner gate.
             component.feedbackRequested.set(true);
@@ -514,7 +514,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
                 exerciseGroup,
             } as TextExercise;
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exercises: [filledExercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exercises: [filledExercise] }));
             fixture.detectChanges();
             component.feedbackRequested.set(true);
 
@@ -526,7 +526,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
 
     describe('hasAnyAthenaResultForCurrentAttempt', () => {
         it('should return false when no participations have Athena results', () => {
-            setStudentExam(studentExamForTestExam);
+            setStudentExam(studentExamForPracticeExam);
             expect(component.hasAnyAthenaResultForCurrentAttempt()).toBe(false);
         });
 
@@ -540,7 +540,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             const participation = { id: 42, student: user, submissions: [submissionWithAthena] } as StudentParticipation;
             const exercise = { id: 99, type: ExerciseType.TEXT, studentParticipations: [participation], exerciseGroup } as TextExercise;
 
-            setStudentExam(withOverrides(studentExamForTestExam, { exercises: [exercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { exercises: [exercise] }));
             expect(component.hasAnyAthenaResultForCurrentAttempt()).toBe(true);
         });
 
@@ -554,7 +554,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
                 exerciseGroup,
             } as QuizExercise;
 
-            setStudentExam(withOverrides(studentExamForTestExam, { exercises: [quizExerciseWithAthena] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { exercises: [quizExerciseWithAthena] }));
             expect(component.hasAnyAthenaResultForCurrentAttempt()).toBe(false);
         });
     });
@@ -589,7 +589,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
                 return participationId === nonEmptyTextParticipation.id! ? textSubject : modelingSubject;
             });
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exercises: [nonEmptyTextExercise, modelingExercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exercises: [nonEmptyTextExercise, modelingExercise] }));
             fixture.detectChanges();
             return [textSubject, modelingSubject];
         }
@@ -650,7 +650,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             } as TextExercise;
 
             localStorage.setItem(feedbackRequestedKey, 'true');
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true, exercises: [seededExercise] }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true, exercises: [seededExercise] }));
             fixture.detectChanges();
 
             // Once the server has an Athena result the localStorage bridge is redundant: it gets pruned and the
@@ -672,7 +672,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             const websocketService = TestBed.inject(ParticipationWebsocketService);
             const subscribeSpy = vi.spyOn(websocketService, 'subscribeForLatestResultOfParticipation').mockReturnValue(resultSubject);
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             expect(subscribeSpy).toHaveBeenCalled();
@@ -698,7 +698,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
                 .mockReturnValueOnce(of({ used: 1, limit: 10 }));
             vi.spyOn(examParticipationService, 'requestAthenaFeedback').mockReturnValue(of(undefined));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
             expect(component.athenaFeedbackUsed()).toBe(0);
 
@@ -719,7 +719,7 @@ describe('ExamRequestAiFeedbackButtonComponent', () => {
             const websocketService = TestBed.inject(ParticipationWebsocketService);
             vi.spyOn(websocketService, 'subscribeForLatestResultOfParticipation').mockReturnValue(new BehaviorSubject<Result | undefined>(undefined));
 
-            setStudentExam(withOverrides(studentExamForTestExam, { submitted: true }));
+            setStudentExam(withOverrides(studentExamForPracticeExam, { submitted: true }));
             fixture.detectChanges();
 
             const subscriptions: { closed: boolean }[] = (component as any).athenaResultSubscriptions;

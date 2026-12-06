@@ -57,6 +57,7 @@ jobs:
       current: ${{ steps.ready.outputs.current }}
       tests_deferred: ${{ steps.ready.outputs.tests_deferred }}
       build_relevant: ${{ steps.decide.outputs.build_relevant }}
+      security_relevant: ${{ steps.relevant.outputs.security }}
       has_java: ${{ steps.decide.outputs.has_java }}
       has_sandbox_tests: ${{ steps.decide.outputs.has_sandbox_tests }}
       has_docs: ${{ steps.decide.outputs.has_docs }}
@@ -66,6 +67,7 @@ jobs:
       has_version: ${{ steps.decide.outputs.has_version }}
       has_beans: ${{ steps.decide.outputs.has_beans }}
       has_liquibase: ${{ steps.decide.outputs.has_liquibase }}
+      liquibase_areas: ${{ steps.decide.outputs.liquibase_areas }}
       has_skills: ${{ steps.decide.outputs.has_skills }}
       has_exercise_images: ${{ steps.decide.outputs.has_exercise_images }}
       has_helm: ${{ steps.decide.outputs.has_helm }}
@@ -112,6 +114,8 @@ jobs:
             build:
               - '!**/*.md'
               - '!LICENSE'
+              - '!documentation/**'
+            security:
               - '!documentation/**'
             # CodeQL scans what ships: server and client sources. Tests, translations, the generated
             # OpenAPI client, workflows and skills are not analysed (see .github/codeql/codeql-config.yml),
@@ -257,9 +261,40 @@ jobs:
               - 'src/main/java/de/tum/cit/aet/artemis/core/config/migration/DatabaseMigration.java'
               - 'supporting_scripts/liquibase/**'
               - 'deployment/docker/artemis/config/playwright.env'
+              - 'settings.gradle'
+              - 'gradlew'
               - 'build.gradle'
               - 'gradle.properties'
               - 'gradle/**'
+            # Each populated-data test applies one changelog in isolation.
+            migration_all:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/ci-liquibase.yml'
+              - 'supporting_scripts/liquibase/verify_schema.py'
+              - 'supporting_scripts/liquibase/db_schema.py'
+              - 'build.gradle'
+              - 'settings.gradle'
+              - 'gradle.properties'
+              - 'gradle/**'
+              - 'gradlew'
+            migration_reset_key:
+              - 'supporting_scripts/liquibase/test_reset_key_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20260830210000_changelog.xml'
+            migration_memiris_cleanup:
+              - 'supporting_scripts/liquibase/test_memiris_cleanup_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261022231936_changelog.xml'
+            migration_one_to_one_chat_pair:
+              - 'supporting_scripts/liquibase/test_one_to_one_chat_pair_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261024132235_changelog.xml'
+            migration_course_authorities:
+              - 'supporting_scripts/liquibase/test_course_authorities_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261024201101_changelog.xml'
+            migration_spring_ai_session:
+              - 'supporting_scripts/liquibase/test_spring_ai_session_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261124081403_changelog.xml'
+            migration_exam_user_unique:
+              - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
             has_skills:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-skills.yml'
@@ -296,6 +331,7 @@ jobs:
               - 'src/main/resources/templates/phases/haskell/**'
               - 'supporting_scripts/check_exercise_image_sync.py'
               - 'supporting_scripts/verify_exercise_images_offline.py'
+              - 'supporting_scripts/prepare_gradle_grading_context.py'
               - 'supporting_scripts/exercise_images/**'
               - 'supporting_scripts/tests/test_exercise_images.py'
             has_helm:
@@ -366,6 +402,8 @@ jobs:
               - 'supporting_scripts/get_changed_modules.sh'
               - 'supporting_scripts/select_server_test_modules.py'
               - 'supporting_scripts/tests/**'
+              - 'supporting_scripts/trial/**'
+              - 'supporting_scripts/course-scripts/setup-course/lib/http-client*.mjs'
               - 'supporting_scripts/client/run-affected-tests*'
               - 'supporting_scripts/ci/E2E-tests/**'
               - 'supporting_scripts/ci/pull-through-registry-proxy.sh'
@@ -418,6 +456,7 @@ jobs:
           F_WORKFLOWS: ${{ steps.area.outputs.has_workflows }}
           F_VERSION: ${{ steps.area.outputs.has_version }}
           F_BEANS: ${{ steps.area.outputs.has_beans }}
+          MATCHED_AREAS: ${{ steps.area.outputs.changes }}
           F_LIQUIBASE: ${{ steps.area.outputs.has_liquibase }}
           F_SKILLS: ${{ steps.area.outputs.has_skills }}
           F_EXERCISE_IMAGES: ${{ steps.area.outputs.has_exercise_images }}
@@ -436,8 +475,16 @@ jobs:
           CHANGED_FILES: ${{ github.event.pull_request.changed_files || 0 }}
         run: |
           set -Eeuo pipefail
+          # The PR files API stops at 3000. Use the full Liquibase suite when the diff is incomplete or CI is forced.
+          if [ "$FORCE" = "true" ] || { [ "$EVENT_NAME" = "pull_request" ] && [ "$CHANGED_FILES" -ge 3000 ]; }; then
+            echo "has_liquibase=true" >> "$GITHUB_OUTPUT"
+            echo 'liquibase_areas=["migration_all"]' >> "$GITHUB_OUTPUT"
+          else
+            echo "has_liquibase=${F_LIQUIBASE:-false}" >> "$GITHUB_OUTPUT"
+            echo "liquibase_areas=$MATCHED_AREAS" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$FORCE" = "true" ]; then
-            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_liquibase has_skills has_exercise_images has_helm has_tum_aet_ui codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
+            for k in build_relevant has_java has_sandbox_tests has_docs has_i18n has_gradle has_workflows has_version has_beans has_skills has_exercise_images has_helm has_tum_aet_ui codeql_relevant sonar_relevant run_server_tests run_client_tests server_test_inputs run_e2e build_pr_image; do
               echo "$k=true" >> "$GITHUB_OUTPUT"
             done
           else
@@ -451,14 +498,6 @@ jobs:
               echo "has_workflows=${F_WORKFLOWS:-false}"
               echo "has_version=${F_VERSION:-false}"
               echo "has_beans=${F_BEANS:-false}"
-              # The Liquibase checks follow the path filter, so a pull request with 3000 changed files or more
-              # always runs them: the pulls API stops at 3000, and a changelog beyond that limit would
-              # otherwise leave this output false, and all-required-ci-passed accepts a skipped check.
-              if [ "${F_LIQUIBASE:-false}" = "true" ] || { [ "$EVENT_NAME" = "pull_request" ] && [ "${CHANGED_FILES:-0}" -ge 3000 ]; }; then
-                echo "has_liquibase=true"
-              else
-                echo "has_liquibase=false"
-              fi
               echo "has_skills=${F_SKILLS:-false}"
               echo "has_exercise_images=${F_EXERCISE_IMAGES:-false}"
               echo "has_helm=${F_HELM:-false}"
@@ -706,10 +745,11 @@ jobs:
       has_java: ${{ needs.detect-changes.outputs.has_java == 'true' }}
       has_tum_aet_ui: ${{ needs.detect-changes.outputs.has_tum_aet_ui == 'true' }}
 
+  # A push already validates the wrapper through ci-gradle-wrapper.yml's own push trigger (see the README).
   gradle-wrapper:
     name: Validate Gradle Wrapper
     needs: detect-changes
-    if: needs.detect-changes.outputs.has_gradle == 'true'
+    if: needs.detect-changes.outputs.has_gradle == 'true' && github.event_name != 'push'
     uses: ./.github/workflows/ci-gradle-wrapper.yml
     permissions:
       contents: read
@@ -1032,6 +1072,7 @@ jobs:
     permissions:
       contents: read
     with:
+      matched_areas: ${{ needs.detect-changes.outputs.liquibase_areas }}
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
 
   # Required for internal PRs — part of the `all-required-ci-passed` gate (a test that fails all
@@ -1102,6 +1143,53 @@ jobs:
       actions: read
     with:
       commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+
+  # Advisory. Runs inside this workflow so that a new push or closing the pull request cancels it with the rest of the run.
+  # Only develop pushes and PRs against develop that touch files outside documentation/. Large PRs may have a truncated file list.
+  # The whole-history scan keeps its own weekly schedule.
+  security:
+    name: Security Scans
+    needs: detect-changes
+    if: >-
+      needs.detect-changes.outputs.current == 'true' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'develop' &&
+        (needs.detect-changes.outputs.security_relevant == 'true' || github.event.pull_request.changed_files >= 3000)) ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/develop'))
+    uses: ./.github/workflows/security-scans.yml
+    permissions:
+      contents: read
+
+  # Advisory. Runs on a self-hosted runner and executes the checked-out code, so never for a fork pull request,
+  # and like the other test suites not for a draft. A merge group has already passed it on its pull request.
+  # Off unless the repository variable ANDROID_E2E is `true`: the Android runner pool takes no jobs at the moment, and
+  # a job waiting for it would keep the whole run open, so that no failed job could be re-run.
+  android:
+    name: Android E2E
+    needs: detect-changes
+    if: >-
+      vars.ANDROID_E2E == 'true' &&
+      needs.detect-changes.outputs.current == 'true' &&
+      needs.detect-changes.outputs.build_relevant == 'true' &&
+      needs.detect-changes.outputs.tests_deferred != 'true' &&
+      github.event_name != 'merge_group' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/test-android.yml
+    permissions:
+      contents: read
+      checks: write
+
+  # Advisory, and outside the required gate on purpose: a title fix only starts a metadata run, in which the gate does not run.
+  pr-title:
+    name: Validate PR Title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions:
+      contents: read
+    steps:
+      - uses: Slashgear/action-check-pr-title@76166c63ec0b25cdbe693e5e972e83ca186313fb  # v6.0.0
+        with:
+          regexp: '^`(Administration|Lectures|Tutorial groups|Communication|Notifications|Exercises|Programming exercises|Quiz exercises|Modeling exercises|Text exercises|File upload exercises|Team exercises|Exam mode|Integrated code lifecycle|LocalCI|LocalVC|Assessment|Grading|Plagiarism checks|Learning analytics|Adaptive learning|Learning path|Iris|Hyperion|Athena|Global search|Integrated markdown editor|Mobile apps|Scalability|Usability|Performance|Infrastructure|Migration|Development|General)`:\s[A-Z].*$'
 
   # The single required status check. Depends on every deterministic job — build, test, and
   # the quality gates — plus `e2e`. `e2e` is required, but with a flakiness-aware verdict: an E2E
@@ -1233,15 +1321,18 @@ jobs:
       - sonar
       - codeql
       - coverage-report
+      - security
+      - android
+      - pr-title
     runs-on: ubuntu-latest
     permissions:
       actions: read  # actions-timeline reads the run's jobs API
     timeout-minutes: 5
     steps:
-      # workflow_run reporters read this enum from this exact run attempt's GitHub job metadata.
+      # workflow_run reporters read the test scope and result from this exact run attempt's GitHub job metadata.
       # No fork-provided file is executed, and no extra reporting job or artifact is needed.
-      - name: "Test validation scope: ${{ needs.detect-changes.outputs.tests_deferred == 'true' && 'deferred' || needs.test.outputs.affected_tests == 'true' && 'affected' || needs.test.result == 'success' && 'full' || 'unavailable' }}"
-        run: echo 'Test validation scope is recorded in the step name.'
+      - name: "Test validation scope: ${{ needs.detect-changes.outputs.tests_deferred == 'true' && 'deferred' || needs.test.outputs.affected_tests == 'true' && 'affected' || needs.test.result == 'success' && 'full' || 'unavailable' }} (${{ needs.test.result }})"
+        run: echo 'Test validation scope and result are recorded in the step name.'
       - name: Render run timeline
         uses: Kesin11/actions-timeline@460b1f8a750077029ad3589824d371b200e91dcf  # v3.2.1
         with:
@@ -1251,8 +1342,8 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           # Everything except these is required (i.e. in all-required-ci-passed's needs).
           # `e2e` is now required (blocks merge on a real, non-flaky regression; known-flaky-only
-          # runs are exonerated); only codeql and coverage-report remain advisory.
-          ADVISORY: codeql coverage-report
+          # runs are exonerated); codeql, coverage-report, security, android and pr-title remain advisory.
+          ADVISORY: codeql coverage-report security android pr-title
         run: |
           set -Eeuo pipefail
           icon() {

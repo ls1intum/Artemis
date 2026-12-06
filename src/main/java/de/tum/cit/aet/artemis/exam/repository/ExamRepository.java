@@ -45,7 +45,7 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
 
     /**
-     * Counts the real exams of the given courses for the public usage dashboard. Test exams (the practice format for students) and exams whose title starts
+     * Counts the real exams of the given courses for the public usage dashboard. Practice exams (the practice format for students) and exams whose title starts
      * with "test" or "mock", in any letter case, are demos or trials of instructors and not real exams.
      *
      * @param courseIds the courses
@@ -129,7 +129,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     List<Exam> findByCourseIdWithExerciseGroupsAndExercises(@Param("courseId") long courseId);
 
     /**
-     * Find all exams for a given course that are already visible to the user (either registered, at least tutor or the exam is a test exam)
+     * Find all exams for a given course that are already visible to the user (either registered, at least tutor or the exam is a practice exam)
      *
      * @param courseId the course for which the exams should be retrieved
      * @param userId   the id of the user requesting the exams
@@ -220,10 +220,10 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
             WHERE :fromDate <= e.visibleDate
                 AND (
                     (EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role = de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
-                     AND e.visibleDate <= :toDate)
-                OR
+                        AND e.visibleDate <= :toDate)
+                    OR
                     (EXISTS (SELECT ucr FROM UserCourseRole ucr WHERE ucr.user.id = :userId AND ucr.course.id = e.course.id AND ucr.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR, de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT))
-                     AND e.visibleDate <= :nowDate))
+                        AND e.visibleDate <= :nowDate))
             """)
     Page<ActiveExamDTO> findAllActiveExamsInCoursesWhereAtLeastTutor(@Param("userId") long userId, Pageable pageable, @Param("fromDate") ZonedDateTime fromDate,
             @Param("nowDate") ZonedDateTime nowDate, @Param("toDate") ZonedDateTime toDate);
@@ -269,7 +269,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     @Query("""
             SELECT COUNT(DISTINCT examUsers.user.id)
             FROM Exam exam
-            JOIN exam.examUsers examUsers
+                JOIN exam.examUsers examUsers
             WHERE exam.course.testCourse = FALSE
                 AND exam.endDate >= :minDate
                 AND exam.endDate <= :maxDate
@@ -302,7 +302,7 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
     @Query("""
             SELECT COUNT(DISTINCT examUsers.user.id)
             FROM Exam exam
-            JOIN exam.examUsers examUsers
+                JOIN exam.examUsers examUsers
             WHERE exam.course.testCourse = FALSE
                 AND exam.startDate >= :minDate
                 AND exam.startDate <= :maxDate
@@ -624,12 +624,12 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
                 exam.examMaxPoints
             )
             FROM Exam exam
-            JOIN exam.studentExams se
+                JOIN exam.studentExams se
             WHERE exam.course.id = :courseId
-              AND se.user.id  = :studentId
-              AND se.testRun = FALSE
-              AND exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
-              AND exam.visibleDate <= :now
+                AND se.user.id  = :studentId
+                AND se.testRun = FALSE
+                AND exam.examMode = de.tum.cit.aet.artemis.exam.domain.ExamMode.REAL
+                AND exam.visibleDate <= :now
             """)
 
     Set<ExamSidebarDataDTO> findSidebarDataForRealStudentExamsByCourseId(@Param("courseId") long courseId, @Param("now") ZonedDateTime now, @Param("studentId") long studentId);
@@ -753,7 +753,11 @@ public interface ExamRepository extends ArtemisJpaRepository<Exam, Long> {
      * @param examId the ID of the exam
      * @return the title of the exam, or null if not found
      */
-    @Query("SELECT e.title FROM Exam e WHERE e.id = :examId")
+    @Query("""
+            SELECT e.title
+            FROM Exam e
+            WHERE e.id = :examId
+            """)
     String findTitleById(@Param("examId") long examId);
 
     /**

@@ -146,7 +146,7 @@ class ParticipationSubmitTargetSelectionTest {
     }
 
     @Test
-    void testExamGoesDirectlyToLatestTarget() {
+    void practiceExamGoesDirectlyToLatestTarget() {
         exercise.setId(10L);
         student.setId(20L);
         exam(true);
@@ -210,9 +210,9 @@ class ParticipationSubmitTargetSelectionTest {
         }
     }
 
-    private void exam(boolean testExam) {
+    private void exam(boolean practiceExam) {
         var exam = new Exam();
-        exam.setExamMode(testExam ? ExamMode.PRACTICE : ExamMode.REAL);
+        exam.setExamMode(practiceExam ? ExamMode.PRACTICE : ExamMode.REAL);
         var group = new ExerciseGroup();
         group.setExam(exam);
         exercise.setExerciseGroup(group);

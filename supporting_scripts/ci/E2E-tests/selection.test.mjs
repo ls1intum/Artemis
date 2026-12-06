@@ -162,7 +162,7 @@ describe('E2E selector against real commit diffs', () => {
             'exercise/file-upload/FileUploadExerciseAssessment.spec.ts',
             'exam/ExamParticipation.spec.ts',
         ],
-        assessment: ['exam/ExamAssessment.spec.ts', 'exam/test-exam/TestExamAiFeedback.spec.ts', 'course/PresentationAssessments.spec.ts'],
+        assessment: ['exam/ExamAssessment.spec.ts', 'exam/practice-exam/PracticeExamAiFeedback.spec.ts', 'course/PresentationAssessments.spec.ts'],
         exam: [
             'lecture/LectureUnitContentRenders.spec.ts',
             'iris/IrisCourseTab.spec.ts',
@@ -431,15 +431,15 @@ describe('E2E selector against real commit diffs', () => {
         assertPartition(result, directory);
         assert.deepEqual(paths(result), [...mapping.alwaysRunTests].sort());
     });
-    it('partitions nested test-exam specs exactly once for a spec-only full override', () => {
+    it('partitions nested practice-exam specs exactly once for a spec-only full override', () => {
         const { directory, commit, select } = repository();
-        const spec = 'e2e/exam/test-exam/TestExamParticipation.spec.ts';
+        const spec = 'e2e/exam/practice-exam/PracticeExamParticipation.spec.ts';
         put(directory, `src/test/playwright/${spec}`, 'changed\n');
         commit();
         const result = select('base', true);
         assertPartition(result, directory);
         assert.deepEqual(paths(result), [...mapping.alwaysRunTests, spec].sort());
-        assert.ok(paths(result, 'REMAINING_TESTS').includes('e2e/exam/test-exam/TestExamManagement.spec.ts'));
+        assert.ok(paths(result, 'REMAINING_TESTS').includes('e2e/exam/practice-exam/PracticeExamManagement.spec.ts'));
     });
 });
 
