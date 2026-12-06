@@ -312,7 +312,7 @@ postgresql:
 redis:
   image:
     repository: valkey/valkey
-    tag: "9.1.4"
+    tag: "9.2.1@sha256:1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70"
     pullPolicy: IfNotPresent
   password: ""  # Required for the Redis provider.
   persistence:
