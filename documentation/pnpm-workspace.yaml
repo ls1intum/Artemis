@@ -75,7 +75,7 @@ overrides:
   # Kept on the 3.x line (docs' SVG toolchain requires ^3).
   svgo: '4.1.0'
   # Must stay >= 5.51.3, which fixed GHSA-6jpm-p5cq-9q44. Build-time minification only, never served.
-  'terser@>=5.0.0 <5.51.3': '5.51.3'
+  'terser@>=5.0.0 <5.51.3': '5.51.4'
   # @docusaurus/core runs its static site generation in a tinypool thread pool and asks for ^1.1.1.
   # Must stay >= 2.1.2, which fixed GHSA-85c8-ppgw-ccpr and GHSA-5gmw-xhrv-c9v3 (prototype pollution
   # in worker options). Build-time only, never served.
