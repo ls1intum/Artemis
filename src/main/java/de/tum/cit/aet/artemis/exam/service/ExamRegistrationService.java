@@ -473,13 +473,14 @@ public class ExamRegistrationService {
                 catch (DataIntegrityViolationException e) {
                     ExamUser registeredAtTheSameTime = examUserRepository.findByExamIdAndUserId(exam.getId(), rejected.getUser().getId()).orElseThrow(() -> e);
                     log.debug("User {} was registered for exam {} by a request at the same time", rejected.getUser().getLogin(), exam.getId());
-                    if (StringUtils.hasText(rejected.getPlannedRoom())) {
-                        registeredAtTheSameTime.setPlannedRoom(rejected.getPlannedRoom());
-                    }
-                    if (StringUtils.hasText(rejected.getPlannedSeat())) {
-                        registeredAtTheSameTime.setPlannedSeat(rejected.getPlannedSeat());
-                    }
-                    saved.add(examUserRepository.save(registeredAtTheSameTime));
+                    // Blank values of the list leave the stored ones alone. Only the room and seat are written: the registration may have been checked in at the same time too,
+                    // and saving this copy would reset that.
+                    String room = StringUtils.hasText(rejected.getPlannedRoom()) ? rejected.getPlannedRoom() : registeredAtTheSameTime.getPlannedRoom();
+                    String seat = StringUtils.hasText(rejected.getPlannedSeat()) ? rejected.getPlannedSeat() : registeredAtTheSameTime.getPlannedSeat();
+                    examUserRepository.updatePlannedRoomAndSeat(registeredAtTheSameTime.getId(), room, seat);
+                    registeredAtTheSameTime.setPlannedRoom(room);
+                    registeredAtTheSameTime.setPlannedSeat(seat);
+                    saved.add(registeredAtTheSameTime);
                 }
             }
             return saved;

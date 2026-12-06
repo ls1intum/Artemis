@@ -290,6 +290,8 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
             var registeredFirst = new ExamUser();
             registeredFirst.setExam(exam);
             registeredFirst.setUser(raced);
+            // and the student was checked in by the attendance check of the app meanwhile
+            registeredFirst.setDidCheckName(true);
             examUserRepository.save(registeredFirst);
             return Optional.of(ldapStudent);
         }).when(ldapUserService).findByLogin(ldapLogin);
@@ -307,6 +309,7 @@ class ExamRegistrationIntegrationTest extends AbstractSpringIntegrationLocalCILo
                 .as("the room and seat of the list are kept for the student registered first").satisfies(registration -> {
                     assertThat(registration.getPlannedRoom()).isEqualTo("101");
                     assertThat(registration.getPlannedSeat()).isEqualTo("11");
+                    assertThat(registration.getDidCheckName()).as("the attendance check of the student is not reset").isTrue();
                 });
     }
 

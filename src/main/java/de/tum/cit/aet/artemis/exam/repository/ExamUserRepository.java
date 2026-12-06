@@ -15,9 +15,11 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import de.tum.cit.aet.artemis.core.dto.PagedSearchDTO;
 import de.tum.cit.aet.artemis.core.dto.SortingOrder;
@@ -50,6 +52,24 @@ public interface ExamUserRepository extends ArtemisJpaRepository<ExamUser, Long>
                 AND eu.user.isTestUser = FALSE
             """)
     long countRegistrationsForRealExamsInCourses(@Param("courseIds") Set<Long> courseIds);
+
+    /**
+     * Sets the planned room and seat of a registration and nothing else. Saving the registration instead would write all its columns, including those of the attendance check,
+     * from a copy that may be outdated by the time it is written.
+     *
+     * @param examUserId the id of the registration
+     * @param room       the planned room
+     * @param seat       the planned seat
+     */
+    @Modifying
+    @Transactional // ok because of modifying query
+    @Query("""
+            UPDATE ExamUser eu
+            SET eu.plannedRoom = :room,
+                eu.plannedSeat = :seat
+            WHERE eu.id = :examUserId
+            """)
+    void updatePlannedRoomAndSeat(@Param("examUserId") long examUserId, @Param("room") String room, @Param("seat") String seat);
 
     @Query("""
             SELECT eu
