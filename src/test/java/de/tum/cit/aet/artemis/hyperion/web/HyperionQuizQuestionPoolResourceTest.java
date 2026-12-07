@@ -675,12 +675,14 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(stored.getFigureDescriptions()).isEqualTo(descriptions);
         assertThat(stored.getTestablePages()).containsExactly(1);
 
-        assertThat(lectureUnitRepository.clearAnalysis(courseId, unitId, now)).isEqualTo(1);
+        // the material changes: the record takes the new fingerprint and loses the analysis of the earlier material in one statement
+        assertThat(lectureUnitRepository.replaceMaterial(courseId, unitId, "text:changed", now)).isEqualTo(1);
         QuizQuestionPoolLectureUnit cleared = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
         assertThat(cleared.getScreening()).isNull();
         assertThat(cleared.getFigureDescriptions()).isNull();
         assertThat(cleared.getTestablePages()).isNull();
-        assertThat(cleared.getFingerprint()).isEqualTo("text:current");
+        assertThat(cleared.getFingerprint()).isEqualTo("text:changed");
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isZero();
     }
 
     @Test

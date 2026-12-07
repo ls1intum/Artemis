@@ -870,12 +870,30 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.enqueue(course);
 
-        // the new fingerprint is recorded first, so a build still at work on the earlier material stores nothing more on the record
+        // the questions go first and the record last, which takes the new fingerprint and clears the earlier analysis in one statement: a failure
+        // in between leaves the earlier fingerprint, so the next build finds the change again
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
-        order.verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
         order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
         order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
-        order.verify(lectureUnitRepository).clearAnalysis(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
+        verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void enqueue_findsTheChangeAgainWhenTheReplacementOfAChangedUnitFailedBeforeItsRecordWasUpdated() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        stubCompetencyWithUnit(9L, unit, "fp-2");
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
+        when(itemRepository.markMaterialChangedByLectureUnit(eq(5L), eq(4L), any())).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
+
+        assertThatThrownBy(() -> service.enqueue(course)).isInstanceOf(IllegalStateException.class);
+        // the record still names the earlier material, so the next build replaces the questions again before it records the new material
+        verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
+        service.enqueue(course);
+
+        verify(itemRepository, times(2)).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
+        verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
     }
 
     @Test
@@ -892,10 +910,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         assertThat(created).isZero();
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
-        order.verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
         order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
         order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
-        order.verify(lectureUnitRepository).clearAnalysis(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 6L, QuizQuestionReviewState.APPROVED);
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 7L, QuizQuestionReviewState.APPROVED);
     }
@@ -940,7 +957,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isZero();
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
-        verify(lectureUnitRepository, never()).clearAnalysis(anyLong(), anyLong(), any());
+        verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
     }
 
     @Test
@@ -955,7 +972,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
-        verify(lectureUnitRepository, never()).clearAnalysis(anyLong(), anyLong(), any());
+        verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), any(ZonedDateTime.class));
     }
 

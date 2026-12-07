@@ -126,22 +126,28 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
             @Param("testablePages") @Nullable List<Integer> testablePages, @Param("updatedAt") ZonedDateTime updatedAt);
 
     /**
-     * Clears what builds read from a lecture unit's earlier material, its screening, the descriptions of its figures and its testable slide pages,
-     * so that the next build screens, describes and counts the current material.
+     * Stores what a build saw of a lecture unit whose material changed, or that lost it, and clears in the same statement what builds read from
+     * the earlier material: its screening, the descriptions of its figures and its testable slide pages, so that the next build screens,
+     * describes and counts the current material. A build still at work on the earlier material stores its analysis only on that material's
+     * fingerprint (see {@link #updateScreening}), so none of it reaches the record once this statement ran. Whether the unit is excluded stays
+     * untouched.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
-     * @param updatedAt     when the analysis was cleared
+     * @param fingerprint   the fingerprint of the unit's current material, or {@code null} when the unit has no readable material
+     * @param builtAt       when the build reconciled the unit
      * @return the number of updated rows
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolLectureUnit unit
-            SET unit.screening = NULL, unit.figureDescriptions = NULL, unit.testablePages = NULL, unit.updatedAt = :updatedAt
+            SET unit.fingerprint = :fingerprint, unit.screening = NULL, unit.figureDescriptions = NULL, unit.testablePages = NULL, unit.lastBuiltAt = :builtAt,
+                unit.updatedAt = :builtAt
             WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
             """)
-    int clearAnalysis(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("updatedAt") ZonedDateTime updatedAt);
+    int replaceMaterial(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") @Nullable String fingerprint,
+            @Param("builtAt") ZonedDateTime builtAt);
 
     /**
      * Stores whether a lecture unit is excluded from generation, leaving what builds recorded about it untouched.

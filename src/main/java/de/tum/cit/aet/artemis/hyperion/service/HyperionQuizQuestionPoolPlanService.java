@@ -266,7 +266,8 @@ public class HyperionQuizQuestionPoolPlanService {
     /**
      * Compares one lecture unit with the record of its last build and applies the consequences to the pool. A missing record is created
      * in {@code records}, unsaved, for the caller to insert; an existing one is updated through
-     * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, which leaves the exclusion an instructor may change meanwhile untouched.
+     * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
+     * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
      */
     private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> records, ZonedDateTime now) {
         long unitId = unit.getId();
@@ -294,11 +295,12 @@ public class HyperionQuizQuestionPoolPlanService {
         else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
-        // The new fingerprint is recorded before what was read from the earlier material is cleared: a build still at work on the earlier
-        // material stores its analysis only on that material's fingerprint, so none of it reaches the record of the current material.
-        lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
         if (reconciliation == Reconciliation.CHANGED) {
             replaceQuestions(course.getId(), unitId, now, "changed");
+            lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, now);
+        }
+        else {
+            lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
         }
         return reconciliation;
     }
@@ -308,20 +310,20 @@ public class HyperionQuizQuestionPoolPlanService {
      * belongs to a competency, loses its unreviewed items, keeps its approved ones flagged, and gets no cells until it has material again.
      */
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
-        lectureUnitRepository.updateBuildState(course.getId(), unitId, null, now);
         replaceQuestions(course.getId(), unitId, now, "lost its material");
+        lectureUnitRepository.replaceMaterial(course.getId(), unitId, null, now);
         return Reconciliation.MATERIAL_REMOVED;
     }
 
     /**
-     * Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. It also clears the screening
-     * of that material, the descriptions of its figures and the slide pages with something to test, so the next build screens, describes and
-     * counts the unit's current material.
+     * Deletes the unit's items that are not approved and flags the approved ones as built from earlier material. The caller records the new
+     * material afterwards with {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the earlier
+     * material: each write commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change again
+     * and repeats the replacement, which deletes and flags again only what is left.
      */
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteAllByLectureUnitExceptReviewState(courseId, unitId, QuizQuestionReviewState.APPROVED);
         int flagged = itemRepository.markMaterialChangedByLectureUnit(courseId, unitId, now);
-        lectureUnitRepository.clearAnalysis(courseId, unitId, now);
         log.info("Lecture unit [{}] of course [{}] {}: {} unreviewed items deleted, {} approved items flagged", unitId, courseId, reason, deleted, flagged);
     }
 
