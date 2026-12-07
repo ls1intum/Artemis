@@ -161,6 +161,22 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void render_showsTheLastCopyShownOfARepeatedBlockInFullWhenTheBudgetLeavesOutThePageWhoseCopyStays() {
+        String code = "int total = 0;\nfor (int value : values) {\n    total += value;\n}";
+        // a short slide shows the code, the next one shows it again with a long explanation that the budget leaves out
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Summing\n" + code, "Summing explained\n" + code + "\n" + "Every value is added once. ".repeat(20)));
+        Map<String, String> notes = HyperionQuizQuestionPoolMaterial.screenedOut(null, lines);
+        assertThat(notes).containsEntry("p1.2", "repeat of page 2");
+
+        String rendered = HyperionQuizQuestionPoolMaterial.render(lines, 200, notes);
+
+        assertThat(rendered).contains("[p1.2] int total = 0;").contains("[p1.4] total += value;").doesNotContain("repeat of page 2").doesNotContain("[p2.");
+        // the whole material keeps the marker, since the page whose copy stays is shown
+        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 10_000, notes)).contains("[not assessable] repeat of page 2").contains("[p2.2] int total = 0;");
+    }
+
+    @Test
     void render_keepsTheIdAndAPrefixOfAFirstLineThatAloneExceedsTheBudget() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberText("A".repeat(100) + "\nSecond line");
 

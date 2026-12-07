@@ -69,6 +69,9 @@ final class HyperionQuizQuestionPoolMaterial {
      */
     private static final int MIN_REPEATED_BLOCK_CHARACTERS = 20;
 
+    /** The note of a line that repeats a block of another page, followed by that page, see {@link #repeats}. */
+    private static final String REPEAT_OF_PAGE = "repeat of page ";
+
     /** A line that holds nothing but a page number, such as {@code 12} or {@code 12 / 40}. */
     private static final Pattern PAGE_NUMBER = Pattern.compile("\\d{1,4}(\\s*/\\s*\\d{1,4})?");
 
@@ -358,7 +361,7 @@ final class HyperionQuizQuestionPoolMaterial {
      */
     static Map<String, String> screenedOut(@Nullable QuizQuestionPoolScreening screening, List<MaterialLine> lines) {
         Map<String, String> notes = new HashMap<>();
-        repeats(lines).forEach((id, page) -> notes.put(id, "repeat of page " + page));
+        repeats(lines).forEach((id, page) -> notes.put(id, REPEAT_OF_PAGE + page));
         titlesAndCredits(lines).forEach((id, category) -> notes.put(id, label(category)));
         if (screening != null) {
             for (Range range : screening.ranges()) {
@@ -423,7 +426,9 @@ final class HyperionQuizQuestionPoolMaterial {
      * character budget. A run of consecutive lines of one page with the same note is shown as one marker line instead, such as
      * {@code [p5.1–p5.4] [not assessable] repeat of page 12}. Whole pages (or paragraphs) are taken in order as long as they fit, so a prompt
      * never ends in the middle of a page; only a first page that alone exceeds the budget is cut, after its last line that fits, or inside its
-     * first line, which keeps its ID, when not even that fits.
+     * first line, which keeps its ID, when not even that fits. When the budget leaves out the page whose copy of a repeated block stays (see
+     * {@link #repeats}), the last page shown that marks its block as a repeat of that page shows its copy in full instead, so that the block
+     * reaches the prompt.
      *
      * @param lines         the numbered lines
      * @param maxCharacters the most characters the rendered material may take
@@ -431,7 +436,53 @@ final class HyperionQuizQuestionPoolMaterial {
      * @return the rendered material, empty when there are no lines
      */
     static String render(List<MaterialLine> lines, int maxCharacters, Map<String, String> notAssessable) {
-        List<String> rendered = new ArrayList<>();
+        Map<String, String> notes = notAssessable;
+        while (true) {
+            List<String> rendered = new ArrayList<>();
+            int shown = renderWithin(lines, maxCharacters, notes, rendered);
+            Map<String, String> withCopies = withCopiesOfLeftOutPages(lines, shown, notes);
+            if (withCopies == null) {
+                return String.join("\n", rendered);
+            }
+            notes = withCopies;
+        }
+    }
+
+    /**
+     * Shows the copies of repeated blocks whose staying copy lies on a page the budget left out: of the lines shown that repeat such a page,
+     * those of the last page holding them lose their note.
+     *
+     * @return the notes without those lines, or {@code null} when every staying copy that a shown line repeats is shown
+     */
+    private static @Nullable Map<String, String> withCopiesOfLeftOutPages(List<MaterialLine> lines, int shown, Map<String, String> notes) {
+        Set<Integer> leftOut = lines.subList(shown, lines.size()).stream().filter(line -> line.part() == Part.SLIDES).map(MaterialLine::page).collect(Collectors.toSet());
+        Map<Integer, Integer> lastCopyOf = new HashMap<>();
+        for (MaterialLine line : lines.subList(0, shown)) {
+            int repeated = pageRepeated(notes.get(line.id()));
+            if (leftOut.contains(repeated)) {
+                lastCopyOf.put(repeated, line.page());
+            }
+        }
+        if (lastCopyOf.isEmpty()) {
+            return null;
+        }
+        Map<String, String> withCopies = new HashMap<>(notes);
+        lines.subList(0, shown).stream().filter(line -> line.part() == Part.SLIDES && line.page() == lastCopyOf.getOrDefault(pageRepeated(notes.get(line.id())), -1))
+                .forEach(line -> withCopies.remove(line.id()));
+        return withCopies;
+    }
+
+    /** The page a note names as the one a line repeats, -1 for a note of another kind. */
+    private static int pageRepeated(@Nullable String note) {
+        return note != null && note.startsWith(REPEAT_OF_PAGE) ? Integer.parseInt(note.substring(REPEAT_OF_PAGE.length())) : -1;
+    }
+
+    /**
+     * Renders whole pages in order into {@code rendered} as long as they fit, see {@link #render}.
+     *
+     * @return the number of lines of the pages shown in full
+     */
+    private static int renderWithin(List<MaterialLine> lines, int maxCharacters, Map<String, String> notAssessable, List<String> rendered) {
         int used = 0;
         int index = 0;
         while (index < lines.size()) {
@@ -454,13 +505,13 @@ final class HyperionQuizQuestionPoolMaterial {
                         rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
                     }
                 }
-                break;
+                return index;
             }
             rendered.addAll(page);
             used += pageLength;
             index = end;
         }
-        return String.join("\n", rendered);
+        return index;
     }
 
     /**
