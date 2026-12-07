@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.tum.cit.aet.artemis.sandbox.domain.AresApiUse;
 import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.BuildTool;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFile;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileContent;
 import de.tum.cit.aet.artemis.sandbox.domain.PolicyFileProblem;
@@ -177,6 +178,16 @@ class TestRepositoryFilesTest {
         assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "de.example . SortingTest", "de.example /* base */ .\n        SortingTest" })
+    void aSubclassThatNamesItsSuperclassWithSpacesAroundTheDotsIsATestClassToo(String superclass) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/MoreSortingTest.java", "package de.example;\n\nclass MoreSortingTest extends " + superclass + " {\n}\n");
+
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.MoreSortingTest");
+    }
+
     @Test
     void aSubclassOfATestClassWithAUnicodeNameIsATestClassToo() throws IOException {
         writeBuildFile();
@@ -187,15 +198,27 @@ class TestRepositoryFilesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "", "@org.junit.jupiter.api.extension.ExtendWith(de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class)",
-            "@de.tum.cit.ase.ares.api.jupiter.JupiterAresTest", "@Public$Tag", "@PublicÜ", "@de.tum.cit.ase.ares.api.jupiter.Public$Tag",
-            "@ ExtendWith({ Other.class, de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class })" })
+    @ValueSource(strings = { "", "@de.tum.cit.ase.ares.api.jupiter.JupiterAresTest", "@Public$Tag", "@PublicÜ", "@de.tum.cit.ase.ares.api.jupiter.Public$Tag" })
     void aTestClassThatDoesNotRegisterAresThroughItsMarkersIsUnsupported(String registration) throws IOException {
         writeBuildFile();
         writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
         writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("@Public", registration));
 
         assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "@org.junit.jupiter.api.extension.ExtendWith(de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class)",
+            "@ ExtendWith({ Other.class, de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class })",
+            "@org.junit.jupiter.api.extension.ExtendWith(de.tum.cit.ase.ares.api.jupiter . JupiterSecurityExtension.class)" })
+    void aTestClassThatRegistersTheSecurityExtensionDirectlyIsUnsupported(String registration) throws IOException {
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
+        writeSource("test/de/example/OtherTest.java", TEST_CLASS.formatted("de.example", "OtherTest").replace("@Public", registration));
+
+        // The class has no marker, and the file registers the extension itself, which the Security Framework does not manage.
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "de.example.OtherTest");
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES, "test/de/example/OtherTest.java");
     }
 
     @ParameterizedTest
@@ -303,6 +326,14 @@ class TestRepositoryFilesTest {
             "/* artemis-java-test-sandbox */ ext { aresVersion = '2.2.1' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox' }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = \"de.tum.in.ase:artemis-java-test-sandbox:${ares1Version}\"\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'artemis-java-test-sandbox' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ntasks.register('hint') { doLast { println hint } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(['group': 'de.tum.in.ase', 'name': 'artemis-java-test-sandbox', 'version': '1.13.0']) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = [group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox']\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1'\\n    libs = [ares: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'] }\\ndependencies { testImplementation libs.ares }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies.add('testImplementation', 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\n||true",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
@@ -327,11 +358,60 @@ class TestRepositoryFilesTest {
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
     }
 
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheAresVersionOfABuildFileFullOfPinsQuickly() {
+        // Whether a pin declares a local variable is decided without reading the build file from its start again for every pin.
+        String pins = "ext {\n" + "    aresVersion = '2.2.1'\n".repeat(40_000) + "}\n";
+        assertThat((long) pins.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat(TestRepositoryFiles.parseAresVersion(pins, null)).contains("2.2.1");
+        String localVariables = "void helper() {\n" + "    def aresVersion = '9.9.9'\n".repeat(35_000) + "}\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(localVariables, null)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfAres1NotationsAndDeclarationsQuickly() {
+        // Whether a notation is declared or used by a declaration is decided without reading the declarations again for every notation.
+        String gradleBuild = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n".repeat(10_000) + "dependencies { testImplementation other }\n".repeat(10_000);
+        assertThat((long) gradleBuild.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild, null))).isFalse();
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null))).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfUnclosedSlashyStringsQuickly() {
+        // Once a slashy string is not closed, no later one of its kind is either, so the rest of the file is not read again for each of them.
+        String slashes = "x = /" + "\\/".repeat(450_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(slashes, null)).contains("2.2.1");
+        String dollarSlashes = "x = (" + "$/(".repeat(300_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(dollarSlashes, null)).contains("2.2.1");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "ext { aresVersion = '2.2.1' }\n", "ext.aresVersion = '2.2.1'; // Ares 2\n", "ext.aresVersion = \"2.2.1\" /* Ares 2 */\n", "ext.aresVersion = '2.2.1'",
-            "ext { aresVersion = '2.2.1' /* Ares 2 */ /* pinned */ }\n" })
+            "ext { aresVersion = '2.2.1' /* Ares 2 */ /* pinned */ }\n", "ext { aresVersion /* pinned */ = '2.2.1' }\n", "ext { aresVersion = /* pinned */ '2.2.1' }\n",
+            "ext {\n    aresVersion = // pinned\n        '2.2.1'\n}\n" })
     void aCompleteLiteralIsAPin(String gradleBuild) {
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
+        // The Gradle build decides the version, whatever the POM next to it pins.
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<properties><ares.version>2.3.0</ares.version></properties>")).contains("2.2.1");
+    }
+
+    @Test
+    void aPinKeepsTheCommentsAroundItsAssignment() {
+        assertThat(BuildFileSyntax.aresVersionPins("ext { aresVersion /* pinned */ = /* Ares 2 */ '2.2.1' }\n", BuildTool.GRADLE)).singleElement().satisfies(pin -> {
+            assertThat(pin.group(1)).isEqualTo("aresVersion /* pinned */ = /* Ares 2 */ '");
+            assertThat(pin.group(2)).isEqualTo("2.2.1");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "ext { aresVersion /* pinned */ = \"${base}.1\" }\n", "ext { aresVersion = /* pinned */ '2.2' + '.1' }\n" })
+    void anAssignmentWithACommentThatPinsNoReadableVersionDoesNotFallBackToTheMavenPin(String gradleBuild) {
+        assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, "<properties><ares.version>2.3.0</ares.version></properties>")).isEmpty();
     }
 
     @Test
