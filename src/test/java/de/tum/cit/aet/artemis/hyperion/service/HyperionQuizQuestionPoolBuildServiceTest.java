@@ -1792,6 +1792,25 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_judgesAQuestionThatNamesNoLineOnAsMuchOfItsSectionAsFits() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
+        String paragraphs = IntStream.rangeClosed(1, 5).mapToObj(paragraph -> "Paragraph " + paragraph + " " + "states a fact about recursion. ".repeat(4).strip())
+                .collect(Collectors.joining("\n\n"));
+        when(materialService.numberedMaterial(any(LectureUnit.class))).thenReturn(material(HyperionQuizQuestionPoolMaterial.numberText(paragraphs)));
+        when(materialService.maxMaterialCharacters()).thenReturn(250);
+        when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any()))
+                .thenAnswer(invocation -> Collections.nCopies(invocation.<List<Candidate>>getArgument(4).size(), new Verdict(Outcome.ACCEPT, Set.of(), "", null)));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        ArgumentCaptor<String> material = ArgumentCaptor.forClass(String.class);
+        verify(filterService).judge(eq(course), eq(7L), any(), material.capture(), any(), any());
+        assertThat(material.getValue()).contains("[l1] Paragraph 1").doesNotContain("[l5]");
+        assertThat(generated.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+    }
+
+    @Test
     void build_generatesAQuestionAgainWhenItsRepairFailsTheChecks() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);

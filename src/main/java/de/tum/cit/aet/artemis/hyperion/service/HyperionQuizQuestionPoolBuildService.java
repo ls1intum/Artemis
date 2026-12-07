@@ -1528,6 +1528,13 @@ public class HyperionQuizQuestionPoolBuildService {
                 together.addAll(pages);
             }
             if (!fitsTheBudget(material, together)) {
+                if (fitting.isEmpty() && (item.getTestedLines() == null || item.getTestedLines().isEmpty())) {
+                    // a question that names no line, from before questions named them, is judged alone on as much of its section as fits
+                    shownPages = together;
+                    fitting.add(item);
+                    pagesOfItem.put(item.getId(), pages);
+                    continue;
+                }
                 if (fitting.isEmpty()) {
                     // not even the pages this question names fit into a prompt, so the filter cannot judge it against them
                     recordFilterFailure(item, FAILURE_PAGES_TOO_LONG, counters);
