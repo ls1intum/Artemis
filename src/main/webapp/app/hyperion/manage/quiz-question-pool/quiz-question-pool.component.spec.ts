@@ -1421,6 +1421,27 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.settings()).toEqual(refreshed);
     });
 
+    it('should keep the course options a refresh read after setup stored them, such as overnight generation another instructor turned off', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const stored = { ...settings, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(stored));
+        const build = new Subject<{ started: boolean; enqueued: number }>();
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(build);
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 24, missing: 24 });
+        fixture.detectChanges();
+
+        component.setupSmartQuizzes();
+        const turnedOff = { ...stored, poolGenerationEnabled: false };
+        vi.mocked(poolService.getSettings).mockReturnValue(of(turnedOff));
+        component.refresh();
+        build.next({ started: true, enqueued: 24 });
+        build.complete();
+
+        expect(component.settings()).toEqual(turnedOff);
+    });
+
     it('should show practice that the server lets wait for the first complete pool as enabled with a note, and stop waiting without asking when it is turned off', async () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const waiting = { ...settings, openStudentPracticeWhenComplete: true };

@@ -302,6 +302,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /** A later refresh or a completed settings update supersedes an unfinished read. */
     private settingsRead?: Subscription;
+    /** Counts the settings reads sent; setup takes the options it stored into the page only while no read was sent after it stored them. */
+    private settingsReadsSent = 0;
     private planRead?: Subscription;
     private progressRead?: Subscription;
     private pollingSubscription?: Subscription;
@@ -817,6 +819,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     private loadSettings(courseId: number): void {
         this.settingsRead?.unsubscribe();
+        this.settingsReadsSent++;
         this.settingsRead = this.poolService
             .getSettings(courseId)
             .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
@@ -867,11 +870,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.isStartingBuild.set(true);
         let optionsSaved = false;
         let storedSettings: PoolSettings | undefined;
+        let readsSentBeforeStored = 0;
         const build = enableOptions
             ? enableOptions.pipe(
                   tap((stored) => {
                       optionsSaved = true;
                       storedSettings = stored;
+                      readsSentBeforeStored = this.settingsReadsSent;
                   }),
                   switchMap(() => this.poolService.startBuild(courseId)),
                   // Once accepted by the instructor, finish setup for this course even if they navigate to another page.
@@ -894,9 +899,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
-                    if (storedSettings) {
-                        // Only the two course options setup stored come from its response; the other settings stay as the page holds them, which a
-                        // refresh may have read after the options were stored.
+                    // A read sent after setup stored the options is newer than its response and shows the options itself.
+                    if (storedSettings && this.settingsReadsSent === readsSentBeforeStored) {
+                        // Only the two course options setup stored come from its response; the other settings stay as the page holds them.
                         const stored = storedSettings;
                         this.settingsRead?.unsubscribe();
                         this.settings.update((current) =>
