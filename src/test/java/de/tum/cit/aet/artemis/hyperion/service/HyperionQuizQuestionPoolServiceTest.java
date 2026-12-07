@@ -342,10 +342,12 @@ class HyperionQuizQuestionPoolServiceTest {
     @Test
     void selectQuestions_leavesOutTheExplanationsUnlessTheCourseShowsThemToStudents() {
         QuizQuestionPoolItem item = item(11L);
-        item.setQuestion(new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "Arrays", "What does new int[3] hold?",
+        // the expected question is kept apart from the item, so that a selection that replaced the item's question would not change what the test expects
+        GeneratedQuizQuestionDTO original = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "Arrays", "What does new int[3] hold?",
                 List.of(new GeneratedQuizAnswerOptionDTO("Three zeros", true, "Think of defaults", "int elements start at 0."),
                         new GeneratedQuizAnswerOptionDTO("Three nulls", false, null, "Only object arrays start with null.")),
-                null, "Arrays of a primitive type start with its default value."));
+                null, "Arrays of a primitive type start with its default value.");
+        item.setQuestion(original);
         QuizQuestionPoolSelectionRequestDTO request = new QuizQuestionPoolSelectionRequestDTO(List.of(9L), null, 1, null, null);
         when(selectionService.select(5L, request)).thenReturn(new HyperionQuizQuestionPoolSelectionService.Selection(List.of(item), List.of()));
         HyperionCourseSettings hidden = HyperionCourseSettings.defaultSettings();
@@ -361,7 +363,8 @@ class HyperionQuizQuestionPoolServiceTest {
         assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::explanation).containsOnlyNulls();
         assertThat(withoutExplanations.options()).extracting(GeneratedQuizAnswerOptionDTO::text, GeneratedQuizAnswerOptionDTO::correct, GeneratedQuizAnswerOptionDTO::hint)
                 .containsExactly(tuple("Three zeros", true, "Think of defaults"), tuple("Three nulls", false, null));
-        assertThat(withExplanations).isEqualTo(item.getQuestion());
+        assertThat(withExplanations).isEqualTo(original);
+        assertThat(item.getQuestion()).isEqualTo(original);
     }
 
     @Test
