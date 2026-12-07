@@ -41,7 +41,9 @@ In **Administration → Features**, use **Iris Solution Choice** (`IrisSolutionC
 
 When enabled, Iris can offer students a choice between working on an exercise with help and seeing its complete solution, followed by an optional summary in their own words. When disabled, Iris uses regular tutoring: it does not classify solution requests or enter the solution workflow, Artemis does not attach instructor solutions, and existing solution buttons and summary invitations are hidden. Existing conversation text is retained.
 
-Update both Artemis and Iris/Pyris to versions supporting the `solutionChoiceEnabled` request field before using this switch. An older Iris/Pyris version ignores the field and can still offer solutions.
+While it is enabled, **Iris Solution Choice: Offer Group** (`IrisSolutionOfferGroup`) chooses the study group for all courses. When on, which is the default, Iris answers a request for the complete solution under its usual rules, explains why trying it yourself is worthwhile and offers the solution. When off, Iris is in the control group: it gives the same explanation, refuses and offers nothing. Both groups detect solution requests the same way.
+
+Update both Artemis and Iris/Pyris to versions supporting the `solutionChoiceEnabled` and `solutionArm` request fields before using these switches. An older Iris/Pyris version ignores the fields and can still offer solutions.
 
 ## Lecture ingestion operations
 

@@ -35,6 +35,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -196,9 +197,11 @@ public class IrisChatPipelineExecutionService {
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
         var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
         boolean solutionChoiceEnabled = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice);
+        // The second toggle picks the group of the study; only the offer group has offers, replies and the steps after them.
+        var group = !solutionChoiceEnabled ? null : featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup) ? IrisSolutionGroup.OFFER : IrisSolutionGroup.CONTROL;
         // Artemis tells Iris where the message stands in the solution workflow, so Iris needs to read none of it from the history. A reply to an offer was marked
         // when the message was stored, with the offer of the current context right before it.
-        boolean continuesWorkflow = solutionChoiceEnabled && runMessage >= 0;
+        boolean continuesWorkflow = group == IrisSolutionGroup.OFFER && runMessage >= 0;
         var answeredOffer = continuesWorkflow
                 ? IrisMessageContentTypeDTO.readFirst(history.getLast(), IrisSolutionReplyDTO.TYPE, IrisSolutionReplyDTO.class)
                         .flatMap(reply -> history.stream().filter(message -> Objects.equals(message.getId(), reply.offerMessageId())).findFirst()).flatMap(IrisSolutionOfferDTO::in)
@@ -211,7 +214,7 @@ public class IrisChatPipelineExecutionService {
         // Iris reads from a typed reply whether it chooses the solution, so a reply to the solution offer carries the reference already, unless it is the click that
         // declines it. Iris passes the reference on only when it shows the solution.
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
-        var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled);
+        var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group);
         pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId, runMessageId,
                 (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
                         latestSubmission, uncommittedFiles, context, history, solutionTurn));
@@ -307,7 +310,7 @@ public class IrisChatPipelineExecutionService {
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
                 textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
-                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled());
+                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled(), solutionTurn.group());
     }
 
     /**
@@ -318,9 +321,10 @@ public class IrisChatPipelineExecutionService {
      * @param explainsSolution         whether the message follows the request to summarize the solution in the student's own words
      * @param includeSolutionReference whether the instructor solution goes to Iris for this run
      * @param enabled                  whether the solution workflow is enabled at all
+     * @param group                    the group of the study while it is enabled
      */
     private record SolutionTurn(@Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution, boolean includeSolutionReference,
-            boolean enabled) {
+            boolean enabled, @Nullable IrisSolutionGroup group) {
     }
 
     /** The message right before the run's message, the last of its history: a context switch in between ends any step of the workflow. */

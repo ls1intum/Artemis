@@ -40,6 +40,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -112,6 +113,7 @@ class IrisChatPipelineContextTest {
         texts = mock(TextRepositoryApi.class);
         features = mock(FeatureToggleService.class);
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(true);
+        when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(true);
         service = new IrisChatPipelineExecutionService(sessions, courses, exercises, programmingExercises, mock(ProgrammingExerciseStudentParticipationRepository.class),
                 mock(ProgrammingSubmissionRepository.class), mock(StudentParticipationRepository.class), Optional.of(texts), Optional.of(lectures), null, dtoService, pipelines,
                 authCheck, features);
@@ -245,6 +247,7 @@ class IrisChatPipelineContextTest {
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isTrue();
+        assertThat(dto.solutionArm()).isEqualTo(IrisSolutionGroup.OFFER);
         assertThat(dto.answeredOffer().choices()).isEqualTo(SOLUTION_CHOICES);
         assertThat(dto.solutionChoice()).isEqualTo(IrisSolutionChoice.SHOW_SOLUTION);
         var result = dto.programmingExercise();
@@ -268,7 +271,23 @@ class IrisChatPipelineContextTest {
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(false);
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isFalse();
+        assertThat(dto.solutionArm()).isNull();
         assertThat(JsonMapper.builder().build().writeValueAsString(dto)).contains("\"solutionChoiceEnabled\":false");
+        assertThat(dto.answeredOffer()).isNull();
+        assertThat(dto.solutionChoice()).isNull();
+        assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
+        verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
+    }
+
+    /** The control group has no offers, so even a marked reply from before the switch continues nothing and unlocks no reference. */
+    @Test
+    void controlGroupContinuesNoWorkflowAndSendsNoReference() {
+        prepareProgrammingReferenceContext();
+        appendClick(IrisSolutionChoice.SHOW_SOLUTION);
+        when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
+        var dto = runChatPipeline();
+        assertThat(dto.solutionChoiceEnabled()).isTrue();
+        assertThat(dto.solutionArm()).isEqualTo(IrisSolutionGroup.CONTROL);
         assertThat(dto.answeredOffer()).isNull();
         assertThat(dto.solutionChoice()).isNull();
         assertThat(dto.programmingExercise().solutionRepository()).isEmpty();

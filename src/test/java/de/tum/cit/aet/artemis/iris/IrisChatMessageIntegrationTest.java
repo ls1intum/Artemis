@@ -70,6 +70,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -204,18 +205,21 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         assertThat(markers).isEqualTo(reply ? List.of(new IrisSolutionReplyDTO(savedOffer.getId())) : List.of());
     }
 
-    @Test
+    /** Outside the offer group of an enabled workflow, a reply is an ordinary message: with the workflow off, and in the control group. */
+    @ParameterizedTest
+    @CsvSource({ "IrisSolutionChoice, ", "IrisSolutionOfferGroup, CONTROL" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void solutionReply_isAnOrdinaryMessageWhileGloballyDisabled() throws Exception {
+    void solutionReply_isAnOrdinaryMessageOutsideTheOfferGroup(Feature disabled, IrisSolutionGroup group) throws Exception {
         var session = createSessionForUser(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, "student1");
         var savedOffer = saveOffer(session, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, session.getEntityId(), SOLUTION_CHOICES);
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer()).isNull();
             assertThat(dto.solutionChoice()).isNull();
+            assertThat(dto.solutionArm()).isEqualTo(group);
             pipelineDone.set(true);
         });
-        boolean previouslyEnabled = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice);
-        featureToggleService.disableFeature(Feature.IrisSolutionChoice);
+        boolean previouslyEnabled = featureToggleService.isFeatureEnabled(disabled);
+        featureToggleService.disableFeature(disabled);
         try {
             request.postWithoutResponseBody(messagesUrl(session),
                     replyRequest("Button label", new IrisSolutionReplyRequestDTO(savedOffer.getId(), IrisSolutionChoice.SHOW_SOLUTION)), HttpStatus.CREATED);
@@ -223,7 +227,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         }
         finally {
             if (previouslyEnabled) {
-                featureToggleService.enableFeature(Feature.IrisSolutionChoice);
+                featureToggleService.enableFeature(disabled);
             }
         }
         var userMessage = irisMessageRepository.findAllBySessionIdOrderBySentAtAscIdAsc(session.getId()).getLast();

@@ -268,7 +268,12 @@ describe('IrisBaseChatbotComponent', () => {
         component['onSolutionChoice'](offer, 'SKIP_SUMMARY');
         expect(send).not.toHaveBeenCalled();
 
+        // The control group has no offers either.
         features.initializeFeatureToggles([FeatureToggle.IrisSolutionChoice]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).toBeNull();
+
+        features.initializeFeatureToggles([FeatureToggle.IrisSolutionChoice, FeatureToggle.IrisSolutionOfferGroup]);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-summary-offer"]')).not.toBeNull();

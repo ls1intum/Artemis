@@ -148,8 +148,9 @@ public class IrisMessageResource {
         irisSessionService.checkHasAccessToIrisSession(session, user);
 
         var pendingContext = requestDTO.pendingContext();
-        // While the workflow is disabled a reply is an ordinary message.
-        var solutionReply = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice) ? requestDTO.solutionReply() : null;
+        // Only the offer group of an enabled workflow has offers; otherwise a reply is an ordinary message.
+        boolean offersSolutions = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice) && featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup);
+        var solutionReply = offersSolutions ? requestDTO.solutionReply() : null;
         // Checked before anything changes: a reply never travels with a context change.
         if (solutionReply != null && (!(session instanceof IrisChatSession) || pendingContext != null)) {
             throw new BadRequestException("A solution reply must answer an offer in the current chat context");

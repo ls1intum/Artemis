@@ -18,6 +18,7 @@ import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-togg
 import { AlertService } from 'app/foundation/service/alert.service';
 import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { combineLatest, map } from 'rxjs';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
@@ -239,7 +240,14 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly active = toSignal(this.statusService.getActiveStatus(), { initialValue: true });
     readonly citationInfo = toSignal(this.chatService.currentCitationInfo(), { initialValue: [] as IrisCitationMetaDTO[] });
 
-    readonly solutionChoiceEnabled = toSignal(this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionChoice), { initialValue: false });
+    /** Offers exist only in the offer group of an enabled solution workflow; the control group has none. */
+    readonly solutionChoiceEnabled = toSignal(
+        combineLatest([
+            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionChoice),
+            this.featureToggleService.getFeatureToggleActive(FeatureToggle.IrisSolutionOfferGroup),
+        ]).pipe(map(([enabled, offerGroup]) => enabled && offerGroup)),
+        { initialValue: false },
+    );
 
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });

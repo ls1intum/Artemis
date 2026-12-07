@@ -31,6 +31,7 @@ export enum FeatureToggle {
     SmartQuizzes = 'SmartQuizzes',
     SshRsaUserKeys = 'SshRsaUserKeys',
     IrisSolutionChoice = 'IrisSolutionChoice',
+    IrisSolutionOfferGroup = 'IrisSolutionOfferGroup',
 }
 export type ActiveFeatureToggles = Array<FeatureToggle>;
 
