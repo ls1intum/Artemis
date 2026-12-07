@@ -106,6 +106,16 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect(component.draft()).toEqual(refreshed);
     });
 
+    it('should drop a cancelled edit when the dialog opens again with the same settings', () => {
+        setup();
+        component.setSingleChoiceQuestionsPerTenSlides(25);
+
+        // cancelled and opened again, while the parent still holds the same settings object
+        reopen();
+
+        expect(component.draft()).toEqual(settings);
+    });
+
     it('should emit the draft on save and nothing while it is invalid', () => {
         setup();
         const emitted = vi.fn();

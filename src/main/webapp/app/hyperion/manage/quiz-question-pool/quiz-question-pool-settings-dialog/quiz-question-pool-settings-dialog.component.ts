@@ -61,10 +61,13 @@ export class QuizQuestionPoolSettingsDialogComponent {
     readonly minCorrectOptions = MIN_CORRECT_OPTIONS;
     readonly maxCorrectOptions = MAX_CORRECT_OPTIONS;
 
-    /** The stored settings as the dialog opened with them. */
+    /**
+     * A snapshot of the stored settings as the dialog opened with them. It is taken anew each time the dialog opens or closes, also when the parent
+     * passes the same settings object again, so that the draft of a cancelled edit is not kept; a refresh while the dialog is open changes neither.
+     */
     private readonly opened = linkedSignal<PoolSettings>(() => {
         this.visible();
-        return untracked(this.settings);
+        return deepClone(untracked(this.settings));
     });
 
     /** The settings as edited in the dialog; starts from the stored settings each time the dialog opens. */
