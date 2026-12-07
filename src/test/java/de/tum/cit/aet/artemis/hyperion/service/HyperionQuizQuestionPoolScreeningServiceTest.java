@@ -31,6 +31,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.artemis.core.config.llm.LlmProperties.Api;
 import de.tum.cit.aet.artemis.core.config.llm.LlmTestCatalog;
 import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.course.domain.Course;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Category;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
@@ -92,6 +94,9 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         unit = new TextUnit();
         unit.setId(4L);
         unit.setName("Testing Patterns I");
+        // the build reconciled the unit with the material it screens, and the material was not screened yet
+        lenient().when(materialService.fingerprintOfLines(eq(unit), any())).thenReturn("fp-1");
+        lenient().when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", null)));
     }
 
     @AfterEach
@@ -102,10 +107,25 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     @Test
     void screeningOf_returnsAStoredScreeningWithoutAsking() {
         QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
-        when(lectureUnitRepository.findScreening(5L, 4L)).thenReturn(Optional.of(stored));
+        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", stored)));
 
         assertThat(service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK)).isEqualTo(stored);
         verify(chatModel, never()).call(any(Prompt.class));
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void screeningOf_screensMaterialThatChangedAfterTheBuildReconciledItAgainAndStoresNothing() {
+        // the instructor edited the unit after the build reconciled it, so the stored screening belongs to the earlier material
+        QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
+        when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-0", stored)));
+        answer("{ \"ranges\": [ { \"from\": \"p3.1\", \"to\": \"p3.2\", \"category\": \"OUTLINE\", \"reason\": \"What comes next.\" } ] }");
+
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+
+        assertThat(screening).isNotNull();
+        assertThat(screening.ranges()).containsExactly(new Range("p3.1", "p3.2", Category.OUTLINE, "What comes next."));
+        assertThat(prompts).hasSize(1);
         verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
     }
 
@@ -215,6 +235,16 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
 
     private static ChatResponse response(String text) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private QuizQuestionPoolLectureUnit record(String fingerprint, QuizQuestionPoolScreening screening) {
+        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
+        record.setCourse(course);
+        record.setLectureUnitId(4L);
+        record.setFingerprint(fingerprint);
+        // the screening is written only through its own update, so the record has no setter for it
+        ReflectionTestUtils.setField(record, "screening", screening);
+        return record;
     }
 
     private static MaterialLine slide(int page, int line, String text) {

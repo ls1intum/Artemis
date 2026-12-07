@@ -20,6 +20,7 @@ import java.util.Set;
 
 import javax.imageio.ImageIO;
 
+import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.io.FileUtils;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -216,9 +217,9 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
 
     @Test
     void fingerprintOf_changesWithTheContentOfATextUnit() {
-        assertThat(service.fingerprintOf(textUnit(1L, "Loops repeat a block."))).isEqualTo(service.fingerprintOf(textUnit(2L, "Loops repeat a block.")));
-        assertThat(service.fingerprintOf(textUnit(1L, "Loops repeat a block."))).isNotEqualTo(service.fingerprintOf(textUnit(1L, "Loops repeat a block!")));
-        assertThat(service.fingerprintOf(textUnit(1L, null))).startsWith("text:").hasSize(69);
+        assertThat(service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null)).isEqualTo(service.fingerprintOf(textUnit(2L, "Loops repeat a block."), null));
+        assertThat(service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null)).isNotEqualTo(service.fingerprintOf(textUnit(1L, "Loops repeat a block!"), null));
+        assertThat(service.fingerprintOf(textUnit(1L, null), null)).startsWith("text:").hasSize(69);
     }
 
     @Test
@@ -230,33 +231,75 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
         attachment.setVersion(1);
         unit.setAttachment(attachment);
         when(transcriptionsApi.findByLectureUnit_Id(2L)).thenReturn(Optional.empty());
-        String first = service.fingerprintOf(unit);
+        String first = service.fingerprintOf(unit, null);
 
         attachment.setVersion(2);
-        String afterNewVersion = service.fingerprintOf(unit);
+        String afterNewVersion = service.fingerprintOf(unit, null);
         when(transcriptionsApi.findByLectureUnit_Id(2L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-        String afterTranscript = service.fingerprintOf(unit);
+        String afterTranscript = service.fingerprintOf(unit, null);
 
         assertThat(first).startsWith("video:").isNotEqualTo(afterNewVersion);
         assertThat(afterTranscript).isNotEqualTo(afterNewVersion);
-        assertThat(service.fingerprintOf(new OnlineUnit())).isEqualTo("none");
+        assertThat(service.fingerprintOf(new OnlineUnit(), null)).isEqualTo("none");
     }
 
     @Test
     void fingerprintOf_ignoresTheTranscriptOfAVideoUnitWithAStoredPdf() {
-        AttachmentVideoUnit unit = videoUnit(3L);
+        AttachmentVideoUnit unit = storedPdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
+        String withoutTranscript = service.fingerprintOf(unit, null);
+
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+
+        assertThat(unit.getAttachment().isStoredPdf()).isTrue();
+        // a PDF that cannot be read counts as one that yields text, so a passing read failure changes nothing
+        assertThat(service.fingerprintOf(unit, null)).isEqualTo(withoutTranscript);
+        assertThat(service.fingerprintOf(unit, withoutTranscript)).isEqualTo(withoutTranscript);
+    }
+
+    @Test
+    void fingerprintOfLines_hashesTheTranscriptOnlyWhenItSuppliesTheMaterial() {
+        AttachmentVideoUnit unit = storedPdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Weak duality bounds the primal."));
+        List<MaterialLine> speech = HyperionQuizQuestionPoolMaterial.numberText("Welcome back.");
+
+        String ofSlides = service.fingerprintOfLines(unit, slides);
+        String ofSpeech = service.fingerprintOfLines(unit, speech);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
+
+        assertThat(ofSlides).isEqualTo(service.fingerprintOf(unit, null)).isNotEqualTo(ofSpeech);
+        assertThat(service.fingerprintOfLines(unit, slides)).isEqualTo(ofSlides);
+        assertThat(service.fingerprintOfLines(unit, speech)).isNotEqualTo(ofSpeech);
+        assertThat(service.fingerprintOfLines(textUnit(1L, "Loops repeat a block."), List.of())).isEqualTo(service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null));
+    }
+
+    @Test
+    void isEarlierFingerprintOf_recognisesTheFingerprintTheEarlierVersionGaveUnchangedSources() {
+        AttachmentVideoUnit unit = storedPdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+        // the form the earlier version stored: the attachment and the transcript, also for a unit whose PDF supplies the material
+        Attachment attachment = unit.getAttachment();
+        String earlier = "video:" + DigestUtils.sha256Hex(attachment.getVersion() + "::" + attachment.getLink()) + ":" + DigestUtils.sha256Hex("Welcome back.");
+
+        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isTrue();
+        assertThat(service.fingerprintOf(unit, earlier)).isNotEqualTo(earlier);
+
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
+        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isFalse();
+        attachment.setVersion(2);
+        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isFalse();
+        assertThat(service.isEarlierFingerprintOf(textUnit(1L, "Loops repeat a block."), service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null))).isFalse();
+    }
+
+    private static AttachmentVideoUnit storedPdfUnit(long id) {
+        AttachmentVideoUnit unit = videoUnit(id);
         Attachment attachment = new Attachment();
         attachment.setAttachmentType(AttachmentType.FILE);
         attachment.setLink("slides.pdf");
         attachment.setVersion(1);
         unit.setAttachment(attachment);
-        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
-        String withoutTranscript = service.fingerprintOf(unit);
-
-        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-
-        assertThat(attachment.isStoredPdf()).isTrue();
-        assertThat(service.fingerprintOf(unit)).isEqualTo(withoutTranscript);
+        return unit;
     }
 
     /** A PDF of two pages, one on weak and one on strong duality. */

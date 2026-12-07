@@ -905,7 +905,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         competency.setId(9L);
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(excludedUnit, includedUnit)));
-        when(materialService.fingerprintOf(includedUnit)).thenReturn("fp-1");
+        when(materialService.fingerprintOf(eq(includedUnit), any())).thenReturn("fp-1");
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 1, 4, 0, 100, 0, false, false));
         QuizQuestionPoolLectureUnit excluded = record(4L, "fp-1", true);
         QuizQuestionPoolLectureUnit included = record(6L, "fp-1", false);
@@ -938,6 +938,22 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
         verify(lectureUnitRepository, never()).updateTestablePages(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void enqueue_bringsAFingerprintOfAnEarlierVersionToTheCurrentFormWithoutReplacingQuestionsWhileTheSourcesAreUnchanged() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        stubCompetencyWithUnit(9L, unit, "fp-current");
+        when(materialService.isEarlierFingerprintOf(unit, "fp-earlier")).thenReturn(true);
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-earlier", false)));
+
+        service.enqueue(course);
+
+        verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), any(ZonedDateTime.class));
     }
 
     @Test
@@ -1092,7 +1108,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         competency.setId(competencyId);
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
         when(materialService.findGroundableUnits(List.of(competencyId))).thenReturn(Map.of(competencyId, List.of(unit)));
-        lenient().when(materialService.fingerprintOf(unit)).thenReturn(fingerprint);
+        lenient().when(materialService.fingerprintOf(eq(unit), any())).thenReturn(fingerprint);
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 1, 4, 0, 100, 0, false, false));
     }
 

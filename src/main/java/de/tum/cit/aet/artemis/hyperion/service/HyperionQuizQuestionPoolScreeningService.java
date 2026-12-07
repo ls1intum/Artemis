@@ -23,6 +23,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Category;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
@@ -77,8 +78,11 @@ public class HyperionQuizQuestionPoolScreeningService {
     }
 
     /**
-     * Returns the screening of a lecture unit's material. A stored screening is returned as it is. Otherwise the material is screened in pieces of
-     * at most the prompt's character budget, each answer's ranges are checked against its piece, and the result is stored with the unit.
+     * Returns the screening of a lecture unit's material. A screening is stored with the unit's record for the material the record names: a
+     * stored screening is returned as it is when the given lines are that material. Otherwise the material is screened in pieces of at most the
+     * prompt's character budget, each answer's ranges are checked against its piece, and the result is stored with the unit when the record names
+     * the screened material; material that changed after the build reconciled the unit is screened for this build only, and the next build, which
+     * reconciles the change, screens it again.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
@@ -91,9 +95,10 @@ public class HyperionQuizQuestionPoolScreeningService {
      */
     @Nullable
     public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> lines, BooleanSupplier afterEachCall) {
-        Optional<QuizQuestionPoolScreening> stored = lectureUnitRepository.findScreening(course.getId(), unit.getId());
-        if (stored.isPresent()) {
-            return stored.get();
+        Optional<QuizQuestionPoolLectureUnit> record = lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId());
+        boolean ofRecordedMaterial = record.isPresent() && materialService.fingerprintOfLines(unit, lines).equals(record.get().getFingerprint());
+        if (ofRecordedMaterial && record.get().getScreening() != null) {
+            return record.get().getScreening();
         }
         List<Range> ranges = new ArrayList<>();
         for (List<MaterialLine> piece : pieces(lines, materialService.maxMaterialCharacters())) {
@@ -111,7 +116,13 @@ public class HyperionQuizQuestionPoolScreeningService {
             ranges.addAll(rangesIn(answer.output(), piece));
         }
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(ranges);
-        lectureUnitRepository.updateScreening(course.getId(), unit.getId(), screening, ZonedDateTime.now());
+        if (ofRecordedMaterial) {
+            lectureUnitRepository.updateScreening(course.getId(), unit.getId(), screening, ZonedDateTime.now());
+        }
+        else {
+            log.info("Quiz question pool of course [{}]: the material of lecture unit [{}] changed after the build reconciled it; its screening is used by this build only",
+                    course.getId(), unit.getId());
+        }
         log.info("Quiz question pool of course [{}]: screened {} lines of lecture unit [{}]; ranges that offer nothing to test: {}", course.getId(), lines.size(), unit.getId(),
                 ranges.size());
         return screening;

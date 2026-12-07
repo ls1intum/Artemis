@@ -62,17 +62,6 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
     Optional<QuizQuestionPoolLectureUnit> findByCourseIdAndLectureUnitId(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Finds the stored screening of a lecture unit's material.
-     *
-     * @param courseId      the course
-     * @param lectureUnitId the lecture unit
-     * @return the screening, empty when the unit has no record or its material has not been screened since it last changed
-     */
-    default Optional<QuizQuestionPoolScreening> findScreening(long courseId, long lectureUnitId) {
-        return findByCourseIdAndLectureUnitId(courseId, lectureUnitId).map(QuizQuestionPoolLectureUnit::getScreening);
-    }
-
-    /**
      * Stores or clears the screening of a lecture unit's material, leaving everything else untouched.
      *
      * @param courseId      the course

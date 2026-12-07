@@ -7,7 +7,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -276,7 +275,7 @@ public class HyperionQuizQuestionPoolPlanService {
             record = new QuizQuestionPoolLectureUnit();
             record.setCourse(course);
             record.setLectureUnitId(unitId);
-            record.setFingerprint(materialService.fingerprintOf(unit));
+            record.setFingerprint(materialService.fingerprintOf(unit, null));
             record.setLastBuiltAt(now);
             record.setUpdatedAt(now);
             records.put(unitId, record);
@@ -286,12 +285,13 @@ public class HyperionQuizQuestionPoolPlanService {
             itemRepository.deleteAllByLectureUnitExceptReviewState(course.getId(), unitId, QuizQuestionReviewState.APPROVED);
             return Reconciliation.EXCLUDED;
         }
-        String fingerprint = materialService.fingerprintOf(unit);
+        String fingerprint = materialService.fingerprintOf(unit, record.getFingerprint());
         Reconciliation reconciliation = Reconciliation.UNCHANGED;
         if (record.getFingerprint() == null) {
             reconciliation = Reconciliation.NEW;
         }
-        else if (!Objects.equals(fingerprint, record.getFingerprint())) {
+        // a fingerprint in the form of an earlier version that still describes the unit's sources is brought to the current form below
+        else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprintOf(unit, record.getFingerprint())) {
             replaceQuestions(course.getId(), unitId, now, "changed");
             reconciliation = Reconciliation.CHANGED;
         }
