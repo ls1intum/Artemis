@@ -236,9 +236,10 @@ public class SandboxTestRepositoryService {
      * participation has no submission for it. The pending entry covers a processing that failed after it had saved the submission, e.g. while triggering the
      * builds. The submission check covers a pending entry that is gone, e.g. after all nodes restarted, as long as the processing failed before saving the
      * submission. Only the latest sandbox commit counts: once its processing completed, it built every earlier one. If others pushed after it, the
-     * processing of the head builds it, too, so it is resumed unless the head was processed.
+     * processing of the head builds it, too. A pending commit is resumed even if the head has a submission, because the processing of the head saves the
+     * submission before it triggers the builds and may have failed in between, too.
      *
-     * @return the latest sandbox commit up to the head, if its processing and the processing of the head have not completed
+     * @return the latest sandbox commit up to the head, if its processing has not completed
      */
     private Optional<String> unprocessedSandboxCommit(ProgrammingExercise exercise, Repository repository, String head) throws IOException {
         boolean headProcessed = solutionParticipationRepository.findByProgrammingExerciseId(exercise.getId())
@@ -249,7 +250,7 @@ public class SandboxTestRepositoryService {
                 if (commit.getFullMessage().contains(COMMIT_TRAILER)) {
                     boolean isHead = commit.name().equals(head);
                     boolean pending = pendingProcessing().get(pendingProcessingKey(exercise, commit.name())) != null;
-                    return (pending && (isHead || !headProcessed)) || (isHead && !headProcessed) ? Optional.of(commit.name()) : Optional.empty();
+                    return pending || (isHead && !headProcessed) ? Optional.of(commit.name()) : Optional.empty();
                 }
             }
         }

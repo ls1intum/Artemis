@@ -994,17 +994,23 @@ class SandboxActivationServiceTest {
     }
 
     @Test
-    void aRetryDoesNotResumeAChangeThatTheProcessingOfALaterCommitBuilt() throws Exception {
+    void aRetryResumesAPendingChangeAlthoughTheProcessingOfALaterCommitSavedItsSubmission() throws Exception {
         ProgrammingExercise exercise = exercise(ProgrammingLanguage.JAVA);
         doThrow(new VersionControlException("Build trigger failed")).when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         assertThatExceptionOfType(InternalServerErrorAlertException.class).isThrownBy(() -> activationService.deactivate(exercise, user));
+        // Someone pushes on top of the change. The processing of that commit saves its submission and then fails to trigger the builds, too.
         pushCheckoutChange(checkout -> FileUtils.writeStringToFile(checkout.resolve("README.md").toFile(), "An unrelated change\n", StandardCharsets.UTF_8));
-        when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, pushedHead())).thenReturn(true);
+        String later = pushedHead();
+        when(programmingSubmissionRepository.existsByParticipationIdAndCommitHash(SOLUTION_PARTICIPATION_ID, later)).thenReturn(true);
 
+        // The submission of the later commit does not prove that its builds were triggered, so the retry resumes the processing at the head.
         doNothing().when(localVCPushProcessingService).processNewPush(anyString(), any(Repository.class), any(), any(), any());
         activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService).processNewPush(eq(later), any(Repository.class), eq(user), eq(Optional.empty()), eq(Optional.empty()));
 
-        verify(localVCPushProcessingService, times(1)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
+        // Once it has completed, a further retry processes nothing.
+        activationService.deactivate(exercise, user);
+        verify(localVCPushProcessingService, times(2)).processNewPush(anyString(), any(Repository.class), any(), any(), any());
     }
 
     @Test
