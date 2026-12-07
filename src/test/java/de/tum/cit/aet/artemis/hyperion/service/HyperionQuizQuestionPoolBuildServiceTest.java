@@ -2128,6 +2128,21 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_generatesNothingForAUnitWithoutALineToTest() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        stubOneMultipleChoiceItemOfUnitFour();
+        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Learning goals\nYou can name a base case"));
+        when(materialService.numberedMaterial(any(LectureUnit.class))).thenReturn(material(slides));
+        when(screeningService.screeningOf(eq(course), eq(7L), any(LectureUnit.class), eq(material(slides)), any()))
+                .thenReturn(new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.LEARNING_GOALS, "What the unit teaches."))));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        verify(chatModel, never()).call(any(Prompt.class));
+        assertThat(pendingItemOfUnitFour.getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_NO_MATERIAL);
+    }
+
+    @Test
     void constructor_rejectsAnEmptyLease() {
         assertThatThrownBy(() -> new HyperionQuizQuestionPoolBuildService(mock(HyperionQuizQuestionPoolModelService.class), planService(), new HyperionPromptTemplateService(),
                 materialService, preparationService(), filterService, llmTokenUsageService, itemRepository, settingsService, courseRepository, buildRepository,

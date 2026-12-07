@@ -174,7 +174,7 @@ public class HyperionQuizQuestionPoolBuildService {
     /** The item's lecture unit no longer exists. */
     static final String FAILURE_LECTURE_UNIT_MISSING = "LECTURE_UNIT_MISSING";
 
-    /** The item's lecture unit carries no text to ground questions in. */
+    /** The item's lecture unit carries no text to ground questions in, or none of its lines holds something to test. */
     static final String FAILURE_NO_MATERIAL = "NO_MATERIAL";
 
     /** The pages the item's question names exceed the filter prompt's character budget on their own, so the filter cannot be shown them. */

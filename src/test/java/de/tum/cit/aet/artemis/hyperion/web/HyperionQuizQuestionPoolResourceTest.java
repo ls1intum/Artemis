@@ -318,7 +318,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
      * Answers generation prompts with the requested number of questions, the last of every batch titled so the filter rejects it, and
      * filter prompts with a verdict that rejects exactly those questions. Every question of a slide range names the range's first line as the
      * line it tests, and also the description of the figure on page 1 when the prompt shows it. Generation throws while {@link #generationFails}
-     * is set. A screening marks the only line of a text unit as its title and nothing of the slide deck. A figure description call describes
+     * is set. A screening sets nothing aside, so that the only line of a text unit stays a line to test. A figure description call describes
      * the figure on page 1 of the deck with {@link #FIGURE_SENTENCE} and finds nothing more on the other pages.
      */
     private void mockModel() {
@@ -331,9 +331,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             }
             if (system.startsWith("You prepare lecture material")) {
                 screeningCalls.incrementAndGet();
-                return response(
-                        user.contains("[l1] Lorem Ipsum") ? "{ \"ranges\": [ { \"from\": \"l1\", \"to\": \"l1\", \"category\": \"TITLE\", \"reason\": \"A placeholder.\" } ] }"
-                                : "{ \"ranges\": [] }");
+                return response("{ \"ranges\": [] }");
             }
             if (system.startsWith("You describe the figures on lecture slides")) {
                 figureCalls.incrementAndGet();
@@ -426,10 +424,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(prompts.getAllValues()).extracting(prompt -> prompt.getOptions().getModel()).containsOnly(GENERATOR_MODEL, JUDGE_MODEL);
         assertThat(screeningCalls.get()).as("every lecture unit is screened once").isEqualTo(3);
         assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, firstTextUnit.getId()).map(QuizQuestionPoolLectureUnit::getScreening))
-                .contains(new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "A placeholder."))));
+                .contains(new QuizQuestionPoolScreening(List.of()));
         assertThat(lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, slideDeckUnit.getId()).map(QuizQuestionPoolLectureUnit::getScreening))
                 .contains(new QuizQuestionPoolScreening(List.of()));
-        assertThat(prompts.getAllValues()).extracting(prompt -> text(prompt, UserMessage.class)).anyMatch(user -> user.contains("[l1] [not assessable] title"));
         assertThat(progress.accepted()).isEqualTo(EXPECTED_ITEMS - EXPECTED_REJECTED);
         assertThat(progress.rejected()).isEqualTo(EXPECTED_REJECTED);
         assertThat(progress.toGenerate()).isZero();

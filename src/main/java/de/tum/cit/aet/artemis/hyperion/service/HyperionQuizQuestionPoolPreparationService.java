@@ -213,7 +213,7 @@ public class HyperionQuizQuestionPoolPreparationService {
                 }
                 unitTexts.put(lectureUnitId, unitText);
             }
-            if (unitText.text().isBlank()) {
+            if (unitText.text().isBlank() || HyperionQuizQuestionPoolMaterial.countedLines(unitText.lines(), unitText.notAssessable()).isEmpty()) {
                 return ItemMaterial.failed(HyperionQuizQuestionPoolBuildService.FAILURE_NO_MATERIAL);
             }
             return new ItemMaterial(unit.get(), competencies, competencyBlock(competencies), unitText.lines(), unitText.notAssessable(), unitText.slides(),
