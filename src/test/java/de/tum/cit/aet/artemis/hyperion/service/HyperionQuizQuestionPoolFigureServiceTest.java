@@ -222,6 +222,20 @@ class HyperionQuizQuestionPoolFigureServiceTest {
     }
 
     @Test
+    void descriptionsOf_countsOnlyFailedPagesInARowWithoutADescribedPageBetweenThem() throws IOException {
+        when(materialService.pageCount(unit)).thenReturn(6);
+        when(lectureUnitRepository.findFigureDescriptions(5L, 4L))
+                .thenReturn(Optional.of(new QuizQuestionPoolFigureDescriptions(List.of(new Page(2, List.of()), new Page(4, List.of("A stub answers in place of the database."))))));
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("model unavailable"));
+
+        service.descriptionsOf(course, 7L, unit, SLIDES, afterEachCall);
+
+        // pages 1, 3 and 5 fail with a described page between each two of them, so page 6 is still asked
+        verify(materialService).renderPage(unit, 6);
+        verify(chatModel, times(4 * HyperionQuizQuestionPoolFigureService.MAX_ATTEMPTS)).call(any(Prompt.class));
+    }
+
+    @Test
     void descriptionsOf_keepsAtMostTheLimitOfSentences() {
         List<String> many = new ArrayList<>();
         for (int sentence = 1; sentence <= HyperionQuizQuestionPoolFigureService.MAX_SENTENCES + 3; sentence++) {

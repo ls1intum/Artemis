@@ -117,6 +117,8 @@ public class HyperionQuizQuestionPoolFigureService {
         int failedInARow = 0;
         for (int page = 1; page <= pageCount && failedInARow < MAX_FAILED_PAGES_IN_A_ROW; page++) {
             if (described.containsKey(page)) {
+                // a described page separates the failed pages, which are then no longer in a row
+                failedInARow = 0;
                 continue;
             }
             Answer<FigureOutput> answer = describe(course, userId, unit, page, slides, afterEachCall);
