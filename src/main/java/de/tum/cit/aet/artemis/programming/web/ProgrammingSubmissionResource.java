@@ -172,7 +172,7 @@ public class ProgrammingSubmissionResource {
         if (submissionType != SubmissionType.MANUAL) {
             throw new AccessForbiddenException("The ordinary build operation only accepts manual submissions");
         }
-        checkInsideBuildTimeWindowElseThrow(programmingExerciseParticipation);
+        checkStudentBuildAllowedElseThrow(programmingExerciseParticipation);
         return triggerSingleBuild(programmingExerciseParticipation, SubmissionType.MANUAL);
     }
 
@@ -228,9 +228,12 @@ public class ProgrammingSubmissionResource {
     }
 
     /**
-     * A student must not get around the build time window of the exercise by triggering the build of a commit pushed outside of it.
+     * Checks the build window and whether triggering this build would resume a closed practice participation.
      */
-    private void checkInsideBuildTimeWindowElseThrow(ProgrammingExerciseParticipation participation) {
+    private void checkStudentBuildAllowedElseThrow(ProgrammingExerciseParticipation participation) {
+        if (participation instanceof ProgrammingExerciseStudentParticipation student && student.isPracticeMode() && student.needsResumeForBuild()) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(student.getProgrammingExercise());
+        }
         if (programmingSubmissionService.findBuildTimeWindowExcluding(participation, userRepository.getUserWithAuthorities(), ZonedDateTime.now()).isPresent()) {
             throw new BadRequestAlertException("Builds of this exercise are only run inside its build time window", "programmingSubmission", "buildOutsideTimeWindow");
         }
@@ -255,7 +258,7 @@ public class ProgrammingSubmissionResource {
         }
         participationAuthCheckService.checkCanAccessParticipationElseThrow(programmingExerciseParticipation);
         // the build runs on the latest commit, which may have been pushed outside the window
-        checkInsideBuildTimeWindowElseThrow(programmingExerciseParticipation);
+        checkStudentBuildAllowedElseThrow(programmingExerciseParticipation);
 
         ProgrammingSubmission submission = programmingSubmissionService.getLatestPendingSubmission(participationId, lastGraded)
                 .orElseThrow(() -> new EntityNotFoundException("No latest pending programming submission found for participationId " + participationId));
