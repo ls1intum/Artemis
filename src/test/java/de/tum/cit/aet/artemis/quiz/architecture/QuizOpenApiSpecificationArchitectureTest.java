@@ -55,6 +55,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 import tools.jackson.dataformat.yaml.YAMLMapper;
 
+import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
 import de.tum.cit.aet.artemis.core.config.UnwrappedSchemaOpenApiCustomizer;
 import de.tum.cit.aet.artemis.shared.architecture.AbstractArchitectureTest;
 import io.swagger.v3.core.converter.AnnotatedType;
@@ -84,9 +85,7 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
 
     private static final String PATH_PREFIX = "/api/quiz/";
 
-    private static final String SCHEMA_REFERENCE_PREFIX = "#/components/schemas/";
-
-    private static final String DTO_SUFFIX = "DTO";
+    private static final String SCHEMA_REFERENCE_PREFIX = OpenApiSchemaReferences.SCHEMA_REFERENCE_PREFIX;
 
     private static final List<String> HTTP_METHODS = List.of("get", "put", "post", "patch", "delete");
 
@@ -152,11 +151,8 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
         // Applies what UnwrappedSchemaOpenApiCustomizer does before OpenAPIConfiguration#schemaCustomizer strips the DTO suffix.
         UnwrappedSchemaOpenApiCustomizer.composeUnwrappedSchemas(describedSchemas, UnwrappedSchemaOpenApiCustomizer.unwrappedSchemaNames());
         describedSchemas.forEach((name, schema) -> addEnumSchema(name, JSON_MAPPER.readTree(Json31.pretty(schema))));
-        describedSchemas.forEach((name, schema) -> {
-            if (name.endsWith(DTO_SUFFIX)) {
-                generatedSchemas.put(withoutDtoSuffix(name), withSpecificationReferences(JSON_MAPPER.readTree(Json31.pretty(schema))));
-            }
-        });
+        describedSchemas.forEach((name, schema) -> OpenApiSchemaReferences.specificationName(name)
+                .ifPresent(specificationName -> generatedSchemas.put(specificationName, withSpecificationReferences(JSON_MAPPER.readTree(Json31.pretty(schema))))));
         flattenDiscriminatorBackReferences(generatedSchemas);
         assertThat(endpoints).as("quiz endpoints").isNotEmpty();
     }
@@ -446,8 +442,9 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
     }
 
     /**
-     * Applies what OpenAPIConfiguration#schemaCustomizer and pruneOpenApiSpec do to references: DTO schemas are kept under their name without
-     * the suffix and enum schemas under their own name, so a reference to a DTO loses the suffix and a reference to anything else is removed.
+     * Applies what OpenAPIConfiguration#schemaCustomizer and pruneOpenApiSpec do to references: DTO schemas are kept under the name
+     * {@link OpenApiSchemaReferences#specificationName} gives them and enum schemas under their own name, so a reference to a DTO or an enum
+     * follows its schema and a reference to anything else is removed.
      */
     private static JsonNode withSpecificationReferences(JsonNode node) {
         if (node.isObject()) {
@@ -468,15 +465,22 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
             }
             return array;
         }
-        if (node.isString() && node.asString().startsWith(SCHEMA_REFERENCE_PREFIX) && node.asString().endsWith(DTO_SUFFIX)) {
-            return JSON_MAPPER.getNodeFactory().stringNode(withoutDtoSuffix(node.asString()));
+        if (node.isString() && node.asString().startsWith(SCHEMA_REFERENCE_PREFIX)) {
+            Optional<String> specificationName = OpenApiSchemaReferences.specificationName(node.asString().substring(SCHEMA_REFERENCE_PREFIX.length()));
+            if (specificationName.isPresent()) {
+                return JSON_MAPPER.getNodeFactory().stringNode(SCHEMA_REFERENCE_PREFIX + specificationName.get());
+            }
         }
         return node;
     }
 
     private static boolean isReferenceToRemovedSchema(JsonNode node) {
         String reference = node.path("$ref").asString("");
-        return reference.startsWith(SCHEMA_REFERENCE_PREFIX) && !reference.endsWith(DTO_SUFFIX) && !enumSchemas.contains(reference.substring(SCHEMA_REFERENCE_PREFIX.length()));
+        if (!reference.startsWith(SCHEMA_REFERENCE_PREFIX)) {
+            return false;
+        }
+        String schemaName = reference.substring(SCHEMA_REFERENCE_PREFIX.length());
+        return OpenApiSchemaReferences.specificationName(schemaName).isEmpty() && !enumSchemas.contains(schemaName);
     }
 
     /**
@@ -504,10 +508,6 @@ class QuizOpenApiSpecificationArchitectureTest extends AbstractArchitectureTest 
                 }
             }
         });
-    }
-
-    private static String withoutDtoSuffix(String name) {
-        return name.substring(0, name.length() - DTO_SUFFIX.length());
     }
 
     /**

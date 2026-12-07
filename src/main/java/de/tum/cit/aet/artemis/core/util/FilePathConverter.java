@@ -1,6 +1,10 @@
 package de.tum.cit.aet.artemis.core.util;
 
+import static de.tum.cit.aet.artemis.core.config.Constants.ARTEMIS_FILE_PATH_PREFIX;
+
 import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -10,7 +14,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * This converter provides static methods to generate base paths for the various file storage locations (e.g. attachments, profile pictures, uploads). Neither direction of the
  * translation between a file and its identity lives here any more: to locate a stored file, build the {@link FileSystemLocation} record of its type from the owning entity, and
- * to name the URL it is served under, build the {@link PublicFileUrl} record of its type. Nothing reads an entity id out of a path or URI segment.
+ * to name the URL it is served under, build the {@link PublicFileUrl} record of its type. Conversation upload records carry only their public URI, resolved by
+ * {@link ConversationFile}.
  * </p>
  *
  * @see FileSystemLocation for the file system location of a stored file
@@ -171,6 +176,52 @@ public final class FilePathConverter {
     @NonNull
     public static Path getMarkdownFilePathForConversation(long courseId, long conversationId) {
         return getMarkdownFilePath().resolve("communication").resolve(String.valueOf(courseId)).resolve(String.valueOf(conversationId));
+    }
+
+    /**
+     * The parts of a conversation attachment URI that identify its location under the current upload directory.
+     *
+     * @param courseId       the owning course
+     * @param conversationId the owning conversation
+     * @param filename       the stored filename
+     */
+    public record ConversationFile(long courseId, long conversationId, String filename) {
+
+        private static final Pattern STORED_URI = Pattern.compile("(?:/api/(?:core/)?files/)?courses/(\\d++)/conversations/(\\d++)/([A-Za-z0-9_+.-]++)");
+
+        /**
+         * @param publicPath the stored URI
+         * @param ownerId    the conversation recorded on the upload, or null for an unassigned upload
+         * @return the attachment identified by the URI
+         * @throws IllegalArgumentException if the URI is invalid or names a different owner
+         */
+        public static ConversationFile ofStoredUri(String publicPath, @Nullable Long ownerId) {
+            var matcher = STORED_URI.matcher(publicPath);
+            if (!matcher.matches()) {
+                throw new IllegalArgumentException("Invalid conversation file URI: " + publicPath);
+            }
+            long conversationId = Long.parseLong(matcher.group(2));
+            if (ownerId != null && ownerId != conversationId) {
+                throw new IllegalArgumentException("Upload URI belongs to a different conversation: " + publicPath);
+            }
+            return new ConversationFile(Long.parseLong(matcher.group(1)), conversationId, matcher.group(3));
+        }
+
+        /** @return the file in this conversation's directory */
+        public Path path() {
+            return FileUtil.resolveWithinDirectoryElseThrow(getMarkdownFilePathForConversation(courseId, conversationId), filename);
+        }
+
+        /** @return the URI relative to the file API */
+        public String publicPath() {
+            return "courses/" + courseId + "/conversations/" + conversationId + "/" + filename;
+        }
+
+        /** @return the URI forms used in upload rows across releases */
+        public List<String> storedUris() {
+            String path = publicPath();
+            return List.of(path, ARTEMIS_FILE_PATH_PREFIX + path, "/api/files/" + path);
+        }
     }
 
     /**

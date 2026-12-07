@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, forwardRef, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslateService } from '@ngx-translate/core';
@@ -7,7 +7,11 @@ import { ModelingMarkdownExplanationEditorComponent } from 'app/modeling/shared/
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-@Component({ selector: 'jhi-markdown-editor-monaco', template: '' })
+@Component({
+    selector: 'jhi-markdown-editor-monaco',
+    template: '',
+    providers: [{ provide: MarkdownEditorMonacoComponent, useExisting: forwardRef(() => StubMarkdownEditorMonacoComponent) }],
+})
 class StubMarkdownEditorMonacoComponent {
     markdown = input<string>();
     markdownChange = output<string>();
@@ -17,6 +21,11 @@ class StubMarkdownEditorMonacoComponent {
     externalHeight = input(false);
     enableResize = input(true);
     showMarkdownInfoText = input(true);
+    pendingMarkdown?: string;
+
+    flushPendingTextChange() {
+        this.markdownChange.emit(this.pendingMarkdown ?? '');
+    }
 }
 
 describe('ModelingMarkdownExplanationEditorComponent', () => {
@@ -51,6 +60,16 @@ describe('ModelingMarkdownExplanationEditorComponent', () => {
         fixture.detectChanges();
         expect(editor.nativeElement.style.getPropertyValue('height')).toBe('100%');
         expect(surface.nativeElement.classList).toContain('modeling-explanation-surface__surface--manually-sized');
+    });
+
+    it('includes the last buffered explanation when the exercise is saved', () => {
+        fixture.detectChanges();
+        const editor = fixture.debugElement.query(By.directive(StubMarkdownEditorMonacoComponent)).componentInstance as StubMarkdownEditorMonacoComponent;
+        editor.pendingMarkdown = 'Use composition here.';
+
+        fixture.componentInstance.flushPendingTextChange();
+
+        expect(fixture.componentInstance.markdown()).toBe('Use composition here.');
     });
 
     it('binds Markdown changes through the wrapper', () => {

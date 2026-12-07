@@ -94,6 +94,7 @@ export class Course implements BaseEntity {
     public timeZone?: string;
 
     // the following values are only used in course administration
+    public hasTeachingMaterial?: boolean;
     public numberOfStudents?: number;
     public numberOfTeachingAssistants?: number;
     public numberOfEditors?: number;

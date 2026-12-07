@@ -158,10 +158,13 @@ public class ProgrammingAssessmentService extends AssessmentService {
             newManualResult.setScaFeedbacks(scaFeedbackRepository.findByResultIds(List.of(newManualResult.getId())));
         }
 
+        Long previousAssessorId = existingManualResult.getAssessor() != null ? existingManualResult.getAssessor().getId() : null;
         newManualResult = saveManualAssessment(newManualResult, assessor);
 
         Result savedResult = resultRepository.save(newManualResult);
         savedResult.setSubmission(submission);
+        // saving over the draft of another assessor takes the lock over (an instructor may do that), and the editor of the previous assessor has to learn about it
+        notifyAssessorWhoLostTheLock(previousAssessorId, assessor, submission.getId(), savedResult.getId());
 
         // Re-load result to fetch the test cases
         newManualResult = resultRepository.findByIdWithEagerSubmissionAndFeedbackAndAssessmentNoteElseThrow(newManualResult.getId());
