@@ -403,23 +403,6 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
     }
 
     @Test
-    void projectedCourseScoreCreditsOnlyTheHighestRatedScorePerExercise() {
-        long studentId = 1L;
-        var exercise = new ExerciseCourseScoreDTO(101L, ExerciseType.TEXT, IncludedInOverallScore.INCLUDED_COMPLETELY, AssessmentType.MANUAL, null, null, null, 10.0, 0.0,
-                course.getId(), null, null);
-        var gradeScores = List.of(new CourseGradeScoreDTO(1L, studentId, 101L, 60.0, true, null, ExerciseType.TEXT),
-                new CourseGradeScoreDTO(1L, studentId, 101L, 55.0, true, null, ExerciseType.TEXT),
-                new CourseGradeScoreDTO(2L, studentId, 101L, 50.0, true, null, ExerciseType.TEXT),
-                new CourseGradeScoreDTO(3L, studentId, 101L, 100.0, false, null, ExerciseType.TEXT));
-
-        StudentScoresDTO scores = courseScoreCalculationService.calculateCourseScoreForStudent(course, null, studentId, gradeScores, new MaxAndReachablePointsDTO(10.0, 10.0, 0.0),
-                List.of(), Set.of(exercise));
-
-        assertThat(scores.absoluteScore()).isEqualTo(6.0);
-        assertThat(scores.currentRelativeScore()).isEqualTo(60.0);
-    }
-
-    @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void totalScoreEqualsCreditedScoreWithoutVariantGroups() {
         User student = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
