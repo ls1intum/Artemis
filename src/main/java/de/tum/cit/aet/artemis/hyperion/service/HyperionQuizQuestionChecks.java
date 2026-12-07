@@ -159,7 +159,9 @@ final class HyperionQuizQuestionChecks {
         /** The lengths of the options separate the correct from the wrong ones, so they give the answer away, and evening them out failed. */
         CONSPICUOUS_LENGTH,
         /** An option or an explanation names an option by its position, letter or number, which the shuffled order of the options makes wrong. */
-        POSITION_REFERENCE
+        POSITION_REFERENCE,
+        /** The question names lines of the material, but none with something to test in the section its call asked about, so it cannot count for that section. */
+        OUTSIDE_SECTION
     }
 
     /**

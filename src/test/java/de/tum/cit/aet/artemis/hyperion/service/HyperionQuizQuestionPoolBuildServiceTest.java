@@ -954,6 +954,29 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(items.getFirst().getAccepted()).isNull();
     }
 
+    @Test
+    void build_generatesAQuestionAgainThatTestsNoLineOfTheSectionItsCallAskedAbout() {
+        // three paragraphs of 25 lines at calls of one question: the first call asks about the first paragraph, lines l1 to l25
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
+        stubFilterAcceptingEveryGeneratedItem(items);
+        int correct = HyperionQuizQuestionPoolBuildService.correctOptionCountFor(items.getFirst(), HyperionCourseSettings.defaultSettings());
+        AtomicInteger calls = new AtomicInteger();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            String lines = calls.incrementAndGet() == 1 ? "[\"l30\"]" : "[\"l3\", \"l30\"]";
+            return answerWith(question("Q1", correct).replace("\"explanation\":", "\"lines\": " + lines + ", \"explanation\":"));
+        });
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        // the first question tests only a line of the second paragraph and would count for it; the second keeps only its line of the first
+        verify(chatModel, times(2)).call(any(Prompt.class));
+        QuizQuestionPoolItem item = items.getFirst();
+        assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+        assertThat(item.getGenerationAttempts()).isEqualTo(2);
+        assertThat(item.getTestedLines()).containsExactly("l3");
+    }
+
     /**
      * Stubs a course whose pool holds the given number of pending items of one cell, handed out oldest first as long as they are pending, up to the batch size per generation call.
      */
