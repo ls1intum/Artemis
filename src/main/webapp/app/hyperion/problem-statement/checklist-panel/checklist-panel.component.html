@@ -275,6 +275,7 @@
         <tumaet-ui-panel
             class="rounded-none border-x-0 border-b-0 data-[stale=true]:border-t-state-warning!"
             data-testid="checklist-section-competencies"
+            [hidden]="!showCompetencies()"
             [attr.data-stale]="isSectionStale('competencies')"
             [toggleable]="true"
             [collapsed]="!sectionExpanded['competencies']()"

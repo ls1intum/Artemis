@@ -106,7 +106,7 @@ public interface UserRecoveryKeyRepository extends ArtemisJpaRepository<UserReco
     @Transactional // ok because of modifying query
     @Query("""
             INSERT INTO UserRecoveryKey (userId)
-            VALUES (:userId)
+                VALUES (:userId)
             """)
     int insertEmptyRow(@Param("userId") long userId);
 

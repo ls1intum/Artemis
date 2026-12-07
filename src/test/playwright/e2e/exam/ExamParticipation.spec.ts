@@ -434,7 +434,7 @@ test.describe('Exam participation', () => {
             if (cloneMethod === GitCloneMethod.ssh) {
                 test.beforeEach('Setup SSH credentials', async ({ page, login }) => {
                     await login(studentTwo);
-                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ed25519);
+                    await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
                     await page.reload();
                 });
             }

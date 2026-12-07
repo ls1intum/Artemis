@@ -3,7 +3,7 @@ id: assessment
 title: Assessment and Grading
 sidebar_label: Assessment and Grading
 globs: [src/main/java/de/tum/cit/aet/artemis/exercise/web/ExerciseResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/ExerciseResponseDTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/ExampleSubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/TutorParticipationResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/ExampleSubmission*DTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/TutorParticipationDTO.java, src/main/webapp/app/exercise/example-submission/**, src/main/webapp/app/assessment/shared/services/example-submission.service.ts, src/main/webapp/app/openapi/api/example-submission-api.ts, src/main/webapp/app/openapi/api/tutor-participation-api.ts, src/main/webapp/app/openapi/model/example-submission*.ts, src/main/webapp/app/openapi/model/tutor-participation.ts, src/main/java/de/tum/cit/aet/artemis/assessment/web/ComplaintResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/ComplaintResponseResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/Complaint*.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/SubmissionWithComplaintDTO.java, src/main/webapp/app/assessment/manage/complaints-for-tutor/**, src/main/webapp/app/assessment/manage/complaint-response/**, src/main/webapp/app/assessment/manage/list-of-complaints/**, src/main/webapp/app/assessment/shared/services/complaint.service.ts, src/main/webapp/app/assessment/manage/services/complaint-response.service.ts, src/main/webapp/app/openapi/api/complaint-api.ts, src/main/webapp/app/openapi/api/complaint-response-api.ts, src/main/webapp/app/openapi/model/complaint*.ts, src/main/java/de/tum/cit/aet/artemis/exercise/web/SubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/SubmissionResponseDTO.java, src/main/webapp/app/exercise/submission/submission.service.ts, src/main/java/de/tum/cit/aet/artemis/assessment/dto/tutor/**, src/main/java/de/tum/cit/aet/artemis/core/dto/StatsForDashboardDTO.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/ExerciseTutorParticipationDTO.java, src/main/webapp/app/assessment/shared/assessment-dashboard/**, src/main/webapp/app/assessment/manage/assessment-locks/**, src/main/webapp/app/assessment/manage/assessment-instructions/**, src/main/webapp/app/exercise/dashboards/tutor-leaderboard/**]
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -53,11 +53,13 @@ points as you apply manual grading instructions.
 
 </Callout>
 
-An assessment lock does not time out. A submission stays with the reviewer who opened it until they submit or
-cancel, and only that reviewer can let it go: the assessment locks page lists the submissions *you* hold, not
-everybody's. What the dashboard gives an instructor is the count, which is enough to notice a queue that has stalled
-and ask whoever is holding it. A complaint is the exception to all of this — a reviewer holds one for 24 hours, and
-the panel names the hour it comes free.
+Assessment locks have no time limit. The assessment locks page lists the submissions you hold, and the dashboard
+shows instructors how many locks are open. An instructor can cancel another reviewer's draft or take it over by
+saving the assessment. If you have the assessment open when this happens, the editor shows a notice and becomes
+read-only. Reload the page to see the current assessment.
+
+Opening an older programming submission link reopens the existing assessment for that correction round. Complaint
+locks last 24 hours, and the complaint panel shows when the lock expires.
 
 Nothing reaches the student until the exercise's assessment due date has passed. Until then marks can be revised
 freely; afterwards the results are published together, and students can
@@ -76,6 +78,10 @@ contribution to it.
 training material, the queue, and **Start new assessment**, which locks the next submission and opens it.
 
 <Image src={exerciseDashboard} alt="Exercise assessment dashboard with the queue and the training material" size={ImageSize.large} caption="A single exercise, as its reviewers see it" />
+
+The dashboard of a [team exercise](/instructor/exercises/team-exercise) has no **Start new assessment** that picks the
+next submission. Its assessments start from the page of a team, which the dashboard links to, see
+[Assess a Team Exercise](/instructor/exercises/team-exercise#assess-a-team-exercise).
 
 ## Structured Assessment Criteria
 

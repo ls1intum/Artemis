@@ -3,7 +3,7 @@ id: text-exercise
 title: Text Exercise
 sidebar_label: Text Exercise
 globs: [src/main/java/de/tum/cit/aet/artemis/text/web/**, src/main/java/de/tum/cit/aet/artemis/text/dto/**, src/main/java/de/tum/cit/aet/artemis/exercise/web/ExerciseResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/ExerciseResponseDTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/ExampleSubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/web/TutorParticipationResource.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/ExampleSubmission*DTO.java, src/main/java/de/tum/cit/aet/artemis/assessment/dto/TutorParticipationDTO.java, src/main/webapp/app/exercise/example-submission/**, src/main/webapp/app/assessment/shared/services/example-submission.service.ts, src/main/webapp/app/openapi/api/example-submission-api.ts, src/main/webapp/app/openapi/api/tutor-participation-api.ts, src/main/webapp/app/openapi/model/example-submission*.ts, src/main/webapp/app/openapi/model/tutor-participation.ts, src/main/java/de/tum/cit/aet/artemis/exercise/web/SubmissionResource.java, src/main/java/de/tum/cit/aet/artemis/exercise/dto/SubmissionResponseDTO.java, src/main/webapp/app/exercise/submission/submission.service.ts, src/main/java/de/tum/cit/aet/artemis/athena/web/AthenaResource.java, src/main/webapp/app/assessment/shared/services/athena.service.ts, src/main/webapp/app/assessment/manage/feedback-suggestions-banner/**, src/main/webapp/app/openapi/api/athena-api.ts, src/main/webapp/app/openapi/model/text-feedback.ts]
-last_reviewed: 2026-11-05
+last_reviewed: 2026-12-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -33,7 +33,17 @@ passages that resemble ones already graded.
 
 <Image src={manageExercisesDialog} alt="Manage Exercises dialog listing the exercise types" size={ImageSize.medium} caption="Choosing what to create" />
 
-The form is the same five sections for every exercise type:
+The course editor opens in **Simple** mode the first time you use it. Enter a title and instructions, choose when
+students can see the exercise and when it is due, and set the points and how they count toward the course score.
+Students type their answers directly in Artemis.
+
+Choose **Switch to advanced mode** in the footer to set up teams, add a rubric or example solution, or adjust the other dates. You can switch
+while editing and keep what you entered. When you return to Simple, the editor lists the advanced settings in use.
+Artemis remembers your choice for both exercise types in this browser.
+
+<Image src={createFormGeneral} alt="Simple mode in the text exercise editor" size={ImageSize.large} caption="Creating an exercise in Simple mode" />
+
+The full form includes these sections:
 
 - **General** — the **Title**, the **Channel Name** of the communication channel Artemis opens for the exercise, and
   the **Categories** it is filed under.
@@ -46,9 +56,6 @@ The form is the same five sections for every exercise type:
   feedback, and **Example Solution Publication Date** releases the solution; leave that last one empty and the
   solution stays with the tutors. **Points** and **Bonus Points** set the value, **Include this exercise in the course score
   calculation** takes **Yes**, **Bonus** or **No**, and **Assessment Instructions** are the rubric assessors work from.
-
-
-<Image src={createFormGeneral} alt="General and Mode sections of the text exercise form" size={ImageSize.large} caption="General and Mode" />
 
 <Callout variant={CalloutVariant.danger}>
 
