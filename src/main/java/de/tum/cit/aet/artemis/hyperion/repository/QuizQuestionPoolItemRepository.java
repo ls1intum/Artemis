@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemCompetencyDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
@@ -297,6 +298,20 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.id IN :itemIds
             """)
     List<QuizQuestionPoolItemCompetencyDTO> findCompetencyIdsByItemIds(@Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * Lists the competencies the items of a course assess, with their lecture units, one row per item and competency.
+     *
+     * @param courseId the course
+     * @return the triples of item, lecture unit and competency; items without competencies, such as pending ones, are absent
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO(item.id, item.lectureUnitId, competency)
+            FROM QuizQuestionPoolItem item
+                JOIN item.competencyIds competency
+            WHERE item.course.id = :courseId
+            """)
+    List<QuizQuestionPoolItemUnitCompetencyDTO> findCompetenciesOfItemsByCourseId(@Param("courseId") long courseId);
 
     /**
      * Returns the competencies each of the given items assesses.

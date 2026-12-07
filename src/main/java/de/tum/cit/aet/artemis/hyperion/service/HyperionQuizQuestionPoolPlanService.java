@@ -4,6 +4,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
@@ -206,8 +208,10 @@ public class HyperionQuizQuestionPoolPlanService {
         Map<Long, Integer> slidesByUnit = new TreeMap<>();
         Set<Long> reconciled = new HashSet<>();
         Map<Reconciliation, Integer> reconciliations = new EnumMap<>(Reconciliation.class);
-        for (List<LectureUnit> units : materialService.findGroundableUnits(competencyIds).values()) {
-            for (LectureUnit unit : units) {
+        Map<Long, Set<Long>> linkedCompetencies = new HashMap<>();
+        for (Map.Entry<Long, List<LectureUnit>> unitsOfCompetency : materialService.findGroundableUnits(competencyIds).entrySet()) {
+            for (LectureUnit unit : unitsOfCompetency.getValue()) {
+                linkedCompetencies.computeIfAbsent(unit.getId(), unitId -> new HashSet<>()).add(unitsOfCompetency.getKey());
                 if (reconciled.add(unit.getId())) {
                     reconciliations.merge(reconcile(course, unit, records, slidesByUnit, now), 1, Integer::sum);
                 }
@@ -219,6 +223,7 @@ public class HyperionQuizQuestionPoolPlanService {
             }
         }
         lectureUnitRepository.saveAll(records.values().stream().filter(record -> record.getId() == null).toList());
+        deleteItemsOfUnlinkedCompetencies(course.getId(), linkedCompetencies);
         Map<Cell, Integer> targets = planCells(slidesByUnit, languageOf(course), settings, batchSize);
         Map<Cell, QuizQuestionPoolCellCountDTO> existingByCell = countsByCell(course.getId());
         List<QuizQuestionPoolItem> created = new ArrayList<>();
@@ -242,6 +247,26 @@ public class HyperionQuizQuestionPoolPlanService {
         log.info("Quiz question pool of course [{}]: {} lecture units of {} competencies have lecture material, {} slides, {} cells, {} new items, units {}", course.getId(),
                 slidesByUnit.size(), competencyIds.size(), slidesByUnit.values().stream().mapToInt(Integer::intValue).sum(), targets.size(), created.size(), reconciliations);
         return created.size();
+    }
+
+    /**
+     * Deletes the items of the groundable lecture units whose competencies all lost their link to the unit, such as when the unit moved to
+     * another competency: no draw takes them, yet they fill the unit's cells, so the build generates them anew for the competencies the unit
+     * is linked to now. Items that assess no competency yet, such as pending ones, stay.
+     *
+     * @param courseId           the course
+     * @param linkedCompetencies the competencies of every groundable lecture unit, by lecture unit
+     */
+    private void deleteItemsOfUnlinkedCompetencies(long courseId, Map<Long, Set<Long>> linkedCompetencies) {
+        Map<Long, List<QuizQuestionPoolItemUnitCompetencyDTO>> competenciesByItem = itemRepository.findCompetenciesOfItemsByCourseId(courseId).stream()
+                .filter(row -> linkedCompetencies.containsKey(row.lectureUnitId())).collect(Collectors.groupingBy(QuizQuestionPoolItemUnitCompetencyDTO::itemId));
+        List<Long> unlinked = competenciesByItem.entrySet().stream()
+                .filter(item -> item.getValue().stream().noneMatch(row -> linkedCompetencies.get(row.lectureUnitId()).contains(row.competencyId()))).map(Map.Entry::getKey)
+                .toList();
+        if (!unlinked.isEmpty()) {
+            int deleted = itemRepository.deleteAllByIdIn(unlinked);
+            log.info("Quiz question pool of course [{}]: {} items whose competencies are no longer linked to their lecture unit deleted", courseId, deleted);
+        }
     }
 
     private enum Reconciliation {

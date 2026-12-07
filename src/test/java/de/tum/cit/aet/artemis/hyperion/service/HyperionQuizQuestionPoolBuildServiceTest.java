@@ -97,6 +97,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolItemUnitCompetencyDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolQuestionSectionDTO;
@@ -2409,6 +2410,24 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(lectureUnitRepository, never()).updateBuildState(eq(5L), eq(4L), any(), any(), any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(6L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
         verify(materialService, never()).slideCount(excludedUnit);
+    }
+
+    @Test
+    void enqueue_deletesTheQuestionsWhoseCompetenciesAreNoLongerLinkedToTheirUnitBeforeItCountsTheCells() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        stubCompetencyWithUnit(9L, unit, "fp-1");
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, UNIT_SLIDES)));
+        // the unit moved from competency 8 to 9: item 7 assesses only 8, item 8 assesses 9, item 9 both
+        when(itemRepository.findCompetenciesOfItemsByCourseId(5L))
+                .thenReturn(List.of(new QuizQuestionPoolItemUnitCompetencyDTO(7L, 4L, 8L), new QuizQuestionPoolItemUnitCompetencyDTO(8L, 4L, 9L),
+                        new QuizQuestionPoolItemUnitCompetencyDTO(9L, 4L, 8L), new QuizQuestionPoolItemUnitCompetencyDTO(9L, 4L, 9L)));
+
+        service.enqueue(course, "lease");
+
+        InOrder order = inOrder(itemRepository);
+        order.verify(itemRepository).deleteAllByIdIn(List.of(7L));
+        order.verify(itemRepository).countByCellForCourse(5L);
     }
 
     @Test
