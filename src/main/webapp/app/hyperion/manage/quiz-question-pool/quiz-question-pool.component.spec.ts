@@ -1399,6 +1399,28 @@ describe('QuizQuestionPoolComponent', () => {
         expect(byTestId('pool-setup')).toBeNull();
     });
 
+    it('should keep the settings a refresh read during setup and take only the course options from what setup stored', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        vi.spyOn(poolService, 'updateOvernightGeneration').mockReturnValue(of(undefined));
+        const stored = { ...settings, singleChoiceQuestionsPerTenSlides: 10, openStudentPracticeWhenComplete: true, poolGenerationEnabled: true };
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(stored));
+        const build = new Subject<{ started: boolean; enqueued: number }>();
+        vi.spyOn(poolService, 'startBuild').mockReturnValue(build);
+        component.progress.set(progressWith({ total: 0 }));
+        component.plan.set({ planned: 24, missing: 24 });
+        fixture.detectChanges();
+
+        component.setupSmartQuizzes();
+        // a refresh reads the settings after setup stored the course options and before the build answers; a later read is still under way
+        const refreshed = { ...stored, singleChoiceQuestionsPerTenSlides: 30 };
+        vi.mocked(poolService.getSettings).mockReturnValue(new Subject<PoolSettings>());
+        component.settings.set(refreshed);
+        build.next({ started: true, enqueued: 24 });
+        build.complete();
+
+        expect(component.settings()).toEqual(refreshed);
+    });
+
     it('should show practice that the server lets wait for the first complete pool as enabled with a note, and stop waiting without asking when it is turned off', async () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const waiting = { ...settings, openStudentPracticeWhenComplete: true };

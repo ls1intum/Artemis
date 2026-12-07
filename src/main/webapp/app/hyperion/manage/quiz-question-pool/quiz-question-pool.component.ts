@@ -895,8 +895,19 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         return;
                     }
                     if (storedSettings) {
+                        // Only the two course options setup stored come from its response; the other settings stay as the page holds them, which a
+                        // refresh may have read after the options were stored.
+                        const stored = storedSettings;
                         this.settingsRead?.unsubscribe();
-                        this.settings.set(storedSettings);
+                        this.settings.update((current) =>
+                            current
+                                ? cloneWith(current, {
+                                      poolGenerationEnabled: stored.poolGenerationEnabled,
+                                      studentPracticeEnabled: stored.studentPracticeEnabled,
+                                      openStudentPracticeWhenComplete: stored.openStudentPracticeWhenComplete,
+                                  })
+                                : stored,
+                        );
                     }
                     if (this.needsSetup()) {
                         this.progress.update((progress) => progress && cloneWith(progress, { running: true }));
