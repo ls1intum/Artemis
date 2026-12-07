@@ -1901,7 +1901,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(filterService, never()).judge(any(), any(), any(), any(), anyList(), any());
         assertThat(generated.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
         assertThat(generated.getFirst().getFailure()).isEqualTo("NO_VALID_QUESTION:CONSPICUOUS_LENGTH");
-        assertThat(generated.getFirst().getGenerationAttempts()).isEqualTo(2);
+        // the generation that wrote the question counted its attempt already
+        assertThat(generated.getFirst().getGenerationAttempts()).isEqualTo(1);
     }
 
     @Test
@@ -2014,7 +2015,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
-    void contextPages_takesTheTwoPagesMostNamedLinesLieOnWithTheirNeighboursOrTheRange() {
+    void contextPages_takesEveryPageNamedLinesLieOnWithTheirNeighboursOrTheRange() {
         Map<String, Integer> pageOf = new HashMap<>();
         for (int page = 1; page <= 20; page++) {
             pageOf.put("p" + page + ".1", page);
@@ -2022,7 +2023,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         }
         List<MaterialLine> range = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("A\nB", "C\nD")).subList(2, 4);
 
-        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p5.1", "p5.2", "p12.1", "p20.1", "x9"), pageOf, range)).containsExactly(4, 5, 6, 11, 12, 13);
+        assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p5.1", "p5.2", "p12.1", "p20.1", "x9"), pageOf, range)).containsExactly(4, 5, 6, 11, 12, 13, 19, 20);
         assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p1.1"), pageOf, range)).containsExactly(1, 2);
         assertThat(HyperionQuizQuestionPoolBuildService.contextPages(List.of("p99.1"), pageOf, range)).containsExactly(2);
         assertThat(HyperionQuizQuestionPoolBuildService.contextPages(null, pageOf, range)).containsExactly(2);

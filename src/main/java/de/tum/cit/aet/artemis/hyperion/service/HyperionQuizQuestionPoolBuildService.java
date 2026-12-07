@@ -24,7 +24,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1461,10 +1460,14 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     private void recordGenerationFailure(QuizQuestionPoolItem item, String failure, boolean retryable, Counters counters) {
-        int attempts = item.getGenerationAttempts() + 1;
-        item.setGenerationAttempts(attempts);
+        item.setGenerationAttempts(item.getGenerationAttempts() + 1);
+        recordFailedQuestion(item, failure, retryable, counters);
+    }
+
+    /** Records that the item's question failed, with the generation attempt that wrote it counted already. */
+    private void recordFailedQuestion(QuizQuestionPoolItem item, String failure, boolean retryable, Counters counters) {
         item.setFailure(failure);
-        item.setState(retryable && attempts < MAX_ATTEMPTS ? QuizQuestionPoolItemState.PENDING : QuizQuestionPoolItemState.FAILED_GENERATION);
+        item.setState(retryable && item.getGenerationAttempts() < MAX_ATTEMPTS ? QuizQuestionPoolItemState.PENDING : QuizQuestionPoolItemState.FAILED_GENERATION);
         item.setClaimedAt(null);
         item.setUpdatedAt(ZonedDateTime.now());
         if (saveIfStillOwned(item) && item.getState() == QuizQuestionPoolItemState.FAILED_GENERATION) {
@@ -1617,7 +1620,7 @@ public class HyperionQuizQuestionPoolBuildService {
             GeneratedQuizQuestionDTO repaired = usableLengthRepair(item.getQuestion(), rewritten.get(index), settings);
             if (repaired == null) {
                 failed.add(item.getId());
-                recordGenerationFailure(item, noValidQuestion(HyperionQuizQuestionChecks.Defect.CONSPICUOUS_LENGTH), true, counters);
+                recordFailedQuestion(item, noValidQuestion(HyperionQuizQuestionChecks.Defect.CONSPICUOUS_LENGTH), true, counters);
             }
             else {
                 item.setQuestion(repaired);
@@ -1744,8 +1747,8 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /**
-     * Returns the pages (or paragraphs) a question is about: the two pages most of its named lines lie on, the earlier first on a tie, each
-     * with its neighbours that the material has; without named lines on the material's pages, the pages of its section.
+     * Returns the pages (or paragraphs) a question is about: the pages its named lines lie on, each with its neighbours that the material has;
+     * without named lines on the material's pages, the pages of its section.
      *
      * @param testedLines the IDs of the lines the question names, or {@code null}
      * @param pageOf      the page of every line of the material, by line ID
@@ -1765,14 +1768,13 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /** The pages a question is about without their neighbours, see {@link #contextPages}: the material the filter must see to judge it. */
     static SortedSet<Integer> citedPages(@Nullable List<String> testedLines, Map<String, Integer> pageOf, List<MaterialLine> section) {
-        Map<Integer, Long> named = testedLines == null ? Map.of()
-                : testedLines.stream().map(pageOf::get).filter(Objects::nonNull).collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
         SortedSet<Integer> pages = new TreeSet<>();
-        if (named.isEmpty()) {
-            section.forEach(line -> pages.add(line.page()));
-            return pages;
+        if (testedLines != null) {
+            testedLines.stream().map(pageOf::get).filter(Objects::nonNull).forEach(pages::add);
         }
-        named.entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).limit(2).map(Map.Entry::getKey).forEach(pages::add);
+        if (pages.isEmpty()) {
+            section.forEach(line -> pages.add(line.page()));
+        }
         return pages;
     }
 
