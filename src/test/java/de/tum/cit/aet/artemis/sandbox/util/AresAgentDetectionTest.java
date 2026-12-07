@@ -480,6 +480,24 @@ class AresAgentDetectionTest {
         assertThat(AresAgentDetection.attachesAresAgent(mavenBuild(maven.replace(agent, "-javaagent:${project.build.directory}/ares/ares-agent.jar")))).isTrue();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "'-javaagent:${agentJar.singleFile.absolutePath}'", "'''-javaagent:${agentJar.singleFile.absolutePath}'''",
+            "\"-javaagent:\\${agentJar.singleFile.absolutePath}\"", "\"-javaagent:\\\\\\${agentJar.singleFile.absolutePath}\"" })
+    void anAgentWhosePlaceholderGroovyDoesNotInterpolateIsNoAresAgent(String agent) throws IOException {
+        String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);
+        String interpolated = "\"-javaagent:${agentJar.singleFile.absolutePath}\"";
+        assertThat(gradle).contains(interpolated);
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle))).isTrue();
+
+        // A single-quoted string interpolates nothing, and an escaped dollar sign stays as it is, so the JVM looks for a file named like the placeholder.
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(gradle.replace(interpolated, agent)))).isFalse();
+        String dependency = "dependencies {\n    aresAgent \"de.tum.cit.ase:ares:${aresVersion}:agent\"\n}\n";
+        String named = "test {\n    jvmArgs \"-javaagent:${libsDir}/ares-agent.jar\"\n}\n";
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + named))).isTrue();
+        assertThat(AresAgentDetection.attachesAresAgent(gradle(dependency + named.replace("\"-javaagent:${libsDir}/ares-agent.jar\"", "'-javaagent:${libsDir}/ares-agent.jar'"))))
+                .isFalse();
+    }
+
     @Test
     void anArgumentProviderPassesOnlyTheArgumentsItsAsArgumentsReturns() throws IOException {
         String gradle = Files.readString(TEMPLATES.resolve("test/gradle/projectTemplate/build.gradle"), StandardCharsets.UTF_8);

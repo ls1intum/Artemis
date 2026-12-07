@@ -397,6 +397,24 @@ class SandboxPolicyServiceTest {
             }
             """;
 
+    @ParameterizedTest
+    @ValueSource(strings = { "'-javaagent:${agentJar.singleFile.absolutePath}'.toString()", "\"-javaagent:\\${agentJar.singleFile.absolutePath}\"" })
+    void doesNotStartScanningIfGroovyPassesThePlaceholderOfTheAgentAsItIs(String agent) throws Exception {
+        String build = BUILD_WITH_AGENT.replace("test {", "def agentJar = configurations.aresAgent\ntest {");
+        pushToTests("build.gradle", build.replace("'-javaagent:/opt/ares/ares-agent.jar'", "\"-javaagent:${agentJar.singleFile.absolutePath}\""));
+        assertThat(policyService.getPolicies(exercise()).scanAvailable()).isTrue();
+
+        pushToTests("build.gradle", build.replace("'-javaagent:/opt/ares/ares-agent.jar'", agent));
+        SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());
+        assertThat(loaded.scanAvailable()).isFalse();
+        SandboxPolicyDocumentDTO scanning = withLanguageConfiguration(loadedPolicy(loaded), SCANNING);
+
+        assertThatExceptionOfType(BadRequestAlertException.class)
+                .isThrownBy(() -> policyService.save(exercise(), change(loaded, edited(scanning, loaded.policies().getFirst().assignedTests())), user))
+                .satisfies(exception -> assertThat(exception.getErrorKey()).isEqualTo("sandboxPolicyAgentMissing"));
+        assertThat(pushedHead()).isEqualTo(loaded.baseCommitHash());
+    }
+
     @Test
     void startsScanningTheLibrariesOnlyIfTheBuildAttachesTheAresAgent() throws Exception {
         SandboxPoliciesDTO loaded = policyService.getPolicies(exercise());

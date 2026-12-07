@@ -33,7 +33,7 @@ final class GradleArgumentList {
 
     /**
      * The agents of the options that start a string between the offsets which is a whole argument, see {@link #GRADLE_JAVA_AGENT} and
-     * {@link #isWholeArgument}.
+     * {@link #isWholeArgument}, and whose dollar signs Groovy all interpolates, see {@link #interpolatesEveryDollarSign}.
      *
      * @param from      the offset where the arguments start, e.g. right after {@code jvmArgs}
      * @param afterCall whether the arguments follow the name of a call, so that parentheses right at their start are those of the call
@@ -41,8 +41,35 @@ final class GradleArgumentList {
     static List<String> javaAgentsIn(String code, boolean[] strings, int from, int to, boolean afterCall) {
         // More agents than the detection follows make the build file one whose agent cannot be told, see AresAgentDetection#gradleAttachesAresAgent.
         return GRADLE_JAVA_AGENT.matcher(code).region(from, to).results().limit(AresAgentDetection.MAX_GRADLE_DECLARATIONS + 1L)
-                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall))).map(agent -> agent.group(1))
-                .toList();
+                .filter(agent -> strings[agent.start()] && isWholeArgument(code, strings, agent.start() - 1, new ArgumentList(from, to, afterCall))
+                        && interpolatesEveryDollarSign(code.charAt(agent.start() - 1), agent.group(1)))
+                .map(agent -> agent.group(1)).toList();
+    }
+
+    /**
+     * Whether Groovy interpolates every dollar sign of an agent, so that the JVM receives the file Artemis reads from it. A single-quoted string, e.g.
+     * {@code '-javaagent:${agentJar.singleFile.absolutePath}'}, interpolates nothing, and an escaped dollar sign, e.g. in
+     * {@code "-javaagent:\${agentJar.singleFile.absolutePath}"}, stays as it is: the JVM then looks for a file whose name contains the placeholder, which is
+     * no agent Artemis can tell.
+     *
+     * @param quote the quote that opens the string of the agent
+     * @param agent the agent as written in the string
+     */
+    private static boolean interpolatesEveryDollarSign(char quote, String agent) {
+        int dollar = agent.indexOf('$');
+        if (dollar >= 0 && quote == '\'') {
+            return false;
+        }
+        for (; dollar >= 0; dollar = agent.indexOf('$', dollar + 1)) {
+            int backslashes = 0;
+            while (dollar - backslashes > 0 && agent.charAt(dollar - backslashes - 1) == '\\') {
+                backslashes++;
+            }
+            if (backslashes % 2 == 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
