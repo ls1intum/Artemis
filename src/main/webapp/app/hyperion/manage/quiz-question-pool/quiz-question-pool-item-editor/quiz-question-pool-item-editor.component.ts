@@ -106,6 +106,8 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
 
     /** The question as the editor opened it; saving is offered once the draft differs from it. */
     private readonly initial = signal<PoolQuestionEdit | undefined>(undefined);
+    /** The version of the question the editor opened; the server refuses the save when the stored question changed since, also when a refresh shows it meanwhile. */
+    private readonly openedVersion = signal(0);
 
     readonly multipleChoice = computed(() => this.question().questionType === 'multiple-choice');
     /** The prefix of the ids of the editor's controls, unique per question. */
@@ -115,7 +117,7 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
         questionText: this.questionText(),
         explanation: this.explanation().trim() ? this.explanation() : undefined,
         options: this.options().map((option) => ({ text: option.text, correct: option.correct, explanation: option.explanation?.trim() ? option.explanation : undefined })),
-        version: this.question().version,
+        version: this.openedVersion(),
     }));
     /** Whether the title, the text and every option have a text; the server checks everything else. */
     readonly complete = computed(() => !!this.title().trim() && !!this.questionText().trim() && this.options().every((option) => !!option.text.trim()));
@@ -130,6 +132,7 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
     readonly canSave = computed(() => !this.saving() && this.complete() && this.changed() && !this.textTooLong() && !this.explanationTooLong());
 
     ngOnInit(): void {
+        this.openedVersion.set(this.question().version);
         const generated = this.question().question;
         this.title.set(generated?.title ?? '');
         this.questionText.set(generated?.questionText ?? '');

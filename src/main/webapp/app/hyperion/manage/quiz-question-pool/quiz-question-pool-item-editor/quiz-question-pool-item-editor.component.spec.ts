@@ -146,6 +146,20 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         expect(saved).toHaveBeenCalledWith(stored);
     });
 
+    it('should save on the version it opened with although a refresh shows a newer version meanwhile, so the server refuses to overwrite it', async () => {
+        await setup();
+        editQuestion.mockReturnValue(of(poolQuestion()));
+
+        type('pool-editor-title-7', 'While loops');
+        // another instructor saved the question meanwhile, and the page refreshed the list
+        fixture.componentRef.setInput('question', { ...poolQuestion(), version: 3, question: { ...poolQuestion().question!, title: 'Loops, edited elsewhere' } });
+        fixture.detectChanges();
+        element<HTMLButtonElement>('pool-editor-save-7').click();
+
+        expect(editQuestion.mock.calls[0][2].version).toBe(2);
+        expect(editQuestion.mock.calls[0][2].title).toBe('While loops');
+    });
+
     it('should mark any number of options correct with checkboxes for a multiple-choice question', async () => {
         await setup(poolQuestion('multiple-choice'));
         editQuestion.mockReturnValue(of(poolQuestion('multiple-choice')));
