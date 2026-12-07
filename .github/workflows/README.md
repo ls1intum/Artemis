@@ -48,7 +48,7 @@ ci.yml                                                            (single entry 
 ├── helm            ── uses ci-helm.yml           (if has_helm; deployment/helm/artemis lints, renders in its variants and validates against the Kubernetes schemas, without a cluster)
 ├── docs-checks     ── uses ci-docs-checks.yml    (always; sidebars, paths, class names, properties and labels in the docs exist, review dates, diagrams match their generator; advises which pages a PR may have made wrong)
 ├── terminology     ── uses ci-terminology.yml    (always, incl. docs-only PRs; repo-wide component-naming gate)
-├── dead-code       ── uses ci-dead-code.yml      (always; unreachable Java classes + unreachable client files)
+├── dead-code       ── uses ci-dead-code.yml      (always; unreachable Java classes; unreachable client files are checked in quality, if build_relevant)
 ├── liquibase       ── uses ci-liquibase.yml      (if has_liquibase; changelogs, seed data and baseline replayed on PostgreSQL and MySQL)
 ├── sonar           ── uses ci-sonar.yml          (after test; required PR/new-code gate; GitHub-hosted)
 ├── e2e             ── uses ci-e2e.yml            (after build; required; known-flaky-only failures are exonerated when history is available)
