@@ -116,6 +116,24 @@ class AresPolicyAnnotationsTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsADeeplyParenthesizedArgumentQuickly() {
+        // The parentheses around the flag are matched once, not again for every pair that encloses it.
+        String flag = "(".repeat(200_000) + "false" + ")".repeat(200_000);
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"SecurityPolicy.yaml\", activated = " + flag + ")");
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.isEvaluable()).isTrue();
+            assertThat(annotation.isActivated()).isFalse();
+            assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml");
+        });
+        // Parentheses that do not enclose the whole expression stay.
+        String grouped = source("", "@de.tum.cit.ase.ares.api.Policy(activated = ((false) || (true)))");
+        assertThat(AresPolicyAnnotations.find(grouped)).singleElement().satisfies(annotation -> assertThat(annotation.isEvaluable()).isFalse());
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsANamedArgumentWithALongLiteralQuickly() {
         // The content of the literal is masked as whitespace, which is not tried as the end of the argument at every offset.
         String path = "a".repeat(500_000) + ".yaml";
