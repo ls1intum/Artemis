@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.regex.MatchResult;
@@ -29,11 +31,23 @@ final class BuildFileSyntax {
 
     /**
      * The Ares 1 library in the notation of a Gradle dependency: the artifact of a coordinate, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'},
-     * also one a variable holds, or a {@code name:} argument, e.g. {@code name: 'artemis-java-test-sandbox'}. The bare name in another string, e.g. in
-     * {@code println 'artemis-java-test-sandbox'}, declares no dependency.
+     * whose opening quote is the group {@code coordinate}, or a {@code name} entry, also with a quoted key, e.g. {@code name: 'artemis-java-test-sandbox'} or
+     * {@code 'name': 'artemis-java-test-sandbox'}. The bare name in another string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none.
      */
-    private static final Pattern GRADLE_ARES_1_DEPENDENCY = Pattern
-            .compile("(?:['\"][^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$])name\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
+    private static final Pattern GRADLE_ARES_1_NOTATION = Pattern.compile(
+            "(?:(?<coordinate>['\"])[^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
+
+    /** The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or of a call {@code dependencies.add(...)}. */
+    private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\.\\s*+add\\s*+\\()");
+
+    /** The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or {@code [ares1:}. */
+    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+[=:]\\s*+$");
+
+    /** A Gradle identifier, also one interpolated in a string, e.g. {@code ares1} in {@code "${ares1}"}. */
+    private static final Pattern GRADLE_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
+
+    /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
+    private static final int MAX_VALUE_DISTANCE = 1_000;
 
     /** The Ares 1 library as the artifact of a Maven dependency. */
     private static final Pattern MAVEN_ARES_1_DEPENDENCY = Pattern.compile("<artifactId>\\s*+" + ARES_1_ARTIFACT + "\\s*+</artifactId>");
@@ -91,8 +105,95 @@ final class BuildFileSyntax {
     static boolean declaresAres1Dependency(BuildFiles buildFiles) {
         String gradleBuild = buildFiles.gradleBuild();
         String mavenPom = buildFiles.mavenPom();
-        return (gradleBuild != null && GRADLE_ARES_1_DEPENDENCY.matcher(withoutMarked(gradleBuild, gradleComments(gradleBuild))).find())
+        return (gradleBuild != null && gradleDeclaresAres1Dependency(gradleBuild))
                 || (mavenPom != null && MAVEN_ARES_1_DEPENDENCY.matcher(withoutMarked(mavenPom, mavenComments(mavenPom))).find());
+    }
+
+    /**
+     * Whether the Gradle build declares a dependency on Ares 1: its notation, see {@link #GRADLE_ARES_1_NOTATION}, lies in a declaration of dependencies,
+     * see {@link #GRADLE_DEPENDENCY_DECLARATIONS}, or is the value of a name such a declaration uses, e.g. {@code def ares1 = '...'} with
+     * {@code testImplementation ares1}. A notation elsewhere, e.g. in {@code println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} of a task, declares
+     * none.
+     */
+    private static boolean gradleDeclaresAres1Dependency(String gradleBuild) {
+        String withoutComments = withoutMarked(gradleBuild, gradleComments(gradleBuild));
+        List<MatchResult> notations = GRADLE_ARES_1_NOTATION.matcher(withoutComments).results().toList();
+        if (notations.isEmpty()) {
+            return false;
+        }
+        boolean[] noCode = gradleCommentsAndStrings(gradleBuild);
+        List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
+        // Read once, so that many notations do not read the declarations again each.
+        boolean[] declared = new boolean[gradleBuild.length()];
+        Set<String> usedNames = new HashSet<>();
+        for (int[] declaration : declarations) {
+            Arrays.fill(declared, declaration[0], declaration[1], true);
+            GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().forEach(name -> usedNames.add(name.group()));
+        }
+        return notations.stream().anyMatch(notation -> declared[notation.start()] || valueName(withoutComments, noCode, notation).filter(usedNames::contains).isPresent());
+    }
+
+    /**
+     * @param code the build file with its comments and strings blanked
+     * @return the start and end of each declaration of dependencies, from its name to its closing bracket; a declaration within another one is part of it
+     */
+    private static List<int[]> dependencyDeclarations(String code) {
+        List<int[]> declarations = new ArrayList<>();
+        Matcher start = GRADLE_DEPENDENCY_DECLARATIONS.matcher(code);
+        int from = 0;
+        while (from < code.length() && start.find(from)) {
+            int end = closingBracket(code, start.end() - 1);
+            declarations.add(new int[] { start.start(), end });
+            from = end;
+        }
+        return declarations;
+    }
+
+    /** @return the offset after the bracket that closes the one at the offset, or the end of the code if it is not closed */
+    private static int closingBracket(String code, int opening) {
+        int depth = 0;
+        for (int index = opening; index < code.length(); index++) {
+            char character = code.charAt(index);
+            if ("{([".indexOf(character) >= 0) {
+                depth++;
+            }
+            else if ("})]".indexOf(character) >= 0 && --depth == 0) {
+                return index + 1;
+            }
+        }
+        return code.length();
+    }
+
+    /**
+     * @param notation a match of {@link #GRADLE_ARES_1_NOTATION}
+     * @return the name the notation is the value of: for a coordinate the name right before it, e.g. {@code ares1} of {@code def ares1 = '...'}, and for a
+     *         {@code name} entry the name of the map or arguments it is in, e.g. {@code ares1} of {@code def ares1 = [name: '...']}; empty if there is none
+     */
+    private static Optional<String> valueName(String withoutComments, boolean[] noCode, MatchResult notation) {
+        int value = notation.group("coordinate") != null ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
+        if (value < 0) {
+            return Optional.empty();
+        }
+        Matcher name = GRADLE_VALUE_NAME.matcher(withoutComments).useTransparentBounds(true).region(Math.max(0, value - MAX_VALUE_DISTANCE), value);
+        return name.find() ? Optional.of(name.group(1) != null ? name.group(1) : name.group(2)) : Optional.empty();
+    }
+
+    /** @return the offset of the bracket of the map or arguments that the code at the offset is in, or -1 if there is none close before it */
+    private static int openingBracketBefore(String code, boolean[] noCode, int offset) {
+        int depth = 0;
+        for (int index = offset - 1; index >= Math.max(0, offset - MAX_VALUE_DISTANCE); index--) {
+            char character = code.charAt(index);
+            if (noCode[index]) {
+                continue;
+            }
+            if (")]}".indexOf(character) >= 0) {
+                depth++;
+            }
+            else if ("([{".indexOf(character) >= 0 && depth-- == 0) {
+                return character == '{' ? -1 : index;
+            }
+        }
+        return -1;
     }
 
     /**
