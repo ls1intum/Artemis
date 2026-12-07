@@ -379,17 +379,21 @@ class TestRepositoryFilesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void findsTheSubclassesOfALongChainOfTestClassesQuickly() {
-        // Each class is visited once from its superclass, not in another pass over all classes for every class of the chain.
+    void evaluatesALongChainOfTestClassesQuickly() throws IOException {
+        // Each class is visited once from its superclass, and the classes a test class extends are followed only up to the limit, not again in full for every
+        // class of the chain; the member types of each class are read once for the whole repository, without recursion.
+        writeBuildFile();
+        writeTestClass("test/de/example/SortingTest.java", "de.example", "SortingTest");
         StringBuilder chain = new StringBuilder("package de.example;\n\n");
         for (int index = 0; index < 20_000; index++) {
             chain.append("class C").append(index).append(" extends ").append(index == 19_999 ? "SortingTest" : "C" + (index + 1)).append(" {\n}\n");
         }
         assertThat((long) chain.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
-        List<AresTestSources.Summary> summaries = List.of(AresTestSources.analyze("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest")),
-                AresTestSources.analyze("test/de/example/Chain.java", chain.toString()));
+        writeSource("test/de/example/Chain.java", chain.toString());
 
-        assertThat(TestRepositoryFiles.testClasses(summaries)).hasSize(20_001);
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP, "de.example.C0");
+        assertUnsupported(UnsupportedReasonType.TEST_CLASS_WITHOUT_POLICY, "de.example.C0");
+        assertThat(evaluateFiles().unsupportedReasons()).doesNotContain(new UnsupportedReason("de.example.C19999", UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP));
     }
 
     @Test

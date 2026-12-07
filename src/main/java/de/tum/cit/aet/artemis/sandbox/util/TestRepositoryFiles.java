@@ -202,13 +202,18 @@ public final class TestRepositoryFiles {
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, AresTestSources.TypeDeclaration> typesByName = new HashMap<>();
         summaries.forEach(summary -> summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type)));
-        Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName).runInherited();
+        // Read once for the whole repository, so a type that many test classes extend is not read again for each of them.
+        AresTestInheritance.MemberTypes memberTypes = new AresTestInheritance.MemberTypes(typesByName);
+        Map<String, Set<String>> runInherited = AresTestInheritance.inheritance(testClasses, typesByName, memberTypes).runInherited();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
             if (testClass.interfaceType()) {
                 // Its file already names it as an interface with tests or Ares annotations; the reasons of a test class would only repeat that.
                 continue;
             }
-            addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName));
+            if (AresTestInheritance.extendsTooManyTestClasses(testClass, testClassesByName, typesByName)) {
+                reasons.add(new UnsupportedReason(testClass.qualifiedName(), UnsupportedReasonType.TEST_CLASS_HIERARCHY_TOO_DEEP));
+            }
+            addReasons(reasons, testClass, AresTestInheritance.methodPoliciesInEffect(testClass, testClassesByName, typesByName, memberTypes));
             // A test method with an annotation of its own that shares the name of an inherited test, e.g. with other parameters, runs next to it under the
             // same name, so an entry could not tell which of the two uses which policy, like for annotated test methods of one class with the same name.
             Set<String> inheritedNames = runInherited.getOrDefault(testClass.qualifiedName(), Set.of());
