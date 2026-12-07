@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, input, output, signal, viewChildren } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -104,6 +104,9 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
     readonly saving = signal(false);
     readonly error = signal<EditError | undefined>(undefined);
 
+    /** The Markdown editors of the question text and the explanation, which report an edit only after a short pause in typing. */
+    private readonly markdownEditors = viewChildren(MarkdownEditorMonacoComponent);
+
     /** The question as the editor opened it; saving is offered once the draft differs from it. */
     private readonly initial = signal<PoolQuestionEdit | undefined>(undefined);
     /** The version of the question the editor opened; the server refuses the save when the stored question changed since, also when a refresh shows it meanwhile. */
@@ -161,6 +164,8 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
 
     /** Saves the edit; the server checks it like a generated question and the form shows why it refused it. */
     save(): void {
+        // take over what was typed in the Markdown editors within their pause, so that it is checked and saved too
+        this.markdownEditors().forEach((editor) => editor.flushPendingTextChange());
         if (!this.canSave()) {
             return;
         }

@@ -160,6 +160,18 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         expect(editQuestion.mock.calls[0][2].title).toBe('While loops');
     });
 
+    it('should save what was typed into a Markdown editor within its pause before it reported the change', async () => {
+        await setup();
+        editQuestion.mockReturnValue(of(poolQuestion()));
+        // the Markdown editor still holds the text the instructor typed and reports it only when asked to flush
+        const textEditor = markdownEditor('pool-editor-text-7');
+        vi.spyOn(textEditor, 'flushPendingTextChange').mockImplementation(() => textEditor.markdownChange.emit('What does a `do-while` loop do?'));
+
+        component.save();
+
+        expect(editQuestion.mock.calls[0][2].questionText).toBe('What does a `do-while` loop do?');
+    });
+
     it('should mark any number of options correct with checkboxes for a multiple-choice question', async () => {
         await setup(poolQuestion('multiple-choice'));
         editQuestion.mockReturnValue(of(poolQuestion('multiple-choice')));
