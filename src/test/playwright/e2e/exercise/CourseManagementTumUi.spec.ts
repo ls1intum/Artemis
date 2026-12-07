@@ -423,7 +423,8 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
                     await expectInside(panel, workspace, ['top', 'right', 'bottom', 'left'], { name, tolerance: 1 });
                 }
                 await expectNoOverlap([canvas, instructions, details], { name: 'assessment panels', tolerance: 1 });
-                const primary = workspace.getByRole('separator', { name: 'Resize panels', exact: true }).first();
+                // The split under the model has a separator of its own; the primary one is a direct child of the workspace splitter.
+                const primary = workspace.locator(':scope > [data-testid="splitter-gutter"]');
                 const stacked = await workspace.evaluate((element) => element.clientWidth < 840);
                 await expect(primary).toHaveAttribute('aria-orientation', stacked ? 'horizontal' : 'vertical');
                 await expect(details.getByTestId('assessment-details-tab-feedback')).toBeVisible();
@@ -433,7 +434,7 @@ test.describe('Course management TUM UI tables', { tag: '@slow' }, () => {
 
             // Unlike the existing workspace's pointer-drag test, this checks the native keyboard path in a browser.
             // Do it after the viewport matrix, since resizing persists an absolute user-selected split.
-            const primary = workspace.getByRole('separator', { name: 'Resize panels', exact: true }).first();
+            const primary = workspace.locator(':scope > [data-testid="splitter-gutter"]');
             const previousSize = Number(await primary.getAttribute('aria-valuenow'));
             await primary.focus();
             await expect(primary).toBeFocused();
