@@ -2,7 +2,7 @@
 id: repository-access
 title: Repository Access Configuration
 sidebar_label: Repository Access Configuration
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-07
 ---
 
 import Callout from '../../../../src/components/Callout/Callout';
@@ -64,12 +64,17 @@ For Instructor Exam Test Run, "Before start" is the test run start date and "Aft
 
 ## Course End
 
-Some repositories are not tied to the due date of the exercise. They close when the **course end date** passes, and the course end date is the only date that closes them:
+The **course end date** closes **Reset Repository** for all graded and practice repositories in course programming exercises. This applies to students and course staff.
 
-- **Practice repositories** of students. Students can still read and clone their work. They can no longer start or resume practice, edit files in the online editor, or push changes.
-- **Template, solution, tests and auxiliary repositories**, including those of exam exercises. Instructors and editors can still read and clone them, but pushes and edits in the online editor are refused.
+| Repository | What happens when the course ends? |
+| --- | --- |
+| Graded student repository | Reset closes. A student with a later submission deadline can still edit and submit work until that deadline. |
+| Student practice repository | Students can still read and clone their work. They can no longer start or resume practice, edit files, push changes or reset the repository. |
+| Template, solution, tests and auxiliary repositories | These become read-only for staff, including on exam exercises. Reading and cloning remain available. |
 
-Graded student repositories, including the repositories students work in during an exam, and quiz, text and modeling practice are not affected. To change a closed repository, move the course end date into the future.
+For example, if the course ends on Friday and a student's individual deadline is Monday, the student can submit graded work over the weekend. To let them reset the repository over the weekend too, move the **course end date** into the future. The usual exercise deadlines still apply after reopening.
+
+Students and staff can never reset a student repository in an **exam exercise**. Their submission window follows the exam schedule. The course-end rules above apply to programming exercises. Quiz, text and modeling practice keep their usual rules.
 
 ## Access Rights Table
 

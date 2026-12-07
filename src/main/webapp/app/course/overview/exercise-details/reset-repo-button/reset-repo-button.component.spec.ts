@@ -4,6 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective, MockPipe } from 'ng-mocks';
 import { ExerciseActionButtonComponent } from 'app/shared-ui/components/buttons/exercise-action-button/exercise-action-button.component';
 import { MockFeatureToggleService } from 'test/helpers/mocks/service/mock-feature-toggle.service';
+import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
@@ -35,8 +36,8 @@ describe('JhiResetRepoButtonComponent', () => {
 
     let resetRepositoryStub: ReturnType<typeof vi.spyOn>;
 
-    const gradedParticipation: StudentParticipation = { id: 1, testRun: false };
-    const practiceParticipation: StudentParticipation = { id: 2, testRun: true };
+    const gradedParticipation: StudentParticipation = { id: 1, testRun: false, initializationState: InitializationState.INITIALIZED };
+    const practiceParticipation: StudentParticipation = { id: 2, testRun: true, initializationState: InitializationState.INITIALIZED };
 
     beforeEach(() => {
         TestBed.configureTestingModule({
@@ -94,6 +95,11 @@ describe('JhiResetRepoButtonComponent', () => {
             exercise: { course: { endDate: dayjs().subtract(1, 'day') }, dueDate: dayjs().subtract(2, 'days') },
             shouldShowButton: false,
         },
+        {
+            participations: [{ testRun: false, initializationState: InitializationState.INITIALIZED }],
+            exercise: { course: { endDate: dayjs().subtract(1, 'day') } },
+            shouldShowButton: false,
+        },
     ])('should show button for correct configurations', ({ participations, exercise, shouldShowButton }) => {
         fixture.componentRef.setInput('exercise', exercise as ProgrammingExercise);
         fixture.componentRef.setInput('participations', participations);
@@ -115,7 +121,7 @@ describe('JhiResetRepoButtonComponent', () => {
         const resetSubject = new Subject<void>();
 
         fixture.componentRef.setInput('participations', participations);
-        fixture.componentRef.setInput('exercise', { id: 3 } as ProgrammingExercise);
+        fixture.componentRef.setInput('exercise', { id: 3, dueDate: participations.includes(gradedParticipation) ? undefined : dayjs().subtract(1, 'day') });
         fixture.componentRef.setInput('smallButtons', false);
         TestBed.tick();
 
@@ -127,7 +133,7 @@ describe('JhiResetRepoButtonComponent', () => {
         expect(resetRepositoryStub).toHaveBeenCalledWith(expectedResetId, gradedParticipationId);
     });
 
-    it('resets the graded repository when its extension outlasts the course and a practice repository exists', () => {
+    it('blocks both resets when an individual extension outlasts the course', () => {
         fixture.componentRef.setInput('exercise', { course: { endDate: dayjs().subtract(1, 'day') }, dueDate: dayjs().subtract(2, 'days') });
         fixture.componentRef.setInput('participations', [
             { ...gradedParticipation, initializationState: InitializationState.INITIALIZED, individualDueDate: dayjs().add(1, 'day') },
@@ -137,14 +143,13 @@ describe('JhiResetRepoButtonComponent', () => {
         TestBed.tick();
         fixture.detectChanges();
 
-        expect(fixture.debugElement.query(By.css('[data-testid="reset-repository-action"]'))).toBeTruthy();
-        resetRepositoryStub.mockReturnValue(new Subject<void>());
+        expect(fixture.debugElement.query(By.css('[data-testid="reset-repository-action"]'))).toBeNull();
         comp.resetRepository();
 
-        expect(resetRepositoryStub).toHaveBeenCalledWith(gradedParticipation.id, undefined);
+        expect(resetRepositoryStub).not.toHaveBeenCalled();
     });
 
-    it('requires fresh confirmation when an open practice reset switches to the graded repository', async () => {
+    it.each(['course ends', 'practice participation is removed'])('requires fresh confirmation when the %s', async (change) => {
         const exercise = { id: 3, title: 'Programming', course: { endDate: dayjs().add(1, 'day') } };
         fixture.componentRef.setInput('exercise', exercise);
         fixture.componentRef.setInput('participations', [
@@ -167,7 +172,17 @@ describe('JhiResetRepoButtonComponent', () => {
         await fixture.whenStable();
         expect(resetButton().disabled).toBe(false);
 
-        fixture.componentRef.setInput('exercise', { ...exercise, course: { endDate: dayjs().subtract(1, 'day') } });
+        if (change === 'course ends') {
+            const clock = vi.spyOn(TestBed.inject(ArtemisServerDateService), 'now').mockReturnValue(exercise.course.endDate.add(1, 'second'));
+            comp.resetRepository();
+            expect(resetRepositoryStub).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(popover.isOpen()).toBe(false), { timeout: 5000 });
+            expect(fixture.nativeElement.querySelector('[data-testid="reset-repository-action"]')).toBeNull();
+            clock.mockRestore();
+            fixture.componentRef.setInput('exercise', { ...exercise, course: { endDate: dayjs().add(3, 'days') } });
+        } else {
+            fixture.componentRef.setInput('participations', [gradedParticipation]);
+        }
         await fixture.whenStable();
         expect(popover.isOpen()).toBe(false);
         expect(resetRepositoryStub).not.toHaveBeenCalled();

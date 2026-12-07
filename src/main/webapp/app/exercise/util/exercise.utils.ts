@@ -175,10 +175,11 @@ const isPracticeDeadlineOver = (exercise: Exercise, deadlineParticipation?: Stud
 /**
  * Whether the course of the exercise has ended. The server closes the practice repositories of programming exercises at that point, so practice can no longer be started.
  * @param exercise the exercise whose course is checked, a missing course or end date means that the course does not end
+ * @param now the current time, optionally supplied by the server clock
  */
-export const isCourseEnded = (exercise: Exercise): boolean => {
+export const isCourseEnded = (exercise: Exercise, now = dayjs()): boolean => {
     const endDate = getCourseFromExercise(exercise)?.endDate;
-    return endDate != undefined && dayjs().isAfter(endDate);
+    return endDate != undefined && now.isAfter(endDate);
 };
 
 /**
