@@ -342,6 +342,10 @@
                                     <!-- The text takes the remaining width and wraps as it needs; the button keeps its place at the right. -->
                                     <p class="m-0 min-w-0 flex-1" [attr.data-testid]="'pool-unit-info-' + group.competencyId + '-' + unit.lectureUnitId">
                                         {{ unit.lectureUnitName }}
+                                        <!-- Units of two lectures may share a name, such as "Introduction"; the lecture tells them apart. -->
+                                        @if (unit.lectureTitle) {
+                                            <span class="text-sm text-muted-color" [attr.data-testid]="'pool-unit-lecture-' + unit.lectureUnitId">· {{ unit.lectureTitle }}</span>
+                                        }
                                         @if (unit.slideCoverage; as coverage) {
                                             <span class="text-sm text-muted-color">
                                                 ·

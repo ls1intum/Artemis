@@ -1539,7 +1539,7 @@ describe('QuizQuestionPoolComponent', () => {
         expect(relevanceSpy).toHaveBeenLastCalledWith(1, 6, false);
     });
 
-    it('should show only the name and the slide coverage in a lecture unit row, whose text wraps beside a button that keeps its place, and no coverage for a text unit', () => {
+    it('should show the name, the lecture and the slide coverage in a lecture unit row, whose text wraps beside a button that keeps its place, and no coverage for a text unit', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
         const unit: PoolLectureUnit = {
             ...lectureUnit(9, 4, 'Arrays in Java, with a long name that needs more than one line on a narrow screen', 12, 'Lecture 1'),
@@ -1549,6 +1549,9 @@ describe('QuizQuestionPoolComponent', () => {
         showUnits([unit, lectureUnit(9, 6, 'Arrays, as a text', 12)]);
 
         expect(byTestId('pool-unit-slide-coverage-4').textContent).toBe('artemisApp.hyperion.quizQuestionPool.units.slideCoverage');
+        // units of two lectures may share a name, so the row names the lecture
+        expect(byTestId('pool-unit-lecture-4').textContent?.trim()).toBe('· Lecture 1');
+        expect(byTestId('pool-unit-lecture-6')).toBeNull();
         expect(translateSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.units.slideCoverage', { covered: 14, testable: 18, percent: 78 });
         expect(byTestId('pool-unit-row-9-6')).not.toBeNull();
         expect(byTestId('pool-unit-slide-coverage-6')).toBeNull();
@@ -1566,8 +1569,7 @@ describe('QuizQuestionPoolComponent', () => {
         expect(info.classList).toContain('min-w-0');
         expect(info.contains(button)).toBe(false);
         expect(button.parentElement?.classList).toContain('shrink-0');
-        expect(info.textContent).not.toContain('Lecture 1');
-        expect(info.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${unit.lectureUnitName} · artemisApp.hyperion.quizQuestionPool.units.slideCoverage`);
+        expect(info.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${unit.lectureUnitName} · Lecture 1 · artemisApp.hyperion.quizQuestionPool.units.slideCoverage`);
     });
 
     it.each([false, true])('should block excluding and including a lecture unit (excluded: %s) while a build runs and say why', (excluded) => {
