@@ -53,6 +53,9 @@ final class HyperionStructuredOutputs {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
+    /** A boolean or a number outside a string literal, such as {@code true}, {@code True}, {@code 3} or {@code -0.5}. */
+    private static final Pattern SCALAR = Pattern.compile("(?<![\\w.])(?:true|false|-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)(?![\\w.])", Pattern.CASE_INSENSITIVE);
+
     /** The finish reason of an answer that stopped at the output token limit. */
     private static final String FINISH_REASON_LENGTH = "length";
 
@@ -195,21 +198,56 @@ final class HyperionStructuredOutputs {
 
     /**
      * Tells whether a repair kept the content of a broken answer: the string values of the repaired JSON are the quoted values of the broken
-     * answer, each as a whole and as often, once whitespace and escapes are normalised in both; a repair that drops, cuts, changes or adds a
-     * value keeps nothing, and neither does a repaired text that is no JSON at all. A quoted value of the broken answer is a string literal no
-     * colon follows, which would make it a property name.
+     * answer, each as a whole and as often, once whitespace and escapes are normalised in both, and its booleans and numbers are those written
+     * outside quotes in the broken answer, in the same order, so that a repair cannot move a {@code true} from one option to another. A repair that
+     * drops, cuts, changes or adds a value keeps nothing, and neither does a repaired text that is no JSON at all. A quoted value of the broken
+     * answer is a string literal no colon follows, which would make it a property name.
      *
      * @param broken   the answer that could not be read
      * @param repaired the repaired text
      * @return whether the repair only changed the syntax
      */
     static boolean keepsContent(String broken, String repaired) {
-        List<String> values = stringValues(stripCodeFence(repaired));
+        Values values = valuesOf(stripCodeFence(repaired));
         if (values == null) {
             return false;
         }
-        List<String> kept = values.stream().map(HyperionStructuredOutputs::comparable).sorted().toList();
-        return kept.equals(quotedValues(stripCodeFence(broken)).stream().map(HyperionStructuredOutputs::comparable).sorted().toList());
+        Literals literals = literals(stripCodeFence(broken));
+        List<String> kept = values.strings().stream().map(HyperionStructuredOutputs::comparable).sorted().toList();
+        return kept.equals(literals.values().stream().map(HyperionStructuredOutputs::comparable).sorted().toList()) && values.scalars().equals(scalarsOf(literals.outside()));
+    }
+
+    /**
+     * The quoted values of a text that may be broken JSON, with their escapes as written, and the text outside them.
+     *
+     * @param values  the string literals that are values, see {@link #literals}
+     * @param outside the text with every string literal left out
+     */
+    private record Literals(List<String> values, String outside) {
+    }
+
+    /**
+     * The values of repaired JSON, in document order.
+     *
+     * @param strings the string values
+     * @param scalars the booleans and numbers as written
+     */
+    private record Values(List<String> strings, List<String> scalars) {
+    }
+
+    /**
+     * The booleans and numbers of a broken answer's text outside its string literals, in order, from the first opening bracket on, so that a sentence
+     * before the JSON does not count; {@code True} counts as {@code true}.
+     */
+    private static List<String> scalarsOf(String outside) {
+        int start = outside.length();
+        for (char bracket : new char[] { '{', '[' }) {
+            int index = outside.indexOf(bracket);
+            if (index >= 0) {
+                start = Math.min(start, index);
+            }
+        }
+        return SCALAR.matcher(outside.substring(start)).results().map(match -> match.group().toLowerCase(Locale.ROOT)).toList();
     }
 
     /**
@@ -217,8 +255,9 @@ final class HyperionStructuredOutputs {
      * quotes where a value can start, after a colon, a comma, an opening bracket or another literal, that no colon follows. A literal the text ends in before
      * its closing quote counts up to the end.
      */
-    private static List<String> quotedValues(String text) {
+    private static Literals literals(String text) {
         List<String> values = new ArrayList<>();
+        StringBuilder outside = new StringBuilder();
         char previous = '{';
         int index = 0;
         while (index < text.length()) {
@@ -229,9 +268,11 @@ final class HyperionStructuredOutputs {
                 if (!Character.isWhitespace(character)) {
                     previous = character;
                 }
+                outside.append(character);
                 index++;
                 continue;
             }
+            outside.append(' ');
             int end = index + 1;
             while (end < text.length() && text.charAt(end) != character) {
                 end += text.charAt(end) == '\\' ? 2 : 1;
@@ -247,7 +288,7 @@ final class HyperionStructuredOutputs {
             previous = character;
             index = end + 1;
         }
-        return values;
+        return new Literals(values, outside.toString());
     }
 
     private static <T> Optional<T> readStrict(String text, Class<T> type) {
@@ -292,19 +333,23 @@ final class HyperionStructuredOutputs {
     }
 
     /** The string values of a JSON text, property names excluded; {@code null} when the text is no JSON. */
-    private static @Nullable List<String> stringValues(String json) {
-        List<String> values = new ArrayList<>();
+    private static @Nullable Values valuesOf(String json) {
+        List<String> strings = new ArrayList<>();
+        List<String> scalars = new ArrayList<>();
         try (JsonParser parser = LENIENT_MAPPER.createParser(json)) {
             for (JsonToken token = parser.nextToken(); token != null; token = parser.nextToken()) {
                 if (token == JsonToken.VALUE_STRING) {
-                    values.add(parser.getString());
+                    strings.add(parser.getString());
+                }
+                else if (token.isBoolean() || token.isNumeric()) {
+                    scalars.add(parser.getString().toLowerCase(Locale.ROOT));
                 }
             }
         }
         catch (JacksonException e) {
             return null;
         }
-        return values;
+        return new Values(strings, scalars);
     }
 
     /** A text with escaped whitespace read as whitespace, backslashes removed and whitespace collapsed, so escaping differences vanish. */

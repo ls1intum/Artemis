@@ -135,6 +135,21 @@ class HyperionStructuredOutputsTest {
     }
 
     @Test
+    void keepsContent_rejectsARepairThatChangesOrMovesABooleanOrANumber() {
+        String broken = "Here are 2 questions: {\"options\": [{\"text\": \"PUT\", \"correct\": True} {\"text\": \"POST\", \"correct\": false}], \"difficulty\": 2";
+
+        // a comma-only repair, with Python's True written as true, keeps everything
+        assertThat(HyperionStructuredOutputs.keepsContent(broken,
+                "{\"options\": [{\"text\": \"PUT\", \"correct\": true}, {\"text\": \"POST\", \"correct\": false}], \"difficulty\": 2}")).isTrue();
+        // swapping the key keeps every string but not the booleans in order
+        assertThat(HyperionStructuredOutputs.keepsContent(broken,
+                "{\"options\": [{\"text\": \"PUT\", \"correct\": false}, {\"text\": \"POST\", \"correct\": true}], \"difficulty\": 2}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken,
+                "{\"options\": [{\"text\": \"PUT\", \"correct\": true}, {\"text\": \"POST\", \"correct\": false}], \"difficulty\": 3}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"options\": [{\"text\": \"PUT\", \"correct\": true}, {\"text\": \"POST\", \"correct\": false}]}")).isFalse();
+    }
+
+    @Test
     void keepsContent_countsSingleQuotedValuesThatFollowEachOtherWithoutAComma() {
         String broken = "{'sentences': ['The operation is not safe' 'It blocks the caller' 'It is slow']}";
 
