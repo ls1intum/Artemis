@@ -313,22 +313,58 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     }
 
     @Test
-    void fingerprintOf_keepsTheFingerprintRecordedForTheSameAttachmentWhileItsPdfCannotBeRead() {
+    void fingerprintOf_keepsTheSourceRecordedForTheSameAttachmentWhileItsPdfCannotBeRead() {
         AttachmentVideoUnit unit = unreadablePdfUnit(3L);
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-        String ofSlides = service.fingerprintOf(unit, null);
+        String unread = service.fingerprintOf(unit, null);
+        String attachmentPart = unread.substring(0, unread.lastIndexOf(':') + 1);
+        String ofSlides = attachmentPart + "slides";
         String ofTranscript = service.numberedMaterial(unit).fingerprint();
 
-        // without a recorded fingerprint the deck counts as one that yields text; the transcript a build falls back to meanwhile is other material,
-        // so nothing read from it is stored beside the slides' fingerprint, and a later read of the deck finds the material unchanged
-        assertThat(ofSlides).endsWith(":slides");
-        assertThat(ofTranscript).isNotEqualTo(ofSlides).startsWith(ofSlides.substring(0, ofSlides.lastIndexOf(':') + 1));
+        // no read confirmed the source of this attachment; the transcript a build falls back to meanwhile is other material, so nothing read from it is stored
+        assertThat(unread).endsWith(":unread");
+        assertThat(ofTranscript).isNotEqualTo(unread).startsWith(attachmentPart);
+        assertThat(service.fingerprintOf(unit, unread)).isEqualTo(unread);
         assertThat(service.fingerprintOf(unit, ofSlides)).isEqualTo(ofSlides);
         assertThat(service.fingerprintOf(unit, ofTranscript)).isEqualTo(ofTranscript);
-        assertThat(service.fingerprintOf(unit, ofSlides.replace(":slides", ":none"))).isEqualTo(ofSlides.replace(":slides", ":none"));
+        assertThat(service.fingerprintOf(unit, attachmentPart + "none")).isEqualTo(ofTranscript);
+        // a recorded transcript fingerprint follows the transcript, so a new transcript is new material also while the PDF cannot be read
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
+        assertThat(service.fingerprintOf(unit, ofTranscript)).isNotEqualTo(ofTranscript).isEqualTo(service.numberedMaterial(unit).fingerprint());
+        assertThat(service.fingerprintOf(unit, ofSlides)).isEqualTo(ofSlides);
         // a fingerprint recorded for an earlier version of the attachment does not stay
         unit.getAttachment().setVersion(2);
-        assertThat(service.fingerprintOf(unit, ofSlides)).isNotEqualTo(ofSlides).isEqualTo(service.fingerprintOf(unit, null)).endsWith(":slides");
+        assertThat(service.fingerprintOf(unit, ofSlides)).isNotEqualTo(ofSlides).isEqualTo(service.fingerprintOf(unit, null)).endsWith(":unread");
+    }
+
+    @Test
+    void fingerprintOf_movesAnUnreadDeckToItsTranscriptOnceItReadsWithoutTextAndFollowsLaterTranscriptEdits() throws IOException {
+        AttachmentVideoUnit unit = unreadablePdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+        String unread = service.fingerprintOf(unit, null);
+
+        // the PDF can be read again and holds scanned slides without text
+        writePdf(unit, "", "");
+        String ofTranscript = service.fingerprintOf(unit, unread);
+
+        assertThat(ofTranscript).isNotEqualTo(unread).isEqualTo(service.numberedMaterial(unit).fingerprint());
+        // the unread fingerprint names no material, so the move counts as a change, which replaces what was generated from the fallback
+        assertThat(service.isEarlierFingerprint(unread, ofTranscript)).isFalse();
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
+        assertThat(service.fingerprintOf(unit, ofTranscript)).isNotEqualTo(ofTranscript).isEqualTo(service.numberedMaterial(unit).fingerprint());
+    }
+
+    @Test
+    void fingerprintOf_movesAnUnreadDeckToItsSlidesOnceItReadsWithTextAsAChangeOfTheMaterial() throws IOException {
+        AttachmentVideoUnit unit = unreadablePdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+        String unread = service.fingerprintOf(unit, null);
+
+        writePdf(unit, "Weak duality bounds the primal.");
+        String ofSlides = service.fingerprintOf(unit, unread);
+
+        assertThat(ofSlides).endsWith(":slides").isEqualTo(service.numberedMaterial(unit).fingerprint());
+        assertThat(service.isEarlierFingerprint(unread, ofSlides)).isFalse();
     }
 
     @Test
@@ -358,7 +394,13 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     /** An attachment video unit whose PDF, stored under the test's upload root, has a page with each given text, none for an empty one. */
     private AttachmentVideoUnit storedPdfUnit(long id, String... pageTexts) throws IOException {
         AttachmentVideoUnit unit = unreadablePdfUnit(id);
-        Path file = FilePathConverter.getAttachmentVideoUnitFileSystemPath().resolve(String.valueOf(id)).resolve("slides.pdf");
+        writePdf(unit, pageTexts);
+        return unit;
+    }
+
+    /** Stores the PDF of the unit under the test's upload root, with a page with each given text, none for an empty one. */
+    private static void writePdf(AttachmentVideoUnit unit, String... pageTexts) throws IOException {
+        Path file = FilePathConverter.getAttachmentVideoUnitFileSystemPath().resolve(String.valueOf(unit.getId())).resolve("slides.pdf");
         Files.createDirectories(file.getParent());
         try (PDDocument document = new PDDocument()) {
             for (String text : pageTexts) {
@@ -371,7 +413,6 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
             }
             document.save(file.toFile());
         }
-        return unit;
     }
 
     /** An attachment video unit with a stored PDF that is missing under the test's upload root. */

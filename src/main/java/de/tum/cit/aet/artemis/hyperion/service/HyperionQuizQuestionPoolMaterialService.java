@@ -71,6 +71,9 @@ public class HyperionQuizQuestionPoolMaterialService {
     /** The source part of the fingerprint of an attachment video unit whose stored PDF supplies the material. */
     private static final String OF_SLIDES = "slides";
 
+    /** The source part of the fingerprint of an attachment video unit whose stored PDF no read could open yet, so its source is not known. */
+    private static final String UNREAD = "unread";
+
     private static final String VIDEO_PREFIX = "video:";
 
     private final Optional<CompetencyRelationApi> competencyRelationApi;
@@ -327,9 +330,11 @@ public class HyperionQuizQuestionPoolMaterialService {
      * Fingerprints the unit's material: the hash of a text unit's content; for an attachment video unit the attachment's version, upload date
      * and link, and which source supplies the material: {@code slides} for a stored PDF that yields text, otherwise the hash of the transcript, or
      * {@code none} without one. Two builds that see the same fingerprint see the same material. Whether a PDF yields text is read from the PDF,
-     * unless {@code recorded} says that the same attachment yielded text, which a PDF does not stop doing. While the PDF cannot be read, a
-     * fingerprint recorded for the same attachment stays as it is, so that a passing read failure does not count as a change of the material,
-     * and a PDF without such a fingerprint counts as one that yields text.
+     * unless {@code recorded} says that the same attachment yielded text, which a PDF does not stop doing. While the PDF cannot be read, the
+     * source recorded for the same attachment stays, so that a passing read failure does not count as a change of the material: a recorded
+     * {@code slides} or {@code unread} fingerprint as it is, a recorded transcript fingerprint as the fingerprint of the current transcript, which
+     * changes with it. An attachment for which no read confirmed a source yet gets {@code unread}; the first read that opens the PDF replaces it as
+     * a change of the material.
      *
      * @param unit     the unit
      * @param recorded the fingerprint an earlier build recorded for the unit, or {@code null}
@@ -347,27 +352,31 @@ public class HyperionQuizQuestionPoolMaterialService {
             return ofSlides;
         }
         Optional<Boolean> yieldsText = yieldsText(videoUnit);
-        if (yieldsText.isEmpty() && recorded != null && recorded.startsWith(videoFingerprint(videoUnit, ""))) {
-            return recorded;
+        if (yieldsText.isPresent()) {
+            return yieldsText.get() ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
         }
-        // A PDF that cannot be read, of an attachment no build recorded, counts as one that yields text: a fingerprint of its transcript would later
-        // pass for the earlier form of the slides' fingerprint (see isEarlierFingerprint), while the transcript a build falls back to meanwhile has
-        // another fingerprint, so nothing read from it is stored for the unit.
-        return yieldsText.orElse(true) ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
+        String unread = videoFingerprint(videoUnit, UNREAD);
+        if (recorded == null || recorded.equals(unread) || !recorded.startsWith(videoFingerprint(videoUnit, ""))) {
+            // no read of this attachment confirmed its source; the transcript a build falls back to meanwhile has another fingerprint, so nothing
+            // read from it is stored for the unit
+            return unread;
+        }
+        // a recorded transcript fingerprint stays while the transcript does, and changes with it
+        return videoFingerprint(videoUnit, transcriptPart(videoUnit));
     }
 
     /**
      * Returns whether a recorded fingerprint names the unit's current material in the form of an earlier version. Earlier versions hashed the
      * transcript, or wrote {@code none}, also for an attachment video unit whose PDF supplies the material, so a recorded fingerprint of the same
      * attachment describes unchanged material while that PDF yields text. A unit recorded so counts as unchanged and gets its fingerprint in the
-     * current form.
+     * current form. An {@code unread} fingerprint names no material, so it is no earlier form of any.
      *
      * @param recorded the recorded fingerprint
      * @param current  the fingerprint of the unit's current material, see {@link #fingerprintOf}
      * @return whether the recorded fingerprint names the current material in an earlier form
      */
     public boolean isEarlierFingerprint(String recorded, String current) {
-        if (!current.startsWith(VIDEO_PREFIX) || !current.endsWith(":" + OF_SLIDES) || recorded.equals(current)) {
+        if (!current.startsWith(VIDEO_PREFIX) || !current.endsWith(":" + OF_SLIDES) || recorded.equals(current) || recorded.endsWith(":" + UNREAD)) {
             return false;
         }
         return recorded.startsWith(current.substring(0, current.length() - OF_SLIDES.length()));
