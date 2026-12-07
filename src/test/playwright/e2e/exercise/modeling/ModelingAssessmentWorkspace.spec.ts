@@ -41,18 +41,17 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
 
         const workspace = page.locator('jhi-assessment-workspace');
         const assessment = workspace.locator('jhi-modeling-assessment');
-        const instructions = workspace.getByRole('heading', { name: 'Instructions', exact: true });
-        const feedback = workspace.getByRole('heading', { name: 'Feedback', exact: true });
-        const tutorNotes = workspace.getByRole('heading', { name: 'Private tutor notes', exact: true });
+        // The instructions stand beside the model; the general feedback and the private tutor notes are tabs of the panel under it
+        const instructions = workspace.getByTestId('assessment-workspace-instructions');
+        const details = workspace.getByTestId('assessment-workspace-details');
         await expect(assessment).toBeVisible();
         await expect(instructions).toBeVisible();
-        await expect(feedback).toBeVisible();
-        await expect(tutorNotes).toBeVisible();
+        await expect(details).toBeVisible();
+        await expect(details.getByTestId('assessment-details-tab-feedback')).toBeVisible();
+        await expect(details.getByTestId('assessment-details-tab-notes')).toBeVisible();
         await expect(assessment.locator('[data-apollon-region="bottom-center"] jhi-modeling-explanation-editor')).toBeVisible();
 
         const horizontalSplitter = workspace.locator('.assessment-workspace__primary-split > [role="separator"]');
-        const verticalSplitter = workspace.locator('.assessment-workspace__support-split > [role="separator"]');
-        const instructionsSection = workspace.locator('.assessment-workspace__section').first();
         const assessmentWidthBeforeDrag = (await assessment.boundingBox())!.width;
         const horizontalSplitterBox = await horizontalSplitter.boundingBox();
         expect(horizontalSplitterBox).not.toBeNull();
@@ -62,28 +61,19 @@ test.describe('Modeling assessment workspace', { tag: '@fast' }, () => {
         await page.mouse.up();
         await expect.poll(async () => Math.abs((await assessment.boundingBox())!.width - assessmentWidthBeforeDrag)).toBeGreaterThan(40);
 
-        const instructionsHeightBeforeDrag = (await instructionsSection.boundingBox())!.height;
-        const verticalSplitterBox = await verticalSplitter.boundingBox();
-        expect(verticalSplitterBox).not.toBeNull();
-        await page.mouse.move(verticalSplitterBox!.x + verticalSplitterBox!.width / 2, verticalSplitterBox!.y + verticalSplitterBox!.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(verticalSplitterBox!.x + verticalSplitterBox!.width / 2, verticalSplitterBox!.y - 50, { steps: 8 });
-        await page.mouse.up();
-        await expect.poll(async () => Math.abs((await instructionsSection.boundingBox())!.height - instructionsHeightBeforeDrag)).toBeGreaterThan(30);
-
-        const [workspaceBox, assessmentBox, instructionsBox, feedbackBox] = await Promise.all([
+        const [workspaceBox, assessmentBox, instructionsBox, detailsBox] = await Promise.all([
             workspace.boundingBox(),
             assessment.boundingBox(),
-            instructions.locator('..').locator('..').boundingBox(),
-            feedback.locator('..').locator('..').boundingBox(),
+            instructions.boundingBox(),
+            details.boundingBox(),
         ]);
         expect(workspaceBox).not.toBeNull();
         expect(assessmentBox).not.toBeNull();
         expect(instructionsBox).not.toBeNull();
-        expect(feedbackBox).not.toBeNull();
+        expect(detailsBox).not.toBeNull();
         expect(instructionsBox!.x).toBeGreaterThanOrEqual(assessmentBox!.x + assessmentBox!.width);
-        expect(feedbackBox!.x).toBeGreaterThanOrEqual(assessmentBox!.x + assessmentBox!.width);
-        expect(instructionsBox!.y + instructionsBox!.height).toBeLessThanOrEqual(feedbackBox!.y);
+        expect(detailsBox!.y).toBeGreaterThanOrEqual(assessmentBox!.y + assessmentBox!.height);
+        expect(detailsBox!.x + detailsBox!.width).toBeLessThanOrEqual(instructionsBox!.x);
         expect(workspaceBox!.y + workspaceBox!.height).toBeLessThanOrEqual(1000);
         expect(await page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight + 2)).toBe(true);
 

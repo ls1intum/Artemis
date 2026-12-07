@@ -750,7 +750,12 @@ export class ModelingAssessmentEditorComponent implements OnInit {
         this.calculateTotalScore();
         // Every feedback, on the diagram or general, needs points and a description (or a grading instruction's feedback):
         // its title is only a heading, so an empty description would leave the student without the comment.
-        this.assessmentsAreValid.set(Feedback.haveCreditsAndComments([...this.referencedFeedback, ...this.unreferencedFeedback()]));
+        // A diagram box with a comment but no title keeps the comment in `text` and no `detailText` (see ModelingAssessmentComponent).
+        const referencedHaveComments = this.referencedFeedback.every(
+            (feedback) => Feedback.hasCredits(feedback) && (Feedback.hasContent(feedback) || (feedback.detailText === undefined && !!feedback.text)),
+        );
+        const unreferencedHaveComments = this.unreferencedFeedback().every(Feedback.hasCreditsAndComment);
+        this.assessmentsAreValid.set(this.feedback.length > 0 && referencedHaveComments && unreferencedHaveComments);
         this.submissionService.handleFeedbackCorrectionRoundTag(this.correctionRound(), this.submission()!);
     }
 
