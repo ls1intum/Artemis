@@ -92,13 +92,22 @@ describe('TeamsComponent', () => {
         comp.onFilteredTeamsSizeChange(2);
         expect(comp.filteredTeamsSize()).toBe(2);
     });
-    it('requests the signed-in tutors own teams and updates the URL filter', () => {
+    it('uses the owner ID for the first request when the URL selects own teams', async () => {
+        vi.spyOn(route.snapshot.queryParamMap, 'get').mockReturnValue(FilterProp.OWN);
+        const load = vi.spyOn(TestBed.inject(TeamService), 'findAllByExerciseId');
         fixture.detectChanges();
+        await fixture.whenStable();
+        expect(load.mock.calls).toEqual([[1, 99]]);
+    });
+
+    it('requests the signed-in tutors own teams and updates the URL filter', async () => {
+        fixture.detectChanges();
+        await fixture.whenStable();
         const service = TestBed.inject(TeamService);
         const load = vi.spyOn(service, 'findAllByExerciseId');
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
         comp.updateTeamFilter(FilterProp.OWN);
-        expect(load).toHaveBeenCalledWith(1, comp.currentUser()?.id);
+        expect(load).toHaveBeenCalledWith(1, 99);
         expect(navigate).toHaveBeenCalledWith([], { relativeTo: route, queryParams: { filter: FilterProp.OWN }, queryParamsHandling: 'merge', replaceUrl: true });
         expect(comp.isLoading()).toBe(false);
     });

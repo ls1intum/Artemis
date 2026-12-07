@@ -48,7 +48,7 @@ class GitRequestExerciseLookupQueryCountTest extends AbstractSpringIntegrationIn
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamExerciseIsResolvedInOneQuery() {
+    void practiceExamExerciseIsResolvedInOneQuery() {
         assertThatDb(() -> programmingExerciseTestRepository.findOneByProjectKeyOrThrow(examProgrammingExercise.getProjectKey(), true))
                 .hasBeenCalledAtMostTimes(EXERCISE_LOOKUP_QUERY_COUNT);
     }
@@ -59,7 +59,7 @@ class GitRequestExerciseLookupQueryCountTest extends AbstractSpringIntegrationIn
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testExamExerciseAccessProjectionIsResolvedInOneQuery() {
+    void practiceExamExerciseAccessProjectionIsResolvedInOneQuery() {
         assertThatDb(() -> programmingExerciseTestRepository.findAccessProjectionByProjectKey(examProgrammingExercise.getProjectKey()))
                 .hasBeenCalledAtMostTimes(EXERCISE_LOOKUP_QUERY_COUNT);
     }
@@ -82,7 +82,7 @@ class GitRequestExerciseLookupQueryCountTest extends AbstractSpringIntegrationIn
             assertThat(access.isExamExercise()).isFalse();
             assertThat(access.examId()).isNull();
             assertThat(access.examMode()).isNull();
-            assertThat(access.isTestExamExercise()).isFalse();
+            assertThat(access.isPracticeExamExercise()).isFalse();
             assertThat(access.courseId()).isEqualTo(courseExercise.getCourseViaExerciseGroupOrCourseMember().getId());
         });
     }

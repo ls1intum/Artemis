@@ -32,7 +32,7 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
 import de.tum.cit.aet.artemis.shared.base.AbstractSpringIntegrationIndependentTest;
 
-class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
+class PracticeExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private static final String TEST_PREFIX = "testexamintegration";
 
@@ -61,7 +61,7 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     private Course course2;
 
-    private Exam testExam1;
+    private Exam practiceExam1;
 
     private static final int NUMBER_OF_STUDENTS = 1;
 
@@ -78,47 +78,48 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         course2 = courseUtilService.addEnrolledEmptyCourse(TEST_PREFIX);
 
         student1 = userUtilService.getUserByLogin(TEST_PREFIX + "student1");
-        testExam1 = examUtilService.addTestExam(course1);
-        examUtilService.addStudentExamForTestExam(testExam1, student1);
+        practiceExam1 = examUtilService.addPracticeExam(course1);
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
         ParticipantScoreScheduleService.DEFAULT_WAITING_TIME_FOR_SCHEDULED_TASKS = 200;
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGenerateStudentExams_testExam() throws Exception {
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
-                HttpStatus.BAD_REQUEST);
+    void testGenerateStudentExams_practiceExam() throws Exception {
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-student-exams", Optional.empty(),
+                StudentExam.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testGenerateMissingStudentExams_testExam() throws Exception {
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
+    void testGenerateMissingStudentExams_practiceExam() throws Exception {
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
                 StudentExam.class, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGenerateStudentExams_testExam_asStudent_forbidden() throws Exception {
+    void testGenerateStudentExams_practiceExam_asStudent_forbidden() throws Exception {
         // the 400 for test exams is reserved for instructors, otherwise anyone could tell test exams from real ones
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/generate-student-exams", Optional.empty(), StudentExam.class,
-                HttpStatus.FORBIDDEN);
-        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-student-exams", Optional.empty(),
+                StudentExam.class, HttpStatus.FORBIDDEN);
+        request.postListWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/generate-missing-student-exams", Optional.empty(),
                 StudentExam.class, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testEvaluateQuizExercises_testExam() throws Exception {
-        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(), HttpStatus.BAD_REQUEST);
+    void testEvaluateQuizExercises_practiceExam() throws Exception {
+        request.post("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/student-exams/evaluate-quiz-exercises", Optional.empty(),
+                HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor() throws Exception {
+    void testCreatePracticeExam_asInstructor() throws Exception {
         // Test the creation of a test exam
-        Exam examA = ExamFactory.generateTestExam(course1);
+        Exam examA = ExamFactory.generatePracticeExam(course1);
         URI examUri = request.post("/api/exam/courses/" + course1.getId() + "/exams", examA, HttpStatus.CREATED);
         Exam savedExam = request.get(String.valueOf(examUri), HttpStatus.OK, Exam.class);
 
@@ -128,8 +129,8 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_failsWithVisibleDateEqualsStartDate() throws Exception {
-        Exam examB = ExamFactory.generateTestExam(course1);
+    void testCreatePracticeExam_asInstructor_failsWithVisibleDateEqualsStartDate() throws Exception {
+        Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setVisibleDate(examB.getStartDate());
         request.post("/api/exam/courses/" + course1.getId() + "/exams", examB, HttpStatus.BAD_REQUEST);
 
@@ -137,42 +138,42 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_badRequestWithWorkingTimeGreaterThanWorkingWindow() throws Exception {
+    void testCreatePracticeExam_asInstructor_badRequestWithWorkingTimeGreaterThanWorkingWindow() throws Exception {
         // Test for bad request, where workingTime is greater than difference between StartDate and EndDate
-        Exam examC = ExamFactory.generateTestExam(course1);
+        Exam examC = ExamFactory.generatePracticeExam(course1);
         examC.setWorkingTime(5000);
         request.post("/api/exam/courses/" + course1.getId() + "/exams", examC, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_badRequestWithWorkingTimeSetToZero() throws Exception {
+    void testCreatePracticeExam_asInstructor_badRequestWithWorkingTimeSetToZero() throws Exception {
         // Test for bad request, if the working time is 0
-        Exam examD = ExamFactory.generateTestExam(course1);
+        Exam examD = ExamFactory.generatePracticeExam(course1);
         examD.setWorkingTime(0);
         request.post("/api/exam/courses/" + course1.getId() + "/exams", examD, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_attendanceCheckTurnedOn() throws Exception {
+    void testCreatePracticeExam_asInstructor_attendanceCheckTurnedOn() throws Exception {
         // Test for bad request if the attendance check is turned on
-        Exam examD = ExamFactory.generateTestExam(course1);
+        Exam examD = ExamFactory.generatePracticeExam(course1);
         examD.setExamWithAttendanceCheck(true);
         request.post("/api/exam/courses/" + course1.getId() + "/exams", examD, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_testExam_CorrectionRoundViolation() throws Exception {
-        Exam exam = ExamFactory.generateTestExam(course1);
+    void testCreatePracticeExam_asInstructor_practiceExam_CorrectionRoundViolation() throws Exception {
+        Exam exam = ExamFactory.generatePracticeExam(course1);
         exam.setNumberOfCorrectionRoundsInExam(1);
         request.post("/api/exam/courses/" + course1.getId() + "/exams", exam, HttpStatus.BAD_REQUEST);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testCreateTestExam_asInstructor_realExam_CorrectionRoundViolation() throws Exception {
+    void testCreatePracticeExam_asInstructor_realExam_CorrectionRoundViolation() throws Exception {
         Exam exam = ExamFactory.generateExam(course1);
         exam.setNumberOfCorrectionRoundsInExam(0);
         request.post("/api/exam/courses/" + course1.getId() + "/exams", exam, HttpStatus.BAD_REQUEST);
@@ -183,17 +184,17 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testUpdateTestExam_asInstructor_withExamModeChanged() throws Exception {
+    void testUpdatePracticeExam_asInstructor_withExamModeChanged() throws Exception {
         // The Exam-Mode should not be changeable with a PUT / update operation, a CONFLICT should be returned instead
         // Case 1: test exam should be updated to real exam
-        Exam examA = ExamFactory.generateTestExam(course1);
+        Exam examA = ExamFactory.generatePracticeExam(course1);
         Exam createdExamA = request.postWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", examA, Exam.class, HttpStatus.CREATED);
         createdExamA.setNumberOfCorrectionRoundsInExam(1);
         createdExamA.setExamMode(ExamMode.REAL);
         request.putWithResponseBody("/api/exam/courses/" + course1.getId() + "/exams", createdExamA, Exam.class, HttpStatus.CONFLICT);
 
         // Case 2: real exam should be updated to test exam
-        Exam examB = ExamFactory.generateTestExam(course1);
+        Exam examB = ExamFactory.generatePracticeExam(course1);
         examB.setNumberOfCorrectionRoundsInExam(1);
         examB.setExamMode(ExamMode.REAL);
         examB.setChannelName("examB");
@@ -205,7 +206,7 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testDeleteStudentForTestExam_badRequest() throws Exception {
+    void testDeleteStudentForPracticeExam_badRequest() throws Exception {
         // Create an exam with registered students
         Exam exam = examUtilService.setupExamWithExerciseGroupsExercisesRegisteredStudents(TEST_PREFIX, course1, 1);
         exam.setExamMode(ExamMode.PRACTICE);
@@ -215,74 +216,74 @@ class TestExamIntegrationTest extends AbstractSpringIntegrationIndependentTest {
         request.delete("/api/exam/courses/" + course1.getId() + "/exams/" + exam.getId() + "/students/" + TEST_PREFIX + "student1", HttpStatus.BAD_REQUEST);
     }
 
-    // ExamResource - getStudentExamForTestExamForStart
+    // ExamResource - getStudentExamForPracticeExamForStart
     @Test
     @WithMockUser(username = OTHER_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_notRegisteredInCourse() throws Exception {
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, String.class);
+    void testGetStudentExamForPracticeExamForStart_notRegisteredInCourse() throws Exception {
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, String.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_notVisible() throws Exception {
-        testExam1.setVisibleDate(now().plusMinutes(60));
-        testExam1 = examRepository.save(testExam1);
+    void testGetStudentExamForPracticeExamForStart_notVisible() throws Exception {
+        practiceExam1.setVisibleDate(now().plusMinutes(60));
+        practiceExam1 = examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_tooEarly() throws Exception {
-        Exam testExam = examUtilService.addTestExam(course2);
-        testExam.setStartDate(now().plusMinutes(10));
-        testExam = examRepository.save(testExam);
+    void testGetStudentExamForPracticeExamForStart_tooEarly() throws Exception {
+        Exam practiceExam = examUtilService.addPracticeExam(course2);
+        practiceExam.setStartDate(now().plusMinutes(10));
+        practiceExam = examRepository.save(practiceExam);
         // the request fails because the exam start is 10 min in the future
-        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + testExam.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_ExamDoesNotBelongToCourse() throws Exception {
-        Exam testExam = examUtilService.addTestExam(course2);
-        testExam.setStartDate(now().plusMinutes(4));
-        testExam = examRepository.save(testExam);
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam.getId() + "/own-student-exam", HttpStatus.CONFLICT, StudentExam.class);
+    void testGetStudentExamForPracticeExamForStart_ExamDoesNotBelongToCourse() throws Exception {
+        Exam practiceExam = examUtilService.addPracticeExam(course2);
+        practiceExam.setStartDate(now().plusMinutes(4));
+        practiceExam = examRepository.save(practiceExam);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.CONFLICT, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_fetchExam_successful() throws Exception {
-        var testExam = examUtilService.addTestExam(course2);
-        testExam = examRepository.save(testExam);
+    void testGetStudentExamForPracticeExamForStart_fetchExam_successful() throws Exception {
+        var practiceExam = examUtilService.addPracticeExam(course2);
+        practiceExam = examRepository.save(practiceExam);
         var examUser = new ExamUser();
-        examUser.setExam(testExam);
+        examUser.setExam(practiceExam);
         examUser.setUser(student1);
         examUser = examUserRepository.save(examUser);
-        testExam.addExamUser(examUser);
-        examRepository.save(testExam);
-        var studentExam5 = examUtilService.addStudentExamForTestExam(testExam, student1);
-        StudentExam studentExamReceived = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + testExam.getId() + "/own-student-exam", HttpStatus.OK,
+        practiceExam.addExamUser(examUser);
+        examRepository.save(practiceExam);
+        var studentExam5 = examUtilService.addStudentExamForPracticeExam(practiceExam, student1);
+        StudentExam studentExamReceived = request.get("/api/exam/courses/" + course2.getId() + "/exams/" + practiceExam.getId() + "/own-student-exam", HttpStatus.OK,
                 StudentExam.class);
         assertThat(studentExamReceived).isEqualTo(studentExam5);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_ExamEnded() throws Exception {
-        testExam1.setEndDate(ZonedDateTime.now().minusHours(5));
-        examRepository.save(testExam1);
+    void testGetStudentExamForPracticeExamForStart_ExamEnded() throws Exception {
+        practiceExam1.setEndDate(ZonedDateTime.now().minusHours(5));
+        examRepository.save(practiceExam1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.FORBIDDEN, StudentExam.class);
     }
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testGetStudentExamForTestExamForStart_MultipleUnfinishedAttempts() throws Exception {
-        examUtilService.addStudentExamForTestExam(testExam1, student1);
-        examUtilService.addStudentExamForTestExam(testExam1, student1);
+    void testGetStudentExamForPracticeExamForStart_MultipleUnfinishedAttempts() throws Exception {
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
+        examUtilService.addStudentExamForPracticeExam(practiceExam1, student1);
 
-        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + testExam1.getId() + "/own-student-exam", HttpStatus.INTERNAL_SERVER_ERROR, StudentExam.class);
+        request.get("/api/exam/courses/" + course1.getId() + "/exams/" + practiceExam1.getId() + "/own-student-exam", HttpStatus.INTERNAL_SERVER_ERROR, StudentExam.class);
     }
 
     /**

@@ -89,8 +89,8 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT m
             FROM IrisMessage m
             WHERE m.proactiveEpisodeId = :episodeId
-              AND m.proactiveExerciseId = :exerciseId
-              AND m.session.userId = :userId
+                AND m.proactiveExerciseId = :exerciseId
+                AND m.session.userId = :userId
             ORDER BY m.id ASC
             """)
     List<IrisMessage> findEpisodeRowsForUserOrderByIdAsc(@Param("episodeId") String episodeId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
@@ -109,8 +109,8 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT m.id
             FROM IrisMessage m
             WHERE m.proactiveEpisodeId = :episodeId
-              AND m.proactiveExerciseId = :exerciseId
-              AND m.session.userId = :userId
+                AND m.proactiveExerciseId = :exerciseId
+                AND m.session.userId = :userId
             ORDER BY m.id ASC
             """)
     List<Long> findEpisodeRowIdsForUserOrderByIdAsc(@Param("episodeId") String episodeId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
@@ -129,9 +129,9 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT m.proactiveOutcome
             FROM IrisMessage m
             WHERE m.proactiveEpisodeId = :episodeId
-              AND m.proactiveExerciseId = :exerciseId
-              AND m.proactiveOutcome IS NOT NULL
-              AND m.session.userId = :userId
+                AND m.proactiveExerciseId = :exerciseId
+                AND m.proactiveOutcome IS NOT NULL
+                AND m.session.userId = :userId
             """)
     List<IrisProactiveOutcome> findEpisodeOutcomes(@Param("episodeId") String episodeId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
 
@@ -155,9 +155,9 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT m.proactiveOutcome
             FROM IrisMessage m
             WHERE m.proactiveEpisodeId = :episodeId
-              AND m.proactiveExerciseId = :exerciseId
-              AND m.proactiveOutcome IS NOT NULL
-              AND m.session.id IN (SELECT s.id FROM IrisSession s WHERE s.userId = :userId)
+                AND m.proactiveExerciseId = :exerciseId
+                AND m.proactiveOutcome IS NOT NULL
+                AND m.session.id IN (SELECT s.id FROM IrisSession s WHERE s.userId = :userId)
             ORDER BY m.id ASC
             """)
     List<IrisProactiveOutcome> findEpisodeOutcomesForUpdate(@Param("episodeId") String episodeId, @Param("userId") long userId, @Param("exerciseId") long exerciseId);
@@ -174,7 +174,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query("UPDATE IrisMessage m SET m.proactiveOutcome = :outcome WHERE m.id = :messageId AND m.proactiveOutcome IS NULL")
+    @Query("""
+            UPDATE IrisMessage m
+            SET m.proactiveOutcome = :outcome
+            WHERE m.id = :messageId AND m.proactiveOutcome IS NULL
+            """)
     int setProactiveOutcomeIfNull(@Param("messageId") long messageId, @Param("outcome") IrisProactiveOutcome outcome);
 
     /**
@@ -190,7 +194,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT m.session.id
             FROM IrisMessage m
             WHERE m.id = :messageId
-              AND m.session.userId = :userId
+                AND m.session.userId = :userId
             """)
     Optional<Long> findOwnedSessionId(@Param("messageId") long messageId, @Param("userId") long userId);
 
@@ -201,7 +205,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      * @param messageId the message to look up
      * @return the row's list index, or empty when the row is gone
      */
-    @Query(value = "SELECT iris_message_order FROM iris_message WHERE id = :messageId", nativeQuery = true)
+    @Query(value = """
+            SELECT iris_message_order
+            FROM iris_message
+            WHERE id = :messageId
+            """, nativeQuery = true)
     Optional<Integer> findListIndex(@Param("messageId") long messageId);
 
     /** Reads the latest visible row while the caller holds the session lock. */
@@ -228,10 +236,10 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             SELECT iris_message_order
             FROM iris_message
             WHERE session_id = :sessionId
-              AND iris_message_order IS NOT NULL
+                AND iris_message_order IS NOT NULL
             ORDER BY iris_message_order DESC
             LIMIT 1
-            FOR UPDATE
+                FOR UPDATE
             """, nativeQuery = true)
     Optional<Integer> findHighestListIndexForUpdate(@Param("sessionId") long sessionId);
 
@@ -245,7 +253,11 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
      */
     @Transactional // ok because of modifying query
     @Modifying
-    @Query(value = "UPDATE iris_message SET iris_message_order = :listIndex WHERE id = :messageId", nativeQuery = true)
+    @Query(value = """
+            UPDATE iris_message
+            SET iris_message_order = :listIndex
+            WHERE id = :messageId
+            """, nativeQuery = true)
     int setListIndex(@Param("messageId") long messageId, @Param("listIndex") int listIndex);
 
     /**
@@ -264,7 +276,7 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             UPDATE iris_message
             SET iris_message_order = iris_message_order - 1
             WHERE session_id = :sessionId
-              AND iris_message_order > :removedIndex
+                AND iris_message_order > :removedIndex
             """, nativeQuery = true)
     int compactMessageOrderAfter(@Param("sessionId") long sessionId, @Param("removedIndex") int removedIndex);
 
@@ -282,9 +294,9 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
     @Query("""
             DELETE FROM IrisMessage m
             WHERE m.id = :messageId
-              AND m.origin = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin.PROACTIVE_STRUGGLE
-              AND m.proactiveOutcome IS NULL
-              AND m.session.id IN (SELECT s.id FROM IrisSession s WHERE s.userId = :userId)
+                AND m.origin = de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin.PROACTIVE_STRUGGLE
+                AND m.proactiveOutcome IS NULL
+                AND m.session.id IN (SELECT s.id FROM IrisSession s WHERE s.userId = :userId)
             """)
     int deleteSupersededProactiveMessage(@Param("messageId") long messageId, @Param("userId") long userId);
 }

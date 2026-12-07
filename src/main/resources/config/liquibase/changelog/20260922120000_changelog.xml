@@ -122,7 +122,7 @@
                                  referencedColumnNames="id" referencedTableName="course"/>
     </changeSet>
 
-    <changeSet id="20260922120000-5" author="maximiliananzinger" dbms="mysql,h2">
+    <changeSet id="20260922120000-5" author="maximiliananzinger" dbms="mysql">
         <createTable tableName="science_research_export_audit">
             <column autoIncrement="true" name="id" type="bigint">
                 <constraints nullable="false" primaryKey="true"/>

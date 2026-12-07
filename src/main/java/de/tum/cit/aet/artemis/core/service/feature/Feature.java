@@ -6,5 +6,5 @@ package de.tum.cit.aet.artemis.core.service.feature;
 public enum Feature {
     ProgrammingExercises, PlagiarismChecks, Exports, LearningPaths, Science, StandardizedCompetencies, TutorSuggestions, AtlasML, AtlasAgent, Memiris, LectureContentProcessing,
     RateLimit, GlobalSearch, AutonomousTutor, Deimos, IrisProactiveStruggle, GlobalSearchReconcile, GlobalSearchReconcileOrphan, PresentationAssessments, SmartQuizzes,
-    SshRsaUserKeys, IrisSolutionChoice, IrisSolutionOfferGroup
+    SshLegacyUserKeys, IrisSolutionChoice, IrisSolutionOfferGroup
 }

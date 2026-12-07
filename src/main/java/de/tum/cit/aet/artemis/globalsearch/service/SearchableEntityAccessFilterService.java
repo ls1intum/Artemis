@@ -79,7 +79,7 @@ public class SearchableEntityAccessFilterService {
      * Per-student exam registration data, pre-fetched once per request to scope exam and exam
      * exercise visibility to the student's actual registrations and assigned exercises.
      *
-     * @param registeredExamIds       IDs of non-test exams where the student has a StudentExam
+     * @param registeredExamIds       IDs of non-practice exams where the student has a StudentExam
      * @param assignedExamExerciseIds IDs of exercises assigned to the student's StudentExams
      */
     private record StudentExamInfo(Set<Long> registeredExamIds, Set<Long> assignedExamExerciseIds) {
@@ -97,7 +97,7 @@ public class SearchableEntityAccessFilterService {
             return new StudentExamInfo(Set.of(), Set.of());
         }
         StudentExamApi api = studentExamRepository.get();
-        Set<Long> registeredExamIds = api.findRegisteredNonTestExamIdsByUserIdAndCourseIds(userId, studentCourseIds);
+        Set<Long> registeredExamIds = api.findRegisteredNonPracticeExamIdsByUserIdAndCourseIds(userId, studentCourseIds);
         Set<Long> assignedExerciseIds = api.findAssignedExamExerciseIdsByUserIdAndCourseIds(userId, studentCourseIds);
         return new StudentExamInfo(registeredExamIds, assignedExerciseIds);
     }
@@ -495,7 +495,7 @@ public class SearchableEntityAccessFilterService {
             subBranches.add(Filter.and(courseIdIn(SearchableEntitySchema.Properties.COURSE_ID, roleSets.taCourseIds()),
                     Filter.property(SearchableEntitySchema.Properties.VISIBLE_DATE).lte(now)));
         }
-        // Students: test exams (visible to all) + registered regular exams, both gated by visible_date
+        // Students: practice exams (visible to all) + registered regular exams, both gated by visible_date
         if (!roleSets.studentCourseIds().isEmpty()) {
             Filter studentExamFilter = buildStudentExamFilter(roleSets.studentCourseIds(), studentExamInfo, now);
             if (studentExamFilter != null) {
@@ -507,7 +507,7 @@ public class SearchableEntityAccessFilterService {
     }
 
     /**
-     * Builds the exam filter for students. Test exams are visible to all students (after visible_date),
+     * Builds the exam filter for students. Practice exams are visible to all students (after visible_date),
      * while regular exams are only visible if the student has a StudentExam registration.
      */
     private static Filter buildStudentExamFilter(List<Long> studentCourseIds, StudentExamInfo studentExamInfo, OffsetDateTime now) {
@@ -515,7 +515,7 @@ public class SearchableEntityAccessFilterService {
         Filter visibleFilter = Filter.property(SearchableEntitySchema.Properties.VISIBLE_DATE).lte(now);
 
         List<Filter> branches = new ArrayList<>();
-        // Test exams: always visible to students in their courses
+        // Practice exams: always visible to students in their courses
         branches.add(Filter.and(courseFilter, visibleFilter, Filter.property(SearchableEntitySchema.Properties.TEST_EXAM).eq(true)));
         // Regular exams: only if registered
         if (!studentExamInfo.registeredExamIds().isEmpty()) {

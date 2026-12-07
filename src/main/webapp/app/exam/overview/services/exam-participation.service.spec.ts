@@ -108,7 +108,7 @@ describe('ExamParticipationService', () => {
         expect(onServerLoad).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: returnedFromService.id }));
     });
 
-    it('converts the personal start of a test exam when loading conduction', () => {
+    it('converts the personal start of a practice exam when loading conduction', () => {
         let received: StudentExam | undefined;
         service.loadStudentExamWithExercisesForConduction(1, 1, 1).subscribe((attempt) => (received = attempt));
         const startedDate = '2026-10-25T08:00:00.000Z';
@@ -224,7 +224,7 @@ describe('ExamParticipationService', () => {
         req.flush(returnedFromService);
     });
 
-    it('should load a StudentExam for a TestExam', async () => {
+    it('should load a StudentExam for a PracticeExam', async () => {
         const sendExam = Object.assign(
             {
                 visibleDate: dayjs(),
@@ -283,7 +283,7 @@ describe('ExamParticipationService', () => {
         expect(received?.[0].endDate?.toISOString()).toBe(endDate);
     });
 
-    it('should load a StudentExam for a TestExam by Id', async () => {
+    it('should load a StudentExam for a PracticeExam by Id', async () => {
         const sendExam = Object.assign(
             {
                 visibleDate: dayjs(),
@@ -372,7 +372,7 @@ describe('ExamParticipationService', () => {
     it('should load a List of StudentExams for a user and course', async () => {
         const returnedFromService = [studentExam];
         service
-            .loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(1)
+            .loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage(1)
             .pipe(take(1))
             .subscribe(() => {
                 expect(service.testStudentExams()).toEqual(returnedFromService);

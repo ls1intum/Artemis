@@ -1152,6 +1152,20 @@ describe('AccountService', () => {
     });
 
     describe('test getAuthenticationState', () => {
+        it('connects the websocket before notifying synchronous sign-in subscribers', () => {
+            const connect = vi.spyOn(TestBed.inject(WebsocketService), 'connect');
+            const connectedAtSignIn: boolean[] = [];
+            const subscription = accountService.getAuthenticationState().subscribe((identity) => {
+                if (identity) {
+                    connectedAtSignIn.push(connect.mock.calls.length > 0);
+                }
+            });
+            accountService.authenticate(user);
+            TestBed.tick();
+            subscription.unsubscribe();
+            expect(connectedAtSignIn).toEqual([true]);
+        });
+
         it('should return observable of user', () => {
             accountService.userIdentity.set(user);
             // In zoneless mode, effects are deferred; flush them so the BehaviorSubject is updated

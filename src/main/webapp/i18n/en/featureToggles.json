@@ -231,10 +231,10 @@
                     "description": "Lets course staff prepare quiz question pools and instructors enable student practice per course. Requires Hyperion and Atlas.",
                     "disableWarning": "Students and course staff lose access to Smart Quizzes. New builds stop and running builds can finish. Questions, saved attempts and course settings are kept."
                 },
-                "SshRsaUserKeys": {
-                    "name": "Git over SSH with RSA keys",
-                    "description": "Allows users to authenticate with an RSA key for Git operations over SSH. New RSA keys can no longer be added, so this only applies to keys that were added earlier. Build agents are not affected.",
-                    "disableWarning": "Users whose SSH key is an RSA key can no longer use SSH for Git operations. They can use HTTPS with a token, or add an Ed25519 key in their settings."
+                "SshLegacyUserKeys": {
+                    "name": "Git over SSH with key types that can no longer be added",
+                    "description": "Allows users to authenticate for Git operations over SSH with a key of a type or size that can no longer be added, for example Ed25519 and DSA keys, security keys (sk-...), ECDSA P\u2011256 keys and RSA keys below 3072 bits. This only applies to keys that were added earlier. ECDSA P\u2011384, ECDSA P\u2011521 and RSA keys with at least 3072 bits always work. Build agents are not affected.",
+                    "disableWarning": "Users whose SSH key is of such a type or size can no longer use SSH for Git operations. They can use HTTPS with a token, or add an ECDSA P\u2011521 key in their settings."
                 }
             }
         }

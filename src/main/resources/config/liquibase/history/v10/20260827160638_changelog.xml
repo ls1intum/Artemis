@@ -50,7 +50,7 @@
     chat points NOW, not which exercise a historical row belongs to. The binding therefore lives on the message row,
     written once at insert time and never updated.
     -->
-    <changeSet id="20260827160638-1-add-proactive-columns-mysql" author="liam-berger" dbms="mysql,h2">
+    <changeSet id="20260827160638-1-add-proactive-columns-mysql" author="liam-berger" dbms="mysql">
         <addColumn tableName="iris_message">
             <column name="origin" type="ENUM('PROACTIVE_STRUGGLE')"/>
             <column name="proactive_outcome" type="ENUM('DISMISSED','RECOVERED','ABANDONED','INTERRUPTED')"/>

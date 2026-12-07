@@ -244,8 +244,8 @@ public class StudentExamConductionResource {
         // the conduction, the programming authorization and the summary would not find them.
         boolean isSupervisedSession = studentExam.getExam().getExamMode() == ExamMode.PRACTICE_WITH_SUPERVISED_SESSION && !studentExam.getExam().isTestOrPractice(now());
         if ((studentExam.getExam().isTestOrPractice(now()) || isSupervisedSession) && !studentExam.isTestRun()) {
-            boolean setupTestExamNeeded = studentExam.isStarted() == null || !studentExam.isStarted();
-            if (setupTestExamNeeded) {
+            boolean setupPracticeExamNeeded = studentExam.isStarted() == null || !studentExam.isStarted();
+            if (setupPracticeExamNeeded) {
                 // For practice exams with a supervised session it can happen that the student has not started their
                 // prepared (supervised session) attempt and therefore the participations are already prepared
                 boolean isFullyPrepared = false;
@@ -255,7 +255,7 @@ public class StudentExamConductionResource {
                 }
                 if (!isFullyPrepared) {
                     // Set up new participations for the Exercises
-                    studentExamService.setUpTestExamExerciseParticipationsAndSubmissions(studentExam);
+                    studentExamService.setUpPracticeExamExerciseParticipationsAndSubmissions(studentExam);
                 }
             }
         }
