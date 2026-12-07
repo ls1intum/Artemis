@@ -185,6 +185,15 @@ Use a label that identifies your computer, such as `your_login@your-laptop`, so 
 The command creates the private key
 `id_ecdsa_artemis` and the public key `id_ecdsa_artemis.pub`.
 
+If you use OpenSSH and it doesn't pick up the key automatically, add an entry to your SSH client's
+`~/.ssh/config`. Replace `artemis.example.org` with the SSH hostname from your Artemis clone URL. If you chose
+a different filename, use that private key path in `IdentityFile`.
+
+```text
+Host artemis.example.org
+    IdentityFile ~/.ssh/id_ecdsa_artemis
+```
+
 <Callout variant={CalloutVariant.danger}>
 
   Only ever upload the `.pub` file. If you are asked for a private key by anything other than your own SSH client,
