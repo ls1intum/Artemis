@@ -341,6 +341,29 @@ class ExamIntegrationTest extends AbstractSpringIntegrationJenkinsLocalVCBatchTe
         assertThat(activeExams).doesNotContain(exam4);
     }
 
+    /**
+     * The exam attendance checker app (ls1intum/ArtemisExamChecker) reads the active exams and decodes the exam mode by name. Renaming a mode needs a release of the app that knows
+     * the new name first, so the wire format is pinned here. The entity based checks above would not notice a changed name.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor10", roles = "USER")
+    void testGetAllActiveExams_examModeHasTheNamesTheAttendanceCheckerAppDecodes() throws Exception {
+        var now = ZonedDateTime.now();
+        var real = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        var practice = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        practice.setExamMode(ExamMode.PRACTICE);
+        examRepository.save(practice);
+        var supervised = examUtilService.addExam(course10, now.plusDays(1), now.plusDays(2), now.plusDays(3));
+        supervised.setExamMode(ExamMode.PRACTICE_WITH_SUPERVISED_SESSION);
+        examRepository.save(supervised);
+
+        List<JsonNode> activeExams = request.getList("/api/exam/exams/active", HttpStatus.OK, JsonNode.class, getPageParams());
+
+        Map<Long, String> modes = new HashMap<>();
+        activeExams.forEach(exam -> modes.put(exam.get("id").asLong(), exam.get("examMode").asString()));
+        assertThat(modes).containsEntry(real.getId(), "REAL").containsEntry(practice.getId(), "PRACTICE").containsEntry(supervised.getId(), "PRACTICE_WITH_SUPERVISED_SESSION");
+    }
+
     @Test
     @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
     void testGetAllActiveExams_Tutor() throws Exception {
