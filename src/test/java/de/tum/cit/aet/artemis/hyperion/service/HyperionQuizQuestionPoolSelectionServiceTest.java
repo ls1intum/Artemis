@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,13 +56,19 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
     void setup() {
         mocks = MockitoAnnotations.openMocks(this);
         service = new HyperionQuizQuestionPoolSelectionService(itemRepository, materialService);
-        when(itemRepository.findCompetencyIdsPerItem(any())).thenAnswer(invocation -> competenciesPerItem);
-        when(materialService.findLinkedUnitIds(any())).thenAnswer(invocation -> linkedUnitIds);
+        // as the real lookups do, each answers only for the keys it is given
+        when(itemRepository.findCompetencyIdsPerItem(any())).thenAnswer(invocation -> onlyFor(competenciesPerItem, invocation.getArgument(0)));
+        when(materialService.findLinkedUnitIds(any())).thenAnswer(invocation -> onlyFor(linkedUnitIds, invocation.getArgument(0)));
     }
 
     @AfterEach
     void tearDown() throws Exception {
         mocks.close();
+    }
+
+    /** The entries of the map whose keys are among the given ones. */
+    private static Map<Long, Set<Long>> onlyFor(Map<Long, Set<Long>> map, Collection<Long> keys) {
+        return map.entrySet().stream().filter(entry -> keys.contains(entry.getKey())).collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     @Test

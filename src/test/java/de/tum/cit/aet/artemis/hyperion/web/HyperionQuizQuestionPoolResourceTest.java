@@ -248,6 +248,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     private Competency firstCompetency;
 
+    private Competency secondCompetency;
+
+    private LectureUnit secondTextUnit;
+
     private LectureUnit firstTextUnit;
 
     private LectureUnit slideDeckUnit;
@@ -275,14 +279,14 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         course = courseRepository.save(course);
         courseId = course.getId();
         firstCompetency = competencyUtilService.createCompetency(course, "1");
-        Competency secondCompetency = competencyUtilService.createCompetency(course, "2");
+        secondCompetency = competencyUtilService.createCompetency(course, "2");
         Lecture lecture = lectureUtilService.createLecture(course);
         firstTextUnit = lectureUtilService.createTextUnit(lecture);
         AttachmentVideoUnit slideDeck = lectureUtilService.createAttachmentVideoUnitWithSlidesAndFile(lecture, 1, true);
         slideDeck.setName("Control structures slides");
         slideDeck = attachmentVideoUnitRepository.save(slideDeck);
         slideDeckUnit = slideDeck;
-        LectureUnit secondTextUnit = lectureUtilService.createTextUnit(lecture);
+        secondTextUnit = lectureUtilService.createTextUnit(lecture);
         competencyUtilService.linkLectureUnitToCompetency(firstCompetency, firstTextUnit);
         competencyUtilService.linkLectureUnitToCompetency(firstCompetency, slideDeck);
         competencyUtilService.linkLectureUnitToCompetency(secondCompetency, secondTextUnit);
@@ -1005,6 +1009,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         datedUnit.setName("Unit of the dated lecture");
         datedUnit = textUnitRepository.save(datedUnit);
         competencyUtilService.linkLectureUnitToCompetency(firstCompetency, datedUnit);
+        TextUnit lastUnit = textUnitRepository.findByIdElseThrow(secondTextUnit.getId());
+        lastUnit.setName("Second text unit");
+        textUnitRepository.save(lastUnit);
 
         build();
 
@@ -1018,7 +1025,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             }
         }
         // the units of the undated lecture follow in their order, the first text unit, the deck and the second text unit, each built to the end before the next
-        assertThat(unitsInOrder).containsExactly("Unit of the dated lecture", firstTextUnit.getName(), slideDeckUnit.getName(), firstTextUnit.getName());
+        assertThat(unitsInOrder).containsExactly("Unit of the dated lecture", firstTextUnit.getName(), slideDeckUnit.getName(), "Second text unit");
         // the deck's two sections are filled from the first page to the last, and every question stores the section it was generated on
         List<Integer> deckSections = generationPrompts.stream().filter(prompt -> prompt.contains("Unit: " + slideDeckUnit.getName())).map(prompt -> {
             Matcher firstLine = FIRST_SLIDE_LINE_OF_RANGE.matcher(prompt);
@@ -1472,7 +1479,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         saveJudgedItem(courseId);
         savePendingItem(courseId, firstCompetency.getId(), 1);
-        QuizQuestionPoolItem ofOtherCompetency = savePendingItem(courseId, firstCompetency.getId() + 1, 2);
+        QuizQuestionPoolItem ofOtherCompetency = savePendingItem(courseId, secondCompetency.getId(), 2);
 
         LinkedMultiValueMap<String, String> ofFirst = new LinkedMultiValueMap<>();
         ofFirst.add("competencyIds", String.valueOf(firstCompetency.getId()));
@@ -1485,6 +1492,19 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
         assertThat(rest.deleted()).isEqualTo(1);
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).totalCount()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldRefuseTheSingleCompetencyOfTheEarlierDeleteRequestInsteadOfClearingThePool() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), 1);
+        LinkedMultiValueMap<String, String> earlierForm = new LinkedMultiValueMap<>();
+        earlierForm.add("competencyId", String.valueOf(firstCompetency.getId()));
+
+        request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.BAD_REQUEST, earlierForm);
+
+        assertThat(itemRepository.findById(item.getId())).isPresent();
     }
 
     @Test
@@ -1504,23 +1524,10 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void shouldRefuseTheSingleCompetencyOfTheEarlierDeleteRequestInsteadOfClearingThePool() throws Exception {
-        userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), 1);
-        LinkedMultiValueMap<String, String> earlierForm = new LinkedMultiValueMap<>();
-        earlierForm.add("competencyId", String.valueOf(firstCompetency.getId()));
-
-        request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.BAD_REQUEST, earlierForm);
-
-        assertThat(itemRepository.findById(item.getId())).isPresent();
-    }
-
-    @Test
-    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldListAndDeleteTheQuestionsOfCompetenciesWithinLectureUnitsAndOfLectureUnitsAlone() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         String questions = pool() + "/questions";
-        long otherCompetencyId = firstCompetency.getId() + 1;
+        long otherCompetencyId = secondCompetency.getId();
         QuizQuestionPoolItem inUnit = inPool(savePendingItem(courseId, firstCompetency.getId(), 1));
         QuizQuestionPoolItem ofOtherCompetencyInUnit = inPool(savePendingItem(courseId, otherCompetencyId, 2));
         QuizQuestionPoolItem inOtherUnit = inPool(savePendingItemOfUnit(firstCompetency.getId(), slideDeckUnit.getId(), 3));
@@ -1565,7 +1572,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldPageTheFilteredQuestionsWithinTheMatchingOnes() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
-        long otherCompetencyId = firstCompetency.getId() + 1;
+        long otherCompetencyId = secondCompetency.getId();
         List<Long> matching = new ArrayList<>();
         for (int index = 1; index <= 3; index++) {
             // the questions of the filters lie between others, which a page must skip rather than count
