@@ -349,8 +349,9 @@ export class RequestFeedbackButtonComponent implements OnInit, OnDestroy {
                 this.alertService.success('artemisApp.exercise.feedbackRequestSent');
             },
             error: (error: HttpErrorResponse) => {
-                if (error.error?.errorKey === FEEDBACK_REQUESTS_NOT_ENABLED_ERROR_KEY) {
-                    // The course turned feedback requests off after the page loaded.
+                const isSameExercise = this.exercise().id === exerciseId && (this.participationId() === undefined || this.participationId() === participation?.id);
+                if (isSameExercise && error.error?.errorKey === FEEDBACK_REQUESTS_NOT_ENABLED_ERROR_KEY) {
+                    // The course turned feedback requests off after the page loaded; a late refusal must not hide another exercise's button.
                     this.requestFeedbackEnabled.set(false);
                 }
                 // Most rejections already show the server's alert; only those that skip it need one here.

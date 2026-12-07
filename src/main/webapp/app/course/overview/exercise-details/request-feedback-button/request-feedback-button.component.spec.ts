@@ -1236,6 +1236,26 @@ describe('RequestFeedbackButtonComponent', () => {
             expect(alertService.error).toHaveBeenCalledWith('artemisApp.exercise.feedbackRequestAlreadySent');
             expect(component.requestFeedbackEnabled()).toBe(true);
         });
+
+        it('should not hide the button of another exercise loaded before the refusal arrives', async () => {
+            vi.useFakeTimers();
+            setAthenaEnabled(true);
+            const participation = createParticipation();
+            setupComponentInputs(createBaseExercise(ExerciseType.TEXT, false, participation));
+            accountService.userIdentity.set({ selectedLLMUsage: LLMSelectionDecision.CLOUD_AI } as any);
+            component.hasUserAcceptedLLMUsage.set(true);
+            const pendingRequest = new Subject<StudentParticipation>();
+            vi.spyOn(courseExerciseService, 'requestFeedback').mockReturnValue(pendingRequest.asObservable());
+
+            await component.requestAIFeedback();
+            await vi.advanceTimersByTimeAsync(0);
+            const otherExercise = { ...createBaseExercise(ExerciseType.TEXT), id: 2 } as Exercise;
+            fixture.componentRef.setInput('exercise', otherExercise);
+            pendingRequest.error(notEnabledError);
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(component.requestFeedbackEnabled()).toBe(true);
+        });
     });
 
     it('should follow the course setting of a newly loaded exercise', () => {
