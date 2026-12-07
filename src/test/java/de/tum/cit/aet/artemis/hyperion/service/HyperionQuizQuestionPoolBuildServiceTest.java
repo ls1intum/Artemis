@@ -1680,6 +1680,29 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void usableLengthRepair_takesOnlyTheOptionsOfARepairOfTheSameQuestion() {
+        GeneratedQuizQuestionDTO original = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.SINGLE_CHOICE, "HTTP", "Which method is idempotent?",
+                List.of(new GeneratedQuizAnswerOptionDTO("PUT, which replaces the resource", true, null, "a"), new GeneratedQuizAnswerOptionDTO("POST", false, null, "b"),
+                        new GeneratedQuizAnswerOptionDTO("PATCH", false, null, "c"), new GeneratedQuizAnswerOptionDTO("CONNECT", false, null, "d")),
+                null, "Because.");
+        List<PoolOptionOutput> evened = singleChoice("PUT, which replaces the resource", true, "POST, which creates a new resource each time", false).options();
+        PoolQuestionOutput otherTitle = new PoolQuestionOutput(null, "REST", "Which method is idempotent?", null, evened, "Because.", null, null, null);
+        PoolQuestionOutput otherStem = new PoolQuestionOutput(null, "HTTP", "Which method is safe?", null, evened, "Because.", null, null, null);
+        PoolQuestionOutput sameQuestion = new PoolQuestionOutput(null, "http", "Which  method is idempotent? ", null, evened, "Another explanation.", null, null, null);
+        HyperionCourseSettings settings = HyperionCourseSettings.defaultSettings();
+
+        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, otherTitle, settings)).isNull();
+        assertThat(HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, otherStem, settings)).isNull();
+        GeneratedQuizQuestionDTO repaired = HyperionQuizQuestionPoolBuildService.usableLengthRepair(original, sameQuestion, settings);
+        assertThat(repaired).isNotNull();
+        assertThat(repaired.title()).isEqualTo("HTTP");
+        assertThat(repaired.questionText()).isEqualTo("Which method is idempotent?");
+        assertThat(repaired.explanation()).isEqualTo("Because.");
+        assertThat(repaired.options()).extracting(GeneratedQuizAnswerOptionDTO::text).startsWith("PUT, which replaces the resource",
+                "POST, which creates a new resource each time");
+    }
+
+    @Test
     void optionInstructions_askForPlausibleEquallyLongOptionsAndForbidStatingTheNumberOfCorrectOptions() {
         assertThat(HyperionQuizQuestionPoolBuildService.optionInstructions(QuizQuestionGenerationType.SINGLE_CHOICE))
                 .startsWith(" Build each wrong option from one specific mistake").contains("plausible miscalculation").contains("never the opposite")

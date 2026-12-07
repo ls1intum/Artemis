@@ -1481,9 +1481,9 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Rewrites, in one call, the questions whose option lengths separate the correct from the wrong options, so that the length of an option
-     * no longer gives the answer away in either direction. A rewritten question replaces the stored one when it passes the checks of a
-     * generated question, keeps which options are correct and no longer has that cue; otherwise its item is generated again while it has
-     * generation attempts left.
+     * no longer gives the answer away in either direction. The options of a rewritten question replace those of the stored one when it is the
+     * same question, passes the checks of a generated question, keeps which options are correct and no longer has that cue (see
+     * {@link #usableLengthRepair}); otherwise its item is generated again while it has generation attempts left.
      *
      * @return the items to judge: those without the length cue and those whose rewritten question replaced the stored one
      */
@@ -1514,24 +1514,31 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /**
-     * Returns the rewritten question when it can replace the original: it passes the checks of a generated question, marks the same options
-     * correct in the same order and its option lengths no longer separate the correct from the wrong options.
+     * Returns the original question with the rewritten options when the rewrite can replace them: it passes the checks of a generated question,
+     * keeps the title and the stem of the original apart from case and whitespace, marks the same options correct in the same order and its
+     * option lengths no longer separate the correct from the wrong options. A rewrite of another question, such as another one of the same call,
+     * is not used, and the rewrite changes nothing but the options.
      *
      * @param original  the stored question
      * @param rewritten the question as the length repair wrote it, or {@code null}
      * @param settings  the course's settings
-     * @return the rewritten question, or {@code null} when it cannot be used
+     * @return the original question with the rewritten options, or {@code null} when the rewrite cannot be used
      */
     static @Nullable GeneratedQuizQuestionDTO usableLengthRepair(GeneratedQuizQuestionDTO original, @Nullable PoolQuestionOutput rewritten, HyperionCourseSettings settings) {
         if (rewritten == null) {
             return null;
         }
         GeneratedQuizQuestionDTO question = HyperionQuizQuestionPoolQuestionMapper.mapRepair(rewritten, original.type(), settings.multipleChoiceMaxCorrectOptions()).question();
-        if (question == null || HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(question)) {
+        if (question == null || HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(question)
+                || !HyperionQuizQuestionChecks.normalise(question.title()).equals(HyperionQuizQuestionChecks.normalise(original.title()))
+                || !HyperionQuizQuestionChecks.normalise(question.questionText()).equals(HyperionQuizQuestionChecks.normalise(original.questionText()))) {
             return null;
         }
         List<Boolean> keyed = original.options().stream().map(GeneratedQuizAnswerOptionDTO::correct).toList();
-        return question.options().stream().map(GeneratedQuizAnswerOptionDTO::correct).toList().equals(keyed) ? question : null;
+        if (!question.options().stream().map(GeneratedQuizAnswerOptionDTO::correct).toList().equals(keyed)) {
+            return null;
+        }
+        return new GeneratedQuizQuestionDTO(original.type(), original.title(), original.questionText(), question.options(), original.hint(), original.explanation());
     }
 
     /** Records that an item cannot be checked at all; it fails without another attempt. */
