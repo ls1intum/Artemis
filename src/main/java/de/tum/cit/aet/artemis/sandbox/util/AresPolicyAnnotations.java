@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,14 +153,50 @@ final class AresPolicyAnnotations {
         }
 
         /**
-         * Removes the parentheses that enclose a whole expression, like {@code ((false))}, but not those of {@code (a) + (b)}.
+         * Removes the parentheses that enclose a whole expression, like {@code ((false))}, but not those of {@code (a) + (b)}. The expression is masked and its
+         * parentheses are matched once, so that deeply nested parentheses are still read in linear time.
          */
         private static String withoutOuterParentheses(String expression) {
-            String result = expression.strip();
-            while (result.startsWith("(") && matchingParenthesis(mask(result), 0) == result.length() - 1) {
-                result = result.substring(1, result.length() - 1).strip();
+            String masked = mask(expression);
+            int[] closing = closingParentheses(masked);
+            int start = 0;
+            int end = expression.length();
+            boolean enclosed = true;
+            while (enclosed) {
+                while (start < end && Character.isWhitespace(expression.charAt(start))) {
+                    start++;
+                }
+                while (end > start && Character.isWhitespace(expression.charAt(end - 1))) {
+                    end--;
+                }
+                enclosed = start < end && masked.charAt(start) == '(' && closing[start] == end - 1;
+                if (enclosed) {
+                    start++;
+                    end--;
+                }
             }
-            return result;
+            return expression.substring(start, end);
+        }
+
+        /**
+         * @param masked a masked expression
+         * @return for each opening parenthesis the offset of the one that closes it, and -1 for every other offset and an opening parenthesis without one
+         */
+        private static int[] closingParentheses(String masked) {
+            int[] closing = new int[masked.length()];
+            Arrays.fill(closing, -1);
+            int[] open = new int[masked.length()];
+            int depth = 0;
+            for (int index = 0; index < masked.length(); index++) {
+                char character = masked.charAt(index);
+                if (character == '(') {
+                    open[depth++] = index;
+                }
+                else if (character == ')' && depth > 0) {
+                    closing[open[--depth]] = index;
+                }
+            }
+            return closing;
         }
     }
 
