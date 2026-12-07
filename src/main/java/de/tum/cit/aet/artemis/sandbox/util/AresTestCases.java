@@ -152,19 +152,19 @@ final class AresTestCases {
 
     /**
      * @param masked       the masked content of a Java file
-     * @param declarations the declarations of its top-level types, see {@link AresTestSources#topLevelDeclarations(String, int[])}
+     * @param declarations the declarations of its top-level types, see {@link AresTestSources#topLevelDeclarations(String, JavaSourceIndex, int[])}
      * @param depth        its brace depths, see {@link AresTestSources#braceDepths(String)}
      * @return the offsets of the names of the test method declarations of the top-level types whose name no other test method of the same type has, so that
      *         an annotation is matched to the declaration it is on: not to a name that a method that is no test may share with a test, and not to a name
      *         that several test methods of a type share, because an entry {@code Class#method} could not tell them apart
      */
-    static Set<Integer> uniqueTestDeclarationOffsets(String masked, List<AresTestSources.Declaration> declarations, int[] depth) {
+    static Set<Integer> uniqueTestDeclarationOffsets(String masked, JavaSourceIndex index, List<AresTestSources.Declaration> declarations, int[] depth) {
         // The bodies of the top-level types do not overlap, so only the last one that starts before an offset can contain it.
         TreeMap<Integer, AresTestSources.Declaration> typesByBodyStart = new TreeMap<>();
         declarations.forEach(declaration -> typesByBodyStart.put(declaration.bodyStart(), declaration));
         // A test method of another top-level type of the file with the same name is another test case, so the names are counted per type.
         Map<Integer, Map<String, List<Integer>>> offsetsByTypeAndName = new HashMap<>();
-        testSignatures(masked).forEach((offset, signature) -> {
+        testSignatures(masked, index).forEach((offset, signature) -> {
             Map.Entry<Integer, AresTestSources.Declaration> type = typesByBodyStart.floorEntry(offset);
             if (type != null && AresTestSources.isDeclaredInBody(type.getValue(), offset, depth)) {
                 offsetsByTypeAndName.computeIfAbsent(type.getKey(), _ -> new HashMap<>()).computeIfAbsent(signature.name(), _ -> new ArrayList<>()).add(offset);
@@ -217,14 +217,14 @@ final class AresTestCases {
      * @param masked the masked content of a Java file
      * @return the signatures of its test method declarations, by the offset of their names
      */
-    static Map<Integer, TestSignature> testSignatures(String masked) {
+    static Map<Integer, TestSignature> testSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked);
-        for (MatchResult annotation : testAnnotations(masked)) {
+        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
+        for (MatchResult annotation : testAnnotations(masked, index)) {
             MatchResult method = methodAfter(masked, annotation.end());
             if (method != null && !signatures.containsKey(method.start(1))) {
-                signatures.put(method.start(1), signature(masked, memberStart(masked, annotation.start()), method, imported, typeVariableScopes));
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, annotation.start()), method, imported, typeVariableScopes));
             }
         }
         return signatures;
@@ -240,14 +240,14 @@ final class AresTestCases {
      * @param masked the masked content of a Java file
      * @return the signatures of its method declarations, by the offset of their names
      */
-    static Map<Integer, TestSignature> methodSignatures(String masked) {
+    static Map<Integer, TestSignature> methodSignatures(String masked, JavaSourceIndex index) {
         Map<Integer, TestSignature> signatures = new HashMap<>();
         Map<String, String> imported = importedTypes(masked);
-        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked);
+        List<TypeVariableScope> typeVariableScopes = typeVariableScopes(masked, index);
         Matcher method = IDENTIFIER_BEFORE_PARENTHESIS.matcher(masked);
         while (method.find()) {
-            if (isMethodDeclaration(masked, method)) {
-                signatures.put(method.start(1), signature(masked, memberStart(masked, method.start(1)), method.toMatchResult(), imported, typeVariableScopes));
+            if (isMethodDeclaration(masked, index, method)) {
+                signatures.put(method.start(1), signature(masked, index, memberStart(masked, method.start(1)), method.toMatchResult(), imported, typeVariableScopes));
             }
         }
         return signatures;
@@ -255,9 +255,9 @@ final class AresTestCases {
 
     /**
      * @param method a name followed by a parenthesis, see {@link #IDENTIFIER_BEFORE_PARENTHESIS}
-     * @return whether the name is declared as a method there, see {@link #methodSignatures(String)}
+     * @return whether the name is declared as a method there, see {@link #methodSignatures(String, JavaSourceIndex)}
      */
-    private static boolean isMethodDeclaration(String masked, Matcher method) {
+    private static boolean isMethodDeclaration(String masked, JavaSourceIndex index, Matcher method) {
         if (NOT_METHOD_NAMES.contains(method.group(1)) || NOT_A_RETURN_TYPE.contains(wordBefore(masked, method.start(1)))) {
             return false;
         }
@@ -267,7 +267,7 @@ final class AresTestCases {
         }
         boolean typeBefore = before >= 0 && (Character.isJavaIdentifierPart(masked.charAt(before)) || masked.charAt(before) == ']'
                 || (masked.charAt(before) == '>' && (before == 0 || masked.charAt(before - 1) != '-')));
-        int close = AresPolicyAnnotations.matchingParenthesis(masked, method.end() - 1);
+        int close = index.closingBracket(method.end() - 1);
         if (!typeBefore || close < 0) {
             return false;
         }
@@ -317,15 +317,17 @@ final class AresTestCases {
      * The type variables of a type the file declares are in scope in its body only, e.g. not in the methods of the class that declares a generic member type;
      * a type argument elsewhere, e.g. of a field, declares none.
      */
-    private static List<TypeVariableScope> typeVariableScopes(String masked) {
+    private static List<TypeVariableScope> typeVariableScopes(String masked, JavaSourceIndex index) {
         List<TypeVariableScope> typeVariableScopes = new ArrayList<>();
-        Matcher type = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked);
-        while (type.find()) {
-            int body = AresTestSources.typeBodyStart(masked, type.end());
-            String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(type.end(), body));
+        List<MatchResult> types = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().toList();
+        for (int type = 0; type < types.size(); type++) {
+            // The body opens before the next declaration, which a header never contains, so the source is searched once for all bodies.
+            int next = type + 1 < types.size() ? types.get(type + 1).start() : masked.length();
+            int body = AresTestSources.typeBodyStart(masked, types.get(type).end(), next);
+            String typeParameters = body < 0 ? "" : typeParameterList(masked.substring(types.get(type).end(), body));
             Set<String> names = typeVariables(typeParameters);
             if (!names.isEmpty()) {
-                int bodyEnd = AresPolicyAnnotations.matchingBrace(masked, body);
+                int bodyEnd = index.closingBracket(body);
                 typeVariableScopes.add(new TypeVariableScope(body, bodyEnd < 0 ? masked.length() : bodyEnd, names, typeParameterBounds(typeParameters)));
             }
         }
@@ -336,8 +338,9 @@ final class AresTestCases {
      * @param memberStart the offset where the declaration of the method starts, before its annotations and modifiers, see {@link #memberStart(String, int)}
      * @param method      the name of the method and its opening parenthesis, see {@link #methodAfter(String, int)}
      */
-    private static TestSignature signature(String masked, int memberStart, MatchResult method, Map<String, String> imported, List<TypeVariableScope> typeVariableScopes) {
-        int close = AresPolicyAnnotations.matchingParenthesis(masked, method.end() - 1);
+    private static TestSignature signature(String masked, JavaSourceIndex index, int memberStart, MatchResult method, Map<String, String> imported,
+            List<TypeVariableScope> typeVariableScopes) {
+        int close = index.closingBracket(method.end() - 1);
         String parameters = masked.substring(method.end(), close < 0 ? masked.length() : close);
         boolean visible = VISIBLE_IN_OTHER_PACKAGES.matcher(masked.substring(memberStart, method.start(1))).find();
         int declaration = method.start(1);
@@ -355,15 +358,15 @@ final class AresTestCases {
         UnaryOperator<String> resolve = simpleName -> {
             if (typeVariables.contains(simpleName)) {
                 // A type variable erases to its leftmost bound; a name that only may be a type variable stays unresolved.
-                return bounds.containsKey(simpleName) ? erasure(masked, bounds.get(simpleName), declaration, imported, typeVariables, importedNames) : null;
+                return bounds.containsKey(simpleName) ? erasure(index, bounds.get(simpleName), declaration, imported, typeVariables, importedNames) : null;
             }
-            String resolved = importedType(masked, simpleName, declaration, imported, typeVariables);
+            String resolved = importedType(index, simpleName, declaration, imported, typeVariables);
             if (resolved != null) {
                 importedNames.add(simpleName);
             }
             return resolved;
         };
-        TypeNames names = new TypeNames(resolve, name -> isPackageName(masked, name, declaration, typeVariables, importedNames));
+        TypeNames names = new TypeNames(resolve, name -> isPackageName(index, name, declaration, typeVariables, importedNames));
         String text = method.group(1) + "(" + parameterTypes(parameters, names) + ")";
         return new TestSignature(method.group(1), text, visible, Set.copyOf(importedNames));
     }
@@ -397,7 +400,7 @@ final class AresTestCases {
      * @param masked the masked content of a Java file
      * @return the matches of {@link #TEST_ANNOTATION} that are test annotations, in the order of the source
      */
-    private static List<MatchResult> testAnnotations(String masked) {
+    private static List<MatchResult> testAnnotations(String masked, JavaSourceIndex index) {
         Map<String, String> imported = importedTypes(masked);
         List<MatchResult> annotations = new ArrayList<>();
         Matcher annotation = TEST_ANNOTATION.matcher(masked);
@@ -407,7 +410,7 @@ final class AresTestCases {
             String expected = TEST_ANNOTATION_PACKAGES.get(name) + "." + name;
             boolean resolves;
             if (qualifier.isEmpty()) {
-                resolves = !AresPolicyAnnotations.isShadowedAt(masked, name, annotation.start()) && imported.getOrDefault(name, expected).equals(expected);
+                resolves = !index.isShadowedAt(name, annotation.start()) && imported.getOrDefault(name, expected).equals(expected);
             }
             else {
                 resolves = (qualifier + name).equals(expected);
@@ -516,7 +519,7 @@ final class AresTestCases {
      *
      * @return the qualified erasure; null if the bound is a simple name the file does not resolve, e.g. another type variable or a type of the package
      */
-    private static @Nullable String erasure(String masked, String bound, int offset, Map<String, String> imported, Set<String> typeVariables, Set<String> importedNames) {
+    private static @Nullable String erasure(JavaSourceIndex index, String bound, int offset, Map<String, String> imported, Set<String> typeVariables, Set<String> importedNames) {
         if (bound.isEmpty()) {
             return OBJECT;
         }
@@ -525,12 +528,12 @@ final class AresTestCases {
         if (typeVariables.contains(firstName)) {
             return null;
         }
-        String resolved = importedType(masked, firstName, offset, imported, typeVariables);
+        String resolved = importedType(index, firstName, offset, imported, typeVariables);
         if (resolved != null) {
             importedNames.add(firstName);
             return resolved + bound.substring(firstName.length());
         }
-        return dot >= 0 && isPackageName(masked, firstName, offset, typeVariables, importedNames) ? bound : null;
+        return dot >= 0 && isPackageName(index, firstName, offset, typeVariables, importedNames) ? bound : null;
     }
 
     /**
@@ -541,8 +544,8 @@ final class AresTestCases {
      *
      * @param offset where the type name is used
      */
-    private static boolean isPackageName(String masked, String firstName, int offset, Set<String> typeVariables, Set<String> importedNames) {
-        if (!Character.isLowerCase(firstName.charAt(0)) || typeVariables.contains(firstName) || AresPolicyAnnotations.isShadowedAt(masked, firstName, offset)) {
+    private static boolean isPackageName(JavaSourceIndex index, String firstName, int offset, Set<String> typeVariables, Set<String> importedNames) {
+        if (!Character.isLowerCase(firstName.charAt(0)) || typeVariables.contains(firstName) || index.isShadowedAt(firstName, offset)) {
             return false;
         }
         importedNames.add(firstName);
@@ -553,8 +556,8 @@ final class AresTestCases {
      * @return the type a single-type import gives the simple name where the method at the offset is declared; null if a type the file declares there, e.g. a
      *         member type, or a type variable shadows the import, or if there is no import
      */
-    private static @Nullable String importedType(String masked, String simpleName, int offset, Map<String, String> imported, Set<String> typeVariables) {
-        if (typeVariables.contains(simpleName) || AresPolicyAnnotations.isShadowedAt(masked, simpleName, offset)) {
+    private static @Nullable String importedType(JavaSourceIndex index, String simpleName, int offset, Map<String, String> imported, Set<String> typeVariables) {
+        if (typeVariables.contains(simpleName) || index.isShadowedAt(simpleName, offset)) {
             return null;
         }
         return imported.get(simpleName);
@@ -704,16 +707,17 @@ final class AresTestCases {
 
     private static TestMethods testMethods(String source, String typeName) {
         String masked = AresPolicyAnnotations.mask(source);
+        JavaSourceIndex index = JavaSourceIndex.of(masked);
         int[] depth = AresTestSources.braceDepths(masked);
         Map<String, Integer> offsets = new LinkedHashMap<>();
         Map<String, Integer> declarations = new HashMap<>();
         Set<String> overloaded = new LinkedHashSet<>();
-        List<AresTestSources.Declaration> types = AresTestSources.topLevelDeclarations(masked, depth);
+        List<AresTestSources.Declaration> types = AresTestSources.topLevelDeclarations(masked, index, depth);
         Optional<AresTestSources.Declaration> type = types.stream().filter(declaration -> declaration.simpleName().equals(typeName)).findFirst();
         if (type.isEmpty()) {
             return new TestMethods(offsets, overloaded);
         }
-        for (MatchResult annotation : testAnnotations(masked)) {
+        for (MatchResult annotation : testAnnotations(masked, index)) {
             MatchResult method = methodAfter(masked, annotation.end());
             // Only a method the type declares itself is a test case of its own: not one of a nested type such as a jqwik group, where no @Policy may go, and
             // not one of another top-level type of the file, e.g. a helper with jqwik examples.

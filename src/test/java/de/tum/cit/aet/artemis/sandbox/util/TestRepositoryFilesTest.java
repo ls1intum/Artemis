@@ -379,6 +379,21 @@ class TestRepositoryFilesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void findsTheSubclassesOfALongChainOfTestClassesQuickly() {
+        // Each class is visited once from its superclass, not in another pass over all classes for every class of the chain.
+        StringBuilder chain = new StringBuilder("package de.example;\n\n");
+        for (int index = 0; index < 20_000; index++) {
+            chain.append("class C").append(index).append(" extends ").append(index == 19_999 ? "SortingTest" : "C" + (index + 1)).append(" {\n}\n");
+        }
+        assertThat((long) chain.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        List<AresTestSources.Summary> summaries = List.of(AresTestSources.analyze("test/de/example/SortingTest.java", TEST_CLASS.formatted("de.example", "SortingTest")),
+                AresTestSources.analyze("test/de/example/Chain.java", chain.toString()));
+
+        assertThat(TestRepositoryFiles.testClasses(summaries)).hasSize(20_001);
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsABuildFileFullOfAres1NotationsAndDeclarationsQuickly() {
         // Whether a notation is declared or used by a declaration is decided without reading the declarations again for every notation.
         String gradleBuild = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n".repeat(10_000) + "dependencies { testImplementation other }\n".repeat(10_000);

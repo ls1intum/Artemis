@@ -285,14 +285,22 @@ final class AresPolicyAnnotations {
     static List<Annotation> find(String source) {
         String masked = mask(source);
         String withoutComments = maskComments(source);
-        boolean simpleNameIsAres = simpleNameRefersToAres(masked);
-        Sources sources = new Sources(source, withoutComments, masked);
+        JavaSourceIndex index = JavaSourceIndex.of(masked);
+        boolean simpleNameIsAres = simpleNameRefersToAres(index);
+        Sources sources = new Sources(source, withoutComments, masked, index);
         List<Annotation> annotations = new ArrayList<>();
         Matcher names = POLICY_ANNOTATION_NAME.matcher(masked);
-        while (names.find()) {
+        int from = 0;
+        while (from < masked.length() && names.find(from)) {
+            from = names.end();
             boolean qualified = names.group(1) != null;
-            if (qualified || (simpleNameIsAres && !followsADot(masked, names.start()) && !isShadowedAt(masked, "Policy", names.start()))) {
-                annotation(sources, names.start(), names.end()).ifPresent(annotations::add);
+            if (qualified || (simpleNameIsAres && !followsADot(masked, names.start()) && !index.isShadowedAt("Policy", names.start()))) {
+                Optional<Annotation> annotation = annotation(sources, names.start(), names.end());
+                if (annotation.isPresent()) {
+                    annotations.add(annotation.get());
+                    // An annotation in the arguments of this one annotates no type, so the arguments are not read again for it.
+                    from = Math.max(from, annotation.get().end());
+                }
             }
         }
         return annotations;
@@ -310,7 +318,7 @@ final class AresPolicyAnnotations {
         Map<String, Argument> arguments = new LinkedHashMap<>();
         String beforeArguments = "";
         if (open < masked.length() && masked.charAt(open) == '(') {
-            int close = matchingParenthesis(masked, open);
+            int close = sources.index().closingBracket(open);
             if (close < 0) {
                 return Optional.empty();
             }
@@ -335,78 +343,11 @@ final class AresPolicyAnnotations {
         return before >= 0 && masked.charAt(before) == '.';
     }
 
-    /**
-     * A type that the file declares itself, e.g. {@code @interface Policy}, shadows a type of the same name that an import provides (JLS 6.4.1): a
-     * top-level type in the whole file, a member or local type only within the body that declares it. Where it is shadowed, the simple name does not
-     * refer to Ares.
-     *
-     * @param masked     the source with comments and literals masked
-     * @param simpleName the simple name of a type
-     * @param offset     where the simple name is used
-     * @return whether a type that the file declares shadows the simple name at the offset
-     */
-    static boolean isShadowedAt(String masked, String simpleName, int offset) {
-        Matcher declarations = TYPE_DECLARATION.matcher(masked);
-        while (declarations.find()) {
-            if (declarations.group(2).equals(simpleName) && isInScopeOf(masked, declarations.start(), offset)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * @return whether the offset lies in the scope of the declaration that starts at {@code declarationStart}: the whole file for a top-level declaration,
-     *         otherwise the body that contains it
-     */
-    private static boolean isInScopeOf(String masked, int declarationStart, int offset) {
-        int scopeStart = enclosingOpeningBrace(masked, declarationStart);
-        if (scopeStart < 0) {
-            return true;
-        }
-        int scopeEnd = matchingBrace(masked, scopeStart);
-        return offset > scopeStart && (scopeEnd < 0 || offset < scopeEnd);
-    }
-
-    /**
-     * @return the offset of the innermost brace that is open at the offset; -1 at the top level of the file
-     */
-    private static int enclosingOpeningBrace(String masked, int offset) {
-        int depth = 0;
-        for (int index = offset - 1; index >= 0; index--) {
-            char character = masked.charAt(index);
-            if (character == '}') {
-                depth++;
-            }
-            else if (character == '{') {
-                if (depth == 0) {
-                    return index;
-                }
-                depth--;
-            }
-        }
-        return -1;
-    }
-
-    /**
-     * @return the offset of the brace that closes the one at {@code open}, or -1 if there is none
-     */
-    static int matchingBrace(String masked, int open) {
-        return matchingBracket(masked, open, '{', '}');
-    }
-
-    private static boolean simpleNameRefersToAres(String masked) {
-        boolean importsAresPolicy = false;
-        boolean importsOtherPolicy = false;
-        for (String imported : singleTypeImports(masked)) {
-            if (ARES_POLICY.equals(imported)) {
-                importsAresPolicy = true;
-            }
-            else if (imported.endsWith(".Policy")) {
-                importsOtherPolicy = true;
-            }
-        }
-        return importsAresPolicy || (!importsOtherPolicy && wildcardImports(masked).contains(ARES_POLICY.substring(0, ARES_POLICY.lastIndexOf('.'))));
+    private static boolean simpleNameRefersToAres(JavaSourceIndex index) {
+        List<String> imported = index.importedTypes("Policy");
+        boolean importsAresPolicy = imported.contains(ARES_POLICY);
+        boolean importsOtherPolicy = imported.stream().anyMatch(type -> !ARES_POLICY.equals(type));
+        return importsAresPolicy || (!importsOtherPolicy && index.importsOnDemand(ARES_POLICY.substring(0, ARES_POLICY.lastIndexOf('.'))));
     }
 
     /**
@@ -435,36 +376,9 @@ final class AresPolicyAnnotations {
     }
 
     /**
-     * @return the offset of the parenthesis that closes the one at {@code open}, or -1 if there is none
-     */
-    static int matchingParenthesis(String masked, int open) {
-        return matchingBracket(masked, open, '(', ')');
-    }
-
-    /**
-     * @return the offset of the {@code closing} bracket that closes the {@code opening} one at {@code open}, counting nested pairs, or -1 if there is none
-     */
-    private static int matchingBracket(String masked, int open, char opening, char closing) {
-        int depth = 0;
-        for (int index = open; index < masked.length(); index++) {
-            char character = masked.charAt(index);
-            if (character == opening) {
-                depth++;
-            }
-            else if (character == closing) {
-                depth--;
-                if (depth == 0) {
-                    return index;
-                }
-            }
-        }
-        return -1;
-    }
-
-    /**
      * The same source three times, with equal offsets: as written, without comments, and with comments and literal contents masked.
      */
-    private record Sources(String original, String withoutComments, String masked) {
+    private record Sources(String original, String withoutComments, String masked, JavaSourceIndex index) {
     }
 
     /**
