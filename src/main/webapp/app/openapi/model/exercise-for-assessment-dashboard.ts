@@ -8,6 +8,7 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { DueDateStat } from './due-date-stat';
 import type { IncludedInOverallScore } from './included-in-overall-score';
 import type { ExampleSubmissionForAssessmentDashboard } from './example-submission-for-assessment-dashboard';
 import type { TutorParticipationForAssessmentDashboard } from './tutor-participation-for-assessment-dashboard';
@@ -24,7 +25,9 @@ export interface ExerciseForAssessmentDashboard {
     secondCorrectionEnabled?: boolean;
     averageRating?: number;
     numberOfRatings?: number;
-    numberOfAssessmentsOfCorrectionRounds?: Array<any>;
+    numberOfSubmissions?: DueDateStat;
+    totalNumberOfAssessments?: DueDateStat;
+    numberOfAssessmentsOfCorrectionRounds?: Array<DueDateStat>;
     numberOfComplaints?: number;
     numberOfOpenComplaints?: number;
     numberOfMoreFeedbackRequests?: number;

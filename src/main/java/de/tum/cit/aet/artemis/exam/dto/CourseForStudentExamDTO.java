@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * falls back to 2000 and silently blocks longer complaints on courses configured above that), and
  * {@code complaint-request} / {@code complaint-response} render an existing complaint with both limits as required
  * inputs. {@code athenaFormativeFeedbackEnabled} is read by {@code exam-request-ai-feedback-button.component} to
- * gate the test-exam AI feedback button on the course-level Athena formative feedback setting.
+ * gate the practice-exam AI feedback button on the course-level Athena formative feedback setting.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record CourseForStudentExamDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, Integer accuracyOfScores, int maxComplaintTextLimit,

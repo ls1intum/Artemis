@@ -11,12 +11,13 @@ import { TumAetUiPanelComponent } from '@tumaet/ui-angular/panel';
 import { TumAetUiSelectButtonComponent } from '@tumaet/ui-angular/select-button';
 import { TumAetUiTableDirective, TumAetUiTableSortEvent, TumAetUiTableSortableColumnComponent } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTableLayoutComponent } from '@tumaet/ui-angular/table-layout';
-import { faSync } from '@fortawesome/free-solid-svg-icons';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { CourseIngestionDashboardService } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.service';
-import { IngestionCoverage, IngestionCoverageStatus } from 'app/admin/course-ingestion-dashboard/course-ingestion-dashboard.model';
+import { IngestionCoverage } from 'app/openapi/model/ingestion-coverage';
+import { IngestionCoverageStatus } from 'app/openapi/model/ingestion-coverage-status';
 
 /** The metadata entity types, in the order shown under the "Entity metadata" column group. */
 const METADATA_TYPES = ['exercise', 'lecture', 'lecture_unit', 'exam', 'faq', 'channel', 'course'] as const;
@@ -286,7 +287,7 @@ export class CourseIngestionCoverageTableComponent implements OnInit {
      * or present) and the semantic colour (danger when something is missing, success when complete, muted when empty).
      */
     protected cell(row: IngestionCoverage, type: string): { text: string; class: string } {
-        const count = row.typeCounts.find((entry) => entry.type === type);
+        const count = (row.typeCounts ?? []).find((entry) => entry.type === type);
         if (!count || (count.expected === 0 && count.indexed === 0)) {
             return { text: '–', class: 'text-muted-color' };
         }

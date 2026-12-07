@@ -31,7 +31,12 @@ describe('Exercise Group Service', () => {
             id: 3,
             title: 'Group',
             isMandatory: true,
-            exam: { id: 2, examMode: 'TEST', exampleSolutionPublicationDate: '2026-01-02T03:04:05Z', course: { id: 1, defaultProgrammingLanguage: 'JAVA', accuracyOfScores: 2 } },
+            exam: {
+                id: 2,
+                examMode: 'PRACTICE',
+                exampleSolutionPublicationDate: '2026-01-02T03:04:05Z',
+                course: { id: 1, defaultProgrammingLanguage: 'JAVA', accuracyOfScores: 2 },
+            },
         });
 
         expect(Object.keys(group?.exam ?? {}).sort()).toEqual(['course', 'examMode', 'exampleSolutionPublicationDate', 'id']);
@@ -41,7 +46,7 @@ describe('Exercise Group Service', () => {
         expect(group?.title).toBe('Group');
         expect(group?.isMandatory).toBe(true);
         expect(group?.exam?.id).toBe(2);
-        expect(group?.exam?.examMode).toBe(ExamMode.TEST);
+        expect(group?.exam?.examMode).toBe(ExamMode.PRACTICE);
         // as the server sent it: the old client left the string in place
         expect(group?.exam?.exampleSolutionPublicationDate).toBe('2026-01-02T03:04:05Z');
         expect(group?.exam?.course?.id).toBe(1);

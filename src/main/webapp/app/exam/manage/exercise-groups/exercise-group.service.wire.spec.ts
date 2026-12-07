@@ -22,7 +22,7 @@ describe('ExerciseGroupService.find wire contract', () => {
         isMandatory: false,
         exam: {
             id: 2,
-            examMode: 'TEST_WITH_SUPERVISED_SESSION',
+            examMode: 'PRACTICE_WITH_SUPERVISED_SESSION',
             exampleSolutionPublicationDate: '2026-03-04T10:15:30.123Z',
             course: { id: 1, defaultProgrammingLanguage: 'PYTHON', accuracyOfScores: 2 },
         },

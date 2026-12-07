@@ -16,7 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * The only consumer is the exam-import modal table ({@code exam-import.component}, via
  * {@code ExamImportPagingService}). Each row renders exactly four fields: {@code exam.id} (# column and
  * search-highlight), {@code exam.title}, {@code exam.course.title} (Course column), and {@code exam.examMode}
- * (real-vs-test-exam badge). On "Import" / "Select exercise group" the row is used only by {@code exam.id} to route to
+ * (real-vs-practice-exam badge). On "Import" / "Select exercise group" the row is used only by {@code exam.id} to route to
  * the detail import fetch ({@link ExamResource#getExamForImportWithExercises}); no other field is read off the paged
  * row. The paged results are not passed through the exam response converter, so no course access-rights / date fields
  * are needed here.

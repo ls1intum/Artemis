@@ -32,6 +32,7 @@ api/hyperion-programming-variant-api.ts
 api/hyperion-quiz-question-generation-api.ts
 api/hyperion-quiz-question-pool-api.ts
 api/ingestion-browser-api.ts
+api/ingestion-coverage-api.ts
 api/lecture-api.ts
 api/lecture-transcription-api.ts
 api/lecture-unit-api.ts
@@ -181,6 +182,7 @@ model/drop-location-create.ts
 model/drop-location-from-editor.ts
 model/drop-location-re-evaluate.ts
 model/drop-location.ts
+model/due-date-stat.ts
 model/entity-deletion-progress.ts
 model/entity-deletion-status.ts
 model/entity-deletion-type.ts
@@ -326,11 +328,15 @@ model/grading-scale.ts
 model/hidden-page-info.ts
 model/hyperion-course-settings.ts
 model/included-in-overall-score.ts
+model/index-overview.ts
+model/indexed-collection-count.ts
 model/indexed-content-object.ts
 model/indexed-content-presence.ts
 model/indexed-entity-record.ts
 model/indexed-entity.ts
 model/inferred-competency.ts
+model/ingestion-coverage-status.ts
+model/ingestion-coverage.ts
 model/ingestion-type-count.ts
 model/initial-commit-author-mode.ts
 model/initialization-state.ts
@@ -486,6 +492,7 @@ model/quiz-question-pool-review.ts
 model/quiz-question-pool-selection-candidate.ts
 model/quiz-question-pool-selection-request.ts
 model/quiz-question-pool-selection.ts
+model/quiz-question-pool-toggle.ts
 model/quiz-question-re-evaluate.ts
 model/quiz-question-refinement-failure.ts
 model/quiz-question-refinement-request.ts

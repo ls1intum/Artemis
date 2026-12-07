@@ -12,7 +12,7 @@
  * StudentExamApi - API service
  * @generated from OpenAPI specification
  */
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ExamAttendanceCheckEvent } from '../model/exam-attendance-check-event';
@@ -24,6 +24,7 @@ import { ExamExerciseStartPreparationStatus } from '../model/exam-exercise-start
 import { StudentExamWithGrade } from '../model/student-exam-with-grade';
 import { StudentExamForSummary } from '../model/student-exam-for-summary';
 import { SubmitStudentExam } from '../model/submit-student-exam';
+import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
 export class StudentExamApi {
@@ -113,11 +114,15 @@ export class StudentExamApi {
      *
      * @param courseId
      * @param examId
+     * @param studentExamId
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    getExamLiveEvents(courseId: number, examId: number, options?: import('./request-options').RequestOptions): Observable<Array<GetExamLiveEvents200ResponseInner>> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events`;
-        return this.http.get<Array<GetExamLiveEvents200ResponseInner>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
+    getExamLiveEvents(courseId: number, examId: number, studentExamId?: number, options?: import('./request-options').RequestOptions): Observable<HttpResponse<Array<GetExamLiveEvents200ResponseInner>>> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'studentExamId', studentExamId);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/exam/courses/${courseId}/exams/${examId}/student-exams/live-events${queryString ? `?${queryString}` : ''}`;
+        return this.http.get<Array<GetExamLiveEvents200ResponseInner>>(url, { ...(options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) }), observe: 'response' });
     }
 
     /**
@@ -190,7 +195,7 @@ export class StudentExamApi {
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
     getStudentExamsForCoursePerUser(courseId: number, options?: import('./request-options').RequestOptions): Observable<Array<StudentExam>> {
-        const url = `${this.basePath}/api/exam/courses/${courseId}/test-exams-per-user`;
+        const url = `${this.basePath}/api/exam/courses/${courseId}/practice-exams-per-user`;
         return this.http.get<Array<StudentExam>>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

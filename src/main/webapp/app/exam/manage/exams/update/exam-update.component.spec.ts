@@ -511,8 +511,8 @@ describe('ExamUpdateComponent', () => {
         });
 
         it('should show channel name input for test exams', async () => {
-            examWithoutExercises.examMode = ExamMode.TEST;
-            examWithoutExercises.channelName = 'test-exam';
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
+            examWithoutExercises.channelName = 'practice-exam';
             component.ngOnInit();
             await Promise.resolve();
             expect(component.hideChannelNameInput()).toBe(false);
@@ -636,7 +636,7 @@ describe('ExamUpdateComponent', () => {
 
         it('should not calculate the working time for test exams', () => {
             fixture.detectChanges();
-            examWithoutExercises.examMode = ExamMode.TEST;
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
             examWithoutExercises.workingTime = 3600;
             examWithoutExercises.startDate = dayjs().add(0, 'hours');
             examWithoutExercises.endDate = dayjs().add(12, 'hours');
@@ -663,7 +663,7 @@ describe('ExamUpdateComponent', () => {
         });
 
         it('validates the working time for test exams correctly', () => {
-            examWithoutExercises.examMode = ExamMode.TEST;
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
             examWithoutExercises.workingTime = undefined;
             fixture.changeDetectorRef.detectChanges();
             expect(component.validateWorkingTime).toBe(false);
@@ -787,7 +787,7 @@ describe('ExamUpdateComponent', () => {
         });
 
         it('should correctly validate the number of correction rounds in a test Exams', () => {
-            examWithoutExercises.examMode = ExamMode.TEST;
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
             examWithoutExercises.numberOfCorrectionRoundsInExam = 1;
             fixture.changeDetectorRef.detectChanges();
 
@@ -905,7 +905,7 @@ describe('ExamUpdateComponent', () => {
             fixture.detectChanges();
 
             // Set up exam as a test exam with a long exam window
-            examWithoutExercises.examMode = ExamMode.TEST;
+            examWithoutExercises.examMode = ExamMode.PRACTICE;
             examWithoutExercises.startDate = dayjs().add(0, 'hours');
             examWithoutExercises.endDate = dayjs().add(35, 'days'); // Long exam window
 

@@ -19,7 +19,6 @@ You can execute server tests with the following commands:
 * Execute all tests (PostgreSQL, default): `./gradlew test -x webapp`
 * Execute tests with a coverage report: `./gradlew test jacocoTestReport -x webapp`
 * Run a single test: `./gradlew test --tests ExamIntegrationTest -x webapp`
-* Execute all tests against H2 (in-memory, no Docker needed, for quick local iteration): `./gradlew test -x webapp -Dzonky.test.database.type=H2`
 * Verify code coverage (after tests): `./gradlew jacocoTestCoverageVerification -x webapp`
 
 The code coverage thresholds are defined in [jacoco.gradle](https://github.com/ls1intum/Artemis/blob/develop/gradle/jacoco.gradle).

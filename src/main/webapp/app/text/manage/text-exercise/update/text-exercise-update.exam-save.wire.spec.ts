@@ -32,7 +32,7 @@ vi.mock('monaco-editor', () => ({
 import { TestBed } from '@angular/core/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, Data, Params, UrlSegment, provideRouter } from '@angular/router';
+import { ActivatedRoute, Data, Params, UrlSegment, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, Observable, of } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MockComponent, MockDirective } from 'ng-mocks';
@@ -44,6 +44,7 @@ import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 
 import { TextExerciseUpdateComponent } from 'app/text/manage/text-exercise/update/text-exercise-update.component';
 import { TextExercise } from 'app/text/shared/entities/text-exercise.model';
+import { TextExerciseService } from 'app/text/manage/text-exercise/service/text-exercise.service';
 import { Course } from 'app/course/shared/entities/course.model';
 import { ExerciseMode } from 'app/exercise/shared/entities/exercise/exercise.model';
 import { TeamAssignmentConfig } from 'app/exercise/shared/entities/team/team-assignment-config.model';
@@ -86,6 +87,7 @@ import { ExerciseGroupDateNoticeComponent } from 'app/exercise/exercise-group-da
 class MockMarkdownEditorMonacoComponent {
     markdown = input<string>('');
     domainActions = input<unknown[]>([]);
+    flushPendingTextChange = vi.fn();
 }
 
 class MockTitleChannelNameComponent {
@@ -301,12 +303,21 @@ describe('TextExercise exam save wire contract', () => {
         source.id = 55;
         source.title = 'Source';
         source.channelName = 'source';
-        routeData$.next({ textExercise: source });
+        vi.spyOn(TestBed.inject(TextExerciseService), 'find').mockReturnValue(of(new HttpResponse({ body: source })));
+        const route = {
+            params: { courseId: '1', examId: '2', exerciseGroupId: '3', exerciseId: '55' },
+            queryParamMap: convertToParamMap({}),
+            routeConfig: { path: ':examId/exercise-groups/:exerciseGroupId/text-exercises/import/:exerciseId' },
+        } as unknown as ActivatedRouteSnapshot;
+        Object.defineProperty(route, 'pathFromRoot', { value: [route] });
+        let exercise: TextExercise | undefined;
+        (TestBed.inject(TextExerciseResolver).resolve(route) as Observable<TextExercise>).subscribe((resolved) => (exercise = resolved));
+        expectGroupRequest().flush(groupJson);
+
+        routeData$.next({ textExercise: exercise });
         routeUrl$.next([{ path: 'exercise-groups' }, { path: 'text-exercises' }, { path: 'import' }, { path: '55' }] as UrlSegment[]);
         const fixture = TestBed.createComponent(TextExerciseUpdateComponent);
         fixture.detectChanges();
-
-        expectGroupRequest().flush(groupJson);
         await fixture.whenStable();
 
         expect(fixture.componentInstance.textExercise.exerciseGroup).toEqual(groupJson);

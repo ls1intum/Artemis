@@ -10,7 +10,8 @@ import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamUserApi } from 'app/openapi/api/exam-user-api';
 import { AlertService } from 'app/foundation/service/alert.service';
-import { faCheck, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faXmark } from '@fortawesome/free-solid-svg-icons/faXmark';
 import { ArtemisServerDateService } from 'app/foundation/service/server-date.service';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
@@ -53,7 +54,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     exam!: Exam;
     predicate = signal<string>('id');
     ascending = signal<boolean>(true);
-    readonly isTestExam = signal(false);
+    readonly isPracticeExam = signal(false);
     allExamUsersAttendanceCheck = signal<ExamUserAttendanceCheck[]>([]);
     readonly uncheckedCount = computed(() => this.allExamUsersAttendanceCheck().filter((user) => user.started && !user.attendanceChecked).length);
     readonly savingAttendance = signal<number | undefined>(undefined);
@@ -86,7 +87,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
             this.exam = exam;
             this.hasExamStarted.set(exam.startDate?.isBefore(this.serverDateService.now()) || false);
             this.scheduleAttendanceDeadline();
-            this.isTestExam.set(!isRealExam(this.exam));
+            this.isPracticeExam.set(!isRealExam(this.exam));
         });
         if (!this.hasExamStarted()) {
             // Nothing can be verified before the start, and the page has to say so instead of loading forever.
@@ -151,7 +152,7 @@ export class ExamStudentsAttendanceCheckComponent implements OnInit, OnDestroy {
     }
 
     setAttendance(examUser: ExamUserAttendanceCheck, value: string) {
-        if (!this.hasExamEnded() || this.isTestExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
+        if (!this.hasExamEnded() || this.isPracticeExam() || !examUser.id || this.isLoading() || this.attendanceReloadFailed() || this.savingAttendance() !== undefined) {
             return;
         }
         if (value !== 'true' && value !== 'false') {

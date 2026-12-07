@@ -33,4 +33,5 @@ export interface TutorialGroupSummary {
     courseTitle?: string;
     nextSession?: TutorialGroupSummarySession;
     averageAttendance?: number;
+    attendancePercentage?: number;
 }

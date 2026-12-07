@@ -2,9 +2,9 @@ package de.tum.cit.aet.artemis;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,13 +17,14 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Profile;
 
+import de.tum.cit.aet.artemis.core.config.OpenApiSchemaReferences;
 import de.tum.cit.aet.artemis.core.security.allowedScopes.AllowedScopes;
 import io.swagger.v3.oas.models.Components;
+import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
-import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
@@ -37,7 +38,7 @@ import io.swagger.v3.oas.models.servers.Server;
  * Configuration class for OpenAPI Spec customization.
  * <p>
  * This class customizes the OpenAPI schema to:
- * - Remove "DTO" suffixes from schema names and properties.
+ * - Remove "DTO" suffixes from schema names and from every reference to them.
  * - Adjust response schemas to use a binary format for CSV responses.
  * - Set application metadata such as title, version, and contact information.
  */
@@ -51,8 +52,6 @@ public class OpenAPIConfiguration {
     private static final String OK_STATUS_CODE = "200";
 
     private static final int RESOURCE_NUMBER_OF_CHARACTERS = 9;
-
-    private static final int DTO_NUMBER_OF_CHARACTERS = 3;
 
     private static final String AGENT_API_GROUP = "agent";
 
@@ -79,15 +78,11 @@ public class OpenAPIConfiguration {
      * </p>
      * <ul>
      * <li>Set the API title, version, and contact information on the OpenAPI {@link Info} object.</li>
-     * <li>Filter component schemas to only include those ending in “Dto”, strip the “Dto” suffix
-     * from their schema names, and remove the “Dto” suffix from all property names within those schemas.</li>
-     * <li>Iterate over all paths and operations to:
-     * <ul>
-     * <li>Remove the “Dto” suffix from any response schemas.</li>
-     * <li>Remove the “Dto” suffix from any request-body schemas, if present.</li>
+     * <li>Keep the component schemas that are DTOs and strip the “DTO” suffix from their names, and keep enum schemas under their own name,
+     * see {@link OpenApiSchemaReferences}. Every {@code $ref} of the document, wherever it is, follows the new name.</li>
      * <li>Remove any resource-name suffix from operation tags.</li>
-     * </ul>
-     * </li>
+     * <li>Log the references that point at a schema that is not in the document, because their schema is neither a DTO nor an enum. The generation of the
+     * specification fails on such a reference inside a schema or a parameter, see {@code pruneOpenApiSpec}.</li>
      * </ul>
      *
      * @return an {@link OpenApiCustomizer} that will apply the above transformations
@@ -99,87 +94,41 @@ public class OpenAPIConfiguration {
             openApi.info(new Info().title("Artemis Application Server API").version(version).contact(new Contact().email("krusche@tum.de").name("Stephan Krusche")));
 
             if (components != null && components.getSchemas() != null) {
-                Map<String, Schema> schemas = filterForSchemasWithDtoSuffixAndStripSuffix(components);
-                removeDtoSuffixFromAttributeNames(schemas);
-
-                components.setSchemas(schemas);
+                Map<String, String> specificationNames = OpenApiSchemaReferences.specificationNames(components.getSchemas());
+                OpenApiSchemaReferences.renameReferences(openApi, specificationNames);
+                components.setSchemas(keepRenamedSchemas(components.getSchemas(), specificationNames));
             }
             else {
                 log.warn("Components or Schemas are null in OpenAPI configuration.");
             }
+            logUnresolvedReferences(openApi);
 
             Paths paths = openApi.getPaths();
             if (paths == null) {
                 log.warn("Paths are null in OpenAPI configuration.");
                 return;
             }
-            paths.forEach((path, pathItem) -> {
-                pathItem.readOperations().forEach(operation -> {
-                    removeDtoSuffixFromResponseSchemas(operation);
-                    removeDtoSuffixFromRequestBodyIfExisting(operation);
-
-                    removeResourceSuffixFromTags(operation);
-                });
-            });
+            paths.forEach((path, pathItem) -> pathItem.readOperations().forEach(OpenAPIConfiguration::removeResourceSuffixFromTags));
         };
     }
 
-    private void removeDtoSuffixFromResponseSchemas(Operation operation) {
-        ApiResponses responses = operation.getResponses();
-        if (responses == null) {
-            return;
-        }
-        responses.forEach((responseCode, response) -> {
-            Content content = response.getContent();
-            if (content == null) {
-                log.warn("Response with code {} has no content.", responseCode);
-                return;
+    private static Map<String, Schema> keepRenamedSchemas(Map<String, Schema> schemas, Map<String, String> specificationNames) {
+        Map<String, Schema> keptSchemas = new LinkedHashMap<>();
+        schemas.forEach((springdocName, schema) -> {
+            String specificationName = specificationNames.get(springdocName);
+            if (specificationName != null) {
+                schema.setName(specificationName);
+                keptSchemas.put(specificationName, schema);
             }
-            content.forEach((contentType, mediaType) -> {
-                if (mediaType != null && mediaType.getSchema() != null) {
-                    removeDTOSuffixesFromSchemaRecursively(mediaType.getSchema());
-                }
-                else {
-                    log.warn("MediaType or Schema is null for content type: {}", contentType);
-                }
-            });
         });
+        return keptSchemas;
     }
 
-    private void removeDtoSuffixFromAttributeNames(Map<String, Schema> schemas) {
-        schemas.forEach((key, value) -> {
-            removeDTOSuffixesFromSchemaRecursively(value);
-        });
-    }
-
-    /**
-     * Keeps the DTO schemas without their suffix, and the enum schemas under their own name. The specification is generated with
-     * {@code enums-as-ref}, so a DTO refers to an enum it uses instead of repeating its values, and the client gets one type per enum.
-     */
-    private static Map<String, Schema> filterForSchemasWithDtoSuffixAndStripSuffix(Components components) {
-        return components.getSchemas().entrySet().stream().filter(entry -> entry.getKey().endsWith("DTO") || isEnumSchema(entry.getValue()))
-                .collect(Collectors.toMap(entry -> schemaNameWithoutDtoSuffix(entry.getKey()), entry -> {
-                    Schema<?> schema = entry.getValue();
-                    schema.setName(schemaNameWithoutDtoSuffix(entry.getKey()));
-                    return schema;
-                }));
-    }
-
-    private static boolean isEnumSchema(Schema<?> schema) {
-        return schema.getEnum() != null && !schema.getEnum().isEmpty() && schema.getProperties() == null;
-    }
-
-    private static String schemaNameWithoutDtoSuffix(String name) {
-        return name.endsWith("DTO") ? name.substring(0, name.length() - DTO_NUMBER_OF_CHARACTERS) : name;
-    }
-
-    private void removeDtoSuffixFromRequestBodyIfExisting(Operation operation) {
-        if (operation.getRequestBody() != null) {
-            var requestBodyContent = operation.getRequestBody().getContent();
-            requestBodyContent.forEach((contentType, mediaType) -> {
-                removeDTOSuffixesFromSchemaRecursively(mediaType.getSchema());
-            });
-        }
+    private static void logUnresolvedReferences(OpenAPI openApi) {
+        OpenApiSchemaReferences.unresolvedReferences(openApi)
+                .forEach((schemaName, locations) -> log.warn(
+                        "The OpenAPI schema {} is referenced at {} place(s) but is not part of the specification, because it is neither a DTO nor an enum. First reference: {}",
+                        schemaName, locations.size(), locations.iterator().next()));
     }
 
     private static void removeResourceSuffixFromTags(Operation operation) {
@@ -193,49 +142,6 @@ public class OpenAPIConfiguration {
                     return false;
                 }
             }).map(tag -> tag.substring(0, tag.length() - RESOURCE_NUMBER_OF_CHARACTERS)).toList());
-        }
-    }
-
-    private void removeDTOSuffixesFromSchemaRecursively(Schema<?> schema) {
-        if (schema == null) {
-            return;
-        }
-
-        if (schema.get$ref() != null && schema.get$ref().endsWith("DTO")) {
-            String newRef = schema.get$ref().substring(0, schema.get$ref().length() - DTO_NUMBER_OF_CHARACTERS);
-            schema.set$ref(newRef);
-            log.debug("Updated $ref from {} to {}", schema.get$ref(), newRef);
-        }
-
-        if (schema.getItems() != null) {
-            removeDTOSuffixesFromSchemaRecursively(schema.getItems());
-        }
-
-        if (schema.getAdditionalProperties() instanceof Schema<?> additionalPropertiesSchema) {
-            removeDTOSuffixesFromSchemaRecursively(additionalPropertiesSchema);
-        }
-
-        if (schema.getProperties() != null) {
-            schema.getProperties().values().forEach(this::removeDTOSuffixesFromSchemaRecursively);
-        }
-
-        if (schema.getAllOf() != null) {
-            schema.getAllOf().forEach(this::removeDTOSuffixesFromSchemaRecursively);
-        }
-
-        if (schema.getAnyOf() != null) {
-            schema.getAnyOf().forEach(this::removeDTOSuffixesFromSchemaRecursively);
-        }
-
-        if (schema.getOneOf() != null) {
-            schema.getOneOf().forEach(this::removeDTOSuffixesFromSchemaRecursively);
-        }
-
-        if (schema.getDiscriminator() != null && schema.getDiscriminator().getMapping() != null) {
-            schema.getDiscriminator().getMapping()
-                    .replaceAll((key, value) -> value != null && value.startsWith("#/components/schemas/") && value.endsWith("DTO")
-                            ? value.substring(0, value.length() - DTO_NUMBER_OF_CHARACTERS)
-                            : value);
         }
     }
 

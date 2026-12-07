@@ -1,8 +1,13 @@
 import { ExamConductionCountsState } from 'app/exam/manage/exams/exam-checklist-component/exam-conduction-counts-state';
 import { Component, OnDestroy, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { faArrowRight, faCheckCircle, faCircleExclamation, faDotCircle, faTimes, faTimesCircle } from '@fortawesome/free-solid-svg-icons';
+import { faArrowRight } from '@fortawesome/free-solid-svg-icons/faArrowRight';
+import { faCheckCircle } from '@fortawesome/free-solid-svg-icons/faCheckCircle';
+import { faCircleExclamation } from '@fortawesome/free-solid-svg-icons/faCircleExclamation';
+import { faDotCircle } from '@fortawesome/free-solid-svg-icons/faDotCircle';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTimesCircle } from '@fortawesome/free-solid-svg-icons/faTimesCircle';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { isActingAsTestExam, isRealExam } from 'app/exam/overview/exam.utils';
+import { isActingAsPracticeExam, isRealExam } from 'app/exam/overview/exam.utils';
 import { ExamChecklistService } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.service';
 import type { ExamChecklist } from 'app/openapi/model/exam-checklist';
 import dayjs from 'dayjs/esm';
@@ -69,7 +74,7 @@ export class ExamStatusComponent implements OnDestroy {
     readonly examReviewState = signal<ExamReviewState>(undefined!);
     readonly examCorrectionState = signal<ExamReviewState>(undefined!);
 
-    readonly isActingAsTestExam = computed(() => isActingAsTestExam(this.exam()));
+    readonly isActingAsPracticeExam = computed(() => isActingAsPracticeExam(this.exam()));
     readonly isRealExam = computed(() => isRealExam(this.exam()));
     readonly maxPointExercises = signal<number>(0);
 
@@ -157,8 +162,8 @@ export class ExamStatusComponent implements OnDestroy {
      * Auxiliary method indicating whether all steps of Exam preparation are done
      */
     private isExamPreparationFinished(): boolean {
-        if (this.isActingAsTestExam()) {
-            // For test exam, only the exerciseConfiguration needs to be performed by the instructor
+        if (this.isActingAsPracticeExam()) {
+            // For practice exam, only the exerciseConfiguration needs to be performed by the instructor
             return this.configuredExercises();
         } else {
             return this.configuredExercises() && this.registeredStudents() && this.generatedStudentExams() && this.preparedExerciseStart();
@@ -170,7 +175,7 @@ export class ExamStatusComponent implements OnDestroy {
      * (PrepareExerciseStart is not mandatory, but highly recommended)
      */
     private isMandatoryPreparationFinished(): boolean {
-        if (this.isActingAsTestExam()) {
+        if (this.isActingAsPracticeExam()) {
             return this.configuredExercises();
         } else {
             return this.configuredExercises() && this.registeredStudents() && this.generatedStudentExams();
@@ -233,8 +238,8 @@ export class ExamStatusComponent implements OnDestroy {
     private setExamPreparation(): void {
         // Step 1.1:
         this.configuredExercises.set(this.areAllExercisesConfigured());
-        // For test exam, only the exerciseConfiguration needs to be performed by the instructor
-        if (!this.isActingAsTestExam()) {
+        // For practice exam, only the exerciseConfiguration needs to be performed by the instructor
+        if (!this.isActingAsPracticeExam()) {
             // Step 1.2
             this.registeredStudents.set(this.examChecklistService.checkAtLeastOneRegisteredStudent(this.exam()));
             // Step 1.3:

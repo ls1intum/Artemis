@@ -82,7 +82,7 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamExists() {
+    void practiceExamExists() {
         assertThatExceptionOfType(EntityNotFoundException.class)
                 .isThrownBy(() -> studentExamAccessService.checkCourseAndExamAccessElseThrow(course1.getId(), -1L, student1, false, true));
 
@@ -95,7 +95,7 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamBelongsToCourse() {
+    void practiceExamBelongsToCourse() {
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> studentExamAccessService.checkCourseAndExamAccessElseThrow(course1.getId(), exam2.getId(), student1, false, true));
 
@@ -108,7 +108,7 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamIsLive() {
+    void practiceExamIsLive() {
         // Exam is not visible.
         Exam examNotStarted = examUtilService.addExamWithUser(course1, student1, false, ZonedDateTime.now().plusHours(1), ZonedDateTime.now().plusHours(2),
                 ZonedDateTime.now().plusHours(3));
@@ -161,7 +161,7 @@ class StudentExamAccessServiceTest extends AbstractSpringIntegrationIndependentT
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testExamIdEqualsExamOfStudentExam() {
+    void practiceExamIdEqualsExamOfStudentExam() {
         StudentExam studentExamNotRelatedToExam1 = examUtilService.addStudentExam(exam2);
         assertThatExceptionOfType(ConflictException.class)
                 .isThrownBy(() -> studentExamAccessService.checkStudentExamAccessElseThrow(course1.getId(), exam1.getId(), studentExamNotRelatedToExam1, student1));

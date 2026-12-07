@@ -41,7 +41,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @param id                         the id of the exam
  * @param title                      the title shown on the exam cover
- * @param examMode                   the mode of the exam (drives the test-exam conduction branch)
+ * @param examMode                   the mode of the exam (drives the practice-exam conduction branch)
  * @param examWithAttendanceCheck    whether an attendance check is enabled (the cover renders the attendance confirmation)
  * @param visibleDate                the date the exam becomes visible
  * @param startDate                  the exam start date (individual end date + waiting-for-start are computed from it)

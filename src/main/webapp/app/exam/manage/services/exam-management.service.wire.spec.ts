@@ -381,7 +381,7 @@ describe('Exam management wire contract', () => {
 
         it('maps the current and upcoming exams of all courses', () => {
             const upcoming = [
-                { id: 5, title: 'Final exam', examMode: 'TEST', course: { id: 7, title: 'Programming' }, visibleDate: DATE(1), startDate: DATE(2), endDate: DATE(3) },
+                { id: 5, title: 'Final exam', examMode: 'PRACTICE', course: { id: 7, title: 'Programming' }, visibleDate: DATE(1), startDate: DATE(2), endDate: DATE(3) },
             ];
             let exams: Exam[] | undefined;
             service.findAllCurrentAndUpcomingExams().subscribe((result) => (exams = bodyOf<Exam[]>(result)));
@@ -389,7 +389,7 @@ describe('Exam management wire contract', () => {
 
             expect(plain(exams)).toEqual(upcoming);
             expectExamDates(exams![0], ['visibleDate', 'startDate', 'endDate']);
-            expect(exams![0].examMode).toBe(ExamMode.TEST);
+            expect(exams![0].examMode).toBe(ExamMode.PRACTICE);
             expect(vi.mocked(accountService.setAccessRightsForCourse).mock.calls[0][0]).toBe(exams![0].course);
         });
 
@@ -636,7 +636,7 @@ describe('Exam management wire contract', () => {
             const exam = new Exam();
             exam.id = 5;
             exam.title = 'Final exam';
-            exam.examMode = ExamMode.TEST;
+            exam.examMode = ExamMode.PRACTICE;
             exam.examWithAttendanceCheck = true;
             exam.visibleDate = dayjs(DATE(1));
             exam.startDate = dayjs(DATE(2));
@@ -666,7 +666,7 @@ describe('Exam management wire contract', () => {
         const expectedUpdateBody = () => ({
             id: 5,
             title: 'Final exam',
-            examMode: 'TEST',
+            examMode: 'PRACTICE',
             examWithAttendanceCheck: true,
             visibleDate: DATE(1),
             startDate: DATE(2),

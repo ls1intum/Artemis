@@ -4,18 +4,18 @@ import java.time.ZonedDateTime;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.core.dto.UserNameDTO;
 import de.tum.cit.aet.artemis.exam.domain.StudentExam;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Shared response projection of a {@link StudentExam}, used by the management/test-run endpoints in
- * {@code StudentExamResource} (student-exams list, working-time update, test-exams-per-user, test-runs list,
+ * {@code StudentExamResource} (student-exams list, working-time update, practice-exams-per-user, test-runs list,
  * create-test-run, toggle-to-submitted/-unsubmitted).
  * <p>
- * {@code user} and {@code exam} are only populated by the factory methods that name them explicitly ({@link #withUser}
- * / {@link #withExam}); {@link #of} leaves both {@code null} (dropped by {@code NON_EMPTY}), mirroring the masking
- * ({@code studentExam.setExam(null)}) or plain non-inclusion that each of these endpoints already applies today.
+ * The test-run list projects its owner directly. For responses built from entities, {@link #withUser} and {@link #withExam}
+ * include the corresponding nested DTO, while {@link #of} leaves both absent.
  * <p>
  * Never touches {@code exercises}, {@code examSessions}, or {@code studentParticipations}: those are lazy
  * associations that are not guaranteed to be fetched by every query backing these endpoints (OSIV is off), and none
@@ -24,6 +24,15 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record StudentExamDTO(@Schema(requiredMode = Schema.RequiredMode.REQUIRED) long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted,
         ZonedDateTime submissionDate, @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean testRun, UserNameDTO user, ExamForStudentExamDTO exam) {
+
+    /**
+     * Constructs a test-run list entry from the selected run and owner columns.
+     */
+    public StudentExamDTO(long id, Integer workingTime, Boolean started, ZonedDateTime startedDate, Boolean submitted, ZonedDateTime submissionDate, Long userId, String login,
+            String firstName, String lastName) {
+        this(id, workingTime, started, startedDate, submitted, submissionDate, true,
+                userId == null ? null : new UserNameDTO(userId, login, User.displayName(firstName, lastName, login)), null);
+    }
 
     /**
      * Converts a StudentExam into a StudentExamDTO without the nested user or exam.

@@ -8,16 +8,19 @@
  * NOTE: This file is auto-generated. Do not edit manually.
  */
 
+import type { DueDateStat } from './due-date-stat';
 import type { TutorLeaderboard } from './tutor-leaderboard';
 
 export interface StatsForDashboard {
     numberOfStudents?: number;
+    numberOfSubmissions?: DueDateStat;
     totalNumberOfAssessments?: number;
     totalNumberOfAssessmentLocks?: number;
     complaintsEnabled?: boolean;
     feedbackRequestEnabled?: boolean;
-    numberOfAssessmentsOfCorrectionRounds?: Array<any>;
-    numberOfLockedAssessmentByOtherTutorsOfCorrectionRound?: Array<any>;
+    numberOfAssessmentsOfCorrectionRounds?: Array<DueDateStat>;
+    numberOfLockedAssessmentByOtherTutorsOfCorrectionRound?: Array<DueDateStat>;
+    numberOfAutomaticAssistedAssessments?: DueDateStat;
     numberOfComplaints?: number;
     numberOfOpenComplaints?: number;
     numberOfMoreFeedbackRequests?: number;

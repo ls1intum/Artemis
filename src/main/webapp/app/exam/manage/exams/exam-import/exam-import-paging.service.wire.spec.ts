@@ -17,8 +17,8 @@ describe('ExamImportPagingService.search wire contract', () => {
     const page = {
         resultsOnPage: [
             { id: 11, title: 'Real exam', examMode: 'REAL', course: { id: 3, title: 'Algorithms', testCourse: true } },
-            { id: 12, examMode: 'TEST_WITH_SUPERVISED_SESSION', course: { id: 4, testCourse: false } },
-            { id: 13, title: 'Test exam', examMode: 'TEST' },
+            { id: 12, examMode: 'PRACTICE_WITH_SUPERVISED_SESSION', course: { id: 4, testCourse: false } },
+            { id: 13, title: 'Test exam', examMode: 'PRACTICE' },
         ],
         numberOfPages: 5,
     };

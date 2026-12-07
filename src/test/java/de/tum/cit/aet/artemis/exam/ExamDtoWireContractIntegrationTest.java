@@ -169,7 +169,8 @@ class ExamDtoWireContractIntegrationTest extends AbstractSpringIntegrationIndepe
     }
 
     private ObjectNode importBody() throws Exception {
-        String start = ZonedDateTime.now().plusDays(10).withNano(0).toString();
+        // an exam has to end before its course
+        String start = ZonedDateTime.now().plusHours(2).withNano(0).toString();
         return (ObjectNode) request.getObjectMapper().readTree("""
                 {"title":"Imported wire exam","examMode":"REAL","examWithAttendanceCheck":false,
                  "visibleDate":"%s","startDate":"%s","endDate":"%s","workingTime":3600,"examMaxPoints":10,
@@ -177,7 +178,7 @@ class ExamDtoWireContractIntegrationTest extends AbstractSpringIntegrationIndepe
                  "startText":"start","endText":"end","confirmationStartText":"cs","confirmationEndText":"ce",
                  "examiner":"Prof","moduleNumber":"IN0001","courseName":"Course","channelName":"imported-wire-exam",
                  "courseId":%d,"exerciseGroups":[{"title":"Group","isMandatory":true,"exercises":[]}]}
-                """.formatted(ZonedDateTime.now().plusDays(9).withNano(0), start, ZonedDateTime.now().plusDays(10).plusHours(1).withNano(0), course.getId()));
+                """.formatted(ZonedDateTime.now().plusHours(1).withNano(0), start, ZonedDateTime.now().plusHours(3).withNano(0), course.getId()));
     }
 
     @Test

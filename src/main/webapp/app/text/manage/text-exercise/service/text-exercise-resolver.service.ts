@@ -1,4 +1,5 @@
 import { exerciseForImportFromFile } from 'app/exercise/import/import-from-file-navigation';
+import { resolveExerciseWithImportDestination } from 'app/exercise/import/resolve-exercise-import-destination';
 import { isExamExerciseRoute } from 'app/exercise/util/exercise-detail-route-context';
 import { ActivatedRouteSnapshot, Resolve, Router } from '@angular/router';
 
@@ -26,14 +27,10 @@ export class TextExerciseResolver implements Resolve<TextExercise> {
      */
     resolve(route: ActivatedRouteSnapshot) {
         if (route.params['exerciseId']) {
-            return (
-                isExamExerciseRoute(route)
-                    ? this.textExerciseService.findForExam(route.params['exerciseId'], true)
-                    : this.textExerciseService.find(route.params['exerciseId'], true)
-            ).pipe(
-                filter((res) => !!res.body),
-                map((textExercise: HttpResponse<TextExercise>) => textExercise.body!),
-            );
+            const source = isExamExerciseRoute(route)
+                ? this.textExerciseService.findForExam(route.params['exerciseId'], true)
+                : this.textExerciseService.find(route.params['exerciseId'], true);
+            return resolveExerciseWithImportDestination(route, source, this.courseService, this.exerciseGroupService);
         } else if (route.params['courseId']) {
             if (route.params['examId'] && route.params['exerciseGroupId']) {
                 return this.exerciseGroupService

@@ -12,7 +12,8 @@ import type { SeatsOfExamRoom } from 'app/openapi/model/seats-of-exam-room';
 import { ExamRoomDistributionApi } from 'app/openapi/api/exam-room-distribution-api';
 import { StudentsRoomDistributionService } from 'app/exam/manage/services/students-room-distribution.service';
 import { ExamUser } from 'app/exam/shared/entities/exam-user.model';
-import { faBan, faChair } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faChair } from '@fortawesome/free-solid-svg-icons/faChair';
 import { RoomForDistributionDTO } from './students-room-distribution.model';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
 

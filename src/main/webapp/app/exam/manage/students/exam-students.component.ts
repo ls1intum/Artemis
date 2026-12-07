@@ -8,30 +8,28 @@ import { Observable, Subject, forkJoin, of } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ActionType } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { Exam } from 'app/exam/shared/entities/exam.model';
-import { isActingAsTestExam } from 'app/exam/overview/exam.utils';
+import { isActingAsPracticeExam } from 'app/exam/overview/exam.utils';
 import { ExamManagementService } from 'app/exam/manage/services/exam-management.service';
 import { AccountService } from 'app/core/auth/account.service';
-import {
-    faChair,
-    faCheck,
-    faCircleInfo,
-    faEye,
-    faFileCirclePlus,
-    faFileExport,
-    faFileImport,
-    faFilePen,
-    faIdCard,
-    faPlay,
-    faThLarge,
-    faTimes,
-    faTriangleExclamation,
-    faUpload,
-    faUser,
-    faUserMinus,
-    faUserPen,
-    faUserPlus,
-    faUserTimes,
-} from '@fortawesome/free-solid-svg-icons';
+import { faChair } from '@fortawesome/free-solid-svg-icons/faChair';
+import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFileCirclePlus } from '@fortawesome/free-solid-svg-icons/faFileCirclePlus';
+import { faFileExport } from '@fortawesome/free-solid-svg-icons/faFileExport';
+import { faFileImport } from '@fortawesome/free-solid-svg-icons/faFileImport';
+import { faFilePen } from '@fortawesome/free-solid-svg-icons/faFilePen';
+import { faIdCard } from '@fortawesome/free-solid-svg-icons/faIdCard';
+import { faPlay } from '@fortawesome/free-solid-svg-icons/faPlay';
+import { faThLarge } from '@fortawesome/free-solid-svg-icons/faThLarge';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
+import { faUpload } from '@fortawesome/free-solid-svg-icons/faUpload';
+import { faUser } from '@fortawesome/free-solid-svg-icons/faUser';
+import { faUserMinus } from '@fortawesome/free-solid-svg-icons/faUserMinus';
+import { faUserPen } from '@fortawesome/free-solid-svg-icons/faUserPen';
+import { faUserPlus } from '@fortawesome/free-solid-svg-icons/faUserPlus';
+import { faUserTimes } from '@fortawesome/free-solid-svg-icons/faUserTimes';
 import dayjs from 'dayjs/esm';
 import { StudentExam } from 'app/exam/shared/entities/student-exam.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -70,7 +68,7 @@ import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { ExamExerciseStartPreparationStatus } from 'app/exam/manage/services/exam-exercise-start-preparation-status.model';
 import { StudentExamWorkingTimeComponent } from 'app/exam/overview/student-exam-working-time/student-exam-working-time.component';
-import { TestExamWorkingTimeComponent } from 'app/exam/overview/test-exam-working-time/test-exam-working-time.component';
+import { PracticeExamWorkingTimeComponent } from 'app/exam/overview/practice-exam-working-time/practice-exam-working-time.component';
 import { ExamChecklistService } from 'app/exam/manage/exams/exam-checklist-component/exam-checklist.service';
 import { buildDbQueryFromTableEvent } from 'app/shared-ui/tum-aet-ui-integration/tumaet-ui-table-request-builder';
 import { ExamStudentDTO, ExamStudentSearch } from 'app/exam/manage/students/exam-student-dto.model';
@@ -109,7 +107,7 @@ const SEARCH_DEBOUNCE_MS = 300;
         ArtemisDatePipe,
         StudentExamStatusComponent,
         StudentExamWorkingTimeComponent,
-        TestExamWorkingTimeComponent,
+        PracticeExamWorkingTimeComponent,
         TumAetUiTableComponent,
         TumAetUiSearchFieldComponent,
         TumAetUiSelectComponent,
@@ -186,7 +184,7 @@ export class ExamStudentsComponent implements OnDestroy {
     readonly hasExamStarted = signal(false);
     readonly hasExamEnded = signal(false);
     readonly isAdmin = signal(false);
-    readonly isTestExam = computed(() => isActingAsTestExam(this.exam()));
+    readonly isPracticeExam = computed(() => isActingAsPracticeExam(this.exam()));
     readonly isLoading = signal(true);
 
     readonly searchUsersForExamFn = (term: string, page: number, size: number): Observable<UserSearchResult> => {
@@ -303,7 +301,7 @@ export class ExamStudentsComponent implements OnDestroy {
         cols.push(
             {
                 field: 'workingTime',
-                headerKey: this.isTestExam() ? 'artemisApp.studentExams.usedWorkingTime' : 'artemisApp.studentExams.workingTime',
+                headerKey: this.isPracticeExam() ? 'artemisApp.studentExams.usedWorkingTime' : 'artemisApp.studentExams.workingTime',
                 sort: true,
                 width: '4rem',
                 templateRef: this.workingTimeTemplate(),

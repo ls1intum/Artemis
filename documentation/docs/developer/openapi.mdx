@@ -2,7 +2,7 @@
 id: openapi
 title: OpenAPI and API-driven Development
 sidebar_label: OpenAPI
-last_reviewed: 2026-11-08
+last_reviewed: 2026-12-06
 ---
 
 import Callout from '../../src/components/Callout/Callout';
@@ -35,6 +35,9 @@ This starts a throwaway server, reads its specification and writes an `openapi.y
 uses port 8080 and its SSH server port 7921. If a development server already uses them, add `-PopenApiServerPort=<port>` and
 `-PopenApiSshPort=<port>` to move it.
 
+The server needs a database, so Docker has to be running. The task starts a throwaway PostgreSQL container on port 55432 and removes it
+afterwards. Add `-PopenApiDatabasePort=<port>` if that port is taken.
+
 ### Generate the Client Files
 
 To generate the client files, run the following command in the root directory:
@@ -54,6 +57,20 @@ The generator returns the full `HttpResponse` for operations that declare a resp
 Every generated service method takes an optional last argument with an `HttpContext` and extra headers, for example `{ context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true) }` to show a failure in place instead of as an alert.
 
 The generated client files are stored in the `src/main/webapp/app/openapi` directory.
+
+### Which Schemas Are Part of the Specification
+
+Only DTOs and the enums they use are part of the specification. A DTO is listed under its name without the `DTO` suffix: `TutorialGroupSummaryDTO` becomes `TutorialGroupSummary`. A generic type that has the name of its type arguments appended, such as `SearchTermPageableSearchDTO<String>`, is called `SearchTermPageableSearchDTOString` and keeps that name.
+An enum that a DTO or a parameter uses is part of the specification under its own name, so the generated client has one type per enum.
+`OpenApiSchemaReferences` decides this in one place and updates every `$ref` of the document accordingly, in request bodies, responses, parameters, headers and schema properties.
+
+An operation whose request or response body is not a DTO is left out of the specification on purpose. A DTO property or a parameter that refers to a type that is neither a DTO nor an enum is different: the property or parameter would disappear from the generated client without any sign of why.
+Therefore `pruneOpenApiSpec` fails and names the type and the first place that refers to it. To fix it:
+
+- let the Java type end with `DTO`, or
+- hide the member with `@Hidden` or `@JsonIgnore`.
+
+A running server logs a warning for every `$ref` that points at a schema that is not in the document, which helps when you read `/api-docs` directly.
 
 ## Quiz Specification Check
 

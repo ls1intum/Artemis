@@ -223,6 +223,11 @@ route uses into the first download. ESLint rejects the root. After a merge that 
 `node supporting_scripts/client/migrate-tum-aet-ui-imports.mjs` to rewrite it. Bootstrap, ng-bootstrap
 and PrimeNG are removed from the client; do not add them again.
 
+Import each FontAwesome icon from its own module for the same reason,
+`import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash'` (and `free-regular-svg-icons`), never from
+the package root. ESLint rejects the root; after a merge, `node supporting_scripts/client/migrate-fontawesome-imports.mjs`
+rewrites it. The build maps the import to an ES module that `pnpm run prebuild` generates.
+
 Choose button severity by the established action family and its context, following
 [Button intent and hierarchy](../../documentation/docs/developer/guidelines/client-theming.mdx#button-intent-and-hierarchy).
 Across the client, preserve blue workflow/navigation/Create/Save, yellow authoring/configuration, cyan
@@ -334,6 +339,16 @@ renders an editor imports from the root. A component that uses `ModelingEditorCo
 the editor with every route that imports it. Inside `@defer` the import is lazy only if the editor component is standalone and the file
 references it nowhere else, such as in a query (`viewChild`) or in the class body. Details:
 [Importing Apollon](../../documentation/docs/developer/guidelines/client-development.mdx#importing-apollon).
+
+## Loading the diagram editor
+
+A page that does not show a diagram must not download the Apollon editor (about 330 KB compressed). Put
+`<jhi-modeling-editor>` and components that create it in `@defer (on idle)` (`on immediate` where it is needed at once), load
+`ApollonEditor` or `UMLDiagramType` with `import()` where code only sometimes needs it, and use `import type` for types. An exam
+prefetches the deferred modeling submission when it starts (best effort: a failure is ignored and the block loads the chunk itself), and
+every deferred block of an exam page has an `@error` block. Code that continues after an `import()` checks that its component still
+exists. In a spec use `DeferBlockBehavior.Manual`. Details:
+[Loading the diagram editor](../../documentation/docs/developer/guidelines/client-development.mdx#loading-the-diagram-editor).
 
 ## Other rules worth knowing
 
