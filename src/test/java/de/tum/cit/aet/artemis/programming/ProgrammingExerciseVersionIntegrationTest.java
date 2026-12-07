@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -49,6 +50,7 @@ import de.tum.cit.aet.artemis.programming.dto.BuildPlanPhasesDTO;
 import de.tum.cit.aet.artemis.programming.dto.CreateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseResetOptionsDTO;
 import de.tum.cit.aet.artemis.programming.dto.ProgrammingExerciseTestCaseDTO;
+import de.tum.cit.aet.artemis.programming.dto.UpdateProgrammingExerciseDTO;
 import de.tum.cit.aet.artemis.programming.test_repository.ProgrammingExerciseTestCaseTestRepository;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseFactory;
 import de.tum.cit.aet.artemis.programming.util.ProgrammingExerciseImportTestService;
@@ -259,6 +261,56 @@ class ProgrammingExerciseVersionIntegrationTest extends AbstractProgrammingInteg
         assertThat(newVersion.getExerciseSnapshot().problemStatement()).isNotEqualTo(originalVersion.getExerciseSnapshot().problemStatement());
         assertThat(newVersion.getExerciseSnapshot().problemStatement()).isEqualTo(newStatement);
 
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void createUsesCoursePointPrecision() throws Exception {
+        course.setAccuracyOfScores(5);
+        courseRepository.saveAndFlush(course);
+        var exercise = ProgrammingExerciseFactory.generateProgrammingExercise(ZonedDateTime.now().minusDays(1), ZonedDateTime.now().plusDays(7), course);
+        exercise.setShortName("precision");
+        exercise.setTitle("Precision");
+        var buildConfig = ProgrammingExerciseFactory.generateGradleBuildConfig();
+        var endpoint = "/api/programming/programming-exercises/setup";
+
+        exercise.setMaxPoints(1.123456);
+        request.post(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), HttpStatus.BAD_REQUEST);
+        exercise.setMaxPoints(1.12345);
+        var created = request.postWithResponseBody(endpoint, CreateProgrammingExerciseDTO.of(exercise, buildConfig), ProgrammingExercise.class, HttpStatus.CREATED);
+        assertThat(created.getMaxPoints()).isEqualTo(1.12345);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void updatesAllowUnchangedLegacyPointsAndValidateEachChangedValue(boolean reEvaluate) throws Exception {
+        var updateEndpoint = "/api/programming/programming-exercises";
+        var buildConfig = programmingExerciseUtilService.buildConfigOf(programmingExercise);
+        course.setAccuracyOfScores(2);
+        courseRepository.saveAndFlush(course);
+        programmingExercise.setMaxPoints(10.25);
+        programmingExercise.setBonusPoints(0.25);
+        request.put(updateEndpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
+
+        course.setAccuracyOfScores(0);
+        courseRepository.saveAndFlush(course);
+        var endpoint = updateEndpoint + (reEvaluate ? "/" + programmingExercise.getId() + "/re-evaluate?deleteFeedback=false" : "");
+
+        programmingExercise.setTitle("Retains legacy precision");
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
+        var stored = programmingExerciseRepository.findByIdElseThrow(programmingExercise.getId());
+        assertThat(stored.getTitle()).isEqualTo("Retains legacy precision");
+        assertThat(stored.getMaxPoints()).isEqualTo(10.25);
+        assertThat(stored.getBonusPoints()).isEqualTo(0.25);
+
+        programmingExercise.setBonusPoints(0.5);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        programmingExercise.setBonusPoints(0.0);
+        programmingExercise.setMaxPoints(11.5);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.BAD_REQUEST);
+        programmingExercise.setMaxPoints(11.0);
+        request.put(endpoint, UpdateProgrammingExerciseDTO.of(programmingExercise, buildConfig), HttpStatus.OK);
     }
 
     @Test

@@ -523,7 +523,7 @@ public class ExamService {
         var studentResults = new ArrayList<ExamScoresDTO.StudentResultDTO>();
         var gradesByUser = examGrades.stream().collect(Collectors.groupingBy(ExamGradeScoreDTO::userId, Collectors.toSet()));
 
-        // Resolve the participations of every student exam first. A test exam loads its participations individually,
+        // Resolve the participations of every student exam first. A practice exam loads its participations individually,
         // and they have to be part of the preload below as much as the regular ones.
         Map<Long, List<StudentParticipation>> participationsByStudentExamId = new LinkedHashMap<>();
         for (StudentExam studentExam : studentExams) {
@@ -605,7 +605,7 @@ public class ExamService {
                 inputs.pendingExerciseIds());
     }
 
-    /** Selects exactly the automatically assessed exercises and participations of a test-exam attempt for every score audience. */
+    /** Selects exactly the automatically assessed exercises and participations of a practice-exam attempt for every score audience. */
     private ExamResultInputs selectExamResultInputs(StudentExam studentExam, Set<ExamGradeScoreDTO> grades, List<StudentParticipation> participations) {
         var exercises = studentExam.getExercises().stream().filter(Objects::nonNull).toList();
         if (studentExam.getExamMode().isReal()) {
@@ -729,7 +729,7 @@ public class ExamService {
             User targetUser = userRepository.findByIdWithAuthoritiesElseThrow(studentId);
             StudentExam studentExam;
             if (!sourceExam.getExamMode().isReal()) {
-                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findStudentExamsForTestExamsByUserIdAndExamId(studentId, examId)).get(studentId);
+                var latest = latestSubmittedPracticeAttempts(studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(studentId, examId)).get(studentId);
                 if (latest == null) {
                     return Map.of();
                 }
@@ -741,7 +741,7 @@ public class ExamService {
             }
 
             StudentExamWithGradeDTO studentExamWithGradeDTO = getStudentExamGradesForSummary(targetUser, studentExam,
-                    authorizationCheckService.isAtLeastInstructorInCourse(studentExam.getExam().getCourse(), targetUser));
+                    authorizationCheckService.isAtLeastInstructorInCourse(sourceExam.getCourse(), targetUser));
             var studentResult = studentExamWithGradeDTO.studentResult();
             return Map.of(studentId, new BonusSourceScore(new BonusSourceResultDTO(studentResult.overallPointsAchieved(), studentResult.mostSeverePlagiarismVerdict(), null, null,
                     Boolean.TRUE.equals(studentResult.submitted())), studentResult.maxPoints()));
@@ -890,7 +890,7 @@ public class ExamService {
      */
     public void fetchParticipationsSubmissionsAndResultsForExam(StudentExam studentExam, ExamReadAudience audience) {
 
-        // 1st: fetch participations, with latest submissions and results (a distinction for test runs, real exams and test exams is done within the following method)
+        // 1st: fetch participations, with latest submissions and results (a distinction for test runs, real exams and practice exams is done within the following method)
         var participations = studentParticipationRepository.findByStudentExamWithEagerLatestSubmissionResult(studentExam, false);
 
         // 2nd: fetch all submitted answers for quizzes
@@ -1744,7 +1744,7 @@ public class ExamService {
      * After updating the working times, it saves the changes and, if the exam is already visible, notifies both the students and relevant instances about the update.
      *
      * @param exam                       The exam entity for which the student exams and exercises need to be updated and rescheduled. The student exams must be already loaded.
-     * @param originalRegularWorkingTime The regular working time before the change: the duration for real exams, or the configured working time for test exams.
+     * @param originalRegularWorkingTime The regular working time before the change: the duration for real exams, or the configured working time for practice exams.
      * @param workingTimeChange          The change to the regular working time, in seconds; positive extends and negative reduces it.
      */
     public void updateStudentExamsAndRescheduleExercises(Exam exam, int originalRegularWorkingTime, int workingTimeChange) {

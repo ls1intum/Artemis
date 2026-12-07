@@ -39,7 +39,6 @@ import de.tum.cit.aet.artemis.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.artemis.core.security.SecurityUtils;
 import de.tum.cit.aet.artemis.core.service.AuthorizationCheckService;
 import de.tum.cit.aet.artemis.exercise.domain.Exercise;
-import de.tum.cit.aet.artemis.exercise.domain.InitializationState;
 import de.tum.cit.aet.artemis.exercise.domain.Submission;
 import de.tum.cit.aet.artemis.exercise.domain.SubmissionType;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
@@ -210,7 +209,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
         });
 
         if (participation instanceof ProgrammingExerciseStudentParticipation programmingExerciseStudentParticipation
-                && (participation.getBuildPlanId() == null || !participation.getInitializationState().hasCompletedState(InitializationState.INITIALIZED))) {
+                && programmingExerciseStudentParticipation.needsResumeForBuild()) {
             // the build plan was deleted before, e.g. due to cleanup, therefore we need to reactivate the build plan by resuming the participation
             // This is needed as a request using a custom query is made using the ProgrammingExerciseRepository, but the user is not authenticated
             // as the VCS-server performs the request
@@ -542,11 +541,31 @@ public class ProgrammingSubmissionService extends SubmissionService {
         return (ProgrammingSubmission) manualResult.getSubmission();
     }
 
+    /**
+     * Finds the submission of the given participation that already holds the manual result of the given correction round.
+     * <p>
+     * The manual result of a programming participation does not necessarily live on the submission a tutor asked for: it is attached to the submission of the latest commit,
+     * and a retriggered build or a later commit creates a newer submission for the same commit or participation while a link or dashboard still points to the older one.
+     * Whether a correction round is taken is therefore a property of the participation.
+     *
+     * @param participationId the id of the programming participation
+     * @param correctionRound the correction round
+     * @return the submission with its results, their feedback, assessors and assessment notes, or empty if no manual result exists for the correction round (any more)
+     */
+    public Optional<ProgrammingSubmission> findSubmissionWithManualResultOfCorrectionRound(long participationId, int correctionRound) {
+        // A cancellation deletes the result without a lock, so the result found by the first query can be gone when the submission is loaded. Such a round counts as not
+        // taken: the callers then create a new result instead of dereferencing a result that does not exist or returning an assessment without a lock.
+        return resultRepository.findSubmissionIdsWithManualResultByParticipationIdAndCorrectionRound(participationId, correctionRound).stream().findFirst()
+                .map(programmingSubmissionRepository::findByIdWithResultsFeedbacksAssessorAndAssessmentNote)
+                .filter(holder -> holder.getResultForCorrectionRound(correctionRound) != null);
+    }
+
     // TODO SE: explain in what context this method is even called
 
     /**
-     * Locks the programmingSubmission submission. If the submission only has automatic results, and no manual,
-     * create a new manual result. In the second correction round add a second manual result to the submission
+     * Locks the programmingSubmission submission. If the participation has no manual result for the correction round yet, create one on the submission of the latest commit,
+     * copying the automatic feedback (first round) or the feedback of the previous round. If the correction round is already taken, nothing is created and the existing result
+     * is returned, wherever it lives, so that locking is idempotent per participation and correction round.
      *
      * @param submission      the submission to lock
      * @param correctionRound the correction round for the assessment
@@ -556,30 +575,20 @@ public class ProgrammingSubmissionService extends SubmissionService {
     // TODO: why do we override this method and why do we not try to reuse the method in the super class?
     public Result lockSubmission(Submission submission, int correctionRound) {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
-        Optional<Result> optionalExistingResult;
-        if (correctionRound == 0 && submission.getLatestResult() != null && AssessmentType.AUTOMATIC == submission.getLatestResult().getAssessmentType()) {
-            // The result of a running multi-container build holds only the feedback of the containers that have finished, so the
-            // assessment starts from the last finished build instead.
-            optionalExistingResult = submission.getResults().stream()
-                    .filter(result -> result != null && AssessmentType.AUTOMATIC == result.getAssessmentType() && !result.isBuildInProgress())
-                    .max(Comparator.comparing(Result::getId));
+        Optional<ProgrammingSubmission> submissionWithResultOfRound = findSubmissionWithManualResultOfCorrectionRound(submission.getParticipation().getId(), correctionRound);
+        if (submissionWithResultOfRound.isPresent()) {
+            ProgrammingSubmission holder = submissionWithResultOfRound.get();
+            Result existingManualResult = holder.getResultForCorrectionRound(correctionRound);
+            existingManualResult.setSubmission(holder);
+            return existingManualResult;
         }
-        else if (correctionRound == 0 && submission.getLatestResult() == null) {
-            // Older programming Exercises have only one result in each submission. One submission for the automatic result, another one for the manual one.
-            // When the assessment of such a submission is cancelled, this leaves behind a programming-submission without any results.
-            // We still want to be able to assess the result-less submission again, so we need to avoid the below else branch, and the following out of bounds Exception.
-            // New automatic results can be easily created by using the "trigger all" feature
-            optionalExistingResult = Optional.empty();
-        }
-        else {
-            optionalExistingResult = Optional.ofNullable(submission.getResultForCorrectionRound(correctionRound - 1));
-        }
-
-        // Create a new manual result and try to reuse the existing submission with the latest commit hash
         ProgrammingSubmission existingSubmission = getOrCreateSubmissionWithLastCommitHashForParticipation((ProgrammingExerciseStudentParticipation) submission.getParticipation(),
                 SubmissionType.MANUAL);
+        Optional<Result> optionalExistingResult = findFeedbackSource((ProgrammingSubmission) submission, existingSubmission, correctionRound);
         Result newResult = saveNewEmptyResult(existingSubmission);
         newResult.setAssessor(userRepository.getUser());
+        // The round the tutor asked for, not the next free round of the submission of the latest commit: the result of an earlier round may live on an older submission.
+        newResult.setCorrectionRound(correctionRound);
         newResult.setAssessmentType(AssessmentType.SEMI_AUTOMATIC);
 
         // Copy automatic feedbacks into the manual result
@@ -612,6 +621,30 @@ public class ProgrammingSubmissionService extends SubmissionService {
         // Make sure that submission is set back after saving
         newResult.setSubmission(existingSubmission);
         return newResult;
+    }
+
+    private Optional<Result> findFeedbackSource(ProgrammingSubmission requested, ProgrammingSubmission target, int correctionRound) {
+        if (correctionRound > 0) {
+            int previousRound = correctionRound - 1;
+            return Optional.ofNullable(target.getResultForCorrectionRound(previousRound))
+                    .or(() -> findSubmissionWithManualResultOfCorrectionRound(target.getParticipation().getId(), previousRound)
+                            .map(holder -> holder.getResultForCorrectionRound(previousRound)));
+        }
+        Result latestBuild = latestResultIgnoringRunningBuild(target);
+        // Older exercises can store the automatic result on a separate submission, sometimes without a commit hash.
+        if (latestBuild == null && (requested.getCommitHash() == null || requested.getCommitHash().equals(target.getCommitHash()))) {
+            latestBuild = latestResultIgnoringRunningBuild(requested);
+        }
+        return Optional.ofNullable(latestBuild).filter(Result::isAutomatic);
+    }
+
+    /**
+     * The latest result of the submission, leaving out the result of a running multi-container build: it holds only the feedback of the containers that have finished, so the
+     * assessment starts from the last finished build instead.
+     */
+    @Nullable
+    private static Result latestResultIgnoringRunningBuild(ProgrammingSubmission submission) {
+        return submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).max(Comparator.comparing(Result::getId)).orElse(null);
     }
 
     /**

@@ -292,6 +292,20 @@ class LocalCIResultProcessingServiceTest {
     }
 
     @Test
+    void aStatisticsRowCreatedByAConcurrentBuildIsUpdatedInstead() {
+        // The template and solution build of an exercise finish together and both see no row: the second insert hits the unique exercise id.
+        afterASuccessfulBuild();
+        when(buildJobRepository.findBuildJobStatisticsByExerciseId(EXERCISE_ID)).thenReturn(new BuildJobStatisticsDTO(42.4, 5L, EXERCISE_ID));
+        when(programmingExerciseBuildStatisticsRepository.findByExerciseId(EXERCISE_ID)).thenReturn(Optional.empty());
+        when(programmingExerciseBuildStatisticsRepository.save(any()))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint uc_exercise_id"));
+
+        resultProcessingService.processResultAsync();
+
+        verify(programmingExerciseBuildStatisticsRepository, org.mockito.Mockito.timeout(2000)).updateStatistics(42L, 5L, EXERCISE_ID);
+    }
+
+    @Test
     void aSuccessfulBuildUpdatesAnAverageThatHasChanged() {
         afterASuccessfulBuild();
         var existing = new ProgrammingExerciseBuildStatistics(EXERCISE_ID, 30L, 5L);

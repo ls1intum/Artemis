@@ -4,8 +4,9 @@
  */
 .code-editor-panel-header {
     align-items: center;
-    min-height: 42px;
-    padding: 0.5rem 0.75rem;
+    box-sizing: border-box;
+    min-height: var(--code-editor-bar-height);
+    padding: 0 0.75rem;
     background-color: var(--code-editor-panel-header-background);
     color: var(--code-editor-panel-header-color);
     border-bottom: 1px solid var(--code-editor-panel-header-border);

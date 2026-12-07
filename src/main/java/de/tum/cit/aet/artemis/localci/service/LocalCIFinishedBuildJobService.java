@@ -71,7 +71,7 @@ public class LocalCIFinishedBuildJobService {
             localCIQueueWebsocketService.ifPresent(service -> {
                 try {
                     buildJobRepository.findWithDataByBuildJobId(savedBuildJob.getBuildJobId()).ifPresent(buildJobWithData -> {
-                        FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobDTO.of(buildJobWithData);
+                        FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobMapper.of(buildJobWithData);
                         service.sendFinishedBuildJobOverWebsocket(finishedBuildJobDTO);
                     });
                 }

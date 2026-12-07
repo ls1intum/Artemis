@@ -172,6 +172,56 @@ describe('OnlineUnitFormComponent', () => {
         expect(onlineUnitFormComponent.descriptionControl?.value).toEqual(resourceDto.description);
     });
 
+    it.each([2048, 2049])('should validate a source with %i characters before submission', async (length) => {
+        onlineUnitFormComponentFixture.detectChanges();
+        onlineUnitFormComponent.nameControl!.setValue('Online resource');
+        const prefix = 'https://example.com/';
+        const source = prefix + 'a'.repeat(length - prefix.length);
+        const sourceInput: HTMLInputElement = onlineUnitFormComponentFixture.nativeElement.querySelector('#source');
+        sourceInput.value = source;
+        sourceInput.dispatchEvent(new Event('input'));
+        onlineUnitFormComponentFixture.detectChanges();
+        await onlineUnitFormComponentFixture.whenStable();
+
+        const overLimit = length > 2048;
+        expect(onlineUnitFormComponent.sourceControl!.hasError('maxlength')).toBe(overLimit);
+        expect(onlineUnitFormComponent.isFormValid()).toBe(!overLimit);
+        const error = onlineUnitFormComponentFixture.nativeElement.querySelector('[jhiTranslate="artemisApp.onlineUnit.createOnlineUnit.sourceMaxLengthValidationError"]');
+        expect(error !== null).toBe(overLimit);
+        const submitButton: HTMLButtonElement = onlineUnitFormComponentFixture.nativeElement.querySelector('#submitButton');
+        expect(submitButton.disabled).toBe(overLimit);
+        const submitted = vi.spyOn(onlineUnitFormComponent.formSubmitted, 'emit');
+        submitButton.click();
+        if (overLimit) {
+            expect(submitted).not.toHaveBeenCalled();
+        } else {
+            expect(submitted).toHaveBeenCalledWith(expect.objectContaining({ source }));
+        }
+    });
+
+    it('should not fetch metadata for an overlong source and should recover at the limit', () => {
+        const fetchMetadata = vi.spyOn(TestBed.inject(OnlineUnitApi), 'getOnlineResource').mockReturnValue(of({}));
+        onlineUnitFormComponentFixture.detectChanges();
+        const prefix = 'https://example.com/';
+        const source = prefix + 'a'.repeat(2048 - prefix.length);
+        onlineUnitFormComponent.sourceControl!.setValue(source + 'a');
+        onlineUnitFormComponent.onLinkChanged();
+        expect(fetchMetadata).not.toHaveBeenCalled();
+
+        onlineUnitFormComponent.sourceControl!.setValue(source);
+        onlineUnitFormComponent.onLinkChanged();
+        expect(fetchMetadata).toHaveBeenCalledExactlyOnceWith(source, 42);
+    });
+
+    it('should reject an overlong source loaded for editing', () => {
+        onlineUnitFormComponentFixture.componentRef.setInput('isEditMode', true);
+        onlineUnitFormComponentFixture.componentRef.setInput('formData', { name: 'Online resource', source: 'https://example.com/' + 'a'.repeat(2049) });
+        onlineUnitFormComponentFixture.detectChanges();
+
+        expect(onlineUnitFormComponent.sourceControl!.hasError('maxlength')).toBe(true);
+        expect(onlineUnitFormComponent.isFormValid()).toBe(false);
+    });
+
     describe('when the item saves itself', () => {
         let changes: UnitFormChange<OnlineUnitFormData>[];
 
@@ -198,6 +248,18 @@ describe('OnlineUnitFormComponent', () => {
 
         it('should offer no Submit button, since Enter in an item that saves itself saves through the page', () => {
             expect(onlineUnitFormComponentFixture.nativeElement.querySelector('#submitButton')).toBeNull();
+        });
+
+        it('should report an overlong source as invalid and recover at the limit', () => {
+            const prefix = 'https://example.com/';
+            const source = prefix + 'a'.repeat(2048 - prefix.length);
+            onlineUnitFormComponent.sourceControl!.setValue(source + 'a');
+            expect(changes).toHaveLength(1);
+            expect(changes[0]).toEqual(expect.objectContaining({ valid: false, data: expect.objectContaining({ source: source + 'a' }) }));
+
+            onlineUnitFormComponent.sourceControl!.setValue(source);
+            expect(changes).toHaveLength(2);
+            expect(changes[1]).toEqual(expect.objectContaining({ valid: true, data: expect.objectContaining({ source }) }));
         });
 
         it('should keep the name and description when the link changes and fill in only empty fields', () => {

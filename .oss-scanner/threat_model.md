@@ -33,7 +33,7 @@ Untrusted input enters through:
   in the git servlet and SSH server, not in Spring Security. The pushed content is untrusted.
 - **Student code run by LocalCI.** Build agents execute submitted code in Docker containers, read test results from them
   and clone repositories from the core nodes over HTTPS (per-job clone token) or SSH (per-agent key). Core nodes and build
-  agents talk through a distributed-data cluster (Hazelcast on port 5701, or Redis), which is expected to sit on a private
+  agents talk through a distributed-data cluster (Redis or Valkey), which is expected to sit on a private
   network. Its members are trusted: a node in the cluster can already read any build job's clone token.
 - **User content shown to other users:** Markdown, LaTeX, PlantUML, HTML in problem statements, posts, lecture units and
   feedback; uploaded files and images; Apollon diagrams; imported programming exercise archives (ZIP).
@@ -79,25 +79,24 @@ Out of scope:
   (`mail`, `localci`, `jenkins`, `iris`, ...) are in scope.
 - `deployment/**`: example compose files, Helm charts and Kubernetes manifests.
 - Code that exists only for local development (`application-dev.yml`).
-- Anything that already requires membership of the Hazelcast or Redis cluster.
+- Anything that already requires membership of the Redis deployment.
 
 ## How to exercise it
 
 The container has no Docker and no network, and no database server. Do not try to start the full application. Write
 reproducers as tests instead.
 
-- **Server tests:** server integration tests normally run on PostgreSQL through Testcontainers, which cannot work here.
-  Use in-process H2:
+- **Server tests:** server integration tests run on PostgreSQL through Testcontainers, which cannot work here, so
+  `*IntegrationTest` classes are unavailable. Plain server unit tests that need no Spring context and no database work, and so do
+  the architecture rules:
 
   ```bash
-  ./gradlew test --tests ClientForwardTest -x webapp -Dzonky.test.database.type=H2
+  ./gradlew test -DincludeTags='ArchitectureTest' -x webapp
   ```
 
-  Gradle works offline because everything it needs is already cached. Testcontainers still logs `Could not find a valid
-  Docker environment` while these tests run; the tests pass regardless, so ignore it. Tests extend the base classes in
-  `src/test/java/de/tum/cit/aet/artemis/shared/base/` (start with `AbstractSpringIntegrationIndependentTest`) and issue
-  requests through `request.performMvcRequest(...)` with `@WithMockUser`. Read an existing `*ResourceIntegrationTest` of the
-  affected module first. Architecture rules run fast with `-DincludeTags='ArchitectureTest'`.
+  Gradle works offline because everything it needs is already cached. Write a reproducer as a plain unit test (no Spring
+  context, mocks for collaborators) and run it with `./gradlew test --tests <TestClass> -x webapp`. Do not extend the
+  `AbstractSpringIntegration*Test` base classes: they start PostgreSQL through Testcontainers and fail here.
 - **Client tests:** `pnpm exec vitest run <path/to/spec.ts>`. Do not use `pnpm run vitest:run -- <path>`: it ignores the
   path and runs the whole suite.
 - The production WAR is already built at `build/libs/Artemis-<version>.war`, and compiled classes are under `build/classes`.

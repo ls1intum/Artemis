@@ -23,7 +23,6 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildJobQueueItem;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildLogDTO;
 import de.tum.cit.aet.artemis.buildagent.dto.BuildResult;
-import de.tum.cit.aet.artemis.buildagent.dto.FinishedBuildJobDTO;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.exercise.domain.participation.Participation;
 import de.tum.cit.aet.artemis.exercise.repository.ParticipationRepository;
@@ -503,7 +502,8 @@ public class LocalCIBuildGroupService {
     private void broadcastFinalizedBuildGroup(String buildGroupId) {
         localCIQueueWebsocketService.ifPresent(service -> {
             try {
-                buildJobRepository.findWithDataByBuildGroupId(buildGroupId).forEach(buildJob -> service.sendChangedFinishedBuildJobOverWebsocket(FinishedBuildJobDTO.of(buildJob)));
+                buildJobRepository.findWithDataByBuildGroupId(buildGroupId)
+                        .forEach(buildJob -> service.sendChangedFinishedBuildJobOverWebsocket(FinishedBuildJobMapper.of(buildJob)));
             }
             catch (Exception e) {
                 log.warn("Could not send the finished build jobs of build group {} over WebSocket after its result was finalized", buildGroupId, e);

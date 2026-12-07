@@ -286,11 +286,6 @@ public class FileUploadExerciseResource {
         }
         FileUploadExercise importedFileUploadExercise = inputDTO.toEntity();
         importedFileUploadExercise.setAssessmentType(AssessmentType.MANUAL);
-        // without a pattern in the request, the pattern of the imported exercise is kept
-        if (importedFileUploadExercise.getFilePattern() != null && !isFilePatternValid(importedFileUploadExercise)) {
-            throw new BadRequestAlertException("The file pattern is invalid. Please use a comma separated list with actual file endings without dots (e.g. 'png, pdf').",
-                    ENTITY_NAME, "filepattern.invalid");
-        }
         // Resolve and attach the ID-only course or exercise-group reference from the DTO before authorization.
         courseService.retrieveCourseOverExerciseGroupOrCourseId(importedFileUploadExercise);
 
@@ -298,6 +293,10 @@ public class FileUploadExerciseResource {
         final var originalFileUploadExercise = fileUploadExerciseRepository.findByIdElseThrow(sourceId);
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, importedFileUploadExercise, user);
         authCheckService.checkHasAtLeastRoleForExerciseElseThrow(Role.EDITOR, originalFileUploadExercise, user);
+        if (importedFileUploadExercise.getFilePattern() == null) {
+            importedFileUploadExercise.setFilePattern(originalFileUploadExercise.getFilePattern());
+        }
+        validateNewOrUpdatedFileUploadExercise(importedFileUploadExercise);
         competencyExerciseLinkService.updateCompetencyLinks(inputDTO, importedFileUploadExercise);
         // validates general settings: points, dates, exam score included completely
         importedFileUploadExercise.validateGeneralSettings();
@@ -321,17 +320,17 @@ public class FileUploadExerciseResource {
         }
         var filePattern = WHITESPACE_RUN.matcher(exercise.getFilePattern().toLowerCase(Locale.ROOT)).replaceAll("");
         var allowedFileEndings = filePattern.split(",");
-        var isValid = true;
+        if (allowedFileEndings.length == 0) {
+            return false;
+        }
         for (var allowedFileEnding : allowedFileEndings) {
-            isValid = isValid && FILE_ENDING_PATTERN.matcher(allowedFileEnding).matches();
+            if (!FILE_ENDING_PATTERN.matcher(allowedFileEnding).matches()) {
+                return false;
+            }
         }
 
-        if (isValid) {
-            // use the lowercase version without whitespaces
-            exercise.setFilePattern(filePattern);
-            return true;
-        }
-        return false;
+        exercise.setFilePattern(filePattern);
+        return true;
     }
 
     private void validateNewOrUpdatedFileUploadExercise(FileUploadExercise fileUploadExercise) throws BadRequestAlertException {

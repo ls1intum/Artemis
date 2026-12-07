@@ -235,7 +235,7 @@ public class ProgrammingExerciseGradingService {
 
             if (buildResult.hasLogs()) {
                 var programmingLanguage = exercise.getProgrammingLanguage();
-                var buildLogs = buildResult.extractBuildLogs();
+                var buildLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
 
                 if (latestSubmission.isBuildFailed()) {
                     // Check the unfiltered logs (asynchronously, so result processing is not delayed), as the filtering below can remove dependency download errors.
@@ -358,7 +358,8 @@ public class ProgrammingExerciseGradingService {
             Result aggregatedResult = getOrCreateAggregatedResult(submission, exercise, aggregatedResultId);
             // as on the single-container path, only the logs of a failed build are kept
             if (containerFailed && buildResult.hasLogs()) {
-                var buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(buildResult.extractBuildLogs(), exercise.getProgrammingLanguage());
+                var containerLogs = buildResult.extractBuildLogs().stream().map(logEntry -> new BuildLogEntry(logEntry.time(), logEntry.log())).toList();
+                var buildLogs = buildLogService.removeUnnecessaryLogsForProgrammingLanguage(containerLogs, exercise.getProgrammingLanguage());
                 buildLogService.appendContainerBuildLogs(buildLogs, submission, aggregatedResult, containerName, buildResult.buildRunDate());
             }
             // Scored only in finalizeContainerResult: scoring a partial result would mark the tests of unfinished
@@ -462,7 +463,7 @@ public class ProgrammingExerciseGradingService {
         // When a student receives a new result, we want to check whether we need to lock the participation and the
         // repository when a lock repository policy is present. Only lock the repository and the participation if the
         // participation is not for a test run (i.e. for a course exercise practice repository or for an instructor exam
-        // test run repository). Student test exam participations will still be locked by this.
+        // test run repository). Student practice exam participations will still be locked by this.
         SubmissionPolicy submissionPolicy = participation.getProgrammingExerciseElseThrow().getSubmissionPolicy();
         if (submissionPolicy instanceof LockRepositoryPolicy policy && !((ProgrammingExerciseStudentParticipation) participation).isPracticeMode()) {
             submissionPolicyService.handleLockRepositoryPolicy(processedResult, (Participation) participation, policy);
