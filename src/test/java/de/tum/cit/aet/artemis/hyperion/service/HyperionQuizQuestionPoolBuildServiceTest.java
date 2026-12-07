@@ -2129,6 +2129,21 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void enqueue_countsTheSlidesOfAnUnchangedUnitAgainWhoseRecordHoldsZero() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        stubCompetencyWithUnit(9L, unit, "fp-1");
+        // the PDF could not be read when the unit was first counted, and its fingerprint has not changed since
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 0)));
+
+        int created = service.enqueue(course);
+
+        assertThat(created).isEqualTo(UNIT_SLIDES);
+        verify(materialService).slideCount(unit);
+        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
+    }
+
+    @Test
     void enqueue_dropsTheItemsOfAnExcludedUnitAndCreatesNoCells() {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);

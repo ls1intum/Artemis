@@ -290,7 +290,7 @@ public class HyperionQuizQuestionPoolPlanService {
 
     /** The slides of a unit as its record holds them; counted from the unit's material when the record holds none, and then stored on the record. */
     private int recordedSlidesOf(Course course, LectureUnit unit, @Nullable QuizQuestionPoolLectureUnit record) {
-        if (record != null && record.getSlideCount() != null) {
+        if (hasSlides(record)) {
             return record.getSlideCount();
         }
         int slides = materialService.slideCount(unit);
@@ -298,6 +298,14 @@ public class HyperionQuizQuestionPoolPlanService {
             lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), slides, ZonedDateTime.now());
         }
         return slides;
+    }
+
+    /**
+     * Whether a record holds slides to plan with. A count of none is counted again, since it may stem from material that could not be read for a
+     * while, and the fingerprint of the unchanged material would keep it otherwise.
+     */
+    private static boolean hasSlides(@Nullable QuizQuestionPoolLectureUnit record) {
+        return record != null && record.getSlideCount() != null && record.getSlideCount() > 0;
     }
 
     /** The items of every cell and the highest item index of the cell. */
@@ -343,7 +351,7 @@ public class HyperionQuizQuestionPoolPlanService {
         else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
-        int slides = reconciliation == Reconciliation.UNCHANGED && record.getSlideCount() != null ? record.getSlideCount() : materialService.slideCount(unit);
+        int slides = reconciliation == Reconciliation.UNCHANGED && hasSlides(record) ? record.getSlideCount() : materialService.slideCount(unit);
         slidesByUnit.put(unitId, slides);
         if (reconciliation == Reconciliation.CHANGED) {
             replaceQuestions(course.getId(), unitId, "changed");
