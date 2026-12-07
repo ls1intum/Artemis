@@ -1565,8 +1565,7 @@ public class HyperionQuizQuestionPoolBuildService {
         else {
             QuizQuestionFilterDecisionDTO decision = verdict.decision();
             if (verdict.outcome() == HyperionQuizQuestionFilterService.Outcome.REPAIR) {
-                MappedQuestion repair = HyperionQuizQuestionPoolQuestionMapper.mapRepair(Objects.requireNonNull(verdict.repaired()), item.getQuestionType(),
-                        settings.multipleChoiceMaxCorrectOptions());
+                MappedQuestion repair = HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdict.repaired(), item.getQuestionType(), settings.multipleChoiceMaxCorrectOptions());
                 if (repair.question() != null) {
                     item.setQuestion(withShuffledOptions(repair.question(), repairOrderSeed(item.getId(), item.getGenerationAttempts())));
                     repaired = true;
