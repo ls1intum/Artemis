@@ -423,7 +423,7 @@
                         variant="outlined"
                         data-testid="pool-delete-questions"
                         aria-describedby="pool-delete-scope-help"
-                        [disabled]="isRunning() || isDeleting() || !progress()?.total"
+                        [disabled]="isRunning() || isDeleting() || !(progress()?.total || progress()?.givenUp)"
                         (click)="confirmDeleteQuestions()"
                     >
                         <fa-icon [icon]="faTrash" class="me-1" />

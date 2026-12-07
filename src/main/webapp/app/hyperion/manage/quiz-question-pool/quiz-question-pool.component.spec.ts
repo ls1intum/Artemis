@@ -44,6 +44,7 @@ describe('QuizQuestionPoolComponent', () => {
         rejected: 2,
         failed: 1,
         toRetry: 3,
+        givenUp: 0,
         modelConfigured: true,
         built: false,
     };
@@ -909,6 +910,14 @@ describe('QuizQuestionPoolComponent', () => {
         vi.advanceTimersByTime(3000);
         expect(component.questions().map((item) => item.id)).not.toContain(5);
         expect(component.questions().at(-1)?.id).toBe(20);
+    });
+
+    it('should offer to delete a pool whose items were all given up, since they keep their cells until deleted', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        component.progress.set(progressWith({ total: 0, givenUp: 3, built: true }));
+        fixture.detectChanges();
+
+        expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
     });
 
     it('should drop the loaded questions a refresh that holds the whole pool lacks, such as those of a unit the build deleted', () => {

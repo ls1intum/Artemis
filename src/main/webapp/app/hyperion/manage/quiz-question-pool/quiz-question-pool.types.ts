@@ -35,6 +35,8 @@ export interface PoolProgress {
     failed: number;
     /** Planned items that are not accepted, which the next build works on; with the accepted items they add up to the total. */
     toRetry: number;
+    /** Items given up after their second build without a usable question; they keep their cells until deleted and are not part of the total. */
+    givenUp: number;
     /** Whether the administrator assigned the pool's generator and judge LLM presets; builds are refused without them. */
     modelConfigured: boolean;
     /** Whether the pool was built at least once, which tells a pool emptied by deletions from one that was never set up. */

@@ -220,6 +220,7 @@ export class QuizQuestionPoolService {
             rejected: progress.rejected ?? 0,
             failed: progress.failed ?? 0,
             toRetry: progress.toRetry ?? 0,
+            givenUp: progress.givenUp ?? 0,
             modelConfigured: !!progress.modelConfigured,
             built: !!progress.lastBuild,
             overnightCoursesAhead: progress.overnightCoursesAhead ?? undefined,

@@ -161,6 +161,7 @@ describe('QuizQuestionPoolService', () => {
             rejected: 0,
             failed: 0,
             toRetry: 0,
+            givenUp: 0,
             modelConfigured: true,
             built: false,
         });
