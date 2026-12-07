@@ -11,9 +11,10 @@ export const SOLUTION_CHOICE_LABEL_KEYS: Record<IrisSolutionChoice, string> = {
     SKIP_SUMMARY: 'artemisApp.iris.solutionChoice.skipSummary',
 };
 
-export interface IrisSolutionChoiceRequest {
+/** Sent with a message while an offer is open: the offer the message answers, and the clicked button if it was a click. */
+export interface IrisSolutionReplyRequest {
     offerMessageId: number;
-    choice: IrisSolutionChoice;
+    choice?: IrisSolutionChoice;
 }
 
 /** The structured part of an Iris answer that offers the choice; the server validates its binding when a choice arrives. */

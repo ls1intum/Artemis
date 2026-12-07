@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 import de.tum.cit.aet.artemis.core.repository.base.ArtemisJpaRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 
 /**
@@ -31,15 +30,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage, Long> {
 
     List<IrisMessage> findAllBySessionIdOrderBySentAtAscIdAsc(long sessionId);
-
-    /**
-     * The latest message of a session that is not of the given sender, such as the latest message the student sees, which is never a stored summary.
-     *
-     * @param sessionId the session
-     * @param sender    the sender to skip
-     * @return the latest such message, if any
-     */
-    Optional<IrisMessage> findFirstBySessionIdAndSenderNotOrderBySentAtDescIdDesc(long sessionId, IrisMessageSender sender);
 
     /**
      * Counts the messages that users and Iris exchanged in the chat sessions of the given courses: the questions of the users and the final answers of Iris.

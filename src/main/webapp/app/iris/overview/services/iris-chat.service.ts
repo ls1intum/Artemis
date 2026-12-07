@@ -18,7 +18,7 @@ import { captureException } from 'app/core/error-reporting/capture-exception';
 import dayjs from 'dayjs/esm';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { IrisMessageRequestDTO } from 'app/iris/shared/entities/iris-message-request-dto.model';
-import { IrisSolutionChoiceRequest } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionReplyRequest } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { IrisMessageContentDTO } from 'app/iris/shared/entities/iris-message-content-dto.model';
 import { IrisMessageContextDTO } from 'app/iris/shared/entities/iris-message-context-dto.model';
 import { IrisCommand } from 'app/iris/shared/entities/iris-command.model';
@@ -355,7 +355,7 @@ export class IrisChatService implements OnDestroy {
         message: string,
         uncommittedFiles: { [path: string]: string } = {},
         context?: IrisMessageContextDTO[],
-        solutionChoice?: IrisSolutionChoiceRequest,
+        solutionReply?: IrisSolutionReplyRequest,
     ): Observable<undefined> {
         if (!this.sessionId) {
             // Surface this instead of failing silently: onSend() clears the textarea regardless of the
@@ -379,7 +379,7 @@ export class IrisChatService implements OnDestroy {
             // Travels with the message so a command Iris issues while answering comes back addressed to this tab
             // rather than to every tab the user has the session open in.
             clientId: this.irisWebsocketService.clientId,
-            solutionChoice,
+            solutionReply,
         };
 
         const generation = this.stateGeneration;

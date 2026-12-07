@@ -223,6 +223,27 @@ describe('IrisBaseChatbotComponent', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="iris-summary-offer"]') !== null).toBe(shown);
     });
 
+    it.each([
+        [['TRY_MYSELF', 'SHOW_SOLUTION'], true],
+        [undefined, false],
+    ])('sends a typed message as the reply to the open offer only while one is open (%s)', (choices, answersOffer) => {
+        const latest = choices
+            ? cloneWith(mockServerMessage, {
+                  id: 10,
+                  content: [
+                      new IrisTextMessageContent('How would you like to continue?'),
+                      new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices }),
+                  ],
+              })
+            : cloneWith(mockServerMessage, { id: 10, content: [new IrisTextMessageContent('Anything else?')] });
+        loadChatSession();
+        chatService.messages.next([latest]);
+        const send = vi.spyOn(chatService, 'sendMessage').mockReturnValue(of(undefined));
+        component.newMessageTextContent.set('yes please');
+        component.onSend();
+        expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined, ...(answersOffer ? [{ offerMessageId: 10 }] : []));
+    });
+
     it('reacts to the global toggle by hiding existing offers and summary invitations and restoring suggestions', () => {
         const features = TestBed.inject(FeatureToggleService);
         const offer = cloneWith(mockServerMessage, {
