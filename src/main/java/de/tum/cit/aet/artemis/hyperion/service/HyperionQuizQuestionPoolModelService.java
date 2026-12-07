@@ -194,7 +194,7 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         String preset = presetOf(model);
         ChatResponse response;
         try {
-            response = call(preset, systemPrompt, userPrompt, jpeg, shape.jsonSchema());
+            response = call(preset, systemPrompt, userPrompt, jpeg, shape.jsonSchema(), afterEachCall);
         }
         catch (RuntimeException e) {
             if (!afterEachCall.getAsBoolean()) {
@@ -202,13 +202,16 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
             }
             throw e;
         }
+        if (response == null) {
+            return Answer.unusable(Reading.STOPPED);
+        }
         usage.accept(response);
         if (!afterEachCall.getAsBoolean()) {
             return Answer.unusable(Reading.STOPPED);
         }
         AtomicBoolean mayGoOn = new AtomicBoolean(true);
         Answer<T> answer = HyperionStructuredOutputs.read(response, shape, broken -> {
-            String repaired = repair(preset, broken, shape, usage);
+            String repaired = repair(preset, broken, shape, usage, afterEachCall);
             mayGoOn.set(afterEachCall.getAsBoolean());
             return mayGoOn.get() ? repaired : null;
         });
@@ -218,13 +221,16 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
     /**
      * Asks the preset to rewrite a broken answer as valid JSON of the shape, changing nothing else.
      *
-     * @return the rewritten text, or {@code null} when the call failed
+     * @return the rewritten text, or {@code null} when the call failed or the build may not go on after the endpoint refused the schema
      */
-    private @Nullable String repair(String preset, String broken, OutputShape<?> shape, Consumer<ChatResponse> usage) {
+    private @Nullable String repair(String preset, String broken, OutputShape<?> shape, Consumer<ChatResponse> usage, BooleanSupplier afterEachCall) {
         String systemPrompt = templateService.render(PROMPT_REPAIR_JSON_SYSTEM, Map.of());
         String userPrompt = templateService.render(PROMPT_REPAIR_JSON_USER, Map.of("format", shape.format(), "answer", broken));
         try {
-            ChatResponse response = call(preset, systemPrompt, userPrompt, null, shape.jsonSchema());
+            ChatResponse response = call(preset, systemPrompt, userPrompt, null, shape.jsonSchema(), afterEachCall);
+            if (response == null) {
+                return null;
+            }
             usage.accept(response);
             return LLMTokenUsageService.extractResponseText(response);
         }
@@ -234,7 +240,13 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         }
     }
 
-    private ChatResponse call(String preset, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, String jsonSchema) {
+    /**
+     * Calls the preset with the answer constrained to the schema, or without the schema once its endpoint refused it. A refusal is a call, so the
+     * build checks whether it may go on before it asks again without the schema.
+     *
+     * @return the response, or {@code null} when the endpoint refused the schema and the build may not go on
+     */
+    private @Nullable ChatResponse call(String preset, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, String jsonSchema, BooleanSupplier afterEachCall) {
         ChatClient client = llmClientService.chatClient(preset);
         Consumer<ChatClient.PromptUserSpec> user = spec -> {
             spec.text(userPrompt);
@@ -254,6 +266,9 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
                 if (unconstrainedCalls.add(constrained)) {
                     log.warn("Quiz question pool: the endpoint of LLM preset {} refused a structured output; its calls with this schema now go without it: {}", preset,
                             e.getMessage());
+                }
+                if (!afterEachCall.getAsBoolean()) {
+                    return null;
                 }
             }
         }

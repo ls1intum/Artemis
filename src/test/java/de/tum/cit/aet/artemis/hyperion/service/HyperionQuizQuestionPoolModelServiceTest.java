@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.client.ChatClient;
@@ -24,6 +25,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.StructuredOutputChatOptions;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -108,11 +110,19 @@ class HyperionQuizQuestionPoolModelServiceTest {
     @Test
     void askGoesWithoutTheSchemaOnceTheEndpointRefusedIt() {
         ChatModel chatModel = mock(ChatModel.class);
-        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        // options that can carry a schema, as those of the clients of LlmClientService do
+        when(chatModel.getOptions()).thenReturn(StructuredOutputChatOptions.builder().build());
         RestClientResponseException refusal = new RestClientResponseException("LLM provider returned HTTP 400", HttpStatusCode.valueOf(400), "Bad Request", null,
                 "{\"object\":\"error\",\"message\":\"The provided JSON schema contains features not supported by xgrammar.\",\"code\":400}".getBytes(StandardCharsets.UTF_8),
                 StandardCharsets.UTF_8);
-        when(chatModel.call(any(Prompt.class))).thenThrow(refusal).thenAnswer(_ -> response("{\"verdict\": \"fine\"}"));
+        List<Prompt> prompts = new ArrayList<>();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            prompts.add(invocation.getArgument(0));
+            if (prompts.size() == 1) {
+                throw refusal;
+            }
+            return response("{\"verdict\": \"fine\"}");
+        });
         HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
 
         Answer<Verdict> first = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
@@ -124,6 +134,28 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(second.output()).isEqualTo(new Verdict("fine"));
         verify(chatModel, times(3)).call(any(Prompt.class));
         verify(llmClientService, times(1)).structuredOutputOptions("judge", VERDICT.jsonSchema());
+        // the refused request carries the schema; the request without it and every later one do not
+        assertThat(schemaOf(prompts.getFirst())).isEqualTo(VERDICT.jsonSchema());
+        assertThat(prompts.subList(1, 3)).allSatisfy(prompt -> assertThat(schemaOf(prompt)).isNull());
+    }
+
+    @Test
+    void askMakesNoCallWithoutTheSchemaOnceTheBuildMayNotGoOnAfterTheRefusal() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        RestClientResponseException refusal = new RestClientResponseException("LLM provider returned HTTP 400", HttpStatusCode.valueOf(400), "Bad Request", null,
+                "{\"object\":\"error\",\"message\":\"The provided JSON schema contains features not supported by xgrammar.\",\"code\":400}".getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8);
+        when(chatModel.call(any(Prompt.class))).thenThrow(refusal);
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+        AtomicInteger checks = new AtomicInteger();
+
+        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> checks.incrementAndGet() < 0);
+
+        assertThat(answer.reading()).isEqualTo(Reading.STOPPED);
+        verify(chatModel, times(1)).call(any(Prompt.class));
+        assertThat(checks).hasValue(1);
     }
 
     @Test
@@ -141,7 +173,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
     @Test
     void askRepairsAnUnreadableAnswerWithTheSamePresetAndRecordsBothCalls() {
         ChatModel chatModel = mock(ChatModel.class);
-        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.getOptions()).thenReturn(StructuredOutputChatOptions.builder().build());
         List<Prompt> prompts = new ArrayList<>();
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
             prompts.add(invocation.getArgument(0));
@@ -157,6 +189,8 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThat(usage).hasSize(2);
         assertThat(prompts.get(1).getUserMessage().getText()).contains("{\"verdict\": \"fine\"").contains(VERDICT.format());
         verify(llmClientService, times(2)).structuredOutputOptions("generator", VERDICT.jsonSchema());
+        // the call and the repair of its answer both carry the schema
+        assertThat(prompts).allSatisfy(prompt -> assertThat(schemaOf(prompt)).isEqualTo(VERDICT.jsonSchema()));
     }
 
     @Test
@@ -237,7 +271,8 @@ class HyperionQuizQuestionPoolModelServiceTest {
 
     private HyperionQuizQuestionPoolModelService configuredWith(ChatModel chatModel) {
         when(llmClientService.chatClient(anyString())).thenReturn(ChatClient.create(chatModel));
-        when(llmClientService.structuredOutputOptions(anyString(), anyString())).thenAnswer(_ -> ChatOptions.builder());
+        when(llmClientService.structuredOutputOptions(anyString(), anyString()))
+                .thenAnswer(invocation -> StructuredOutputChatOptions.builder().outputSchema(invocation.<String>getArgument(1)));
         return new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
     }
 
@@ -246,6 +281,11 @@ class HyperionQuizQuestionPoolModelServiceTest {
         when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
         when(chatModel.call(any(Prompt.class))).thenAnswer(_ -> response(text));
         return chatModel;
+    }
+
+    /** The JSON schema a prompt constrains its answer to, or {@code null} for a prompt without one. */
+    private static @Nullable String schemaOf(Prompt prompt) {
+        return prompt.getOptions() instanceof StructuredOutputChatOptions options ? options.getOutputSchema() : null;
     }
 
     private static ChatResponse response(String text) {
