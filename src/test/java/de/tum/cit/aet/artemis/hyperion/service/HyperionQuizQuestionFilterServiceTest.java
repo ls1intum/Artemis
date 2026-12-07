@@ -205,6 +205,9 @@ class HyperionQuizQuestionFilterServiceTest {
 
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, C", keyedAAndC)).isTrue();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("C and A", keyedAAndC)).isTrue();
+        // a solution with anything besides option letters is not taken as one
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("neither A nor C", keyedAAndC)).isFalse();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("Options A and C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, B, C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("none", keyedAAndC)).isFalse();

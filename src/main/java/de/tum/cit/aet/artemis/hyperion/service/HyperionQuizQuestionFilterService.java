@@ -96,6 +96,9 @@ public class HyperionQuizQuestionFilterService {
     /** A letter of an option standing alone in a result's solution, such as both letters of {@code A, C} and none of {@code and}. */
     private static final Pattern SOLVED_LETTER = Pattern.compile("(?<![\\p{L}])[A-Ha-h](?![\\p{L}])");
 
+    /** A solution that names option letters and nothing else, such as {@code A}, {@code A, C} or {@code C and A}. */
+    private static final Pattern SOLVED_LETTERS = Pattern.compile("(?i)[A-H](?:\\s*(?:,|;|/|&|\\s(?:and|und)\\s|\\s)\\s*[A-H])*\\.?");
+
     /** A solution that finds no option correct. */
     private static final Pattern NO_OPTION = Pattern.compile("(?i)none|keine?|-");
 
@@ -328,7 +331,7 @@ public class HyperionQuizQuestionFilterService {
 
     /**
      * Whether the letters a result found correct, such as {@code A} or {@code A, C}, or {@code none}, are the letters of the options the question
-     * marks correct, in the order the prompt lists the options. A solution without readable letters does not match.
+     * marks correct, in the order the prompt lists the options. A solution that holds anything besides option letters, such as {@code not A}, does not match.
      */
     static boolean solvesAsKeyed(@Nullable String solved, GeneratedQuizQuestionDTO question) {
         if (solved == null || solved.isBlank()) {
@@ -340,10 +343,11 @@ public class HyperionQuizQuestionFilterService {
                 keyed.add(String.valueOf(OPTION_LETTERS.charAt(option)));
             }
         }
-        Set<String> letters = SOLVED_LETTER.matcher(solved).results().map(match -> match.group().toUpperCase(Locale.ROOT)).collect(Collectors.toCollection(TreeSet::new));
-        if (letters.isEmpty()) {
-            return keyed.isEmpty() && NO_OPTION.matcher(solved.strip()).matches();
+        String solution = solved.strip();
+        if (!SOLVED_LETTERS.matcher(solution).matches()) {
+            return keyed.isEmpty() && NO_OPTION.matcher(solution).matches();
         }
+        Set<String> letters = SOLVED_LETTER.matcher(solution).results().map(match -> match.group().toUpperCase(Locale.ROOT)).collect(Collectors.toCollection(TreeSet::new));
         return letters.equals(keyed);
     }
 
