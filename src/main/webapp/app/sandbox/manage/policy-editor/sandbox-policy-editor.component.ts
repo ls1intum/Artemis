@@ -3,17 +3,15 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import {
-    faArrowUpRightFromSquare,
-    faCircleCheck,
-    faCircleInfo,
-    faCircleXmark,
-    faLock,
-    faPlus,
-    faRotateRight,
-    faSpinner,
-    faTriangleExclamation,
-} from '@fortawesome/free-solid-svg-icons';
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons/faArrowUpRightFromSquare';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
+import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faPlus } from '@fortawesome/free-solid-svg-icons/faPlus';
+import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { TranslateService } from '@ngx-translate/core';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiEmptyStateComponent } from '@tumaet/ui-angular/empty-state';
