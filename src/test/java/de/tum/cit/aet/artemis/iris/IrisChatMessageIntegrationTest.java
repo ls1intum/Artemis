@@ -264,6 +264,10 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         var session = createSessionForUser(mode, "student1");
         var oldOffer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
         var currentOffer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
+        var intermediate = new IrisMessage();
+        intermediate.addContent(new IrisTextMessageContent("Checking the exercise"));
+        intermediate.setIntermediate(true);
+        irisMessageService.saveMessage(intermediate, session, IrisMessageSender.LLM);
 
         request.postWithoutResponseBody(messagesUrl(session) + "/" + oldOffer.getId() + "/close-solution-offer", null, HttpStatus.NO_CONTENT);
         assertThat(IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(currentOffer.getId())).orElseThrow().response()).isNull();

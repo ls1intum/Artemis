@@ -79,7 +79,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         var context = sessions.findContextById(sessionId).orElseThrow();
         IrisMessage message;
         if (response.replyMessageId() == null) {
-            message = lastVisibleMessage(sessionId);
+            message = lastOfferCandidate(sessionId);
         }
         else {
             var session = sessions.findByIdWithMessagesAndContents(sessionId);
@@ -93,8 +93,8 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         return recordOfferResponse(message, context.chatMode(), context.entityId(), response);
     }
 
-    private @Nullable IrisMessage lastVisibleMessage(long sessionId) {
-        return irisMessageRepository.findLastVisibleIdForUpdate(sessionId).flatMap(irisMessageRepository::findById).orElse(null);
+    private @Nullable IrisMessage lastOfferCandidate(long sessionId) {
+        return irisMessageRepository.findLastOfferCandidateIdForUpdate(sessionId).flatMap(irisMessageRepository::findById).orElse(null);
     }
 
     private static @Nullable IrisMessage recordOfferResponse(@Nullable IrisMessage message, IrisChatMode mode, long entityId, IrisSolutionOfferResponseDTO response) {
@@ -147,7 +147,7 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
             throw new ConflictException("New context must belong to the same course as the session", "Iris", "irisCourseMismatch");
         }
 
-        var closedOffer = recordOfferResponse(lastVisibleMessage(sessionId), context.chatMode(), context.entityId(),
+        var closedOffer = recordOfferResponse(lastOfferCandidate(sessionId), context.chatMode(), context.entityId(),
                 new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CONTEXT_SWITCH, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null));
         var marker = IrisContextSwitchMarker.forSwitch(context.chatMode(), newMode, newEntityId, entityName);
         IrisMessage markerMessage = new IrisMessage();

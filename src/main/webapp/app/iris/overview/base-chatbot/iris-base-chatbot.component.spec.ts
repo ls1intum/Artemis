@@ -285,7 +285,7 @@ describe('IrisBaseChatbotComponent', () => {
                 new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['SUMMARIZE', 'SKIP_SUMMARY'] }),
             ],
         });
-        chatService.messages.next([offer]);
+        chatService.messages.next([offer, cloneWith(mockServerMessage, { id: 11, final: false })]);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SUMMARIZE"]').disabled).toBe(true);
         expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(false);

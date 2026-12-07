@@ -213,8 +213,12 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
 
         TrackedSessionBasedPyrisJob updatedJob;
         if (statusUpdate.result() != null) {
-            updatedJob = finalResultUpdate ? handleResultStatusUpdate(job, statusUpdate, session, sessionTitle)
-                    : handleIntermediateResultStatusUpdate(job, statusUpdate, session, sessionTitle);
+            updatedJob = finalResultUpdate ? handleResultStatusUpdate(job, statusUpdate, session, sessionTitle) : pyrisJobService.runWithJobLock(job.jobId(), () -> {
+                if (pyrisJobService.getJob(job.jobId()) instanceof TrackedSessionBasedPyrisJob trackedJob && trackedJob.assistantMessageId() == null) {
+                    return handleIntermediateResultStatusUpdate(trackedJob, statusUpdate, session, sessionTitle);
+                }
+                return job;
+            });
         }
         else {
             if (statusUpdate.runState() == PyrisRunState.FAILED && job.assistantMessageId() == null && job.userMessageId() != null && session instanceof IrisChatSession) {

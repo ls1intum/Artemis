@@ -985,7 +985,7 @@ export class IrisChatService implements OnDestroy {
     }
 
     protected close(closeOffer = false): void {
-        const lastMessage = this.messages.getValue().at(-1);
+        const lastMessage = this.messages.getValue().findLast((message) => message.sender !== IrisSender.LLM || message.final !== false);
         if (closeOffer && this.sessionId !== undefined && lastMessage?.id !== undefined && lastMessage.content.some(isSolutionOffer) && !solutionResponse(lastMessage)) {
             this.irisChatHttpService.closeSolutionOffer(this.sessionId, lastMessage.id).subscribe({ error: (error) => captureException(error) });
         }

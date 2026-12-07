@@ -246,8 +246,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
     readonly messages = computed(() => deepClone(this.rawMessages()));
-    /** The chat service never lists summaries, so this is the latest message the student sees. */
-    private readonly latestMessage = computed(() => this.rawMessages().at(-1));
+    private readonly latestOfferCandidate = computed(() => this.rawMessages().findLast((message) => !this.isIntermediateAssistantMessage(message)));
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
 
@@ -257,7 +256,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     }
 
     protected solutionChoicesDisabled(message: IrisMessage, offer: IrisJsonMessageContent): boolean {
-        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
+        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestOfferCandidate()?.id !== message.id;
     }
 
     /** Disabled buttons emit no choice. */
@@ -352,8 +351,8 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     private readonly offerIsOpen = computed(
         () =>
             this.solutionChoiceEnabled() &&
-            this.latestMessage()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
-            !solutionResponse(this.latestMessage()),
+            this.latestOfferCandidate()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
+            !solutionResponse(this.latestOfferCandidate()),
     );
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
