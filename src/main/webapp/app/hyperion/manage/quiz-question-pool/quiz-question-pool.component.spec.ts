@@ -694,7 +694,7 @@ describe('QuizQuestionPoolComponent', () => {
         fixture.detectChanges();
 
         expect(component.competencyOptions()).toHaveLength(1);
-        expect(element('tumaet-ui-select')).toBeNull();
+        expect(element('#pool-competency-filter')).toBeNull();
 
         all.push(question(4, 9, 'Arrays'));
         component.refresh();
