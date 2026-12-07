@@ -307,6 +307,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** The number of the last settings read the page shows. */
     private settingsReadShown = 0;
     private planRead?: Subscription;
+    /** A later read of the lecture units supersedes an unfinished one, whose units may lack one the instructor selected meanwhile. */
+    private lectureUnitsRead?: Subscription;
     private progressRead?: Subscription;
     private pollingSubscription?: Subscription;
 
@@ -724,7 +726,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /** Loads the lecture units; a selected unit that has no questions any more leaves the filter, and the list is loaded again without it. */
     private loadLectureUnits(courseId: number): void {
-        this.poolService
+        this.lectureUnitsRead?.unsubscribe();
+        this.lectureUnitsRead = this.poolService
             .getLectureUnits(courseId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({

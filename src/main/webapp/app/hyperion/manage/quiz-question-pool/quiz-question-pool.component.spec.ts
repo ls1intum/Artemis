@@ -2218,6 +2218,22 @@ describe('QuizQuestionPoolComponent', () => {
             return Array.from(document.querySelectorAll('[role="option"]')).map((option) => option.textContent?.trim() ?? '');
         }
 
+        it('should keep a selected lecture unit that a superseded read of the lecture units does not have', () => {
+            setupWithUnits();
+            const older = new Subject<PoolLectureUnit[]>();
+            // the first read is answered last; every later read already offers the new unit 120
+            vi.spyOn(poolService, 'getLectureUnits')
+                .mockReturnValue(of([...units(), lectureUnit(10, 120, 'Unit 12')]))
+                .mockReturnValueOnce(older);
+            component.refresh();
+            component.refresh();
+            component.selectLectureUnits([120]);
+
+            older.next(units());
+
+            expect(component.selectedLectureUnitIds()).toEqual([120]);
+        });
+
         it('should offer every lecture unit with questions once, named with its lecture, and load the questions of the selected one', () => {
             setupWithUnits();
 
