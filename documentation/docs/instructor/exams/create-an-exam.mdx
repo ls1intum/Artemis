@@ -2,7 +2,7 @@
 id: create-an-exam
 title: Create an Exam
 sidebar_label: Create an Exam
-last_reviewed: 2026-12-06
+last_reviewed: 2026-12-08
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -147,6 +147,11 @@ what happens next.
 **Exam start confirmation text** and **Exam end confirmation text** are the declarations a student signs with their
 full name before starting and after finishing. Artemis ships defaults for both, so change them only if your
 institution requires different wording.
+
+For new exams, Artemis pre-fills any exam text templates configured by your administrator. You can edit the text before saving.
+To set institution-wide defaults, place UTF-8 Markdown files in `templates/exam/` under the configured `artemis.template-path`.
+Use `start.md`, `end.md`, `confirmation-start.md`, and `confirmation-end.md` for the four fields. Any field without a template keeps its usual default.
+[Configure an external template directory](/admin/production-setup/programming-exercise-adjustments).
 
 ## Import an Existing Exam
 

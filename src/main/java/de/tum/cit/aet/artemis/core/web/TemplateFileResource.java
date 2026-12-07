@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -23,7 +24,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import de.tum.cit.aet.artemis.core.dto.ExamTextTemplatesDTO;
 import de.tum.cit.aet.artemis.core.security.annotations.EnforceAtLeastStudent;
+import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInCourse.EnforceAtLeastInstructorInCourse;
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
@@ -31,7 +34,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingLanguage;
 import de.tum.cit.aet.artemis.programming.domain.ProjectType;
 
 /**
- * REST controller for static programming and course templates.
+ * REST controller for static programming, course, and exam templates.
  */
 @Profile(PROFILE_CORE)
 @Lazy
@@ -107,6 +110,30 @@ public class TemplateFileResource {
         var resource = resourceLoaderService.getResource(templatePath);
         try (InputStream inputStream = resource.getInputStream()) {
             return ResponseEntity.ok(new String(inputStream.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    /**
+     * GET /courses/{courseId}/files/templates/exam-texts : Get the available text defaults for a new exam.
+     *
+     * @param courseId the course in which the caller can create an exam
+     * @return the configured defaults, with absent templates omitted
+     */
+    @GetMapping("courses/{courseId}/files/templates/exam-texts")
+    @EnforceAtLeastInstructorInCourse
+    @FeatureUsage(UserFeature.EXAM_AUTHORING)
+    public ExamTextTemplatesDTO getExamTextTemplates(@PathVariable long courseId) throws IOException {
+        return new ExamTextTemplatesDTO(readExamTextTemplate("start.md"), readExamTextTemplate("end.md"), readExamTextTemplate("confirmation-start.md"),
+                readExamTextTemplate("confirmation-end.md"));
+    }
+
+    private @Nullable String readExamTextTemplate(String filename) throws IOException {
+        Resource resource = resourceLoaderService.getResource(Path.of("templates", "exam", filename));
+        if (!resource.exists()) {
+            return null;
+        }
+        try (InputStream inputStream = resource.getInputStream()) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 

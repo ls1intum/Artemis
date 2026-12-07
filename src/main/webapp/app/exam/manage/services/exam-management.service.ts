@@ -38,6 +38,8 @@ import { CreateTestRunDTO } from 'app/exam/manage/test-runs/create-test-run-dto.
 import { StudentExamDTO } from 'app/exam/shared/entities/student-exam-dto.model';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 
+type ExamTextTemplates = Pick<Exam, 'startText' | 'endText' | 'confirmationStartText' | 'confirmationEndText'>;
+
 type EntityResponseType = HttpResponse<Exam>;
 type EntityArrayResponseType = HttpResponse<Exam[]>;
 
@@ -50,6 +52,10 @@ export class ExamManagementService {
 
     public resourceUrl = 'api/exam/courses';
     public adminResourceUrl = 'api/exam/admin/courses';
+
+    getExamTextTemplates(courseId: number): Observable<ExamTextTemplates> {
+        return this.http.get<ExamTextTemplates>(`api/core/courses/${courseId}/files/templates/exam-texts`);
+    }
 
     /**
      * Create an exam on the server using a POST request.

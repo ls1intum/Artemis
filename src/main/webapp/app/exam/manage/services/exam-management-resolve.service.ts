@@ -55,7 +55,20 @@ export class ExamResolve implements Resolve<Exam> {
                 map((response: HttpResponse<Exam>) => response.body!),
             );
         }
-        return of(new Exam());
+        if (!courseId) {
+            return of(new Exam());
+        }
+        return this.examManagementService.getExamTextTemplates(courseId).pipe(
+            map((templates) => {
+                const exam = new Exam();
+                exam.startText = templates.startText;
+                exam.endText = templates.endText;
+                exam.confirmationStartText = templates.confirmationStartText;
+                exam.confirmationEndText = templates.confirmationEndText;
+                return exam;
+            }),
+            catchError(() => of(new Exam())),
+        );
     }
 }
 
