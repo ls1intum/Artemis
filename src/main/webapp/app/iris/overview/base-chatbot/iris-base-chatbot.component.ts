@@ -44,7 +44,6 @@ import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/i
 import {
     IrisSolutionChoice,
     SOLUTION_CHOICE_LABEL_KEYS,
-    isClickedChoiceMessage,
     isSolutionOffer,
     offeredChoices,
     offersSummary,
@@ -265,14 +264,13 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     /**
      * Only the latest message is an open offer: any chat after it closes the offer, and a choice never travels with a staged context change.
-     * At the response limit declining the summary stays available, because Iris does not answer it.
+     * A click asks Iris like a typed message, so the buttons follow the input.
      */
-    protected disabledSolutionChoices(message: IrisMessage, choices: IrisSolutionChoice[]): IrisSolutionChoice[] {
-        const offerIsOpen = !this.isBusy() && !this.chatService.pendingContext() && this.latestMessage()?.id === message.id;
-        return offerIsOpen ? choices.filter((choice) => this.hasReachedRateLimit() && choice !== 'SKIP_SUMMARY') : choices;
+    protected solutionChoicesDisabled(message: IrisMessage): boolean {
+        return this.isInputDisabled() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
     }
 
-    /** The buttons of {@link disabledSolutionChoices} emit no choice. */
+    /** Disabled buttons emit no choice. */
     protected onSolutionChoice(message: IrisMessage, choice: IrisSolutionChoice): void {
         if (!this.solutionChoiceEnabled() || message.id === undefined) return;
         const label = this.translateService.instant(SOLUTION_CHOICE_LABEL_KEYS[choice]);
@@ -340,14 +338,24 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const decision = this.userAccepted();
         return decision === LLMSelectionDecision.CLOUD_AI || decision === LLMSelectionDecision.LOCAL_AI;
     });
-    private readonly isBusy = computed(() => this.isLoading() || !this.active() || this.awaitingAnswer());
-    private readonly hasReachedRateLimit = computed(() => !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit));
-    readonly isInputDisabled = computed(() => this.isBusy() || this.hasReachedRateLimit());
+    readonly isInputDisabled = computed(
+        () =>
+            this.isLoading() ||
+            !this.active() ||
+            !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit) ||
+            this.awaitingAnswer(),
+    );
     // Without a session there is nothing to send to: the chat service rejects the message, so sending while the session
     // is still loading would only lose what the user typed.
     readonly isSendDisabled = computed(() => !this.newMessageTextContent().trim() || this.isInputDisabled() || this.currentSessionId() === undefined);
     readonly canShowSuggestions = computed(
-        () => !!this.suggestions()?.length && this.isAIEnabled() && this.active() && !this.hasReachedRateLimit() && !this.awaitingAnswer() && !this.offerIsOpen(),
+        () =>
+            !!this.suggestions()?.length &&
+            this.isAIEnabled() &&
+            this.active() &&
+            (!this.rateLimitInfo()?.rateLimit || this.rateLimitInfo().currentMessageCount !== this.rateLimitInfo().rateLimit) &&
+            !this.awaitingAnswer() &&
+            !this.offerIsOpen(),
     );
     /** While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined. */
     private readonly offerIsOpen = computed(() => this.solutionChoiceEnabled() && (this.latestMessage()?.content.some(isSolutionOffer) ?? false));
@@ -839,8 +847,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      * Process messages for display (clone)
      */
     private processMessages(rawMessages: IrisMessage[]): IrisMessage[] {
-        // A click answers right away; its message stays stored for the server and Iris but is not shown.
-        return deepClone(rawMessages.filter((message) => !isClickedChoiceMessage(message)));
+        return deepClone(rawMessages);
     }
 
     protected isIntermediateAssistantMessage(message: IrisMessage | undefined): boolean {

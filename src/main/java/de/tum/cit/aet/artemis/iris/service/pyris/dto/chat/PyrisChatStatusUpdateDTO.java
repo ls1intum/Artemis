@@ -21,8 +21,8 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
  * message of the run; it comes with an assistant message (interim or final), which stores exactly these steps, so each message shows its own. Pyris versions
  * without it leave it {@code null}, and the final message then stores the whole run.
  * <p>
- * {@code solutionOffer} comes with an answer that offers the complete solution; {@code solutionChoice} with an answer to a typed reply to that offer, carrying the
- * choice Pyris read from it.
+ * {@code solutionOffer} comes with an answer that ends with a choice of the solution workflow; {@code solutionChoice} with an answer to such an offer, carrying the
+ * choice it carried out, whether the student clicked it or Pyris read it from a typed reply.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record PyrisChatStatusUpdateDTO(@Nullable String result, PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, @Nullable String sessionTitle,

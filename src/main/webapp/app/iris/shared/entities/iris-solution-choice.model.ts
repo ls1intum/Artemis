@@ -1,9 +1,9 @@
 import { IrisJsonMessageContent, IrisMessageContent, isJsonContent } from './iris-content-type.model';
-import { IrisMessage, IrisSender } from './iris-message.model';
+import { IrisMessage } from './iris-message.model';
 
 export type IrisSolutionChoice = 'TRY_MYSELF' | 'SHOW_SOLUTION' | 'SUMMARIZE' | 'SKIP_SUMMARY';
 
-/** The label of each choice, under artemisApp.iris.solutionChoice; it is also the text of the student message a click sends. */
+/** The label of each choice, under artemisApp.iris.solutionChoice; a click sends it as the text of the student message. */
 export const SOLUTION_CHOICE_LABEL_KEYS: Record<IrisSolutionChoice, string> = {
     TRY_MYSELF: 'artemisApp.iris.solutionChoice.tryMyself',
     SHOW_SOLUTION: 'artemisApp.iris.solutionChoice.showSolution',
@@ -21,7 +21,7 @@ export function isSolutionOffer(content: IrisMessageContent): content is IrisJso
     return isJsonContent(content) && content.attributes?.['type'] === 'solution-offer';
 }
 
-/** The structured part of a student message that records a choice; only the server writes it. */
+/** The structured part of an Iris answer that records the choice it carried out; only the server writes it. */
 function isSolutionChoice(content: IrisMessageContent): content is IrisJsonMessageContent {
     return isJsonContent(content) && content.attributes?.['type'] === 'solution-choice';
 }
@@ -36,7 +36,7 @@ export function offeredChoices(offer: IrisJsonMessageContent): IrisSolutionChoic
     return (offer.attributes?.['choices'] as IrisSolutionChoice[] | undefined) ?? [];
 }
 
-/** The choice the student made for each offer, by click or typed reply, keyed by the offer's message id; only the server writes choices. */
+/** The choice carried out for each offer, clicked or typed, keyed by the offer's message id. */
 export function solutionChoicesByOffer(messages: IrisMessage[]): Map<number, IrisSolutionChoice> {
     const choices = new Map<number, IrisSolutionChoice>();
     for (const content of messages.flatMap((message) => message.content).filter(isSolutionChoice)) {
@@ -44,9 +44,4 @@ export function solutionChoicesByOffer(messages: IrisMessage[]): Map<number, Iri
         if (!choices.has(offerMessageId)) choices.set(offerMessageId, content.attributes?.['choice'] as IrisSolutionChoice);
     }
     return choices;
-}
-
-/** The student message a click sends: it records the choice for the server and Iris, while the chat shows the choice only as the pressed button. */
-export function isClickedChoiceMessage(message: IrisMessage): boolean {
-    return message.sender === IrisSender.USER && message.content.some(isSolutionChoice);
 }

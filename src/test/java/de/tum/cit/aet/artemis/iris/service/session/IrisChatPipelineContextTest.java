@@ -11,7 +11,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -40,7 +40,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionStep;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -50,6 +49,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionReplyDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisDTOService;
@@ -150,7 +150,7 @@ class IrisChatPipelineContextTest {
         List<IrisMessageContextDTO> context = List.of(slides, videoContext, onlySlides, onlyVideo, both, new IrisVideoContextDTO(99L, 0.0), new IrisSlidesContextDTO(99L, 1),
                 new IrisCombinedViewContextDTO(null, null), new IrisCombinedViewContextDTO(slides, videoContext),
                 new IrisCombinedViewContextDTO(new IrisSlidesContextDTO(99L, 1), null), new IrisCombinedViewContextDTO(null, new IrisVideoContextDTO(99L, 0.0)));
-        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, "tab", null);
+        service.execute(session, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), context, "tab", null, null);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         var dto = builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -216,7 +216,7 @@ class IrisChatPipelineContextTest {
         when(dtoService.toPyrisProgrammingExerciseMetadataDTO(exercise))
                 .thenReturn(new PyrisProgrammingExerciseDTO(20L, "title", null, Map.of(), Map.of(), Map.of(), "", null, null));
 
-        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab", null);
+        service.execute(programmingSession, Optional.empty(), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab", null, null);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
@@ -233,19 +233,20 @@ class IrisChatPipelineContextTest {
 
     private PyrisChatPipelineExecutionDTO runChatPipeline(Optional<String> event, @Nullable IrisMessage userMessage) {
         service.execute(session, event, Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(), List.of(), "tab",
-                userMessage == null ? null : userMessage.getId());
+                userMessage == null ? null : userMessage.getId(), clickedChoice);
         var builder = ArgumentCaptor.forClass(PyrisPipelineService.ChatPipelineDTOBuilder.class);
         verify(pipelines, atLeastOnce()).executeChatPipeline(any(), any(), any(), any(), any(), any(), builder.capture());
         return builder.getValue().apply(new PyrisPipelineExecutionDTO(null), user, null);
     }
 
     @Test
-    void solutionChoiceSendsOnlyTheProgrammingSolution() {
+    void clickOnTheSolutionSendsTheChoiceAndOnlyTheProgrammingSolution() {
         var exercise = prepareProgrammingReferenceContext();
-        appendChoice(IrisSolutionChoice.SHOW_SOLUTION);
+        appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isTrue();
-        assertThat(dto.solutionStep()).isEqualTo(IrisSolutionStep.SHOW_SOLUTION);
+        assertThat(dto.answeredOffer().choices()).isEqualTo(SOLUTION_CHOICES);
+        assertThat(dto.solutionChoice()).isEqualTo(IrisSolutionChoice.SHOW_SOLUTION);
         var result = dto.programmingExercise();
         assertThat(result.solutionRepository()).containsEntry("Main.java", "INSTRUCTOR SOLUTION");
         assertThat(result.templateRepository()).isEmpty();
@@ -256,32 +257,32 @@ class IrisChatPipelineContextTest {
 
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
-    void disabledSolutionChoiceIgnoresStoredClicksAndTypedReplies(boolean typedReply) {
+    void disabledSolutionChoiceSendsNoChoiceAndNoReference(boolean typedReply) {
         prepareProgrammingReferenceContext();
         if (typedReply) {
-            appendOffer(SOLUTION_CHOICES);
-            session.getMessages().add(message(IrisMessageSender.USER, "yes"));
+            appendTypedReply(SOLUTION_CHOICES);
         }
         else {
-            appendChoice(IrisSolutionChoice.SHOW_SOLUTION);
+            appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         }
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(false);
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isFalse();
         assertThat(JsonMapper.builder().build().writeValueAsString(dto)).contains("\"solutionChoiceEnabled\":false");
-        assertThat(dto.solutionStep()).isNull();
+        assertThat(dto.answeredOffer()).isNull();
+        assertThat(dto.solutionChoice()).isNull();
         assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
 
-    /** Every choice but the explicit one for the solution is its own step and keeps the reference back; a declined summary is no step. */
+    /** Every click but the one for the solution goes to Iris and keeps the reference back. */
     @ParameterizedTest
-    @CsvSource({ "TRY_MYSELF, TRY_MYSELF", "SUMMARIZE, SUMMARIZE", "SKIP_SUMMARY, " })
-    void otherChoicesWithholdTheProgrammingSolution(IrisSolutionChoice choice, IrisSolutionStep step) {
+    @EnumSource(value = IrisSolutionChoice.class, names = { "TRY_MYSELF", "SUMMARIZE", "SKIP_SUMMARY" })
+    void otherClicksWithholdTheProgrammingSolution(IrisSolutionChoice choice) {
         prepareProgrammingReferenceContext();
-        appendChoice(choice);
+        appendClick(choice);
         var dto = runChatPipeline();
-        assertThat(dto.solutionStep()).isEqualTo(step);
+        assertThat(dto.solutionChoice()).isEqualTo(choice);
         var result = dto.programmingExercise();
         assertThat(result.solutionRepository()).isEmpty();
         assertThat(result.templateRepository()).isEmpty();
@@ -304,121 +305,58 @@ class IrisChatPipelineContextTest {
         when(pipelines.loadCourseWithParticipationOfStudent(1L, 2L)).thenReturn(course);
         when(exercises.findByIdElseThrow(30L)).thenReturn(exercise);
         when(texts.findByIdElseThrow(30L)).thenReturn(exercise);
-        appendChoice(choice);
+        appendClick(choice);
         assertThat(runChatPipeline().textExercise().exampleSolution()).isEqualTo(Optional.ofNullable(expectedSolution));
+    }
+
+    /**
+     * The offer a message answers is the one its reply marker names, set when it was stored. Iris reads from a typed reply whether it chooses the solution, so only a
+     * reply to the solution offer carries the reference.
+     */
+    @ParameterizedTest
+    @CsvSource({ "SOLUTION, true, INSTRUCTOR SOLUTION", "SUMMARY, true, ", "UNMARKED, false, " })
+    void typedReplyAnswersTheMarkedOfferAndOnlyTheSolutionOfferSendsTheReference(String offer, boolean answersOffer, String sentSolution) {
+        prepareProgrammingReferenceContext();
+        appendOffer("SUMMARY".equals(offer) ? SUMMARY_CHOICES : SOLUTION_CHOICES);
+        session.getMessages().add("UNMARKED".equals(offer) ? message(IrisMessageSender.USER, "yes") : reply("yes"));
+        var result = runChatPipeline();
+        assertThat(result.answeredOffer() != null).isEqualTo(answersOffer);
+        assertThat(result.solutionChoice()).isNull();
+        assertThat(result.programmingExercise().solutionRepository().get("Main.java")).isEqualTo(sentSolution);
     }
 
     // The summary answer of a run still running during a switch can land after the marker, because the switch and the new message are stored one after the other.
     @ParameterizedTest
-    @CsvSource({ "LLM, EXPLAIN_SOLUTION", "LLM CTXSWAP, ", "CTXSWAP LLM, " })
-    void messageAfterTheSummaryRequestIsItsExplanationUnlessTheContextSwitchedSince(String messagesBetween, IrisSolutionStep step) {
-        prepareProgrammingReferenceContext();
-        appendChoice(IrisSolutionChoice.SUMMARIZE);
-        for (var sender : messagesBetween.split(" ")) {
-            session.getMessages().add(message(IrisMessageSender.valueOf(sender), "In short, the loop compares neighbours. Why does it start at 1?"));
-        }
-        session.getMessages().add(message(IrisMessageSender.USER, "Because the first element is the start value."));
-        var result = runChatPipeline();
-        assertThat(result.solutionStep()).isEqualTo(step);
-        assertThat(result.programmingExercise().solutionRepository()).isEmpty();
-    }
-
-    // An offer of another context is the answer of a run that landed after a context switch: the next message is no reply to it.
-    @ParameterizedTest
-    @CsvSource({ "OFFER_REPLY, true, INSTRUCTOR SOLUTION", "SUMMARY_REPLY, true, ", ", false, " })
-    void typedReplyToAnOfferOfTheContextIsItsReplyStepAndOnlyTheSolutionOfferSendsTheReference(IrisSolutionStep step, boolean offerOfTheContext, String sentSolution) {
-        prepareProgrammingReferenceContext();
-        appendOffer(step == IrisSolutionStep.SUMMARY_REPLY ? SUMMARY_CHOICES : SOLUTION_CHOICES);
-        if (!offerOfTheContext) {
-            session.getMessages().getLast().setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), 99L, SOLUTION_CHOICES))));
-        }
-        session.getMessages().add(message(IrisMessageSender.USER, "yes"));
-        var result = runChatPipeline();
-        assertThat(result.solutionStep()).isEqualTo(step);
-        assertThat(result.programmingExercise().solutionRepository().get("Main.java")).isEqualTo(sentSolution);
-    }
-
-    @ParameterizedTest
-    @CsvSource({ "SUMMARIZE, EXPLAIN_SOLUTION", "SKIP_SUMMARY, " })
-    void messageAfterATypedSummaryChoiceIsAnExplanationOnlyIfItAccepted(IrisSolutionChoice choice, IrisSolutionStep step) {
+    @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, CTXSWAP, false", "SKIP_SUMMARY, , false" })
+    void messageAfterTheSummaryRequestExplainsTheSolutionUnlessTheContextSwitchedSince(IrisSolutionChoice answered, String between, boolean explains) {
         prepareProgrammingReferenceContext();
         appendOffer(SUMMARY_CHOICES);
         session.getMessages().add(message(IrisMessageSender.USER, "ok"));
         var answer = message(IrisMessageSender.LLM, "Then explain in your own words: why does it start at 1?");
-        answer.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, choice)));
-        session.getMessages().addAll(List.of(answer, message(IrisMessageSender.USER, "The loop skips the first element.")));
-        var result = runChatPipeline();
-        assertThat(result.solutionStep()).isEqualTo(step);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = { "SWITCH_BEFORE_CHOICE", "OTHER_TAB", "SWITCH_AFTER_CHOICE" })
-    void choiceThatIsStaleOrOfAnotherContextIsNoStepAndNeverSendsTheReference(String race) {
-        prepareProgrammingReferenceContext();
-        switch (race) {
-            case "SWITCH_BEFORE_CHOICE" -> {
-                appendOffer(SOLUTION_CHOICES);
-                session.getMessages().addAll(List.of(message(IrisMessageSender.CTXSWAP, "{\"transition\":\"switched\"}"), message(IrisMessageSender.USER, "New exercise")));
-            }
-            // The first click from another tab already answered the offer.
-            case "OTHER_TAB" -> appendChoice(IrisSolutionChoice.TRY_MYSELF);
-            // The choice answered the offer of another exercise, and the session switched before its run read it.
-            default -> {
-                appendOffer(SOLUTION_CHOICES);
-                session.getMessages().getLast().setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), 99L, SOLUTION_CHOICES))));
-            }
+        answer.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, answered)));
+        session.getMessages().add(answer);
+        if (between != null) {
+            session.getMessages().add(message(IrisMessageSender.valueOf(between), "{\"transition\":\"switched\"}"));
         }
-        var choice = message(IrisMessageSender.USER, "Show me the complete solution");
-        choice.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.SHOW_SOLUTION)));
-        session.getMessages().add(choice);
-        if ("SWITCH_AFTER_CHOICE".equals(race)) {
-            session.getMessages().add(message(IrisMessageSender.CTXSWAP, "{\"transition\":\"switched\"}"));
-        }
+        session.getMessages().add(message(IrisMessageSender.USER, "The loop skips the first element."));
         var result = runChatPipeline();
-        assertThat(result.solutionStep()).isNull();
+        assertThat(result.explainsSolution()).isEqualTo(explains);
+        assertThat(result.answeredOffer()).isNull();
         assertThat(result.programmingExercise().solutionRepository()).isEmpty();
-        verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { true, false })
-    void staleOrOtherContextSummaryChoiceNeverMakesTheNextQuestionAnExplanation(boolean otherTab) {
-        prepareProgrammingReferenceContext();
-        var lateChoice = message(otherTab ? IrisMessageSender.USER : IrisMessageSender.LLM, "Summarize it");
-        lateChoice.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.SUMMARIZE)));
-        if (otherTab) {
-            // One tab declined the summary, another accepted it a moment later.
-            appendChoice(IrisSolutionChoice.SKIP_SUMMARY);
-        }
-        else {
-            // The typed acceptance of another exercise's summary offer was answered after the switch to this exercise.
-            appendOffer(SUMMARY_CHOICES);
-            session.getMessages().getLast().setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), 99L, SUMMARY_CHOICES))));
-            session.getMessages().addAll(List.of(message(IrisMessageSender.USER, "yes"), message(IrisMessageSender.CTXSWAP, "{\"transition\":\"switched\"}"),
-                    message(IrisMessageSender.USER, "New exercise")));
-        }
-        session.getMessages().addAll(List.of(lateChoice, message(IrisMessageSender.LLM, "How can I help?"), message(IrisMessageSender.USER, "What is a loop invariant?")));
-        assertThat(runChatPipeline().solutionStep()).isNull();
-    }
-
-    @ParameterizedTest
-    @CsvSource({ "true, SHOW_SOLUTION", "false, OFFER_REPLY" })
-    void eachOfTwoRepliesStoredBeforeTheirRunsIsAnsweredFromItsOwnMessageAndHistory(boolean clicked, IrisSolutionStep firstStep) {
+    @Test
+    void eachOfTwoRepliesStoredBeforeTheirRunsIsAnsweredFromItsOwnMessageAndHistory() {
         prepareProgrammingReferenceContext();
         appendOffer(SOLUTION_CHOICES);
-        var first = message(IrisMessageSender.USER, clicked ? "Show me the complete solution" : "yes");
-        // A second tab answered the same offer before the first run read the session.
-        var second = message(IrisMessageSender.USER, clicked ? "Try it myself" : "no, I'll try");
-        if (clicked) {
-            first.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.SHOW_SOLUTION)));
-            second.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.TRY_MYSELF)));
-        }
+        var first = reply("yes");
+        // A second tab answered the same offer before the first run read the session; it no longer followed the offer, so it is no reply.
+        var second = message(IrisMessageSender.USER, "no, I'll try");
         session.getMessages().addAll(List.of(first, second));
         var firstRun = runChatPipeline(Optional.empty(), first);
-        assertThat(firstRun.solutionStep()).isEqualTo(firstStep);
         assertThat(firstRun.programmingExercise().solutionRepository().get("Main.java")).isEqualTo("INSTRUCTOR SOLUTION");
-        assertThat(runChatPipeline(Optional.empty(), second).solutionStep()).isNull();
-        // Each run sends the history through its own message, so Pyris answers that message and never the other tab's.
+        assertThat(runChatPipeline(Optional.empty(), second).programmingExercise().solutionRepository()).isEmpty();
+        // Each run sends the history through its own message, so Iris answers that message and never the other tab's.
         ArgumentCaptor<List<IrisMessage>> histories = ArgumentCaptor.captor();
         verify(dtoService, atLeastOnce()).toPyrisMessageDTOList(histories.capture());
         assertThat(histories.getAllValues()).extracting(List::getLast).containsExactly(first, second);
@@ -427,9 +365,10 @@ class IrisChatPipelineContextTest {
     @Test
     void eventTriggeredRunNeverContinuesTheStudentsChoice() {
         prepareProgrammingReferenceContext();
-        appendChoice(IrisSolutionChoice.SHOW_SOLUTION);
+        appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         var result = runChatPipeline(Optional.of("build_failed"), session.getMessages().getLast());
-        assertThat(result.solutionStep()).isNull();
+        assertThat(result.answeredOffer()).isNull();
+        assertThat(result.solutionChoice()).isNull();
         assertThat(result.programmingExercise().solutionRepository()).isEmpty();
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
@@ -456,11 +395,26 @@ class IrisChatPipelineContextTest {
 
     private static final List<IrisSolutionChoice> SUMMARY_CHOICES = List.of(IrisSolutionChoice.SUMMARIZE, IrisSolutionChoice.SKIP_SUMMARY);
 
-    private void appendChoice(IrisSolutionChoice choice) {
+    /** The button the student clicked for the run's message; null for a typed one. */
+    private @Nullable IrisSolutionChoice clickedChoice;
+
+    /** A click is stored as the text of its button, marked as the reply to the offer; its choice goes to the run. */
+    private void appendClick(IrisSolutionChoice choice) {
         appendOffer(SOLUTION_CHOICES.contains(choice) ? SOLUTION_CHOICES : SUMMARY_CHOICES);
-        var action = message(IrisMessageSender.USER, "Show me the complete solution");
-        action.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, choice)));
-        session.getMessages().add(action);
+        session.getMessages().add(reply("Button label"));
+        clickedChoice = choice;
+    }
+
+    private void appendTypedReply(List<IrisSolutionChoice> choices) {
+        appendOffer(choices);
+        session.getMessages().add(reply("yes"));
+    }
+
+    /** A student message as stored right after the offer: marked as the reply to it. */
+    private static IrisMessage reply(String text) {
+        var reply = message(IrisMessageSender.USER, text);
+        reply.addContent(IrisJsonMessageContent.of(new IrisSolutionReplyDTO(10L)));
+        return reply;
     }
 
     private void appendOffer(List<IrisSolutionChoice> choices) {

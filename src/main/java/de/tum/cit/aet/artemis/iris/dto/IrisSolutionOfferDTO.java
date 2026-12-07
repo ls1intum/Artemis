@@ -30,17 +30,12 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
     }
 
     /**
-     * Whether a choice answers this offer; only such a choice may be stored, because the next step does not check a stored choice against its offer again.
+     * Whether a choice answers this offer; only such a choice is accepted from a click or stored on an answer.
      *
      * @param choice the choice of the student
      * @return true if the offer has a button for it
      */
     public boolean offers(IrisSolutionChoice choice) {
         return choices.contains(choice);
-    }
-
-    /** Whether this offer is the one for the complete solution, rather than the check after it. */
-    public boolean offersSolution() {
-        return offers(IrisSolutionChoice.SHOW_SOLUTION);
     }
 }

@@ -35,7 +35,6 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionStep;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
@@ -46,6 +45,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionReplyDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisDTOService;
@@ -148,7 +148,7 @@ public class IrisChatPipelineExecutionService {
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
             Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context) {
-        execute(session, event, settings, latestSubmission, uncommittedFiles, context, null, null);
+        execute(session, event, settings, latestSubmission, uncommittedFiles, context, null, null, null);
     }
 
     /**
@@ -164,9 +164,11 @@ public class IrisChatPipelineExecutionService {
      *                             tabs. Null for runs nobody is waiting in front of, such as the event-triggered ones.
      * @param userMessageId    the student message the run answers. The run continues the solution workflow from this message, not from whatever is latest when it reads the
      *                             session: another tab, a context switch or a late answer may have added messages since. Null for runs no student message caused.
+     * @param solutionChoice   the button the student clicked on the offer the message answers, checked against it when the message was stored; null for a typed
+     *                             message.
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
-            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId, @Nullable Long userMessageId) {
+            Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId, @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
         IrisSession loadedSession = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
         if (loadedSession == null) {
             throw new EntityNotFoundException("IrisSession", session.getId());
@@ -194,10 +196,25 @@ public class IrisChatPipelineExecutionService {
         int runMessage = runMessageId == null ? -1 : indexOf(chatSession.getMessages(), runMessageId);
         var history = runMessage < 0 ? chatSession.getMessages() : chatSession.getMessages().subList(0, runMessage + 1);
         boolean solutionChoiceEnabled = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice);
-        var solutionStep = !solutionChoiceEnabled || runMessage < 0 ? null : solutionStep(chatSession, history);
+        // Artemis tells Iris where the message stands in the solution workflow, so Iris needs to read none of it from the history. A reply to an offer was marked
+        // when the message was stored, with the offer of the current context right before it.
+        boolean continuesWorkflow = solutionChoiceEnabled && runMessage >= 0;
+        var answeredOffer = continuesWorkflow
+                ? IrisMessageContentTypeDTO.readFirst(history.getLast(), IrisSolutionReplyDTO.TYPE, IrisSolutionReplyDTO.class)
+                        .flatMap(reply -> history.stream().filter(message -> Objects.equals(message.getId(), reply.offerMessageId())).findFirst()).flatMap(IrisSolutionOfferDTO::in)
+                : Optional.<IrisSolutionOfferDTO>empty();
+        var previous = continuesWorkflow ? previousMessage(history) : Optional.<IrisMessage>empty();
+        // The click was checked against the marked offer when the message was stored.
+        var runChoice = continuesWorkflow ? solutionChoice : null;
+        boolean explainsSolution = previous.flatMap(message -> IrisMessageContentTypeDTO.readFirst(message, IrisSolutionChoiceDTO.TYPE, IrisSolutionChoiceDTO.class))
+                .filter(choice -> choice.choice() == IrisSolutionChoice.SUMMARIZE).isPresent();
+        // Iris reads from a typed reply whether it chooses the solution, so a reply to the solution offer carries the reference already, unless it is the click that
+        // declines it. Iris passes the reference on only when it shows the solution.
+        boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
+        var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled);
         pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId, runMessageId,
                 (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
-                        latestSubmission, uncommittedFiles, context, history, solutionStep, solutionChoiceEnabled));
+                        latestSubmission, uncommittedFiles, context, history, solutionTurn));
     }
 
     /**
@@ -208,10 +225,9 @@ public class IrisChatPipelineExecutionService {
      */
     private PyrisChatPipelineExecutionDTO buildChatDTO(IrisChatMode chatMode, IrisChatSession session, PyrisPipelineExecutionDTO executionDto, String customInstructions,
             Course course, User user, PyrisUserDTO pyrisUser, Optional<ProgrammingSubmission> latestSubmission, Map<String, String> uncommittedFiles,
-            List<IrisMessageContextDTO> context, List<IrisMessage> history, @Nullable IrisSolutionStep solutionStep, boolean solutionChoiceEnabled) {
+            List<IrisMessageContextDTO> context, List<IrisMessage> history, SolutionTurn solutionTurn) {
         var messages = pyrisDTOService.toPyrisMessageDTOList(history);
-        // A typed reply may choose the solution, which Pyris only learns from the reply, so it needs the reference already.
-        boolean includeSolutionReference = solutionStep == IrisSolutionStep.SHOW_SOLUTION || solutionStep == IrisSolutionStep.OFFER_REPLY;
+        boolean includeSolutionReference = solutionTurn.includeSolutionReference();
 
         // Base data shared across all chat modes (course chat is the baseline)
         long courseLoadStart = System.nanoTime();
@@ -290,68 +306,31 @@ public class IrisChatPipelineExecutionService {
         }
 
         return new PyrisChatPipelineExecutionDTO(chatMode, messages, executionDto.settings(), session.getTitle(), pyrisUser, customInstructions, courseDto, programmingExercise,
-                textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionStep, solutionChoiceEnabled);
+                textExercise, lectureDto, lectureUnitId, progSubmission, textSubmission, safeContext.isEmpty() ? null : safeContext, solutionTurn.answeredOffer(),
+                solutionTurn.choice(), solutionTurn.explainsSolution(), solutionTurn.enabled());
     }
 
     /**
-     * The step of the solution workflow the run's message is, the last of its history. A choice counts only if it answered an open offer of the current context.
-     * <ul>
-     * <li>A message with a click is the step of its choice.</li>
-     * <li>A message right after an offer, without a click, is a typed reply to it.</li>
-     * <li>A message after a turn that accepted the summary is the student's explanation of the solution, unless the context switched in between.</li>
-     * </ul>
+     * Where the run's message stands in the solution workflow.
+     *
+     * @param answeredOffer            the offer the message answers by click or text, as marked when it was stored
+     * @param choice                   the clicked button, if it is one of that offer
+     * @param explainsSolution         whether the message follows the request to summarize the solution in the student's own words
+     * @param includeSolutionReference whether the instructor solution goes to Iris for this run
+     * @param enabled                  whether the solution workflow is enabled at all
      */
-    private static @Nullable IrisSolutionStep solutionStep(IrisChatSession session, List<IrisMessage> history) {
+    private record SolutionTurn(@Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution, boolean includeSolutionReference,
+            boolean enabled) {
+    }
+
+    /** The message right before the run's message, the last of its history: a context switch in between ends any step of the workflow. */
+    private static Optional<IrisMessage> previousMessage(List<IrisMessage> history) {
         var messages = history.stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).toList();
-        int reply = messages.size() - 1;
-        if (IrisSolutionChoiceDTO.in(messages.get(reply)).isPresent()) {
-            return validChoice(messages, reply, session).map(choice -> switch (choice) {
-                case TRY_MYSELF -> IrisSolutionStep.TRY_MYSELF;
-                case SHOW_SOLUTION -> IrisSolutionStep.SHOW_SOLUTION;
-                case SUMMARIZE -> IrisSolutionStep.SUMMARIZE;
-                case SKIP_SUMMARY -> null;
-            }).orElse(null);
-        }
-        var answeredOffer = reply > 0 ? offerOfTheContext(messages.get(reply - 1), session) : Optional.<IrisSolutionOfferDTO>empty();
-        if (answeredOffer.isPresent()) {
-            return answeredOffer.get().offersSolution() ? IrisSolutionStep.OFFER_REPLY : IrisSolutionStep.SUMMARY_REPLY;
-        }
-        int previous = lastStudentMessageBefore(messages, reply);
-        if (previous < 0 || messages.subList(previous, reply).stream().anyMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP)) {
-            return null;
-        }
-        boolean acceptedSummary = IntStream.range(previous, reply).mapToObj(index -> validChoice(messages, index, session)).flatMap(Optional::stream)
-                .anyMatch(IrisSolutionChoice.SUMMARIZE::equals);
-        return acceptedSummary ? IrisSolutionStep.EXPLAIN_SOLUTION : null;
-    }
-
-    /**
-     * The choice a message records, if it answered an open offer: one of the current context, since a late answer can land after a context switch, and for a click the
-     * latest message before it, since a click after another one, such as from another tab, is stale. The server checked when writing that the offer has the button.
-     */
-    private static Optional<IrisSolutionChoice> validChoice(List<IrisMessage> messages, int index, IrisChatSession session) {
-        var message = messages.get(index);
-        return IrisMessageContentTypeDTO.readFirst(message, IrisSolutionChoiceDTO.TYPE, IrisSolutionChoiceDTO.class).filter(choice -> {
-            int offer = indexOf(messages, choice.offerMessageId());
-            return offer >= 0 && (message.getSender() != IrisMessageSender.USER || offer == index - 1) && offerOfTheContext(messages.get(offer), session).isPresent();
-        }).map(IrisSolutionChoiceDTO::choice);
-    }
-
-    private static Optional<IrisSolutionOfferDTO> offerOfTheContext(IrisMessage message, IrisChatSession session) {
-        return IrisSolutionOfferDTO.in(message).filter(offer -> offer.chatMode() == session.getMode() && offer.entityId() == session.getEntityId());
+        return messages.size() > 1 ? Optional.of(messages.get(messages.size() - 2)) : Optional.empty();
     }
 
     private static int indexOf(List<IrisMessage> messages, long id) {
         return IntStream.range(0, messages.size()).filter(index -> Objects.equals(messages.get(index).getId(), id)).findFirst().orElse(-1);
-    }
-
-    private static int lastStudentMessageBefore(List<IrisMessage> messages, int end) {
-        for (int index = end - 1; index >= 0; index--) {
-            if (messages.get(index).getSender() == IrisMessageSender.USER) {
-                return index;
-            }
-        }
-        return -1;
     }
 
     private Optional<ProgrammingSubmission> getLatestSubmissionIfExists(ProgrammingExercise exercise, User user) {

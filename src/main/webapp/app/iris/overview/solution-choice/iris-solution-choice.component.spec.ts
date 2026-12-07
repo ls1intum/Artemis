@@ -30,19 +30,12 @@ describe('IrisSolutionChoiceComponent', () => {
         expect(buttons.map((button) => button.getAttribute('data-testid'))).toEqual(['iris-choice-SUMMARIZE', 'iris-choice-SKIP_SUMMARY']);
     });
 
-    it.each([
-        [
-            ['SUMMARIZE', 'SKIP_SUMMARY'],
-            [true, true],
-        ],
-        [['SUMMARIZE'], [true, false]],
-    ])('disables exactly the blocked buttons (%s), which emit no choice', (disabledChoices, disabled) => {
-        fixture.componentRef.setInput('choices', ['SUMMARIZE', 'SKIP_SUMMARY']);
-        fixture.componentRef.setInput('disabledChoices', disabledChoices);
+    it('disables all buttons when the offer is closed, so they emit no choice', () => {
+        fixture.componentRef.setInput('disabled', true);
         fixture.detectChanges();
         const emit = vi.spyOn(fixture.componentInstance.choice, 'emit');
         const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('button'));
-        expect(buttons.map((button) => button.disabled)).toEqual(disabled);
+        expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
         buttons[0].click();
         expect(emit).not.toHaveBeenCalled();
     });

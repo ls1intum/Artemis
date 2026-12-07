@@ -53,6 +53,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -275,10 +276,11 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      * @param context          Optional list of context objects providing information about what the user is viewing (not persisted)
      * @param clientId         Identifies the browser tab the message was sent from, so a command Iris issues mid-pipeline is addressed back to it; null if the client sent none
      * @param userMessageId    The student message the run answers
+     * @param solutionChoice   The button the student clicked on the offer the message answers; null for a typed message
      */
     public void requestAndHandleResponseWithAdditionalData(IrisChatSession session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId,
-            @Nullable Long userMessageId) {
-        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, clientId, userMessageId);
+            @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
+        chatPipelineExecutionService.execute(session, Optional.empty(), Optional.empty(), Optional.empty(), uncommittedFiles, context, clientId, userMessageId, solutionChoice);
     }
 
     // -------------------------------------------------------------------------

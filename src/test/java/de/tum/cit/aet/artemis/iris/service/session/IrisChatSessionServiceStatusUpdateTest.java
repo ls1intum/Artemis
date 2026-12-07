@@ -366,7 +366,7 @@ class IrisChatSessionServiceStatusUpdateTest {
     }
 
     @Test
-    void choiceReadFromATypedReplyIsStoredForTheOfferTheReplyAnswers() {
+    void choiceTheAnswerCarriedOutIsStoredForTheOfferTheReplyAnswers() {
         var session = new IrisChatSession();
         session.setId(2L);
         session.setUserId(5L);

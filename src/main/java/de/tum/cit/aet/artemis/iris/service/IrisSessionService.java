@@ -17,6 +17,7 @@ import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
@@ -113,10 +114,10 @@ public class IrisSessionService {
     /**
      * @param session The session to get a message for
      * @param <S>     The type of the session
-     * @see #requestMessageFromIris(IrisSession, Map, List, String, Long)
+     * @see #requestMessageFromIris(IrisSession, Map, List, String, Long, IrisSolutionChoice)
      */
     public <S extends IrisSession> void requestMessageFromIris(S session) {
-        requestMessageFromIris(session, Map.of(), List.of(), null, null);
+        requestMessageFromIris(session, Map.of(), List.of(), null, null, null);
     }
 
     /**
@@ -128,15 +129,16 @@ public class IrisSessionService {
      * @param context          Optional list of context objects providing information about what the user is viewing (not persisted)
      * @param clientId         Identifies the browser tab the message was sent from, so a command Iris issues mid-pipeline is addressed back to it; null if the client sent none
      * @param userMessageId    The student message the run answers; null if no student message caused the request
+     * @param solutionChoice   The button the student clicked on the offer the message answers, checked against it; null for a typed message
      * @param <S>              The type of the session
      * @throws BadRequestException If the session type is invalid
      */
     public <S extends IrisSession> void requestMessageFromIris(S session, Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId,
-            @Nullable Long userMessageId) {
+            @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
         var wrapper = getIrisSessionSubService(session);
         if (wrapper.irisSubFeatureInterface instanceof IrisChatBasedFeatureInterface<S> chatWrapper) {
             if (session instanceof IrisChatSession chatSession) {
-                irisChatSessionService.requestAndHandleResponseWithAdditionalData(chatSession, uncommittedFiles, context, clientId, userMessageId);
+                irisChatSessionService.requestAndHandleResponseWithAdditionalData(chatSession, uncommittedFiles, context, clientId, userMessageId, solutionChoice);
             }
             else {
                 chatWrapper.requestAndHandleResponse(wrapper.irisSession);

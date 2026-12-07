@@ -382,9 +382,6 @@ export class IrisChatService implements OnDestroy {
             solutionChoice,
         };
 
-        // The chat stays busy from the send until Iris answers. A declined summary is only stored, so no answer follows
-        // and the chat is free again once the server has stored it; until then it still blocks a second click.
-        const answerFollows = solutionChoice?.choice !== 'SKIP_SUMMARY';
         const generation = this.stateGeneration;
         this.openPendingRunGeneration();
         return this.irisChatHttpService.createMessage(requestSessionId, requestDTO).pipe(
@@ -403,13 +400,8 @@ export class IrisChatService implements OnDestroy {
                         );
                     this.chatSessions.next(updatedSessions);
                 }
+                this.suggestions.next([]);
                 this.replaceOrAddMessage(this.mapMessageDTO(response.body!));
-                if (answerFollows) {
-                    this.suggestions.next([]);
-                } else {
-                    // The suggestions that came with the solution stay the next step.
-                    this.closePendingRunGeneration();
-                }
             }),
             map(() => undefined),
             catchError((error: HttpErrorResponse) => {

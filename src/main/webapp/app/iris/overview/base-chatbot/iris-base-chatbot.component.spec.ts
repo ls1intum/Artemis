@@ -177,7 +177,7 @@ describe('IrisBaseChatbotComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it.each(['SHOW_SOLUTION', 'TRY_MYSELF'])('sends the %s choice without showing a student message and keeps the clicked button selected after a reload', (choice) => {
+    it.each(['SHOW_SOLUTION', 'TRY_MYSELF'])('sends the %s choice as a visible student message and selects the button the answer carried out', (choice) => {
         const testId = `iris-choice-${choice}`;
         const question = cloneWith(mockClientMessage, { id: 1, content: [new IrisTextMessageContent('Give me the solution.')] });
         const offer = cloneWith(mockServerMessage, {
@@ -187,9 +187,10 @@ describe('IrisBaseChatbotComponent', () => {
                 new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices: ['TRY_MYSELF', 'SHOW_SOLUTION'] }),
             ],
         });
-        const action = cloneWith(mockClientMessage, {
-            id: 11,
-            content: [new IrisTextMessageContent('Button label'), new IrisJsonMessageContent({ type: 'solution-choice', offerMessageId: 10, choice })],
+        const click = cloneWith(mockClientMessage, { id: 11, content: [new IrisTextMessageContent('Button label')] });
+        const answer = cloneWith(mockServerMessage, {
+            id: 12,
+            content: [new IrisTextMessageContent('Here you go.'), new IrisJsonMessageContent({ type: 'solution-choice', offerMessageId: 10, choice })],
         });
         chatService.messages.next([question, offer]);
         fixture.detectChanges();
@@ -197,10 +198,9 @@ describe('IrisBaseChatbotComponent', () => {
         fixture.nativeElement.querySelector(`[data-testid="${testId}"]`).click();
         expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), {}, undefined, { offerMessageId: 10, choice });
 
-        chatService.messages.next([question, offer, action]);
+        chatService.messages.next([question, offer, click, answer]);
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-message-id="11"]')).toBeNull();
-        expect(fixture.nativeElement.textContent).not.toContain('Button label');
+        expect(fixture.nativeElement.textContent).toContain('Button label');
         const selected = fixture.nativeElement.querySelector(`[data-testid="${testId}"]`) as HTMLButtonElement;
         expect(selected.getAttribute('aria-pressed')).toBe('true');
         expect(selected.disabled).toBe(true);
@@ -254,7 +254,7 @@ describe('IrisBaseChatbotComponent', () => {
         expect(component.canShowSuggestions()).toBe(false);
     });
 
-    it('keeps declining the summary available at the response limit, because it asks Iris nothing', () => {
+    it('disables every button at the response limit, because a click asks Iris like a typed message', () => {
         statusMock.currentRatelimitInfo.mockReturnValue(of({ currentMessageCount: 100, rateLimit: 100, rateLimitTimeframeHours: 1 }));
         fixture = TestBed.createComponent(IrisBaseChatbotComponent);
         fixture.nativeElement.querySelector('.chat-body').scrollTo = vi.fn();
@@ -268,7 +268,7 @@ describe('IrisBaseChatbotComponent', () => {
         chatService.messages.next([offer]);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SUMMARIZE"]').disabled).toBe(true);
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(false);
+        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-SKIP_SUMMARY"]').disabled).toBe(true);
     });
 
     it('keeps modal focus when messages arrive while the chat is hidden, then resumes chat autofocus after dismissal', () => {

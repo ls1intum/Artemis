@@ -371,7 +371,7 @@
                                             } @else if (solutionChoiceEnabled() && isSolutionOffer(content)) {
                                                 <jhi-iris-solution-choice
                                                     [choices]="offeredChoices(content)"
-                                                    [disabledChoices]="disabledSolutionChoices(message, offeredChoices(content))"
+                                                    [disabled]="solutionChoicesDisabled(message)"
                                                     [selected]="selectedSolutionChoice(message)"
                                                     (choice)="onSolutionChoice(message, $event)"
                                                 />
