@@ -140,7 +140,7 @@ class ComplaintQueryOpenApiArchitectureTest extends AbstractArchitectureTest {
         if (type == Long.class) {
             return "integer/int64";
         }
-        if (type == boolean.class) {
+        if (type == boolean.class || type == Boolean.class) {
             return "boolean";
         }
         if (type == ComplaintType.class) {

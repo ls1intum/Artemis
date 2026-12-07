@@ -41,8 +41,8 @@ import io.swagger.v3.oas.models.parameters.Parameter;
  * It also pins the operation ids. The handlers, their mappings and their access checks are unchanged.
  * <p>
  * {@code OpenAPIConfiguration#schemaCustomizer} keeps only component schemas whose names end in {@value #DTO_SUFFIX} and strips that
- * suffix, but leaves parameter references untouched. The schemas are therefore registered with the suffix and referenced without it,
- * and this customizer runs first: an {@link OpenApiCustomizer} without an order runs last.
+ * suffix from the names and from the references that carry it. The schemas are therefore registered with the suffix and this customizer
+ * runs first: an {@link OpenApiCustomizer} without an order runs last. The references already use the final names, which stay as they are.
  */
 @Component
 @Profile(PROFILE_CORE)

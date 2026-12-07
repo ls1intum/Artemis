@@ -32,7 +32,7 @@ class ParticipationLockPolicyTest {
     private final SubmissionTestRepository submissions = mock(SubmissionTestRepository.class);
 
     @Test
-    void repeatedTestExamChecksOnlyParticipationIdForEntityAndProjection() {
+    void repeatedPracticeExamChecksOnlyParticipationIdForEntityAndProjection() {
         var api = mock(StudentExamApi.class);
         var service = service(Optional.of(api));
         var participation = mock(ProgrammingExerciseStudentParticipation.class);
@@ -41,9 +41,9 @@ class ParticipationLockPolicyTest {
         var exercise = mock(ProgrammingExercise.class);
         when(exercise.getId()).thenReturn(34L);
         when(exercise.isExamExercise()).thenReturn(true);
-        when(exercise.isTestExamExercise()).thenReturn(true);
+        when(exercise.isPracticeExamExercise()).thenReturn(true);
         assertThat(service.isLocked(participation, exercise)).isFalse();
-        var projection = new GitRepositoryAccessDTO(34L, 56L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, 78L, null, ExamMode.PRACTICE);
+        var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, 78L, null, ExamMode.PRACTICE);
         assertThat(service.isLocked(participation, projection)).isFalse();
         verify(api, times(2)).isSubmitted(12L);
         verify(exercise, never()).getExam();
@@ -57,7 +57,7 @@ class ParticipationLockPolicyTest {
         when(exercise.getId()).thenReturn(34L);
         when(exercise.isExamExercise()).thenReturn(true);
         assertThatThrownBy(() -> service.isLocked(mock(ProgrammingExerciseStudentParticipation.class), exercise)).isInstanceOf(ExamApiNotPresentException.class);
-        verify(exercise, never()).isTestExamExercise();
+        verify(exercise, never()).isPracticeExamExercise();
     }
 
     @Test
@@ -73,7 +73,7 @@ class ParticipationLockPolicyTest {
         var exercise = mock(ProgrammingExercise.class);
         when(exercise.getId()).thenReturn(34L);
         assertThat(service.isLocked(participation, exercise)).isTrue();
-        var projection = new GitRepositoryAccessDTO(34L, 56L, ExerciseMode.INDIVIDUAL, true, null, null, null, null, null, null, null);
+        var projection = new GitRepositoryAccessDTO(34L, 56L, null, ExerciseMode.INDIVIDUAL, true, null, null, null, null, null, null, null);
         assertThat(service.isLocked(participation, projection)).isTrue();
     }
 

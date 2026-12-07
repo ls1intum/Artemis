@@ -119,7 +119,10 @@ public interface ComplaintResponseRepository extends ArtemisJpaRepository<Compla
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM ComplaintResponse cr WHERE cr.complaint.id IN (SELECT c.id FROM Complaint c WHERE c.result.id = :resultId)")
+    @Query("""
+            DELETE FROM ComplaintResponse cr
+            WHERE cr.complaint.id IN (SELECT c.id FROM Complaint c WHERE c.result.id = :resultId)
+            """)
     void deleteByComplaint_Result_Id(@Param("resultId") long resultId);
 
     /**
@@ -134,6 +137,9 @@ public interface ComplaintResponseRepository extends ArtemisJpaRepository<Compla
      */
     @Transactional // ok because of delete
     @Modifying
-    @Query("DELETE FROM ComplaintResponse cr WHERE cr.id = :complaintResponseId")
+    @Query("""
+            DELETE FROM ComplaintResponse cr
+            WHERE cr.id = :complaintResponseId
+            """)
     void deleteResponseById(@Param("complaintResponseId") long complaintResponseId);
 }

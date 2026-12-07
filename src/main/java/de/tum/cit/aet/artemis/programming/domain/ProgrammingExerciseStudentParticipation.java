@@ -55,6 +55,13 @@ public class ProgrammingExerciseStudentParticipation extends StudentParticipatio
     }
 
     /**
+     * @return whether triggering a build would have to resume this participation first
+     */
+    public boolean needsResumeForBuild() {
+        return getBuildPlanId() == null || !isAtLeastInitialized();
+    }
+
+    /**
      * Getter for the stored default branch of the participation.
      *
      * @return the name of the default branch or null if not yet stored in Artemis

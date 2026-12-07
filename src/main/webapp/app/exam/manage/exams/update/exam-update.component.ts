@@ -5,7 +5,9 @@ import { combineLatest, takeWhile } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { Component, OnDestroy, OnInit, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faBan, faExclamationTriangle, faSave } from '@fortawesome/free-solid-svg-icons';
+import { faBan } from '@fortawesome/free-solid-svg-icons/faBan';
+import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons/faExclamationTriangle';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { EventManager } from 'app/foundation/service/event-manager.service';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
@@ -146,7 +148,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
                     exam.gracePeriod = 180;
                 }
 
-                // test exam only feature automatic assessment
+                // practice exam only feature automatic assessment
                 if (!isRealExam(exam)) {
                     exam.numberOfCorrectionRoundsInExam = 0;
                 } else if (!exam.numberOfCorrectionRoundsInExam) {
@@ -250,7 +252,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Returns the maximum working time in minutes for test exams.
+     * Returns the maximum working time in minutes for practice exams.
      */
     get maxWorkingTimeInMinutes(): number {
         if (isRealExam(this.exam)) return 0;
@@ -536,7 +538,7 @@ export class ExamUpdateComponent implements OnInit, OnDestroy {
 
     /**
      * Validates the WorkingTime.
-     * For test exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
+     * For practice exams, the WorkingTime should be at least 1 and smaller / equal to the working window,
      * and must not exceed 30 days (2592000 seconds).
      * For real exams, the WorkingTime is calculated based on the startDate and EndDate and should match the time difference,
      * and must not exceed 30 days (2592000 seconds).
