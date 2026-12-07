@@ -340,7 +340,9 @@ public class HyperionQuizQuestionPoolBuildService {
         /** The build's lease expired and another build took over the course. */
         LEASE_LOST,
         /** The generation calls of {@link #MAX_CONSECUTIVE_FAILED_BATCHES} different batches in a row failed. */
-        GENERATION_UNAVAILABLE;
+        GENERATION_UNAVAILABLE,
+        /** The build failed with an error before it ended. */
+        FAILED;
 
         /** The failure the build record shows for this reason, {@code null} for a completed build. */
         @Nullable
@@ -352,6 +354,7 @@ public class HyperionQuizQuestionPoolBuildService {
                 case CANCELLED -> STOPPED_BY_CANCEL;
                 case LEASE_LOST -> STOPPED_LEASE_LOST;
                 case GENERATION_UNAVAILABLE -> STOPPED_GENERATION_UNAVAILABLE;
+                case FAILED -> BUILD_FAILED;
             };
         }
     }
@@ -629,7 +632,7 @@ public class HyperionQuizQuestionPoolBuildService {
      * @param deadline        the time after which the build starts no further unit of work; {@code null} for none
      * @param generationLimit the most items the build generates a question for, see {@link #build(long, Long, String, ZonedDateTime, int)};
      *                            {@link Integer#MAX_VALUE} for no limit
-     * @return what the build did; a build that failed or was dropped reports nothing done
+     * @return what the build did; a build that was dropped reports nothing done, one that failed with an error {@link StopReason#FAILED}
      */
     public BuildOutcome buildAndRelease(long courseId, @Nullable Long userId, long buildId, String leaseToken, @Nullable ZonedDateTime deadline, int generationLimit) {
         if (!renewLease(courseId, leaseToken) && !acquireLease(courseId, leaseToken)) {
@@ -649,6 +652,7 @@ public class HyperionQuizQuestionPoolBuildService {
         }
         catch (Exception e) {
             log.error("Quiz question pool build of course [{}] failed", courseId, e);
+            outcome = new BuildOutcome(0, 0, 0, 0, 0, StopReason.FAILED);
             failure = BUILD_FAILED;
         }
         try {

@@ -685,6 +685,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(HyperionQuizQuestionPoolBuildService.StopReason.CANCELLED.failure()).isEqualTo(HyperionQuizQuestionPoolBuildService.STOPPED_BY_CANCEL);
         assertThat(HyperionQuizQuestionPoolBuildService.StopReason.LEASE_LOST.failure()).isEqualTo(HyperionQuizQuestionPoolBuildService.STOPPED_LEASE_LOST);
         assertThat(HyperionQuizQuestionPoolBuildService.StopReason.GENERATION_UNAVAILABLE.failure()).isEqualTo(HyperionQuizQuestionPoolBuildService.STOPPED_GENERATION_UNAVAILABLE);
+        assertThat(HyperionQuizQuestionPoolBuildService.StopReason.FAILED.failure()).isEqualTo(HyperionQuizQuestionPoolBuildService.BUILD_FAILED);
     }
 
     @Test
@@ -2620,8 +2621,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(buildRepository.findById(3L)).thenReturn(Optional.of(build));
         String leaseToken = service.tryStart(5L);
 
-        service.buildAndRelease(5L, 7L, 3L, leaseToken);
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.buildAndRelease(5L, 7L, 3L, leaseToken, null, Integer.MAX_VALUE);
 
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.FAILED);
         assertThat(service.isRunning(5L)).isFalse();
         assertThat(build.getFinishedAt()).isNotNull();
         assertThat(build.getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.BUILD_FAILED);
