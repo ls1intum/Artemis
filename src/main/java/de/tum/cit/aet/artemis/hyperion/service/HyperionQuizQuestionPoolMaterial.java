@@ -139,16 +139,19 @@ final class HyperionQuizQuestionPoolMaterial {
     /**
      * Numbers the text of a PDF, given page by page. Lines are numbered per page from 1, counting only the lines that are kept: empty lines,
      * bare page numbers and boilerplate are dropped, and image placeholders are removed. Boilerplate, in a deck of at least three pages, is a
-     * line that occurs on more than half of the pages and on at least three, a footer with the page number (see {@link #numberedFooters}), or a
-     * running header, see {@link #runningHeaders}.
+     * line that occurs on more than half of the pages and on at least three, or a footer with the page number (see {@link #numberedFooters}),
+     * either standing at the top or the bottom of every page it occurs on (see {@link #keepOnlyAtPageEdges}), or a running header, see
+     * {@link #runningHeaders}.
      *
      * @param pageTexts the text of every page, in page order
      * @return the numbered lines
      */
     static List<MaterialLine> numberSlides(List<String> pageTexts) {
         List<List<String>> pages = pageTexts.stream().map(HyperionQuizQuestionPoolMaterial::cleanLines).toList();
-        Set<String> repeated = repeatedOn(pages, HyperionQuizQuestionPoolMaterial::comparable, count -> count >= MIN_PAGES_FOR_BOILERPLATE && count * 2 > pages.size());
-        Set<String> repeatedWithoutNumbers = numberedFooters(pages);
+        Set<String> repeated = new HashSet<>(
+                repeatedOn(pages, HyperionQuizQuestionPoolMaterial::comparable, count -> count >= MIN_PAGES_FOR_BOILERPLATE && count * 2 > pages.size()));
+        Set<String> repeatedWithoutNumbers = new HashSet<>(numberedFooters(pages));
+        keepOnlyAtPageEdges(pages, repeated, repeatedWithoutNumbers);
         Predicate<String> boilerplate = line -> PAGE_NUMBER.matcher(line).matches() || repeated.contains(comparable(line)) || repeatedWithoutNumbers.contains(withoutNumbers(line));
         Set<String> runningHeaders = runningHeaders(pages.stream().map(page -> page.stream().filter(boilerplate.negate()).toList()).toList());
         List<MaterialLine> lines = new ArrayList<>();
@@ -557,6 +560,39 @@ final class HyperionQuizQuestionPoolMaterial {
             new HashSet<>(page.stream().map(form).toList()).forEach(line -> pagesWithLine.merge(line, 1, Integer::sum));
         }
         return pagesWithLine.entrySet().stream().filter(entry -> enoughPages.test(entry.getValue())).map(Map.Entry::getKey).collect(Collectors.toSet());
+    }
+
+    /**
+     * Keeps of the given repeated lines and footers only those that stand, on every page they occur on, in the unbroken run of such lines at the
+     * top or the bottom of the page, bare page numbers not counted: headers and footers stand at the edges of their pages, while a block of
+     * teaching content that several slides share stands between lines of their own, such as their titles, and stays for {@link #repeats} to keep
+     * one copy of. Since a line that no longer counts breaks the runs it stood in, this repeats until nothing changes.
+     *
+     * @param pages    the lines of every page
+     * @param repeated the repeated lines in {@link #comparable} form, changed in place
+     * @param footers  the footers with the page number in {@link #withoutNumbers} form, changed in place
+     */
+    private static void keepOnlyAtPageEdges(List<List<String>> pages, Set<String> repeated, Set<String> footers) {
+        Predicate<String> candidate = line -> repeated.contains(comparable(line)) || footers.contains(withoutNumbers(line));
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (List<String> page : pages) {
+                List<String> lines = page.stream().filter(line -> !PAGE_NUMBER.matcher(line).matches()).toList();
+                int top = 0;
+                while (top < lines.size() && candidate.test(lines.get(top))) {
+                    top++;
+                }
+                int bottom = lines.size();
+                while (bottom > top && candidate.test(lines.get(bottom - 1))) {
+                    bottom--;
+                }
+                for (String line : lines.subList(top, bottom)) {
+                    changed |= repeated.remove(comparable(line));
+                    changed |= footers.remove(withoutNumbers(line));
+                }
+            }
+        }
     }
 
     /**

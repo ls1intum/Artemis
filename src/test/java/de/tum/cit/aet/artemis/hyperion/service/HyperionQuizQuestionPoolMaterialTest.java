@@ -66,6 +66,27 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void numberSlides_keepsABlockThatMostSlidesOfAShortDeckShareBetweenTheirOwnLinesForTheRepeatsToKeepOneCopy() {
+        String block = "A mock replaces a collaborator\nverify checks every expectation\nStrict mocks fail on unexpected calls";
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Mocks\n" + block + "\nUse them for outgoing calls\n© TUM 2026", "Stubs\nA stub returns canned answers\n© TUM 2026",
+                        "Mocks and stubs\n" + block + "\nPrefer a stub for queries\n© TUM 2026", "Spies\n" + block + "\nA spy records the calls it lets through\n© TUM 2026"));
+
+        // the block stands on three of four pages, yet between the titles and lines of their own, so only the footer is boilerplate
+        assertThat(lines).filteredOn(line -> line.text().equals("verify checks every expectation")).extracting(MaterialLine::id).containsExactly("p1.3", "p3.3", "p4.3");
+        assertThat(lines).extracting(MaterialLine::text).doesNotContain("© TUM 2026");
+        assertThat(HyperionQuizQuestionPoolMaterial.repeats(lines)).containsOnlyKeys("p3.2", "p3.3", "p3.4", "p4.2", "p4.3", "p4.4");
+    }
+
+    @Test
+    void numberSlides_dropsAFooterOfSeveralLinesAtTheBottomOfEveryPage() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Mocks\nA mock verifies calls\nSoftware Engineering\nProf. Example\n1",
+                "Stubs\nA stub answers\nSoftware Engineering\nProf. Example\n2", "Spies\nA spy records calls\nSoftware Engineering\nProf. Example\n3"));
+
+        assertThat(lines).extracting(MaterialLine::text).containsExactly("Mocks", "A mock verifies calls", "Stubs", "A stub answers", "Spies", "A spy records calls");
+    }
+
+    @Test
     void numberSlides_keepsLinesThatDifferOnlyInANumberThatDoesNotFollowThePages() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Timeout: 100 ms", "Timeout: 200 ms", "Timeout: 300 ms"));
 
