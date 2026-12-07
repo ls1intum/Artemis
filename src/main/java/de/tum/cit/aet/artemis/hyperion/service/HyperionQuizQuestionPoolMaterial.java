@@ -471,6 +471,9 @@ final class HyperionQuizQuestionPoolMaterial {
      * @return the prefix
      */
     static String prefixOf(String text, int length) {
+        if (length <= 0) {
+            return "";
+        }
         if (text.length() <= length) {
             return text;
         }

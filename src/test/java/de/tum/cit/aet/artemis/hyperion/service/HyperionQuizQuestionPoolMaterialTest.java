@@ -168,6 +168,16 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void render_showsNothingWithoutABudget() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberText("A loop repeats a block.");
+
+        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 0, Map.of())).isEmpty();
+        assertThat(HyperionQuizQuestionPoolMaterial.prefixOf("A loop", -1)).isEmpty();
+        // a character that takes two chars is kept whole or left out
+        assertThat(HyperionQuizQuestionPoolMaterial.prefixOf("a\uD83D\uDE00b", 2)).isEqualTo("a");
+    }
+
+    @Test
     void render_showsARunOfLinesWithTheSameNoteAsOneMarkerLine() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Search\nfor (int i = 0; i < n; i++) {\nif (a[i] == x) {\nreturn i;\nNew line"));
 
