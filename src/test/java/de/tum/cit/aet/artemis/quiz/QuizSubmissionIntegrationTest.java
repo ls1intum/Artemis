@@ -1527,6 +1527,44 @@ class QuizSubmissionIntegrationTest extends AbstractSpringIntegrationIndependent
         }
 
         /**
+         * A refused insert is only the lost race of two starts when the participation of a quiz holds a submission afterwards. Any other violation has another cause and has to
+         * reach the caller instead of being taken for a start that lost the race.
+         */
+        @Test
+        void testInitializeSubmission_violationThatIsNoLostRaceReachesTheCaller() {
+            var participation = new StudentParticipation();
+            participation.setId(1L);
+            var refusedInsert = new DataIntegrityViolationException("refused");
+
+            Object repository = ReflectionTestUtils.getField(participationService, "submissionRepository");
+            var noSubmissionInTheWay = mock(SubmissionRepository.class, invocation -> {
+                if (invocation.getMethod().getName().equals("initializeSubmission")) {
+                    throw refusedInsert;
+                }
+                return false;
+            });
+            ReflectionTestUtils.setField(participationService, "submissionRepository", noSubmissionInTheWay);
+            try {
+                assertThatThrownBy(() -> ReflectionTestUtils.invokeMethod(participationService, "initializeSubmissionUnlessCreatedConcurrently", participation, new QuizExercise()))
+                        .as("a quiz without any submission was not refused because of another start").isSameAs(refusedInsert);
+
+                var submissionInTheWay = mock(SubmissionRepository.class, invocation -> {
+                    if (invocation.getMethod().getName().equals("initializeSubmission")) {
+                        throw refusedInsert;
+                    }
+                    return true;
+                });
+                ReflectionTestUtils.setField(participationService, "submissionRepository", submissionInTheWay);
+                assertThatThrownBy(
+                        () -> ReflectionTestUtils.invokeMethod(participationService, "initializeSubmissionUnlessCreatedConcurrently", participation, mock(Exercise.class)))
+                        .as("only a quiz has the constraint, so for any other exercise the violation is not a lost race").isSameAs(refusedInsert);
+            }
+            finally {
+                ReflectionTestUtils.setField(participationService, "submissionRepository", repository);
+            }
+        }
+
+        /**
          * The result calculation after the quiz grades the submission the student saved, the oldest one, and sends the student that one only: the client shows the
          * first submission of the pushed participation, which must be the one that has the result.
          */
