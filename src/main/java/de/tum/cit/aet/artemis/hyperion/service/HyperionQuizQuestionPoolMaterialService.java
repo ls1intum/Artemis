@@ -328,7 +328,8 @@ public class HyperionQuizQuestionPoolMaterialService {
      * and link, and which source supplies the material: {@code slides} for a stored PDF that yields text, otherwise the hash of the transcript, or
      * {@code none} without one. Two builds that see the same fingerprint see the same material. Whether a PDF yields text is read from the PDF,
      * unless {@code recorded} says that the same attachment yielded text, which a PDF does not stop doing. While the PDF cannot be read, a
-     * fingerprint recorded for the same attachment stays as it is, so that a passing read failure does not count as a change of the material.
+     * fingerprint recorded for the same attachment stays as it is, so that a passing read failure does not count as a change of the material,
+     * and a PDF without such a fingerprint counts as one that yields text.
      *
      * @param unit     the unit
      * @param recorded the fingerprint an earlier build recorded for the unit, or {@code null}
@@ -349,7 +350,10 @@ public class HyperionQuizQuestionPoolMaterialService {
         if (yieldsText.isEmpty() && recorded != null && recorded.startsWith(videoFingerprint(videoUnit, ""))) {
             return recorded;
         }
-        return yieldsText.orElse(false) ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
+        // A PDF that cannot be read, of an attachment no build recorded, counts as one that yields text: a fingerprint of its transcript would later
+        // pass for the earlier form of the slides' fingerprint (see isEarlierFingerprint), while the transcript a build falls back to meanwhile has
+        // another fingerprint, so nothing read from it is stored for the unit.
+        return yieldsText.orElse(true) ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
     }
 
     /**

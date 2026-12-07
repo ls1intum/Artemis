@@ -316,16 +316,19 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     void fingerprintOf_keepsTheFingerprintRecordedForTheSameAttachmentWhileItsPdfCannotBeRead() {
         AttachmentVideoUnit unit = unreadablePdfUnit(3L);
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-        String ofTranscript = service.fingerprintOf(unit, null);
-        String ofSlides = ofTranscript.substring(0, ofTranscript.lastIndexOf(':') + 1) + "slides";
+        String ofSlides = service.fingerprintOf(unit, null);
+        String ofTranscript = service.numberedMaterial(unit).fingerprint();
 
-        // read as a deck without text when nothing was recorded, so the fingerprint is the one of the material a build would read
-        assertThat(ofTranscript).isEqualTo(service.numberedMaterial(unit).fingerprint()).doesNotEndWith(":slides");
+        // without a recorded fingerprint the deck counts as one that yields text; the transcript a build falls back to meanwhile is other material,
+        // so nothing read from it is stored beside the slides' fingerprint, and a later read of the deck finds the material unchanged
+        assertThat(ofSlides).endsWith(":slides");
+        assertThat(ofTranscript).isNotEqualTo(ofSlides).startsWith(ofSlides.substring(0, ofSlides.lastIndexOf(':') + 1));
         assertThat(service.fingerprintOf(unit, ofSlides)).isEqualTo(ofSlides);
+        assertThat(service.fingerprintOf(unit, ofTranscript)).isEqualTo(ofTranscript);
         assertThat(service.fingerprintOf(unit, ofSlides.replace(":slides", ":none"))).isEqualTo(ofSlides.replace(":slides", ":none"));
         // a fingerprint recorded for an earlier version of the attachment does not stay
         unit.getAttachment().setVersion(2);
-        assertThat(service.fingerprintOf(unit, ofSlides)).isNotEqualTo(ofSlides).isEqualTo(service.fingerprintOf(unit, null));
+        assertThat(service.fingerprintOf(unit, ofSlides)).isNotEqualTo(ofSlides).isEqualTo(service.fingerprintOf(unit, null)).endsWith(":slides");
     }
 
     @Test
