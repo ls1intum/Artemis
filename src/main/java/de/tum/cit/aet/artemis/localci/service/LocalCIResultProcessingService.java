@@ -432,7 +432,7 @@ public class LocalCIResultProcessingService {
             localCIQueueWebsocketService.ifPresent(service -> {
                 try {
                     buildJobRepository.findWithDataByBuildJobId(finalSavedBuildJob.getBuildJobId()).ifPresent(buildJobWithData -> {
-                        FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobDTO.of(buildJobWithData);
+                        FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobMapper.of(buildJobWithData);
                         service.sendFinishedBuildJobOverWebsocket(finishedBuildJobDTO);
                     });
                 }
@@ -489,7 +489,15 @@ public class LocalCIResultProcessingService {
             if (programmingExerciseBuildStatisticsOpt.isEmpty()) {
                 // create the database row if it does not exist
                 var programmingExerciseBuildStatistics = new ProgrammingExerciseBuildStatistics(exerciseId, averageDuration, buildStatisticsDto.buildCountWhenUpdated());
-                programmingExerciseBuildStatisticsRepository.save(programmingExerciseBuildStatistics);
+                try {
+                    programmingExerciseBuildStatisticsRepository.save(programmingExerciseBuildStatistics);
+                }
+                catch (DataIntegrityViolationException e) {
+                    // The template and the solution build of an exercise finish at the same time and both create the row: the unique index uc_exercise_id lets only one insert
+                    // succeed, so the loser updates it
+                    log.debug("Build statistics of exercise {} were created concurrently, updating them instead", exerciseId);
+                    programmingExerciseBuildStatisticsRepository.updateStatistics(averageDuration, buildStatisticsDto.buildCountWhenUpdated(), exerciseId);
+                }
             }
             else {
                 var programmingExerciseBuildStatistics = programmingExerciseBuildStatisticsOpt.get();

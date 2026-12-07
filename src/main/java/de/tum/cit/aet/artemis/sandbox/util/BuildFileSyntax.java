@@ -33,8 +33,8 @@ final class BuildFileSyntax {
     /** The Ares 1 library as the artifact of a Maven dependency. */
     private static final Pattern MAVEN_ARES_1_DEPENDENCY = Pattern.compile("<artifactId>\\s*+" + ARES_1_ARTIFACT + "\\s*+</artifactId>");
 
-    /** A keyword or type right before a Gradle variable that declares it, e.g. {@code def}, matched at the end of the code before the variable. */
-    private static final Pattern GRADLE_DECLARATION_BEFORE = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(?:def|var|final|String|Object)\\s++$");
+    /** The keywords and types right before a Gradle variable that declare it, e.g. {@code def} in {@code def aresVersion = '2.3.0'}. */
+    private static final Set<String> GRADLE_DECLARATION_WORDS = Set.of("def", "var", "final", "String", "Object");
 
     /** A closed Gradle block comment, e.g. {@code /* Ares 2 *}{@code /}, also one that spans several lines. */
     private static final String GRADLE_BLOCK_COMMENT = "/\\*(?:[^*]|\\*(?!/))*+\\*/";
@@ -146,8 +146,13 @@ final class BuildFileSyntax {
      */
     private static IntPredicate readByTheBuild(String content, boolean gradle) {
         boolean[] noCode = gradle ? gradleCommentsAndStrings(content) : mavenComments(content);
-        boolean[] profiles = gradle ? new boolean[content.length()] : mavenProfiles(content, noCode);
-        return start -> !noCode[start] && !profiles[start] && !(gradle && declaresLocalGradleVariable(content, noCode, start));
+        if (!gradle) {
+            boolean[] profiles = mavenProfiles(content, noCode);
+            return start -> !noCode[start] && !profiles[start];
+        }
+        // Read once for all assignments, so a build file with many of them is still read in linear time.
+        int[] depths = braceDepths(content, noCode);
+        return start -> !noCode[start] && !declaresLocalGradleVariable(content, noCode, depths, start);
     }
 
     /**
@@ -163,20 +168,43 @@ final class BuildFileSyntax {
 
     /**
      * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @param depths the depth of the braces of the code before each offset, see {@link #braceDepths}
      * @return whether the Gradle code at the offset declares a local variable of a method or closure, e.g. {@code def aresVersion = '2.3.0'} in a helper
      *         method, which sets no project property; a declaration at the top level of the script declares a script variable the build may use
      */
-    private static boolean declaresLocalGradleVariable(String content, boolean[] noCode, int offset) {
-        int depth = 0;
-        for (int index = 0; index < offset; index++) {
+    private static boolean declaresLocalGradleVariable(String content, boolean[] noCode, int[] depths, int offset) {
+        if (depths[offset] <= 0) {
+            return false;
+        }
+        // The word of code right before the variable, separated from it by whitespace or comments, e.g. def.
+        int end = offset;
+        while (end > 0 && (noCode[end - 1] || Character.isWhitespace(content.charAt(end - 1)))) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && !noCode[start - 1] && Character.isJavaIdentifierPart(content.charAt(start - 1))) {
+            start--;
+        }
+        return end < offset && GRADLE_DECLARATION_WORDS.contains(content.substring(start, end));
+    }
+
+    /**
+     * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @return for each offset, the number of braces of the code before it that are still open, e.g. 1 within {@code ext { ... }}
+     */
+    private static int[] braceDepths(String content, boolean[] noCode) {
+        int[] depths = new int[content.length() + 1];
+        for (int index = 0; index < content.length(); index++) {
+            int change = 0;
             if (!noCode[index] && content.charAt(index) == '{') {
-                depth++;
+                change = 1;
             }
             else if (!noCode[index] && content.charAt(index) == '}') {
-                depth--;
+                change = -1;
             }
+            depths[index + 1] = depths[index] + change;
         }
-        return depth > 0 && GRADLE_DECLARATION_BEFORE.matcher(withoutMarked(content.substring(0, offset), noCode)).find();
+        return depths;
     }
 
     /**
@@ -213,11 +241,13 @@ final class BuildFileSyntax {
         int index = 0;
         // The last token of code before the current one, without whitespace and comments: a word, ++, -- or a single character; a string counts as an operand.
         String previous = ";";
+        // Once a slashy string of a kind is not closed, no later one of that kind is either, see endOfSlashyString, so the rest is not searched again.
+        boolean[] unclosedSlashy = new boolean[2];
         while (index < content.length()) {
             int end = endOfComment(content, index);
             boolean marked = true;
             if (end < 0) {
-                end = endOfStringLiteral(content, index, previous);
+                end = endOfStringLiteral(content, index, previous, unclosedSlashy);
                 if (end >= 0) {
                     previous = "\"";
                     marked = strings;
@@ -250,10 +280,11 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @param previous the last token of code before {@code index}, which decides whether a {@code /} opens a slashy string
+     * @param previous       the last token of code before {@code index}, which decides whether a {@code /} opens a slashy string
+     * @param unclosedSlashy whether a slashy string ({@code /.../}) or a dollar slashy string ({@code $/.../$}) before {@code index} was not closed; set here
      * @return the offset after a quoted or slashy string that starts at {@code index}, or -1 if none starts there
      */
-    private static int endOfStringLiteral(String content, int index, String previous) {
+    private static int endOfStringLiteral(String content, int index, String previous, boolean[] unclosedSlashy) {
         char character = content.charAt(index);
         if (character == '\'' || character == '"') {
             String quote = String.valueOf(character);
@@ -261,7 +292,10 @@ final class BuildFileSyntax {
             return endOfString(content, index + delimiter.length(), delimiter);
         }
         if ((character == '/' || content.startsWith("$/", index)) && slashyStringMayStartAfter(previous)) {
-            return endOfSlashyString(content, index);
+            int kind = character == '$' ? 1 : 0;
+            int end = unclosedSlashy[kind] ? -1 : endOfSlashyString(content, index);
+            unclosedSlashy[kind] = end < 0;
+            return end;
         }
         return -1;
     }
@@ -308,6 +342,9 @@ final class BuildFileSyntax {
     }
 
     /**
+     * Finds the end of a slashy string. If one is not closed, no later one of the same kind is either: the search for its end passed every later opening
+     * delimiter as an escaped character, e.g. {@code \/} or {@code $/}, and a search from there reads the rest of the file the same way.
+     *
      * @param from the offset of the opening {@code /} or {@code $/}
      * @return the offset after the closing delimiter, or {@code -1} if the string is not closed, in which case the {@code /} is read as code
      */

@@ -15,6 +15,7 @@ see [Work with AI](documentation/docs/developer/work-with-ai.mdx) for native ski
 | Write or debug JUnit or Vitest tests                          | [write-tests](skills/write-tests/SKILL.md)                 |
 | Set up, build, or troubleshoot the local application          | [local-setup](skills/local-setup/SKILL.md)                 |
 | Test a change in a local browser across every affected screen | [browser-qa](skills/browser-qa/SKILL.md)                   |
+| Upgrade Spring or an overridden library version               | [spring-upgrade](skills/spring-upgrade/SKILL.md)           |
 
 Read the relevant guideline for a rule-governed change. Keep procedures in the matching skill.
 When changing a convention, update its skill and supporting documentation in the same change.
@@ -148,6 +149,6 @@ These are Artemis-specific rules. The linked guidelines give reasons and excepti
   all remaining tasks, required approvals, resolved threads, passing checks and mergeability are verified.
   If metadata permissions or release context are missing, report the gap and request maintainer help.
 - PR titles use a backticked module followed by a colon, e.g. `` `Development`: Improve documentation ``.
-  Allowed modules and the exact pattern are in `.github/workflows/validate-pr-title.yml`.
+  Allowed modules and the exact pattern are in the `pr-title` job of `.github/workflows/ci.yml`.
   Do not infer the format from squash-merge subjects, which omit the backticks.
 - Commit subjects are concise and imperative, without backticks; wrap bodies near 72 characters.

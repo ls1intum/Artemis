@@ -327,6 +327,27 @@ class TestRepositoryFilesTest {
         assertThat(TestRepositoryFiles.parseAresVersion(gradleBuild, null)).contains("2.2.1");
     }
 
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsTheAresVersionOfABuildFileFullOfPinsQuickly() {
+        // Whether a pin declares a local variable is decided without reading the build file from its start again for every pin.
+        String pins = "ext {\n" + "    aresVersion = '2.2.1'\n".repeat(40_000) + "}\n";
+        assertThat((long) pins.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat(TestRepositoryFiles.parseAresVersion(pins, null)).contains("2.2.1");
+        String localVariables = "void helper() {\n" + "    def aresVersion = '9.9.9'\n".repeat(35_000) + "}\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(localVariables, null)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfUnclosedSlashyStringsQuickly() {
+        // Once a slashy string is not closed, no later one of its kind is either, so the rest of the file is not read again for each of them.
+        String slashes = "x = /" + "\\/".repeat(450_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(slashes, null)).contains("2.2.1");
+        String dollarSlashes = "x = (" + "$/(".repeat(300_000) + "\next { aresVersion = '2.2.1' }\n";
+        assertThat(TestRepositoryFiles.parseAresVersion(dollarSlashes, null)).contains("2.2.1");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "ext { aresVersion = '2.2.1' }\n", "ext.aresVersion = '2.2.1'; // Ares 2\n", "ext.aresVersion = \"2.2.1\" /* Ares 2 */\n", "ext.aresVersion = '2.2.1'",
             "ext { aresVersion = '2.2.1' /* Ares 2 */ /* pinned */ }\n" })

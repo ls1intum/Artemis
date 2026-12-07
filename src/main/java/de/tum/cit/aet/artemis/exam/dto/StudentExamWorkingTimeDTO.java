@@ -12,7 +12,7 @@ import de.tum.cit.aet.artemis.exam.domain.StudentExam;
  * else from the student exam, so the whole row does not have to be loaded.
  *
  * @param workingTime the working time of the student exam in seconds, null if none is set
- * @param startedDate when the student started the exam, only relevant for test exams
+ * @param startedDate when the student started the exam, only relevant for practice exams
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record StudentExamWorkingTimeDTO(Integer workingTime, ZonedDateTime startedDate) {
