@@ -2,12 +2,10 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitizedCourseDescription;
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.getSanitizedCourseTitle;
-import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -15,9 +13,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -32,8 +27,6 @@ import org.springframework.stereotype.Service;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMServiceType;
 import de.tum.cit.aet.artemis.admin.service.LLMTokenUsageService;
-import de.tum.cit.aet.artemis.atlas.api.CourseCompetencyApi;
-import de.tum.cit.aet.artemis.atlas.domain.competency.CourseCompetency;
 import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvider;
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -44,17 +37,15 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuild;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
-import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
-import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
-import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
-import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
-import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPreparationService.AfterEachCall;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPreparationService.ItemMaterial;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPreparationService.Materials;
 
 /**
  * Builds a course's quiz question pool: one cell per combination of competency, lecture unit linked to it, language, question type
@@ -64,7 +55,8 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
  * vary in how many options are correct, and source code a question carries as plain text is set in Markdown code before the question
  * is stored. A build that is asked to stop ends after its current unit of work and drops the items it has not generated yet.
  * <p>
- * A unit's material reaches the prompts as numbered lines (see {@link HyperionQuizQuestionPoolMaterial}): the first time a build renders
+ * A unit's material reaches the prompts as numbered lines (see {@link HyperionQuizQuestionPoolMaterial}), which
+ * {@link HyperionQuizQuestionPoolPreparationService} prepares once per build: the first time a build renders
  * a unit, a material that was never screened, or changed since, is screened for lines that hold nothing to test, which the prompt shows
  * as marker lines, and the slide pages left with something to test are stored with the unit. For a course with visual analysis on, the
  * pool's generator model also describes the figure on every slide page once per version of the material, and for a course with transcripts
@@ -159,15 +151,9 @@ public class HyperionQuizQuestionPoolBuildService {
 
     private final HyperionPromptTemplateService templateService;
 
-    private final HyperionQuizQuestionPoolMaterialService materialService;
-
-    private final Optional<CourseCompetencyApi> courseCompetencyApi;
+    private final HyperionQuizQuestionPoolPreparationService preparationService;
 
     private final HyperionQuizQuestionFilterService filterService;
-
-    private final HyperionQuizQuestionPoolScreeningService screeningService;
-
-    private final HyperionQuizQuestionPoolFigureService figureService;
 
     private final LLMTokenUsageService llmTokenUsageService;
 
@@ -176,8 +162,6 @@ public class HyperionQuizQuestionPoolBuildService {
     private final HyperionCourseSettingsService settingsService;
 
     private final CourseRepository courseRepository;
-
-    private final QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
 
     private final QuizQuestionPoolBuildRepository buildRepository;
 
@@ -196,26 +180,21 @@ public class HyperionQuizQuestionPoolBuildService {
     private final Duration staleClaimAge;
 
     public HyperionQuizQuestionPoolBuildService(HyperionQuizQuestionPoolModelService modelService, HyperionQuizQuestionPoolPlanService planService,
-            HyperionPromptTemplateService templateService, HyperionQuizQuestionPoolMaterialService materialService, Optional<CourseCompetencyApi> courseCompetencyApi,
-            HyperionQuizQuestionFilterService filterService, HyperionQuizQuestionPoolScreeningService screeningService, HyperionQuizQuestionPoolFigureService figureService,
+            HyperionPromptTemplateService templateService, HyperionQuizQuestionPoolPreparationService preparationService, HyperionQuizQuestionFilterService filterService,
             LLMTokenUsageService llmTokenUsageService, QuizQuestionPoolItemRepository itemRepository, HyperionCourseSettingsService settingsService,
-            CourseRepository courseRepository, QuizQuestionPoolLectureUnitRepository lectureUnitRepository, QuizQuestionPoolBuildRepository buildRepository,
-            DistributedDataProvider distributedDataProvider, @Value("${artemis.hyperion.quiz-pool.generation-batch-size:8}") int generationBatchSize,
+            CourseRepository courseRepository, QuizQuestionPoolBuildRepository buildRepository, DistributedDataProvider distributedDataProvider,
+            @Value("${artemis.hyperion.quiz-pool.generation-batch-size:8}") int generationBatchSize,
             @Value("${artemis.hyperion.quiz-pool.stale-claim-minutes:30}") int staleClaimMinutes,
             @Value("${artemis.hyperion.quiz-pool.build-lease-minutes:10}") int buildLeaseMinutes) {
         this.modelService = modelService;
         this.planService = planService;
         this.templateService = templateService;
-        this.materialService = materialService;
-        this.courseCompetencyApi = courseCompetencyApi;
+        this.preparationService = preparationService;
         this.filterService = filterService;
-        this.screeningService = screeningService;
-        this.figureService = figureService;
         this.llmTokenUsageService = llmTokenUsageService;
         this.itemRepository = itemRepository;
         this.settingsService = settingsService;
         this.courseRepository = courseRepository;
-        this.lectureUnitRepository = lectureUnitRepository;
         this.buildRepository = buildRepository;
         this.distributedDataProvider = distributedDataProvider;
         if (generationBatchSize < 1) {
@@ -625,8 +604,9 @@ public class HyperionQuizQuestionPoolBuildService {
         // A unit of work can make several model calls, such as the screening of a unit's material; after each of them the build renews its lease
         // and checks whether it may go on, so that the preparation of the material stops as soon as the build lost its lease, was asked to stop
         // or reached its deadline.
-        AfterEachCall afterEachCall = new AfterEachCall(courseId, leaseToken, deadline);
-        Materials materials = new Materials(course, userId, settings, afterEachCall);
+        AfterEachCall afterEachCall = new AfterEachCall(
+                () -> renewLease(courseId, leaseToken) && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now().isBefore(deadline)));
+        Materials materials = preparationService.materialsOf(course, userId, settings, afterEachCall);
         Counters counters = new Counters();
         boolean leaseHeld = true;
         boolean cancelled = false;
@@ -952,157 +932,4 @@ public class HyperionQuizQuestionPoolBuildService {
                         : "no multiple-choice")
                 + " per lecture unit, difficulty " + settings.easyPercent() + "/" + settings.mediumPercent() + "/" + settings.hardPercent() + " %";
     }
-
-    /**
-     * The prompt inputs of one item.
-     *
-     * @param competencyBlock the competency's title, cognitive level and description; {@code null} when {@code failure} is set or {@code stopped}
-     * @param groundingBlock  the fenced material of the item's lecture unit; {@code null} when {@code failure} is set or {@code stopped}
-     * @param failure         why no prompt can be built for the item, or {@code null} when it can
-     * @param stopped         whether the build may not go on, so that it stopped while it prepared the material
-     */
-    private record ItemMaterial(@Nullable String competencyBlock, @Nullable String groundingBlock, @Nullable String failure, boolean stopped) {
-
-        static ItemMaterial failed(String failure) {
-            return new ItemMaterial(null, null, failure, false);
-        }
-
-        static ItemMaterial whenStopped() {
-            return new ItemMaterial(null, null, null, true);
-        }
-    }
-
-    /**
-     * Runs after every model call of a build and tells whether the build may go on: it renews the build's lease and checks that the build was
-     * not asked to stop and has not reached its deadline. Once it answers no, it keeps answering no without renewing the lease again, so that
-     * every further step of the build's current unit of work stops; the build loop then ends the build for the same reason.
-     */
-    private final class AfterEachCall implements BooleanSupplier {
-
-        private final long courseId;
-
-        private final String leaseToken;
-
-        @Nullable
-        private final ZonedDateTime deadline;
-
-        private boolean stopped;
-
-        private AfterEachCall(long courseId, String leaseToken, @Nullable ZonedDateTime deadline) {
-            this.courseId = courseId;
-            this.leaseToken = leaseToken;
-            this.deadline = deadline;
-        }
-
-        @Override
-        public boolean getAsBoolean() {
-            if (!stopped) {
-                stopped = !renewLease(courseId, leaseToken) || isCancelRequested(leaseToken) || (deadline != null && !ZonedDateTime.now().isBefore(deadline));
-            }
-            return !stopped;
-        }
-
-        /** Whether a model call was told that the build may not go on. */
-        private boolean stopped() {
-            return stopped;
-        }
-    }
-
-    /**
-     * Competencies, lecture units and their numbered material, each resolved at most once per build. The first time a unit's material is
-     * rendered, a material that was never screened, or changed since, is screened for lines that hold nothing to test; those lines are shown
-     * as marker lines, and the slide pages left with something to test are stored with the unit. When the course has visual analysis on, the
-     * description of the figure on every page of a unit with slides is added to the page (see {@link HyperionQuizQuestionPoolFigureService}).
-     * When the course uses transcripts, the speech of a unit with slides is then attached to the pages it explains; the screening remains
-     * that of the slides. When the build may not go on after a model call of the screening or the figure descriptions, the preparation stops
-     * and the items it was for go back to the pool.
-     */
-    private final class Materials {
-
-        private final Course course;
-
-        @Nullable
-        private final Long userId;
-
-        private final HyperionCourseSettings settings;
-
-        private final AfterEachCall afterEachCall;
-
-        private final Map<Long, CourseCompetency> competencies;
-
-        private final Map<Long, Optional<LectureUnit>> units = new HashMap<>();
-
-        private final Map<Long, String> unitTexts = new HashMap<>();
-
-        private Materials(Course course, @Nullable Long userId, HyperionCourseSettings settings, AfterEachCall afterEachCall) {
-            this.course = course;
-            this.userId = userId;
-            this.settings = settings;
-            this.afterEachCall = afterEachCall;
-            Set<CourseCompetency> courseCompetencies = courseCompetencyApi.map(api -> api.findAllForCourse(course.getId())).orElse(Set.of());
-            this.competencies = courseCompetencies.stream().collect(Collectors.toMap(CourseCompetency::getId, Function.identity(), (first, second) -> first));
-        }
-
-        private ItemMaterial materialFor(QuizQuestionPoolItem item) {
-            CourseCompetency competency = competencies.get(item.getCompetencyId());
-            if (competency == null) {
-                return ItemMaterial.failed(FAILURE_COMPETENCY_MISSING);
-            }
-            Optional<LectureUnit> unit = units.computeIfAbsent(item.getLectureUnitId(), id -> Optional.ofNullable(materialService.findUnits(List.of(id)).get(id)));
-            if (unit.isEmpty()) {
-                return ItemMaterial.failed(FAILURE_LECTURE_UNIT_MISSING);
-            }
-            String text = unitTexts.get(item.getLectureUnitId());
-            if (text == null) {
-                text = numberedText(unit.get());
-                if (text == null) {
-                    return ItemMaterial.whenStopped();
-                }
-                unitTexts.put(item.getLectureUnitId(), text);
-            }
-            if (text.isBlank()) {
-                return ItemMaterial.failed(FAILURE_NO_MATERIAL);
-            }
-            return new ItemMaterial(competencyBlock(competency), HyperionQuizQuestionPoolMaterial.groundingBlock(unit.get(), text), null, false);
-        }
-
-        /**
-         * Numbers, screens and completes the unit's material and renders it within the prompt's character budget.
-         *
-         * @return the rendered material, or {@code null} when the build may not go on after a model call of the screening or the figure descriptions;
-         *         the testable pages are not stored then
-         */
-        private @Nullable String numberedText(LectureUnit unit) {
-            List<MaterialLine> numbered = materialService.numberedLines(unit);
-            QuizQuestionPoolScreening screening = numbered.isEmpty() ? null : screeningService.screeningOf(course, userId, unit, numbered, afterEachCall);
-            if (afterEachCall.stopped()) {
-                return null;
-            }
-            Map<String, String> notAssessable = HyperionQuizQuestionPoolMaterial.screenedOut(screening, numbered);
-            List<MaterialLine> lines = numbered;
-            if (settings.visualAnalysisEnabled() && unit instanceof AttachmentVideoUnit slideUnit && !numbered.isEmpty()
-                    && numbered.getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.SLIDES) {
-                lines = HyperionQuizQuestionPoolMaterial.withFigures(numbered, figureService.descriptionsOf(course, userId, slideUnit, numbered, afterEachCall));
-                if (afterEachCall.stopped()) {
-                    return null;
-                }
-            }
-            if (settings.transcriptsEnabled()) {
-                lines = materialService.withTranscript(unit, lines, notAssessable);
-            }
-            lectureUnitRepository.updateTestablePages(course.getId(), unit.getId(), HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
-            return HyperionQuizQuestionPoolMaterial.render(lines, materialService.maxMaterialCharacters(), notAssessable);
-        }
-    }
-
-    private static String competencyBlock(CourseCompetency competency) {
-        String description = competency.getDescription() != null && !competency.getDescription().isBlank() ? "\n" + sanitizeInput(competency.getDescription()) : "";
-        return "Competency: " + sanitizeInput(competency.getTitle()) + "\nIntended cognitive level: " + cognitiveLevel(competency) + description;
-    }
-
-    /** The competency's Bloom level as the prompts name it; a competency without a level counts as UNDERSTAND. */
-    private static String cognitiveLevel(CourseCompetency competency) {
-        return competency.getTaxonomy() != null ? competency.getTaxonomy().name() : "UNDERSTAND";
-    }
-
 }

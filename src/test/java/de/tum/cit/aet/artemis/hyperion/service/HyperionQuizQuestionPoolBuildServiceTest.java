@@ -725,9 +725,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     @Test
     void constructor_rejectsAnEmptyLease() {
         assertThatThrownBy(() -> new HyperionQuizQuestionPoolBuildService(mock(HyperionQuizQuestionPoolModelService.class), planService(), new HyperionPromptTemplateService(),
-                materialService, Optional.of(courseCompetencyApi), filterService, screeningService, figureService, llmTokenUsageService, itemRepository, settingsService,
-                courseRepository, lectureUnitRepository, buildRepository, distributedDataProvider, 8, 30, 0)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("build-lease-minutes");
+                preparationService(), filterService, llmTokenUsageService, itemRepository, settingsService, courseRepository, buildRepository, distributedDataProvider, 8, 30, 0))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("build-lease-minutes");
     }
 
     @Test
@@ -1099,6 +1098,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(buildRepository).save(build);
     }
 
+    /** The preparation of the material over the mocked material, screening and figure services. */
+    private HyperionQuizQuestionPoolPreparationService preparationService() {
+        return new HyperionQuizQuestionPoolPreparationService(materialService, screeningService, figureService, Optional.of(courseCompetencyApi), lectureUnitRepository);
+    }
+
     private HyperionQuizQuestionPoolPlanService planService() {
         return new HyperionQuizQuestionPoolPlanService(materialService, Optional.of(courseCompetencyApi), itemRepository, settingsService, lectureUnitRepository);
     }
@@ -1170,9 +1174,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     private HyperionQuizQuestionPoolBuildService service() {
         HyperionQuizQuestionPoolModelService models = mock(HyperionQuizQuestionPoolModelService.class);
         lenient().when(models.generatorChatClient()).thenThrow(HyperionQuizQuestionPoolModelService.notConfigured());
-        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), materialService, Optional.of(courseCompetencyApi),
-                filterService, screeningService, figureService, llmTokenUsageService, itemRepository, settingsService, courseRepository, lectureUnitRepository, buildRepository,
-                distributedDataProvider, 8, 30, 10);
+        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), preparationService(), filterService, llmTokenUsageService,
+                itemRepository, settingsService, courseRepository, buildRepository, distributedDataProvider, 8, 30, 10);
     }
 
     private HyperionQuizQuestionPoolBuildService serviceWithChatClient() {
@@ -1180,8 +1183,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         lenient().when(models.isConfigured()).thenReturn(true);
         lenient().when(models.generatorChatClient()).thenReturn(ChatClient.create(chatModel));
         lenient().when(models.generatorModel()).thenReturn("generator-x");
-        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), materialService, Optional.of(courseCompetencyApi),
-                filterService, screeningService, figureService, llmTokenUsageService, itemRepository, settingsService, courseRepository, lectureUnitRepository, buildRepository,
-                distributedDataProvider, 8, 30, 10);
+        return new HyperionQuizQuestionPoolBuildService(models, planService(), new HyperionPromptTemplateService(), preparationService(), filterService, llmTokenUsageService,
+                itemRepository, settingsService, courseRepository, buildRepository, distributedDataProvider, 8, 30, 10);
     }
 }
