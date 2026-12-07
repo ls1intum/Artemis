@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 
@@ -208,10 +210,23 @@ class HyperionQuizQuestionFilterServiceTest {
         // a solution with anything besides option letters is not taken as one
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("neither A nor C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("Options A and C", keyedAAndC)).isFalse();
+        // each gap between letters is read in one way only, so a long answer that is no solution is rejected at once
+        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("a" + "\t\ta".repeat(40) + "!", keyedAAndC)).isFalse());
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, B, C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("none", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed(null, keyedAAndC)).isFalse();
+    }
+
+    @Test
+    void judge_leavesAQuestionWhoseNamedResultIsUnusableToTheNextCallAndTakesNoAcceptanceThatNamesAFailingCriterion() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                [ { "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" }, { "id": "Q1", "solved": "B", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q2", "solved": "A", "verdict": "ACCEPT", "issues": ["EXPLANATIONS"], "reason": "" } ]"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(verdicts).hasSize(2).containsOnlyNulls();
     }
 
     @Test

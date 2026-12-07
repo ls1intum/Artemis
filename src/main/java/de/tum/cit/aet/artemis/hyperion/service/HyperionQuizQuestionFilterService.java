@@ -7,6 +7,7 @@ import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInpu
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Locale;
@@ -97,7 +98,7 @@ public class HyperionQuizQuestionFilterService {
     private static final Pattern SOLVED_LETTER = Pattern.compile("(?<![\\p{L}])[A-Ha-h](?![\\p{L}])");
 
     /** A solution that names option letters and nothing else, such as {@code A}, {@code A, C} or {@code C and A}. */
-    private static final Pattern SOLVED_LETTERS = Pattern.compile("(?i)[A-H](?:\\s*(?:,|;|/|&|\\s(?:and|und)\\s|\\s)\\s*[A-H])*\\.?");
+    private static final Pattern SOLVED_LETTERS = Pattern.compile("(?i)[A-H](?:(?:\\s*[,;/&]\\s*|\\s+(?:(?:and|und)\\s+)?)[A-H])*\\.?");
 
     /** A solution that finds no option correct. */
     private static final Pattern NO_OPTION = Pattern.compile("(?i)none|keine?|-");
@@ -222,7 +223,8 @@ public class HyperionQuizQuestionFilterService {
             log.info("Quiz question pool of course [{}]: the filter answer was read as {}", course.getId(), answer.reading());
         }
         List<ResultOutput> results = answer.output().results();
-        // the results with an ID first, so that a result without one never takes the place of a question that a result names
+        // the results with an ID first, so that a result without one never takes the place of a question that a result names, even an unusable one
+        Set<Integer> named = new HashSet<>();
         for (boolean withId : List.of(true, false)) {
             for (int position = 0; position < results.size(); position++) {
                 ResultOutput result = results.get(position);
@@ -230,8 +232,11 @@ public class HyperionQuizQuestionFilterService {
                     continue;
                 }
                 int index = indexOf(result.id(), position);
+                if (withId) {
+                    named.add(index);
+                }
                 Optional<Verdict> verdict = verdictOf(result);
-                if (index < 0 || index >= candidates.size() || verdicts.get(index) != null || verdict.isEmpty()) {
+                if (index < 0 || index >= candidates.size() || verdicts.get(index) != null || verdict.isEmpty() || (!withId && named.contains(index))) {
                     continue;
                 }
                 if (verdict.get().outcome() == Outcome.ACCEPT && !solvesAsKeyed(result.solved(), candidates.get(index).question())) {
@@ -363,7 +368,7 @@ public class HyperionQuizQuestionFilterService {
         return matcher.matches() ? Integer.parseInt(matcher.group(1)) - 1 : -1;
     }
 
-    /** The verdict of one result, empty when its verdict names no outcome or a repair comes without its question. */
+    /** The verdict of one result, empty when its verdict names no outcome, a repair comes without its question or an acceptance names a failing criterion. */
     private static Optional<Verdict> verdictOf(ResultOutput result) {
         if (result.verdict() == null) {
             return Optional.empty();
@@ -381,6 +386,10 @@ public class HyperionQuizQuestionFilterService {
         Set<QuizQuestionFailureMode> failures = EnumSet.noneOf(QuizQuestionFailureMode.class);
         if (result.issues() != null) {
             result.issues().stream().filter(Objects::nonNull).map(HyperionQuizQuestionFilterService::failureModeOf).flatMap(Optional::stream).forEach(failures::add);
+        }
+        if (outcome == Outcome.ACCEPT && !failures.isEmpty()) {
+            // the prompt asks for no failing criterion with an acceptance, so an acceptance that names one contradicts itself
+            return Optional.empty();
         }
         String reason = outcome == Outcome.ACCEPT ? "" : sanitizeInput(result.reason());
         return Optional.of(new Verdict(outcome, failures, reason, outcome == Outcome.REPAIR ? toQuestionOutput(result.repaired()) : null));
