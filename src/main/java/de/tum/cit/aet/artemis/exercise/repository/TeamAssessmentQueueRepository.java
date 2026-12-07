@@ -47,7 +47,8 @@ public interface TeamAssessmentQueueRepository extends ArtemisJpaRepository<Stud
                             AND newerResult.assessmentType IN (
                                 de.tum.cit.aet.artemis.assessment.domain.AssessmentType.MANUAL,
                                 de.tum.cit.aet.artemis.assessment.domain.AssessmentType.SEMI_AUTOMATIC)))))
-            FROM StudentParticipation p JOIN p.team team
+            FROM StudentParticipation p
+                JOIN p.team team
             WHERE p.exercise.id = :exerciseId AND p.testRun = FALSE
                 AND (:teamOwnerId IS NULL OR team.owner.id = :teamOwnerId)
             ORDER BY p.id
