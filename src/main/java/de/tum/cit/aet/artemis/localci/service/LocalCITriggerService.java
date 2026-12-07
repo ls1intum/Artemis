@@ -87,12 +87,12 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     private static final Logger log = LoggerFactory.getLogger(LocalCITriggerService.class);
 
     /**
-     * How many queued jobs each build slot is allowed to have before a bulk trigger waits, see {@link LocalCIBulkTriggerThrottle}. 0 disables the wait.
+     * The share of the build slots in percent that running and queued builds may take before a bulk trigger waits, see {@link LocalCIBulkTriggerThrottle}. 0 disables the wait.
      */
-    private final int bulkTriggerMaxQueuedJobsPerBuildSlot;
+    private final int bulkTriggerMaxBuildSlotSharePercent;
 
     /**
-     * The longest a single bulk trigger waits for room in the queue in total, after which it queues the rest without waiting.
+     * The longest a single bulk trigger waits for free build slots in total, after which it queues the rest without waiting.
      */
     private final int bulkTriggerMaxWaitMinutes;
 
@@ -146,20 +146,20 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             ProgrammingExerciseBuildConfigRepository programmingExerciseBuildConfigRepository, BuildScriptProviderService buildScriptProviderService,
             ProgrammingExerciseBuildConfigService programmingExerciseBuildConfigService, BuildJobRepository buildJobRepository,
             BuildPhaseEvaluationService buildPhaseEvaluationService, BuildJobCloneTokenService buildJobCloneTokenService,
-            @Value("${artemis.continuous-integration.bulk-trigger.max-queued-jobs-per-build-slot:2}") int bulkTriggerMaxQueuedJobsPerBuildSlot,
+            @Value("${artemis.continuous-integration.bulk-trigger.max-build-slot-share-percent:80}") int bulkTriggerMaxBuildSlotSharePercent,
             @Value("${artemis.continuous-integration.bulk-trigger.max-wait-minutes:180}") int bulkTriggerMaxWaitMinutes) {
         // Only 0 switches the wait off. A negative value would do so (limit) or silently remove the pacing (wait time) by accident.
-        if (bulkTriggerMaxQueuedJobsPerBuildSlot < 0) {
+        if (bulkTriggerMaxBuildSlotSharePercent < 0 || bulkTriggerMaxBuildSlotSharePercent > 100) {
             throw new IllegalArgumentException(
-                    "artemis.continuous-integration.bulk-trigger.max-queued-jobs-per-build-slot must not be negative, use 0 to turn the wait off, but was "
-                            + bulkTriggerMaxQueuedJobsPerBuildSlot);
+                    "artemis.continuous-integration.bulk-trigger.max-build-slot-share-percent must be between 1 and 100, use 0 to turn the wait off, but was "
+                            + bulkTriggerMaxBuildSlotSharePercent);
         }
         if (bulkTriggerMaxWaitMinutes < 0) {
             throw new IllegalArgumentException(
-                    "artemis.continuous-integration.bulk-trigger.max-wait-minutes must not be negative, use max-queued-jobs-per-build-slot: 0 to turn the wait off, but was "
+                    "artemis.continuous-integration.bulk-trigger.max-wait-minutes must not be negative, use max-build-slot-share-percent: 0 to turn the wait off, but was "
                             + bulkTriggerMaxWaitMinutes);
         }
-        this.bulkTriggerMaxQueuedJobsPerBuildSlot = bulkTriggerMaxQueuedJobsPerBuildSlot;
+        this.bulkTriggerMaxBuildSlotSharePercent = bulkTriggerMaxBuildSlotSharePercent;
         this.bulkTriggerMaxWaitMinutes = bulkTriggerMaxWaitMinutes;
         this.buildJobCloneTokenService = buildJobCloneTokenService;
         this.distributedDataAccessService = distributedDataAccessService;
@@ -209,17 +209,17 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
     }
 
     /**
-     * Creates the throttle that keeps one bulk run from queueing more builds than the build agents can work off, see
-     * {@link LocalCIBulkTriggerThrottle}. A limit of 0 jobs per build slot switches the throttle off.
+     * Creates the throttle that keeps one bulk run from taking more than its share of the build slots, see
+     * {@link LocalCIBulkTriggerThrottle}. A share of 0 % switches the throttle off.
      *
      * @return a throttle for one run, or one that never waits if the throttle is switched off
      */
     @Override
     public BulkTriggerThrottle createBulkTriggerThrottle() {
-        if (bulkTriggerMaxQueuedJobsPerBuildSlot <= 0) {
+        if (bulkTriggerMaxBuildSlotSharePercent <= 0) {
             return BulkTriggerThrottle.NONE;
         }
-        return new LocalCIBulkTriggerThrottle(distributedDataAccessService, bulkTriggerMaxQueuedJobsPerBuildSlot, Duration.ofMinutes(bulkTriggerMaxWaitMinutes));
+        return new LocalCIBulkTriggerThrottle(distributedDataAccessService, bulkTriggerMaxBuildSlotSharePercent, Duration.ofMinutes(bulkTriggerMaxWaitMinutes));
     }
 
     /**
@@ -587,7 +587,7 @@ public class LocalCITriggerService implements ContinuousIntegrationTriggerServic
             return PRIORITY_ALL_BUILDS;
         }
 
-        // Check for test exams and exam test runs
+        // Check for practice exams and exam test runs
         if (programmingExercise.isExamExercise()) {
             if (!programmingExercise.getExam().getExamMode().isReal()) {
                 return PRIORITY_NORMAL;

@@ -9,6 +9,10 @@
     gap: 0.75rem;
 }
 
+.frame .timeline-item-row[hidden] {
+    display: none;
+}
+
 .frame .timeline-item-row .timeline-graphic {
     display: flex;
     flex-direction: column;
@@ -108,6 +112,26 @@
 
 .frame .timeline-item-row .label-and-input .timeline-datepicker {
     width: 16rem;
+}
+
+/* Keep the date, time and picker controls together in narrow cards. */
+@media (max-width: 30rem) {
+    .frame .timeline-item-row .timeline-graphic {
+        display: none;
+    }
+
+    .frame .timeline-item-row .label-and-input {
+        width: 100%;
+    }
+
+    .frame .timeline-item-row .label-and-input .datepicker-and-info {
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .frame .timeline-item-row .label-and-input .timeline-datepicker {
+        max-width: 100%;
+    }
 }
 
 /* The picker marks errors itself; a warning only recolours the border. */

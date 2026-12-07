@@ -197,7 +197,7 @@ describe('ImageCropperComponent', () => {
             fixture.componentRef.setInput('transform', { scale: 2, rotate: 90 });
             fixture.detectChanges();
             const image = (fixture.nativeElement as HTMLElement).querySelector('img');
-            expect(image?.style.transform).toBe('scaleX(2)scaleY(2)rotate(90deg)');
+            expect(image?.style.transform).toBe('scaleX(2) scaleY(2) rotate(90deg)');
         });
 
         it.each(['data:image/png;base64,iVBORw0KGgo=', 'data:image/jpeg;base64,/9j/4AAQSkZJRg==', 'data:image/webp;base64,UklGRg=='])(

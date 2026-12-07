@@ -1,5 +1,6 @@
 import re
 import json
+from datetime import datetime, timedelta, timezone
 import sys
 import time
 from typing import Dict
@@ -53,7 +54,9 @@ def create_course_request(session: requests.Session) -> requests.Response:
         "title": COURSE_NAME,
         "shortName": course_short_name,
         "courseInformationSharingMessagingCodeOfConduct": None,
-        "semester": None,
+        "semester": "Test",
+        "startDate": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+        "endDate": (datetime.now(timezone.utc) + timedelta(days=365)).isoformat(),
         "testCourse": None,
         "onlineCourse": False,
         "complaintsEnabled": True,
