@@ -446,58 +446,6 @@ final class AresTestSources {
     }
 
     /**
-     * The member types that are in scope in the body of a type and shadow a single-type import of the same simple name there: its own and those it inherits.
-     * Like Java, a type inherits the member types of its direct superclass and superinterfaces that are not private and, if they are package-private, belong
-     * to its own package; the first candidate name of a supertype that exists wins.
-     *
-     * @param type  a top-level type of the repository
-     * @param types the top-level types of the repository, by their qualified names
-     * @return the simple names of the member types; empty if the type extends or implements a type outside the repository, e.g. of a library, whose member
-     *         types are unknown
-     */
-    static Optional<Set<String>> memberTypesInScope(TypeDeclaration type, Map<String, TypeDeclaration> types) {
-        return memberTypesOf(type, types, new HashSet<>(), new HashMap<>())
-                .map(memberTypes -> memberTypes.stream().map(InheritedMemberType::simpleName).collect(Collectors.toSet()));
-    }
-
-    /**
-     * A member type of a type, with the package of the type that declares it.
-     */
-    private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages) {
-    }
-
-    /**
-     * @param path      the types whose member types are being collected, which ends a cycle of supertypes
-     * @param completed the member types of the types collected so far, by their qualified names, so a supertype that several branches of the hierarchy
-     *                      share is visited once
-     * @return the member types of the type, see {@link #memberTypesInScope}; empty if they are unknown
-     */
-    private static Optional<Set<InheritedMemberType>> memberTypesOf(TypeDeclaration type, Map<String, TypeDeclaration> types, Set<String> path,
-            Map<String, Set<InheritedMemberType>> completed) {
-        Set<InheritedMemberType> known = completed.get(type.qualifiedName());
-        if (known != null) {
-            return Optional.of(known);
-        }
-        if (!path.add(type.qualifiedName())) {
-            return Optional.empty();
-        }
-        Set<InheritedMemberType> memberTypes = new HashSet<>();
-        type.memberTypes().forEach(memberType -> memberTypes.add(new InheritedMemberType(memberType.simpleName(), type.packageName(), memberType.visibleInOtherPackages())));
-        for (List<String> candidates : type.supertypes()) {
-            Optional<Set<InheritedMemberType>> inherited = candidates.stream().filter(types::containsKey).findFirst()
-                    .flatMap(name -> memberTypesOf(types.get(name), types, path, completed));
-            if (inherited.isEmpty()) {
-                return Optional.empty();
-            }
-            inherited.get().stream().filter(memberType -> memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName()))
-                    .forEach(memberTypes::add);
-        }
-        path.remove(type.qualifiedName());
-        completed.put(type.qualifiedName(), memberTypes);
-        return Optional.of(memberTypes);
-    }
-
-    /**
      * Finds the parts of Ares 2 a file uses besides the sandbox, e.g. the structural test providers, {@code @StrictTimeout} or {@code ReflectionTestUtils}.
      * Removing the Ares library from the build would break such a file, so it shows what has to be migrated first (decision B4 of Ares2 issue #386). The
      * search runs on the masked source and therefore ignores comments and string literals.

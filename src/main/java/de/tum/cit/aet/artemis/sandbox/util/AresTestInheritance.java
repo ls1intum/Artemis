@@ -1,18 +1,30 @@
 package de.tum.cit.aet.artemis.sandbox.util;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+
+import de.tum.cit.aet.artemis.sandbox.domain.UnsupportedReasonType;
 
 /**
  * How test classes inherit test methods from the test classes they extend, as far as the annotations that Ares applies depend on it: which method of a
  * superclass a subclass overrides, and which it runs as its own test.
  */
 final class AresTestInheritance {
+
+    /**
+     * The most test classes in a row that Artemis follows from a test class to the classes it extends, and the most supertypes in a row whose member types
+     * it reads. Test classes extend few others; a longer chain is not one Artemis can tell, see {@link UnsupportedReasonType#TEST_CLASS_HIERARCHY_TOO_DEEP},
+     * and following it for every class would take a time that grows with the cube of its length.
+     */
+    static final int MAX_HIERARCHY_DEPTH = 32;
 
     private AresTestInheritance() {
     }
@@ -42,8 +54,8 @@ final class AresTestInheritance {
      * @return the method annotations Ares applies to the tests the class runs: its own and those of the test methods it inherits without an override
      */
     static List<MethodPolicyInEffect> methodPoliciesInEffect(AresTestSources.TypeDeclaration testClass, Map<String, AresTestSources.TypeDeclaration> testClassesByName,
-            Map<String, AresTestSources.TypeDeclaration> typesByName) {
-        Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName);
+            Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
+        Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName, memberTypes);
         List<MethodPolicyInEffect> policies = new ArrayList<>();
         for (int index = 0; index < hierarchy.chain().size(); index++) {
             AresTestSources.TypeDeclaration type = hierarchy.chain().get(index);
@@ -72,15 +84,16 @@ final class AresTestInheritance {
     /**
      * @param testClasses the test classes of the repository, see {@link TestRepositoryFiles#testClasses(List)}
      * @param typesByName the top-level types of the repository by their qualified name
+     * @param memberTypes the member types of the types of the repository, read once for the whole analysis
      * @return the test methods inherited without an override, see {@link Inheritance}
      */
-    static Inheritance inheritance(List<AresTestSources.TypeDeclaration> testClasses, Map<String, AresTestSources.TypeDeclaration> typesByName) {
+    static Inheritance inheritance(List<AresTestSources.TypeDeclaration> testClasses, Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes memberTypes) {
         Map<String, AresTestSources.TypeDeclaration> testClassesByName = new HashMap<>();
         testClasses.forEach(testClass -> testClassesByName.put(testClass.qualifiedName(), testClass));
         Map<String, Set<String>> runBySubclasses = new HashMap<>();
         Map<String, Set<String>> runInherited = new HashMap<>();
         for (AresTestSources.TypeDeclaration testClass : testClasses) {
-            Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName);
+            Hierarchy hierarchy = Hierarchy.of(testClass, testClassesByName, typesByName, memberTypes);
             for (int index = 1; index < hierarchy.chain().size(); index++) {
                 AresTestSources.TypeDeclaration type = hierarchy.chain().get(index);
                 List<AresTestSources.TypeDeclaration> subclasses = hierarchy.chain().subList(0, index);
@@ -95,7 +108,34 @@ final class AresTestInheritance {
     }
 
     /**
-     * A test class with the test classes it extends.
+     * @return whether the test class extends more test classes in a row than {@link #MAX_HIERARCHY_DEPTH}, so that Artemis cannot tell which tests it
+     *         inherits
+     */
+    static boolean extendsTooManyTestClasses(AresTestSources.TypeDeclaration testClass, Map<String, AresTestSources.TypeDeclaration> testClassesByName,
+            Map<String, AresTestSources.TypeDeclaration> typesByName) {
+        return testClassChain(testClass, testClassesByName, typesByName, MAX_HIERARCHY_DEPTH + 1).size() > MAX_HIERARCHY_DEPTH;
+    }
+
+    /**
+     * @param limit the most classes to follow
+     * @return the test class first, then the class it extends and so on, as long as they are test classes, up to the limit
+     */
+    private static List<AresTestSources.TypeDeclaration> testClassChain(AresTestSources.TypeDeclaration testClass, Map<String, AresTestSources.TypeDeclaration> testClassesByName,
+            Map<String, AresTestSources.TypeDeclaration> typesByName, int limit) {
+        List<AresTestSources.TypeDeclaration> chain = new ArrayList<>();
+        Set<String> visited = new HashSet<>();
+        Optional<AresTestSources.TypeDeclaration> declaring = Optional.of(testClass);
+        // Like Java, the first candidate of the superclass that exists wins, also if it is no test class, which ends the chain of test classes.
+        while (declaring.isPresent() && chain.size() < limit && visited.add(declaring.get().qualifiedName())) {
+            chain.add(declaring.get());
+            declaring = superclassOf(declaring.get(), typesByName.keySet()).map(testClassesByName::get);
+        }
+        return chain;
+    }
+
+    /**
+     * A test class with the test classes it extends, at most {@link #MAX_HIERARCHY_DEPTH}; a test class that extends more is not supported, see
+     * {@link #extendsTooManyTestClasses}.
      *
      * @param chain       the test class first, then the class it extends and so on, as long as they are test classes
      * @param memberTypes the simple names of the member types in scope in each class of the chain, by its qualified name; empty where unknown
@@ -103,20 +143,109 @@ final class AresTestInheritance {
     private record Hierarchy(List<AresTestSources.TypeDeclaration> chain, Map<String, Optional<Set<String>>> memberTypes) {
 
         static Hierarchy of(AresTestSources.TypeDeclaration testClass, Map<String, AresTestSources.TypeDeclaration> testClassesByName,
-                Map<String, AresTestSources.TypeDeclaration> typesByName) {
-            List<AresTestSources.TypeDeclaration> chain = new ArrayList<>();
-            Set<String> visited = new HashSet<>();
-            Optional<AresTestSources.TypeDeclaration> declaring = Optional.of(testClass);
-            // Like Java, the first candidate of the superclass that exists wins, also if it is no test class, which ends the chain of test classes.
-            while (declaring.isPresent() && visited.add(declaring.get().qualifiedName())) {
-                chain.add(declaring.get());
-                declaring = superclassOf(declaring.get(), typesByName.keySet()).map(testClassesByName::get);
-            }
+                Map<String, AresTestSources.TypeDeclaration> typesByName, MemberTypes repositoryMemberTypes) {
+            List<AresTestSources.TypeDeclaration> chain = testClassChain(testClass, testClassesByName, typesByName, MAX_HIERARCHY_DEPTH);
             // A member type shadows an import of the same simple name in the class that declares or inherits it, not in its superclasses.
             Map<String, Optional<Set<String>>> memberTypes = new HashMap<>();
-            chain.forEach(type -> memberTypes.put(type.qualifiedName(), AresTestSources.memberTypesInScope(type, typesByName)));
+            chain.forEach(type -> memberTypes.put(type.qualifiedName(), repositoryMemberTypes.inScope(type)));
             return new Hierarchy(List.copyOf(chain), memberTypes);
         }
+    }
+
+    /**
+     * The member types that are in scope in the body of each type of the repository and shadow a single-type import of the same simple name there: its own
+     * and those it inherits. Like Java, a type inherits the member types of its direct superclass and superinterfaces that are not private and, if they are
+     * package-private, belong to its own package; the first candidate name of a supertype that exists wins. The member types of each type are read once for
+     * the whole analysis of the repository, each after those of its supertypes, without recursion, so a long chain of supertypes neither overflows the stack
+     * nor is read again for each of its types.
+     */
+    static final class MemberTypes {
+
+        private final Map<String, AresTestSources.TypeDeclaration> types;
+
+        /** The member types of each type read so far, by its qualified name; empty where unknown. */
+        private final Map<String, Optional<Set<InheritedMemberType>>> resolved = new HashMap<>();
+
+        /** The length of the longest chain of supertypes of each type read so far, by its qualified name. */
+        private final Map<String, Integer> heights = new HashMap<>();
+
+        /**
+         * @param types the top-level types of the repository, by their qualified names
+         */
+        MemberTypes(Map<String, AresTestSources.TypeDeclaration> types) {
+            this.types = types;
+        }
+
+        /**
+         * @param type a top-level type of the repository
+         * @return the simple names of the member types in scope in its body; empty if the type extends or implements a type outside the repository, e.g. of a
+         *         library, whose member types are unknown, if its supertypes form a cycle, or if a chain of its supertypes is longer than
+         *         {@link #MAX_HIERARCHY_DEPTH}
+         */
+        Optional<Set<String>> inScope(AresTestSources.TypeDeclaration type) {
+            return resolve(type).map(memberTypes -> memberTypes.stream().map(InheritedMemberType::simpleName).collect(Collectors.toSet()));
+        }
+
+        private Optional<Set<InheritedMemberType>> resolve(AresTestSources.TypeDeclaration start) {
+            Deque<AresTestSources.TypeDeclaration> pending = new ArrayDeque<>();
+            Set<String> onPath = new HashSet<>();
+            pending.push(start);
+            onPath.add(start.qualifiedName());
+            while (!pending.isEmpty() && !resolved.containsKey(start.qualifiedName())) {
+                AresTestSources.TypeDeclaration type = pending.peek();
+                Optional<AresTestSources.TypeDeclaration> unresolved = Optional.empty();
+                boolean cycle = false;
+                for (List<String> candidates : type.supertypes()) {
+                    Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
+                    if (supertype.isEmpty() || resolved.containsKey(supertype.get())) {
+                        continue;
+                    }
+                    cycle = onPath.contains(supertype.get());
+                    unresolved = cycle ? Optional.empty() : Optional.of(types.get(supertype.get()));
+                    break;
+                }
+                if (unresolved.isPresent()) {
+                    pending.push(unresolved.get());
+                    onPath.add(unresolved.get().qualifiedName());
+                    continue;
+                }
+                resolved.put(type.qualifiedName(), cycle ? Optional.empty() : combine(type));
+                pending.pop();
+                onPath.remove(type.qualifiedName());
+            }
+            return resolved.get(start.qualifiedName());
+        }
+
+        /**
+         * @param type a type whose supertypes in the repository are resolved
+         * @return its own member types and those it inherits; empty if they are unknown
+         */
+        private Optional<Set<InheritedMemberType>> combine(AresTestSources.TypeDeclaration type) {
+            Set<InheritedMemberType> memberTypes = new HashSet<>();
+            type.memberTypes().forEach(memberType -> memberTypes.add(new InheritedMemberType(memberType.simpleName(), type.packageName(), memberType.visibleInOtherPackages())));
+            int height = 0;
+            for (List<String> candidates : type.supertypes()) {
+                Optional<String> supertype = candidates.stream().filter(types::containsKey).findFirst();
+                Optional<Set<InheritedMemberType>> inherited = supertype.flatMap(resolved::get);
+                if (inherited.isEmpty()) {
+                    return Optional.empty();
+                }
+                height = Math.max(height, heights.get(supertype.get()) + 1);
+                inherited.get().stream().filter(memberType -> memberType.visibleInOtherPackages() || memberType.declaringPackage().equals(type.packageName()))
+                        .forEach(memberTypes::add);
+            }
+            if (height > MAX_HIERARCHY_DEPTH) {
+                return Optional.empty();
+            }
+            heights.put(type.qualifiedName(), height);
+            return Optional.of(memberTypes);
+        }
+    }
+
+    /**
+     * A member type of a type, with the package of the type that declares it.
+     */
+    private record InheritedMemberType(String simpleName, String declaringPackage, boolean visibleInOtherPackages) {
     }
 
     /**

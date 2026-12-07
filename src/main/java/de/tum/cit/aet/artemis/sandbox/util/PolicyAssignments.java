@@ -55,10 +55,11 @@ public final class PolicyAssignments {
      *                              inherited one; they use the policy of the class annotation and cannot be assigned one by one
      * @param testCases         the names of its test methods, in their order in the source
      * @param inheritedTests    the names of the test methods it runs that it inherits from another test class of the repository without overriding them, see
-     *                              {@link AresTestInheritance#inheritance(List, Map)}; they are not among its test cases and use the policy of its class
+     *                              {@link AresTestInheritance#inheritance(List, Map, AresTestInheritance.MemberTypes)}; they are not among its test cases and use the policy of its
+     *                              class
      *                              annotation
      * @param runBySubclasses   the test methods that another test class of the repository runs with their annotations, because it extends this class
-     *                              without overriding them, see {@link AresTestInheritance#inheritance(List, Map)}
+     *                              without overriding them, see {@link AresTestInheritance#inheritance(List, Map, AresTestInheritance.MemberTypes)}
      */
     record TestClass(String qualifiedName, String sourcePath, boolean active, @Nullable String classPolicyPath, Map<String, String> methodPolicyPaths, Set<String> defaultMethods,
             Set<String> switchedOff, Set<String> overloaded, List<String> testCases, Set<String> inheritedTests, Set<String> runBySubclasses) {
@@ -215,7 +216,7 @@ public final class PolicyAssignments {
             summary.topLevelTypes().forEach(type -> typesByName.putIfAbsent(type.qualifiedName(), type));
         });
         Map<String, String> testClassPaths = testClassPaths(summaries, testClassTypes);
-        AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(testClassTypes, typesByName);
+        AresTestInheritance.Inheritance inheritance = AresTestInheritance.inheritance(testClassTypes, typesByName, new AresTestInheritance.MemberTypes(typesByName));
         Map<String, AresTestSources.TypeDeclaration> types = new TreeMap<>();
         for (Map.Entry<String, String> testClassPath : testClassPaths.entrySet()) {
             Optional<AresTestSources.TypeDeclaration> type = AresTestSources.relevantType(summariesByPath.get(testClassPath.getValue()));
