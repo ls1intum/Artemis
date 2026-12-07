@@ -1,3 +1,4 @@
+import { IrisSolutionChoice } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { Service, inject } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -62,6 +63,14 @@ export class IrisChatHttpService {
      * @param sessionId of the session
      * @param request   the message request DTO containing content, optional uncommitted files and optional pending context
      */
+    closeSolutionOffer(sessionId: number): Observable<void> {
+        return this.httpClient.post<void>(`${this.apiPrefix}/sessions/${sessionId}/close-solution-offer`, {});
+    }
+
+    chooseSolution(sessionId: number, messageId: number, choice: IrisSolutionChoice, clientId: string): Observable<IrisMessageResponseDTO> {
+        return this.httpClient.post<IrisMessageResponseDTO>(`${this.apiPrefix}/sessions/${sessionId}/messages/${messageId}/solution-choice`, { choice, clientId });
+    }
+
     createMessage(sessionId: number, request: IrisMessageRequestDTO): Response<IrisMessageResponseDTO> {
         return this.httpClient.post<IrisMessageResponseDTO>(`${this.apiPrefix}/sessions/${sessionId}/messages`, request, { observe: 'response' });
     }

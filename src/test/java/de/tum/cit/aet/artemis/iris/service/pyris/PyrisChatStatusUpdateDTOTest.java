@@ -29,7 +29,7 @@ class PyrisChatStatusUpdateDTOTest {
                  "solutionOffer":{"type":"solution-offer","chatMode":"PROGRAMMING_EXERCISE_CHAT","entityId":42,"choices":["TRY_MYSELF","SHOW_SOLUTION"]}}
                 """, PyrisChatStatusUpdateDTO.class);
         assertThat(dto.solutionOffer()).isEqualTo(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 42L,
-                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION)));
+                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null));
         assertThat(objectMapper.writeValueAsString(dto)).contains("\"solutionOffer\"");
     }
 

@@ -27,6 +27,8 @@ import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.MessageSource;
 
@@ -52,7 +54,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
@@ -365,8 +366,10 @@ class IrisChatSessionServiceStatusUpdateTest {
                 isNull());
     }
 
-    @Test
-    void choiceTheAnswerCarriedOutIsStoredForTheOfferTheReplyAnswers() {
+    /** The choice is stored for the offer the reply names, even when another message landed between the offer and the reply; a recognized request is marked. */
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void choiceTheAnswerCarriedOutIsStoredForTheOfferTheReplyNames(boolean solutionRequest) {
         var session = new IrisChatSession();
         session.setId(2L);
         session.setUserId(5L);
@@ -378,25 +381,36 @@ class IrisChatSessionServiceStatusUpdateTest {
         offer.setId(10L);
         offer.setSender(IrisMessageSender.LLM);
         offer.addContent(solutionOffer(IrisChatMode.PROGRAMMING_EXERCISE_CHAT, 3L, List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION)));
+        // A late answer of another run landed between the offer and the reply.
+        var between = new IrisMessage();
+        between.setId(13L);
+        between.setSender(IrisMessageSender.LLM);
         var reply = new IrisMessage();
         reply.setId(11L);
         reply.setSender(IrisMessageSender.USER);
-        session.setMessages(new ArrayList<>(List.of(offer, reply)));
+        var openOffer = de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(offer).orElseThrow();
+        IrisSolutionWorkflow.replaceOffer(offer,
+                openOffer.withResponse(new de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO(de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia.TEXT,
+                        null, java.time.ZonedDateTime.now(), 11L, null)));
+        when(irisSessionRepository.findByIdWithMessagesAndContents(session.getId())).thenReturn(session);
+        session.setMessages(new ArrayList<>(List.of(offer, between, reply)));
         when(irisMessageService.saveMessage(any(IrisMessage.class), eq(session), eq(IrisMessageSender.LLM))).thenAnswer(invocation -> {
             var message = invocation.getArgument(0, IrisMessage.class);
             message.setId(12L);
             return message;
         });
         var statusUpdate = new PyrisChatStatusUpdateDTO("Here is the solution.", PyrisRunState.RUNNING, null, null, null, null, null, null, null, null, true, null, null, null,
-                null, IrisSolutionChoice.SHOW_SOLUTION);
+                null, de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome.SHOW_SOLUTION,
+                solutionRequest ? de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup.OFFER : null);
 
         irisChatSessionService.handleStatusUpdate(job, statusUpdate);
 
         var messageCaptor = ArgumentCaptor.forClass(IrisMessage.class);
         verify(irisMessageService).saveMessage(messageCaptor.capture(), eq(session), eq(IrisMessageSender.LLM));
-        assertThat(messageCaptor.getValue().getContent().stream().filter(content -> content instanceof IrisJsonMessageContent)
-                .map(content -> ((IrisJsonMessageContent) content).readAs(IrisSolutionChoiceDTO.class)))
-                .containsExactly(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.SHOW_SOLUTION));
+        var markers = messageCaptor.getValue().getContent().stream().filter(content -> content instanceof IrisJsonMessageContent)
+                .map(content -> ((IrisJsonMessageContent) content).getContentAsString().replaceAll("\\s", "")).toList();
+        assertThat(de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(offer).orElseThrow().response().answerMessageId()).isEqualTo(12L);
+        assertThat(markers.stream().anyMatch(marker -> marker.contains("\"solution-request\""))).isEqualTo(solutionRequest);
     }
 
     @Test

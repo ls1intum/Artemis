@@ -52,6 +52,6 @@ public class IrisMessageContentFactory {
      * @return the offer content
      */
     public static IrisJsonMessageContent solutionOffer(IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices) {
-        return IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, chatMode, entityId, choices));
+        return IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, chatMode, entityId, choices, null));
     }
 }

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IrisJsonMessageContent, IrisTextMessageContent } from './iris-content-type.model';
-import { isSolutionOffer, offeredChoices, solutionChoicesByOffer } from './iris-solution-choice.model';
+import { isSolutionOffer, offeredChoices, solutionResponse } from './iris-solution-choice.model';
 import { ChatServiceMode } from './iris-session-context.model';
-import { IrisMessage, IrisSender } from './iris-message.model';
 
 describe('Iris solution choice content', () => {
     it('recognizes a solution offer only in structured content', () => {
@@ -11,18 +10,10 @@ describe('Iris solution choice content', () => {
         expect(isSolutionOffer(new IrisTextMessageContent('solution-offer'))).toBe(false);
     });
 
-    it('restores the choice an answer carried out and never infers one from text', () => {
-        const choice = (sender: IrisSender, offerMessageId: number) =>
-            ({
-                sender,
-                content: [
-                    new IrisTextMessageContent('Show me the complete solution'),
-                    new IrisJsonMessageContent({ type: 'solution-choice', offerMessageId, choice: 'SHOW_SOLUTION' }),
-                ],
-            }) as IrisMessage;
-        expect(solutionChoicesByOffer([choice(IrisSender.USER, 10)])).toEqual(new Map([[10, 'SHOW_SOLUTION']]));
-        expect(solutionChoicesByOffer([choice(IrisSender.LLM, 10)])).toEqual(new Map([[10, 'SHOW_SOLUTION']]));
-        expect(solutionChoicesByOffer([{ sender: IrisSender.USER, content: [new IrisTextMessageContent('SHOW_SOLUTION')] }])).toEqual(new Map());
+    it('reads a response stored on the offer', () => {
+        const response = { via: 'CLICK', outcome: 'SHOW_SOLUTION' };
+        expect(solutionResponse({ content: [new IrisJsonMessageContent({ type: 'solution-offer', response })] })).toEqual(response);
+        expect(solutionResponse({ content: [new IrisTextMessageContent('SHOW_SOLUTION')] })).toBeUndefined();
     });
 
     it('reads the buttons of an offer in order', () => {

@@ -8,6 +8,6 @@ public enum IrisSolutionChoice {
     SHOW_SOLUTION,
     /** Summary offer after a delivered solution: the student summarizes it in their own words as practice. */
     SUMMARIZE,
-    /** Summary offer after a delivered solution: decline; Iris does not answer the click. */
+    /** Summary offer after a delivered solution: decline; Iris goes on with ordinary tutoring. */
     SKIP_SUMMARY
 }

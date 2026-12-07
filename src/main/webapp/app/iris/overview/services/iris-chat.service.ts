@@ -18,7 +18,7 @@ import { captureException } from 'app/core/error-reporting/capture-exception';
 import dayjs from 'dayjs/esm';
 import { LLMSelectionDecision } from 'app/account/user/shared/dto/updateLLMSelectionDecision.dto';
 import { IrisMessageRequestDTO } from 'app/iris/shared/entities/iris-message-request-dto.model';
-import { IrisSolutionReplyRequest } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, isSolutionOffer, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { IrisMessageContentDTO } from 'app/iris/shared/entities/iris-message-content-dto.model';
 import { IrisMessageContextDTO } from 'app/iris/shared/entities/iris-message-context-dto.model';
 import { IrisCommand } from 'app/iris/shared/entities/iris-command.model';
@@ -351,12 +351,7 @@ export class IrisChatService implements OnDestroy {
      * @param uncommittedFiles optional map of uncommitted file changes (path to content)
      * @param context optional list of context objects providing information about what the user is viewing
      */
-    public sendMessage(
-        message: string,
-        uncommittedFiles: { [path: string]: string } = {},
-        context?: IrisMessageContextDTO[],
-        solutionReply?: IrisSolutionReplyRequest,
-    ): Observable<undefined> {
+    public sendMessage(message: string, uncommittedFiles: { [path: string]: string } = {}, context?: IrisMessageContextDTO[]): Observable<undefined> {
         if (!this.sessionId) {
             // Surface this instead of failing silently: onSend() clears the textarea regardless of the
             // outcome, so a swallowed error drops the user's message without telling them anything.
@@ -379,7 +374,6 @@ export class IrisChatService implements OnDestroy {
             // Travels with the message so a command Iris issues while answering comes back addressed to this tab
             // rather than to every tab the user has the session open in.
             clientId: this.irisWebsocketService.clientId,
-            solutionReply,
         };
 
         const generation = this.stateGeneration;
@@ -426,6 +420,22 @@ export class IrisChatService implements OnDestroy {
             catchError((error: HttpErrorResponse) => {
                 if (this.stateGeneration !== generation) return of(undefined);
                 this.handleSendHttpError(error);
+                return of(undefined);
+            }),
+        );
+    }
+
+    chooseSolution(messageId: number, choice: IrisSolutionChoice): Observable<void> {
+        const sessionId = this.sessionId;
+        if (sessionId === undefined) return of(undefined);
+        if (choice !== 'SKIP_SUMMARY') this.openPendingRunGeneration();
+        return this.irisChatHttpService.chooseSolution(sessionId, messageId, choice, this.irisWebsocketService.clientId).pipe(
+            map(() => undefined),
+            catchError((error: HttpErrorResponse) => {
+                if (this.sessionId === sessionId) {
+                    if (choice !== 'SKIP_SUMMARY') this.closePendingRunGeneration();
+                    this.handleSendHttpError(error);
+                }
                 return of(undefined);
             }),
         );
@@ -790,6 +800,9 @@ export class IrisChatService implements OnDestroy {
     }
 
     private handleMessageWebsocketPayload(payload: IrisChatWebsocketDTO): void {
+        if (!payload.runId && payload.message?.id && payload.message.sender === IrisSender.LLM && this.replaceMessage(this.mapMessageDTO(payload.message))) {
+            return;
+        }
         const isIntermediateMessage = this.isIntermediateMessagePayload(payload);
         if (payload.runId && !isIntermediateMessage) {
             this.finalizedRunIds.add(payload.runId);
@@ -962,7 +975,11 @@ export class IrisChatService implements OnDestroy {
         return runState === IrisRunState.FINISHED || runState === IrisRunState.FAILED;
     }
 
-    protected close(): void {
+    protected close(closeOffer = false): void {
+        const lastMessage = this.messages.getValue().at(-1);
+        if (closeOffer && this.sessionId !== undefined && lastMessage?.content.some(isSolutionOffer) && !solutionResponse(lastMessage)) {
+            this.irisChatHttpService.closeSolutionOffer(this.sessionId).subscribe({ error: (error) => captureException(error) });
+        }
         this.requestedSessionId = undefined;
         this.markerVersionSubscription?.unsubscribe();
         // Every caller opens another session, or none, next; a load still on its way must not open its session over that choice.
@@ -1122,7 +1139,7 @@ export class IrisChatService implements OnDestroy {
         const courseId = this.getCourseId();
         const isFreshCourseSession = this.messages.getValue().length === 0;
         if (!isFreshCourseSession && courseId) {
-            this.close();
+            this.close(true);
             this.sessionLoadingSubscription?.unsubscribe();
             this.sessionLoadingSubscription = this.createCourseSession().subscribe(cloneWith(this.handleNewSession(), { complete: () => this.loadChatSessions() }));
         }
@@ -1133,7 +1150,7 @@ export class IrisChatService implements OnDestroy {
             return;
         }
 
-        this.close();
+        this.close(true);
 
         const courseId = this.getCourseId();
         if (courseId) {

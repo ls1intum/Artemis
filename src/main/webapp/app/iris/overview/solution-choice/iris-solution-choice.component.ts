@@ -19,7 +19,7 @@ import { IrisSolutionChoice, SOLUTION_CHOICE_LABEL_KEYS } from 'app/iris/shared/
                     size="small"
                     data-button-intent="workflow"
                     [attr.data-testid]="'iris-choice-' + option"
-                    [disabled]="disabled() || selected() !== undefined"
+                    [disabled]="disabled() || selected() !== undefined || (rateLimited() && option !== 'SKIP_SUMMARY')"
                     [attr.aria-pressed]="selected() === option"
                     (click)="choose(option)"
                     [jhiTranslate]="labelKeys[option]"
@@ -31,6 +31,7 @@ import { IrisSolutionChoice, SOLUTION_CHOICE_LABEL_KEYS } from 'app/iris/shared/
 export class IrisSolutionChoiceComponent {
     readonly choices = input.required<IrisSolutionChoice[]>();
     readonly disabled = input(false);
+    readonly rateLimited = input(false);
     readonly selected = input<IrisSolutionChoice>();
     readonly choice = output<IrisSolutionChoice>();
 

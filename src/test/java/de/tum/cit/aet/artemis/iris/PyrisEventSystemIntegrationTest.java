@@ -46,12 +46,14 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
@@ -272,22 +274,25 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
      * delivered answer. Without a delivered solution, or without a higher score, nothing runs.
      */
     @ParameterizedTest
-    @CsvSource({ "true, 80, true", "true, 40, false", "false, 80, false" })
+    @CsvSource({ "true, 80, true", "true, 40, true", "false, 80, false" })
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void testSolutionAppliedCheckRunsOnlyForAHigherScoreAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
+    void testSolutionAppliedCheckRunsAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
         IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
                 userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
         var offer = new IrisMessage();
         offer.addContent(new IrisTextMessageContent("Choose how to continue"));
         offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
-                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION))));
+                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION), null)));
         var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
         var solution = new IrisMessage();
         solution.addContent(new IrisTextMessageContent("Here is the solution."));
-        if (solutionDelivered) {
-            solution.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(savedOffer.getId(), IrisSolutionChoice.SHOW_SOLUTION)));
-        }
         var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
+        if (solutionDelivered) {
+            var storedOffer = IrisSolutionOfferDTO.in(savedOffer).orElseThrow();
+            de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow.replaceOffer(savedOffer, storedOffer.withResponse(
+                    new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId())));
+            irisMessageRepository.save(savedOffer);
+        }
         createSubmissionWithScore(studentParticipation, 40);
         Result result = createSubmissionWithScore(studentParticipation, newScore);
         irisRequestMockProvider.mockSolutionAppliedEventRunResponse(dto -> {

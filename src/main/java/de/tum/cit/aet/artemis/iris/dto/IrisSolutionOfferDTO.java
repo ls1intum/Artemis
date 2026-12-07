@@ -3,6 +3,8 @@ package de.tum.cit.aet.artemis.iris.dto;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
@@ -10,12 +12,13 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 
 /**
- * Structured assistant content offering a choice of the solution workflow, bound to the context in which it was made.
+ * Structured assistant content offering a choice of the solution workflow, bound to the context in which it was made. Like a quiz, it stores its own answer.
  *
- * @param choices the buttons in order; a choice of this offer must be one of them
+ * @param choices  the buttons in order; a choice of this offer must be one of them
+ * @param response how the offer was answered or ended; null while it is open
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices) {
+public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response) {
 
     public static final String TYPE = "solution-offer";
 
@@ -30,12 +33,33 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
     }
 
     /**
-     * Whether a choice answers this offer; only such a choice is accepted from a click or stored on an answer.
+     * Whether a choice answers this offer.
      *
      * @param choice the choice of the student
      * @return true if the offer has a button for it
      */
     public boolean offers(IrisSolutionChoice choice) {
         return choices.contains(choice);
+    }
+
+    /**
+     * Whether the offer was made for the given context.
+     *
+     * @param mode     the chat mode of the context
+     * @param entityId the entity of the context
+     * @return true if it belongs to that context
+     */
+    public boolean isFor(IrisChatMode mode, long entityId) {
+        return chatMode == mode && this.entityId == entityId;
+    }
+
+    /**
+     * The offer with its answer.
+     *
+     * @param answer how it was answered or ended
+     * @return the answered offer
+     */
+    public IrisSolutionOfferDTO withResponse(IrisSolutionOfferResponseDTO answer) {
+        return new IrisSolutionOfferDTO(type, chatMode, entityId, choices, answer);
     }
 }

@@ -4,7 +4,6 @@ import static de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMIN
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -21,8 +20,6 @@ import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.core.service.feature.Feature;
 import de.tum.cit.aet.artemis.core.service.feature.FeatureToggleService;
-import de.tum.cit.aet.artemis.exercise.domain.Submission;
-import de.tum.cit.aet.artemis.exercise.repository.SubmissionRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.exception.IrisRateLimitExceededException;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
@@ -33,7 +30,7 @@ import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseStudentParti
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingSubmission;
 
 /**
- * Starts the reflection after a delivered solution: when a new automatic result of the exercise raises the score while a reflection is pending, Iris checks whether the
+ * Starts the reflection after a delivered solution: when a new automatic result arrives while a reflection is pending, Iris checks whether the
  * push applied the solution and, if so, acknowledges it and offers the summary. Only the offer group of the study has delivered solutions.
  * <p>
  * Independent of the legacy build triggers, and it never fails the result handling: a rate limit or an error skips the check.
@@ -51,8 +48,6 @@ public class IrisSolutionReflectionService {
 
     private final IrisChatSessionRepository irisChatSessionRepository;
 
-    private final SubmissionRepository submissionRepository;
-
     private final IrisSettingsService irisSettingsService;
 
     private final IrisRateLimitService rateLimitService;
@@ -60,12 +55,11 @@ public class IrisSolutionReflectionService {
     private final IrisChatPipelineExecutionService chatPipelineExecutionService;
 
     public IrisSolutionReflectionService(FeatureToggleService featureToggleService, UserAiPreferenceService userAiPreferenceService,
-            IrisChatSessionRepository irisChatSessionRepository, SubmissionRepository submissionRepository, IrisSettingsService irisSettingsService,
-            IrisRateLimitService rateLimitService, IrisChatPipelineExecutionService chatPipelineExecutionService) {
+            IrisChatSessionRepository irisChatSessionRepository, IrisSettingsService irisSettingsService, IrisRateLimitService rateLimitService,
+            IrisChatPipelineExecutionService chatPipelineExecutionService) {
         this.featureToggleService = featureToggleService;
         this.userAiPreferenceService = userAiPreferenceService;
         this.irisChatSessionRepository = irisChatSessionRepository;
-        this.submissionRepository = submissionRepository;
         this.irisSettingsService = irisSettingsService;
         this.rateLimitService = rateLimitService;
         this.chatPipelineExecutionService = chatPipelineExecutionService;
@@ -109,7 +103,7 @@ public class IrisSolutionReflectionService {
         // The session that is about this exercise now; a delivered solution in a session that moved on is not followed up.
         var session = irisChatSessionRepository.findLatestByEntityIdAndChatModeAndUserIdWithMessages(exercise.getId(), PROGRAMMING_EXERCISE_CHAT, user.getId(), Pageable.ofSize(1))
                 .stream().findFirst();
-        if (session.isEmpty() || IrisSolutionReflection.pendingSolution(session.get()).isEmpty() || !raisesTheScore(participation, submission, result.getScore())) {
+        if (session.isEmpty() || IrisSolutionWorkflow.pendingSolution(session.get()).isEmpty()) {
             return;
         }
         var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());
@@ -117,18 +111,11 @@ public class IrisSolutionReflectionService {
             return;
         }
         rateLimitService.checkRateLimitElseThrow(session.get(), user);
-        CompletableFuture.runAsync(() -> chatPipelineExecutionService.execute(session.get(), Optional.of(IrisSolutionReflection.SOLUTION_APPLIED_EVENT), Optional.of(settings),
+        CompletableFuture.runAsync(() -> chatPipelineExecutionService.execute(session.get(), Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(settings),
                 Optional.of(submission), Map.of(), List.of())).exceptionally(e -> {
                     log.error("Error while checking for an applied solution in session {}", session.get().getId(), e);
                     return null;
                 });
     }
 
-    /** Whether the result scores higher than the one of the submission before; Iris checks only such a push for the applied solution. */
-    private boolean raisesTheScore(ProgrammingExerciseStudentParticipation participation, ProgrammingSubmission submission, double score) {
-        var submissions = submissionRepository.findAllWithResultsByParticipationIdOrderBySubmissionDateAsc(participation.getId());
-        double previousScore = submissions.stream().takeWhile(candidate -> !Objects.equals(candidate.getId(), submission.getId())).map(Submission::getLatestResult)
-                .filter(Objects::nonNull).map(Result::getScore).filter(Objects::nonNull).reduce((first, second) -> second).orElse(0.0);
-        return score > previousScore;
-    }
 }

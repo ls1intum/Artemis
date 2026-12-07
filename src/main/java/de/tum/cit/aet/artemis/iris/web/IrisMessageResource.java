@@ -2,6 +2,7 @@ package de.tum.cit.aet.artemis.iris.web;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,9 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageOrigin;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisTutorSuggestionSession;
@@ -58,16 +62,17 @@ import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentTypeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageResponseDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionReplyDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionReplyRequestDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.IrisSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisChatSessionService;
 import de.tum.cit.aet.artemis.iris.service.session.IrisProactiveEpisodeService;
+import de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow;
 
 /**
  * REST controller for managing {@link IrisMessage}.
@@ -148,22 +153,12 @@ public class IrisMessageResource {
         irisSessionService.checkHasAccessToIrisSession(session, user);
 
         var pendingContext = requestDTO.pendingContext();
-        // Only the offer group of an enabled workflow has offers; otherwise a reply is an ordinary message.
-        boolean offersSolutions = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice) && featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup);
-        var solutionReply = offersSolutions ? requestDTO.solutionReply() : null;
-        // Checked before anything changes: a reply never travels with a context change.
-        if (solutionReply != null && (!(session instanceof IrisChatSession) || pendingContext != null)) {
-            throw new BadRequestException("A solution reply must answer an offer in the current chat context");
-        }
-        if (solutionReply != null) {
-            validateSolutionReply((IrisChatSession) session, solutionReply);
-        }
         irisSessionService.checkRateLimit(session, user);
         List<IrisMessageContent> contentEntities = requestDTO.content().stream().map(IrisMessageContentDTO::toEntity).toList();
         // Offers and choices are written only by the server, on the answers of Iris, so a client must never send one itself.
         // Checked before the context change, so a rejected request does not move the session.
-        if (contentEntities.stream().map(IrisMessageContentTypeDTO::typeOf)
-                .anyMatch(type -> IrisSolutionChoiceDTO.TYPE.equals(type) || IrisSolutionOfferDTO.TYPE.equals(type) || IrisSolutionReplyDTO.TYPE.equals(type))) {
+        if (contentEntities.stream().map(IrisMessageContentTypeDTO::typeOf).anyMatch(
+                type -> "solution-choice".equals(type) || IrisSolutionOfferDTO.TYPE.equals(type) || "solution-reply".equals(type) || IrisSolutionRequestDTO.TYPE.equals(type))) {
             throw new BadRequestException("Solution workflow content must be created by the server");
         }
         if (pendingContext != null) {
@@ -178,36 +173,72 @@ public class IrisMessageResource {
         message.setMessageDifferentiator(requestDTO.messageDifferentiator());
         var clientEnvironment = HttpRequestUtils.getClientEnvironment(request);
         message.setSenderOrigin(clientEnvironment != null ? clientEnvironment.artemisApp() : null);
-        if (solutionReply != null) {
-            message.addContent(IrisJsonMessageContent.of(new IrisSolutionReplyDTO(solutionReply.offerMessageId())));
-        }
         IrisMessage savedMessage = irisMessageService.saveMessage(message, session, IrisMessageSender.USER);
         savedMessage.setMessageDifferentiator(message.getMessageDifferentiator());
         irisSessionService.sendOverWebsocket(savedMessage, session);
         var uncommittedFiles = requestDTO.uncommittedFiles();
         // Extract context information from request (not persisted, only passed to Pyris)
         List<IrisMessageContextDTO> context = requestDTO.context() != null ? requestDTO.context() : List.of();
-        // A click is stored as the text of its button, like a typed reply; Iris carries out its choice and stores it on the answer.
-        var choice = solutionReply == null ? null : solutionReply.choice();
-        irisSessionService.requestMessageFromIris(session, uncommittedFiles, context, requestDTO.clientId(), savedMessage.getId(), choice);
+        irisSessionService.requestMessageFromIris(session, uncommittedFiles, context, requestDTO.clientId(), savedMessage.getId(), null);
 
         String uriString = "/api/iris/sessions/" + session.getId() + "/messages/" + savedMessage.getId();
         return ResponseEntity.created(new URI(uriString)).body(IrisMessageResponseDTO.of(savedMessage));
     }
 
-    /**
-     * A reply must answer an offer of this session in its current context, and a click must be one of its buttons. The client sends a reply only while the offer is
-     * open, so the server checks the offer itself and does not search the history for it.
-     */
-    private void validateSolutionReply(IrisChatSession session, IrisSolutionReplyRequestDTO reply) {
-        var offerMessage = irisMessageRepository.findByIdElseThrow(reply.offerMessageId());
-        if (!session.getId().equals(offerMessage.getSession().getId())) {
-            throw new BadRequestException("The solution offer belongs to a different session");
+    /** Closes the current offer when the student switches chat sessions. */
+    @PostMapping("sessions/{sessionId}/close-solution-offer")
+    @EnforceAtLeastStudent
+    public ResponseEntity<Void> closeSolutionOffer(@PathVariable long sessionId) {
+        var session = irisSessionRepository.findByIdElseThrow(sessionId);
+        irisSessionService.checkHasAccessToIrisSession(session, userRepository.getUser());
+        if (session instanceof IrisChatSession chat) {
+            irisChatSessionService.closeSolutionOffer(chat, IrisSolutionResponseVia.SESSION_SWITCH);
         }
-        var offer = IrisSolutionOfferDTO.in(offerMessage).orElseThrow(() -> new BadRequestException("The message contains no solution offer"));
-        if (offer.chatMode() != session.getMode() || offer.entityId() != session.getEntityId() || (reply.choice() != null && !offer.offers(reply.choice()))) {
-            throw new BadRequestException("The solution offer does not offer this choice in the current chat context");
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Records a choice on the offer and starts its response. */
+    @PostMapping("sessions/{sessionId}/messages/{messageId}/solution-choice")
+    @EnforceAtLeastStudent
+    public ResponseEntity<IrisMessageResponseDTO> chooseSolution(@PathVariable long sessionId, @PathVariable long messageId,
+            @Valid @RequestBody IrisSolutionChoiceRequestDTO request) {
+        var session = irisSessionRepository.findByIdWithMessagesAndContents(sessionId);
+        if (session == null) {
+            throw new de.tum.cit.aet.artemis.core.exception.EntityNotFoundException("IrisSession", sessionId);
         }
+        irisSessionService.checkIsIrisActivated(session);
+        var user = userRepository.getUser();
+        irisSessionService.checkHasAccessToIrisSession(session, user);
+        if (!(session instanceof IrisChatSession chat) || !featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice)
+                || !featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup)) {
+            throw new BadRequestException("Solution offers are disabled");
+        }
+        var choice = request.choice();
+        if (choice != IrisSolutionChoice.SKIP_SUMMARY) {
+            irisSessionService.checkRateLimit(session, user);
+        }
+        var message = IrisSolutionWorkflow.openOffer(chat.getMessages(), chat.getMode(), chat.getEntityId()).filter(candidate -> candidate.getId().equals(messageId))
+                .orElseThrow(() -> new BadRequestException("The solution offer is no longer open"));
+        var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
+        if (!offer.offers(choice)) {
+            throw new BadRequestException("The solution offer does not offer this choice");
+        }
+        IrisSolutionWorkflow.replaceOffer(message,
+                offer.withResponse(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.valueOf(choice.name()), ZonedDateTime.now(), null, null)));
+        irisMessageRepository.save(message);
+        irisSessionService.sendOverWebsocket(message, chat);
+        try {
+            if (choice != IrisSolutionChoice.SKIP_SUMMARY) {
+                irisSessionService.requestMessageFromIris(chat, Map.of(), List.of(), request.clientId(), messageId, choice);
+            }
+        }
+        catch (RuntimeException exception) {
+            IrisSolutionWorkflow.replaceOffer(message, offer);
+            irisMessageRepository.save(message);
+            irisSessionService.sendOverWebsocket(message, chat);
+            throw exception;
+        }
+        return ResponseEntity.ok(IrisMessageResponseDTO.of(message));
     }
 
     /**

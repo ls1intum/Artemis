@@ -18,7 +18,7 @@ import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-togg
 import { AlertService } from 'app/foundation/service/alert.service';
 import { AfterViewInit, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { combineLatest, map } from 'rxjs';
+import { combineLatest, finalize, map } from 'rxjs';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { IrisAssistantMessage, IrisMessage, IrisSender } from 'app/iris/shared/entities/iris-message.model';
 import { IrisErrorMessageKey } from 'app/iris/shared/entities/iris-errors.model';
@@ -42,7 +42,7 @@ import {
 import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mcq-question.component';
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
 import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/iris-solution-choice.component';
-import { IrisSolutionChoice, SOLUTION_CHOICE_LABEL_KEYS, isSolutionOffer, offeredChoices, solutionChoicesByOffer } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, isSolutionOffer, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
@@ -247,12 +247,13 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     readonly messages = computed(() => this.processMessages(this.rawMessages()));
     /** The chat service never lists summaries, so this is the latest message the student sees. */
     private readonly latestMessage = computed(() => this.rawMessages().at(-1));
-    private readonly solutionChoices = computed(() => solutionChoicesByOffer(this.rawMessages()));
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
 
     protected selectedSolutionChoice(message: IrisMessage): IrisSolutionChoice | undefined {
-        return message.id === undefined ? undefined : this.solutionChoices().get(message.id);
+        const outcome = solutionResponse(message)?.outcome;
+        const offer = message.content.find(isSolutionOffer);
+        return offer && isSolutionOffer(offer) ? offeredChoices(offer).find((choice) => choice === outcome) : undefined;
     }
 
     /**
@@ -260,15 +261,20 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      * A click asks Iris like a typed message, so the buttons follow the input.
      */
     protected solutionChoicesDisabled(message: IrisMessage): boolean {
-        return this.isInputDisabled() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
+        return !!solutionResponse(message) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
     }
 
     /** Disabled buttons emit no choice. */
     protected onSolutionChoice(message: IrisMessage, choice: IrisSolutionChoice): void {
         if (!this.solutionChoiceEnabled() || message.id === undefined) return;
-        const label = this.translateService.instant(SOLUTION_CHOICE_LABEL_KEYS[choice]);
-        const provider = this.contextProvider();
-        this.chatService.sendMessage(label, {}, provider?.(), { offerMessageId: message.id, choice }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
+        this.isLoading.set(true);
+        this.chatService
+            .chooseSolution(message.id, choice)
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isLoading.set(false)),
+            )
+            .subscribe();
     }
     // Tracks whether the chat service has finished its first session-load attempt for the
     // current context. Prevents downstream gates (notably the onboarding tour) from acting
@@ -331,13 +337,9 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
         const decision = this.userAccepted();
         return decision === LLMSelectionDecision.CLOUD_AI || decision === LLMSelectionDecision.LOCAL_AI;
     });
-    readonly isInputDisabled = computed(
-        () =>
-            this.isLoading() ||
-            !this.active() ||
-            !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit) ||
-            this.awaitingAnswer(),
-    );
+    protected readonly isResponseRateLimited = computed(() => !!(this.rateLimitInfo()?.rateLimit && this.rateLimitInfo().currentMessageCount === this.rateLimitInfo().rateLimit));
+    private readonly isChatBusy = computed(() => this.isLoading() || !this.active() || this.awaitingAnswer());
+    readonly isInputDisabled = computed(() => this.isChatBusy() || this.isResponseRateLimited());
     // Without a session there is nothing to send to: the chat service rejects the message, so sending while the session
     // is still loading would only lose what the user typed.
     readonly isSendDisabled = computed(() => !this.newMessageTextContent().trim() || this.isInputDisabled() || this.currentSessionId() === undefined);
@@ -351,9 +353,8 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             !this.offerIsOpen(),
     );
     /** While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined. */
-    private readonly offerIsOpen = computed(() => this.solutionChoiceEnabled() && (this.latestMessage()?.content.some(isSolutionOffer) ?? false));
+    private readonly offerIsOpen = computed(() => this.solutionChoiceEnabled() && this.latestMessage()?.content.some(isSolutionOffer) && !solutionResponse(this.latestMessage()));
     /** The offer the next message answers: the open one, unless a staged context change ends it. */
-    private readonly openOfferId = computed(() => (this.offerIsOpen() && !this.chatService.pendingContext() ? this.latestMessage()?.id : undefined));
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
     private pendingAnchorScroll = false;
@@ -842,6 +843,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
      * Process messages for display (clone)
      */
     private processMessages(rawMessages: IrisMessage[]): IrisMessage[] {
+        // A click is shown as the pressed button of its offer, not as a message the student wrote.
         return deepClone(rawMessages);
     }
 
@@ -915,10 +917,7 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             const context = provider ? provider() : undefined;
 
             const sentContext = context && context.length > 0 ? context : undefined;
-            // A message typed while an offer is open answers it, like a click; the server then needs no search for the offer.
-            const offerMessageId = this.openOfferId();
-            const sent =
-                offerMessageId === undefined ? this.chatService.sendMessage(content, {}, sentContext) : this.chatService.sendMessage(content, {}, sentContext, { offerMessageId });
+            const sent = this.chatService.sendMessage(content, {}, sentContext);
             sent.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
                 next: () => {
                     this.isLoading.set(false);

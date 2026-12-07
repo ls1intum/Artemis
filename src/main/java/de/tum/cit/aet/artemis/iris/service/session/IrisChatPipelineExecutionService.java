@@ -33,21 +33,21 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentTypeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionReplyDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
+import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisDTOService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
@@ -87,6 +87,8 @@ public class IrisChatPipelineExecutionService {
 
     private static final Logger log = LoggerFactory.getLogger(IrisChatPipelineExecutionService.class);
 
+    private final IrisMessageRepository irisMessageRepository;
+
     private final IrisSessionRepository irisSessionRepository;
 
     private final CourseRepository courseRepository;
@@ -115,11 +117,13 @@ public class IrisChatPipelineExecutionService {
 
     private final FeatureToggleService featureToggleService;
 
-    public IrisChatPipelineExecutionService(IrisSessionRepository irisSessionRepository, CourseRepository courseRepository, ExerciseRepository exerciseRepository,
-            ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
-            ProgrammingSubmissionRepository programmingSubmissionRepository, StudentParticipationRepository studentParticipationRepository,
-            Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi, IrisSettingsService irisSettingsService,
-            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService, FeatureToggleService featureToggleService) {
+    public IrisChatPipelineExecutionService(IrisMessageRepository irisMessageRepository, IrisSessionRepository irisSessionRepository, CourseRepository courseRepository,
+            ExerciseRepository exerciseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
+            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
+            StudentParticipationRepository studentParticipationRepository, Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi,
+            IrisSettingsService irisSettingsService, PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService,
+            FeatureToggleService featureToggleService) {
+        this.irisMessageRepository = irisMessageRepository;
         this.irisSessionRepository = irisSessionRepository;
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
@@ -163,10 +167,8 @@ public class IrisChatPipelineExecutionService {
      * @param context          list of context information (e.g. current page, video timestamp, fullscreen mode) sent to Pyris for contextual responses
      * @param clientId         identifies the browser tab that started the run, so a command Iris issues mid-pipeline is addressed back to that tab instead of all of the user's
      *                             tabs. Null for runs nobody is waiting in front of, such as the event-triggered ones.
-     * @param userMessageId    the student message the run answers. The run continues the solution workflow from this message, not from whatever is latest when it reads the
-     *                             session: another tab, a context switch or a late answer may have added messages since. Null for runs no student message caused.
-     * @param solutionChoice   the button the student clicked on the offer the message answers, checked against it when the message was stored; null for a typed
-     *                             message.
+     * @param userMessageId    the run's history anchor: the student message for a typed reply or the offer itself for a click; null for an event
+     * @param solutionChoice   the validated choice for a click; null for a typed message or an event
      */
     public void execute(IrisChatSession session, Optional<String> event, Optional<IrisCourseSettings> settings, Optional<ProgrammingSubmission> latestSubmission,
             Map<String, String> uncommittedFiles, List<IrisMessageContextDTO> context, String clientId, @Nullable Long userMessageId, @Nullable IrisSolutionChoice solutionChoice) {
@@ -199,30 +201,46 @@ public class IrisChatPipelineExecutionService {
         boolean solutionChoiceEnabled = featureToggleService.isFeatureEnabled(Feature.IrisSolutionChoice);
         // The second toggle picks the group of the study; only the offer group has offers, replies and the steps after them.
         var group = !solutionChoiceEnabled ? null : featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup) ? IrisSolutionGroup.OFFER : IrisSolutionGroup.CONTROL;
-        // The run after a push that raised the score checks whether it applied the delivered solution; Iris compares the push with that answer.
-        var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && event.filter(IrisSolutionReflection.SOLUTION_APPLIED_EVENT::equals).isPresent()
-                ? IrisSolutionReflection.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
+        // The run after a successful build checks whether the push applied the delivered solution; Iris compares the push with that answer.
+        var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && event.filter(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT::equals).isPresent()
+                ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
                 : null;
-        // Artemis tells Iris where the message stands in the solution workflow, so Iris needs to read none of it from the history. A reply to an offer was marked
-        // when the message was stored, with the offer of the current context right before it.
         boolean continuesWorkflow = group == IrisSolutionGroup.OFFER && runMessage >= 0;
-        var answeredOffer = continuesWorkflow
-                ? IrisMessageContentTypeDTO.readFirst(history.getLast(), IrisSolutionReplyDTO.TYPE, IrisSolutionReplyDTO.class)
-                        .flatMap(reply -> history.stream().filter(message -> Objects.equals(message.getId(), reply.offerMessageId())).findFirst()).flatMap(IrisSolutionOfferDTO::in)
-                : Optional.<IrisSolutionOfferDTO>empty();
-        var previous = continuesWorkflow ? previousMessage(history) : Optional.<IrisMessage>empty();
-        // The click was checked against the marked offer when the message was stored.
         var runChoice = continuesWorkflow ? solutionChoice : null;
-        boolean explainsSolution = previous.flatMap(message -> IrisMessageContentTypeDTO.readFirst(message, IrisSolutionChoiceDTO.TYPE, IrisSolutionChoiceDTO.class))
-                .filter(choice -> choice.choice() == IrisSolutionChoice.SUMMARIZE).isPresent();
-        // Iris reads from a typed reply whether it chooses the solution, so a reply to the solution offer carries the reference already, unless it is the click that
-        // declines it. Iris passes the reference on only when it shows the solution.
+        var answeredOffer = Optional.<IrisSolutionOfferDTO>empty();
+        IrisMessage reservedOfferMessage = null;
+        if (continuesWorkflow && runChoice != null) {
+            answeredOffer = IrisSolutionOfferDTO.in(history.getLast());
+        }
+        else if (continuesWorkflow) {
+            var offerMessage = IrisSolutionWorkflow.openOffer(history.subList(0, history.size() - 1), chatSession.getMode(), chatSession.getEntityId());
+            if (offerMessage.isPresent()) {
+                var message = offerMessage.get();
+                reservedOfferMessage = message;
+                var offer = IrisSolutionOfferDTO.in(message).orElseThrow()
+                        .withResponse(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, history.getLast().getSentAt(), userMessageId, null));
+                IrisSolutionWorkflow.replaceOffer(message, offer);
+                irisMessageRepository.save(message);
+                answeredOffer = Optional.of(offer);
+            }
+        }
+        boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history);
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
         var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group,
                 deliveredSolutionMessageId);
-        pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId, runMessageId,
-                (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user, pyrisUser,
-                        latestSubmission, uncommittedFiles, context, history, solutionTurn));
+        boolean accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
+                runMessageId, (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user,
+                        pyrisUser, latestSubmission, uncommittedFiles, context, history, solutionTurn));
+        if (!accepted && reservedOfferMessage != null) {
+            var offer = answeredOffer.orElseThrow();
+            var response = offer.response();
+            IrisSolutionWorkflow.replaceOffer(reservedOfferMessage,
+                    offer.withResponse(new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null)));
+            irisMessageRepository.save(reservedOfferMessage);
+        }
+        if (!accepted && runChoice != null) {
+            throw new ConflictException("Iris could not answer the solution offer", "Iris", "irisSolutionRunFailed");
+        }
     }
 
     /**
@@ -331,12 +349,6 @@ public class IrisChatPipelineExecutionService {
      */
     private record SolutionTurn(@Nullable IrisSolutionOfferDTO answeredOffer, @Nullable IrisSolutionChoice choice, boolean explainsSolution, boolean includeSolutionReference,
             boolean enabled, @Nullable IrisSolutionGroup group, @Nullable Long deliveredSolutionMessageId) {
-    }
-
-    /** The message right before the run's message, the last of its history: a context switch in between ends any step of the workflow. */
-    private static Optional<IrisMessage> previousMessage(List<IrisMessage> history) {
-        var messages = history.stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY).toList();
-        return messages.size() > 1 ? Optional.of(messages.get(messages.size() - 2)) : Optional.empty();
     }
 
     private static int indexOf(List<IrisMessage> messages, long id) {
