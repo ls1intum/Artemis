@@ -40,12 +40,26 @@ public interface IrisSessionWriteRepository {
     @Transactional // ok: the lock, the index allocation and the insert are only correct as one unit
     IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender);
 
-    /** Appends a reflection only once per delivered solution and only in its exercise context. */
+    /**
+     * Appends a reflection only once per delivered solution and only in its exercise context.
+     *
+     * @param sessionId  the chat session
+     * @param message    the reflection message to append
+     * @param reflection the summary offer associated with the reflection
+     * @return the saved message, or {@code null} if the reflection was skipped
+     */
     @Transactional // ok: reflection deduplication and append share the session lock
     @Nullable
     IrisMessage appendSolutionReflection(long sessionId, IrisMessage message, IrisSolutionOfferDTO reflection);
 
-    /** Records the first response to an offer while its context and position are still current. */
+    /**
+     * Records the first response to an offer while its context and position are still current.
+     *
+     * @param sessionId      the chat session
+     * @param offerMessageId the message containing the offer
+     * @param response       the response to record
+     * @return the updated offer message, or {@code null} if the offer could not be claimed
+     */
     @Transactional // ok: offer validation and the response write share the session lock
     @Nullable
     IrisMessage claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response);
@@ -79,7 +93,15 @@ public interface IrisSessionWriteRepository {
     record ContextSwitchResult(IrisMessage marker, @Nullable IrisMessage closedOffer) {
     }
 
-    /** Updates a response only if it still matches the one this operation observed. */
+    /**
+     * Updates a response only if it still matches the one this operation observed.
+     *
+     * @param sessionId the chat session
+     * @param messageId the message containing the offer
+     * @param expected  the response observed by the caller
+     * @param response  the replacement response, or {@code null} to clear it
+     * @return the updated offer message, or {@code null} if the response no longer matches
+     */
     @Transactional // ok: response comparison and replacement share the session lock
     @Nullable
     IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected, @Nullable IrisSolutionOfferResponseDTO response);

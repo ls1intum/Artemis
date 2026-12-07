@@ -184,7 +184,13 @@ public class IrisMessageResource {
         return ResponseEntity.created(new URI(uriString)).body(IrisMessageResponseDTO.of(savedMessage));
     }
 
-    /** Closes the current offer when the student switches chat sessions. */
+    /**
+     * Closes the current offer when the student switches chat sessions.
+     *
+     * @param sessionId the chat session
+     * @param messageId the offer to close
+     * @return the no-content response
+     */
     @PostMapping("sessions/{sessionId}/messages/{messageId}/close-solution-offer")
     @UsageInteraction(FeatureInteraction.AUTOMATIC)
     @EnforceAtLeastStudent
@@ -201,7 +207,14 @@ public class IrisMessageResource {
         return ResponseEntity.noContent().build();
     }
 
-    /** Records a choice on the offer and starts its response. */
+    /**
+     * Records a choice on the offer and starts its response.
+     *
+     * @param sessionId the chat session
+     * @param messageId the offer being answered
+     * @param request   the selected choice and originating client
+     * @return the updated offer message
+     */
     @PostMapping("sessions/{sessionId}/messages/{messageId}/solution-choice")
     @EnforceAtLeastStudent
     public ResponseEntity<IrisMessageResponseDTO> chooseSolution(@PathVariable long sessionId, @PathVariable long messageId,

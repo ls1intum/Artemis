@@ -212,13 +212,21 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
             """, nativeQuery = true)
     Optional<Integer> findListIndex(@Param("messageId") long messageId);
 
-    /** Reads the latest visible row while the caller holds the session lock. */
+    /**
+     * Reads the latest visible row while the caller holds the session lock.
+     *
+     * @param sessionId the chat session
+     * @return the latest visible message ID, if any
+     */
     @Query(value = """
-            SELECT id FROM iris_message
-            WHERE session_id = :sessionId AND iris_message_order IS NOT NULL AND sender <> 'SUMMARY'
+            SELECT id
+            FROM iris_message
+            WHERE session_id = :sessionId
+                AND iris_message_order IS NOT NULL
+                AND sender <> 'SUMMARY'
             ORDER BY iris_message_order DESC
             LIMIT 1
-            FOR UPDATE
+                FOR UPDATE
             """, nativeQuery = true)
     Optional<Long> findLastVisibleIdForUpdate(@Param("sessionId") long sessionId);
 

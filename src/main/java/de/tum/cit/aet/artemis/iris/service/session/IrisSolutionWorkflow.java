@@ -26,7 +26,15 @@ public final class IrisSolutionWorkflow {
     private IrisSolutionWorkflow() {
     }
 
-    /** Finds the offer immediately before a reply, including a failed reservation for that same reply. */
+    /**
+     * Finds the offer immediately before a reply, including a failed reservation for that same reply.
+     *
+     * @param messages       the history before the reply
+     * @param mode           the current chat mode
+     * @param entityId       the current chat entity ID
+     * @param replyMessageId the reply message ID, if available
+     * @return the message with the matching offer, if any
+     */
     public static Optional<IrisMessage> offerForReply(List<IrisMessage> messages, IrisChatMode mode, long entityId, @Nullable Long replyMessageId) {
         var visible = visible(messages);
         if (visible.isEmpty()) {
@@ -40,6 +48,7 @@ public final class IrisSolutionWorkflow {
      * The offer answered by a click or a typed message whose answer Iris has not given yet.
      *
      * @param messages the messages of the chat
+     * @param anchorId the offer message ID for a click or the reply message ID for a typed response
      * @return the message with that offer, if any
      */
     public static Optional<IrisMessage> offerAwaitingAnswer(List<IrisMessage> messages, long anchorId) {
@@ -79,7 +88,9 @@ public final class IrisSolutionWorkflow {
     /**
      * Whether the latest message of a history follows right after the answer that asked the student to summarize the solution.
      *
-     * @param history the history up to the student's latest message
+     * @param history  the history up to the student's latest message
+     * @param mode     the current chat mode
+     * @param entityId the current chat entity ID
      * @return true if that message is the student's summary
      */
     public static boolean explainsSolution(List<IrisMessage> history, IrisChatMode mode, long entityId) {

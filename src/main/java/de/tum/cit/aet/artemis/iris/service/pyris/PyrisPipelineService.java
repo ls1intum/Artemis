@@ -169,6 +169,7 @@ public class PyrisPipelineService {
      * @param userMessageId the chat message anchoring this run, or null for a run no student message
      *                          caused, such as an event-triggered one
      * @param dtoBuilder    a function that receives the base execution DTO, the persisted user and the feature-gated Pyris user DTO
+     * @return whether Pyris accepted the execution request
      */
     public boolean executeChatPipeline(String variant, String supportLevel, IrisChatSession session, Optional<String> eventVariant, String clientId, @Nullable Long userMessageId,
             ChatPipelineDTOBuilder dtoBuilder) {
