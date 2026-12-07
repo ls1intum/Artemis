@@ -191,12 +191,15 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         const saved = vi.fn();
         component.saved.subscribe(saved);
 
+        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
+
         type('pool-editor-title-7', 'While loops');
         element<HTMLButtonElement>('pool-editor-save-7').click();
         fixture.detectChanges();
 
-        expect(component.error()).toEqual({ key: 'artemisApp.hyperion.quizQuestionPool.edit.defects.CORRECT_COUNT', values: { min: 2, max: 3 } });
-        expect(element<HTMLElement>('pool-editor-error-7')).toBeDefined();
+        // the form shows the message of the failed check with the course's range of correct options
+        expect(element<HTMLElement>('pool-editor-error-7').textContent).toContain('artemisApp.hyperion.quizQuestionPool.edit.defects.CORRECT_COUNT');
+        expect(instant).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.edit.defects.CORRECT_COUNT', { min: 2, max: 3 });
         expect(element<HTMLButtonElement>('pool-editor-save-7').disabled).toBe(false);
         expect(saved).not.toHaveBeenCalled();
     });
