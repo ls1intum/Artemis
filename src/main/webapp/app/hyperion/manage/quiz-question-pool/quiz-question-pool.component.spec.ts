@@ -893,6 +893,24 @@ describe('QuizQuestionPoolComponent', () => {
         expect(progressSpy).toHaveBeenCalledWith(2);
     });
 
+    it('should ignore a question list requested during an earlier visit of the same course', () => {
+        const params = new Subject<Record<string, string>>();
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params.asObservable());
+        const earlier = new Subject<PoolQuestionPage>();
+        const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(earlier.asObservable());
+        params.next({ courseId: '1' });
+        component.selectCompetencies([9]);
+        getQuestions.mockReturnValue(new Subject<PoolQuestionPage>().asObservable());
+
+        params.next({ courseId: '2' });
+        params.next({ courseId: '1' });
+        // the list of the competency filter of the earlier visit arrives while the course is shown again without filters
+        earlier.next(page([question(1, 9, 'Arrays'), question(2, 9, 'Arrays')]));
+
+        expect(component.questions()).toEqual([]);
+        expect(component.totalQuestionCount()).toBe(0);
+    });
+
     it('should drop a draw started during an earlier visit of the same course', () => {
         const params = new Subject<Record<string, string>>();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: false }, params.asObservable());

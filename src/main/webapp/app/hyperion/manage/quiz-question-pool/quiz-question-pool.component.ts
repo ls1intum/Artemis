@@ -455,7 +455,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.busyQuestionIds.set(new Set());
         this.isCancelling.set(false);
         this.reviewSequences.clear();
-        this.appliedQuestionsAt = 0;
+        // every question list requested so far belongs to the course shown before, even when the same course is shown again
+        this.appliedQuestionsAt = ++this.requestSequence;
         this.confirmationService.close(undefined);
     }
 
