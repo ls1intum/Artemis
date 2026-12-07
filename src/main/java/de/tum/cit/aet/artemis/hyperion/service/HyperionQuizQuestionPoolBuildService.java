@@ -55,6 +55,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionFilterDecisionDTO;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPendingUnitDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
@@ -797,7 +798,7 @@ public class HyperionQuizQuestionPoolBuildService {
             }
             QuizQuestionPoolItem first = batch.items().getFirst();
             if (!batch.section().isEmpty() && batch.items().stream().allMatch(item -> item.getState() == QuizQuestionPoolItemState.FAILED_GENERATION)) {
-                givenUp.add(new SectionOfUnit(first.getLectureUnitId(), first.getQuestionType(), batch.section().getFirst().page()));
+                givenUp.add(new SectionOfUnit(first.getLectureUnitId(), first.getLanguage(), first.getQuestionType(), batch.section().getFirst().page()));
                 log.info("Quiz question pool of course [{}]: the batch of lecture unit [{}] on {} failed for good; the build leaves that section to the next build", courseId,
                         first.getLectureUnitId(), rangeName(batch.section()));
             }
@@ -889,13 +890,15 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /**
-     * A section of a lecture unit for the questions of one type, named by its first page, which stays the same while the settings of a build do.
+     * A section of a lecture unit for the questions of one language and type, named by its first page, which stays the same while the settings
+     * of a build do.
      *
      * @param lectureUnitId the lecture unit
+     * @param language      the language of the questions
      * @param questionType  the question type
      * @param firstPage     the first page (or paragraph) of the section
      */
-    private record SectionOfUnit(long lectureUnitId, QuizQuestionGenerationType questionType, int firstPage) {
+    private record SectionOfUnit(long lectureUnitId, QuizQuestionGenerationLanguage language, QuizQuestionGenerationType questionType, int firstPage) {
     }
 
     /**
@@ -933,7 +936,7 @@ public class HyperionQuizQuestionPoolBuildService {
             int[] questions = questionsPerSection(itemRepository.findQuestionSections(courseId, unit.lectureUnitId(), unit.language(), unit.questionType()), sections,
                     pageOf(material));
             Set<Integer> givenUpHere = IntStream.range(0, sections.size())
-                    .filter(index -> givenUp.contains(new SectionOfUnit(unit.lectureUnitId(), unit.questionType(), sections.get(index).getFirst().page()))).boxed()
+                    .filter(index -> givenUp.contains(new SectionOfUnit(unit.lectureUnitId(), unit.language(), unit.questionType(), sections.get(index).getFirst().page()))).boxed()
                     .collect(Collectors.toSet());
             int section = nextSection(questions, target, givenUpHere);
             if (section < 0) {

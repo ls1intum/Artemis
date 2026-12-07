@@ -43,6 +43,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -828,6 +829,36 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.COMPLETED);
         assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
         assertThat(items.get(1).getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+    }
+
+    @Test
+    void build_leavesASectionGivenUpInOneLanguageToTheQuestionsOfTheOther() {
+        // after a change of the course's language, pending items of both languages share the unit's only section, which calls of ten questions give it
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(2, 10);
+        QuizQuestionPoolItem german = items.get(1);
+        german.setLanguage(QuizQuestionGenerationLanguage.DE);
+        QuizQuestionPoolPendingUnitDTO germanUnit = new QuizQuestionPoolPendingUnitDTO(4L, QuizQuestionGenerationLanguage.DE, QuizQuestionGenerationType.MULTIPLE_CHOICE, 1L, null,
+                0);
+        when(itemRepository.findPendingUnits(5L)).thenAnswer(invocation -> Stream.of(unitFour(), germanUnit)
+                .filter(unit -> items.stream().anyMatch(item -> item.getLanguage() == unit.language() && item.getState() == QuizQuestionPoolItemState.PENDING)).toList());
+        for (QuizQuestionGenerationLanguage language : QuizQuestionGenerationLanguage.values()) {
+            when(itemRepository.findAllOfUnitWithState(5L, 4L, language, QuizQuestionGenerationType.MULTIPLE_CHOICE, QuizQuestionPoolItemState.PENDING))
+                    .thenAnswer(invocation -> items.stream().filter(item -> item.getLanguage() == language && item.getState() == QuizQuestionPoolItemState.PENDING).toList());
+        }
+        // the English batch is rejected every time, the German one is answered
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            if (invocation.<Prompt>getArgument(0).getUserMessage().getText().contains("Language: en")) {
+                throw new IllegalStateException("400: the prompt is rejected");
+            }
+            return answerWith(question("Q2", HyperionQuizQuestionPoolBuildService.correctOptionCountFor(german, HyperionCourseSettings.defaultSettings())));
+        });
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        // the German question is generated in the same build rather than left for the next one
+        assertThat(german.getState()).isEqualTo(QuizQuestionPoolItemState.GENERATED);
     }
 
     @Test
