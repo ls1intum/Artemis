@@ -2011,6 +2011,23 @@ describe('QuizQuestionPoolComponent', () => {
         expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
     });
 
+    it('should keep a later version a refresh showed when the response of an earlier edit or revert of the question arrives', () => {
+        setup({ isAtLeastEditor: true });
+        const pendingRevert = new Subject<PoolQuestion>();
+        vi.spyOn(poolService, 'revertQuestion').mockReturnValue(pendingRevert);
+        component.confirmRevertQuestion(2);
+        acceptConfirmation();
+        // another editor saved version 4, which a refresh shows before the responses of this page's earlier edit and revert arrive
+        const later: PoolQuestion = { ...question(2, 9, 'Arrays, edited elsewhere'), editedAt: '2026-12-06T13:00:00Z', version: 4 };
+        vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 2 ? later : item)))));
+        component.refresh();
+
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z', version: 3 });
+        pendingRevert.next({ ...question(2, 9, 'Arrays'), version: 3 });
+
+        expect(component.questions().find((item) => item.id === 2)).toEqual(later);
+    });
+
     it.each([
         [new HttpErrorResponse({ status: 400, error: { errorKey: 'notEdited' } }), 'artemisApp.hyperion.quizQuestionPool.edit.errors.notEdited'],
         [new HttpErrorResponse({ status: 409 }), 'artemisApp.hyperion.quizQuestionPool.edit.errors.conflict'],

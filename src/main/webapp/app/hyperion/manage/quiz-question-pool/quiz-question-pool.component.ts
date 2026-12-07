@@ -1333,10 +1333,15 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     }
 
     /**
-     * Shows a question as the server returned it after a change made on this page. A question-list response requested before the change keeps
-     * the newer question until a later response carries it.
+     * Shows a question as the server returned it after a change made on this page, unless the page already shows a later version that a
+     * question-list response read after the change. A question-list response requested before the change keeps the newer question until a later
+     * response carries it.
      */
     private replaceQuestion(updated: PoolQuestion): void {
+        const shown = this.questions().find((question) => question.id === updated.id);
+        if (shown && shown.version > updated.version) {
+            return;
+        }
         this.reviewSequences.set(updated.id, ++this.requestSequence);
         this.questions.update((questions) => questions.map((question) => (question.id === updated.id ? updated : question)));
     }
