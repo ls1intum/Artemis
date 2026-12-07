@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.core.service.distributed.api.DistributedDataProvid
 import de.tum.cit.aet.artemis.core.service.distributed.api.map.DistributedMap;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.config.IrisProactiveProperties;
+import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.dto.IrisStruggleInterventionRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.IrisLectureMaterialVersionService;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.search.PyrisLectureSearchResultDTO;
@@ -219,11 +220,12 @@ public class PyrisJobService {
      * @param entityId      the optional entity id
      * @param userMessageId the optional user message id
      * @param clientId      the optional id of the originating browser tab
+     * @param chatMode      the context mode captured at run start
      * @return the run id of the job
      */
-    public String addChatJob(long courseId, long sessionId, Long entityId, Long userMessageId, String clientId) {
+    public String addChatJob(long courseId, long sessionId, Long entityId, Long userMessageId, String clientId, @Nullable IrisChatMode chatMode) {
         var runId = newRunId();
-        putNewJob(runId, new ChatJob(runId, courseId, sessionId, entityId, null, userMessageId, null), Duration.ofSeconds(jobTimeout));
+        putNewJob(runId, new ChatJob(runId, courseId, sessionId, entityId, null, userMessageId, null, chatMode), Duration.ofSeconds(jobTimeout));
         if (clientId != null) {
             getChatJobClientIdMap().put(runId, clientId);
         }

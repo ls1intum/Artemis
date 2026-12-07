@@ -9,6 +9,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 
 /**
@@ -51,6 +53,12 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
      */
     public boolean isFor(IrisChatMode mode, long entityId) {
         return chatMode == mode && this.entityId == entityId;
+    }
+
+    /** A failed text response may be retried by resending the same message. */
+    public boolean acceptsResponse(@Nullable Long replyMessageId) {
+        return response == null || replyMessageId != null && replyMessageId.equals(response.replyMessageId()) && response.via() == IrisSolutionResponseVia.TEXT
+                && response.outcome() == IrisSolutionOutcome.UNCLASSIFIED && response.answerMessageId() == null;
     }
 
     /**

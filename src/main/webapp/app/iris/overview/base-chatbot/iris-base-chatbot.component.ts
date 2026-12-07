@@ -353,7 +353,12 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             !this.offerIsOpen(),
     );
     /** While an offer waits for the student's choice, its buttons are the next step; the suggestions of a solution appear once the summary is declined. */
-    private readonly offerIsOpen = computed(() => this.solutionChoiceEnabled() && this.latestMessage()?.content.some(isSolutionOffer) && !solutionResponse(this.latestMessage()));
+    private readonly offerIsOpen = computed(
+        () =>
+            this.solutionChoiceEnabled() &&
+            this.latestMessage()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
+            !solutionResponse(this.latestMessage()),
+    );
     /** The offer the next message answers: the open one, unless a staged context change ends it. */
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);

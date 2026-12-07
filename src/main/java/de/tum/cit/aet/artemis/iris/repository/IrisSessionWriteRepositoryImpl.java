@@ -16,6 +16,9 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisSession;
+import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentTypeDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 
 /**
  * Implementation of {@link IrisSessionWriteRepository}.
@@ -48,6 +51,32 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
     @Override
     public IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender) {
         return appendInCurrentTransaction(sessionId, message, sender);
+    }
+
+    @Override
+    public boolean claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response) {
+        var sessions = irisSessionRepository.getObject();
+        sessions.findByIdWithWriteLockElseThrow(sessionId);
+        sessions.flush();
+        var context = sessions.findContextById(sessionId).orElseThrow();
+        var session = sessions.findByIdWithMessagesAndContents(sessionId);
+        var messages = session.getMessages().reversed().stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY)
+                .takeWhile(message -> message.getSender() != IrisMessageSender.CTXSWAP).toList();
+        if (response.replyMessageId() != null) {
+            messages = messages.stream().dropWhile(message -> !response.replyMessageId().equals(message.getId())).skip(1).toList();
+        }
+        if (messages.isEmpty() || !messages.getFirst().getId().equals(offerMessageId)) {
+            return false;
+        }
+        var message = messages.getFirst();
+        var offer = IrisSolutionOfferDTO.in(message)
+                .filter(candidate -> candidate.acceptsResponse(response.replyMessageId()) && candidate.isFor(context.chatMode(), context.entityId()));
+        if (offer.isEmpty()) {
+            return false;
+        }
+        var content = message.getContent().stream().filter(part -> IrisSolutionOfferDTO.TYPE.equals(IrisMessageContentTypeDTO.typeOf(part))).findFirst().orElseThrow();
+        ((IrisJsonMessageContent) content).replaceContent(offer.get().withResponse(response));
+        return true;
     }
 
     @Override

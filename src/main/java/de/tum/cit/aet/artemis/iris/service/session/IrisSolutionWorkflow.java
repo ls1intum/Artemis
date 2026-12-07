@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
@@ -35,12 +37,17 @@ public final class IrisSolutionWorkflow {
      * @return the message with the open offer, if any
      */
     public static Optional<IrisMessage> openOffer(List<IrisMessage> messages, IrisChatMode mode, long entityId) {
+        return offerForReply(messages, mode, entityId, null);
+    }
+
+    /** Finds the offer immediately before a reply, including a failed reservation for that same reply. */
+    public static Optional<IrisMessage> offerForReply(List<IrisMessage> messages, IrisChatMode mode, long entityId, @Nullable Long replyMessageId) {
         var visible = visible(messages);
         if (visible.isEmpty()) {
             return Optional.empty();
         }
         var latest = visible.getLast();
-        return IrisSolutionOfferDTO.in(latest).filter(offer -> offer.response() == null && offer.isFor(mode, entityId)).map(offer -> latest);
+        return IrisSolutionOfferDTO.in(latest).filter(offer -> offer.acceptsResponse(replyMessageId) && offer.isFor(mode, entityId)).map(offer -> latest);
     }
 
     /**
@@ -89,14 +96,14 @@ public final class IrisSolutionWorkflow {
      * @param history the history up to the student's latest message
      * @return true if that message is the student's summary
      */
-    public static boolean explainsSolution(List<IrisMessage> history) {
-        var visible = visible(history);
+    public static boolean explainsSolution(List<IrisMessage> history, IrisChatMode mode, long entityId) {
+        var visible = visible(history).reversed().stream().takeWhile(message -> message.getSender() != IrisMessageSender.CTXSWAP).toList();
         if (visible.size() < 2) {
             return false;
         }
-        var previousId = visible.get(visible.size() - 2).getId();
-        return visible.stream().map(IrisSolutionOfferDTO::in).flatMap(Optional::stream).map(IrisSolutionOfferDTO::response).filter(Objects::nonNull)
-                .anyMatch(response -> response.outcome() == IrisSolutionOutcome.SUMMARIZE && Objects.equals(response.answerMessageId(), previousId));
+        var previousId = visible.get(1).getId();
+        return visible.stream().map(IrisSolutionOfferDTO::in).flatMap(Optional::stream).filter(offer -> offer.isFor(mode, entityId)).map(IrisSolutionOfferDTO::response)
+                .filter(Objects::nonNull).anyMatch(response -> response.outcome() == IrisSolutionOutcome.SUMMARIZE && Objects.equals(response.answerMessageId(), previousId));
     }
 
     /**

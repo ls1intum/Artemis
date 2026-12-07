@@ -568,9 +568,11 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         if (current instanceof IrisChatSession chat) {
             IrisSolutionWorkflow.openOffer(chat.getMessages(), chat.getMode(), chat.getEntityId()).ifPresent(message -> {
                 var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
-                IrisSolutionWorkflow.replaceOffer(message, offer.withResponse(new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null)));
-                irisMessageRepository.save(message);
-                sendOverWebsocket(chat, message);
+                var response = new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
+                if (irisSessionRepository.claimSolutionOffer(chat.getId(), message.getId(), response)) {
+                    IrisSolutionWorkflow.replaceOffer(message, offer.withResponse(response));
+                    sendOverWebsocket(chat, message);
+                }
             });
         }
     }

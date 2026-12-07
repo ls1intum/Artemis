@@ -57,7 +57,7 @@ class PyrisJobServiceTest {
 
     @Test
     void addChatJobStoresClientIdWithoutChangingTheDistributedJobShape() {
-        String runId = service.addChatJob(1L, 2L, 3L, 4L, "tab-7");
+        String runId = service.addChatJob(1L, 2L, 3L, 4L, "tab-7", null);
 
         assertThat(UUID.fromString(runId).toString()).as("the run id is a plain random UUID").isEqualTo(runId);
         verify(jobMap).putIfAbsent(runId, new ChatJob(runId, 1L, 2L, 3L, null, 4L, null), Duration.ofSeconds(300));

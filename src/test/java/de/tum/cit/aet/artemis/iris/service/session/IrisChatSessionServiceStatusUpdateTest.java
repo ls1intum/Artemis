@@ -374,8 +374,10 @@ class IrisChatSessionServiceStatusUpdateTest {
         session.setId(2L);
         session.setUserId(5L);
         session.setCourseId(1L);
+        session.setMode(IrisChatMode.TEXT_EXERCISE_CHAT);
+        session.setEntityId(9L);
         when(irisSessionRepository.findByIdWithMessagesAndContents(2L)).thenReturn(session);
-        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 11L, null);
+        var job = new ChatJob("run-1", 1L, 2L, 3L, null, 11L, null, IrisChatMode.PROGRAMMING_EXERCISE_CHAT);
         stubJobLock(job);
         var offer = new IrisMessage();
         offer.setId(10L);
@@ -411,6 +413,10 @@ class IrisChatSessionServiceStatusUpdateTest {
                 .map(content -> ((IrisJsonMessageContent) content).getContentAsString().replaceAll("\\s", "")).toList();
         assertThat(de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(offer).orElseThrow().response().answerMessageId()).isEqualTo(12L);
         assertThat(markers.stream().anyMatch(marker -> marker.contains("\"solution-request\""))).isEqualTo(solutionRequest);
+        if (solutionRequest) {
+            assertThat(markers).anyMatch(marker -> marker.contains("\"type\":\"solution-request\"") && marker.contains("\"chatMode\":\"PROGRAMMING_EXERCISE_CHAT\"")
+                    && marker.contains("\"entityId\":3"));
+        }
     }
 
     @Test

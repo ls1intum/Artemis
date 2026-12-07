@@ -48,6 +48,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisCompactionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.chat.PyrisSuggestedContextDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
+import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.TrackedSessionBasedPyrisJob;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExercise;
@@ -280,8 +281,8 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             if (statusUpdate.solutionOffer() != null) {
                 message.addContent(IrisJsonMessageContent.of(statusUpdate.solutionOffer()));
             }
-            if (statusUpdate.solutionRequest() != null && session instanceof IrisChatSession chat) {
-                message.addContent(IrisJsonMessageContent.of(new IrisSolutionRequestDTO(statusUpdate.solutionRequest(), chat.getMode(), chat.getEntityId())));
+            if (statusUpdate.solutionRequest() != null && trackedJob instanceof ChatJob chatJob && chatJob.chatMode() != null && chatJob.entityId() != null) {
+                message.addContent(IrisJsonMessageContent.of(new IrisSolutionRequestDTO(statusUpdate.solutionRequest(), chatJob.chatMode(), chatJob.entityId())));
             }
             var citationInfo = irisCitationService.map(service -> service.resolveCitationInfo(result)).orElse(List.of());
             // Only the steps no interim message of the run shows yet; a Pyris without per-message steps sends the whole run.

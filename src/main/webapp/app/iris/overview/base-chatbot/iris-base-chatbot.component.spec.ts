@@ -226,6 +226,19 @@ describe('IrisBaseChatbotComponent', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined);
     });
 
+    it('keeps suggestions visible when a solution offer has no choices', () => {
+        chatService.messages.next([
+            cloneWith(mockServerMessage, {
+                id: 10,
+                content: [new IrisJsonMessageContent({ type: 'solution-offer', choices: [] })],
+            }),
+        ]);
+        chatService.suggestions.next(['Explain the loop']);
+        fixture.detectChanges();
+
+        expect(component.canShowSuggestions()).toBe(true);
+    });
+
     it('reacts to the global toggle by hiding existing offers and restoring suggestions', () => {
         const features = TestBed.inject(FeatureToggleService);
         const offer = cloneWith(mockServerMessage, {

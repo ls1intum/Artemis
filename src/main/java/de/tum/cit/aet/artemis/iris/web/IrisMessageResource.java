@@ -223,9 +223,11 @@ public class IrisMessageResource {
         if (!offer.offers(choice)) {
             throw new BadRequestException("The solution offer does not offer this choice");
         }
-        IrisSolutionWorkflow.replaceOffer(message,
-                offer.withResponse(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.valueOf(choice.name()), ZonedDateTime.now(), null, null)));
-        irisMessageRepository.save(message);
+        var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.valueOf(choice.name()), ZonedDateTime.now(), null, null);
+        if (!irisSessionRepository.claimSolutionOffer(sessionId, messageId, response)) {
+            throw new BadRequestException("The solution offer is no longer open");
+        }
+        IrisSolutionWorkflow.replaceOffer(message, offer.withResponse(response));
         irisSessionService.sendOverWebsocket(message, chat);
         try {
             if (choice != IrisSolutionChoice.SKIP_SUMMARY) {

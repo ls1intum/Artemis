@@ -233,7 +233,7 @@ class PyrisFaqIngestionTest extends AbstractIrisIntegrationTest {
         activateIrisFor(faq1.getCourse());
         irisRequestMockProvider.mockFaqIngestionWebhookRunResponse(dto -> assertThat(dto.settings().authenticationToken()).isNotNull());
         String newRunId = pyrisJobService.addFaqIngestionWebhookJob(123L, faq1.getId());
-        String chatRunId = pyrisJobService.addChatJob(123L, 123L, null, null, null);
+        String chatRunId = pyrisJobService.addChatJob(123L, 123L, null, null, null, null);
         PyrisFaqIngestionStatusUpdateDTO statusUpdate = new PyrisFaqIngestionStatusUpdateDTO("Success", PyrisRunState.FAILED, null, faq1.getId());
         var headers = new HttpHeaders(new LinkedMultiValueMap<>(Map.of(HttpHeaders.AUTHORIZATION, List.of(Constants.BEARER_PREFIX + pyrisCallbackCredentials(chatRunId).token()))));
         MockHttpServletResponse response = request.postWithoutResponseBody("/api/iris/internal/webhooks/ingestion/runs/" + newRunId + "/status", statusUpdate, HttpStatus.CONFLICT,
@@ -248,7 +248,7 @@ class PyrisFaqIngestionTest extends AbstractIrisIntegrationTest {
         activateIrisFor(faq1.getCourse());
         irisRequestMockProvider.mockFaqIngestionWebhookRunResponse(dto -> assertThat(dto.settings().authenticationToken()).isNotNull());
         String newRunId = pyrisJobService.addFaqIngestionWebhookJob(123L, faq1.getId());
-        String chatRunId = pyrisJobService.addChatJob(123L, 123L, null, null, null);
+        String chatRunId = pyrisJobService.addChatJob(123L, 123L, null, null, null, null);
         PyrisFaqIngestionStatusUpdateDTO statusUpdate = new PyrisFaqIngestionStatusUpdateDTO("Success", PyrisRunState.FAILED, null, faq1.getId());
         var headers = new HttpHeaders(new LinkedMultiValueMap<>(Map.of(HttpHeaders.AUTHORIZATION, List.of(Constants.BEARER_PREFIX + pyrisCallbackCredentials(chatRunId).token()))));
         MockHttpServletResponse response = request.postWithoutResponseBody("/api/iris/internal/webhooks/ingestion/runs/" + newRunId + "/status", statusUpdate, HttpStatus.CONFLICT,

@@ -33,6 +33,7 @@ import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.repository.StudentParticipationRepository;
 import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
@@ -205,26 +206,32 @@ public class IrisChatPipelineExecutionService {
         var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && event.filter(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT::equals).isPresent()
                 ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
                 : null;
-        boolean continuesWorkflow = group == IrisSolutionGroup.OFFER && runMessage >= 0;
+        boolean contextSwitched = runMessage >= 0 && chatSession.getMessages().subList(runMessage + 1, chatSession.getMessages().size()).stream()
+                .anyMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
+        boolean continuesWorkflow = group == IrisSolutionGroup.OFFER && runMessage >= 0 && !contextSwitched;
         var runChoice = continuesWorkflow ? solutionChoice : null;
         var answeredOffer = Optional.<IrisSolutionOfferDTO>empty();
         IrisMessage reservedOfferMessage = null;
         if (continuesWorkflow && runChoice != null) {
-            answeredOffer = IrisSolutionOfferDTO.in(history.getLast());
+            answeredOffer = IrisSolutionOfferDTO.in(history.getLast()).filter(offer -> offer.isFor(chatSession.getMode(), chatSession.getEntityId()) && offer.offers(runChoice));
         }
         else if (continuesWorkflow) {
-            var offerMessage = IrisSolutionWorkflow.openOffer(history.subList(0, history.size() - 1), chatSession.getMode(), chatSession.getEntityId());
+            var offerMessage = IrisSolutionWorkflow.offerForReply(history.subList(0, history.size() - 1), chatSession.getMode(), chatSession.getEntityId(), userMessageId);
             if (offerMessage.isPresent()) {
                 var message = offerMessage.get();
-                reservedOfferMessage = message;
-                var offer = IrisSolutionOfferDTO.in(message).orElseThrow()
-                        .withResponse(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, history.getLast().getSentAt(), userMessageId, null));
-                IrisSolutionWorkflow.replaceOffer(message, offer);
-                irisMessageRepository.save(message);
-                answeredOffer = Optional.of(offer);
+                var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, history.getLast().getSentAt(), userMessageId, null);
+                if (irisSessionRepository.claimSolutionOffer(chatSession.getId(), message.getId(), response)) {
+                    var offer = IrisSolutionOfferDTO.in(message).orElseThrow().withResponse(response);
+                    IrisSolutionWorkflow.replaceOffer(message, offer);
+                    reservedOfferMessage = message;
+                    answeredOffer = Optional.of(offer);
+                }
             }
         }
-        boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history);
+        if (group == IrisSolutionGroup.OFFER && solutionChoice != null && event.isEmpty() && answeredOffer.isEmpty()) {
+            throw new ConflictException("The solution offer is no longer available in this context", "Iris", "irisSolutionContextChanged");
+        }
+        boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history, chatSession.getMode(), chatSession.getEntityId());
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
         var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group,
                 deliveredSolutionMessageId);

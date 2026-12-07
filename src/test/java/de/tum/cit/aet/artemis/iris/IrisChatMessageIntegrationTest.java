@@ -1,6 +1,7 @@
 package de.tum.cit.aet.artemis.iris;
 
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
+import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.FAILED;
 import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.FINISHED;
 import static de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState.RUNNING;
 import static de.tum.cit.aet.artemis.iris.util.IrisChatWebsocketMatchers.messageDTO;
@@ -29,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.IntStream;
@@ -70,6 +72,7 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisProactiveOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
@@ -85,6 +88,7 @@ import de.tum.cit.aet.artemis.iris.dto.IrisPendingContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceRequestDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisAdminDashboardRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
@@ -194,6 +198,57 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         await().until(pipelineDone::get);
         var stored = IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(offer.getId())).orElseThrow();
         assertThat(stored.response().via()).isEqualTo(choice == null ? IrisSolutionResponseVia.TEXT : IrisSolutionResponseVia.CLICK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void resendAfterFailedTypedReplyReusesItsOffer() throws Exception {
+        var mode = IrisChatMode.TEXT_EXERCISE_CHAT;
+        var session = createSessionForUser(mode, "student1");
+        var offer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
+        mockChatResponse(dto -> {
+            assertThat(dto.answeredOffer()).isNotNull();
+            assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), null, FAILED, null, null));
+            pipelineDone.set(true);
+        });
+        var retriedReplyId = new AtomicLong();
+        mockChatResponse(dto -> {
+            assertThat(dto.answeredOffer().response().outcome()).isNull();
+            retriedReplyId.set(dto.answeredOffer().response().replyMessageId());
+        });
+        request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
+        await().until(pipelineDone::get);
+
+        var failed = IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(offer.getId())).orElseThrow().response();
+        assertThat(failed.outcome()).isEqualTo(IrisSolutionOutcome.UNCLASSIFIED);
+        request.postWithoutResponseBody(messagesUrl(session) + "/" + failed.replyMessageId() + "/resend", null, HttpStatus.OK);
+        await().untilAsserted(() -> assertThat(retriedReplyId.get()).isEqualTo(failed.replyMessageId()));
+    }
+
+    @Test
+    void concurrentChoicesCanOnlyClaimAnOfferOnce() throws Exception {
+        var mode = IrisChatMode.PROGRAMMING_EXERCISE_CHAT;
+        var session = createSessionForUser(mode, "student1");
+        var offer = saveOffer(session, mode, session.getEntityId(), SOLUTION_CHOICES);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var claims = List.of(IrisSolutionOutcome.TRY_MYSELF, IrisSolutionOutcome.SHOW_SOLUTION).stream().map(outcome -> executor.submit(() -> {
+                ready.countDown();
+                if (!start.await(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting to claim the offer");
+                }
+                var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, outcome, offer.getSentAt(), null, null);
+                return irisSessionRepository.claimSolutionOffer(session.getId(), offer.getId(), response) ? outcome : null;
+            })).toList();
+            boolean bothReady = ready.await(5, TimeUnit.SECONDS);
+            start.countDown();
+            assertThat(bothReady).isTrue();
+            var first = claims.getFirst().get(10, TimeUnit.SECONDS);
+            var second = claims.getLast().get(10, TimeUnit.SECONDS);
+            var stored = IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(offer.getId()));
+            assertThat(java.util.stream.Stream.of(first, second).filter(java.util.Objects::nonNull).toList()).containsExactly(stored.orElseThrow().response().outcome());
+        }
     }
 
     /** Outside the offer group of an enabled workflow, a reply is an ordinary message: with the workflow off, and in the control group. */
@@ -317,7 +372,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void statusCallback_withThePlainRunIdAsCredential_isRejected() throws Exception {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
-        String runId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null);
+        String runId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null, null);
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.AUTHORIZATION, Constants.BEARER_PREFIX + runId);
 
@@ -332,8 +387,8 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void statusCallback_withAnotherRunsToken_isRejected() throws Exception {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
-        String runA = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null);
-        String runB = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null);
+        String runA = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null, null);
+        String runB = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null, null);
 
         request.postWithoutResponseBody("/api/iris/internal/pipelines/chat/runs/" + runB + "/status", new PyrisChatStatusUpdateDTO("Injected", FINISHED, null, null, null, null),
                 HttpStatus.CONFLICT, pyrisCallbackCredentials(runA).headers());
@@ -906,7 +961,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void statusUpdateForDeletedSession_isDroppedAndRemovesJob(PyrisRunState runState) throws Exception {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
-        String jobId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null);
+        String jobId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null, null);
         irisChatSessionRepository.deleteById(session.getId());
 
         // a result on the terminal update, none on the intermediate one, so both session loads are covered
@@ -921,7 +976,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
     void partialStatusUpdateForDeletedSession_isDroppedAndRemovesJob() throws Exception {
         IrisChatSession session = createSessionForUser(IrisChatMode.COURSE_CHAT, "student1");
-        String jobId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null);
+        String jobId = pyrisJobService.addChatJob(course.getId(), session.getId(), null, null, null, null);
         irisChatSessionRepository.deleteById(session.getId());
 
         var callback = pyrisCallbackCredentials(jobId);

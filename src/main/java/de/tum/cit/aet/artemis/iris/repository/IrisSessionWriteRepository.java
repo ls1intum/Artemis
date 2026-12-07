@@ -10,6 +10,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 
 /**
  * The multi-statement writes against a chat session's ordered message list. A custom fragment of
@@ -37,6 +38,10 @@ public interface IrisSessionWriteRepository {
      */
     @Transactional // ok: the lock, the index allocation and the insert are only correct as one unit
     IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender);
+
+    /** Records the first response to an offer while its context and position are still current. */
+    @Transactional // ok: offer validation and the response write share the session lock
+    boolean claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response);
 
     /**
      * Append a question and the answer to it under one write lock, so a session never holds the question without its answer.

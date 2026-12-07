@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.iris.util.IrisMessageContentFactory.solutio
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -112,6 +113,7 @@ class IrisChatPipelineContextTest {
         dtoService = mock(PyrisDTOService.class);
         authCheck = mock(AuthorizationCheckService.class);
         texts = mock(TextRepositoryApi.class);
+        when(sessions.claimSolutionOffer(anyLong(), anyLong(), any())).thenReturn(true);
         when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenReturn(true);
         features = mock(FeatureToggleService.class);
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(true);
@@ -379,22 +381,35 @@ class IrisChatPipelineContextTest {
 
     // The summary answer of a run still running during a switch can land after the marker, because the switch and the new message are stored one after the other.
     @ParameterizedTest
-    @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, CTXSWAP, false", "SKIP_SUMMARY, , false" })
+    @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, AFTER_RESPONSE, false", "SUMMARIZE, BEFORE_RESPONSE, false", "SKIP_SUMMARY, , false" })
     void messageAfterTheSummaryRequestExplainsTheSolutionUnlessTheContextSwitchedSince(IrisSolutionChoice answered, String between, boolean explains) {
         prepareProgrammingReferenceContext();
         appendOffer(SUMMARY_CHOICES);
         session.getMessages().add(message(IrisMessageSender.USER, "ok"));
         var answer = message(IrisMessageSender.LLM, "Then explain in your own words: why does it start at 1?");
         markAnswered(answered, answer);
+        var marker = message(IrisMessageSender.CTXSWAP, "{\"transition\":\"switched\"}");
+        if ("BEFORE_RESPONSE".equals(between)) {
+            session.getMessages().add(marker);
+        }
         session.getMessages().add(answer);
-        if (between != null) {
-            session.getMessages().add(message(IrisMessageSender.valueOf(between), "{\"transition\":\"switched\"}"));
+        if ("AFTER_RESPONSE".equals(between)) {
+            session.getMessages().add(marker);
         }
         session.getMessages().add(message(IrisMessageSender.USER, "The loop skips the first element."));
         var result = runChatPipeline();
         assertThat(result.explainsSolution()).isEqualTo(explains);
         assertThat(result.answeredOffer()).isNull();
         assertThat(result.programmingExercise().solutionRepository()).isEmpty();
+    }
+
+    @Test
+    void rejectsSolutionClickForAnOfferFromThePreviousContext() {
+        prepareProgrammingReferenceContext();
+        appendClick(IrisSolutionChoice.SHOW_SOLUTION);
+        var offer = session.getMessages().getLast();
+        offer.setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), session.getEntityId() + 1, SOLUTION_CHOICES))));
+        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), offer)).hasMessageContaining("no longer available in this context");
     }
 
     @Test
