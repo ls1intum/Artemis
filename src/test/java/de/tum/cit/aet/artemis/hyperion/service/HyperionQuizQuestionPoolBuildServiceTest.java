@@ -784,35 +784,70 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     @Test
     void build_goesOnWhenOnlyOneBatchIsRejectedEveryTime() {
-        // The generator rejects the prompt of this batch every time, for example because of its content. That uses up the attempts of the batch, not the build.
+        // The generator rejects the prompt of the first batch every time, for example because of its content. That uses up the attempts of the batch, not the build.
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(2, 1);
+        stubFilterAcceptingEveryGeneratedItem(items);
+        AtomicInteger calls = new AtomicInteger();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() <= HyperionQuizQuestionPoolBuildService.MAX_ATTEMPTS) {
+                throw new IllegalStateException("400: the prompt is rejected");
+            }
+            return answerWith(question("Q2", HyperionQuizQuestionPoolBuildService.correctOptionCountFor(items.get(1), HyperionCourseSettings.defaultSettings())));
+        });
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        String leaseToken = service.tryStart(5L);
+
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
+
+        verify(chatModel, times(HyperionQuizQuestionPoolBuildService.MAX_ATTEMPTS + 1)).call(any(Prompt.class));
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.COMPLETED);
+        assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        assertThat(items.get(1).getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+    }
+
+    @Test
+    void build_endsAsUnavailableWhenEveryGenerationCallOfTheBuildFailed() {
+        // Fewer batches than the limit of failed batches in a row are left, and every call of the build fails: the generator is down, not the material hard to ask about.
         List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
-        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("400: the prompt is rejected"));
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("503: the model is not deployed"));
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         String leaseToken = service.tryStart(5L);
 
         HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
 
         verify(chatModel, times(HyperionQuizQuestionPoolBuildService.MAX_ATTEMPTS)).call(any(Prompt.class));
-        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.COMPLETED);
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.GENERATION_UNAVAILABLE);
+        // the batch is given up as before; the failure of a call is transient, so the next build revives the item
         assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        assertThat(items.getFirst().getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_CALL_FAILED);
     }
 
     @Test
     void build_countsTheRetriesOfOneBatchOnceWhenItsExhaustedItemsLeaveTheBatch() {
-        // Three items of one cell are claimed together, with two attempts, one attempt and no attempt used up. Every failed call adds an attempt to each of them, so they leave the
-        // batch one by one and each retry starts with another item, although it is still the same batch.
-        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(3, 3);
-        items.get(0).setGenerationAttempts(2);
-        items.get(1).setGenerationAttempts(1);
-        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("400: the prompt is rejected"));
+        // After a batch the generator answered, three items of one cell are claimed together, with two attempts, one attempt and no attempt used up. Every failed call adds an
+        // attempt to each of them, so they leave the batch one by one and each retry starts with another item, although it is still the same batch.
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(6, 3);
+        stubFilterAcceptingEveryGeneratedItem(items);
+        items.get(3).setGenerationAttempts(2);
+        items.get(4).setGenerationAttempts(1);
+        AtomicInteger calls = new AtomicInteger();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() > 1) {
+                throw new IllegalStateException("400: the prompt is rejected");
+            }
+            return answerWith(items.subList(0, 3).stream()
+                    .map(item -> question("Q" + item.getId(), HyperionQuizQuestionPoolBuildService.correctOptionCountFor(item, HyperionCourseSettings.defaultSettings())))
+                    .toArray(String[]::new));
+        });
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         String leaseToken = service.tryStart(5L);
 
         HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
 
-        verify(chatModel, times(3)).call(any(Prompt.class));
+        verify(chatModel, times(4)).call(any(Prompt.class));
         assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.COMPLETED);
-        assertThat(items).allSatisfy(item -> assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION));
+        assertThat(items.subList(0, 3)).allSatisfy(item -> assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED));
+        assertThat(items.subList(3, 6)).allSatisfy(item -> assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION));
     }
 
     /** The first call of the third batch of a generator that does not answer, the one that reaches the limit of failed batches. */

@@ -374,6 +374,10 @@ public class HyperionQuizQuestionPoolBuildService {
 
         private int consecutiveFailedBatches;
 
+        private int answeredGenerationCalls;
+
+        private int failedGenerationCalls;
+
         private Set<Long> lastFailedBatchItemIds = Set.of();
 
         private final Map<String, Integer> failures = new TreeMap<>();
@@ -388,6 +392,7 @@ public class HyperionQuizQuestionPoolBuildService {
          * @param itemIds the ids of the items of the batch whose call failed
          */
         private void callFailed(List<Long> itemIds) {
+            failedGenerationCalls++;
             if (consecutiveFailedBatches == 0 || !lastFailedBatchItemIds.containsAll(itemIds)) {
                 consecutiveFailedBatches++;
                 lastFailedBatchItemIds = Set.copyOf(itemIds);
@@ -396,12 +401,18 @@ public class HyperionQuizQuestionPoolBuildService {
 
         /** Notes that the generator answered, whatever the answer was. */
         private void callAnswered() {
+            answeredGenerationCalls++;
             consecutiveFailedBatches = 0;
             lastFailedBatchItemIds = Set.of();
         }
 
         private boolean generatorUnavailable() {
             return consecutiveFailedBatches >= MAX_CONSECUTIVE_FAILED_BATCHES;
+        }
+
+        /** Whether the build made generation calls and every one of them failed, which says that the generator is down rather than that the material is hard to ask about. */
+        private boolean everyGenerationCallFailed() {
+            return failedGenerationCalls > 0 && answeredGenerationCalls == 0;
         }
 
         private void failed(@Nullable String reason) {
@@ -821,6 +832,13 @@ public class HyperionQuizQuestionPoolBuildService {
         else if (!leaseHeld) {
             stopReason = StopReason.LEASE_LOST;
             log.warn("Quiz question pool build of course [{}] stops after {} s: its lease expired and another build took over the course; {}", courseId, seconds, counters);
+        }
+        else if (counters.everyGenerationCallFailed()) {
+            // Fewer batches than the limit of failed batches in a row can be left, and their items fail with their attempts spent; ending as unavailable lets the overnight
+            // run pause and try the course again, and the next build revives those items.
+            stopReason = StopReason.GENERATION_UNAVAILABLE;
+            log.warn("Quiz question pool build of course [{}] stops after {} s: every generation call of the build failed; the remaining items wait for the next build; {}",
+                    courseId, seconds, counters);
         }
         else {
             stopReason = StopReason.COMPLETED;
