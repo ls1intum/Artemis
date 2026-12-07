@@ -179,6 +179,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      * dimmed, until then, so that the page does not collapse and jump to the top; no further page is loaded onto it meanwhile.
      */
     readonly pendingFilterChange = signal<number | undefined>(undefined);
+    /** Whether the list of the current filters could not be loaded, so that its count is unknown and nothing is offered for deletion. */
+    readonly questionCountUnknown = signal(false);
     private readonly listToolbar = viewChild<ElementRef<HTMLElement>>('listToolbar');
     readonly isDeleting = signal(false);
     /** Error text for the bulk-delete dialog; an empty value closes it. */
@@ -449,6 +451,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.selectedCompetencyIds.set([]);
         this.selectedLectureUnitIds.set([]);
         this.pendingFilterChange.set(undefined);
+        this.questionCountUnknown.set(false);
         this.busyQuestionIds.set(new Set());
         this.isCancelling.set(false);
         this.reviewSequences.clear();
@@ -566,6 +569,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             return tail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
         });
         this.totalQuestionCount.set(page.totalCount);
+        this.questionCountUnknown.set(false);
         const filterChange = this.pendingFilterChange();
         if (filterChange !== undefined && requestedAt > filterChange) {
             this.pendingFilterChange.set(undefined);
@@ -678,6 +682,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                         this.pendingFilterChange.set(undefined);
                         this.questions.set([]);
                         this.totalQuestionCount.set(0);
+                        this.questionCountUnknown.set(true);
                     }
                     this.alertService.error('artemisApp.hyperion.quizQuestionPool.errors.loadFailed');
                 },
@@ -1443,8 +1448,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     confirmDeleteQuestions(): void {
         const course = this.course();
         const courseId = this.courseId();
-        // while the list of a new filter has not arrived, the count names the earlier list
-        if (!course || !courseId || this.pendingFilterChange() !== undefined) {
+        // while the list of a new filter has not arrived, or could not be loaded, the count does not name what would be deleted
+        if (!course || !courseId || this.pendingFilterChange() !== undefined || this.questionCountUnknown()) {
             return;
         }
         const scope = this.deleteScope();
@@ -1491,13 +1496,20 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (this.isCurrent(courseId)) {
                         this.alertService.success('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: deleted });
                         // The filter of what was deleted would show nothing; within lecture units, the competencies keep questions elsewhere.
-                        if (scope.kind === 'all' || scope.kind === 'competencies') {
+                        const clearsCompetencies = (scope.kind === 'all' || scope.kind === 'competencies') && this.selectedCompetencyIds().length > 0;
+                        const clearsUnits = scope.kind !== 'competencies' && this.selectedLectureUnitIds().length > 0;
+                        if (clearsCompetencies) {
                             this.selectedCompetencyIds.set([]);
                         }
-                        if (scope.kind !== 'competencies') {
+                        if (clearsUnits) {
                             this.selectedLectureUnitIds.set([]);
                         }
-                        this.loadPool(courseId);
+                        // cleared filters change the scope, so the count waits for the list of the new one, as after any filter change
+                        if (clearsCompetencies || clearsUnits) {
+                            this.reloadForFilters();
+                        } else {
+                            this.loadPool(courseId);
+                        }
                     }
                 },
                 error: (error: HttpErrorResponse) =>

@@ -472,7 +472,7 @@
                         variant="outlined"
                         data-testid="pool-delete-questions"
                         aria-describedby="pool-delete-scope-help"
-                        [disabled]="isRunning() || isDeleting() || !(progress()?.total || progress()?.givenUp) || pendingFilterChange() !== undefined"
+                        [disabled]="isRunning() || isDeleting() || !(progress()?.total || progress()?.givenUp) || pendingFilterChange() !== undefined || questionCountUnknown()"
                         (click)="confirmDeleteQuestions()"
                     >
                         <fa-icon [icon]="faTrash" class="me-1" />

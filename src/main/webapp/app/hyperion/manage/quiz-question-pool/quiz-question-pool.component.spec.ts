@@ -2478,6 +2478,41 @@ describe('QuizQuestionPoolComponent', () => {
             expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
         });
 
+        it('should not offer to delete after the list of a new filter failed to load, since its count is unknown', () => {
+            setupWithUnits();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(throwError(() => new Error('boom')));
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
+        });
+
+        it('should not offer to delete again until the list of the filters a deletion cleared has arrived', () => {
+            setupWithUnits();
+            interpolateNames();
+            component.selectCompetencies([9]);
+            fixture.detectChanges();
+            const dialog = catchDeleteDialog();
+            vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(2));
+            const unfiltered = new Subject<PoolQuestionPage>();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(unfiltered.asObservable());
+
+            byTestId('pool-delete-questions').click();
+            dialog.confirm();
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+
+            unfiltered.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
         it('should not offer to delete while the list of a new filter has not arrived, since the count would name the earlier list', () => {
             setupWithUnits();
             const pendingList = new Subject<PoolQuestionPage>();
