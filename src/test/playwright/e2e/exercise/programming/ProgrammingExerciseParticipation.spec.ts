@@ -236,15 +236,21 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 await accountManagementAPIRequests.deleteSshPublicKey();
             });
 
-            test('Does not let a new RSA key be saved', async ({ page }) => {
+            test('Lets only a key of an accepted type be saved', async ({ page }) => {
+                const saveButton = page.getByTestId('saveSshKeyButton').getByRole('button');
                 await page.goto('/user-settings/credentials');
                 await page.getByTestId('addNewSshKeyButton').click();
+                await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.ed25519));
+                await expect(page.getByTestId('sshKeyTypeHint')).toBeVisible();
+                await expect(saveButton).toBeDisabled();
+                // An RSA key is accepted from 3072 bits on, which the form reads from the key itself.
                 await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.rsa));
-                await expect(page.getByTestId('sshRsaKeyHint')).toBeVisible();
-                await expect(page.getByTestId('saveSshKeyButton').getByRole('button')).toBeDisabled();
+                await expect(page.getByTestId('sshKeyTypeHint')).toBeHidden();
+                await expect(page.getByTestId('sshRsaKeyHint')).toBeHidden();
+                await expect(saveButton).toBeEnabled();
             });
 
-            test('Makes a git submission using SSH with an Ed25519 key', async ({ page, programmingExerciseOverview, waitForParticipationBuildToFinish }) => {
+            test('Makes a git submission using SSH with an ECDSA key', async ({ page, programmingExerciseOverview, waitForParticipationBuildToFinish }) => {
                 test.slow();
                 const participationId = await programmingExerciseOverview.startParticipation(course.id!, exercise.id!, studentOne);
                 await programmingExerciseOverview.openCloneMenu(GitCloneMethod.ssh);
@@ -259,7 +265,7 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 // finds the code button. A direct goto is idempotent — it costs ~200ms on
                 // the happy path and eliminates the drift-recovery branch.
                 const exerciseUrl = `/courses/${course.id}/exercises/${exercise.id!}`;
-                await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ed25519);
+                await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
                 await page.goto(exerciseUrl);
                 await GitExerciseParticipation.makeSubmission(
                     programmingExerciseOverview,
@@ -267,7 +273,7 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                     cAllSuccessful,
                     'Solution',
                     GitCloneMethod.ssh,
-                    SshEncryptionAlgorithm.ed25519,
+                    SshEncryptionAlgorithm.ecdsa,
                 );
                 const participation = await waitForParticipationBuildToFinish(participationId);
                 ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);

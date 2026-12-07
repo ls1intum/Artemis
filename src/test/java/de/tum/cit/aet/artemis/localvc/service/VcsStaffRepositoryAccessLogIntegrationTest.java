@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.programming.AbstractProgrammingIntegrationLocalCIL
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
 import de.tum.cit.aet.artemis.programming.domain.AuxiliaryRepository;
 import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
+import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.domain.VcsStaffRepositoryAccessLog;
 import de.tum.cit.aet.artemis.programming.dto.VcsAccessLogDTO;
 import de.tum.cit.aet.artemis.programming.repository.AuxiliaryRepositoryRepository;
@@ -63,6 +64,9 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
 
     @Autowired
     private VcsAccessLogService vcsAccessLogService;
+
+    @Autowired
+    private LocalVCBuildAgentAuthenticationService buildAgentAuthenticationService;
 
     @Autowired
     private TempFileUtilService tempFileUtilService;
@@ -224,6 +228,57 @@ class VcsStaffRepositoryAccessLogIntegrationTest extends AbstractProgrammingInte
             assertThat(entry.userId()).isEqualTo(instructor1.getId());
             assertThat(entry.buildAgent()).isFalse();
         });
+    }
+
+    /** The entries of build agents, which have no user, in the log of the participations. */
+    private List<VcsAccessLog> buildAgentEntries() {
+        return vcsAccessLogRepository.findAll().stream().filter(entry -> entry.getUser() == null).toList();
+    }
+
+    /**
+     * A build agent clones the tests repository for every build. The lookup of the participation behind a repository answers the solution participation for it, so the clone used
+     * to be listed as a clone of the solution repository, and the log of the tests repository stayed empty.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aBuildAgentCloneOfTheTestsRepositoryIsLoggedForTheTestsRepositoryAndNotForTheSolution() throws Exception {
+        var testsUri = new LocalVCRepositoryUri(programmingExercise.getTestRepositoryUri());
+
+        buildAgentAuthenticationService.saveBuildAgentVcsAccessLog(testsUri, "build-agent-1", "job-1", "10.0.0.7", AuthenticationMechanism.BUILD_JOB_TOKEN);
+
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> !staffRepositoryAccessLogRepository.findAllByExerciseIdAndRepositoryType(programmingExercise.getId(), RepositoryType.TESTS).isEmpty());
+        var log = request.getList("/api/programming/programming-exercises/" + programmingExercise.getId() + "/vcs-access-log/TESTS", HttpStatus.OK, VcsAccessLogDTO.class);
+        assertThat(log).singleElement().satisfies(entry -> {
+            assertThat(entry.userId()).as("an agent is no user").isNull();
+            assertThat(entry.name()).isEqualTo("Build agent build-agent-1 (build job job-1)");
+            assertThat(entry.repositoryActionType()).isEqualTo("PULL");
+            assertThat(entry.authenticationMechanism()).isEqualTo("BUILD_JOB_TOKEN");
+            assertThat(entry.buildAgent()).isTrue();
+        });
+        // Cloning the repositories of the test itself is logged for their users, so only the entries of agents are of interest
+        assertThat(buildAgentEntries()).as("nothing is written for the solution participation").isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void aBuildAgentCloneOfTheSolutionRepositoryIsStillLoggedForTheSolutionParticipation() throws Exception {
+        var solutionRepository = localVCLocalCITestService.createRepositoryWithWorkingCopy(projectKey1, solutionRepositorySlug);
+        try {
+            var solutionUri = new LocalVCRepositoryUri(programmingExercise.getSolutionRepositoryUri());
+
+            buildAgentAuthenticationService.saveBuildAgentVcsAccessLog(solutionUri, "build-agent-1", "job-2", "10.0.0.7", AuthenticationMechanism.SSH);
+
+            await().atMost(Duration.ofSeconds(10)).until(() -> !buildAgentEntries().isEmpty());
+            assertThat(buildAgentEntries()).singleElement().satisfies(entry -> {
+                assertThat(entry.getParticipation().getId()).isEqualTo(programmingExercise.getSolutionParticipation().getId());
+                assertThat(entry.getAuthenticationMechanism()).isEqualTo(AuthenticationMechanism.SSH);
+            });
+            assertThat(staffRepositoryAccessLogRepository.findAll().stream().filter(entry -> entry.getUser() == null)).as("not logged for the tests repository").isEmpty();
+        }
+        finally {
+            solutionRepository.deleteWorkingCopy();
+        }
     }
 
     @Test

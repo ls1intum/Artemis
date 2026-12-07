@@ -219,6 +219,9 @@ public class ParticipationResource {
         if (exercise instanceof ProgrammingExercise && !featureToggleService.isFeatureEnabled(Feature.ProgrammingExercises)) {
             throw new ServiceUnavailableAlertException("The feature for programming exercises is disabled", ENTITY_NAME, "dueDateOver.programmingExercisesDisabled");
         }
+        if (exercise instanceof ProgrammingExercise programmingExercise) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
+        }
         if ((exercise instanceof TextExercise || exercise instanceof ModelingExercise) && !moduleFeatureService.isAthenaEnabled()) {
             throw new ServiceUnavailableAlertException("Practice mode for text and modeling exercises requires Athena to be enabled (artemis.athena.enabled=true)", ENTITY_NAME,
                     "dueDateOver.athenaNotEnabled");
@@ -263,6 +266,9 @@ public class ParticipationResource {
         participationAuthorizationService.checkAccessPermissionOwner(participation, user);
         if (!isAllowedToParticipateInProgrammingExercise(programmingExercise, participation)) {
             throw new AccessForbiddenException("You are not allowed to resume that participation.");
+        }
+        if (participation.isPracticeMode()) {
+            ExerciseDateService.checkProgrammingPracticeOpenElseThrow(programmingExercise);
         }
 
         // There is a second participation of that student in the exercise that is inactive/finished now
