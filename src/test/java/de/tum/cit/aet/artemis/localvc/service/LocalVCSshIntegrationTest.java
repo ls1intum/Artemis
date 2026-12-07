@@ -32,6 +32,7 @@ import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.kex.KexProposalOption;
 import org.apache.sshd.common.session.helpers.AbstractSession;
 import org.apache.sshd.server.session.ServerSession;
 import org.eclipse.jgit.api.Git;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.artemis.localvc.service.ssh.HashUtils;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshConstants;
 import de.tum.cit.aet.artemis.localvc.service.ssh.SshGitCommand;
 import de.tum.cit.aet.artemis.programming.domain.AuthenticationMechanism;
+import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 import de.tum.cit.aet.artemis.programming.domain.UserSshPublicKey;
 import de.tum.cit.aet.artemis.programming.domain.VcsAccessLog;
 import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
@@ -100,6 +102,30 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
 
             ClientSession session = connect(client, user, keyPair);
             assertThat(session.isAuthenticated()).isTrue();
+        }
+    }
+
+    /**
+     * Asks the server that the application starts, not one that a test builds, which key exchange methods it offers.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testSshServerOffersOnlyTheListedKeyExchangeMethods() throws IOException, GeneralSecurityException {
+
+        localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        KeyPair keyPair = setupKeyPairAndAddToUser();
+        User user = userTestRepository.getUser();
+
+        try (SshClient client = SshClient.setUpDefaultClient()) {
+            client.start();
+
+            ClientSession session = connect(client, user, keyPair);
+            List<String> offered = Arrays.asList(session.getServerKexProposals().get(KexProposalOption.ALGORITHMS).split(","));
+
+            assertThat(session.getNegotiatedKexParameter(KexProposalOption.ALGORITHMS)).isIn("mlkem768x25519-sha256", "sntrup761x25519-sha512",
+                    "sntrup761x25519-sha512@openssh.com", "mlkem1024nistp384-sha384", "mlkem768nistp256-sha256");
+            assertThat(offered).contains("ecdh-sha2-nistp384", "ecdh-sha2-nistp521", "diffie-hellman-group16-sha512").doesNotContain("curve25519-sha256",
+                    "curve25519-sha256@libssh.org", "curve448-sha512", "ecdh-sha2-nistp256", "diffie-hellman-group14-sha256", "diffie-hellman-group-exchange-sha256");
         }
     }
 
@@ -325,9 +351,10 @@ class LocalVCSshIntegrationTest extends LocalVCIntegrationTest {
             // Verify the session survived without crashing
             assertThat(serverSession.isOpen()).isTrue();
 
-            // When participation is absent, cacheAttributesInSshSession should NOT cache anything
+            // The tests repository has no participation, so the subject of the access log is the exercise and the repository
             var cachedSubject = ((ServerSession) serverSession).getAttribute(SshConstants.ACCESS_LOG_SUBJECT_KEY);
-            assertThat(cachedSubject).as("No subject of the VCS access log should be cached when participation is absent").isNull();
+            assertThat(cachedSubject).as("The subject of the VCS access log refers to the tests repository of the exercise").isNotNull();
+            assertThat(cachedSubject.target()).isEqualTo(new AccessLogTarget.OfStaffRepository(programmingExercise.getId(), RepositoryType.TESTS, null, null));
             var cachedParticipation = ((ServerSession) serverSession).getAttribute(SshConstants.PARTICIPATION_KEY);
             assertThat(cachedParticipation).as("No participation should be cached for tests repo").isNull();
         }

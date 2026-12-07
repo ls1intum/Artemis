@@ -140,6 +140,55 @@ describe('CourseRequestComponent', () => {
         expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: false, gradeRelevant: false }));
     });
 
+    it('should not ask for an additional test course by default', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ additionalTestCourse: false }));
+    });
+
+    it('should submit the request for an additional test course', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            additionalTestCourse: true,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: false, additionalTestCourse: true }));
+        expect(component.form.controls.additionalTestCourse.value).toBe(false);
+    });
+
+    it('should never ask for an additional test course for a request that is a test course', () => {
+        courseRequestService.create.mockReturnValue(of({} as CourseRequest));
+        component.form.patchValue({
+            title: 'New Course',
+            shortName: 'ABC',
+            reason: 'A valid reason for the request',
+            startDate: dayjs('2025-01-01'),
+            endDate: dayjs('2025-02-01'),
+            testCourse: true,
+            additionalTestCourse: true,
+        });
+
+        component.submit();
+
+        expect(courseRequestService.create).toHaveBeenCalledWith(expect.objectContaining({ testCourse: true, additionalTestCourse: false }));
+    });
+
     it('should handle short name conflict error and apply suggested short name', () => {
         const suggestedShortName = 'NC2025';
         const errorResponse = new HttpErrorResponse({
@@ -161,6 +210,30 @@ describe('CourseRequestComponent', () => {
         expect(alertService.warning).toHaveBeenCalledWith('artemisApp.courseRequest.form.shortNameNotUnique', { suggestedShortName });
         expect(component.form.get('shortName')?.value).toBe(suggestedShortName);
         expect(component.isSubmitting()).toBe(false);
+    });
+
+    it.each(['courseRequestTestCourseShortNameExists', 'courseRequestTestCourseTitleTooLong'])('should leave the message for %s to the alert service', (errorKey) => {
+        const errorResponse = new HttpErrorResponse({ error: { errorKey, params: { shortName: 'testNC' } }, status: 400 });
+        courseRequestService.create.mockReturnValue(throwError(() => errorResponse));
+        component.form.patchValue({
+            title: 'New Course',
+            semester: 'WS25/26',
+            shortName: 'NC1',
+            startDate: dayjs('2025-10-01'),
+            endDate: dayjs('2026-03-31'),
+            additionalTestCourse: true,
+            reason: 'A valid reason for the request',
+        });
+
+        component.submit();
+
+        // The alert service translates the key of the server, a second generic message would only repeat it
+        expect(courseRequestService.create).toHaveBeenCalledOnce();
+        expect(alertService.warning).not.toHaveBeenCalled();
+        expect(alertService.error).not.toHaveBeenCalled();
+        expect(component.isSubmitting()).toBe(false);
+        // The form keeps the input, so the requester can change the short name or deselect the option
+        expect(component.form.get('additionalTestCourse')?.value).toBe(true);
     });
 
     it('should handle course request short name conflict error', () => {

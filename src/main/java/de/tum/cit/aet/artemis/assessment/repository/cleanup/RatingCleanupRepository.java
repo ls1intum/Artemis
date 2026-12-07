@@ -32,7 +32,7 @@ public interface RatingCleanupRepository extends ArtemisJpaRepository<Rating, Lo
     @Transactional // ok because of delete
     @Query("""
             DELETE FROM Rating rt
-                WHERE rt.result.id IN (
+            WHERE rt.result.id IN (
                     SELECT r.id
                     FROM Result r
                         LEFT JOIN r.submission s
@@ -51,8 +51,8 @@ public interface RatingCleanupRepository extends ArtemisJpaRepository<Rating, Lo
      */
     @Query("""
             SELECT COUNT(rt)
-                FROM Rating rt
-                WHERE rt.result.id IN (
+            FROM Rating rt
+            WHERE rt.result.id IN (
                     SELECT r.id
                     FROM Result r
                         LEFT JOIN r.submission     s

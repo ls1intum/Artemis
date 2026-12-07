@@ -39,6 +39,9 @@ This starts a throwaway server, reads its specification and writes an `openapi.y
 uses port 8080 and its SSH server port 7921. If a development server already uses them, add `-PopenApiServerPort=<port>` and
 `-PopenApiSshPort=<port>` to move it.
 
+The server needs a database, so Docker has to be running. The task starts a throwaway PostgreSQL container on port 55432 and removes it
+afterwards. Add `-PopenApiDatabasePort=<port>` if that port is taken.
+
 ### Generate the Client Files
 
 To generate the client files, run the following command in the root directory:

@@ -1,4 +1,5 @@
 import { FormsModule } from '@angular/forms';
+import { faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 import { moduleMetadata } from '@storybook/angular-vite';
 import type { Meta, StoryObj } from '@storybook/angular-vite';
 import { expect, fireEvent, fn, screen, waitFor, waitForElementToBeRemoved, within } from 'storybook/test';
@@ -62,6 +63,25 @@ export const Selected: Story = {
         await userEvent.click(trigger);
         await userEvent.click(await screen.findByRole('option', { name: 'German' }));
         await expect(trigger).toHaveTextContent('German');
+    },
+};
+
+export const WithOptionIcons: Story = {
+    args: {
+        ariaLabel: 'Visibility',
+        optionIcon: 'icon',
+        options: [
+            { code: 'visible', label: 'Visible', icon: faEye },
+            { code: 'hidden', label: 'Hidden', icon: faEyeSlash },
+        ],
+        placeholder: 'Choose visibility',
+    },
+    parameters: { docs: { story: { autoplay: true } } },
+    play: async ({ canvas, userEvent }) => {
+        const trigger = canvas.getByRole('combobox', { name: 'Visibility' });
+        await userEvent.click(trigger);
+        await userEvent.click(await screen.findByRole('option', { name: 'Visible' }));
+        await expect(trigger).toHaveTextContent('Visible');
     },
 };
 

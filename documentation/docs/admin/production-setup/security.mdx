@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-19
+last_reviewed: 2026-12-02
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -30,9 +30,7 @@ jhipster:
         authentication:
             jwt:
                 base64-secret: ""
-    registry:
-        password: "change-me"
-   ```
+```
 
 <Callout variant={CalloutVariant.warning}>
     Always replace default credentials before deploying. Failing to do so exposes your system to serious security risks.
@@ -85,10 +83,17 @@ Build agents clone repositories from the core nodes. A clone is only served when
 <Callout variant={CalloutVariant.info}>
     **1. SSH keys — recommended, self-configuring.** Set `artemis.version-control.build-agent-use-ssh: true` on the
     build agents *and* on every core node, plus `ssh-template-clone-url` and `ssh-private-key-folder-path` on the
-    agents. Each agent then generates a 4096-bit RSA key pair at startup, creating the key folder if it does not exist,
-    keeps the private key on its own disk and publishes only the public key to the cluster. There is nothing to
-    distribute, rotate or keep in sync: an agent that is replaced generates a new pair and the old one stops being
-    accepted the moment the agent leaves the cluster.
+    agents. Each agent then generates an ECDSA key pair on the curve P-521 at startup, creates the key folder if needed
+    and writes its private key to `artemis-build-agent-ecdsa-p521` in that folder. It uses this identity for Git and
+    publishes only the public key to the cluster. Restrict the key folder to the account running the agent, including
+    inherited permissions on Windows. A replacement agent generates its own pair. The cluster stops accepting the old
+    public key when the old agent leaves.
+
+    Versions up to 10.8 wrote an RSA key to `id_rsa`, and builds from the development of 10.9 wrote an Ed25519 key to
+    `artemis-build-agent-ed25519`. An agent leaves such a file in the key folder and does not use it, so you can
+    delete it after the upgrade. A core node accepts the key that an agent registered, whatever its type. This also
+    holds for core nodes of earlier versions, so the type of the key does not restrict the order in which you upgrade
+    agents and core nodes.
 
     **2. Build job clone tokens — the automatic fallback, also self-configuring.** Used over HTTPS whenever
     `build-agent-use-ssh` is `false`. **Requires no configuration whatsoever.** A token is minted when a build job is
@@ -144,10 +149,6 @@ Every build agent is registered at the address it reaches the core nodes from, a
     A host cannot know how it appears on the far side of a NAT, which is why `BuildAgentDTO.memberAddress` is not used
     for this: it is the agent's view of its own socket, and it is forgeable.
 
-    Where an agent legitimately reaches core nodes from more than one address — a multi-homed host routing the cluster
-    connection and the git connection over different interfaces — both are registered and both authorize it, provided
-    each has been measured. Under Hazelcast the cluster path is observed and the git path is reported by the agent, so
-    both are.
 </Callout>
 
 Optionally, bound which hosts may act as a build agent at all:
@@ -192,22 +193,10 @@ artemis:
     Several agents on one host share a source address, which is normal behind NAT and fully supported. The allowlist
     bounds hosts, not individual agents.
 
-    **The binding works on both providers, by two routes.** It compares where an agent was seen with where its clone
-    arrives, so the two have to be measurements of the same network path.
-
-    - **Hazelcast** clients connect to the cluster members, which are the nodes that serve git, so a core node observes
-      the agent's origin directly and no agent has to be trusted for it.
-    - **Redis** is a separate service: an agent's connection to it says nothing about its route to a core node. There
-      the agent measures its own origin instead, by asking a core node over the git base URL which address the request
-      arrived from — the same resolution the origin check itself performs. It republishes every minute, and the entry
-      expires if it stops, so a crashed agent unregisters itself.
-
-    Where both are available the agent is bound to either, which is what keeps it working when a gateway sits on the
-    git path but not the cluster path.
-
-    An agent that has neither — one that has not reported yet, or one sharing a JVM with a core node under Hazelcast
-    before it reports — is unconstrained rather than refused, because refusing an agent whose origin nothing has
-    established yet would fail its first clones. **`allowed-ranges` and the per-build-job scoping apply on every
+    The agent asks a core node over the git base URL which address its request arrived from, using the same address
+    resolution as the clone itself. It republishes that address every minute. Its entry expires when it stops reporting.
+    An agent that has not reported yet can make its first clone.
+    **`allowed-ranges` and the per-build-job scoping apply on every
     provider regardless**, since both are checked against the address of the request itself.
 </Callout>
 
@@ -309,6 +298,12 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
 
+#### RSA keys of users
+
+Users can no longer add RSA keys, including certificates for an RSA key. The settings page tells them to create an Ed25519 key. RSA keys that users added earlier keep working, so that nobody loses access without a reason.
+
+If you want to stop these keys, switch off the feature toggle **Git over SSH with RSA keys** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key is an RSA key cannot authenticate over SSH and uses HTTPS with a token instead, or adds an Ed25519 key. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
+
 #### Host key of the SSH server
 
 A build agent that clones over SSH checks the host key of the core node. It reads the SHA-256 fingerprints that the core node publishes at `api/localvc/public/ssh-fingerprints` (the same values that users see on the page for SSH keys) and compares the fingerprint of the key it is shown with them. The agent reaches the endpoint at `artemis.version-control.url`, below the path of that URL if it has one. It reads the fingerprints only over `https`: with an `http` URL it does not ask for them at all, as fingerprints from an unprotected channel would prove nothing, and treats them as not readable (see the table below). It keeps the fingerprints for five minutes and reads them again before it refuses a key, so a host key that you replaced on the core nodes is accepted without restarting the agents. The endpoint lists every host key of the core node, also several keys of one algorithm, so you can add the new key before you remove the old one. A core node keeps what it has read from its key files for 30 seconds, so a key that you add or remove is published within that time. Whether the SSH server itself presents a changed key without a restart depends on the setting: with a directory as `ssh-host-key-path` it reads the key files for every SSH session, with a single key file it keeps that key until it restarts, so restart the core node after you replace that file. An agent that cannot read the fingerprints does not ask again for 30 seconds and logs one warning in that time.
@@ -323,6 +318,20 @@ If the fingerprint is none of the published ones, the clone fails and the log of
 | `required` | The clone fails. |
 
 The table applies when the agent has no fingerprints cached. Fingerprints that the agent read before stay valid when a later refresh fails, also after the five minutes: while the core node cannot be reached, a key from the cached list is still accepted in both modes, and another key is refused in both modes. Use `required` once every agent reaches the endpoint over `https`. With several core nodes behind a load balancer, give all of them the same host key (`artemis.version-control.ssh-host-key-path`), otherwise the agent sees fingerprints of different nodes.
+
+#### Key exchange methods of the SSH server
+
+The SSH server offers a fixed list of key exchange methods. Of the methods that a client and the server both support, the one that the client lists first is used. The list is part of the server and has no setting.
+
+| Kind | Methods |
+|------|---------|
+| Hybrid: ML-KEM or sntrup761 combined with an elliptic curve | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem1024nistp384-sha384`, `mlkem768nistp256-sha256` |
+| Elliptic-curve Diffie-Hellman on P-384 and P-521 | `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` |
+| Diffie-Hellman with 3072 bits or more | `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512` |
+
+OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512`, `ecdh-sha2-nistp256`, `diffie-hellman-group14-sha256` and `diffie-hellman-group-exchange-sha256`.
+
+A client that supports none of the listed methods cannot connect and reports that it found no matching key exchange method. This also happens when the SSH configuration of a user allows only a method that the server does not offer. The user then updates the client or removes that restriction, or uses HTTPS with a token instead. To see which method a client uses, connect with `ssh -v` and look for the line that starts with `kex: algorithm`.
 
 ### Database Credentials
 
@@ -558,7 +567,7 @@ The setting is empty by default, which allows every host. Once it holds a host, 
 
 ## Rate Limiting
 
-Artemis provides **cluster-wide rate limiting** powered by [Bucket4j](https://bucket4j.com) (token buckets). The bucket state lives in the configured distributed data provider (Hazelcast, Redis or Valkey), or in the process itself with the `Local` provider.
+Artemis provides **cluster-wide rate limiting** powered by [Bucket4j](https://bucket4j.com) (token buckets). The bucket state lives in the configured distributed data provider (Redis or Valkey) for a multi-node installation, or in process memory with the default `Local` provider.
 It helps protect authentication and account management endpoints from brute-force attempts and other types of abusive traffic.
 
 ### What It Does

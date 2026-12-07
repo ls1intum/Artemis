@@ -1,5 +1,5 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
-import { faSpinner } from '@fortawesome/free-solid-svg-icons';
+import { faSpinner } from '@fortawesome/free-solid-svg-icons/faSpinner';
 import { GlobalNotificationSettingApi } from 'app/openapi/api/global-notification-setting-api';
 import { GlobalNotificationSetting } from 'app/openapi/model/global-notification-setting';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
