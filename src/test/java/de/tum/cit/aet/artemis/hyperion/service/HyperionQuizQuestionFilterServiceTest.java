@@ -149,6 +149,24 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
+    void judge_doesNotTakeAResultWhoseIdIsNoQuestionIdForItsPosition() {
+        // "Q100" and "first" name no question; were they taken for their positions, the acceptance would fill the first question's verdict before its rejection
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                { "results": [
+                  { "id": "Q100", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "first", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q1", "solved": "B", "verdict": "REJECT", "issues": ["AMBIGUOUS"], "reason": "Unclear." }
+                ] }"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(verdicts.getFirst().outcome()).isEqualTo(Outcome.REJECT);
+        assertThat(verdicts.get(1)).isNull();
+        assertThat(HyperionQuizQuestionFilterService.indexOf(" ", 1)).isEqualTo(1);
+        assertThat(HyperionQuizQuestionFilterService.indexOf("q 2", 0)).isEqualTo(1);
+    }
+
+    @Test
     void judge_takesAResultWithoutAnIdForItsPosition() {
         when(chatModel.call(any(Prompt.class))).thenReturn(response(
                 """

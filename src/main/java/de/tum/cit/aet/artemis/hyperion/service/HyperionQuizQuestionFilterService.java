@@ -309,15 +309,16 @@ public class HyperionQuizQuestionFilterService {
         return lengths.getMin() == lengths.getMax() ? lengths.getMin() + " characters" : lengths.getMin() + " to " + lengths.getMax() + " characters";
     }
 
-    /** The position a result's ID names, such as 2 for {@code Q3}, or the result's own position when its ID names none. */
-    private static int indexOf(@Nullable String id, int position) {
-        if (id != null) {
-            Matcher matcher = QUESTION_ID.matcher(id.strip());
-            if (matcher.matches()) {
-                return Integer.parseInt(matcher.group(1)) - 1;
-            }
+    /**
+     * The position a result's ID names, such as 2 for {@code Q3}; the result's own position when it has no ID; -1 for an ID that names no
+     * question, such as {@code Q100}, whose result then fills no question's verdict.
+     */
+    static int indexOf(@Nullable String id, int position) {
+        if (id == null || id.isBlank()) {
+            return position;
         }
-        return position;
+        Matcher matcher = QUESTION_ID.matcher(id.strip());
+        return matcher.matches() ? Integer.parseInt(matcher.group(1)) - 1 : -1;
     }
 
     /** The verdict of one result, empty when its verdict names no outcome or a repair comes without its question. */
