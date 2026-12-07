@@ -187,7 +187,7 @@ def validate(manifest: dict, repo_root: Path, docs_root: Path) -> list[str]:
     return problems
 
 
-STEP_FIELDS = {"fill": ("selector", "value"), "select": ("selector", "label"), "click": None, "clickIfPresent": None, "check": None, "upload": ("selector", "file"), "waitFor": None}
+STEP_FIELDS = {"fill": ("selector", "value"), "select": ("selector", "label"), "click": None, "clickIfPresent": None, "hover": None, "check": None, "upload": ("selector", "file"), "waitFor": None}
 
 
 def step_problems(step: object) -> list[str]:
