@@ -85,8 +85,11 @@ final class AresTestSources {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
-    /** The lower-case subpackages and then the type or the {@code *} after {@link #ARES_2_PACKAGE} in an {@link #ARES_2_REFERENCE}. */
-    private static final String ARES_2_NAMES_AFTER_PACKAGE = "((?:\\s*\\.\\s*[a-z_]\\p{javaJavaIdentifierPart}*)*\\s*\\.\\s*(?:[A-Z]\\p{javaJavaIdentifierPart}*|\\*))";
+    /**
+     * The lower-case subpackages and then the type or the {@code *} after {@link #ARES_2_PACKAGE} in an {@link #ARES_2_REFERENCE}. The subpackages are read
+     * possessively, which Java matches in a loop rather than by recursion, so a reference with very many of them cannot overflow the stack.
+     */
+    private static final String ARES_2_NAMES_AFTER_PACKAGE = "((?:\\s*+\\.\\s*+[a-z_]\\p{javaJavaIdentifierPart}*+)*+\\s*+\\.\\s*+(?:[A-Z]\\p{javaJavaIdentifierPart}*+|\\*))";
 
     /**
      * A reference to an Ares 2 type or package in an import, an annotation or the code: the package, any lower-case subpackages and then a type or the
