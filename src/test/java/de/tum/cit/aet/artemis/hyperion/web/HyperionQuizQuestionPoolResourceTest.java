@@ -49,8 +49,10 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MimeTypeUtils;
 
@@ -223,6 +225,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Autowired
     private QuizQuestionPoolItemRepository itemRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
@@ -1477,6 +1485,21 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 QuizQuestionPoolDeletionDTO.class, HttpStatus.OK);
         assertThat(rest.deleted()).isEqualTo(1);
         assertThat(request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.OK, QuizQuestionPoolPageDTO.class).totalCount()).isZero();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldKeepAQuestionWhenTheCompetencyItsLegacyColumnStillNamesIsDeleted() {
+        // a migrated item that a later generation assigned to another competency still names its earlier competency in the unwritten legacy column
+        Competency earlier = competencyUtilService.createCompetency(courseRepository.findByIdElseThrow(courseId), "earlier");
+        QuizQuestionPoolItem item = saveItemInUse(SINGLE_CHOICE, 0);
+        // the pool's connections do not commit on their own
+        transactionTemplate.executeWithoutResult(status -> jdbcTemplate.update("UPDATE quiz_question_pool_item SET competency_id = ? WHERE id = ?", earlier.getId(), item.getId()));
+
+        transactionTemplate.executeWithoutResult(status -> jdbcTemplate.update("DELETE FROM competency WHERE id = ?", earlier.getId()));
+
+        assertThat(itemRepository.findById(item.getId())).isPresent();
+        assertThat(jdbcTemplate.queryForObject("SELECT competency_id FROM quiz_question_pool_item WHERE id = ?", Long.class, item.getId())).isNull();
     }
 
     @Test

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- The legacy competency column of a quiz pool item is no longer written, so it may name a competency the item no longer assesses. Deleting
+         that competency clears the column instead of deleting the item, whose competencies are those of quiz_question_pool_item_competency. -->
+    <changeSet id="20261207171500-01-quiz-question-pool-item-legacy-competency-set-null" author="reyers">
+        <dropForeignKeyConstraint baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"/>
+        <addForeignKeyConstraint baseColumnNames="competency_id" baseTableName="quiz_question_pool_item" constraintName="fk_quiz_question_pool_item_competency_id"
+                                 referencedColumnNames="id" referencedTableName="competency" onDelete="SET NULL" onUpdate="RESTRICT"/>
+    </changeSet>
+</databaseChangeLog>
