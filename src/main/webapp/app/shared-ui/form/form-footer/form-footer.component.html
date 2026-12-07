@@ -1,9 +1,9 @@
 <div class="page-bottom-bar" data-testid="form-footer">
-    <div class="min-w-0 max-w-full text-left">
+    <div class="shrink-0 text-left">
         @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
             <div class="flex items-center gap-1">
                 <div
-                    class="min-w-0 max-w-full"
+                    class="shrink-0"
                     [tumAetUiTooltip]="
                         areAuxiliaryRepositoriesValid()
                             ? undefined
@@ -18,7 +18,7 @@
                     />
                 </div>
                 <jhi-help-icon
-                    class="shrink-0"
+                    class="page-bottom-bar-optional shrink-0"
                     [text]="isSimpleMode() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
                 />
             </div>
@@ -26,7 +26,7 @@
     </div>
     @if (!isCreation() && !isImport()) {
         <jhi-exercise-update-notification
-            class="page-bottom-bar-optional min-w-20 max-w-80 flex-[1_1_12rem]"
+            class="min-w-16 max-w-80 flex-[1_1_12rem] [&_input]:w-full"
             [notificationText]="notificationText()"
             (notificationTextChange)="notificationTextChange.emit($event)"
         />

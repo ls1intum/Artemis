@@ -1,5 +1,5 @@
 <form class="page-scroll-layout" name="editForm markdown-preview" role="form" novalidate #editForm="ngForm">
-    <div class="page-scroll-layout__content">
+    <div class="page-scroll-layout__content" cdkScrollable>
         <tumaet-ui-confirm-dialog key="modeling-diagram-type-change" />
         <jhi-exercise-group-timeline-lock #variantLock [exercise]="modelingExercise" (exerciseChange)="modelingExercise = $event" />
         <button type="submit" style="display: none" (click)="handleEnterKeyNavigation($event)"></button>

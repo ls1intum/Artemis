@@ -174,7 +174,7 @@
  * Labels give way to icons. They are hidden the accessible way, not with `display: none`, so an icon-only button keeps its
  * name for screen readers and for tests that query by role.
  */
-@container page-bottom-bar (max-width: 42rem) {
+@container page-bottom-bar (max-width: 48rem) {
     .page-bottom-bar .page-bottom-bar-label,
     .page-bottom-bar .jhi-btn__title {
         position: absolute;
@@ -187,10 +187,11 @@
 }
 
 /*
- * Controls that are optional leave a phone-sized bar. The class is repeated to outrank the `display` of a component host,
+ * Information that is only shown when there is room, such as the save status of a quiz, leaves a narrow bar. Never mark a control the
+ * user needs and cannot reach another way: a hidden control that is part of a form still takes part in its validation. The class is repeated to outrank the `display` of a component host,
  * which Angular compiles to a tag plus an attribute.
  */
-@container page-bottom-bar (max-width: 26rem) {
+@container page-bottom-bar (max-width: 40rem) {
     /* stylelint-disable-next-line no-duplicate-selectors */
     .page-bottom-bar-optional.page-bottom-bar-optional {
         display: none;

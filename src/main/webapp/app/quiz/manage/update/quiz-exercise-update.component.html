@@ -430,16 +430,15 @@
         @if (quizExercise().isEditable || !quizExercise().id) {
             <div class="page-bottom-bar" data-testid="form-footer">
                 @if (!isExamMode()) {
-                    <div class="flex min-w-0 max-w-full items-center gap-1">
+                    <div class="flex shrink-0 items-center gap-1">
                         <jhi-switch-edit-mode-button
-                            class="min-w-0"
                             [buttonSize]="ButtonSize.SMALL"
                             [isSimpleMode]="editorMode.simple()"
                             [disabled]="false"
                             (switchEditMode)="editorMode.switchEditMode()"
                         />
                         <jhi-help-icon
-                            class="shrink-0"
+                            class="page-bottom-bar-optional shrink-0"
                             [text]="editorMode.simple() ? 'artemisApp.programmingExercise.home.advancedModeTooltip' : 'artemisApp.programmingExercise.home.simpleModeTooltip'"
                         />
                     </div>
@@ -473,7 +472,7 @@
                         </span>
                     }
                 </div>
-                <div class="ms-auto flex min-w-0 shrink-0 items-center gap-2">
+                <div class="ms-auto flex min-w-0 items-center gap-2">
                     @if (!isExamMode() && quizExercise().id) {
                         <input
                             [attr.aria-label]="'artemisApp.exercise.notificationText' | artemisTranslate"
@@ -482,7 +481,7 @@
                             placeholder="{{ 'artemisApp.exercise.notificationText' | artemisTranslate }}"
                             tumAetUiInput
                             tumAetUiInputSize="small"
-                            class="page-bottom-bar-optional min-w-20 max-w-80 shrink"
+                            class="min-w-16 max-w-80 shrink [&_input]:w-full"
                             name="notificationText"
                             id="field_notification_text"
                             [(ngModel)]="notificationText"
@@ -526,7 +525,7 @@
                         tumAetUiButton
                         severity="primary"
                         size="small"
-                        class="aria-disabled:opacity-60"
+                        class="shrink-0 aria-disabled:opacity-60"
                         (click)="onSaveClick()"
                         [tumAetUiTooltip]="saveBlockedReasons()"
                         [tumAetUiTooltipDescribesHost]="false"
@@ -534,7 +533,7 @@
                         [attr.aria-describedby]="isSaveTooltipDisabled() ? null : saveReasonsId"
                     >
                         <fa-icon [icon]="faFloppyDisk" class="me-1" />
-                        <span jhiTranslate="entity.action.save"></span>
+                        <span class="page-bottom-bar-label" jhiTranslate="entity.action.save"></span>
                     </button>
                 </div>
             </div>

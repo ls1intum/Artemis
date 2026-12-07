@@ -1,5 +1,5 @@
 <form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm">
-    <div class="page-scroll-layout__content">
+    <div class="page-scroll-layout__content" cdkScrollable>
         <jhi-exercise-group-timeline-lock #variantLock [exercise]="fileUploadExercise()" (exerciseChange)="exerciseState.set($event)" />
         <div class="flex items-center gap-2">
             @if (fileUploadExercise().id && !isImport()) {

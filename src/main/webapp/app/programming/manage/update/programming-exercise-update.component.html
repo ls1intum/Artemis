@@ -1,5 +1,5 @@
-<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="isEventInsideTextArea($event)">
-    <div class="page-scroll-layout__content">
+<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm" (keydown.enter)="allowEnter($event)">
+    <div class="page-scroll-layout__content" cdkScrollable>
         <div class="flex items-center gap-2">
             @if (!importing() && !programmingExercise.id) {
                 <h2 id="jhi-programming-exercise-heading-create" jhiTranslate="artemisApp.programmingExercise.home.createLabel"></h2>
