@@ -335,6 +335,23 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(query('pool-edit-7')).not.toBeNull();
     });
 
+    it('should keep the editor and its draft while the question is folded and unfolded again', () => {
+        setup(view(), true, 1);
+        query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+        const editor = fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance;
+
+        change({ item: view({}, { collapsed: true }) });
+
+        expect(fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance).toBe(editor);
+        expect(query('pool-item-body-7').nativeElement.classList).toContain('hidden');
+
+        change({ item: view({}, { collapsed: false }) });
+
+        expect(fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance).toBe(editor);
+        expect(query('pool-item-body-7').nativeElement.classList).not.toContain('hidden');
+    });
+
     it('should offer to edit an excluded question but neither edits nor exclusions without review rights', () => {
         setup(view({ reviewState: 'EXCLUDED' }), true, 1);
         expect(query('pool-edit-7')).not.toBeNull();

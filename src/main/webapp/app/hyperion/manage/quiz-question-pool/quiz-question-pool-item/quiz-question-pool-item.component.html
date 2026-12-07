@@ -60,9 +60,11 @@
                     }
                 </div>
             }
-        } @else {
+        }
+        <!-- While an edit is open, folding hides the body instead of removing it, so that the editor keeps its draft. -->
+        @if (!view.collapsed || editing()) {
             <!-- The student view scrolls sideways rather than reach beyond the item when its table of options is wider than a phone. -->
-            <div class="min-w-0 flex-1 overflow-x-auto" [id]="bodyId" [attr.data-testid]="'pool-item-body-' + question.id">
+            <div class="min-w-0 flex-1 overflow-x-auto" [class.hidden]="view.collapsed" [id]="bodyId" [attr.data-testid]="'pool-item-body-' + question.id">
                 @if (editing() && courseId(); as editCourseId) {
                     <jhi-quiz-question-pool-item-editor [courseId]="editCourseId" [question]="question" (saved)="onSaved($event)" (cancelled)="stopEditing()" />
                 } @else if (studentQuestion(); as studentView) {

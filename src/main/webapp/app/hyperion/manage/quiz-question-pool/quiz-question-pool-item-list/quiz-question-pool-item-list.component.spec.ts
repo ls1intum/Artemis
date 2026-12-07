@@ -5,6 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { QuizQuestionPoolItemListComponent } from './quiz-question-pool-item-list.component';
 import { QuizQuestionPoolItemComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-item/quiz-question-pool-item.component';
+import { QuizQuestionPoolItemEditorComponent } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool-item-editor/quiz-question-pool-item-editor.component';
 import { QuizQuestionPoolService } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.service';
 import { PoolQuestion, PoolReviewState } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
@@ -77,6 +78,21 @@ describe('QuizQuestionPoolItemListComponent', () => {
         expect(query('pool-excluded-2')).not.toBeNull();
         expect(query('pool-excluded-1')).toBeNull();
         expect(query('section')).toBeNull();
+    });
+
+    it('should keep an open edit and its draft when all questions are collapsed and expanded again', () => {
+        setup();
+        set('courseId', 1);
+        const item = fixture.debugElement.query(By.directive(QuizQuestionPoolItemComponent)).componentInstance as QuizQuestionPoolItemComponent;
+        item.startEditing();
+        fixture.detectChanges();
+        const editor = fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance;
+
+        // "Collapse all" folds every question of the list, "Expand all" unfolds them again
+        set('collapsedIds', new Set([1, 2, 3]));
+        set('collapsedIds', new Set());
+
+        expect(fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance).toBe(editor);
     });
 
     it('should exclude a question in use, include an excluded one again and hide the buttons without review rights', () => {
