@@ -607,7 +607,7 @@ describe('ProgrammingExerciseUpdateComponent', () => {
         it('asks before the page is left while the security policies have unsaved changes', () => {
             fixture.detectChanges();
             comp.sandboxCardAvailable.set(true);
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
             expect(comp.canDeactivate()).toBe(true);
 
