@@ -58,7 +58,7 @@ public interface TextBlockCleanupRepository extends ArtemisJpaRepository<TextBlo
     @Query("""
             SELECT COUNT(tb)
             FROM TextBlock tb
-               WHERE tb.feedback.id IN (
+            WHERE tb.feedback.id IN (
                    SELECT f.id
                    FROM Feedback f
                        LEFT JOIN f.result r

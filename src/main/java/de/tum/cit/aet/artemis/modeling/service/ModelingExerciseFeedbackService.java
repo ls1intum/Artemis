@@ -59,7 +59,7 @@ public class ModelingExerciseFeedbackService {
     }
 
     /**
-     * Asynchronously triggers non-graded Athena feedback for a modeling submission in a test exam.
+     * Asynchronously triggers non-graded Athena feedback for a modeling submission in a practice exam.
      * <p>
      * The submission is the one the caller validated, not a freshly read one: test runs of the same exercise share a
      * participation, so re-reading it here could pick up an answer another run saved in the meantime.
@@ -68,7 +68,7 @@ public class ModelingExerciseFeedbackService {
      * @param modelingExercise the modeling exercise
      * @param submission       the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForTestExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
         if (this.athenaFeedbackApi.isEmpty()) {
             return;
         }
@@ -90,7 +90,7 @@ public class ModelingExerciseFeedbackService {
             scheduleFeedback(modelingSubmission, participation, modelingExercise, requestingUser);
         }
         catch (BadRequestAlertException duplicateOrLimit) {
-            log.debug("Skipping duplicate or rate-limited test-exam feedback for submission {}", submission.getId());
+            log.debug("Skipping duplicate or rate-limited practice-exam feedback for submission {}", submission.getId());
         }
     }
 

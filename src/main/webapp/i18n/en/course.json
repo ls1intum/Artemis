@@ -150,6 +150,7 @@
                 "tutorialGroups": "Tutorial Groups",
                 "faqs": "FAQs",
                 "success": "Successfully imported course material",
+                "noneImported": "No course material was imported.",
                 "partialSuccess": "Course material was imported, but some items failed: {{ errors }}",
                 "noOptionsSelected": "Please select at least one option to import"
             },
@@ -512,6 +513,43 @@
             "quickActions": {
                 "title": "Quick Actions",
                 "description": "Manage your course content and participants at a glance."
+            },
+            "preparation": {
+                "title": "Prepare your first class",
+                "dismiss": "Show course overview",
+                "share": "Upload PDFs",
+                "create": "Create an assignment or quiz",
+                "reuse": "Import course material",
+                "settings": "Course settings",
+                "wizard": "Setup wizard",
+                "loading": "Checking course content…",
+                "loadError": "Course content could not be loaded.",
+                "retry": "Try again",
+                "noUnits": "This lecture has no materials yet. Open it to add content.",
+                "scheduled": "Scheduled for {{ date }}.",
+                "released": "Released to enrolled students.",
+                "releasedInArtemis": "Released in Artemis.",
+                "releasedVariant": "Released in its variant group. Students can choose this version.",
+                "releasedLti": "Released in Artemis. Share the launch link in your learning platform.",
+                "hidden": "Hidden from students.",
+                "courseStarts": "The course appears on student dashboards from {{ date }}.",
+                "importedMaterial": "Imported course material",
+                "itemUnavailable": "This item is no longer available.",
+                "uploadedPdfs": "Uploaded PDFs",
+                "checkAccess": "Student access",
+                "manageStudents": "Manage students",
+                "checkLti": "Review LTI settings",
+                "registrationLink": "Student enrollment link",
+                "checkEnrollment": "Enrollment settings",
+                "access": {
+                    "staff": "Course staff enroll students.",
+                    "lti": "Students join through links in your learning platform.",
+                    "ltiUnconfigured": "Connect a learning platform to share LTI launch links.",
+                    "ltiUnavailable": "LTI is unavailable. Contact your Artemis administrator or choose another enrollment option.",
+                    "selfOpen": "Self-enrollment is open for eligible students.",
+                    "selfScheduled": "Self-enrollment opens on {{ start }}.",
+                    "selfClosed": "Self-enrollment closed on {{ end }}."
+                }
             },
             "onboarding": {
                 "title": "Course Setup Wizard",
