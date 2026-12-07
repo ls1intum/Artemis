@@ -862,6 +862,26 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_reportsNoUnavailableGeneratorWhenItAnsweredBeforeTheCallAskedOnceMoreFailed() {
+        // the generator answers cut off, and the call asked once more fails, each time
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
+        AtomicInteger calls = new AtomicInteger();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() % 2 == 1) {
+                return new ChatResponse(
+                        List.of(new Generation(new AssistantMessage("{ \"questions\": [ { \"title\": \"Alp"), ChatGenerationMetadata.builder().finishReason("LENGTH").build())));
+            }
+            throw new IllegalStateException("timeout");
+        });
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, service.tryStart(5L));
+
+        assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.COMPLETED);
+    }
+
+    @Test
     void build_endsAsUnavailableWhenEveryGenerationCallOfTheBuildFailed() {
         // Fewer batches than the limit of failed batches in a row are left, and every call of the build fails: the generator is down, not the material hard to ask about.
         List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);

@@ -1218,6 +1218,8 @@ public class HyperionQuizQuestionPoolBuildService {
         try {
             answer = askGenerator(course, userId, systemPrompt, userPrompt, leaseKept);
             if (answer.reading() == Reading.EMPTY || answer.reading() == Reading.CUT_OFF) {
+                // The generator answered, so a failure of the call asked once more does not say that it is unavailable.
+                counters.callAnswered();
                 // A reasoning model sometimes spends its whole answer on reasoning and returns no text; the same prompt usually succeeds when asked once more.
                 log.info("Quiz question pool of course [{}]: the generation answer for lecture unit [{}] was {}; asking once more", course.getId(), first.getLectureUnitId(),
                         answer.reading());
