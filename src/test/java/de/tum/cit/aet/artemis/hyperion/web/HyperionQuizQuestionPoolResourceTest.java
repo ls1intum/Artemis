@@ -1730,6 +1730,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         expectDefect(multiple, edit("While loops", 0), "CORRECT_COUNT").andExpect(jsonPath("$.params.minCorrectOptions").value(2))
                 .andExpect(jsonPath("$.params.maxCorrectOptions").value(3));
         expectDefect(multiple, edit("While loops", 0, 1, 2, 3), "CORRECT_COUNT");
+        assertThat(itemRepository.findAllById(List.of(single.getId(), multiple.getId()))).extracting(QuizQuestionPoolItem::getId).containsExactlyInAnyOrder(single.getId(),
+                multiple.getId());
         assertThat(itemRepository.findAllById(List.of(single.getId(), multiple.getId()))).allSatisfy(item -> {
             assertThat(item.getEditedAt()).isNull();
             assertThat(item.getOriginalQuestion()).isNull();
