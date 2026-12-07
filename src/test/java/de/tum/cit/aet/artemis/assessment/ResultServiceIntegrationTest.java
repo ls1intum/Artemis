@@ -39,6 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.Feedback;
+import de.tum.cit.aet.artemis.assessment.domain.FeedbackSeverity;
 import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
@@ -984,6 +985,7 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         feedback.put("type", "MANUAL");
         feedback.put("text", "external feedback");
         feedback.put("detailText", "well done");
+        feedback.put("severity", "high");
         feedback.put("positive", true);
         feedback.put("credits", 100);
 
@@ -1003,6 +1005,7 @@ class ResultServiceIntegrationTest extends AbstractSpringIntegrationLocalCILocal
         assertThat(persistedFeedback.getCredits()).isEqualTo(100);
         assertThat(persistedFeedback.isPositive()).isTrue();
         assertThat(persistedFeedback.getType()).isEqualTo(FeedbackType.MANUAL);
+        assertThat(persistedFeedback.getSeverity()).isEqualTo(FeedbackSeverity.HIGH);
         assertThat(feedbackRepository.findByResult(persistedResult)).hasSize(1);
     }
 
