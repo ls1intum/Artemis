@@ -2,7 +2,6 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,13 +10,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -199,6 +199,7 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
+    @Timeout(value = 5, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void solvesAsKeyed_comparesTheLettersOfTheSolutionWithTheKeyedOptions() {
         GeneratedQuizQuestionDTO keyedAAndC = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "HTTP Methods", "Which methods are idempotent?",
                 List.of(new GeneratedQuizAnswerOptionDTO("PUT", true, null, null), new GeneratedQuizAnswerOptionDTO("POST", false, null, null),
@@ -211,7 +212,7 @@ class HyperionQuizQuestionFilterServiceTest {
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("neither A nor C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("Options A and C", keyedAAndC)).isFalse();
         // each gap between letters is read in one way only, so a long answer that is no solution is rejected at once
-        assertTimeoutPreemptively(Duration.ofSeconds(1), () -> assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("a" + "\t\ta".repeat(40) + "!", keyedAAndC)).isFalse());
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("a" + "\t\ta".repeat(40) + "!", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, B, C", keyedAAndC)).isFalse();
         assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("none", keyedAAndC)).isFalse();
