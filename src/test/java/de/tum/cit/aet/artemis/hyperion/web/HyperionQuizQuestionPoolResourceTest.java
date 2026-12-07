@@ -179,6 +179,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     /** A question of a filter prompt: its position and its title. */
     private static final Pattern FILTERED_QUESTION = Pattern.compile("### Q(\\d+): .*\\n\\n\\*\\*Title:\\*\\* (.*)");
 
+    /** The letters of the options a question of a filter prompt marks correct, as the filter's solution names them. */
+    private static final Pattern KEYED_CORRECT = Pattern.compile("\\*\\*Keyed correct:\\*\\* (.*)");
+
     /** The first line of the page range a generation prompt asks for, when it is a slide line such as {@code p14.1}. */
     private static final Pattern FIRST_SLIDE_LINE_OF_RANGE = Pattern.compile("\\(lines \\[(p\\d+\\.\\d+)\\] to \\[");
 
@@ -1803,9 +1806,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     private static String verdicts(String user) {
         List<String> results = new ArrayList<>();
         Matcher question = FILTERED_QUESTION.matcher(user);
+        Matcher keyed = KEYED_CORRECT.matcher(user);
         while (question.find()) {
             String id = "Q" + question.group(1);
             String title = question.group(2);
+            // the judge solves the question as keyed, so that it accepts the key
+            String solved = keyed.find(question.end()) ? keyed.group(1).strip() : "A";
             if (title.startsWith("Reject")) {
                 results.add("""
                         { "id": "%s", "solved": "B", "verdict": "REJECT", "issues": ["KEY"], "reason": "The key is wrong." }""".formatted(id));
@@ -1822,7 +1828,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             }
             else {
                 results.add("""
-                        { "id": "%s", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" }""".formatted(id));
+                        { "id": "%s", "solved": "%s", "verdict": "ACCEPT", "issues": [], "reason": "" }""".formatted(id, solved));
             }
         }
         return "{ \"results\": [" + String.join(",", results) + "] }";

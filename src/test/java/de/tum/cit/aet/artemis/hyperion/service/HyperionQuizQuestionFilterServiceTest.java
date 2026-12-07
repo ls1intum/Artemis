@@ -167,6 +167,51 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
+    void judge_givesAResultWithAnIdPriorityOverOneWithoutAnIdAtTheSamePosition() {
+        // the result without an ID stands at the position of Q1, which a later result names; it takes no question's place
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                [ { "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q1", "solved": "B", "verdict": "REJECT", "issues": ["KEY"], "reason": "The key is wrong." } ]"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(verdicts.getFirst().outcome()).isEqualTo(Outcome.REJECT);
+        assertThat(verdicts.get(1)).isNull();
+    }
+
+    @Test
+    void judge_givesNoVerdictForAnAcceptanceWhoseSolutionIsNotTheKey() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                { "results": [
+                  { "id": "Q1", "solved": "B", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q2", "solved": "", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q3", "solved": "a", "verdict": "ACCEPT", "issues": [], "reason": "" }
+                ] }"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate(), candidate()), () -> true);
+
+        // the questions are keyed A: an acceptance of B or of no readable solution is judged again
+        assertThat(verdicts.get(0)).isNull();
+        assertThat(verdicts.get(1)).isNull();
+        assertThat(verdicts.get(2).outcome()).isEqualTo(Outcome.ACCEPT);
+    }
+
+    @Test
+    void solvesAsKeyed_comparesTheLettersOfTheSolutionWithTheKeyedOptions() {
+        GeneratedQuizQuestionDTO keyedAAndC = new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "HTTP Methods", "Which methods are idempotent?",
+                List.of(new GeneratedQuizAnswerOptionDTO("PUT", true, null, null), new GeneratedQuizAnswerOptionDTO("POST", false, null, null),
+                        new GeneratedQuizAnswerOptionDTO("DELETE", true, null, null), new GeneratedQuizAnswerOptionDTO("PATCH", false, null, null)),
+                null, null);
+
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, C", keyedAAndC)).isTrue();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("C and A", keyedAAndC)).isTrue();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A", keyedAAndC)).isFalse();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("A, B, C", keyedAAndC)).isFalse();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed("none", keyedAAndC)).isFalse();
+        assertThat(HyperionQuizQuestionFilterService.solvesAsKeyed(null, keyedAAndC)).isFalse();
+    }
+
+    @Test
     void judge_takesAResultWithoutAnIdForItsPosition() {
         when(chatModel.call(any(Prompt.class))).thenReturn(response(
                 """

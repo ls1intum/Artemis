@@ -14,9 +14,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -90,6 +92,12 @@ public class HyperionQuizQuestionFilterService {
 
     /** The letters the prompt labels the options of a question with. */
     private static final String OPTION_LETTERS = "ABCDEFGH";
+
+    /** A letter of an option standing alone in a result's solution, such as both letters of {@code A, C} and none of {@code and}. */
+    private static final Pattern SOLVED_LETTER = Pattern.compile("(?<![\\p{L}])[A-Ha-h](?![\\p{L}])");
+
+    /** A solution that finds no option correct. */
+    private static final Pattern NO_OPTION = Pattern.compile("(?i)none|keine?|-");
 
     /** A question's ID as the prompt gives it, {@code Q} and its position counted from 1. */
     private static final Pattern QUESTION_ID = Pattern.compile("[Qq]\\s*(\\d{1,2})");
@@ -211,14 +219,23 @@ public class HyperionQuizQuestionFilterService {
             log.info("Quiz question pool of course [{}]: the filter answer was read as {}", course.getId(), answer.reading());
         }
         List<ResultOutput> results = answer.output().results();
-        for (int position = 0; position < results.size(); position++) {
-            ResultOutput result = results.get(position);
-            if (result == null) {
-                continue;
-            }
-            int index = indexOf(result.id(), position);
-            Optional<Verdict> verdict = verdictOf(result);
-            if (index >= 0 && index < candidates.size() && verdicts.get(index) == null && verdict.isPresent()) {
+        // the results with an ID first, so that a result without one never takes the place of a question that a result names
+        for (boolean withId : List.of(true, false)) {
+            for (int position = 0; position < results.size(); position++) {
+                ResultOutput result = results.get(position);
+                if (result == null || (result.id() != null && !result.id().isBlank()) != withId) {
+                    continue;
+                }
+                int index = indexOf(result.id(), position);
+                Optional<Verdict> verdict = verdictOf(result);
+                if (index < 0 || index >= candidates.size() || verdicts.get(index) != null || verdict.isEmpty()) {
+                    continue;
+                }
+                if (verdict.get().outcome() == Outcome.ACCEPT && !solvesAsKeyed(result.solved(), candidates.get(index).question())) {
+                    // an acceptance of a key the judge did not find correct is no verdict; the question is judged again
+                    log.info("Quiz question pool of course [{}]: the filter accepted question {} but solved it as {}", course.getId(), index + 1, result.solved());
+                    continue;
+                }
                 verdicts.set(index, verdict.get());
             }
         }
@@ -307,6 +324,27 @@ public class HyperionQuizQuestionFilterService {
 
     private static String characters(IntSummaryStatistics lengths) {
         return lengths.getMin() == lengths.getMax() ? lengths.getMin() + " characters" : lengths.getMin() + " to " + lengths.getMax() + " characters";
+    }
+
+    /**
+     * Whether the letters a result found correct, such as {@code A} or {@code A, C}, or {@code none}, are the letters of the options the question
+     * marks correct, in the order the prompt lists the options. A solution without readable letters does not match.
+     */
+    static boolean solvesAsKeyed(@Nullable String solved, GeneratedQuizQuestionDTO question) {
+        if (solved == null || solved.isBlank()) {
+            return false;
+        }
+        Set<String> keyed = new TreeSet<>();
+        for (int option = 0; option < question.options().size(); option++) {
+            if (question.options().get(option).correct()) {
+                keyed.add(String.valueOf(OPTION_LETTERS.charAt(option)));
+            }
+        }
+        Set<String> letters = SOLVED_LETTER.matcher(solved).results().map(match -> match.group().toUpperCase(Locale.ROOT)).collect(Collectors.toCollection(TreeSet::new));
+        if (letters.isEmpty()) {
+            return keyed.isEmpty() && NO_OPTION.matcher(solved.strip()).matches();
+        }
+        return letters.equals(keyed);
     }
 
     /**
