@@ -131,7 +131,8 @@ class AresTestSourcesTest {
     @ParameterizedTest
     @ValueSource(strings = { "@ExtendWith(de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class)",
             "import de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension;\n@ExtendWith(JupiterSecurityExtension.class)",
-            JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)" })
+            JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)", "@ExtendWith(de.tum.cit.ase.ares.api.jupiter . /* Ares */ JupiterSecurityExtension.class)",
+            "@ExtendWith({ Other.class, de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class })" })
     void registeringTheSecurityExtensionDirectlyIsUnsupported(String registration) {
         AresTestSources.Summary summary = analyze("package de.example;\n\n" + registration + "\nclass SortingTest {\n}\n");
 
@@ -140,7 +141,7 @@ class AresTestSourcesTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "@ExtendWith(JupiterSecurityExtension.class)", JUPITER_IMPORT + "@ExtendWith(de.example.JupiterSecurityExtension.class)",
-            JUPITER_IMPORT + "@ExtendWith(MyJupiterSecurityExtension.class)",
+            JUPITER_IMPORT + "@ExtendWith(MyJupiterSecurityExtension.class)", JUPITER_IMPORT + "@ExtendWith(de.example . JupiterSecurityExtension.class)",
             JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)\nclass JupiterSecurityExtension {\n}\n" })
     void anotherExtensionOfTheSameNameIsNoRegistration(String registration) {
         AresTestSources.Summary summary = analyze("package de.example;\n\n" + registration + "\nclass SortingTest {\n}\n");

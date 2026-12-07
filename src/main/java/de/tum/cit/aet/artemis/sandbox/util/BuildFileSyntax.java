@@ -27,8 +27,13 @@ final class BuildFileSyntax {
 
     private static final String ARES_1_ARTIFACT = "artemis-java-test-sandbox";
 
-    /** The Ares 1 library in a Gradle dependency, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} or {@code name: 'artemis-java-test-sandbox'}. */
-    private static final Pattern GRADLE_ARES_1_DEPENDENCY = Pattern.compile("[:'\"]\\s*+" + ARES_1_ARTIFACT + "\\s*+[:'\"]");
+    /**
+     * The Ares 1 library in the notation of a Gradle dependency: the artifact of a coordinate, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'},
+     * also one a variable holds, or a {@code name:} argument, e.g. {@code name: 'artemis-java-test-sandbox'}. The bare name in another string, e.g. in
+     * {@code println 'artemis-java-test-sandbox'}, declares no dependency.
+     */
+    private static final Pattern GRADLE_ARES_1_DEPENDENCY = Pattern
+            .compile("(?:['\"][^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$])name\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
 
     /** The Ares 1 library as the artifact of a Maven dependency. */
     private static final Pattern MAVEN_ARES_1_DEPENDENCY = Pattern.compile("<artifactId>\\s*+" + ARES_1_ARTIFACT + "\\s*+</artifactId>");
@@ -36,21 +41,31 @@ final class BuildFileSyntax {
     /** The keywords and types right before a Gradle variable that declare it, e.g. {@code def} in {@code def aresVersion = '2.3.0'}. */
     private static final Set<String> GRADLE_DECLARATION_WORDS = Set.of("def", "var", "final", "String", "Object");
 
-    /** A closed Gradle block comment, e.g. {@code /* Ares 2 *}{@code /}, also one that spans several lines. */
-    private static final String GRADLE_BLOCK_COMMENT = "/\\*(?:[^*]|\\*(?!/))*+\\*/";
+    /** A Gradle comment: a closed block comment, e.g. {@code /* Ares 2 *}{@code /}, also one that spans several lines, or a line comment. */
+    private static final String GRADLE_COMMENT = "/\\*(?:[^*]|\\*(?!/))*+\\*/|//[^\\r\\n]*+";
 
     /**
-     * The Ares version as a complete string literal on the right of {@code aresVersion =}, e.g. {@code aresVersion = '2.2.1'}. An expression such as
-     * {@code '2.2' + '.1'} or an interpolation such as {@code "${base}.1"} pins no version Artemis could read or replace, so it is no pin. Block comments
-     * after the literal are skipped, so {@code '2.2.' /* note *}{@code / + '1'} is an expression as well.
+     * The Ares version as a complete string literal on the right of {@code aresVersion =}, e.g. {@code aresVersion = '2.2.1'}, matched on the build file
+     * whose comments are blanked, so a comment before or after the {@code =} or after the literal separates tokens like whitespace. An expression such as
+     * {@code '2.2' + '.1'} or an interpolation such as {@code "${base}.1"} pins no version Artemis could read or replace, so it is no pin, and neither is
+     * {@code '2.2.' /* note *}{@code / + '1'}.
      */
-    private static final Pattern GRADLE_ARES_VERSION = Pattern
-            .compile("(?<!\\p{javaJavaIdentifierPart})(aresVersion\\s*=\\s*['\"])([^'\"$]+)(['\"])(?=(?:[ \\t]|" + GRADLE_BLOCK_COMMENT + ")*+(?:[;}\\r\\n]|//|$))");
+    private static final Pattern GRADLE_ARES_VERSION_IN_CODE = Pattern
+            .compile("(?<!\\p{javaJavaIdentifierPart})aresVersion\\s*+=\\s*+['\"][^'\"$]++['\"](?=[ \\t]*+(?:[;}\\r\\n]|$))");
+
+    /**
+     * A match of {@link #GRADLE_ARES_VERSION_IN_CODE} as written, with its comments, so that replacing the version keeps them: the assignment up to the
+     * opening quote, the version and the closing quote.
+     */
+    private static final Pattern GRADLE_ARES_VERSION = Pattern.compile("(aresVersion(?:\\s|" + GRADLE_COMMENT + ")*+=(?:\\s|" + GRADLE_COMMENT + ")*+['\"])([^'\"$]++)(['\"])");
 
     /** The Ares version as the text of {@code <ares.version>}; a reference to another property, e.g. {@code ${base.version}}, is no pin. */
     private static final Pattern MAVEN_ARES_VERSION = Pattern.compile("(<ares\\.version\\s*+>)([^<$]+)(</ares\\.version\\s*+>)");
 
-    /** Any assignment of the Ares version in Gradle, whatever its value, e.g. also {@code aresVersion = "${base}.1"}; {@code ==} compares and is none. */
+    /**
+     * Any assignment of the Ares version in Gradle, whatever its value, e.g. also {@code aresVersion = "${base}.1"}, matched on the build file whose comments
+     * are blanked; {@code ==} compares and is none.
+     */
     private static final Pattern GRADLE_ARES_VERSION_ASSIGNMENT = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})aresVersion\\s*+=(?!=)");
 
     /**
@@ -111,14 +126,25 @@ final class BuildFileSyntax {
      */
     static List<MatchResult> aresVersionPins(String content, BuildTool buildTool) {
         boolean gradle = buildTool == BuildTool.GRADLE;
+        String code = gradle ? withoutMarked(content, gradleComments(content)) : content;
         // The literal is matched only where the build reads an assignment, so a pin-shaped line in a comment is not followed to the end of the comment.
-        Matcher literal = (gradle ? GRADLE_ARES_VERSION : MAVEN_ARES_VERSION).matcher(content).useTransparentBounds(true);
+        Matcher literal = (gradle ? GRADLE_ARES_VERSION_IN_CODE : MAVEN_ARES_VERSION).matcher(code).useTransparentBounds(true);
+        Matcher asWritten = GRADLE_ARES_VERSION.matcher(content);
         List<MatchResult> pins = new ArrayList<>();
-        for (int start : assignments(content, gradle, readByTheBuild(content, gradle)).toArray()) {
-            if (!literal.region(start, content.length()).lookingAt()) {
+        for (int start : assignments(code, gradle, readByTheBuild(content, gradle)).toArray()) {
+            if (!literal.region(start, code.length()).lookingAt()) {
                 return List.of();
             }
-            pins.add(literal.toMatchResult());
+            if (!gradle) {
+                pins.add(literal.toMatchResult());
+            }
+            // The pin as written ends where the one in the code does, so its comments are read only once.
+            else if (asWritten.region(start, literal.end()).matches()) {
+                pins.add(asWritten.toMatchResult());
+            }
+            else {
+                return List.of();
+            }
         }
         // Pins of different versions leave open which one the dependency reads, e.g. after a later assignment of project.ext.aresVersion.
         boolean oneVersion = pins.stream().map(pin -> pin.group(2).trim()).distinct().count() <= 1;
@@ -130,14 +156,15 @@ final class BuildFileSyntax {
      *         {@code aresVersion = "${base}.1"} or two pins of different versions
      */
     static boolean assignsGradleAresVersion(String gradleBuild) {
-        return assignments(gradleBuild, true, readByTheBuild(gradleBuild, true)).findAny().isPresent();
+        return assignments(withoutMarked(gradleBuild, gradleComments(gradleBuild)), true, readByTheBuild(gradleBuild, true)).findAny().isPresent();
     }
 
     /**
+     * @param code the build file, for Gradle with its comments blanked
      * @return the offsets of the assignments of the Ares version that the build reads, whatever their value
      */
-    private static IntStream assignments(String content, boolean gradle, IntPredicate counts) {
-        return (gradle ? GRADLE_ARES_VERSION_ASSIGNMENT : MAVEN_ARES_VERSION_DEFINITION).matcher(content).results().mapToInt(MatchResult::start).filter(counts);
+    private static IntStream assignments(String code, boolean gradle, IntPredicate counts) {
+        return (gradle ? GRADLE_ARES_VERSION_ASSIGNMENT : MAVEN_ARES_VERSION_DEFINITION).matcher(code).results().mapToInt(MatchResult::start).filter(counts);
     }
 
     /**
