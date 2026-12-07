@@ -252,7 +252,8 @@ public class HyperionQuizQuestionPoolPlanService {
     /**
      * Deletes the items of the groundable lecture units whose competencies all lost their link to the unit, such as when the unit moved to
      * another competency: no draw takes them, yet they fill the unit's cells, so the build generates them anew for the competencies the unit
-     * is linked to now. Items that assess no competency yet, such as pending ones, stay.
+     * is linked to now. A generated question that assesses no competency any more, as after the only competency it assessed was deleted, goes as
+     * well; pending items, which assess no competency yet, stay.
      *
      * @param courseId           the course
      * @param linkedCompetencies the competencies of every groundable lecture unit, by lecture unit
@@ -260,9 +261,12 @@ public class HyperionQuizQuestionPoolPlanService {
     private void deleteItemsOfUnlinkedCompetencies(long courseId, Map<Long, Set<Long>> linkedCompetencies) {
         Map<Long, List<QuizQuestionPoolItemUnitCompetencyDTO>> competenciesByItem = itemRepository.findCompetenciesOfItemsByCourseId(courseId).stream()
                 .filter(row -> linkedCompetencies.containsKey(row.lectureUnitId())).collect(Collectors.groupingBy(QuizQuestionPoolItemUnitCompetencyDTO::itemId));
-        List<Long> unlinked = competenciesByItem.entrySet().stream()
+        List<Long> unlinked = new ArrayList<>(competenciesByItem.entrySet().stream()
                 .filter(item -> item.getValue().stream().noneMatch(row -> linkedCompetencies.get(row.lectureUnitId()).contains(row.competencyId()))).map(Map.Entry::getKey)
-                .toList();
+                .toList());
+        if (!linkedCompetencies.isEmpty()) {
+            unlinked.addAll(itemRepository.findIdsOfQuestionsWithoutCompetencies(courseId, linkedCompetencies.keySet()));
+        }
         if (!unlinked.isEmpty()) {
             int deleted = itemRepository.deleteAllByIdIn(unlinked);
             log.info("Quiz question pool of course [{}]: {} items whose competencies are no longer linked to their lecture unit deleted", courseId, deleted);

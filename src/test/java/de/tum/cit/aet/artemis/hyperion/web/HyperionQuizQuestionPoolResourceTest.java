@@ -1524,6 +1524,33 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldGenerateAQuestionAgainWhoseOnlyCompetencyIsDeletedWhileItsUnitStaysLinkedToAnother() {
+        // the unit is linked to the first competency and to another one, and its question assesses only the other one
+        Competency deleted = competencyUtilService.createCompetency(courseRepository.findByIdElseThrow(courseId), "deleted");
+        competencyUtilService.linkLectureUnitToCompetency(deleted, firstTextUnit);
+        QuizQuestionPoolItem question = saveItemInUse(SINGLE_CHOICE, 0);
+        question.setCompetencyIds(Set.of(deleted.getId()));
+        itemRepository.save(question);
+        // deleting that competency removes its links and, with them, the only competency of the question
+        transactionTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update("DELETE FROM competency_lecture_unit WHERE competency_id = ?", deleted.getId());
+            jdbcTemplate.update("DELETE FROM competency WHERE id = ?", deleted.getId());
+        });
+
+        String leaseToken = buildService.tryStart(courseId);
+        try {
+            buildService.enqueue(courseRepository.findByIdElseThrow(courseId), leaseToken);
+        }
+        finally {
+            buildService.release(courseId, leaseToken);
+        }
+
+        // no draw could take the question, yet it filled its cell; it goes, so the build generates its place anew
+        assertThat(itemRepository.findById(question.getId())).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldListAndDeleteTheQuestionsOfCompetenciesWithinLectureUnitsAndOfLectureUnitsAlone() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         String questions = pool() + "/questions";

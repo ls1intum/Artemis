@@ -314,6 +314,24 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     List<QuizQuestionPoolItemUnitCompetencyDTO> findCompetenciesOfItemsByCourseId(@Param("courseId") long courseId);
 
     /**
+     * Lists the items of the given lecture units that hold a generated question but assess no competency, as after the only competency they
+     * assessed was deleted. Pending items, which assess no competency yet, hold no question.
+     *
+     * @param courseId       the course
+     * @param lectureUnitIds the lecture units
+     * @return the ids of the items
+     */
+    @Query("""
+            SELECT item.id
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND item.lectureUnitId IN :lectureUnitIds
+                AND item.question IS NOT NULL
+                AND item.competencyIds IS EMPTY
+            """)
+    List<Long> findIdsOfQuestionsWithoutCompetencies(@Param("courseId") long courseId, @Param("lectureUnitIds") Collection<Long> lectureUnitIds);
+
+    /**
      * Returns the competencies each of the given items assesses.
      *
      * @param itemIds the items
