@@ -115,6 +115,8 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
 
     private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
 
+    private static final String PROGRESS_STALLED_EVENT = IrisEventType.PROGRESS_STALLED.name().toLowerCase(Locale.ROOT);
+
     private final IrisSettingsService irisSettingsService;
 
     private final UserAiPreferenceService userAiPreferenceService;
@@ -142,9 +144,8 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
     private final IrisCitationService irisCitationService;
 
     /**
-     * Instance-wide kill switch for Artemis' own build-triggered proactive events. Deliberately kept alongside the
-     * per-course setting: this one is checked before any result, course or DB access, so it can stop the whole
-     * mechanism without a settings lookup. Both must be on for a trigger to fire.
+     * Instance-wide kill switch for Artemis' own build-triggered proactive events, kept alongside the per-course
+     * setting. Both must be on for a trigger to fire.
      */
     private final boolean globalLegacyBuildTriggersEnabled;
 
@@ -154,6 +155,8 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
 
     private final IrisSessionPresenceService irisSessionPresenceService;
 
+    private final IrisSolutionReflectionService solutionReflectionService;
+
     public IrisChatSessionService(IrisMessageService irisMessageService, IrisMessageRepository irisMessageRepository, LLMTokenUsageService llmTokenUsageService,
             IrisSettingsService irisSettingsService, IrisChatWebsocketService irisChatWebsocketService, AuthorizationCheckService authCheckService,
             IrisSessionRepository irisSessionRepository, IrisChatSessionRepository irisChatSessionRepository,
@@ -162,7 +165,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
             CourseRepository courseRepository, Optional<LectureRepositoryApi> lectureRepositoryApi, IrisCitationService irisCitationService, MessageSource messageSource,
             IrisChatPipelineExecutionService chatPipelineExecutionService, PyrisJobService pyrisJobService, UserAiPreferenceService userAiPreferenceService,
             IrisProactiveProperties proactiveProperties, UserRepository userRepository, CourseNotificationService courseNotificationService,
-            IrisSessionPresenceService irisSessionPresenceService) {
+            IrisSessionPresenceService irisSessionPresenceService, IrisSolutionReflectionService solutionReflectionService) {
         super(irisSessionRepository, programmingSubmissionRepository, programmingExerciseStudentParticipationRepository, objectMapper, irisMessageService, irisMessageRepository,
                 irisChatWebsocketService, llmTokenUsageService, Optional.of(irisCitationService), pyrisJobService);
         this.irisSettingsService = irisSettingsService;
@@ -184,6 +187,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         this.userRepository = userRepository;
         this.courseNotificationService = courseNotificationService;
         this.irisSessionPresenceService = irisSessionPresenceService;
+        this.solutionReflectionService = solutionReflectionService;
     }
     // -------------------------------------------------------------------------
     // IrisChatBasedFeatureInterface implementation
@@ -362,7 +366,8 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
 
     /**
      * Handles the new result event for a programming exercise session.
-     * Checks if the build failed or if the student needs intervention based on their score trajectory.
+     * Checks if the build failed or if the student needs intervention based on their score trajectory. A successful build first goes to
+     * {@link IrisSolutionReflectionService#startReflection}, so that a push after a delivered solution starts only one run.
      * <p>
      * Invoked indirectly: {@link de.tum.cit.aet.artemis.iris.service.pyris.PyrisEventService#trigger} republishes
      * the incoming {@link NewResultEvent} via {@link org.springframework.context.ApplicationEventPublisher} so
@@ -372,9 +377,6 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
      */
     @EventListener
     public void handleNewResultEvent(NewResultEvent resultEvent) {
-        if (!globalLegacyBuildTriggersEnabled) {
-            return;
-        }
         var result = resultEvent.getEventObject();
         var participation = result.getSubmission().getParticipation();
 
@@ -395,14 +397,24 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // `enabled()` check. The per-course legacy switch belongs to the same lookup, so it is decided here too.
         var course = exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
         var settings = irisSettingsService.getSettingsForCourse(course);
-        if (!settings.enabled() || !settings.legacyBuildTriggersEffective()) {
+        if (!settings.enabled()) {
             return;
         }
+        boolean legacyTriggers = globalLegacyBuildTriggersEnabled && settings.legacyBuildTriggersEffective();
         if (programmingSubmission.isBuildFailed()) {
-            onBuildFailure(exercise, studentParticipation, programmingSubmission, settings);
+            if (legacyTriggers) {
+                onBuildFailure(exercise, studentParticipation, programmingSubmission, settings);
+            }
+            return;
         }
-        else {
-            onNewResult(exercise, studentParticipation, programmingSubmission, settings);
+        boolean progressStalled = legacyTriggers && progressStalled(studentParticipation);
+        // One push starts one run: a pending reflection takes the result, and Iris handles the stalled progress in that run if the push did not apply the solution.
+        var user = studentParticipation.getStudent().orElseThrow();
+        if (solutionReflectionService.startReflection(result, programmingSubmission, exercise, user, settings, progressStalled ? PROGRESS_STALLED_EVENT : null)) {
+            return;
+        }
+        if (progressStalled) {
+            onProgressStalled(exercise, user, programmingSubmission, settings);
         }
     }
 
@@ -422,8 +434,7 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
                 });
     }
 
-    private void onNewResult(ProgrammingExercise exercise, ProgrammingExerciseStudentParticipation studentParticipation, ProgrammingSubmission latestSubmission,
-            IrisCourseSettings settings) {
+    private boolean progressStalled(ProgrammingExerciseStudentParticipation studentParticipation) {
         // TODO: Reduce this call to the last 5 submissions or sth
         var recentSubmissions = submissionRepository.findAllWithResultsByParticipationIdOrderBySubmissionDateAsc(studentParticipation.getId());
 
@@ -439,26 +450,28 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
             var needsIntervention = needsIntervention(listOfScores);
             if (needsIntervention) {
                 log.info("Scores in the last 3 submissions did not improve for user {}", studentParticipation.getParticipant().getName());
-                var user = studentParticipation.getStudent().orElseThrow();
-                var session = findExerciseSessionOrCourseFallback(exercise, user, PROGRAMMING_EXERCISE_CHAT);
-                if (session.getMode() == COURSE_CHAT) {
-                    applyContextChange(session, PROGRAMMING_EXERCISE_CHAT, exercise.getId(), user);
-                }
-                rateLimitService.checkRateLimitElseThrow(session, user);
-                CompletableFuture.runAsync(() -> chatPipelineExecutionService.execute(session, Optional.of(IrisEventType.PROGRESS_STALLED.name().toLowerCase(Locale.ROOT)),
-                        Optional.of(settings), Optional.of(latestSubmission), Map.of(), List.of())).exceptionally(e -> {
-                            log.error("Error while sending progress stalled message to Iris for user {}", studentParticipation.getParticipant().getName(), e);
-                            return null;
-                        });
             }
+            return needsIntervention;
         }
-        else {
-            log.info("Submission was not successful for user {}", studentParticipation.getParticipant().getName());
-            if (successfulSubmission) {
-                log.info("User {} has already successfully submitted before, so we do not inform Iris about the submission failure",
-                        studentParticipation.getParticipant().getName());
-            }
+        log.info("Submission was not successful for user {}", studentParticipation.getParticipant().getName());
+        if (successfulSubmission) {
+            log.info("User {} has already successfully submitted before, so we do not inform Iris about the submission failure", studentParticipation.getParticipant().getName());
         }
+        return false;
+    }
+
+    private void onProgressStalled(ProgrammingExercise exercise, User user, ProgrammingSubmission latestSubmission, IrisCourseSettings settings) {
+        var session = findExerciseSessionOrCourseFallback(exercise, user, PROGRAMMING_EXERCISE_CHAT);
+        if (session.getMode() == COURSE_CHAT) {
+            applyContextChange(session, PROGRAMMING_EXERCISE_CHAT, exercise.getId(), user);
+        }
+        rateLimitService.checkRateLimitElseThrow(session, user);
+        CompletableFuture.runAsync(
+                () -> chatPipelineExecutionService.execute(session, Optional.of(PROGRESS_STALLED_EVENT), Optional.of(settings), Optional.of(latestSubmission), Map.of(), List.of()))
+                .exceptionally(e -> {
+                    log.error("Error while sending progress stalled message to Iris for user {}", user.getName(), e);
+                    return null;
+                });
     }
 
     private boolean hasOverallImprovement(List<Double> scores, int i, int j) {

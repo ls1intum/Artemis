@@ -65,7 +65,7 @@ class IrisChatSessionServicePartialUpdateTest {
                 JsonObjectMapper.get(), mock(ExerciseRepository.class), mock(SubmissionRepository.class), mock(CourseRepository.class), Optional.<LectureRepositoryApi>empty(),
                 mock(IrisCitationService.class), mock(MessageSource.class), mock(IrisChatPipelineExecutionService.class), mock(PyrisJobService.class),
                 mock(UserAiPreferenceService.class), new IrisProactiveProperties(), mock(UserRepository.class), mock(CourseNotificationService.class),
-                mock(IrisSessionPresenceService.class));
+                mock(IrisSessionPresenceService.class), mock(IrisSolutionReflectionService.class));
     }
 
     @Test

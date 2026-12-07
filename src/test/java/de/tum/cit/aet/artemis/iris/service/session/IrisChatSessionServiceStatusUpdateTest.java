@@ -116,7 +116,8 @@ class IrisChatSessionServiceStatusUpdateTest {
                 mock(ProgrammingExerciseStudentParticipationRepository.class), mock(ProgrammingSubmissionRepository.class), mock(IrisRateLimitService.class),
                 JsonObjectMapper.get(), exerciseRepository, mock(SubmissionRepository.class), mock(CourseRepository.class), Optional.<LectureRepositoryApi>empty(),
                 mock(IrisCitationService.class), mock(MessageSource.class), mock(IrisChatPipelineExecutionService.class), pyrisJobService, mock(UserAiPreferenceService.class),
-                new IrisProactiveProperties(), userRepository, mock(CourseNotificationService.class), mock(IrisSessionPresenceService.class));
+                new IrisProactiveProperties(), userRepository, mock(CourseNotificationService.class), mock(IrisSessionPresenceService.class),
+                mock(IrisSolutionReflectionService.class));
     }
 
     @Test
