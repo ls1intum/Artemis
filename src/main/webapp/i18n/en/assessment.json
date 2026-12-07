@@ -26,6 +26,7 @@
             "assessmentLocked": "Assessment locked by: {{otherUser}}",
             "assessmentLockedComplaintView": "Original Assessor: {{otherUser}}",
             "assessmentLockedCurrentUser": "You have the lock for this assessment",
+            "assessmentLockLost": "Someone else cancelled or took over this assessment. Your changes can no longer be saved. Reload the page to see who holds the assessment now.",
             "assessmentReadOnlyUnhandledComplaint": "There is a complaint for this assessment. Another tutor must respond.",
             "moreFeedbackRequest": "You must respond to the feedback request.",
             "teamComplaint": "You must respond to the complaint.",

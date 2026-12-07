@@ -236,29 +236,48 @@ test.describe('Programming exercise advanced participation', { tag: '@slow' }, (
                 await accountManagementAPIRequests.deleteSshPublicKey();
             });
 
-            for (const sshAlgorithm of [SshEncryptionAlgorithm.rsa, SshEncryptionAlgorithm.ed25519]) {
-                test(`Makes a git submission using SSH with ${sshAlgorithm} key`, async ({ page, programmingExerciseOverview, waitForParticipationBuildToFinish }) => {
-                    test.slow();
-                    const participationId = await programmingExerciseOverview.startParticipation(course.id!, exercise.id!, studentOne);
-                    await programmingExerciseOverview.openCloneMenu(GitCloneMethod.ssh);
-                    await expect(programmingExerciseOverview.getCloneUrlButton()).toBeEnabled();
-                    const sshKeyNotFoundAlert = page.getByTestId('ssh-key-missing-alert');
-                    await expect(sshKeyNotFoundAlert).toBeVisible();
-                    // SSH-setup happens in a separate page context, then we reload the main
-                    // page. Under heavy multi-node CI load the reload-vs-SSH-key-registration
-                    // race occasionally lands the main page on /courses (Angular's
-                    // auth/router fall-back) instead of the exercise route. Navigate to the
-                    // exercise URL explicitly so the subsequent `makeSubmission` reliably
-                    // finds the code button. A direct goto is idempotent — it costs ~200ms on
-                    // the happy path and eliminates the drift-recovery branch.
-                    const exerciseUrl = `/courses/${course.id}/exercises/${exercise.id!}`;
-                    await GitExerciseParticipation.setupSSHCredentials(page.context(), sshAlgorithm);
-                    await page.goto(exerciseUrl);
-                    await GitExerciseParticipation.makeSubmission(programmingExerciseOverview, studentOne, cAllSuccessful, 'Solution', GitCloneMethod.ssh, sshAlgorithm);
-                    const participation = await waitForParticipationBuildToFinish(participationId);
-                    ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);
-                });
-            }
+            test('Lets only a key of an accepted type be saved', async ({ page }) => {
+                const saveButton = page.getByTestId('saveSshKeyButton').getByRole('button');
+                await page.goto('/user-settings/credentials');
+                await page.getByTestId('addNewSshKeyButton').click();
+                await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.ed25519));
+                await expect(page.getByTestId('sshKeyTypeHint')).toBeVisible();
+                await expect(saveButton).toBeDisabled();
+                // An RSA key is accepted from 3072 bits on, which the form reads from the key itself.
+                await page.getByTestId('sshKeyField').fill(await GitExerciseParticipation.readSshPublicKey(SshEncryptionAlgorithm.rsa));
+                await expect(page.getByTestId('sshKeyTypeHint')).toBeHidden();
+                await expect(page.getByTestId('sshRsaKeyHint')).toBeHidden();
+                await expect(saveButton).toBeEnabled();
+            });
+
+            test('Makes a git submission using SSH with an ECDSA key', async ({ page, programmingExerciseOverview, waitForParticipationBuildToFinish }) => {
+                test.slow();
+                const participationId = await programmingExerciseOverview.startParticipation(course.id!, exercise.id!, studentOne);
+                await programmingExerciseOverview.openCloneMenu(GitCloneMethod.ssh);
+                await expect(programmingExerciseOverview.getCloneUrlButton()).toBeEnabled();
+                const sshKeyNotFoundAlert = page.getByTestId('ssh-key-missing-alert');
+                await expect(sshKeyNotFoundAlert).toBeVisible();
+                // SSH-setup happens in a separate page context, then we reload the main
+                // page. Under heavy multi-node CI load the reload-vs-SSH-key-registration
+                // race occasionally lands the main page on /courses (Angular's
+                // auth/router fall-back) instead of the exercise route. Navigate to the
+                // exercise URL explicitly so the subsequent `makeSubmission` reliably
+                // finds the code button. A direct goto is idempotent — it costs ~200ms on
+                // the happy path and eliminates the drift-recovery branch.
+                const exerciseUrl = `/courses/${course.id}/exercises/${exercise.id!}`;
+                await GitExerciseParticipation.setupSSHCredentials(page.context(), SshEncryptionAlgorithm.ecdsa);
+                await page.goto(exerciseUrl);
+                await GitExerciseParticipation.makeSubmission(
+                    programmingExerciseOverview,
+                    studentOne,
+                    cAllSuccessful,
+                    'Solution',
+                    GitCloneMethod.ssh,
+                    SshEncryptionAlgorithm.ecdsa,
+                );
+                const participation = await waitForParticipationBuildToFinish(participationId);
+                ProgrammingExerciseOverviewPage.verifyResultScore(participation, cAllSuccessful.expectedResult);
+            });
 
             test.afterEach('Delete SSH key', async ({ login, accountManagementAPIRequests }) => {
                 await login(studentOne);

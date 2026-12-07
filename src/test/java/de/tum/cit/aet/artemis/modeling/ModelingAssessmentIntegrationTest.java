@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.modeling;
 import static de.tum.cit.aet.artemis.core.util.TestResourceUtils.loadFileFromResources;
 import static de.tum.cit.aet.artemis.core.util.WebsocketDestinationMatchers.userTopic;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.isA;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.notNull;
@@ -42,6 +43,7 @@ import de.tum.cit.aet.artemis.assessment.domain.FeedbackType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingCriterion;
 import de.tum.cit.aet.artemis.assessment.domain.GradingInstruction;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
+import de.tum.cit.aet.artemis.assessment.dto.AssessmentLockLostDTO;
 import de.tum.cit.aet.artemis.assessment.dto.FeedbackDTO;
 import de.tum.cit.aet.artemis.assessment.dto.GradingInstructionDTO;
 import de.tum.cit.aet.artemis.assessment.dto.ResultDTO;
@@ -811,6 +813,39 @@ class ModelingAssessmentIntegrationTest extends AbstractSpringIntegrationIndepen
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void cancelAssessmentOfOtherTutorAsInstructor() throws Exception {
         cancelAssessment(HttpStatus.OK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void cancelAssessmentOfOtherTutorAsInstructor_tellsTheAssessorThatTheLockIsLost() throws Exception {
+        cancelAssessment(HttpStatus.OK);
+
+        verify(websocketMessagingService).sendMessageToUser(eq(TEST_PREFIX + "tutor1"), userTopic("/topic/assessment/lock-lost"),
+                eq(new AssessmentLockLostDTO(modelingSubmission.getId(), modelingAssessment.getId())));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void cancelOwnAssessmentAsTutor_doesNotTellAnyoneThatTheLockIsLost() throws Exception {
+        cancelAssessment(HttpStatus.OK);
+
+        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/assessment/lock-lost"), isA(AssessmentLockLostDTO.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testOverrideAssessment_saveOfTheDraftOfAnotherTutorTellsTheTutorThatTheLockIsLost() throws Exception {
+        overrideAssessment(TEST_PREFIX + "student1", TEST_PREFIX + "tutor1", HttpStatus.OK, "false", false);
+
+        verify(websocketMessagingService).sendMessageToUser(eq(TEST_PREFIX + "tutor1"), userTopic("/topic/assessment/lock-lost"), isA(AssessmentLockLostDTO.class));
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "tutor1", roles = "USER")
+    void testOverrideAssessment_saveOfTheOwnDraftDoesNotTellAnyoneThatTheLockIsLost() throws Exception {
+        overrideAssessment(TEST_PREFIX + "student1", TEST_PREFIX + "tutor1", HttpStatus.OK, "false", false);
+
+        verify(websocketMessagingService, never()).sendMessageToUser(notNull(), userTopic("/topic/assessment/lock-lost"), isA(AssessmentLockLostDTO.class));
     }
 
     @Test

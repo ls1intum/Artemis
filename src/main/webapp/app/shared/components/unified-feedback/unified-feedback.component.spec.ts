@@ -17,7 +17,8 @@ import { GradingCriterion } from 'app/exercise/structured-grading-criterion/grad
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FeedbackSuggestionBadgeComponent } from 'app/exercise/feedback/feedback-suggestion-badge/feedback-suggestion-badge.component';
 import { vi } from 'vitest';
-import { faInfo, faMinus } from '@fortawesome/free-solid-svg-icons';
+import { faInfo } from '@fortawesome/free-solid-svg-icons/faInfo';
+import { faMinus } from '@fortawesome/free-solid-svg-icons/faMinus';
 import { typeIntoInputNumber } from 'test/helpers/input-number-test-helpers';
 
 describe('UnifiedFeedbackComponent', () => {
