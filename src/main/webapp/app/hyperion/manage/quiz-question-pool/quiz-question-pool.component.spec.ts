@@ -2203,19 +2203,22 @@ describe('QuizQuestionPoolComponent', () => {
 
         it.each([
             [[], [], 'all'],
-            [[9, 10], [90, 100], 'all'],
+            [[9, 10], [90, 100], 'competenciesInUnits'],
             [[], [90], 'units'],
             [[9], [], 'competencies'],
             [[9], [90], 'competenciesInUnits'],
-        ] as const)('should describe the deletion for competencies %j and lecture units %j as %s, selecting everything restricting nothing', (competencyIds, unitIds, kind) => {
-            setupWithUnits();
-            component.selectCompetencies([...competencyIds]);
-            component.selectLectureUnits([...unitIds]);
-            fixture.detectChanges();
+        ] as const)(
+            'should describe the deletion for competencies %j and lecture units %j as %s, only a filter without a selection restricting nothing',
+            (competencyIds, unitIds, kind) => {
+                setupWithUnits();
+                component.selectCompetencies([...competencyIds]);
+                component.selectLectureUnits([...unitIds]);
+                fixture.detectChanges();
 
-            expect(component.deleteScope().kind).toBe(kind);
-            expect(element('#pool-delete-scope-help').textContent?.trim()).toBe(`artemisApp.hyperion.quizQuestionPool.list.deleteScope.${kind}`);
-        });
+                expect(component.deleteScope().kind).toBe(kind);
+                expect(element('#pool-delete-scope-help').textContent?.trim()).toBe(`artemisApp.hyperion.quizQuestionPool.list.deleteScope.${kind}`);
+            },
+        );
 
         it.each([
             {
@@ -2269,6 +2272,24 @@ describe('QuizQuestionPoolComponent', () => {
                 expect(component.questions()).toHaveLength(3);
             },
         );
+
+        it('should delete only the questions of the selected options when every offered option is selected', () => {
+            setupWithUnits();
+            interpolateNames();
+            const dialog = catchDeleteDialog();
+            const deleteSpy = vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(of(3));
+            component.selectCompetencies([9, 10]);
+            component.selectLectureUnits([90, 100]);
+            fixture.detectChanges();
+
+            byTestId('pool-delete-questions').click();
+
+            // a question of a lecture unit the filter no longer offers keeps out of the deletion, so the confirmation names what is sent
+            expect(dialog.options?.deleteQuestion).toBe('artemisApp.hyperion.quizQuestionPool.deleteDialog.questionCompetenciesInUnits');
+            expect(dialog.options?.translateValues).toEqual({ competencies: component.deleteScopeNames().competencies, units: component.deleteScopeNames().units, count: 3 });
+            dialog.confirm();
+            expect(deleteSpy).toHaveBeenCalledWith(1, [9, 10], [90, 100]);
+        });
 
         it('should explain in its tooltip that nothing can be deleted while a build runs', () => {
             setupWithUnits();

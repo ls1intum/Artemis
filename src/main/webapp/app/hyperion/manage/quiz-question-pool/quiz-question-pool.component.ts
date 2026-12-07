@@ -259,12 +259,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Whether the user may delete the questions the filters select, every question of the course without a filter. */
     readonly canDeleteQuestions = computed(() => this.isInstructor() && !!this.progress() && !this.needsSetup());
     /**
-     * What the delete button deletes: the questions of the selected competencies and lecture units, a filter of nothing or of every option
-     * restricting nothing, so that without a restriction every question of the course goes.
+     * What the delete button deletes: the questions of the selected competencies and lecture units, and every question of the course when
+     * neither filter has a selection. A filter with a selection restricts the deletion to it, also when every offered option is selected, since
+     * a question can belong to a lecture unit or competency that the filter no longer offers.
      */
     readonly deleteScope = computed<DeleteScope>(() => {
-        const competencyIds = this.selectedCompetencyIds().length < this.competencyOptions().length ? this.selectedCompetencyIds() : [];
-        const lectureUnitIds = this.selectedLectureUnitIds().length < this.lectureUnitOptions().length ? this.selectedLectureUnitIds() : [];
+        const competencyIds = this.selectedCompetencyIds();
+        const lectureUnitIds = this.selectedLectureUnitIds();
         let kind: DeleteScope['kind'] = 'all';
         if (competencyIds.length && lectureUnitIds.length) {
             kind = 'competenciesInUnits';
