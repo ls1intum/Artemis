@@ -143,6 +143,25 @@ class HyperionQuizQuestionPoolServiceTest {
     }
 
     @Test
+    void updateLectureUnitRelevance_deletesTheQuestionsOfAnExcludedUnitBeforeItStoresTheExclusion() {
+        Lecture lecture = new Lecture();
+        lecture.setCourse(course);
+        TextUnit unit = new TextUnit();
+        unit.setId(4L);
+        unit.setLecture(lecture);
+        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
+        when(buildService.tryStart(5L)).thenReturn("lease");
+        when(lectureUnitRepository.updateExcluded(eq(5L), eq(4L), eq(true), any())).thenReturn(1);
+
+        service.updateLectureUnitRelevance(5L, 4L, true);
+
+        // should storing the exclusion fail, the unit stays included with its questions gone, rather than excluded with its questions in use
+        InOrder order = inOrder(itemRepository, lectureUnitRepository);
+        order.verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
+        order.verify(lectureUnitRepository).updateExcluded(eq(5L), eq(4L), eq(true), any());
+    }
+
+    @Test
     void startBuild_enqueuesRecordsAndDispatchesWhenTheLeaseIsFree() {
         when(buildService.tryStart(5L)).thenReturn("lease");
         when(buildService.enqueue(course, "lease")).thenReturn(12);

@@ -359,12 +359,17 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Stores whether the lecture unit is excluded and, when it is, deletes its questions. An existing record is updated in its exclusion
+     * Deletes the questions of a lecture unit that is excluded and stores whether the unit is excluded. An existing record is updated in its exclusion
      * only, so a build reconciling the unit at the same time keeps what it records. A unit without a record counts as included, so
      * including it creates none.
      */
     private void storeRelevance(long courseId, long lectureUnitId, boolean excluded) {
         ZonedDateTime now = ZonedDateTime.now();
+        if (excluded) {
+            // The questions go first: should storing the exclusion fail, the unit stays included and the next build fills its cells again,
+            // whereas an exclusion stored without the deletion would leave its questions in use.
+            itemRepository.deleteAllByLectureUnit(courseId, lectureUnitId);
+        }
         if (lectureUnitRepository.updateExcluded(courseId, lectureUnitId, excluded, now) == 0 && excluded) {
             QuizQuestionPoolLectureUnit created = new QuizQuestionPoolLectureUnit();
             created.setCourse(courseRepository.findByIdElseThrow(courseId));
@@ -372,9 +377,6 @@ public class HyperionQuizQuestionPoolService {
             created.setExcluded(true);
             created.setUpdatedAt(now);
             lectureUnitRepository.save(created);
-        }
-        if (excluded) {
-            itemRepository.deleteAllByLectureUnit(courseId, lectureUnitId);
         }
     }
 
