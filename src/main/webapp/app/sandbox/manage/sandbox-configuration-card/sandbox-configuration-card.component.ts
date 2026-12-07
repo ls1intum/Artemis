@@ -1,14 +1,17 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
+import { TumAetUiChipComponent } from '@tumaet/ui-angular/chip';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
@@ -60,6 +63,7 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
         TumAetUiTooltipDirective,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
+        TumAetUiChipComponent,
         FaIconComponent,
     ],
 })
@@ -74,6 +78,8 @@ export class SandboxConfigurationCardComponent {
     protected readonly faCircleNotch = faCircleNotch;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faRotateRight = faRotateRight;
+    protected readonly faCircleXmark = faCircleXmark;
+    protected readonly faCircleCheck = faCircleCheck;
 
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
@@ -157,6 +163,13 @@ export class SandboxConfigurationCardComponent {
     private readonly lastSettledActive = signal(true);
     /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
     private readonly deactivationPending = signal(false);
+    /**
+     * The other parts of Ares the tests use, each named once. The confirmation lists them, because the Ares library then has to stay in the build: the
+     * sandbox is switched off, but those tests still need the library.
+     */
+    readonly otherAresApis = computed(() => [...new Set((this.state().aresApiUses ?? []).map((use) => use.api))]);
+    /** What deactivating switches off and what keeps working, shown below the confirmation text. */
+    private readonly deactivationDetails = viewChild('deactivationDetails', { read: TemplateRef });
     /** True when loading the configuration failed, so the card shows a load error and Retry instead of a misleading INACTIVE state. */
     readonly loadFailed = signal(false);
     /** True while the configuration loads. Keeps the controls disabled until it settles, so an early toggle cannot be overwritten by a late load. */
@@ -448,20 +461,6 @@ export class SandboxConfigurationCardComponent {
         this.runOperation({ status: SandboxCardStatus.GENERATING, frameworkVersion: version }, () => this.sandboxApi.activate(exerciseId, { frameworkVersion: version }), true);
     }
 
-    /**
-     * The confirmation text. If the tests use other parts of Ares, it also names them, because the Ares library then has to stay in the build: the sandbox
-     * is switched off, but those tests still need the library.
-     */
-    private deactivationMessage(): string {
-        const message = this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.message');
-        const apis = [...new Set((this.state().aresApiUses ?? []).map((use) => use.api))];
-        if (apis.length === 0) {
-            return message;
-        }
-        const library = this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.aresLibraryStays', { apis: apis.join(', ') });
-        return `${message} ${library}`;
-    }
-
     /** Deactivating commits to the tests repository and runs the builds again, so the instructor confirms it; cancelling leaves everything as it was. */
     private confirmDeactivation(): void {
         const exerciseId = this.programmingExercise().id;
@@ -473,7 +472,8 @@ export class SandboxConfigurationCardComponent {
         this.confirmationService.confirm({
             key: DEACTIVATE_CONFIRMATION_KEY,
             header: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.header'),
-            message: this.deactivationMessage(),
+            message: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.message'),
+            details: this.deactivationDetails(),
             acceptLabel: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.confirm'),
             rejectLabel: this.translateService.instant('entity.action.cancel'),
             acceptSeverity: 'danger',

@@ -288,7 +288,7 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
     });
 
-    it('names the other parts of Ares the tests use in the confirmation, because the Ares library then stays in the build (B4)', () => {
+    it('names each other part of Ares the tests use once, because the Ares library then stays in the build (B4)', () => {
         initEdit({
             ...configuredConfig(),
             aresApiUses: [
@@ -298,23 +298,21 @@ describe('SandboxConfigurationCardComponent', () => {
             ],
         });
         const request = captureConfirmation();
-        const instant = vi.spyOn(TestBed.inject(TranslateService), 'instant');
 
         comp.onDeactivate();
 
-        expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message artemisApp.sandbox.deactivateConfirmation.aresLibraryStays');
-        expect(instant).toHaveBeenCalledWith('artemisApp.sandbox.deactivateConfirmation.aresLibraryStays', {
-            apis: 'structural.ClassTestProvider, StrictTimeout',
-        });
+        expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message');
+        expect(comp.otherAresApis()).toEqual(['structural.ClassTestProvider', 'StrictTimeout']);
     });
 
-    it('leaves the library sentence out of the confirmation when the tests use only the sandbox', () => {
+    it('names no other part of Ares when the tests use only the sandbox', () => {
         initEdit(configuredConfig());
         const request = captureConfirmation();
 
         comp.onDeactivate();
 
         expect(request().message).toBe('artemisApp.sandbox.deactivateConfirmation.message');
+        expect(comp.otherAresApis()).toEqual([]);
     });
 
     it('cancelling the deactivation confirmation sends no request and turns the switch back on', () => {
@@ -1198,6 +1196,47 @@ describe('SandboxConfigurationCardComponent rendering', () => {
             policyFiles: [{ policyPath: 'SecurityPolicy.yaml', referencedBy: ['de.x.A', 'de.x.New'], missingTestClasses: ['de.x.New'] }],
         });
         expect(query(element, 'sandbox-add-test-classes')).not.toBeNull();
+    });
+
+    it('shows what deactivating switches off and what keeps working, with each other part of Ares the tests use as a chip (B4)', () => {
+        renderEdit({
+            ...configuredConfig('3.4.1'),
+            aresApiUses: [
+                { location: 'test/test/ClassTest.java', api: 'structural.ClassTestProvider' },
+                { location: 'test/test/ClassTest.java', api: 'StrictTimeout' },
+                { location: 'test/test/MethodTest.java', api: 'StrictTimeout' },
+            ],
+        });
+        fixture.componentInstance.onDeactivate();
+        fixture.detectChanges();
+
+        const dialog = document.querySelector('.tumaet-ui-dialog')!;
+        expect(dialog.querySelector('.tumaet-ui-confirm-dialog-message')?.textContent).toBe('artemisApp.sandbox.deactivateConfirmation.message');
+        const details = query(dialog as HTMLElement, 'sandbox-deactivate-details')!;
+        for (const key of [
+            'switchedOff.title',
+            'switchedOff.sandbox',
+            'switchedOff.policySettings',
+            'switchedOff.hiddenTests',
+            'keepsWorking.title',
+            'keepsWorking.directFeatures',
+            'keepsWorking.aresLibrary',
+            'reactivate',
+        ]) {
+            expect(details.textContent).toContain(`artemisApp.sandbox.deactivateConfirmation.${key}`);
+        }
+        const chips = Array.from(details.querySelectorAll('tumaet-ui-chip')).map((chip) => chip.textContent?.trim());
+        expect(chips).toEqual(['structural.ClassTestProvider', 'StrictTimeout']);
+    });
+
+    it('leaves the Ares library line out of the deactivation dialog when the tests use only the sandbox', () => {
+        renderEdit(configuredConfig('3.4.1'));
+        fixture.componentInstance.onDeactivate();
+        fixture.detectChanges();
+
+        const details = query(document.body, 'sandbox-deactivate-details')!;
+        expect(details.textContent).toContain('artemisApp.sandbox.deactivateConfirmation.keepsWorking.directFeatures');
+        expect(query(details as HTMLElement, 'sandbox-deactivate-ares-library')).toBeNull();
     });
 
     it('does not offer to add test classes when every test class is listed', () => {

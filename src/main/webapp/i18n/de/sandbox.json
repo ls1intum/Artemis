@@ -63,8 +63,19 @@
             "deactivate": "Deaktivieren",
             "deactivateConfirmation": {
                 "header": "Security Framework deaktivieren?",
-                "message": "Beim Deaktivieren wird ein Commit im Test-Repository erstellt, der die Sicherheitsrichtlinie mit allen ihren Einstellungen löscht, und die Builds der Vorlage und der Lösung laufen erneut. Damit werden die Sandbox für den Code der Studierenden und alles, was die Richtlinie für die Tests festlegt, abgeschaltet, etwa die Zeitsteuerung versteckter Tests, die Behandlung der Ausgabe und das Melden von Fehlern. Ares-Funktionen, die die Tests direkt verwenden, etwa @StrictTimeout, funktionieren weiter. Versteckte Tests schützen dann nur noch die Sichtbarkeitseinstellungen der Tests in Artemis, nicht Ares. Beim erneuten Aktivieren wird die letzte Richtlinie aus dem Verlauf des Repositorys wiederhergestellt oder eine Standardrichtlinie erzeugt, falls keine gefunden wird.",
-                "aresLibraryStays": "Die Tests verwenden außerdem andere Teile von Ares ({{ apis }}), daher bleibt die Ares-Bibliothek in der Build-Datei.",
+                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie löscht. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "switchedOff": {
+                    "title": "Wird abgeschaltet",
+                    "sandbox": "Die Sandbox für den Code der Studierenden",
+                    "policySettings": "Einstellungen der Richtlinie für die Tests: Zeitsteuerung versteckter Tests, Behandlung der Ausgabe, Melden von Fehlern",
+                    "hiddenTests": "Schutz versteckter Tests durch Ares (dann schützen sie nur noch die Sichtbarkeitseinstellungen in Artemis)"
+                },
+                "keepsWorking": {
+                    "title": "Funktioniert weiter",
+                    "directFeatures": "Ares-Funktionen, die die Tests direkt verwenden, etwa @StrictTimeout",
+                    "aresLibrary": "Die Ares-Bibliothek bleibt in der Build-Datei, weil die Tests außerdem Folgendes verwenden:"
+                },
+                "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
             },
             "retry": "Erneut versuchen",
