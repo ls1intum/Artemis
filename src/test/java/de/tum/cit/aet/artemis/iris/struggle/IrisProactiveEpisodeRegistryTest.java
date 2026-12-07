@@ -4,15 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.sql.SQLException;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-
-import javax.sql.DataSource;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,9 +87,6 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private DataSource dataSource;
-
-    @Autowired
     private PyrisJobService pyrisJobService;
 
     @Autowired
@@ -101,8 +95,7 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
     private ProgrammingExercise exercise;
 
     @BeforeEach
-    void initTestCase() throws SQLException {
-        raiseLockTimeoutOnH2();
+    void initTestCase() {
         userUtilService.addUsers(TEST_PREFIX, 1, 0, 0, 1);
         userUtilService.setAiSelectionDecision(userUtilService.getUserByLogin(TEST_PREFIX + "student1"), AiSelectionDecision.CLOUD_AI);
 
@@ -133,19 +126,6 @@ class IrisProactiveEpisodeRegistryTest extends AbstractIrisIntegrationTest {
 
     private long userId() {
         return userUtilService.getUserByLogin(TEST_PREFIX + "student1").getId();
-    }
-
-    // Two tests assert that a write blocks while another transaction holds the row. H2 gives up after one second by
-    // default, so raise its limit rather than loosen the assertion; a no-op on the other engines.
-    private void raiseLockTimeoutOnH2() throws SQLException {
-        try (var connection = dataSource.getConnection()) {
-            if (!connection.getMetaData().getURL().startsWith("jdbc:h2:")) {
-                return;
-            }
-            try (var statement = connection.createStatement()) {
-                statement.execute("SET DEFAULT_LOCK_TIMEOUT 10000");
-            }
-        }
     }
 
     @Test

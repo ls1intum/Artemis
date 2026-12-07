@@ -42,10 +42,11 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
      * @return the stranded runs
      */
     @Query("""
-            SELECT ps FROM LectureUnitProcessingState ps
+            SELECT ps
+            FROM LectureUnitProcessingState ps
             WHERE ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING)
-            AND ps.ingestionJobToken IS NULL
-            AND ps.lastUpdated < :cutoff
+                AND ps.ingestionJobToken IS NULL
+                AND ps.lastUpdated < :cutoff
             """)
     List<LectureUnitProcessingState> findStrandedRuns(@Param("cutoff") ZonedDateTime cutoff);
 
@@ -67,9 +68,9 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
             UPDATE LectureUnitProcessingState ps
             SET ps.claimToken = :claimToken, ps.lastUpdated = :now
             WHERE ps.id = :id
-            AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING)
-            AND ps.ingestionJobToken IS NULL
-            AND ps.lastUpdated < :cutoff
+                AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING)
+                AND ps.ingestionJobToken IS NULL
+                AND ps.lastUpdated < :cutoff
             """)
     int claimStrandedRun(@Param("id") long id, @Param("claimToken") String claimToken, @Param("cutoff") ZonedDateTime cutoff, @Param("now") ZonedDateTime now);
 
@@ -92,12 +93,12 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
             UPDATE LectureUnitProcessingState ps
             SET ps.claimToken = :claimToken, ps.lastUpdated = :now
             WHERE ps.id = :id
-            AND ps.ingestionJobToken IS NULL
-            AND (ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
+                AND ps.ingestionJobToken IS NULL
+                AND (ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
                     de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.SKIPPED)
-                OR (ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED AND ps.retryEligibleAt IS NULL))
-            AND ((ps.videoSourceHash IS NOT NULL AND ps.videoSourceHash <> '') OR ps.attachmentVersion IS NOT NULL)
-            AND (ps.claimToken IS NULL OR ps.lastUpdated < :cutoff)
+                    OR (ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED AND ps.retryEligibleAt IS NULL))
+                AND ((ps.videoSourceHash IS NOT NULL AND ps.videoSourceHash <> '') OR ps.attachmentVersion IS NOT NULL)
+                AND (ps.claimToken IS NULL OR ps.lastUpdated < :cutoff)
             """)
     int claimForContentRemoval(@Param("id") long id, @Param("claimToken") String claimToken, @Param("cutoff") ZonedDateTime cutoff, @Param("now") ZonedDateTime now);
 
@@ -124,11 +125,11 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL, ps.currentStage = NULL, ps.stageStartedAt = NULL,
                 ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL, ps.lastUpdated = :now, ps.unsettledAttempts = 0
             WHERE ps.id = :id
-            AND ps.claimToken = :claimToken
-            AND ps.ingestionJobToken IS NULL
-            AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
-                de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED,
-                de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.SKIPPED)
+                AND ps.claimToken = :claimToken
+                AND ps.ingestionJobToken IS NULL
+                AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
+                    de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED,
+                    de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.SKIPPED)
             """)
     int requeueStrandedRunIfClaimed(@Param("id") long id, @Param("claimToken") String claimToken, @Param("videoSourceHash") String videoSourceHash,
             @Param("attachmentVersion") Integer attachmentVersion, @Param("dispatchPriority") Integer dispatchPriority, @Param("now") ZonedDateTime now);
@@ -154,11 +155,11 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL, ps.currentStage = NULL, ps.stageStartedAt = NULL,
                 ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL, ps.lastUpdated = :now, ps.unsettledAttempts = 0
             WHERE ps.id = :id
-            AND ps.claimToken = :claimToken
-            AND ps.ingestionJobToken IS NULL
-            AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
-                de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED,
-                de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.SKIPPED)
+                AND ps.claimToken = :claimToken
+                AND ps.ingestionJobToken IS NULL
+                AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.TRANSCRIBING, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.INGESTING,
+                    de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED,
+                    de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.SKIPPED)
             """)
     int settleStrandedRunIfClaimed(@Param("id") long id, @Param("claimToken") String claimToken, @Param("phase") ProcessingPhase phase, @Param("now") ZonedDateTime now);
 
@@ -192,12 +193,12 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
                 ps.lastHeartbeatAt = NULL, ps.lockedBy = NULL, ps.currentStage = NULL, ps.stageStartedAt = NULL,
                 ps.stageProgress = NULL, ps.stageTotal = NULL, ps.lastProgressAt = NULL, ps.lastUpdated = :now
             WHERE ps.lectureUnit.id = :lectureUnitId
-            AND (ps.claimToken IS NULL OR ps.claimToken <> :claimToken)
-            AND ((ps.videoSourceHash IS NOT NULL AND ps.videoSourceHash <> '') OR ps.attachmentVersion IS NOT NULL)
-            AND (ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE
-                OR ps.ingestionJobToken IS NOT NULL
-                OR (ps.claimToken IS NOT NULL
-                    AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.IDLE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED)))
+                AND (ps.claimToken IS NULL OR ps.claimToken <> :claimToken)
+                AND ((ps.videoSourceHash IS NOT NULL AND ps.videoSourceHash <> '') OR ps.attachmentVersion IS NOT NULL)
+                AND (ps.phase = de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.DONE
+                    OR ps.ingestionJobToken IS NOT NULL
+                    OR (ps.claimToken IS NOT NULL
+                        AND ps.phase IN (de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.IDLE, de.tum.cit.aet.artemis.lecture.domain.ProcessingPhase.FAILED)))
             """)
     int requeueRunExposedToRecoveryCleanup(@Param("lectureUnitId") long lectureUnitId, @Param("claimToken") String claimToken, @Param("dispatchPriority") Integer dispatchPriority,
             @Param("now") ZonedDateTime now);
@@ -224,9 +225,9 @@ public interface LectureUnitProcessingStateRecoveryRepository extends ArtemisJpa
                 ps.currentStage = NULL, ps.stageStartedAt = NULL, ps.stageProgress = NULL, ps.stageTotal = NULL,
                 ps.lastProgressAt = NULL, ps.lastUpdated = :now
             WHERE ps.id = :id
-            AND ps.phase = :phaseAtRead
-            AND ps.ingestionJobToken = :tokenAtRead
-            AND (ps.lockedBy IS NULL OR ps.lockedBy = :departedBootId)
+                AND ps.phase = :phaseAtRead
+                AND ps.ingestionJobToken = :tokenAtRead
+                AND (ps.lockedBy IS NULL OR ps.lockedBy = :departedBootId)
             """)
     int resetToIdleIfStillLiveAndOwnedBy(@Param("id") long id, @Param("phaseAtRead") ProcessingPhase phaseAtRead, @Param("tokenAtRead") String tokenAtRead,
             @Param("departedBootId") String departedBootId, @Param("now") ZonedDateTime now);
