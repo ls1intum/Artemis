@@ -58,19 +58,19 @@ export class IrisChatHttpService {
         );
     }
 
-    /**
-     * creates a new message in a session
-     * @param sessionId of the session
-     * @param request   the message request DTO containing content, optional uncommitted files and optional pending context
-     */
-    closeSolutionOffer(sessionId: number): Observable<void> {
-        return this.httpClient.post<void>(`${this.apiPrefix}/sessions/${sessionId}/close-solution-offer`, {});
+    closeSolutionOffer(sessionId: number, messageId: number): Observable<void> {
+        return this.httpClient.post<void>(`${this.apiPrefix}/sessions/${sessionId}/messages/${messageId}/close-solution-offer`, {});
     }
 
     chooseSolution(sessionId: number, messageId: number, choice: IrisSolutionChoice, clientId: string): Observable<IrisMessageResponseDTO> {
         return this.httpClient.post<IrisMessageResponseDTO>(`${this.apiPrefix}/sessions/${sessionId}/messages/${messageId}/solution-choice`, { choice, clientId });
     }
 
+    /**
+     * creates a new message in a session
+     * @param sessionId of the session
+     * @param request   the message request DTO containing content, optional uncommitted files and optional pending context
+     */
     createMessage(sessionId: number, request: IrisMessageRequestDTO): Response<IrisMessageResponseDTO> {
         return this.httpClient.post<IrisMessageResponseDTO>(`${this.apiPrefix}/sessions/${sessionId}/messages`, request, { observe: 'response' });
     }

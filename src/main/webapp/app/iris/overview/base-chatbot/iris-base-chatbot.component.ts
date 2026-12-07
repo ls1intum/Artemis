@@ -1,3 +1,4 @@
+import { IrisJsonMessageContent } from 'app/iris/shared/entities/iris-content-type.model';
 import { faAnglesRight } from '@fortawesome/free-solid-svg-icons/faAnglesRight';
 import { faArrowDown } from '@fortawesome/free-solid-svg-icons/faArrowDown';
 import { faCheck } from '@fortawesome/free-solid-svg-icons/faCheck';
@@ -42,7 +43,7 @@ import {
 import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mcq-question.component';
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
 import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/iris-solution-choice.component';
-import { IrisSolutionChoice, isSolutionOffer, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, isSolutionOffer, offerResponse, offeredChoices, solutionResponse } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
@@ -244,24 +245,19 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
 
     // Messages with processing
     private readonly rawMessages = toSignal(this.chatService.currentMessages(), { initialValue: [] as IrisMessage[] });
-    readonly messages = computed(() => this.processMessages(this.rawMessages()));
+    readonly messages = computed(() => deepClone(this.rawMessages()));
     /** The chat service never lists summaries, so this is the latest message the student sees. */
     private readonly latestMessage = computed(() => this.rawMessages().at(-1));
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
 
-    protected selectedSolutionChoice(message: IrisMessage): IrisSolutionChoice | undefined {
-        const outcome = solutionResponse(message)?.outcome;
-        const offer = message.content.find(isSolutionOffer);
-        return offer && isSolutionOffer(offer) ? offeredChoices(offer).find((choice) => choice === outcome) : undefined;
+    protected selectedSolutionChoice(offer: IrisJsonMessageContent): IrisSolutionChoice | undefined {
+        const outcome = offerResponse(offer)?.outcome;
+        return offeredChoices(offer).find((choice) => choice === outcome);
     }
 
-    /**
-     * Only the latest message is an open offer: any chat after it closes the offer, and a choice never travels with a staged context change.
-     * A click asks Iris like a typed message, so the buttons follow the input.
-     */
-    protected solutionChoicesDisabled(message: IrisMessage): boolean {
-        return !!solutionResponse(message) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
+    protected solutionChoicesDisabled(message: IrisMessage, offer: IrisJsonMessageContent): boolean {
+        return !!offerResponse(offer) || this.isChatBusy() || !!this.chatService.pendingContext() || this.latestMessage()?.id !== message.id;
     }
 
     /** Disabled buttons emit no choice. */
@@ -359,7 +355,6 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
             this.latestMessage()?.content.some((content) => isSolutionOffer(content) && offeredChoices(content).length > 0) &&
             !solutionResponse(this.latestMessage()),
     );
-    /** The offer the next message answers: the open one, unless a staged context change ends it. */
     readonly isScrolledToBottom = signal(true);
     readonly exchangeSpacerPx = signal(0);
     private pendingAnchorScroll = false;
@@ -842,14 +837,6 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
                 void this.onboardingService.showOnboardingIfNeeded(shouldShowOnboarding).catch(() => undefined);
             });
         });
-    }
-
-    /**
-     * Process messages for display (clone)
-     */
-    private processMessages(rawMessages: IrisMessage[]): IrisMessage[] {
-        // A click is shown as the pressed button of its offer, not as a message the student wrote.
-        return deepClone(rawMessages);
     }
 
     protected isIntermediateAssistantMessage(message: IrisMessage | undefined): boolean {

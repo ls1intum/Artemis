@@ -77,7 +77,7 @@ class PyrisJobServiceCallbackAuthenticationTest {
     }
 
     private String chatRun() {
-        return service.addChatJob(1L, 2L, null, null, null, null);
+        return service.addChatJob(1L, 2L, null, null, null);
     }
 
     @Test

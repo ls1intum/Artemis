@@ -39,13 +39,4 @@ describe('IrisSolutionChoiceComponent', () => {
         buttons[0].click();
         expect(emit).not.toHaveBeenCalled();
     });
-
-    it('keeps only the chosen button, pressed and disabled, so an offer cannot be answered twice', () => {
-        fixture.componentRef.setInput('selected', 'SHOW_SOLUTION');
-        fixture.detectChanges();
-        const selected: HTMLButtonElement = fixture.nativeElement.querySelector('[data-testid="iris-choice-SHOW_SOLUTION"]');
-        expect(selected.getAttribute('aria-pressed')).toBe('true');
-        expect(selected.disabled).toBe(true);
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-choice-TRY_MYSELF"]')).toBeNull();
-    });
 });

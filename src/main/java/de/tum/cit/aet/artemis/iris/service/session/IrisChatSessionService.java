@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode.PROGRAMMIN
 
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,8 +54,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
@@ -64,8 +61,6 @@ import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.domain.settings.event.IrisEventType;
 import de.tum.cit.aet.artemis.iris.dto.IrisGlobalSearchHandoffDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
-import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisChatSessionRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
@@ -562,21 +557,6 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         };
     }
 
-    /** Closes the open solution offer before the chat leaves its current context. */
-    public void closeSolutionOffer(IrisChatSession session, IrisSolutionResponseVia via) {
-        var current = irisSessionRepository.findByIdWithMessagesAndContents(session.getId());
-        if (current instanceof IrisChatSession chat) {
-            IrisSolutionWorkflow.openOffer(chat.getMessages(), chat.getMode(), chat.getEntityId()).ifPresent(message -> {
-                var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
-                var response = new IrisSolutionOfferResponseDTO(via, IrisSolutionOutcome.CLOSED, ZonedDateTime.now(), null, null);
-                if (irisSessionRepository.claimSolutionOffer(chat.getId(), message.getId(), response)) {
-                    IrisSolutionWorkflow.replaceOffer(message, offer.withResponse(response));
-                    sendOverWebsocket(chat, message);
-                }
-            });
-        }
-    }
-
     /**
      * Applies a pending context (chatMode + entityId) change to an already-loaded Iris chat session.
      * <p>
@@ -604,12 +584,9 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Marker append and context update under one session write lock, in the repository. If the append were the
         // only holder it would release the lock on its own commit, and the context update would cascade-merge a
         // stale message list that orphanRemoval then prunes.
-        if (session.getMode() != newMode || session.getEntityId() != newEntityId) {
-            closeSolutionOffer(session, IrisSolutionResponseVia.CONTEXT_SWITCH);
-        }
-        IrisMessage savedMarker = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
+        var contextSwitch = irisSessionRepository.switchContextAndAppendMarker(session.getId(), newMode, newEntityId, resolved.course().getId(), resolved.entityName());
 
-        if (savedMarker == null) {
+        if (contextSwitch == null) {
             // Lost the race to an identical switch, so mirror the context and stay quiet.
             session.setMode(newMode);
             session.setEntityId(newEntityId);
@@ -619,7 +596,10 @@ public class IrisChatSessionService extends AbstractIrisChatSessionService<IrisC
         // Callers read the mode straight after this call, and the locked instance they never see is the updated one.
         session.setMode(newMode);
         session.setEntityId(newEntityId);
-        sendOverWebsocket(session, savedMarker);
+        if (contextSwitch.closedOffer() != null) {
+            sendOverWebsocket(session, contextSwitch.closedOffer());
+        }
+        sendOverWebsocket(session, contextSwitch.marker());
     }
 
     /**

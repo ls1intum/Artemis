@@ -100,14 +100,14 @@ public class IrisSolutionReflectionService {
         if (exercise == null || exercise.isExamExercise() || !userAiPreferenceService.hasOptedIntoLlmUsage(user.getId())) {
             return;
         }
+        var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());
+        if (!settings.enabled()) {
+            return;
+        }
         // The session that is about this exercise now; a delivered solution in a session that moved on is not followed up.
         var session = irisChatSessionRepository.findLatestByEntityIdAndChatModeAndUserIdWithMessages(exercise.getId(), PROGRAMMING_EXERCISE_CHAT, user.getId(), Pageable.ofSize(1))
                 .stream().findFirst();
         if (session.isEmpty() || IrisSolutionWorkflow.pendingSolution(session.get()).isEmpty()) {
-            return;
-        }
-        var settings = irisSettingsService.getSettingsForCourse(exercise.getCourseViaExerciseGroupOrCourseMemberElseThrow());
-        if (!settings.enabled()) {
             return;
         }
         rateLimitService.checkRateLimitElseThrow(session.get(), user);

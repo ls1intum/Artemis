@@ -64,7 +64,7 @@ class PyrisPipelineServiceTest {
         user.setId(7L);
         user.setLogin("student");
         when(userRepository.findByIdElseThrow(7L)).thenReturn(user);
-        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null, null)).thenReturn("run-1");
+        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null)).thenReturn("run-1");
         when(pyrisJobService.getJob("run-1")).thenReturn(new ChatJob("run-1", 1L, 2L, 3L, null, null, null));
 
         var materialVersionService = mock(IrisLectureMaterialVersionService.class);
@@ -85,7 +85,7 @@ class PyrisPipelineServiceTest {
 
         verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.RUNNING), isNull());
         var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService);
-        order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null, null);
+        order.verify(pyrisJobService).addChatJob(1L, 2L, 3L, null, null);
         order.verify(materialVersionService).capture("run-1", 1L);
         order.verify(pyrisConnectorService).executePipeline(eq("chat"), any(), any());
     }
@@ -202,7 +202,7 @@ class PyrisPipelineServiceTest {
         user.setId(7L);
         user.setLogin("student");
         when(userRepository.findByIdElseThrow(7L)).thenReturn(user);
-        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null, null)).thenReturn("run-1");
+        when(pyrisJobService.addChatJob(1L, 2L, 3L, null, null)).thenReturn("run-1");
         when(pyrisJobService.getJob("run-1")).thenReturn(new ChatJob("run-1", 1L, 2L, 3L, null, null, null));
         var userAiPreferenceService = mock(UserAiPreferenceService.class);
         when(userAiPreferenceService.findDecision(7L)).thenReturn(recordedDecision);

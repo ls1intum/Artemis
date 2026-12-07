@@ -6,7 +6,6 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
-import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
@@ -14,7 +13,6 @@ import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionResponseVia;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
-import de.tum.cit.aet.artemis.iris.dto.IrisMessageContentTypeDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 
 /**
@@ -26,18 +24,6 @@ public final class IrisSolutionWorkflow {
     public static final String SOLUTION_APPLIED_EVENT = "solution_applied";
 
     private IrisSolutionWorkflow() {
-    }
-
-    /**
-     * The open offer the next message answers: the latest message a student sees, if it offers a choice in the given context and nothing answered or closed it yet.
-     *
-     * @param messages the messages of the chat, up to the next message
-     * @param mode     the chat mode of the current context
-     * @param entityId the entity of the current context
-     * @return the message with the open offer, if any
-     */
-    public static Optional<IrisMessage> openOffer(List<IrisMessage> messages, IrisChatMode mode, long entityId) {
-        return offerForReply(messages, mode, entityId, null);
     }
 
     /** Finds the offer immediately before a reply, including a failed reservation for that same reply. */
@@ -104,17 +90,6 @@ public final class IrisSolutionWorkflow {
         var previousId = visible.get(1).getId();
         return visible.stream().map(IrisSolutionOfferDTO::in).flatMap(Optional::stream).filter(offer -> offer.isFor(mode, entityId)).map(IrisSolutionOfferDTO::response)
                 .filter(Objects::nonNull).anyMatch(response -> response.outcome() == IrisSolutionOutcome.SUMMARIZE && Objects.equals(response.answerMessageId(), previousId));
-    }
-
-    /**
-     * Replaces the offer a message makes, such as with its answer.
-     *
-     * @param message the message with the offer
-     * @param offer   the new state of the offer
-     */
-    public static void replaceOffer(IrisMessage message, IrisSolutionOfferDTO offer) {
-        message.getContent().stream().filter(content -> IrisSolutionOfferDTO.TYPE.equals(IrisMessageContentTypeDTO.typeOf(content))).findFirst()
-                .ifPresent(content -> ((IrisJsonMessageContent) content).replaceContent(offer));
     }
 
     private static List<IrisMessage> visible(List<IrisMessage> messages) {

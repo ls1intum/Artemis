@@ -544,6 +544,19 @@ describe('IrisChatService', () => {
         expect(httpService.rateMessage).toHaveBeenCalledWith(id, message.id, true);
     });
 
+    it('updates the chosen offer from HTTP when no WebSocket echo arrived', async () => {
+        service.sessionId = id;
+        const offer = { ...mockServerMessage, id: 17 };
+        service.messages.next([offer]);
+        const updatedOffer: IrisMessageResponseDTO = { ...offer, sentAt: offer.sentAt.toISOString(), helpful: true };
+        vi.spyOn(httpService, 'chooseSolution').mockReturnValueOnce(of(updatedOffer));
+
+        await firstValueFrom(service.chooseSolution(17, 'SKIP_SUMMARY'));
+
+        expect(httpService.chooseSolution).toHaveBeenCalledWith(id, 17, 'SKIP_SUMMARY', wsMock.clientId);
+        expect(service.messages.getValue()[0]).toMatchObject({ id: 17, helpful: true });
+    });
+
     it('should resend a message', async () => {
         vi.spyOn(httpService, 'getCurrentSessionOrCreateIfNotExists').mockReturnValueOnce(of(mockServerSessionHttpResponse));
         vi.spyOn(httpService, 'getChatSessions').mockReturnValue(of([]));

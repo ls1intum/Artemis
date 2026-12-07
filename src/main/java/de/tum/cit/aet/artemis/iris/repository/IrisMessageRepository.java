@@ -204,6 +204,16 @@ public interface IrisMessageRepository extends ArtemisJpaRepository<IrisMessage,
     @Query(value = "SELECT iris_message_order FROM iris_message WHERE id = :messageId", nativeQuery = true)
     Optional<Integer> findListIndex(@Param("messageId") long messageId);
 
+    /** Reads the latest visible row while the caller holds the session lock. */
+    @Query(value = """
+            SELECT id FROM iris_message
+            WHERE session_id = :sessionId AND iris_message_order IS NOT NULL AND sender <> 'SUMMARY'
+            ORDER BY iris_message_order DESC
+            LIMIT 1
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<Long> findLastVisibleIdForUpdate(@Param("sessionId") long sessionId);
+
     /**
      * The highest index a session's messages currently occupy, one past which an append takes. Native for the same
      * reason as {@link #findListIndex}. A locking read, because a plain one is answered from the transaction's

@@ -220,7 +220,7 @@ class PyrisLectureIngestionTest extends AbstractIrisIntegrationTest {
     void testRunIdIngestionJob() throws Exception {
         activateIrisFor(lecture1.getCourse());
         String newRunId = pyrisJobService.addLectureIngestionWebhookJob(123L, lecture1.getId(), lecture1.getLectureUnits().getFirst().getId());
-        String chatRunId = pyrisJobService.addChatJob(123L, 123L, 123L, 123L, null, null);
+        String chatRunId = pyrisJobService.addChatJob(123L, 123L, 123L, 123L, null);
         PyrisLectureIngestionStatusUpdateDTO statusUpdate = new PyrisLectureIngestionStatusUpdateDTO("Success", PyrisRunState.FAILED, null,
                 lecture1.getLectureUnits().getFirst().getId(), null);
         var headers = new HttpHeaders(new LinkedMultiValueMap<>(Map.of(HttpHeaders.AUTHORIZATION, List.of(Constants.BEARER_PREFIX + pyrisCallbackCredentials(chatRunId).token()))));
@@ -235,7 +235,7 @@ class PyrisLectureIngestionTest extends AbstractIrisIntegrationTest {
     void testIngestionJobDone() throws Exception {
         activateIrisFor(lecture1.getCourse());
         String newRunId = pyrisJobService.addLectureIngestionWebhookJob(123L, lecture1.getId(), lecture1.getLectureUnits().getFirst().getId());
-        String chatRunId = pyrisJobService.addChatJob(123L, 123L, 123L, 123L, null, null);
+        String chatRunId = pyrisJobService.addChatJob(123L, 123L, 123L, 123L, null);
         PyrisLectureIngestionStatusUpdateDTO statusUpdate = new PyrisLectureIngestionStatusUpdateDTO("Success", PyrisRunState.FAILED, null,
                 lecture1.getLectureUnits().getFirst().getId(), null);
         var headers = new HttpHeaders(new LinkedMultiValueMap<>(Map.of(HttpHeaders.AUTHORIZATION, List.of(Constants.BEARER_PREFIX + pyrisCallbackCredentials(chatRunId).token()))));

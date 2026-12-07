@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -52,6 +51,7 @@ import de.tum.cit.aet.artemis.iris.domain.settings.IrisCourseSettings;
 import de.tum.cit.aet.artemis.iris.dto.IrisCombinedViewContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisMessageContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
@@ -113,14 +113,19 @@ class IrisChatPipelineContextTest {
         dtoService = mock(PyrisDTOService.class);
         authCheck = mock(AuthorizationCheckService.class);
         texts = mock(TextRepositoryApi.class);
-        when(sessions.claimSolutionOffer(anyLong(), anyLong(), any())).thenReturn(true);
+        when(sessions.claimSolutionOffer(anyLong(), anyLong(), any())).thenAnswer(call -> {
+            var message = session.getMessages().stream().filter(candidate -> candidate.getId().equals(call.getArgument(1))).findFirst().orElseThrow();
+            var offer = IrisSolutionOfferDTO.in(message).orElseThrow();
+            offer.withResponse(call.getArgument(2)).replaceIn(message);
+            return message;
+        });
         when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenReturn(true);
         features = mock(FeatureToggleService.class);
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(true);
         when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(true);
-        service = new IrisChatPipelineExecutionService(mock(de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository.class), sessions, courses, exercises, programmingExercises,
-                mock(ProgrammingExerciseStudentParticipationRepository.class), mock(ProgrammingSubmissionRepository.class), mock(StudentParticipationRepository.class),
-                Optional.of(texts), Optional.of(lectures), null, dtoService, pipelines, authCheck, features);
+        service = new IrisChatPipelineExecutionService(sessions, courses, exercises, programmingExercises, mock(ProgrammingExerciseStudentParticipationRepository.class),
+                mock(ProgrammingSubmissionRepository.class), mock(StudentParticipationRepository.class), Optional.of(texts), Optional.of(lectures), null, dtoService, pipelines,
+                authCheck, features);
         course = new Course();
         course.setId(1L);
         user = new User();
@@ -263,16 +268,10 @@ class IrisChatPipelineContextTest {
         verify(dtoService, never()).toPyrisProgrammingExerciseDTO(any());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = { false, true })
-    void disabledSolutionChoiceSendsNoChoiceAndNoReference(boolean typedReply) {
+    @Test
+    void disabledSolutionChoiceSendsNoChoiceAndNoReference() {
         prepareProgrammingReferenceContext();
-        if (typedReply) {
-            appendTypedReply(SOLUTION_CHOICES);
-        }
-        else {
-            appendClick(IrisSolutionChoice.SHOW_SOLUTION);
-        }
+        appendTypedReply(SOLUTION_CHOICES);
         when(features.isFeatureEnabled(Feature.IrisSolutionChoice)).thenReturn(false);
         var dto = runChatPipeline();
         assertThat(dto.solutionChoiceEnabled()).isFalse();
@@ -284,18 +283,12 @@ class IrisChatPipelineContextTest {
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
 
-    /** The control group has no offers, so even a marked reply from before the switch continues nothing and unlocks no reference. */
     @Test
-    void controlGroupContinuesNoWorkflowAndSendsNoReference() {
+    void rejectsClickWhenOfferGroupWasDisabledBeforeRunStarts() {
         prepareProgrammingReferenceContext();
         appendClick(IrisSolutionChoice.SHOW_SOLUTION);
         when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
-        var dto = runChatPipeline();
-        assertThat(dto.solutionChoiceEnabled()).isTrue();
-        assertThat(dto.solutionArm()).isEqualTo(IrisSolutionGroup.CONTROL);
-        assertThat(dto.answeredOffer()).isNull();
-        assertThat(dto.solutionChoice()).isNull();
-        assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
+        assertThatThrownBy(this::runChatPipeline).hasMessageContaining("no longer available in this context");
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
     }
 
@@ -322,9 +315,16 @@ class IrisChatPipelineContextTest {
         if ("CONTROL_GROUP".equals(situation)) {
             when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
         }
-        var dto = runChatPipeline(Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), null);
-        assertThat(dto.deliveredSolutionMessageId()).isEqualTo(named ? solution.getId() : null);
-        assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
+        if (named) {
+            var dto = runChatPipeline(Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), null);
+            assertThat(dto.deliveredSolutionMessageId()).isEqualTo(solution.getId());
+            assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
+        }
+        else {
+            service.execute(session, Optional.of(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT), Optional.of(IrisCourseSettings.defaultSettings()), Optional.empty(), Map.of(),
+                    List.of());
+            verify(pipelines, never()).executeChatPipeline(any(), any(), any(), any(), any(), any(), any());
+        }
     }
 
     /** Every click but the one for the solution goes to Iris and keeps the reference back. */
@@ -465,12 +465,12 @@ class IrisChatPipelineContextTest {
     /** The button the student clicked for the run's message; null for a typed one. */
     private @Nullable IrisSolutionChoice clickedChoice;
 
-    /** A click is stored as the text of its button, marked as the reply to the offer; its choice goes to the run. */
+    /** Records the answer that carried out the choice on the existing offer. */
     private void markAnswered(IrisSolutionChoice choice, IrisMessage answer) {
         var message = session.getMessages().stream().filter(candidate -> java.util.Objects.equals(candidate.getId(), 10L)).findFirst().orElseThrow();
         var offer = de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO.in(message).orElseThrow();
-        IrisSolutionWorkflow.replaceOffer(message, offer.withResponse(
-                new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.valueOf(choice.name()), java.time.ZonedDateTime.now(), null, answer.getId())));
+        offer.withResponse(new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.of(choice), java.time.ZonedDateTime.now(), null, answer.getId()))
+                .replaceIn(message);
     }
 
     private void appendClick(IrisSolutionChoice choice) {

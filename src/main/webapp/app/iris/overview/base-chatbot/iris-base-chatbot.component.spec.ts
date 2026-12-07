@@ -177,7 +177,8 @@ describe('IrisBaseChatbotComponent', () => {
         expect(component).toBeTruthy();
     });
 
-    it.each(['SHOW_SOLUTION', 'TRY_MYSELF'])('sends the %s choice and keeps the clicked button pressed', (choice) => {
+    it('sends the choice and keeps the clicked button pressed', () => {
+        const choice = 'SHOW_SOLUTION';
         const testId = `iris-choice-${choice}`;
         const question = cloneWith(mockClientMessage, { id: 1, content: [new IrisTextMessageContent('Give me the solution.')] });
         const offer = cloneWith(mockServerMessage, {

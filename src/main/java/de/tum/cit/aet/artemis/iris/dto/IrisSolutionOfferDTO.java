@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
@@ -20,7 +21,22 @@ import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
  * @param response how the offer was answered or ended; null while it is open
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response) {
+public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response,
+        @Nullable Long reflectedSolutionMessageId) {
+
+    public IrisSolutionOfferDTO {
+        choices = choices == null ? List.of() : List.copyOf(choices);
+    }
+
+    /** Updates the persisted JSON content on the offer message. */
+    public void replaceIn(IrisMessage message) {
+        message.getContent().stream().filter(content -> TYPE.equals(IrisMessageContentTypeDTO.typeOf(content))).findFirst()
+                .ifPresent(content -> ((IrisJsonMessageContent) content).replaceContent(this));
+    }
+
+    public IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long entityId, List<IrisSolutionChoice> choices, @Nullable IrisSolutionOfferResponseDTO response) {
+        this(type, chatMode, entityId, choices, response, null);
+    }
 
     public static final String TYPE = "solution-offer";
 
@@ -67,7 +83,7 @@ public record IrisSolutionOfferDTO(String type, IrisChatMode chatMode, long enti
      * @param answer how it was answered or ended
      * @return the answered offer
      */
-    public IrisSolutionOfferDTO withResponse(IrisSolutionOfferResponseDTO answer) {
-        return new IrisSolutionOfferDTO(type, chatMode, entityId, choices, answer);
+    public IrisSolutionOfferDTO withResponse(@Nullable IrisSolutionOfferResponseDTO answer) {
+        return new IrisSolutionOfferDTO(type, chatMode, entityId, choices, answer, reflectedSolutionMessageId);
     }
 }

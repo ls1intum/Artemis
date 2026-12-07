@@ -10,6 +10,7 @@ import de.tum.cit.aet.artemis.iris.config.IrisEnabled;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 
 /**
@@ -39,9 +40,15 @@ public interface IrisSessionWriteRepository {
     @Transactional // ok: the lock, the index allocation and the insert are only correct as one unit
     IrisMessage appendMessage(long sessionId, IrisMessage message, IrisMessageSender sender);
 
+    /** Appends a reflection only once per delivered solution and only in its exercise context. */
+    @Transactional // ok: reflection deduplication and append share the session lock
+    @Nullable
+    IrisMessage appendSolutionReflection(long sessionId, IrisMessage message, IrisSolutionOfferDTO reflection);
+
     /** Records the first response to an offer while its context and position are still current. */
     @Transactional // ok: offer validation and the response write share the session lock
-    boolean claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response);
+    @Nullable
+    IrisMessage claimSolutionOffer(long sessionId, long offerMessageId, IrisSolutionOfferResponseDTO response);
 
     /**
      * Append a question and the answer to it under one write lock, so a session never holds the question without its answer.
@@ -63,12 +70,19 @@ public interface IrisSessionWriteRepository {
      * @param newEntityId      the entity the new mode points at
      * @param expectedCourseId the course the caller resolved and authorized the new context against
      * @param entityName       the display name of the new entity, for the marker
-     * @return the persisted marker message, or {@code null} when the session already carries the target context under
-     *         the lock and there is no transition left to record
+     * @return the persisted marker and any offer closed by the switch, or {@code null} if there is no transition
      */
     @Transactional // ok: the marker append and the context update must not be separable
     @Nullable
-    IrisMessage switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName);
+    ContextSwitchResult switchContextAndAppendMarker(long sessionId, IrisChatMode newMode, long newEntityId, long expectedCourseId, String entityName);
+
+    record ContextSwitchResult(IrisMessage marker, @Nullable IrisMessage closedOffer) {
+    }
+
+    /** Updates a response only if it still matches the one this operation observed. */
+    @Transactional // ok: response comparison and replacement share the session lock
+    @Nullable
+    IrisMessage updateSolutionOfferResponse(long sessionId, long messageId, IrisSolutionOfferResponseDTO expected, @Nullable IrisSolutionOfferResponseDTO response);
 
     /**
      * Append a proactive struggle message, re-checking the session's exercise binding under the write lock

@@ -21,7 +21,11 @@ export function offeredChoices(offer: IrisJsonMessageContent): IrisSolutionChoic
     return (offer.attributes?.['choices'] as IrisSolutionChoice[] | undefined) ?? [];
 }
 
+export function offerResponse(offer: IrisJsonMessageContent): { outcome?: string } | undefined {
+    return offer.attributes?.['response'] as { outcome?: string } | undefined;
+}
+
 export function solutionResponse(message: Pick<IrisMessage, 'content'> | undefined): { outcome?: string } | undefined {
     const offer = message?.content.find(isSolutionOffer);
-    return offer && isSolutionOffer(offer) ? (offer.attributes?.['response'] as { outcome?: string } | undefined) : undefined;
+    return offer && isSolutionOffer(offer) ? offerResponse(offer) : undefined;
 }

@@ -8,9 +8,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import de.tum.cit.aet.artemis.admin.domain.LLMRequest;
-import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionGroup;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionOutcome;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionRequestDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisActivityDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
@@ -31,7 +31,7 @@ public record PyrisChatStatusUpdateDTO(@Nullable String result, PyrisRunState ru
         @Nullable List<String> suggestions, @Nullable List<LLMRequest> tokens, @Nullable String partialResult, @Nullable Integer partialSeq,
         @Nullable List<PyrisActivityDTO> activities, @Nullable Integer activitySeq, @JsonProperty("final") @Nullable Boolean finalResult,
         @Nullable PyrisSuggestedContextDTO suggestedContext, @Nullable PyrisCompactionDTO compaction, @Nullable List<PyrisActivityDTO> messageActivities,
-        @Nullable IrisSolutionOfferDTO solutionOffer, @Nullable IrisSolutionOutcome solutionChoice, @Nullable IrisSolutionGroup solutionRequest) {
+        @Nullable IrisSolutionOfferDTO solutionOffer, @Nullable IrisSolutionOutcome solutionChoice, @Nullable IrisSolutionRequestDTO solutionRequest) {
 
     public PyrisChatStatusUpdateDTO(@Nullable String result, PyrisRunState runState, @Nullable PyrisStatusErrorDTO error, @Nullable String sessionTitle,
             @Nullable List<String> suggestions, @Nullable List<LLMRequest> tokens, @Nullable String partialResult, @Nullable Integer partialSeq,

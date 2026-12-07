@@ -428,11 +428,20 @@ export class IrisChatService implements OnDestroy {
     chooseSolution(messageId: number, choice: IrisSolutionChoice): Observable<void> {
         const sessionId = this.sessionId;
         if (sessionId === undefined) return of(undefined);
+        const generation = this.stateGeneration;
+        const offer = this.messages.getValue().find((message) => message.id === messageId);
         if (choice !== 'SKIP_SUMMARY') this.openPendingRunGeneration();
         return this.irisChatHttpService.chooseSolution(sessionId, messageId, choice, this.irisWebsocketService.clientId).pipe(
+            tap((response) => {
+                if (this.stateGeneration !== generation || this.sessionId !== sessionId) return;
+                // Keep a newer update from the WebSocket, including a failed run that reopened the offer.
+                if (this.messages.getValue().find((message) => message.id === messageId) === offer) {
+                    this.replaceMessage(this.mapMessageDTO(response));
+                }
+            }),
             map(() => undefined),
             catchError((error: HttpErrorResponse) => {
-                if (this.sessionId === sessionId) {
+                if (this.stateGeneration === generation && this.sessionId === sessionId) {
                     if (choice !== 'SKIP_SUMMARY') this.closePendingRunGeneration();
                     this.handleSendHttpError(error);
                 }
@@ -977,8 +986,8 @@ export class IrisChatService implements OnDestroy {
 
     protected close(closeOffer = false): void {
         const lastMessage = this.messages.getValue().at(-1);
-        if (closeOffer && this.sessionId !== undefined && lastMessage?.content.some(isSolutionOffer) && !solutionResponse(lastMessage)) {
-            this.irisChatHttpService.closeSolutionOffer(this.sessionId).subscribe({ error: (error) => captureException(error) });
+        if (closeOffer && this.sessionId !== undefined && lastMessage?.id !== undefined && lastMessage.content.some(isSolutionOffer) && !solutionResponse(lastMessage)) {
+            this.irisChatHttpService.closeSolutionOffer(this.sessionId, lastMessage.id).subscribe({ error: (error) => captureException(error) });
         }
         this.requestedSessionId = undefined;
         this.markerVersionSubscription?.unsubscribe();

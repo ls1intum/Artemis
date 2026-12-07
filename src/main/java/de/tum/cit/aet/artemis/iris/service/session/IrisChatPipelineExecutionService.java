@@ -48,7 +48,6 @@ import de.tum.cit.aet.artemis.iris.dto.IrisSlidesContextDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferResponseDTO;
 import de.tum.cit.aet.artemis.iris.dto.IrisVideoContextDTO;
-import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.repository.IrisSessionRepository;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisDTOService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisPipelineService;
@@ -88,8 +87,6 @@ public class IrisChatPipelineExecutionService {
 
     private static final Logger log = LoggerFactory.getLogger(IrisChatPipelineExecutionService.class);
 
-    private final IrisMessageRepository irisMessageRepository;
-
     private final IrisSessionRepository irisSessionRepository;
 
     private final CourseRepository courseRepository;
@@ -118,13 +115,11 @@ public class IrisChatPipelineExecutionService {
 
     private final FeatureToggleService featureToggleService;
 
-    public IrisChatPipelineExecutionService(IrisMessageRepository irisMessageRepository, IrisSessionRepository irisSessionRepository, CourseRepository courseRepository,
-            ExerciseRepository exerciseRepository, ProgrammingExerciseRepository programmingExerciseRepository,
-            ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository, ProgrammingSubmissionRepository programmingSubmissionRepository,
-            StudentParticipationRepository studentParticipationRepository, Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi,
-            IrisSettingsService irisSettingsService, PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService,
-            FeatureToggleService featureToggleService) {
-        this.irisMessageRepository = irisMessageRepository;
+    public IrisChatPipelineExecutionService(IrisSessionRepository irisSessionRepository, CourseRepository courseRepository, ExerciseRepository exerciseRepository,
+            ProgrammingExerciseRepository programmingExerciseRepository, ProgrammingExerciseStudentParticipationRepository programmingExerciseStudentParticipationRepository,
+            ProgrammingSubmissionRepository programmingSubmissionRepository, StudentParticipationRepository studentParticipationRepository,
+            Optional<TextRepositoryApi> textRepositoryApi, Optional<LectureRepositoryApi> lectureRepositoryApi, IrisSettingsService irisSettingsService,
+            PyrisDTOService pyrisDTOService, PyrisPipelineService pyrisPipelineService, AuthorizationCheckService authCheckService, FeatureToggleService featureToggleService) {
         this.irisSessionRepository = irisSessionRepository;
         this.courseRepository = courseRepository;
         this.exerciseRepository = exerciseRepository;
@@ -180,6 +175,10 @@ public class IrisChatPipelineExecutionService {
         if (!(loadedSession instanceof IrisChatSession chatSession)) {
             throw new IllegalStateException("Expected IrisChatSession for session id " + session.getId() + " but got " + loadedSession.getClass().getSimpleName());
         }
+        boolean solutionReflection = event.filter(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT::equals).isPresent();
+        if (solutionReflection && (session.getMode() != chatSession.getMode() || !Objects.equals(session.getEntityId(), chatSession.getEntityId()))) {
+            return;
+        }
         var course = courseRepository.findByIdElseThrow(chatSession.getCourseId());
         var actualSettings = settings.orElseGet(() -> irisSettingsService.getSettingsForCourse(course));
         if (!actualSettings.enabled()) {
@@ -203,9 +202,12 @@ public class IrisChatPipelineExecutionService {
         // The second toggle picks the group of the study; only the offer group has offers, replies and the steps after them.
         var group = !solutionChoiceEnabled ? null : featureToggleService.isFeatureEnabled(Feature.IrisSolutionOfferGroup) ? IrisSolutionGroup.OFFER : IrisSolutionGroup.CONTROL;
         // The run after a successful build checks whether the push applied the delivered solution; Iris compares the push with that answer.
-        var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && event.filter(IrisSolutionWorkflow.SOLUTION_APPLIED_EVENT::equals).isPresent()
+        var deliveredSolutionMessageId = group == IrisSolutionGroup.OFFER && solutionReflection
                 ? IrisSolutionWorkflow.pendingSolution(chatSession).map(IrisMessage::getId).orElse(null)
                 : null;
+        if (solutionReflection && deliveredSolutionMessageId == null) {
+            return;
+        }
         boolean contextSwitched = runMessage >= 0 && chatSession.getMessages().subList(runMessage + 1, chatSession.getMessages().size()).stream()
                 .anyMatch(message -> message.getSender() == IrisMessageSender.CTXSWAP);
         boolean continuesWorkflow = group == IrisSolutionGroup.OFFER && runMessage >= 0 && !contextSwitched;
@@ -220,15 +222,14 @@ public class IrisChatPipelineExecutionService {
             if (offerMessage.isPresent()) {
                 var message = offerMessage.get();
                 var response = new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.TEXT, null, history.getLast().getSentAt(), userMessageId, null);
-                if (irisSessionRepository.claimSolutionOffer(chatSession.getId(), message.getId(), response)) {
-                    var offer = IrisSolutionOfferDTO.in(message).orElseThrow().withResponse(response);
-                    IrisSolutionWorkflow.replaceOffer(message, offer);
-                    reservedOfferMessage = message;
-                    answeredOffer = Optional.of(offer);
+                var claimed = irisSessionRepository.claimSolutionOffer(chatSession.getId(), message.getId(), response);
+                if (claimed != null) {
+                    reservedOfferMessage = claimed;
+                    answeredOffer = IrisSolutionOfferDTO.in(claimed);
                 }
             }
         }
-        if (group == IrisSolutionGroup.OFFER && solutionChoice != null && event.isEmpty() && answeredOffer.isEmpty()) {
+        if (solutionChoice != null && event.isEmpty() && answeredOffer.isEmpty()) {
             throw new ConflictException("The solution offer is no longer available in this context", "Iris", "irisSolutionContextChanged");
         }
         boolean explainsSolution = continuesWorkflow && runChoice == null && IrisSolutionWorkflow.explainsSolution(history, chatSession.getMode(), chatSession.getEntityId());
@@ -241,9 +242,8 @@ public class IrisChatPipelineExecutionService {
         if (!accepted && reservedOfferMessage != null) {
             var offer = answeredOffer.orElseThrow();
             var response = offer.response();
-            IrisSolutionWorkflow.replaceOffer(reservedOfferMessage,
-                    offer.withResponse(new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null)));
-            irisMessageRepository.save(reservedOfferMessage);
+            irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), reservedOfferMessage.getId(), response,
+                    new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null));
         }
         if (!accepted && runChoice != null) {
             throw new ConflictException("Iris could not answer the solution offer", "Iris", "irisSolutionRunFailed");

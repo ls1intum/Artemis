@@ -270,8 +270,7 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
     }
 
     /**
-     * After Iris delivered a solution, a result that raises the score starts the run that checks whether the push applied it; Iris compares the push with the
-     * delivered answer. Without a delivered solution, or without a higher score, nothing runs.
+     * After Iris delivered a solution, a successful build starts the applied-solution check even if its score stayed the same.
      */
     @ParameterizedTest
     @CsvSource({ "true, 80, true", "true, 40, true", "false, 80, false" })
@@ -289,8 +288,10 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
         if (solutionDelivered) {
             var storedOffer = IrisSolutionOfferDTO.in(savedOffer).orElseThrow();
-            de.tum.cit.aet.artemis.iris.service.session.IrisSolutionWorkflow.replaceOffer(savedOffer, storedOffer.withResponse(
-                    new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId())));
+            storedOffer
+                    .withResponse(
+                            new IrisSolutionOfferResponseDTO(IrisSolutionResponseVia.CLICK, IrisSolutionOutcome.SHOW_SOLUTION, savedOffer.getSentAt(), null, savedSolution.getId()))
+                    .replaceIn(savedOffer);
             irisMessageRepository.save(savedOffer);
         }
         createSubmissionWithScore(studentParticipation, 40);
