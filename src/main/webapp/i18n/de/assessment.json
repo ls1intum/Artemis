@@ -25,6 +25,7 @@
             "assessmentLocked": "Bewertung gesperrt von: {{otherUser}}",
             "assessmentLockedComplaintView": "Ursprüngliche:r Tutor:in: {{otherUser}}",
             "assessmentLockedCurrentUser": "Diese Bewertung ist von dir gesperrt",
+            "assessmentLockLost": "Diese Bewertung wurde von jemand anderem abgebrochen oder übernommen. Deine Änderungen können nicht mehr gespeichert werden. Lade die Seite neu, um zu sehen, wer die Bewertung jetzt innehat.",
             "assessmentReadOnlyUnhandledComplaint": "Es gibt eine Beschwerde für diese Bewertung. Andere:r Tutor:in muss antworten.",
             "moreFeedbackRequest": "Du musst auf die Feedbackanfrage antworten.",
             "teamComplaint": "Du musst auf die Beschwerde antworten.",

@@ -60,7 +60,7 @@ public class TutorLeaderboardService {
         List<TutorLeaderboardAnsweredMoreFeedbackRequestsDTO> tutorLeaderboardAnsweredMoreFeedbackRequests = List.of();
         // only invoke the query for non empty exercise sets to avoid performance issues
         if (!exerciseIdsOfCourse.isEmpty()) {
-            tutorLeaderboardAssessmentDTOS = resultRepository.findTutorLeaderboardAssessmentByCourseId(exerciseIdsOfCourse);
+            tutorLeaderboardAssessmentDTOS = resultRepository.findTutorLeaderboardAssessmentByExerciseIds(exerciseIdsOfCourse);
             tutorLeaderboardComplaints = complaintRepository.findTutorLeaderboardComplaintsByCourseId(exerciseIdsOfCourse);
             tutorLeaderboardComplaintResponses = complaintRepository.findTutorLeaderboardComplaintResponsesByCourseId(exerciseIdsOfCourse);
             tutorLeaderboardMoreFeedbackRequests = complaintRepository.findTutorLeaderboardMoreFeedbackRequestsByCourseId(exerciseIdsOfCourse);

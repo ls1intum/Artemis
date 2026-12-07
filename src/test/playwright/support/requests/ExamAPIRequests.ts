@@ -398,7 +398,7 @@ export class ExamAPIRequests {
         let studentExamId: number;
         if (exam.examMode !== ExamMode.REAL) {
             // Asking a test exam for "the" student exam of the student would start a new attempt, so pick the latest attempt that was handed in.
-            const attempts = await this.getOwnTestExamAttempts(exam);
+            const attempts = await this.getOwnPracticeExamAttempts(exam);
             const submitted = attempts.filter((attempt) => attempt.submitted);
             if (submitted.length === 0) {
                 throw new Error(`The student has not handed in any attempt of test exam ${exam.id}`);
@@ -424,7 +424,7 @@ export class ExamAPIRequests {
     /**
      * Gets all attempts (started or not, handed in or not) the logged-in student has of a test exam.
      */
-    async getOwnTestExamAttempts(exam: Exam): Promise<StudentExam[]> {
+    async getOwnPracticeExamAttempts(exam: Exam): Promise<StudentExam[]> {
         const attempts = await this.expectOk(await this.request.get(`api/exam/courses/${exam.course!.id}/practice-exams-per-user`), `get test exam attempts of the student`);
         return ((await attempts.json()) as StudentExam[]).filter((attempt) => attempt.exam?.id === exam.id);
     }

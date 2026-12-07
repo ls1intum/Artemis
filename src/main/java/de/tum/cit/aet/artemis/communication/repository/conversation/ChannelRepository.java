@@ -110,7 +110,7 @@ public interface ChannelRepository extends ArtemisJpaRepository<Channel, Long> {
             FROM Channel channel
                 LEFT JOIN ConversationParticipant conversationParticipant
                     ON conversationParticipant.conversation.id = channel.id
-                    AND conversationParticipant.user.id = :userId
+                AND conversationParticipant.user.id = :userId
                 LEFT JOIN FETCH channel.course
                 LEFT JOIN FETCH channel.creator
             WHERE channel.course.id = :courseId

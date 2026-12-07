@@ -2,7 +2,7 @@
 id: create-an-exercise
 title: Create a Programming Exercise
 sidebar_label: Create a Programming Exercise
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-05
 ---
 
 import Callout from "../../../../src/components/Callout/Callout";
@@ -45,7 +45,7 @@ The **Switch to advanced mode** button sits in the footer at the bottom of the f
 
 <Callout variant={CalloutVariant.info}>
 
-  When you **import** an exercise, all settings are shown regardless of mode and the mode toggle is hidden, because an import may need to change any of them.
+  Importing a programming exercise opens the full form so you can review its settings. The next exercise you create opens in your saved mode.
 
 </Callout>
 
@@ -89,6 +89,8 @@ Define up to three categories per exercise. Categories are visible to students, 
 
 Auxiliary repositories are additional repositories beyond the template, solution and test repositories. Each one has a name, a checkout directory and a description. You can add, edit and remove them after the exercise exists as well — Artemis creates or deletes the corresponding Git repository when you save.
 
+When importing from a file or from Sharing, Artemis uses the repository names in the archive. You can edit their checkout directories and descriptions.
+
 If a checkout directory is set, the repository is checked out there during every build, which is how you provide extra resources to the tests or overwrite parts of the template.
 
 ## Mode
@@ -110,7 +112,7 @@ Three settings control how students can work on the exercise:
 
 <Callout variant={CalloutVariant.warning}>
 
-  At least one of the three must be selected. If your Artemis instance does not offer the Online IDE, the choice is between Offline IDE and Online Editor only.
+  Select at least one editor students can use. For exams, choose **Allow Offline IDE**, **Allow Online Editor**, or both. Course exercises can also offer **Allow Online IDE** when your Artemis instance supports it.
 
 </Callout>
 
@@ -287,7 +289,8 @@ scroll to the saved settings on the same page; the **Exercise ID** is in **Gener
 
 **More actions** contains **Plagiarism**, **Download Exercise** and other supported secondary actions, depending on
 your role and the enabled features. Repository operations are in **Repositories and builds**: each **Template**
-and **Solution** panel has its own **Code** and **Download Repository** controls alongside the build result.
+and **Solution** panel has its own **Code**, **View Code** and **Download** controls alongside the build result, as do the
+tests and each auxiliary repository below the panels.
 Exercise reset and deletion are in **Exercise administration** at the bottom of the page.
 
 Artemis creates three repositories:
