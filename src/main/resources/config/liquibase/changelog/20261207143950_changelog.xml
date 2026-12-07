@@ -24,7 +24,7 @@
     </changeSet>
 
     <!--
-        The person who last changed the result points. It differs from the assessor when an instructor edits the grade of a tutor or assigns another assessor,
+        The person who last changed the result: the outcome, the points or a rubric level. It differs from the assessor when an instructor edits the grade of a tutor or assigns another assessor,
         and the client then shows who edited the grade. Instances graded before this change and accounts deleted later leave it empty.
     -->
     <changeSet id="20261207143950-02-add-presentation-instance-graded-by" author="suckart">
