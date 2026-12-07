@@ -8,7 +8,10 @@ import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCircleNotch, faQuestionCircle, faRotateRight, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
+import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
+import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
 import { Observable } from 'rxjs';
 import { TranslateService } from '@ngx-translate/core';
 

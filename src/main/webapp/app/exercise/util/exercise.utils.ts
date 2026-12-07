@@ -1,4 +1,4 @@
-import { Exercise, ExerciseType, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
+import { Exercise, ExerciseType, getCourseFromExercise, hasDueDatePassed } from 'app/exercise/shared/entities/exercise/exercise.model';
 import dayjs from 'dayjs/esm';
 import { InitializationState, Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
@@ -154,8 +154,11 @@ export const isStartExerciseAvailable = (exercise: Exercise, participation?: Stu
  */
 export const isResumeExerciseAvailable = (exercise: Exercise, participation?: StudentParticipation): boolean => {
     const dueDate = participation?.individualDueDate ?? exercise.dueDate;
-    // A normal participation may only be resumed before the due date, a testrun only afterwards
-    return (!dueDate || dayjs().isBefore(dueDate)) === !isPracticeMode(participation);
+    const beforeDeadline = !dueDate || dayjs().isBefore(dueDate);
+    if (isPracticeMode(participation)) {
+        return !beforeDeadline && (exercise.type !== ExerciseType.PROGRAMMING || !isCourseEnded(exercise));
+    }
+    return beforeDeadline;
 };
 
 /**
@@ -170,10 +173,21 @@ const isPracticeDeadlineOver = (exercise: Exercise, deadlineParticipation?: Stud
 };
 
 /**
+ * Whether the course of the exercise has ended. The server closes the practice repositories of programming exercises at that point, so practice can no longer be started.
+ * @param exercise the exercise whose course is checked, a missing course or end date means that the course does not end
+ * @param now the current time, optionally supplied by the server clock
+ */
+export const isCourseEnded = (exercise: Exercise, now = dayjs()): boolean => {
+    const endDate = getCourseFromExercise(exercise)?.endDate;
+    return endDate != undefined && now.isAfter(endDate);
+};
+
+/**
  * The start practice button should be available for programming, quiz, text, and modeling exercises
  * - For quizzes when they are open for practice and the regular work period is over
  * - For programming, text, and modeling exercises when it's after the due date, also for a team exercise, which is practiced individually by each student.
  *   While the graded participation has an individual due date (an extension), practicing is only possible after that one, the server answers 403 before.
+ *   Programming practice ends with the course, the server refuses to start it and to push to a practice repository afterwards.
  * @param exercise the exercise that the student wants to practice
  * @param participation the potentially existing practice participation
  * @param deadlineParticipation the graded participation of the student (or of the team for a team exercise), which defines the individual due date.
@@ -183,7 +197,7 @@ export const isStartPracticeAvailable = (exercise: Exercise, participation?: Stu
         case ExerciseType.QUIZ:
             return hasDueDatePassed(exercise);
         case ExerciseType.PROGRAMMING:
-            return isPracticeDeadlineOver(exercise, deadlineParticipation) && (!participation || programmingSetupNotFinished(participation));
+            return !isCourseEnded(exercise) && isPracticeDeadlineOver(exercise, deadlineParticipation) && (!participation || programmingSetupNotFinished(participation));
         case ExerciseType.TEXT:
         case ExerciseType.MODELING:
             return isPracticeDeadlineOver(exercise, deadlineParticipation) && !isPracticeMode(participation);

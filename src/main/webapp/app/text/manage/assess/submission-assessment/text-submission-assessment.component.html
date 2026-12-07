@@ -6,6 +6,7 @@
     [nextSubmissionBusy]="nextSubmissionBusy()"
     [isTeamMode]="!!exercise?.teamMode"
     [isAssessor]="isAssessor()"
+    [(lockLost)]="lockLost"
     [canOverride]="canOverride"
     [result]="result()"
     [assessmentsAreValid]="assessmentsAreValid()"
@@ -31,7 +32,11 @@
         [hasAutomaticFeedback]="hasAutomaticFeedback()"
         [isAssessor]="isAssessor()"
         [resultCompletionDate]="result()?.completionDate"
-        [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled"
+        [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled()"
+        [requiresAiExperienceOptIn]="requiresAiExperienceOptIn()"
+        [hasChosenNoAi]="hasChosenNoAi()"
+        [canApplyFeedbackSuggestions]="canApplyFeedbackSuggestions()"
+        (optIn)="onOptInToAiFeedbackSuggestions()"
     />
     @if (submission) {
         <div class="flex flex-wrap">

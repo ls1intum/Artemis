@@ -25,6 +25,11 @@
     }
     @if (!isLoading()) {
         <div class="row-container flex-wrap">
+            @if (lockLost()) {
+                <tumaet-ui-message severity="error" data-testid="assessmentLockLost" [style]="{ fontSize: '65%' }">
+                    <span jhiTranslate="artemisApp.assessment.assessmentLockLost"></span>
+                </tumaet-ui-message>
+            }
             @if (!isAssessor() && !hasComplaint()) {
                 <span
                     id="assessmentLocked"
@@ -90,7 +95,7 @@
                     <span id="assessmentReadOnlyHandled" class="m-2" style="font-size: 65%" jhiTranslate="artemisApp.assessment.assessmentReadOnlyHandledComplaint"></span>
                 }
             }
-            @if (isAssessor() && (!hasComplaint() || exercise()?.isAtLeastInstructor)) {
+            @if (isAssessor() && !lockLost() && (!hasComplaint() || exercise()?.isAtLeastInstructor)) {
                 <span
                     data-testid="assessmentLockedCurrentUser"
                     class="text-state-danger m-2"
@@ -163,7 +168,7 @@
                             id="cancel"
                             class="m-1"
                             (click)="onCancel.emit()"
-                            [disabled]="!(exercise()?.isAtLeastInstructor || isAssessor()) || saveBusy() || submitBusy() || cancelBusy()"
+                            [disabled]="!(exercise()?.isAtLeastInstructor || isAssessor()) || lockLost() || saveBusy() || submitBusy() || cancelBusy()"
                             tumAetUiButton
                             severity="danger"
                         >
