@@ -500,8 +500,8 @@ public class HyperionQuizQuestionPoolService {
 
     /**
      * Turns student practice on or off. Turning it off also cancels opening it once the first pool is complete. Turning it on opens practice at
-     * once when the pool holds a question in use; without one, students would find nothing to practice, so practice opens once the first pool
-     * is complete instead, as setup asks. Practice that is open already stays open.
+     * once when the pool holds a question students can practice; without one, students would find nothing to practice, so practice opens once the
+     * first pool is complete instead, as setup asks. Practice that is open already stays open.
      *
      * @param courseId the course
      * @param enabled  whether students may practice using the course's pool
@@ -509,7 +509,7 @@ public class HyperionQuizQuestionPoolService {
      */
     public HyperionCourseSettingsDTO updateStudentPracticeAccess(long courseId, boolean enabled) {
         HyperionCourseSettingsDTO current = settingsService.getManagementSettings(courseId);
-        boolean waitForPool = enabled && !Boolean.TRUE.equals(current.studentPracticeEnabled()) && !itemRepository.existsInUseForCourse(courseId);
+        boolean waitForPool = enabled && !Boolean.TRUE.equals(current.studentPracticeEnabled()) && !itemRepository.hasPracticeEligibleQuestions(courseId);
         if (waitForPool) {
             settingsService.setOpenStudentPracticeWhenComplete(courseId, true);
         }

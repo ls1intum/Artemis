@@ -669,12 +669,27 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // after the first build, the items of its last batch wait for the next build, which revives them, since the generator did not answer
         when(itemRepository.hasTransientFailures(5L, HyperionQuizQuestionPoolBuildService.FAILURE_CALL_FAILED, HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE))
                 .thenReturn(true, false);
+        when(itemRepository.hasPracticeEligibleQuestions(5L)).thenReturn(true);
 
         service.buildAndRelease(5L, null, 3L, service.tryStart(5L), null, Integer.MAX_VALUE);
         verify(settingsService, never()).openStudentPracticeRequestedWhenComplete(5L);
 
         service.buildAndRelease(5L, null, 3L, service.tryStart(5L), null, Integer.MAX_VALUE);
         verify(settingsService).openStudentPracticeRequestedWhenComplete(5L);
+    }
+
+    @Test
+    void buildAndRelease_keepsStudentPracticeWaitingWhileThePoolHoldsNoQuestionStudentsCanPractice() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        stubCourseWithoutMaterial();
+        stubBuildRecord();
+        when(settingsService.opensStudentPracticeWhenComplete(5L)).thenReturn(true);
+        // the filter rejected every question, or the questions in use belong to lecture units students cannot see yet
+        when(itemRepository.hasPracticeEligibleQuestions(5L)).thenReturn(false);
+
+        service.buildAndRelease(5L, null, 3L, service.tryStart(5L), null, Integer.MAX_VALUE);
+
+        verify(settingsService, never()).openStudentPracticeRequestedWhenComplete(5L);
     }
 
     @Test

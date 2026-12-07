@@ -799,17 +799,4 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND item.testedLines IS NOT NULL AND item.materialChanged = FALSE
             """ + IN_USE)
     List<QuizQuestionPoolTestedLinesDTO> findTestedLinesOfItemsForUseByCourseId(@Param("courseId") long courseId);
-
-    /**
-     * Whether the course's pool holds a question in use (see {@link #IN_USE}), which student practice can show.
-     *
-     * @param courseId the course
-     * @return whether any question of the course is in use
-     */
-    @Query("""
-            SELECT COUNT(item) > 0
-            FROM QuizQuestionPoolItem item
-            WHERE item.course.id = :courseId
-            """ + IN_USE)
-    boolean existsInUseForCourse(@Param("courseId") long courseId);
 }
