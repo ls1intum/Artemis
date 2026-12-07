@@ -37,6 +37,7 @@ import { Subscription } from 'rxjs';
 import { ExerciseEditorSyncEventType, FileCreatedEvent, FileDeletedEvent, FileRenamedEvent } from 'app/exercise/synchronization/services/exercise-editor-sync.service';
 import { cloneWith } from 'app/foundation/util/deep-clone.util';
 import { isAthenaAIResult } from 'app/exercise/result/result.utils';
+import { getNewestResult } from 'app/exercise/shared/entities/submission/submission.model';
 
 export enum CollapsableCodeEditorElement {
     FileBrowser,
@@ -490,7 +491,7 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
         }
 
         const officialResult = results.find((result) => !isAthenaAIResult(result));
-        const athenaResult = results.find(isAthenaAIResult);
+        const athenaResult = getNewestResult(results.filter(isAthenaAIResult));
         return [...(officialResult?.feedbacks ?? []), ...(athenaResult?.feedbacks ?? [])];
     }
 

@@ -132,7 +132,7 @@ describe('CodeEditorContainerComponent', () => {
         expect(component.fileBadges()['src/Other.java'][0].count).toBe(2);
     });
 
-    it('should show official and Athena feedback and count both in file badges when opening a submission', () => {
+    it('should show official and newest Athena feedback and count both in file badges when opening a submission', () => {
         const officialFeedback = { id: 1, reference: 'file:src/main/App.java_line:3' } as Feedback;
         const athenaFeedback = { id: 2, reference: 'file:src/main/App.java_line:10' } as Feedback;
         fixture.componentRef.setInput('participation', {
@@ -143,7 +143,9 @@ describe('CodeEditorContainerComponent', () => {
                             assessmentType: AssessmentType.AUTOMATIC,
                             feedbacks: [officialFeedback],
                         },
-                        { assessmentType: AssessmentType.AUTOMATIC_ATHENA, feedbacks: [athenaFeedback] },
+                        { id: 2, assessmentType: AssessmentType.AUTOMATIC_ATHENA, feedbacks: [{ id: 3, reference: 'file:src/Old.java_line:5' }] },
+                        { id: 4, assessmentType: AssessmentType.AUTOMATIC_ATHENA, feedbacks: [athenaFeedback] },
+                        { id: 3, assessmentType: AssessmentType.AUTOMATIC_ATHENA, feedbacks: [{ id: 4, reference: 'file:src/Old.java_line:8' }] },
                     ],
                 },
             ],
@@ -152,6 +154,7 @@ describe('CodeEditorContainerComponent', () => {
 
         expect(component.feedbackForSubmission()).toEqual([officialFeedback, athenaFeedback]);
         expect(component.fileBadges()['src/main/App.java'][0].count).toBe(2);
+        expect(component.fileBadges()['src/Old.java']).toBeUndefined();
     });
 
     it('should count only active review thread badges per file (one badge count per thread)', () => {
