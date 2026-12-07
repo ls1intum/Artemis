@@ -75,7 +75,7 @@ public class ExamAccessService {
      * Checks if the user is allowed to see the exam result if:
      * - the current user is at least teaching assistant in the course
      * - OR if the examExercise is not part of an exam
-     * - OR if the exam is a test exam
+     * - OR if the exam is a practice exam
      * - OR if the exam has not ended (including individual working time extensions)
      * - OR if the exam has already ended and the results were published
      * Otherwise, throws a {@link AccessForbiddenException}.
@@ -119,7 +119,7 @@ public class ExamAccessService {
             return;
         }
         if (!exam.getExamMode().isReal()) {
-            // results for test exams are always visible
+            // results for practice exams are always visible
             return;
         }
         if (exam.resultsPublished()) {
@@ -129,7 +129,7 @@ public class ExamAccessService {
     }
 
     /**
-     * TODO: we should distinguish the whole method between test exam and real exam to improve the readability of the code
+     * TODO: we should distinguish the whole method between practice exam and real exam to improve the readability of the code
      * Real Exams: Checks if the current user is allowed to see the requested exam. If they are allowed the student exam will be returned (Fallback: create a new one)
      * Test Exams: Either retrieves an existing StudentExam from the Database or generates a new StudentExam
      *
@@ -156,7 +156,7 @@ public class ExamAccessService {
 
         final ZonedDateTime now = ZonedDateTime.now();
         if (exam.isTestOrPractice(now)) {
-            studentExam = getOrCreateTestExam(exam, course, currentUser, now);
+            studentExam = getOrCreatePracticeExam(exam, course, currentUser, now);
         }
         else if (this.authorizationCheckService.isAtLeastInstructorInCourse(course, currentUser)) {
             throw new AccessForbiddenAlertException(ErrorConstants.DEFAULT_TYPE, "Instructors or administrators cannot participate in exams.", ENTITY_NAME,
@@ -214,14 +214,14 @@ public class ExamAccessService {
         return studentExam;
     }
 
-    private StudentExam getOrCreateTestExam(Exam exam, Course course, User currentUser, final ZonedDateTime now) {
+    private StudentExam getOrCreatePracticeExam(Exam exam, Course course, User currentUser, final ZonedDateTime now) {
         StudentExam studentExam;
 
         if (exam.getEndDate().isBefore(now)) {
             throw new AccessForbiddenAlertException("Practice exam has already ended", ENTITY_NAME, "examHasAlreadyEnded", true);
         }
 
-        List<StudentExam> studentExams = studentExamRepository.findStudentExamsForTestExamsByUserIdAndExamId(currentUser.getId(), exam.getId());
+        List<StudentExam> studentExams = studentExamRepository.findStudentExamsForPracticeExamsByUserIdAndExamId(currentUser.getId(), exam.getId());
         List<StudentExam> unfinishedStudentExams = studentExams.stream().filter(attempt -> !attempt.isFinished()).toList();
 
         if (unfinishedStudentExams.isEmpty()) {
@@ -241,11 +241,11 @@ public class ExamAccessService {
             studentExam = unfinishedStudentExams.getFirst();
         }
         else {
-            throw new IllegalStateException(
-                    "User " + currentUser.getId() + " has " + unfinishedStudentExams.size() + " unfinished test exams for exam " + exam.getId() + " in course " + course.getId());
+            throw new IllegalStateException("User " + currentUser.getId() + " has " + unfinishedStudentExams.size() + " unfinished practice exams for exam " + exam.getId()
+                    + " in course " + course.getId());
         }
-        // Check that the current user is registered for the test exam. Otherwise, the student can self-register
-        examRegistrationService.checkRegistrationOrRegisterStudentToTestExam(course, exam.getId(), currentUser);
+        // Check that the current user is registered for the practice exam. Otherwise, the student can self-register
+        examRegistrationService.checkRegistrationOrRegisterStudentToPracticeExam(course, exam.getId(), currentUser);
         return studentExam;
     }
 

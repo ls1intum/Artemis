@@ -494,7 +494,7 @@ public class ResultService {
         // are responsible to set an appropriate assessment due date.
         //
         // For exams, we filter sensitive results until the results are published.
-        // For test exam exercises, this is the case when the student submitted the test exam.
+        // For practice exam exercises, this is the case when the student submitted the practice exam.
 
         Exercise exercise = participation.getExercise();
         if (exercise.isExamExercise()) {

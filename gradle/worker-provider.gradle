@@ -1,0 +1,39 @@
+// Compile the Redis adapter and shared worker configuration against each dedicated worker's own classpath.
+ext.configureWorkerProviderSources = { java ->
+    java.srcDir 'src/main/java'
+    def base = 'de/tum/cit/aet/artemis/'
+    [
+        'config/DisableRedisAutoConfig.java',
+        'core/config/BeanNamesByTypeCacheWorkaround.java',
+        'core/config/Constants.java',
+        'core/config/CrlfEscapingMessageConverter.java',
+        'core/config/DistributedDataProviderResolver.java',
+        'core/config/NotRedisCondition.java',
+        'core/config/RedisCondition.java',
+        'core/config/RedisDistributedDataCondition.java',
+        'core/config/RedissonCodecConfiguration.java',
+        'core/config/WorkerDistributedDataConfiguration.java',
+        'core/config/WorkerProfileValidation.java',
+        'core/service/distributed/DistributedDataSchema.java',
+        'core/service/distributed/DistributedDataTypeFilter.java',
+        'core/service/distributed/api/**',
+        'core/service/distributed/redisson/**'
+    ].each { java.include(base + it) }
+}
+
+ext.addWorkerProviderDependencies = { configurationName ->
+    // Preserve the reviewed versions and security pins of shared libraries without bringing unrelated modules into either WAR.
+    configurations.implementation.dependencies.withType(ExternalModuleDependency).all { dependency ->
+        if (dependency.version && dependency.attributes.getAttribute(Category.CATEGORY_ATTRIBUTE)?.name != Category.REGULAR_PLATFORM) {
+            dependencies.constraints.add(configurationName, [group: dependency.group, name: dependency.name, version: dependency.version])
+        }
+    }
+    configurations.implementation.dependencyConstraints.all { constraint ->
+        dependencies.constraints.add(configurationName, constraint)
+    }
+    configurations.implementation.dependencies.withType(ExternalModuleDependency).all { dependency ->
+        if (dependency.name in ['redisson-spring-boot-starter', 'spring-boot-starter-restclient']) {
+            dependencies.add(configurationName, dependency.copy())
+        }
+    }
+}

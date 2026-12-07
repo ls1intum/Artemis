@@ -12,7 +12,7 @@
                 }
             </div>
             <div class="status-step-content" data-testid="exam-status-preparation-details">
-                <h6 class="text-center" jhiTranslate="artemisApp.examStatus.preparation.{{ !isRealExam() ? 'testExam.' : '' }}examPreparation"></h6>
+                <h6 class="text-center" jhiTranslate="artemisApp.examStatus.preparation.{{ !isRealExam() ? 'practiceExam.' : '' }}examPreparation"></h6>
                 <ol>
                     <li class="flex items-center">
                         <span jhiTranslate="artemisApp.examStatus.preparation.configureExercises" [translateValues]="{ amount: exam().exerciseGroups?.length ?? 0 }"></span>
@@ -26,16 +26,16 @@
                     @if (!isRealExam()) {
                         <li class="flex items-center">
                             @if (maxPointExercises() === exam().examMaxPoints) {
-                                <span>{{ 'artemisApp.examStatus.preparation.testExam.maxPointsCorrect' | artemisTranslate }}{{ exam().examMaxPoints }}</span>
+                                <span>{{ 'artemisApp.examStatus.preparation.practiceExam.maxPointsCorrect' | artemisTranslate }}{{ exam().examMaxPoints }}</span>
                                 <fa-icon [icon]="faCheckCircle" class="check" />
                             }
                             @if (maxPointExercises() !== exam().examMaxPoints) {
-                                <span jhiTranslate="artemisApp.examStatus.preparation.testExam.maxPointsWrong" [translateValues]="{ points: maxPointExercises() }"></span>
+                                <span jhiTranslate="artemisApp.examStatus.preparation.practiceExam.maxPointsWrong" [translateValues]="{ points: maxPointExercises() }"></span>
                                 <fa-icon [icon]="faTimes" class="cross" />
                             }
                         </li>
                     }
-                    @if (!isActingAsTestExam()) {
+                    @if (!isActingAsPracticeExam()) {
                         <li class="flex items-center">
                             <span jhiTranslate="artemisApp.examStatus.preparation.registerStudents" [translateValues]="{ registered: exam().numberOfExamUsers }"></span>
                             @if (registeredStudents()) {
@@ -107,13 +107,13 @@
         </div>
         <div class="status-step-content" data-testid="exam-status-conduction-details">
             <div class="text-center mb-1">
-                <h6 jhiTranslate="artemisApp.examStatus.conduction.{{ !isRealExam() ? 'testExam.' : '' }}examConduction"></h6>
+                <h6 jhiTranslate="artemisApp.examStatus.conduction.{{ !isRealExam() ? 'practiceExam.' : '' }}examConduction"></h6>
                 <b>{{ exam().startDate | artemisDate }} - {{ exam().endDate | artemisDate }}</b>
             </div>
             <!-- In case the exercise configuration is wrong, but the test eam already started, students are not able to start a test eam -->
             @if (examConductionState() === examConductionStateEnum.ERROR) {
                 <div class="text-center mb-1">
-                    <h6 jhiTranslate="artemisApp.examStatus.conduction.{{ !isRealExam() ? 'testExam.' : '' }}conductionSuspended"></h6>
+                    <h6 jhiTranslate="artemisApp.examStatus.conduction.{{ !isRealExam() ? 'practiceExam.' : '' }}conductionSuspended"></h6>
                 </div>
             }
             @if (course()?.isAtLeastInstructor && examChecklist() && examConductionState() !== examConductionStateEnum.ERROR) {
@@ -123,12 +123,12 @@
                     </li>
                     @if (!isRealExam()) {
                         <li>
-                            <span> {{ 'artemisApp.examStatus.conduction.testExam.numberOfStudents' | artemisTranslate }}: {{ exam().numberOfExamUsers }} </span>
+                            <span> {{ 'artemisApp.examStatus.conduction.practiceExam.numberOfStudents' | artemisTranslate }}: {{ exam().numberOfExamUsers }} </span>
                         </li>
                     }
                     <li>
                         <span>
-                            {{ 'artemisApp.examStatus.conduction.' + (!isRealExam() ? 'testExam.' : '') + 'startedExams' | artemisTranslate }}
+                            {{ 'artemisApp.examStatus.conduction.' + (!isRealExam() ? 'practiceExam.' : '') + 'startedExams' | artemisTranslate }}
                             :
                             {{ numberOfStarted() }}
                             ({{ numberOfGeneratedStudentExams() > 0 ? round((numberOfStarted() * 100) / numberOfGeneratedStudentExams(), 1) : 0 }}
@@ -137,7 +137,7 @@
                     </li>
                     <li>
                         <span>
-                            {{ 'artemisApp.examStatus.conduction.' + (!isRealExam() ? 'testExam.' : '') + 'submittedExams' | artemisTranslate }}
+                            {{ 'artemisApp.examStatus.conduction.' + (!isRealExam() ? 'practiceExam.' : '') + 'submittedExams' | artemisTranslate }}
                             :
                             {{ numberOfSubmitted() }}
                             ({{ numberOfGeneratedStudentExams() > 0 ? round((numberOfSubmitted() * 100) / numberOfGeneratedStudentExams()!, 1) : 0 }}

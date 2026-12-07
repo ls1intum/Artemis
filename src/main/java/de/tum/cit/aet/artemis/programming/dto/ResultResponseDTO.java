@@ -17,6 +17,8 @@ import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.domain.Visibility;
 import de.tum.cit.aet.artemis.exercise.dto.ParticipationDTO;
 import de.tum.cit.aet.artemis.exercise.dto.SubmissionDTO;
+import de.tum.cit.aet.artemis.exercise.service.ParticipationMapper;
+import de.tum.cit.aet.artemis.exercise.service.SubmissionMapper;
 import de.tum.cit.aet.artemis.programming.domain.ProgrammingExerciseTestCase;
 
 /**
@@ -67,9 +69,9 @@ public record ResultResponseDTO(Long id, ZonedDateTime completionDate, Boolean s
         SubmissionDTO submissionDTO = null;
         // Hibernate.isInitialized(null) is true, so the null check has to stand next to it.
         if (result.getSubmission() != null && Hibernate.isInitialized(result.getSubmission())) {
-            submissionDTO = SubmissionDTO.of(result.getSubmission(), false, null, null);
+            submissionDTO = SubmissionMapper.of(result.getSubmission(), false, null, null);
         }
-        return fromResult(result, submissionDTO, ParticipationDTO.of(result.getSubmission().getParticipation()), filteredFeedback);
+        return fromResult(result, submissionDTO, ParticipationMapper.of(result.getSubmission().getParticipation()), filteredFeedback);
     }
 
     /**

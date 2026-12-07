@@ -12,7 +12,7 @@ import { MockProfileService } from 'test/helpers/mocks/service/mock-profile.serv
 import { MockTranslateService } from 'test/helpers/mocks/service/mock-translate.service';
 import { LectureService } from 'app/lecture/manage/services/lecture.service';
 import { LectureApi } from 'app/openapi/api/lecture-api';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, Navigation, Router, convertToParamMap } from '@angular/router';
 import { MockRouter } from 'test/helpers/mocks/mock-router';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
@@ -27,6 +27,7 @@ import { ProfileInfo } from 'app/core/layouts/profiles/profile-info.model';
 import { IrisSettingsService } from 'app/iris/manage/settings/shared/iris-settings.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { AttachmentVideoUnitService } from 'app/lecture/manage/lecture-units/services/attachment-video-unit.service';
+import { PreparationPdfSelection } from 'app/lecture/manage/pdf-upload-target-dialog/preparation-pdf-selection';
 import { PdfUploadTarget } from 'app/lecture/manage/pdf-upload-target-dialog/pdf-upload-target-dialog.component';
 import { PDF_UPLOAD_CONFIRMATION_STATE_KEY, PdfUploadConfirmation } from 'app/lecture/manage/lecture-update/pdf-upload-confirmation.model';
 import { AlertService } from 'app/foundation/service/alert.service';
@@ -418,6 +419,39 @@ describe('Lecture', () => {
             await lectureComponentFixture.whenStable();
         }
 
+        it('confirms PDFs selected during preparation and returns to their saved release information', async () => {
+            const files = [pdf('Week 1.pdf'), pdf('Reader.pdf')];
+            vi.spyOn(router, 'currentNavigation').mockReturnValue({ extras: { info: new PreparationPdfSelection(1, files) } } as Navigation);
+            lectureComponentFixture = TestBed.createComponent(LectureComponent);
+            lectureComponent = lectureComponentFixture.componentInstance;
+            lectureComponentFixture.detectChanges();
+            await lectureComponentFixture.whenStable();
+            expect(lectureComponent.droppedPdfFiles()).toBe(files);
+            expect(lectureComponent.isPdfUploadTargetDialogVisible()).toBe(true);
+            vi.spyOn(attachmentVideoUnitService, 'createAttachmentVideoUnitFromFile').mockReturnValue(of(unitReleasedAt()));
+            lectureComponent.onPdfUploadTargetSelected({ targetType: 'existing', lectureId: 42 });
+            expect(router.navigate).toHaveBeenCalledWith(['/course-management', 1, 'onboarding'], {
+                queryParams: { lecture: 42, unit: 1 },
+                state: { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: { lectureCreated: false, fileNames: ['Week 1.pdf', 'Reader.pdf'], releaseDate: undefined } },
+            });
+        });
+
+        it('clears a cancelled preparation selection and confirms a later lecture-list upload in the editor', async () => {
+            const files = [pdf('Cancelled.pdf')];
+            vi.spyOn(router, 'currentNavigation').mockReturnValue({ extras: { info: new PreparationPdfSelection(1, files) } } as Navigation);
+            lectureComponentFixture = TestBed.createComponent(LectureComponent);
+            lectureComponent = lectureComponentFixture.componentInstance;
+            lectureComponentFixture.detectChanges();
+            await lectureComponentFixture.whenStable();
+            lectureComponent.onPdfDialogVisibilityChange(false);
+            expect(lectureComponent.droppedPdfFiles()).toEqual([]);
+            vi.spyOn(attachmentVideoUnitService, 'createAttachmentVideoUnitFromFile').mockReturnValue(of(unitReleasedAt()));
+            await dropAndChoose([pdf('Different.pdf')], { targetType: 'existing', lectureId: 42 });
+            expect(router.navigate).toHaveBeenCalledWith(['course-management', 1, 'lectures', 42, 'edit'], {
+                state: { [PDF_UPLOAD_CONFIRMATION_STATE_KEY]: { lectureCreated: false, fileNames: ['Different.pdf'], releaseDate: undefined } },
+            });
+        });
+
         it('should ask where the dropped files go', () => {
             const files = [pdf('test.pdf')];
 
@@ -431,7 +465,7 @@ describe('Lecture', () => {
             const createSpy = vi.spyOn(attachmentVideoUnitService, 'createAttachmentVideoUnitFromFile');
 
             lectureComponent.onPdfFilesDropped([pdf('test.pdf')]);
-            lectureComponent.isPdfUploadTargetDialogVisible.set(false);
+            lectureComponent.onPdfDialogVisibilityChange(false);
 
             expect(createSpy).not.toHaveBeenCalled();
         });
