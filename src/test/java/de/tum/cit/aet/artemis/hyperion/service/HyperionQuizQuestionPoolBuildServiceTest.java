@@ -2375,7 +2375,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
-        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), eq(20), any(ZonedDateTime.class));
+        // the 20 slides were counted under the earlier fingerprint, so the slides are counted again from the material the current one names
+        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
     }
 
     @Test

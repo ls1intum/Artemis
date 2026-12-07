@@ -329,8 +329,9 @@ public class HyperionQuizQuestionPoolPlanService {
      * in {@code records}, unsaved, for the caller to insert; an existing one is updated through
      * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
      * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
-     * The slides of a unit that is not excluded go to {@code slidesByUnit}: counted for a new unit, a unit whose material changed and a unit
-     * whose record lacks them, and otherwise taken from its record. A count is stored only when it was counted from the material the recorded
+     * The slides of a unit that is not excluded go to {@code slidesByUnit}: counted for a new unit, a unit whose material changed, a unit whose
+     * fingerprint is brought to the current form and a unit whose record lacks them, and otherwise taken from its record. A count is stored only when it was counted from the
+     * material the recorded
      * fingerprint names; a count of other material, such as the transcript a build fell back to while the unit's PDF could not be read, plans
      * this build only, and the next build counts again.
      */
@@ -365,7 +366,8 @@ public class HyperionQuizQuestionPoolPlanService {
         }
         int slides;
         Integer storedSlides;
-        if (reconciliation == Reconciliation.UNCHANGED && hasSlides(record)) {
+        // a count is kept only beside the fingerprint it was counted under; a fingerprint brought to the current form gets its slides counted again
+        if (reconciliation == Reconciliation.UNCHANGED && fingerprint.equals(record.getFingerprint()) && hasSlides(record)) {
             slides = record.getSlideCount();
             storedSlides = slides;
         }
