@@ -104,6 +104,16 @@ export class SearchableMultiSelectComponent implements ControlValueAccessor {
             .join(', '),
     );
     protected readonly activeOptionId = computed(() => (this.activeIndex() >= 0 ? this.optionId(this.activeIndex()) : undefined));
+    /** The rows of the list: every filtered option with its element id, its label and whether it is chosen, worked out once per change of these. */
+    protected readonly optionRows = computed(() => {
+        const chosen = new Set(this.selectedValues());
+        return this.filteredOptions().map((option, index) => ({
+            option,
+            id: this.optionId(index),
+            label: this.label(option),
+            selected: chosen.has(this.property(option, this.optionValue())),
+        }));
+    });
 
     constructor() {
         effect(() => {
