@@ -109,6 +109,8 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.SSH_PUBLIC_KEY, bind(programming::countSshPublicKeys, programming::deleteSshPublicKeys));
         bindings.put(UserDeletionReferencePolicy.IDE_MAPPING, bind(programming::countIdeMappings, programming::deleteIdeMappings));
         bindings.put(UserDeletionReferencePolicy.VCS_ACCESS_LOG, bind(programming::countVcsAccessLogs, programming::detachVcsAccessLogs));
+        bindings.put(UserDeletionReferencePolicy.VCS_STAFF_REPOSITORY_ACCESS_LOG,
+                bind(programming::countVcsStaffRepositoryAccessLogs, programming::detachVcsStaffRepositoryAccessLogs));
 
         bindings.put(UserDeletionReferencePolicy.QUIZ_QUESTION_PROGRESS, bind(learning::countQuizQuestionProgress, learning::deleteQuizQuestionProgress));
         bindings.put(UserDeletionReferencePolicy.QUIZ_TRAINING_LEADERBOARD, bind(learning::countQuizLeaderboardEntries, learning::deleteQuizLeaderboardEntries));
@@ -118,6 +120,7 @@ public class UserReferenceCleanupService {
         bindings.put(UserDeletionReferencePolicy.LEARNER_PROFILE, bind(learning::countLearnerProfiles, learning::deleteLearnerProfile));
         bindings.put(UserDeletionReferencePolicy.LEARNING_PATH, bind(learning::countLearningPaths, learning::deleteLearningPaths));
         bindings.put(UserDeletionReferencePolicy.SCIENCE_COURSE_CONSENT, bind(learning::countScienceCourseConsents, learning::deleteScienceCourseConsents));
+        bindings.put(UserDeletionReferencePolicy.PRACTICE_SESSION, bind(learning::countPracticeSessions, learning::deletePracticeSessions));
 
         bindings.put(UserDeletionReferencePolicy.COURSE_ROLE, bind(courseContext::countCourseRoles, courseContext::deleteCourseRoles));
         bindings.put(UserDeletionReferencePolicy.COURSE_REQUEST, bind(courseContext::countCourseRequests, courseContext::deleteCourseRequests));

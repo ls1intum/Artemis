@@ -76,7 +76,12 @@ import de.tum.cit.aet.artemis.exercise.dto.StudentDTO;
 @Repository
 public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpecificationExecutor<User> {
 
-    @Query("SELECT DISTINCT user FROM User user LEFT JOIN FETCH user.authorities WHERE user.id = :userId")
+    @Query("""
+            SELECT DISTINCT user
+            FROM User user
+                LEFT JOIN FETCH user.authorities
+            WHERE user.id = :userId
+            """)
     Optional<User> findByIdForDeletion(@Param("userId") long userId);
 
     /**
@@ -88,12 +93,19 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      */
     @Transactional // ok because of modifying query
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE User user SET user.activated = FALSE WHERE user.id = :userId")
+    @Query("""
+            UPDATE User user
+            SET user.activated = FALSE
+            WHERE user.id = :userId
+            """)
     int deactivateForDeletion(@Param("userId") long userId);
 
     @Transactional // ok because of delete
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "DELETE FROM jhi_user WHERE id = :userId", nativeQuery = true)
+    @Query(value = """
+            DELETE FROM jhi_user
+            WHERE id = :userId
+            """, nativeQuery = true)
     int deleteUserRow(@Param("userId") long userId);
 
     /**
@@ -102,7 +114,11 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      *
      * @return the ids of the tombstones
      */
-    @Query("SELECT user.id FROM User user WHERE user.deleted = TRUE")
+    @Query("""
+            SELECT user.id
+            FROM User user
+            WHERE user.deleted = TRUE
+            """)
     List<Long> findLegacyDeletedUserIds();
 
     String FILTER_INTERNAL = "INTERNAL";
@@ -212,7 +228,8 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     Optional<User> findOneWithCourseRolesAndAuthoritiesAndOrganizationsByLogin(String login);
 
     @Query("""
-            SELECT u FROM User u
+            SELECT u
+            FROM User u
                 JOIN u.courseRoles ucr
             WHERE u.login = :login
                 AND u.deleted = FALSE
@@ -266,7 +283,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT user
             FROM User user
-            JOIN user.organizations organization
+                JOIN user.organizations organization
             WHERE organization.id = :organizationId
             """)
     Set<User> findAllByOrganizationId(@Param("organizationId") Long organizationId);
@@ -348,7 +365,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
             )
             FROM User user
                 JOIN user.courseRoles staffRole ON staffRole.course.id = :courseId
-                    AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
+                AND staffRole.role IN (de.tum.cit.aet.artemis.core.domain.CourseRole.TEACHING_ASSISTANT,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.EDITOR,
                         de.tum.cit.aet.artemis.core.domain.CourseRole.INSTRUCTOR)
                 LEFT JOIN ConversationParticipant cp ON cp.user = user AND cp.conversation.id = :conversationId
@@ -368,7 +385,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT DISTINCT user
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role = :role
             WHERE user.deleted = FALSE
@@ -846,7 +863,12 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
      * @param logins the logins to look up
      * @return list of matching users with organizations initialized
      */
-    @Query("SELECT DISTINCT u FROM User u LEFT JOIN FETCH u.organizations WHERE u.deleted = FALSE AND u.login IN :logins")
+    @Query("""
+            SELECT DISTINCT u
+            FROM User u
+                LEFT JOIN FETCH u.organizations
+            WHERE u.deleted = FALSE AND u.login IN :logins
+            """)
     List<User> findAllByLoginsWithOrganizations(@Param("logins") Collection<String> logins);
 
     @Query("""
@@ -868,7 +890,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id AND ucr.course.id = :courseId
             WHERE user.deleted = FALSE
                 AND (
                     LOWER(user.login) LIKE CONCAT(LOWER(CAST(:loginOrName AS string)), '%')
@@ -916,7 +938,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE
@@ -988,7 +1010,7 @@ public interface UserRepository extends ArtemisJpaRepository<User, Long>, JpaSpe
     @Query("""
             SELECT COUNT(DISTINCT user)
             FROM User user
-            JOIN UserCourseRole ucr ON ucr.user.id = user.id
+                JOIN UserCourseRole ucr ON ucr.user.id = user.id
                 AND ucr.course.id = :courseId
                 AND ucr.role IN :roles
             WHERE user.deleted = FALSE

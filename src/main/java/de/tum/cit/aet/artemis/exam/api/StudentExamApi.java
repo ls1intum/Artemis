@@ -84,7 +84,7 @@ public class StudentExamApi extends AbstractExamApi {
     }
 
     /**
-     * Finds which of the given users have a working period in the exam. That is the case when the user has a student exam of their own (the newest one for test exams);
+     * Finds which of the given users have a working period in the exam. That is the case when the user has a student exam of their own (the newest one for practice exams);
      * instructor test runs are ignored.
      *
      * @param examId  the id of the exam
@@ -108,8 +108,8 @@ public class StudentExamApi extends AbstractExamApi {
         return studentExamRepository.findUserIdsWithExerciseInNewestStudentExam(examId, exerciseId, userIds);
     }
 
-    public Set<Long> findRegisteredNonTestExamIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds) {
-        return studentExamRepository.findRegisteredNonTestExamIdsByUserIdAndCourseIds(userId, courseIds);
+    public Set<Long> findRegisteredNonPracticeExamIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds) {
+        return studentExamRepository.findRegisteredNonPracticeExamIdsByUserIdAndCourseIds(userId, courseIds);
     }
 
     public Set<Long> findAssignedExamExerciseIdsByUserIdAndCourseIds(long userId, Collection<Long> courseIds) {

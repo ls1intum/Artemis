@@ -23,6 +23,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationLanguage;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionGenerationType;
+import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolLectureUnitCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO;
@@ -39,6 +40,30 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolStateCountDTO;
 @Repository
 @Conditional(HyperionEnabled.class)
 public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<QuizQuestionPoolItem, Long> {
+
+    // Pool questions draw on the original PDF. Only use it when the student download serves the same file.
+    String VISIBLE_PRACTICE_ITEMS = """
+            FROM QuizQuestionPoolItem item
+                JOIN LectureUnit lu ON lu.id = item.lectureUnitId
+                LEFT JOIN Attachment attachment ON attachment.attachmentVideoUnit.id = lu.id
+                LEFT JOIN Slide restrictedSlide ON restrictedSlide.attachmentVideoUnit.id = lu.id AND restrictedSlide.superseded = FALSE
+                AND (restrictedSlide.hidden IS NOT NULL
+                        OR COALESCE(restrictedSlide.attachmentVersion, -1) <> COALESCE(attachment.version, -1)
+                        OR COALESCE(restrictedSlide.attachmentSha256Hash, '') <> COALESCE(attachment.sha256Hash, ''))
+            WHERE item.course.id = :courseId AND lu.lecture.course.id = :courseId
+                AND (lu.releaseDate IS NULL OR lu.releaseDate <= CURRENT_TIMESTAMP)
+                AND (attachment.releaseDate IS NULL OR attachment.releaseDate <= CURRENT_TIMESTAMP)
+                AND attachment.studentVersion IS NULL
+                AND restrictedSlide.id IS NULL
+            """;
+
+    String PRACTICE_ELIGIBLE_ITEMS = VISIBLE_PRACTICE_ITEMS + """
+                AND item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FILTERED
+                AND item.materialChanged = FALSE
+                AND item.question IS NOT NULL
+                AND (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.APPROVED
+                    OR (item.reviewState = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState.PENDING AND item.accepted = TRUE AND item.flagged = FALSE))
+            """;
 
     /**
      * Returns one page of a course's items in pool order, optionally only those of one competency.
@@ -59,6 +84,54 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             WHERE item.course.id = :courseId AND (:competencyId IS NULL OR item.competencyId = :competencyId)
             """)
     Page<QuizQuestionPoolItem> findPageForCourse(@Param("courseId") long courseId, @Param("competencyId") @Nullable Long competencyId, Pageable pageable);
+
+    /**
+     * Finds lightweight candidate metadata for all items of a course that are eligible for adaptive practice quizzing: the same review rules as
+     * {@link #findAllForSelection} apply, and the item's source material must be fully visible to students.
+     * Selects only ID, competency ID, and difficulty to avoid loading full question JSON for candidates that are not sampled.
+     *
+     * @param courseId the course ID
+     * @return the list of lightweight practice-eligible candidate DTOs
+     */
+    @Query("""
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCandidateDTO(item.id, item.competencyId, item.difficulty)
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
+            ORDER BY item.competencyId, item.difficulty, item.itemIndex
+            """)
+    List<QuizQuestionPoolCandidateDTO> findAllPracticeEligibleCandidatesByCourseId(@Param("courseId") long courseId);
+
+    /**
+     * Checks readiness without loading question contents.
+     *
+     * @param courseId the course being practised
+     * @return whether the pool contains an eligible question
+     */
+    @Query("SELECT EXISTS (" + PRACTICE_ELIGIBLE_ITEMS + ")")
+    boolean hasPracticeEligibleQuestions(@Param("courseId") long courseId);
+
+    /**
+     * @param courseId the course being practised
+     * @param itemIds  the items allocated to a practice session
+     * @return the items still eligible to serve to the student
+     */
+    @Query("""
+            SELECT item
+            """ + PRACTICE_ELIGIBLE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
+    List<QuizQuestionPoolItem> findPracticeEligibleItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
+
+    /**
+     * @param courseId the course being practised
+     * @param itemIds  the questions in a completed session
+     * @return the retained pool items whose material is still visible to the student
+     */
+    @Query("""
+            SELECT item
+            """ + VISIBLE_PRACTICE_ITEMS + """
+                AND item.id IN :itemIds
+            """)
+    List<QuizQuestionPoolItem> findVisiblePracticeItemsById(@Param("courseId") long courseId, @Param("itemIds") Collection<Long> itemIds);
 
     /**
      * Returns one page of the items flagged for review, those awaiting a decision first and then in pool order.

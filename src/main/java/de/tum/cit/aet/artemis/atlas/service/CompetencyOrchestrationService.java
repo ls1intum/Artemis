@@ -72,12 +72,12 @@ public class CompetencyOrchestrationService {
 
     private static final String EXECUTE_PROMPT_PATH = "prompts/atlas/orchestrator_execute_prompt.st";
 
-    private static final String RUN_MAP_NAME = "atlas-orchestrator-runs";
+    private static final String RUN_MAP_NAME = "atlas-orchestrator-runs-v2";
 
     /** Token-usage pipeline id for one orchestrator LLM round. */
     private static final String ORCHESTRATION_PIPELINE_ID = "ATLAS_ORCHESTRATION";
 
-    /** Stale-claim lease: a run claim older than this is reclaimed, so a crashed node can't wedge a course in IN_PROGRESS (Redis/Local maps have no TTL). */
+    /** Stale-claim lease: a run claim older than this is reclaimed, so a crashed node cannot leave a course in progress indefinitely. */
     private static final Duration RUN_LEASE = Duration.ofMinutes(30);
 
     private final ExerciseRepository exerciseRepository;
@@ -150,9 +150,29 @@ public class CompetencyOrchestrationService {
     }
 
     private DistributedMap<Long, RunInfo> resolveRunMap() {
-        return distributedDataProvider
-                .orElseThrow(() -> new IllegalStateException("Atlas auto-orchestration requires a clustered DistributedDataProvider (localci/buildagent profile active)."))
-                .getMap(RUN_MAP_NAME);
+        var provider = distributedDataProvider.orElseThrow(() -> new IllegalStateException("Atlas auto-orchestration requires a DistributedDataProvider."));
+        DistributedMap<Long, RunInfo> previous = provider.getMap("atlas-orchestrator-runs");
+        DistributedMap<Long, RunInfo> current = provider.getExpiringMap(RUN_MAP_NAME, RUN_LEASE);
+        for (Long courseId : previous.keySet()) {
+            current.lock(courseId);
+            try {
+                RunInfo run = previous.get(courseId);
+                if (run != null && run.startedAt() != null) {
+                    Duration age = Duration.between(run.startedAt(), Instant.now());
+                    Duration remaining = age.isNegative() ? RUN_LEASE : RUN_LEASE.minus(age);
+                    // Redis accepts milliseconds. Zero would create a permanent entry.
+                    if (remaining.compareTo(Duration.ofMillis(1)) >= 0) {
+                        // Copy before removing. A retry must leave a claim already in the destination alone.
+                        current.putIfAbsent(courseId, run, remaining);
+                    }
+                }
+                previous.remove(courseId);
+            }
+            finally {
+                current.unlock(courseId);
+            }
+        }
+        return current;
     }
 
     /** Claim the per-course run lock: returns {@code null} if acquired, else the active (non-stale) {@link RunInfo}. Reclaims {@link #RUN_LEASE}-stale entries. */
@@ -187,8 +207,7 @@ public class CompetencyOrchestrationService {
      * <p>
      * Best-effort: this runs in the callers' {@code finally} blocks after {@code orchestrateBatch} /
      * {@code orchestrateExercise} may already have committed competency mutations. A distributed-map
-     * failure here (e.g. {@code HazelcastInstanceNotActiveException} during member shutdown or
-     * partition migration) must not propagate, or it would clobber the already-computed result and —
+     * failure here (e.g. a lost Redis connection) must not propagate, or it would clobber the already-computed result and —
      * for the scheduler — be mistaken for a safe pre-mutation failure that triggers a re-run of an
      * already-applied batch. A failed release just leaves the entry to expire via {@link #RUN_LEASE}.
      */
@@ -728,7 +747,7 @@ public class CompetencyOrchestrationService {
         AtlasToolCallBudget.checkResponse(chatResponse, toolContext);
         if (chatResponse != null && chatResponse.getResult() != null) {
             String finish = chatResponse.getResult().getMetadata().getFinishReason();
-            if (java.util.Set.of("failed", "incomplete", "cancelled", "queued", "in_progress", "missing_status", "unsupported_output", "invalid_usage")
+            if (java.util.Set.of("failed", "incomplete", "length", "cancelled", "queued", "in_progress", "missing_status", "unsupported_output", "invalid_usage")
                     .contains(finish == null ? "" : finish)) {
                 throw new IllegalStateException("Atlas Responses request did not complete: " + finish);
             }

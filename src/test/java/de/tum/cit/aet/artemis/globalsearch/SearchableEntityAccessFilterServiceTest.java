@@ -146,7 +146,7 @@ class SearchableEntityAccessFilterServiceTest {
     }
 
     @Test
-    void studentExamFilterOnlyShowsTestExamsWithoutStudentExamData() {
+    void studentExamFilterOnlyShowsPracticeExamsWithoutStudentExamData() {
         // Same fail-closed expectation for the exam type disjunct: without registration data, a
         // student sees test exams (always visible) but no regular exam, not every visible exam.
         User user = new User();

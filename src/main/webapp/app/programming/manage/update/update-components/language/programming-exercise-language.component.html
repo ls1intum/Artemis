@@ -1,3 +1,4 @@
+@let projectIdentityLocked = isImport() || !!programmingExercise().id;
 <section>
     <h3
         jhiTranslate="artemisApp.programmingExercise.wizardMode.detailedSteps.languageStepTitle"
@@ -18,12 +19,7 @@
                 (ngModelChange)="select.model = programmingExerciseCreationConfig().onProgrammingLanguageChange($event)"
                 name="programmingLanguage"
                 inputId="field_programmingLanguage"
-                [disabled]="
-                    programmingExerciseCreationConfig().isImportFromExistingExercise ||
-                    !!programmingExercise().id ||
-                    programmingExerciseCreationConfig().isImportFromFile ||
-                    programmingExerciseCreationConfig().isExternalImport
-                "
+                [disabled]="projectIdentityLocked"
             />
         </div>
     }
@@ -36,22 +32,14 @@
                     [options]="programmingExerciseCreationConfig().modePickerOptions ?? []"
                     [value]="programmingExerciseCreationConfig().selectedProjectType"
                     (valueChange)="programmingExerciseCreationConfig().onProjectTypeChange($event!)"
-                    [disabled]="
-                        programmingExerciseCreationConfig().isImportFromExistingExercise ||
-                        programmingExerciseCreationConfig().isImportFromFile ||
-                        programmingExerciseCreationConfig().isExternalImport ||
-                        !!programmingExercise().id
-                    "
+                    [disabled]="projectIdentityLocked"
                     name="projectType"
                     id="field_projectType"
                 />
             }
             @if (
                 isEditFieldDisplayedRecord().withExemplaryDependency &&
-                !programmingExerciseCreationConfig().isImportFromExistingExercise &&
-                !programmingExerciseCreationConfig().isImportFromFile &&
-                !programmingExerciseCreationConfig().isExternalImport &&
-                !programmingExercise().id &&
+                !projectIdentityLocked &&
                 programmingExercise().programmingLanguage === ProgrammingLanguage.JAVA &&
                 programmingExercise().projectType !== ProjectType.MAVEN_BLACKBOX
             ) {
@@ -112,9 +100,7 @@
                     [(ngModel)]="programmingExercise().packageName"
                     [readonly]="programmingExercise().id"
                     #packageName="ngModel"
-                    [disabled]="
-                        programmingExerciseCreationConfig().isImportFromExistingExercise || !!programmingExercise().id || programmingExerciseCreationConfig().isImportFromFile
-                    "
+                    [disabled]="projectIdentityLocked"
                 />
                 @for (e of packageName.errors! | keyvalue | removekeys: ['required', 'maxlength']; track e) {
                     @if (packageName.invalid && (packageName.dirty || packageName.touched)) {
@@ -153,9 +139,7 @@
                     [(ngModel)]="programmingExercise().packageName"
                     [readonly]="programmingExercise().id"
                     #packageName="ngModel"
-                    [disabled]="
-                        programmingExerciseCreationConfig().isImportFromExistingExercise || !!programmingExercise().id || programmingExerciseCreationConfig().isImportFromFile
-                    "
+                    [disabled]="projectIdentityLocked"
                 />
                 @for (e of packageName.errors! | keyvalue | removekeys: ['required', 'maxlength']; track e) {
                     @if (packageName.invalid && (packageName.dirty || packageName.touched)) {

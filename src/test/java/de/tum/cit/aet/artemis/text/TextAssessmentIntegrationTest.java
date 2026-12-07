@@ -974,10 +974,10 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
-    void getDataForTextEditor_testExam() throws Exception {
+    void getDataForTextEditor_practiceExam() throws Exception {
         var student = TEST_PREFIX + "student1";
         // create exam
-        Exam exam = examUtilService.addTestExamWithExerciseGroup(course, true);
+        Exam exam = examUtilService.addPracticeExamWithExerciseGroup(course, true);
         exam.setStartDate(now().minusHours(2));
         exam.setEndDate(now().minusHours(1));
         exam.setVisibleDate(now().minusHours(3));
@@ -1003,7 +1003,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
         assertThat(participation.exercise().exerciseGroup()).as("the nested exam shape is exposed so the client can detect exam mode").isNotNull();
         assertThat(participation.exercise().exerciseGroup().exam()).as("the nested exam reference is exposed").isNotNull();
         assertThat(participation.exercise().exerciseGroup().exam().examMode()).as("exam mode is exposed for the text editor")
-                .isEqualTo(de.tum.cit.aet.artemis.exam.domain.ExamMode.TEST);
+                .isEqualTo(de.tum.cit.aet.artemis.exam.domain.ExamMode.PRACTICE);
     }
 
     @Test
@@ -2014,7 +2014,7 @@ class TextAssessmentIntegrationTest extends AbstractSpringIntegrationIndependent
 
         // This is to ensure the fix for https://github.com/ls1intum/Artemis/issues/4962 is not removed. Please ensure that problem is not occurring
         // if you remove or change this verification. This test uses a spy because the error was caused by and EntityNotFound exception related to MySQL
-        // however the intergration tests use H2 in-memory database so same code did not produce the same error.
+        // however the integration tests do not run on MySQL by default so the same code did not produce the same error.
         verify(textBlockService, times(irrelevantCallCount + 3)).findAllBySubmissionId(textSubmission.getId());
 
         Set<TextBlock> textBlocks = textBlockRepository.findAllBySubmissionId(submissionId(textSubmissionWithoutAssessment));

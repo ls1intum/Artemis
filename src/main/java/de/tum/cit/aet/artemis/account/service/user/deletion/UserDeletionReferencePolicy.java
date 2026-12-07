@@ -46,6 +46,7 @@ public enum UserDeletionReferencePolicy {
     PLAGIARISM_CASE_STUDENT("plagiarism_case", "student_id", UserDeletionDataCategory.PLAGIARISM, UserDeletionAction.DELETE, true),
     PLAGIARISM_VERDICT_AUTHOR("plagiarism_case", "verdict_by_id", UserDeletionDataCategory.PLAGIARISM, UserDeletionAction.DETACH_ACTOR, true),
     POST_AUTHOR("post", "author_id", UserDeletionDataCategory.COMMUNICATION, UserDeletionAction.DELETE, true),
+    PRACTICE_SESSION("practice_session", "user_id", UserDeletionDataCategory.LEARNING_ANALYTICS, UserDeletionAction.DELETE, true),
     PRESENTATION_ASSESSMENT_INSTANCE("presentation_assessment_instance", "student_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DELETE, true),
     PRESENTATION_ASSESSMENT_ASSESSOR("presentation_assessment_instance", "assessor_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
     PRESENTATION_ASSESSMENT_GRADER("presentation_assessment_instance", "graded_by_id", UserDeletionDataCategory.ASSESSMENT, UserDeletionAction.DETACH_ACTOR, true),
@@ -80,7 +81,8 @@ public enum UserDeletionReferencePolicy {
     SSH_PUBLIC_KEY("user_public_ssh_key", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     RECOVERY_KEY("user_recovery_key", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
     PERSONAL_VCS_TOKEN("user_vcs_access_token", "user_id", UserDeletionDataCategory.ACCOUNT, UserDeletionAction.DELETE, false),
-    VCS_ACCESS_LOG("vcs_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true);
+    VCS_ACCESS_LOG("vcs_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true),
+    VCS_STAFF_REPOSITORY_ACCESS_LOG("vcs_staff_repository_access_log", "user_id", UserDeletionDataCategory.PARTICIPATION, UserDeletionAction.DETACH_ACTOR, true);
 
     private final String tableName;
 

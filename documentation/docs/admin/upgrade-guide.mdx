@@ -2,13 +2,16 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../src/components/Callout/Callout";
 import {CalloutVariant} from "../../src/components/Callout/Callout.types";
 
 This page documents the required upgrade path for Artemis, what the database migration does on startup, and how to verify that it worked.
+
+**Upgrading to 10.9?** Choose the distributed data provider for your deployment before starting the new version.
+See [10.9 provider migration](#select-the-distributed-data-provider).
 
 ## How the Schema Is Applied
 
@@ -197,6 +200,82 @@ Restore the backup taken in step 4 of the upgrade procedure if the cause cannot 
 
 Some releases change behavior in a way that requires a one-time action on existing data. These steps are additional to the upgrade scenarios above.
 
+### 10.9: Replace Hazelcast before starting the new version {/* #select-the-distributed-data-provider */}
+
+Artemis 10.9 removes Hazelcast. Startup fails if the effective provider is `Hazelcast`. With no provider setting,
+10.9 uses `Local`. **Check the number of Artemis processes before upgrading**: two cores that both default to
+`Local` have independent queues, node lists and feature toggles, even when they share a database.
+
+| Your deployment before the upgrade | What to configure for 10.9 |
+| --- | --- |
+| One Artemis core with external Jenkins | Use `Local`. Jenkins controllers and executors run outside Artemis. You can keep Jenkins for this upgrade. |
+| One Artemis JVM running both core and LocalCI build agent | Use `Local` if transient state can be lost on restart. Redis remains an option for persistence. |
+| Multiple cores, a dedicated Artemis build agent, or a separate AI worker | Set `artemis.distributed-data.provider: Redis` on **every** Artemis JVM, with the same Redis or Valkey endpoint. Count separate processes on the same host. |
+| Already using Redis or Valkey | Keep the existing endpoint, credentials and persistence. Follow the [store backup and schema upgrade steps](/admin/production-setup/distributed-data#prepare-an-upgrade). |
+
+**Update configuration before shutdown.** Set `artemis.distributed-data.provider` in the production configuration
+or `ARTEMIS_DISTRIBUTEDDATA_PROVIDER` in the service environment. If you used the older
+`artemis.continuous-integration.data-store` setting (`ARTEMIS_CONTINUOUSINTEGRATION_DATASTORE`), carry over
+`Redis` or `Local` as appropriate. Replace `Hazelcast` with the provider selected above. The new key takes
+precedence. Remove the old key once you have configured the replacement. Check service units, Compose environment files and chart overrides as well as YAML files.
+If you customized `artemis.cache.hazelcast.time-to-live-seconds`, copy its value to `artemis.cache.time-to-live-seconds`.
+Copy application settings previously supplied by a central configuration service into each role's Spring configuration
+or secret store. Remove obsolete bootstrap and discovery settings after those values are in place.
+For Redis or Valkey, check `spring.data.redis.client-name` (`SPRING_DATA_REDIS_CLIENTNAME`) on each Artemis
+process. Keep existing names that start with `artemis` (case-insensitive) and are unique across the installation.
+Earlier releases could start with another prefix and omit the process from membership checks. In 10.9, such a name
+stops startup. Rename it, for example to `artemis-agent-2`, or unset it to generate a unique name on each start.
+On nodes with the `buildagent` profile, the configured name becomes a prefix. Artemis appends a unique suffix
+on every start so a replacement agent can recover jobs left by its predecessor. Update monitoring that matches
+the full Redis client name. Core-only nodes keep their configured names.
+See [provider configuration](/admin/production-setup/distributed-data#configure-the-provider) for the Redis connection
+settings and the Helm chart default.
+
+If an external monitoring dashboard reads the `cache` field of `/management/artemismetrics` or its per-node response,
+remove the panels and alerts that depend on it. These counters came from the removed provider.
+
+**Atlas competency orchestration on an existing Redis or Valkey store also needs a coordinated upgrade.**
+Drain active orchestration runs, stop every old core and back up the store before starting a 10.9 core.
+The old and new cores use different maps to track active runs. On first use, Atlas transfers each unexpired
+run marker with the remainder of its 30-minute lease. Pending exercise and lecture-unit changes and daily quotas
+remain in their existing map. The scheduler removes empty buckets after their quota day ends. An interrupted transfer resumes on the next access. To roll back, stop the new processes and
+restore the pre-upgrade backup before starting the old cores. Changes made after that backup will be lost.
+
+**When switching stores, schedule one maintenance window.** The new provider starts with empty runtime state.
+Course data and saved results remain in the Artemis database. Queued builds, undelivered results and runtime
+feature-toggle overrides do not transfer between providers.
+
+1. Back up the database, repositories and configuration as described in the upgrade procedure. Record runtime feature
+   overrides. Stop new submissions and build triggers. Keep LocalCI agents processing until queued and running builds
+   are finished and both result queues, including deferred results, are empty. If using Jenkins, let jobs finish and
+   their results reach Artemis. Let outstanding AI worker operations finish.
+2. Stop all old Artemis processes. Start one upgraded core and wait for `/management/health/readiness` to report
+   `UP`. Then start the remaining cores, build agents and AI workers on the same version.
+3. In **Administration → Websocket**, verify the expected core count. For LocalCI, check the build agents in the
+   build administration. Restore the feature overrides and submit a test programming exercise through your usual CI
+   system. Verify that the result and feedback appear before reopening submissions.
+
+If you need to roll back, stop the new processes first. Restore the pre-upgrade configuration and any backups required
+by the [database recovery instructions](#if-a-migration-fails) and the [Redis rollback procedure](/admin/production-setup/distributed-data#rollback).
+Work created in the new provider has no automatic transfer back to the old provider.
+
+### Rolling Back 10.9 Conversation Uploads
+
+Back up the database and the upload directory together before upgrading. Artemis 10.9 locates conversation
+attachments from their public paths. Existing attachments stay in place, and new upload rows leave
+`file_upload.server_file_path` empty. Earlier releases read that column during cleanup. If users have uploaded
+conversation attachments since the upgrade, restore the matching pre-upgrade backups before restarting the
+previous release. This returns the database and uploaded files to the time of the backup.
+
+On shared POSIX storage, check file groups before an upgrade and after restoring a backup. Run `ls -ldn`
+on the upload directory and representative existing files, and compare their numeric group IDs with the
+output of `id -G` for the Artemis service account on each node. Replacing an upload preserves its group and
+permission bits. If a node cannot assign the existing group, the server logs the target and group and keeps
+the original file. Give the service accounts membership in the intended shared group, or correct the group on
+the affected files and configure group inheritance on the directory. Restart service processes after changing
+group membership. Installations with extended ACLs should also verify the directory's default ACL, which new
+inodes inherit on Linux.
+
 ### 10.9: Personal VCS Access Tokens Are Deprecated
 
 <Callout variant={CalloutVariant.warning}>
@@ -205,6 +284,24 @@ Some releases change behavior in a way that requires a one-time action on existi
     after their creation, and the account page no longer sends their secret to the client. Their owners can still delete them, which is what
     to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
     creates them. The e-mail that tells a user that a personal token has expired now says so.
+</Callout>
+
+### Update the Exam Participation Checker before upgrading to 10.9
+
+If your institution uses the [Exam Participation Checker](/instructor/exams/participation-checker), update the app on supervisors' iPads to **3.2.2 or later** before upgrading the server.
+Artemis 10.9 sends the new practice exam mode names. Earlier app versions cannot open the exam list when it contains a practice exam.
+The server publishes the minimum and recommended app versions at `/management/info`, using the `artemis.compatible-versions.exam-attendance.min` and `.recommended` settings.
+
+### 10.9: A Student Is Registered Once for an Exam
+
+<Callout variant={CalloutVariant.warning}>
+    The table `exam_user`, which holds the registrations for exams, gets a unique constraint on `exam_id` and `student_id`. Two requests at the same
+    time, such as a registration that was submitted twice, could leave two rows for one student and exam, and a seat distribution then gave each of
+    the rows another seat. The migration keeps one row per student and exam and **deletes the others**. It keeps the row that holds attendance data
+    (a checked or signed student), then a row with a planned room or seat, and otherwise the oldest row, so the student keeps a seat that no other student
+    has. The deleted rows cannot be restored by rolling back the changelog. Take a backup before the upgrade if you want to inspect them: the query
+    `SELECT exam_id, student_id, COUNT(*) FROM exam_user GROUP BY exam_id, student_id HAVING COUNT(*) > 1` lists the registrations that are affected.
+    A previous Artemis version can still run on the new schema, but a request that registers a student twice fails there with a database error.
 </Callout>
 
 ### 10.8: Configuration Keys That Spring Cannot Bind Any More
@@ -282,7 +379,7 @@ share one budget of the login rate limits, and appear with one address in their 
 ### 10.8: Build Results in the Distributed Data
 
 With Redis or Valkey, this release changes the stored layout of build results (schema version `2`). **Finished build results that were still waiting in the result queues when you stop the old nodes are discarded**, and their submissions need a new build. Queued builds are kept. A build that was still running when you stopped its node is marked as missing and rebuilt automatically after about five to ten minutes.
-Pause all build agents and wait until the running builds have finished and the result queues are empty before you upgrade. Hazelcast keeps nothing across a restart and is not affected. See
+Pause all build agents and wait until the running builds have finished and the result queues are empty before you upgrade. See
 [Distributed Data with Redis or Valkey](/admin/production-setup/distributed-data#schema-1-to-2).
 
 ### 10.7: Rate Limit of Git Operations
@@ -412,7 +509,7 @@ Keep the internal administrator configured in `artemis.user-management.internal-
 Artemis supports both **MySQL** and **PostgreSQL**. The migration system works identically on both databases. The baseline is written in database-agnostic Liquibase types, in three changesets:
 
 - One shared changeset for everything both databases express the same way.
-- One for MySQL and H2, covering the columns those spell differently, such as `enum` and `varbinary`.
+- One for MySQL, covering the columns those spell differently, such as `enum` and `varbinary`.
 - One for PostgreSQL, covering the same columns as `varchar`, `text` and `bytea`.
 
 Every Artemis pull request applies the baseline and the changelogs it summarises to empty MySQL and PostgreSQL databases, and on each of them compares the baseline against the history it folds. A baseline that has drifted from its changelogs on either database therefore cannot reach a release.
