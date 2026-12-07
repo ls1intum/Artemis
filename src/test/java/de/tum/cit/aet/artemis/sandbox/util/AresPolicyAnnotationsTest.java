@@ -120,6 +120,17 @@ class AresPolicyAnnotationsTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsPoliciesNestedInTheArgumentsOfAPolicyQuickly() {
+        // A policy in the arguments of another one annotates no type, so the arguments are read once, not again for every policy in them.
+        String nested = "@de.tum.cit.ase.ares.api.Policy(".repeat(30_000) + "\"SecurityPolicy.yaml\"" + ")".repeat(30_000);
+        String source = source("", nested);
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.isEvaluable()).isFalse());
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsADeeplyParenthesizedArgumentQuickly() {
         // The parentheses around the flag are matched once, not again for every pair that encloses it.
         String flag = "(".repeat(200_000) + "false" + ")".repeat(200_000);

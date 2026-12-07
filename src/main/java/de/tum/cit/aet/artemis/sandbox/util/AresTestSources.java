@@ -7,11 +7,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -214,27 +216,28 @@ final class AresTestSources {
      */
     static Summary analyze(String path, String source) {
         String masked = AresPolicyAnnotations.mask(source);
+        JavaSourceIndex sourceIndex = JavaSourceIndex.of(masked);
         int[] depth = braceDepths(masked);
         String packageName = packageName(masked);
-        List<Declaration> declarations = topLevelDeclarations(masked, depth);
+        List<Declaration> declarations = topLevelDeclarations(masked, sourceIndex, depth);
         List<UnsupportedReasonType> problems = new ArrayList<>();
         List<AresPolicyAnnotations.Annotation> annotations = AresPolicyAnnotations.find(source);
 
         List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType = new ArrayList<>();
         declarations.forEach(_ -> methodPoliciesByType.add(new LinkedHashMap<>()));
-        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(masked, declarations, depth);
+        Set<Integer> testDeclarations = AresTestCases.uniqueTestDeclarationOffsets(masked, sourceIndex, declarations, depth);
         List<List<AresPolicyAnnotations.Annotation>> policiesByType = policiesByType(annotations, masked, declarations, depth, testDeclarations, methodPoliciesByType, problems);
         boolean[] registers = new boolean[declarations.size()];
         boolean[] tests = new boolean[declarations.size()];
-        markAresClassMarkers(masked, declarations, depth, registers, problems);
-        markAresMethodMarkers(masked, declarations, depth, registers, tests, problems);
-        if (!aresMarkerOffsets(masked, UNSUPPORTED_ARES_MARKER).isEmpty() || registersSecurityExtensionDirectly(masked)) {
+        markAresClassMarkers(masked, sourceIndex, declarations, depth, registers, problems);
+        markAresMethodMarkers(masked, sourceIndex, declarations, depth, registers, tests, problems);
+        if (!aresMarkerOffsets(masked, sourceIndex, UNSUPPORTED_ARES_MARKER).isEmpty() || registersSecurityExtensionDirectly(masked, sourceIndex)) {
             // Ares also registers its sandbox through these, but the Security Framework only manages tests that use @Public, @Hidden, @PublicTest or @HiddenTest.
             addOnce(problems, UnsupportedReasonType.TEST_CLASS_WITHOUT_ARES);
         }
-        markJUnitTests(masked, declarations, depth, tests, problems);
+        markJUnitTests(masked, sourceIndex, declarations, depth, tests, problems);
 
-        List<TypeDeclaration> types = typeDeclarations(masked, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests);
+        List<TypeDeclaration> types = typeDeclarations(masked, sourceIndex, packageName, declarations, policiesByType, methodPoliciesByType, registers, tests);
         if (types.stream().filter(TypeDeclaration::isRelevant).count() > 1) {
             addOnce(problems, UnsupportedReasonType.MULTIPLE_TOP_LEVEL_TYPES);
         }
@@ -300,9 +303,10 @@ final class AresTestSources {
     /**
      * Marks the declarations that register the sandbox through an Ares class marker.
      */
-    private static void markAresClassMarkers(String masked, List<Declaration> declarations, int[] depth, boolean[] registers, List<UnsupportedReasonType> problems) {
+    private static void markAresClassMarkers(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] registers,
+            List<UnsupportedReasonType> problems) {
         for (String marker : ARES_CLASS_MARKERS) {
-            for (int offset : aresMarkerOffsets(masked, marker)) {
+            for (int offset : aresMarkerOffsets(masked, index, marker)) {
                 int owner = depth[offset] == 0 ? followingDeclaration(declarations, offset) : -1;
                 if (owner >= 0) {
                     registers[owner] = true;
@@ -317,10 +321,10 @@ final class AresTestSources {
     /**
      * Marks the declarations that register the sandbox through an Ares method marker, whose methods are therefore Ares tests.
      */
-    private static void markAresMethodMarkers(String masked, List<Declaration> declarations, int[] depth, boolean[] registers, boolean[] tests,
+    private static void markAresMethodMarkers(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] registers, boolean[] tests,
             List<UnsupportedReasonType> problems) {
         for (String marker : ARES_METHOD_MARKERS) {
-            for (int offset : aresMarkerOffsets(masked, marker)) {
+            for (int offset : aresMarkerOffsets(masked, index, marker)) {
                 int owner = enclosingDeclaration(declarations, offset, depth);
                 if (owner >= 0) {
                     registers[owner] = true;
@@ -336,13 +340,13 @@ final class AresTestSources {
     /**
      * Marks the declarations whose methods are JUnit tests.
      */
-    private static void markJUnitTests(String masked, List<Declaration> declarations, int[] depth, boolean[] tests, List<UnsupportedReasonType> problems) {
+    private static void markJUnitTests(String masked, JavaSourceIndex index, List<Declaration> declarations, int[] depth, boolean[] tests, List<UnsupportedReasonType> problems) {
         JUNIT_TEST_MARKER_USES.forEach((simpleName, uses) -> {
             String qualifiedName = JUNIT_TEST_MARKERS.get(simpleName) + "." + simpleName;
             Matcher junitMarkers = uses.matcher(masked);
             while (junitMarkers.find()) {
                 // A simple name that an import or a declaration of the file gives to another annotation does not make a test.
-                if (junitMarkers.group(1) == null && !simpleNameMayReferTo(masked, simpleName, qualifiedName, junitMarkers.start())) {
+                if (junitMarkers.group(1) == null && !simpleNameMayReferTo(index, simpleName, qualifiedName, junitMarkers.start())) {
                     continue;
                 }
                 int owner = enclosingDeclaration(declarations, junitMarkers.start(), depth);
@@ -362,34 +366,37 @@ final class AresTestSources {
      *
      * @return whether the simple name used at the offset may refer to the type with the qualified name
      */
-    private static boolean simpleNameMayReferTo(String masked, String simpleName, String qualifiedName, int offset) {
-        for (String imported : AresPolicyAnnotations.singleTypeImports(masked)) {
-            if (!imported.equals(qualifiedName) && imported.endsWith("." + simpleName)) {
+    private static boolean simpleNameMayReferTo(JavaSourceIndex index, String simpleName, String qualifiedName, int offset) {
+        for (String imported : index.importedTypes(simpleName)) {
+            if (!imported.equals(qualifiedName)) {
                 return false;
             }
         }
-        return !AresPolicyAnnotations.isShadowedAt(masked, simpleName, offset);
+        return !index.isShadowedAt(simpleName, offset);
     }
 
     /**
      * @return the top-level types of the file, in the order of their declarations
      */
-    private static List<TypeDeclaration> typeDeclarations(String masked, @Nullable String packageName, List<Declaration> declarations,
+    private static List<TypeDeclaration> typeDeclarations(String masked, JavaSourceIndex sourceIndex, @Nullable String packageName, List<Declaration> declarations,
             List<List<AresPolicyAnnotations.Annotation>> policiesByType, List<Map<String, AresPolicyAnnotations.Annotation>> methodPoliciesByType, boolean[] registers,
             boolean[] tests) {
         List<TypeDeclaration> types = new ArrayList<>();
-        Map<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked));
-        Map<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked));
+        NavigableMap<Integer, AresTestCases.TestSignature> signatures = new TreeMap<>(AresTestCases.testSignatures(masked, sourceIndex));
+        NavigableMap<Integer, AresTestCases.TestSignature> allSignatures = new TreeMap<>(AresTestCases.methodSignatures(masked, sourceIndex));
+        // Read once for all declarations, whose bodies then take only the types declared in them.
+        NavigableMap<Integer, MatchResult> typeDeclarations = new TreeMap<>();
+        AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked).results().forEach(type -> typeDeclarations.put(type.start(), type));
         // Only the methods the type declares itself can override an inherited test, not those of a nested type, e.g. a jqwik group.
         int[] depth = braceDepths(masked);
         for (int index = 0; index < declarations.size(); index++) {
             Declaration declaration = declarations.get(index);
             String qualifiedName = qualify(packageName, declaration.simpleName());
-            List<String> superclass = declaration.superclass() == null ? List.of() : resolveTypeName(masked, packageName, declaration.superclass());
+            List<String> superclass = declaration.superclass() == null ? List.of() : resolveTypeName(sourceIndex, packageName, declaration.superclass());
             List<AresTestCases.TestSignature> testSignatures = declaredInBody(signatures, declaration, depth);
             List<AresTestCases.TestSignature> methodSignatures = declaredInBody(allSignatures, declaration, depth);
-            Set<MemberType> memberTypes = declaredMemberTypes(masked, declaration, depth);
-            List<List<String>> supertypes = declaration.supertypes().stream().map(name -> resolveTypeName(masked, packageName, name)).toList();
+            Set<MemberType> memberTypes = declaredMemberTypes(masked, typeDeclarations, declaration, depth);
+            List<List<String>> supertypes = declaration.supertypes().stream().map(name -> resolveTypeName(sourceIndex, packageName, name)).toList();
             types.add(new TypeDeclaration(declaration.simpleName(), qualifiedName, superclass, supertypes, List.copyOf(policiesByType.get(index)),
                     Collections.unmodifiableMap(new LinkedHashMap<>(methodPoliciesByType.get(index))), registers[index], tests[index], testSignatures, methodSignatures,
                     Set.copyOf(memberTypes), declaration.interfaceType()));
@@ -401,9 +408,10 @@ final class AresTestSources {
      * @param signatures the signatures of methods of the file, by the offset of their names, in the order of the source
      * @return the signatures of the methods the declaration declares itself, not those of a nested type, e.g. a jqwik group
      */
-    private static List<AresTestCases.TestSignature> declaredInBody(Map<Integer, AresTestCases.TestSignature> signatures, Declaration declaration, int[] depth) {
+    private static List<AresTestCases.TestSignature> declaredInBody(NavigableMap<Integer, AresTestCases.TestSignature> signatures, Declaration declaration, int[] depth) {
         List<AresTestCases.TestSignature> declared = new ArrayList<>();
-        signatures.forEach((offset, signature) -> {
+        // Only the signatures within the body, so that each signature is read for one declaration only.
+        signatures.subMap(declaration.bodyStart(), false, declaration.bodyEnd(), false).forEach((offset, signature) -> {
             if (isDeclaredInBody(declaration, offset, depth)) {
                 declared.add(signature);
             }
@@ -419,13 +427,13 @@ final class AresTestSources {
     }
 
     /**
+     * @param typeDeclarations the matches of {@link AresPolicyAnnotations#TYPE_DECLARATION} in the file, by their offsets
      * @return the member types that are no private: a type declared directly in the body is a member type; a local type of a method or a type nested in a
      *         member type is none
      */
-    private static Set<MemberType> declaredMemberTypes(String masked, Declaration declaration, int[] depth) {
+    private static Set<MemberType> declaredMemberTypes(String masked, NavigableMap<Integer, MatchResult> typeDeclarations, Declaration declaration, int[] depth) {
         Set<MemberType> memberTypes = new HashSet<>();
-        Matcher memberType = AresPolicyAnnotations.TYPE_DECLARATION.matcher(masked);
-        while (memberType.find()) {
+        for (MatchResult memberType : typeDeclarations.subMap(declaration.bodyStart(), false, declaration.bodyEnd(), false).values()) {
             if (isDeclaredInBody(declaration, memberType.start(), depth)) {
                 String modifiers = masked.substring(AresTestCases.memberStart(masked, memberType.start()), memberType.start());
                 if (!PRIVATE_MODIFIER.matcher(modifiers).find()) {
@@ -536,16 +544,21 @@ final class AresTestSources {
     }
 
     /**
+     * The body of a top-level type opens before the next top-level declaration; otherwise its header would contain that declaration, which no type that
+     * compiles has. Searching each body only up to the next declaration reads the source once, also one with very many declarations without a body.
+     *
      * @param depth the brace depths of the masked source, see {@link #braceDepths(String)}
      * @return the declarations of the top-level types of the file, in their order
      */
-    static List<Declaration> topLevelDeclarations(String masked, int[] depth) {
+    static List<Declaration> topLevelDeclarations(String masked, JavaSourceIndex index, int[] depth) {
+        List<MatchResult> candidates = TYPE_DECLARATION.matcher(masked).results().filter(candidate -> depth[candidate.start()] == 0).toList();
         List<Declaration> declarations = new ArrayList<>();
-        Matcher matcher = TYPE_DECLARATION.matcher(masked);
-        while (matcher.find()) {
-            int bodyStart = depth[matcher.start()] == 0 ? typeBodyStart(masked, matcher.end()) : -1;
+        for (int candidate = 0; candidate < candidates.size(); candidate++) {
+            MatchResult match = candidates.get(candidate);
+            int next = candidate + 1 < candidates.size() ? candidates.get(candidate + 1).start() : masked.length();
+            int bodyStart = typeBodyStart(masked, match.end(), next);
             if (bodyStart >= 0) {
-                declarations.add(declaration(masked, matcher, bodyStart));
+                declarations.add(declaration(masked, index, match, bodyStart));
             }
         }
         return declarations;
@@ -556,11 +569,12 @@ final class AresTestSources {
      * a record component. Both stand in parentheses, which the header has nowhere else.
      *
      * @param from the offset after the name of a type declaration
+     * @param to   the offset of the next type declaration, before which the body has to open
      * @return the offset of the brace that opens the body of the type; -1 if there is none
      */
-    static int typeBodyStart(String masked, int from) {
+    static int typeBodyStart(String masked, int from, int to) {
         int parentheses = 0;
-        for (int index = from; index < masked.length(); index++) {
+        for (int index = from; index < to; index++) {
             char character = masked.charAt(index);
             if (character == '(') {
                 parentheses++;
@@ -576,14 +590,14 @@ final class AresTestSources {
     }
 
     /**
-     * @param matcher   a match of {@link #TYPE_DECLARATION}
+     * @param match     a match of {@link #TYPE_DECLARATION}
      * @param bodyStart the offset of the brace that opens the body of the matched type
      */
-    private static Declaration declaration(String masked, Matcher matcher, int bodyStart) {
-        int bodyEnd = AresPolicyAnnotations.matchingBrace(masked, bodyStart);
-        Supertypes supertypes = supertypes(masked.substring(matcher.end(), bodyStart));
-        return new Declaration(matcher.start(), bodyStart, bodyEnd < 0 ? masked.length() : bodyEnd, matcher.group(1).startsWith("@"), "interface".equals(matcher.group(1)),
-                matcher.group(2), supertypes.superclass(), supertypes.all());
+    private static Declaration declaration(String masked, JavaSourceIndex index, MatchResult match, int bodyStart) {
+        int bodyEnd = index.closingBracket(bodyStart);
+        Supertypes supertypes = supertypes(masked.substring(match.end(), bodyStart));
+        return new Declaration(match.start(), bodyStart, bodyEnd < 0 ? masked.length() : bodyEnd, match.group(1).startsWith("@"), "interface".equals(match.group(1)),
+                match.group(2), supertypes.superclass(), supertypes.all());
     }
 
     /**
@@ -653,18 +667,17 @@ final class AresTestSources {
      * single-type import of that name, or otherwise to a type of the file's package or of one of its wildcard imports. Which of these exists is only known
      * across all sources, so all candidates are returned.
      */
-    private static List<String> resolveTypeName(String masked, @Nullable String packageName, String name) {
+    private static List<String> resolveTypeName(JavaSourceIndex index, @Nullable String packageName, String name) {
         if (name.contains(".")) {
             return List.of(name);
         }
-        for (String imported : AresPolicyAnnotations.singleTypeImports(masked)) {
-            if (imported.endsWith("." + name)) {
-                return List.of(imported);
-            }
+        List<String> imported = index.importedTypes(name);
+        if (!imported.isEmpty()) {
+            return List.of(imported.getFirst());
         }
         List<String> candidates = new ArrayList<>();
         candidates.add(qualify(packageName, name));
-        AresPolicyAnnotations.wildcardImports(masked).forEach(imported -> candidates.add(imported + "." + name));
+        index.onDemandImports().forEach(onDemand -> candidates.add(onDemand + "." + name));
         return List.copyOf(candidates);
     }
 
@@ -672,18 +685,19 @@ final class AresTestSources {
      * @return whether the file registers the security extension itself, e.g. with {@code @ExtendWith(JupiterSecurityExtension.class)}; a mere import does
      *         not count
      */
-    private static boolean registersSecurityExtensionDirectly(String masked) {
-        boolean simpleNameIsAres = simpleNameRefersTo(masked, SECURITY_EXTENSION, ARES_JUPITER_PACKAGE + "." + SECURITY_EXTENSION);
+    private static boolean registersSecurityExtensionDirectly(String masked, JavaSourceIndex index) {
+        boolean simpleNameIsAres = simpleNameRefersTo(index, SECURITY_EXTENSION, ARES_JUPITER_PACKAGE + "." + SECURITY_EXTENSION);
+        boolean[] inExtendWith = extendWithArguments(masked, index);
         Matcher uses = SECURITY_EXTENSION_USE.matcher(masked);
         while (uses.find()) {
             // Only an argument of @ExtendWith registers the extension; the class literal elsewhere, e.g. in a field, does not.
-            if (!isInExtendWith(masked, uses.start())) {
+            if (!inExtendWith[uses.start()]) {
                 continue;
             }
             if (continuesAName(masked, uses.start())) {
                 continue;
             }
-            if (uses.group(1) != null || (simpleNameIsAres && !AresPolicyAnnotations.isShadowedAt(masked, SECURITY_EXTENSION, uses.start()))) {
+            if (uses.group(1) != null || (simpleNameIsAres && !index.isShadowedAt(SECURITY_EXTENSION, uses.start()))) {
                 return true;
             }
         }
@@ -715,27 +729,35 @@ final class AresTestSources {
     }
 
     /**
-     * @return whether the offset lies in the argument list of JUnit's {@code @ExtendWith}; an annotation of the same simple name that an import or a declaration
-     *         of the file gives to another type does not count
+     * Reads the uses of JUnit's {@code @ExtendWith} once; an annotation of the same simple name that an import or a declaration of the file gives to another
+     * type does not count.
+     *
+     * @return for each offset whether it lies in the argument list of an {@code @ExtendWith}
      */
-    private static boolean isInExtendWith(String masked, int offset) {
+    private static boolean[] extendWithArguments(String masked, JavaSourceIndex index) {
+        int[] change = new int[masked.length() + 1];
         Matcher extendWith = EXTEND_WITH.matcher(masked);
-        while (extendWith.find() && extendWith.end() <= offset) {
-            if (extendWith.group(1) == null && !simpleNameMayReferTo(masked, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME, extendWith.start())) {
+        while (extendWith.find()) {
+            if (extendWith.group(1) == null && !simpleNameMayReferTo(index, EXTEND_WITH_NAME, JUNIT_EXTENSION_PACKAGE + "." + EXTEND_WITH_NAME, extendWith.start())) {
                 continue;
             }
             int open = extendWith.end();
             while (open < masked.length() && Character.isWhitespace(masked.charAt(open))) {
                 open++;
             }
-            if (open < masked.length() && masked.charAt(open) == '(' && open < offset) {
-                int close = AresPolicyAnnotations.matchingParenthesis(masked, open);
-                if (close < 0 || offset < close) {
-                    return true;
-                }
+            if (open < masked.length() && masked.charAt(open) == '(') {
+                int close = index.closingBracket(open);
+                change[open + 1]++;
+                change[close < 0 ? masked.length() : close]--;
             }
         }
-        return false;
+        boolean[] inArguments = new boolean[masked.length()];
+        int depth = 0;
+        for (int offset = 0; offset < masked.length(); offset++) {
+            depth += change[offset];
+            inArguments[offset] = depth > 0;
+        }
+        return inArguments;
     }
 
     /**
@@ -743,16 +765,31 @@ final class AresTestSources {
      *         at the offset belongs to; -1 if there is none
      */
     private static int followingDeclaration(List<Declaration> declarations, int offset) {
-        for (int index = 0; index < declarations.size(); index++) {
-            Declaration declaration = declarations.get(index);
-            if (declaration.start() > offset) {
-                return index;
+        // The top-level declarations follow each other, so the one before the following declaration is the last one whose body may contain the offset.
+        int following = firstStartingAfter(declarations, offset);
+        if (following > 0 && declarations.get(following - 1).bodyEnd() >= offset) {
+            return -1;
+        }
+        return following < declarations.size() ? following : -1;
+    }
+
+    /**
+     * @return the index of the first declaration that starts after the offset, or the number of declarations if none does; found by binary search, as the
+     *         declarations are in the order of the file
+     */
+    private static int firstStartingAfter(List<Declaration> declarations, int offset) {
+        int low = 0;
+        int high = declarations.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (declarations.get(middle).start() > offset) {
+                high = middle;
             }
-            if (declaration.bodyEnd() >= offset) {
-                return -1;
+            else {
+                low = middle + 1;
             }
         }
-        return -1;
+        return low;
     }
 
     /**
@@ -763,11 +800,9 @@ final class AresTestSources {
         if (depth[offset] != 1) {
             return -1;
         }
-        for (int index = 0; index < declarations.size(); index++) {
-            Declaration declaration = declarations.get(index);
-            if (declaration.bodyStart() < offset && offset < declaration.bodyEnd()) {
-                return index;
-            }
+        int candidate = firstStartingAfter(declarations, offset) - 1;
+        if (candidate >= 0 && declarations.get(candidate).bodyStart() < offset && offset < declarations.get(candidate).bodyEnd()) {
+            return candidate;
         }
         return -1;
     }
@@ -778,34 +813,27 @@ final class AresTestSources {
      *
      * @return the offsets of the {@code @} of every use
      */
-    private static List<Integer> aresMarkerOffsets(String masked, String simpleName) {
+    private static List<Integer> aresMarkerOffsets(String masked, JavaSourceIndex index, String simpleName) {
         String qualifiedName = ARES_JUPITER_PACKAGE + "." + simpleName;
-        boolean simpleNameIsAres = simpleNameRefersTo(masked, simpleName, qualifiedName);
+        boolean simpleNameIsAres = simpleNameRefersTo(index, simpleName, qualifiedName);
         Matcher uses = MARKER_USES.get(simpleName).matcher(masked);
         List<Integer> offsets = new ArrayList<>();
         while (uses.find()) {
             boolean qualified = uses.group(1) != null;
             boolean simpleNameApplies = simpleNameIsAres && !AresPolicyAnnotations.followsADot(masked, uses.start());
             // A type of the same name that the file declares itself shadows the Ares one where it is in scope.
-            if (qualified || (simpleNameApplies && !AresPolicyAnnotations.isShadowedAt(masked, simpleName, uses.start()))) {
+            if (qualified || (simpleNameApplies && !index.isShadowedAt(simpleName, uses.start()))) {
                 offsets.add(uses.start());
             }
         }
         return offsets;
     }
 
-    private static boolean simpleNameRefersTo(String masked, String simpleName, String qualifiedName) {
-        boolean importsIt = false;
-        boolean importsOther = false;
-        for (String imported : AresPolicyAnnotations.singleTypeImports(masked)) {
-            if (qualifiedName.equals(imported)) {
-                importsIt = true;
-            }
-            else if (imported.endsWith("." + simpleName)) {
-                importsOther = true;
-            }
-        }
-        return importsIt || (!importsOther && AresPolicyAnnotations.wildcardImports(masked).contains(ARES_JUPITER_PACKAGE));
+    private static boolean simpleNameRefersTo(JavaSourceIndex index, String simpleName, String qualifiedName) {
+        List<String> imported = index.importedTypes(simpleName);
+        boolean importsIt = imported.contains(qualifiedName);
+        boolean importsOther = imported.stream().anyMatch(type -> !qualifiedName.equals(type));
+        return importsIt || (!importsOther && index.importsOnDemand(ARES_JUPITER_PACKAGE));
     }
 
     private static void addOnce(List<UnsupportedReasonType> problems, UnsupportedReasonType problem) {
