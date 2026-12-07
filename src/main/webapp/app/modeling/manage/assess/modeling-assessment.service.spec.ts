@@ -11,7 +11,7 @@ import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { FEEDBACK_SUGGESTION_ACCEPTED_IDENTIFIER, Feedback, FeedbackType } from 'app/assessment/shared/entities/feedback.model';
 import { ModelingAssessmentService } from 'app/modeling/manage/assess/modeling-assessment.service';
 import { ComplaintResponse } from 'app/assessment/shared/entities/complaint-response.model';
-import { UMLDiagramType, UMLModel } from '@tumaet/apollon';
+import { UMLDiagramType, UMLModel } from '@tumaet/apollon/model';
 import { AssessmentNamesForModelId, getNamesForAssessments } from 'app/modeling/manage/assess/modeling-assessment.util';
 
 const assessmentNames: AssessmentNamesForModelId = {

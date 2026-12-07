@@ -4,7 +4,7 @@ import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { convertDateFromClient } from 'app/foundation/util/date.utils';
 import { ModelingExercise } from 'app/modeling/shared/entities/modeling-exercise.model';
 import { CompetencyLinkDTO } from 'app/exercise/shared/exercise-update-shared-dto.model';
-import { UMLDiagramType } from '@tumaet/apollon';
+import { UMLDiagramType } from '@tumaet/apollon/model';
 
 /** Minimal team assignment configuration sent to the server (matches the server-side TeamAssignmentConfigDTO). */
 export interface TeamAssignmentConfigDTO {

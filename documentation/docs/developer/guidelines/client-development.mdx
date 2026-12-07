@@ -2,7 +2,7 @@
 id: client-development
 title: Client Development
 sidebar_label: Client Development
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-07
 ---
 
 import Callout from '../../../src/components/Callout/Callout';
@@ -836,14 +836,15 @@ tool back as a dependency to run it faster: a package that only a script uses be
 
 `@tumaet/apollon` is the whole modeling editor: React, Base UI, xyflow and the editor code, about 1.3 MB of raw JavaScript in the production
 bundle. A lazy route that imports one value from the package root loads all of it with its own chunk, even when it never shows a diagram.
-The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, the Y.Doc helpers
-(`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`, `MODEL_DOC_ORIGIN`) and the `UMLModel` type.
+The helpers that do not need the editor live in the light entry `@tumaet/apollon/model` (a few KB): `importDiagram`, `UMLDiagramType`,
+`getAssessmentNameForArtemis`, the Y.Doc helpers (`readModelFromYDoc`, `writeModelToYDoc`, `hasModelInYDoc`, `clearModelFromYDoc`,
+`MODEL_DOC_ORIGIN`) and the `UMLModel` type.
 
 - **Import those helpers from `@tumaet/apollon/model`.** `no-restricted-imports` fails the lint run on `importDiagram` and the other values
   above from the root. Types are erased at build time and may come from the root.
-- **Only code that creates or renders an editor imports from the root.** `UMLDiagramType`, `DEFAULT_LABELS`, `collabColorFromName`,
-  `APOLLON_SHORTCUTS` and `getAssessmentNameForArtemis` are not in the light entry yet, so a file that needs one of them as a value still
-  pulls the editor into its chunk. Move such an import to `/model` once Apollon exports the symbol, and add its name to the rule.
+- **Only code that creates or renders an editor imports from the root.** `DEFAULT_LABELS`, `collabColorFromName` and `APOLLON_SHORTCUTS`
+  are not in the light entry, so a file that needs one of them as a value still pulls the editor into its chunk. Move such an import to
+  `/model` once Apollon exports the symbol, and add its name to the rule.
 - **A component that uses the editor outside a `@defer` block has the same effect.** When a component lists `ModelingEditorComponent` in its
   `imports` and uses it in its template outside a `@defer` block, the import is static and the editor loads with every route that imports the
   component. Angular loads a standalone component that a template uses only inside `@defer` blocks lazily with the block (the detail
@@ -1038,8 +1039,9 @@ only resolves `@import`, runs Tailwind and adds the vendor prefixes that the sup
 - **Do not import a stylesheet from TypeScript.** The build leaves CSS that a JavaScript module imports out of the
   bundles (`loader` in `angular.json`): the modules of the Monaco editor import their CSS, and the build used to write
   an unused copy of it next to every lazy chunk. A library that needs its stylesheet gets an `@import` in
-  `application.css` or an entry in `styles` of `angular.json`, as Monaco has. A stylesheet that embeds its fonts as
-  base64 data URIs (Apollon, Monaco) is not listed as it is: every visitor would download the fonts with every page.
+  `application.css` or an entry in `styles` of `angular.json`, as Monaco and Apollon have. Apollon's `editor.css` embeds no
+  font: the editor loads the faces a diagram uses when it shows one. A stylesheet that embeds its fonts as base64 data URIs
+  (Monaco) is not listed as it is: every visitor would download the fonts with every page.
   Add it to `VENDOR_STYLESHEETS` in `supporting_scripts/client/prebuild.mjs` and list the copy in `vendor-styles/`, in which
   the fonts are files that the browser fetches only when a glyph needs them (see
   [First load of the sign-in page](#first-load-of-the-sign-in-page)).
@@ -1563,8 +1565,9 @@ single static import of a value from it, or of a component that creates the edit
   the example solution, the exercise dashboard, an exam summary or timeline) puts `<jhi-modeling-editor>` and the components that create it
   inside `@defer (on idle)`, or `@defer (on immediate)` where the user needs it at once. The compiler then moves the component into a
   separate chunk, as long as nothing else in the file refers to it.
-- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor` or
-  `UMLDiagramType` loads the package where it needs it (see `ModelingExerciseResolver` and `TeamSubmissionSyncComponent`). A dialog that hosts the
+- **Load code that needs the editor with `import()`.** A resolver, a service or an event handler that only sometimes needs `ApollonEditor`
+  loads the package where it needs it (see `TeamSubmissionSyncComponent`). `UMLDiagramType` comes from `@tumaet/apollon/model` and needs no
+  `import()`. A dialog that hosts the
   editor is opened after `await import(...)`. Use `import type` for types: they are erased and cost nothing.
 - **Keep constants out of files that import the editor.** `MAX_SIZE_UNIT` lives in `drop-location.model.ts` and not next to the quiz generator,
   so that the question editor can read it without the generator and Apollon.

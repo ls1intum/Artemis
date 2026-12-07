@@ -130,13 +130,11 @@ overrides:
   # closure. The root package.json declares parse5 as a development dependency for .github/scripts/verify-war-client.mjs, which keeps it
   # out of the production closure. Drop this entry if the project ever runs those schematics.
   '@angular/cdk>parse5': '-'
-  # @tumaet/apollon and @xyflow/react are two halves of the modeling editor and disagree about two small libraries, so each
-  # of them shipped twice: zustand 5 (Apollon) next to zustand 4 (@xyflow/react asks for ^4.4.0), and @xyflow/system 0.0.78
-  # (pinned by Apollon) next to 0.0.83 (what @xyflow/react 12.12 uses). @xyflow/react only imports zustand/traditional and
-  # zustand/shallow, which zustand 5 still provides. Drop both entries once Apollon and @xyflow/react agree on their own
-  # (`pnpm run check:duplicate-dependencies` lists what is still duplicated).
+  # @tumaet/apollon and @xyflow/react are two halves of the modeling editor and disagree about zustand, so it would ship
+  # twice: zustand 5 (Apollon) next to zustand 4 (@xyflow/react asks for ^4.4.0). @xyflow/react only imports
+  # zustand/traditional and zustand/shallow, which zustand 5 still provides. Drop this entry once both ask for the same
+  # major (`pnpm run check:duplicate-dependencies` lists what is still duplicated).
   '@xyflow/react>zustand': '5.1.0'
-  '@tumaet/apollon>@xyflow/system': '0.0.83'
   'ng-mocks>@angular/common': '^22.0.0'
   'ng-mocks>@angular/core': '^22.0.0'
   'ng-mocks>@angular/forms': '^22.0.0'
@@ -280,3 +278,6 @@ minimumReleaseAgeExclude:
   - '@angular/router@22.3.2'
   - '@angular/service-worker@22.3.2'
   - '@angular/youtube-player@22.3.2'
+  # @tumaet/apollon 5.6.0 was published on 2026-12-07 with npm provenance from the Apollon release workflow. Remove this entry on
+  # or after 2026-12-08.
+  - '@tumaet/apollon@5.6.0'
