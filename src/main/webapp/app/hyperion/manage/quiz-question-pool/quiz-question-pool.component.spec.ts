@@ -2445,6 +2445,8 @@ describe('QuizQuestionPoolComponent', () => {
                 expect(dialog.options?.entityTitle).toBe('Programming');
                 expect(dialog.options?.deleteQuestion).toBe(`artemisApp.hyperion.quizQuestionPool.deleteDialog.${question}`);
                 expect(dialog.options?.translateValues).toEqual({ ...names, count });
+                // the dialog asks for the course title before it deletes
+                expect(dialog.options?.requireConfirmationOnlyForAdditionalChecks).toBe(false);
                 dialog.confirm();
 
                 expect(deleteSpy).toHaveBeenCalledWith(1, competencyIds, unitIds);
