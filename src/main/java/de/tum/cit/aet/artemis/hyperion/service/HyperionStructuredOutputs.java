@@ -156,8 +156,8 @@ final class HyperionStructuredOutputs {
     /**
      * Reads a model's answer as output of the given shape: as strict JSON first, then with lenient syntax and shape fixes that never touch
      * content (a Markdown code fence, a bare array). An answer neither reads is sent to {@code repair} once, unless it stopped at the token
-     * limit; the repaired text is used only when every string value in it occurs in the original answer, so a repair can fix quoting,
-     * escaping, commas and brackets but cannot change what the model wrote.
+     * limit; the repaired text is used only when its string values are the quoted values of the original answer, none dropped, cut or added
+     * (see {@link #keepsContent}), so a repair can fix quoting, escaping, commas and brackets but cannot change what the model wrote.
      *
      * @param response the model's answer
      * @param shape    the output the call asked for
@@ -194,20 +194,59 @@ final class HyperionStructuredOutputs {
     }
 
     /**
-     * Tells whether a repair kept the content of a broken answer: every string value of the repaired JSON occurs in the broken answer once
-     * whitespace and escapes are normalised in both. A repaired text that is no JSON at all keeps nothing.
+     * Tells whether a repair kept the content of a broken answer: the string values of the repaired JSON are the quoted values of the broken
+     * answer, each as a whole and as often, once whitespace and escapes are normalised in both; a repair that drops, cuts, changes or adds a
+     * value keeps nothing, and neither does a repaired text that is no JSON at all. A quoted value of the broken answer is a string literal no
+     * colon follows, which would make it a property name.
      *
      * @param broken   the answer that could not be read
      * @param repaired the repaired text
      * @return whether the repair only changed the syntax
      */
     static boolean keepsContent(String broken, String repaired) {
-        String original = comparable(broken);
         List<String> values = stringValues(stripCodeFence(repaired));
         if (values == null) {
             return false;
         }
-        return values.stream().map(HyperionStructuredOutputs::comparable).allMatch(original::contains);
+        List<String> kept = values.stream().map(HyperionStructuredOutputs::comparable).sorted().toList();
+        return kept.equals(quotedValues(stripCodeFence(broken)).stream().map(HyperionStructuredOutputs::comparable).sorted().toList());
+    }
+
+    /**
+     * The quoted values of a text that may be broken JSON, with their escapes as written: every string literal in double quotes, or in single
+     * quotes where a value can start, after a colon, a comma or an opening bracket, that no colon follows. A literal the text ends in before
+     * its closing quote counts up to the end.
+     */
+    private static List<String> quotedValues(String text) {
+        List<String> values = new ArrayList<>();
+        char previous = '{';
+        int index = 0;
+        while (index < text.length()) {
+            char character = text.charAt(index);
+            boolean opensLiteral = character == '"' || (character == '\'' && "{[,:".indexOf(previous) >= 0);
+            if (!opensLiteral) {
+                if (!Character.isWhitespace(character)) {
+                    previous = character;
+                }
+                index++;
+                continue;
+            }
+            int end = index + 1;
+            while (end < text.length() && text.charAt(end) != character) {
+                end += text.charAt(end) == '\\' ? 2 : 1;
+            }
+            String literal = text.substring(index + 1, Math.min(end, text.length()));
+            int next = end + 1;
+            while (next < text.length() && Character.isWhitespace(text.charAt(next))) {
+                next++;
+            }
+            if (next >= text.length() || text.charAt(next) != ':') {
+                values.add(literal);
+            }
+            previous = character;
+            index = end + 1;
+        }
+        return values;
     }
 
     private static <T> Optional<T> readStrict(String text, Class<T> type) {

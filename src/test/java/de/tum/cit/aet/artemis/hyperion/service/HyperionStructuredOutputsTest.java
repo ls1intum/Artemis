@@ -110,9 +110,28 @@ class HyperionStructuredOutputsTest {
         String broken = "{\"text\": \"x \\(y\\) and\\n  z\" \"other\": 'w'}";
 
         assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x \\\\(y\\\\) and z\", \"other\": \"w\"}")).isTrue();
-        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x (y) and z\", \"other\": \"\"}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x (y) and z\", \"other\": \"\"}")).isFalse();
         assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"text\": \"x (y) or z\", \"other\": \"w\"}")).isFalse();
         assertThat(HyperionStructuredOutputs.keepsContent(broken, "not json")).isFalse();
+    }
+
+    @Test
+    void keepsContent_rejectsARepairThatDropsCutsOrAddsAValue() {
+        String broken = "{\"sentences\": [\"The operation is not safe\" \"It blocks the caller\"]}";
+
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\"]}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is\", \"It blocks the caller\"]}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\"]}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": []}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\", \"It is slow\"]}")).isFalse();
+        assertThat(HyperionStructuredOutputs.keepsContent("{\"ranges\": [{\"from\": \"p1.1\", \"to\": \"p1.2\"} {\"from\": \"p3.1\", \"to\": \"p3.1\"}]}", "{\"ranges\": []}"))
+                .isFalse();
+    }
+
+    @Test
+    void keepsContent_countsOnlyQuotedValuesNotPropertyNamesOrAnApostropheBeforeTheJson() {
+        assertThat(HyperionStructuredOutputs.keepsContent("Here's the answer: {\"verdict\" : \"it's fine\"", "{\"verdict\": \"it's fine\"}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent("{'verdict': 'fine', 'note': 'checked'", "{\"verdict\": \"fine\", \"note\": \"checked\"}")).isTrue();
     }
 
     private Answer<Claims> read(String text, @Nullable String repaired) {
