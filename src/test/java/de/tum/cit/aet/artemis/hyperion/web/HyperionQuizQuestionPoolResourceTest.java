@@ -1504,6 +1504,19 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldRefuseTheSingleCompetencyOfTheEarlierDeleteRequestInsteadOfClearingThePool() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        QuizQuestionPoolItem item = savePendingItem(courseId, firstCompetency.getId(), 1);
+        LinkedMultiValueMap<String, String> earlierForm = new LinkedMultiValueMap<>();
+        earlierForm.add("competencyId", String.valueOf(firstCompetency.getId()));
+
+        request.delete("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.BAD_REQUEST, earlierForm);
+
+        assertThat(itemRepository.findById(item.getId())).isPresent();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldListAndDeleteTheQuestionsOfCompetenciesWithinLectureUnitsAndOfLectureUnitsAlone() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "instructor1");
         String questions = pool() + "/questions";

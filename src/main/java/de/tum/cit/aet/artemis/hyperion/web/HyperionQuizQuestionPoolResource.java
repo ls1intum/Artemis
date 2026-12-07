@@ -52,6 +52,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
+import io.swagger.v3.oas.annotations.Parameter;
 
 /**
  * REST controller for a course's Hyperion quiz question pool and its settings.
@@ -257,13 +258,18 @@ public class HyperionQuizQuestionPoolResource {
      * @param courseId       the id of the course
      * @param competencyIds  clears only the questions that assess at least one of these competencies when given
      * @param lectureUnitIds clears only the questions of these lecture units when given
+     * @param competencyId   the single competency of the earlier form of this request, which is refused with 400 rather than ignored, since
+     *                           without it the request would clear the whole pool
      * @return how many questions were removed; 404 for a lecture unit of another course, 409 while a build of the course is running
      */
     @EnforceAtLeastInstructorInCourse
     @DeleteMapping("courses/{courseId}/quiz-question-pool/questions")
     public ResponseEntity<QuizQuestionPoolDeletionDTO> deleteQuizQuestionPoolQuestions(@PathVariable long courseId, @RequestParam(required = false) List<Long> competencyIds,
-            @RequestParam(required = false) List<Long> lectureUnitIds) {
+            @RequestParam(required = false) List<Long> lectureUnitIds, @Parameter(hidden = true) @RequestParam(required = false) @Nullable Long competencyId) {
         log.debug("REST request to delete the Hyperion quiz question pool of course [{}] for competencies {} and lecture units {}", courseId, competencyIds, lectureUnitIds);
+        if (competencyId != null) {
+            throw new BadRequestAlertException("Name the competencies to clear with competencyIds", "QuizQuestionPool", "competencyIdRemoved");
+        }
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.deleteItems(courseId, orEmpty(competencyIds), orEmpty(lectureUnitIds)));
     }
