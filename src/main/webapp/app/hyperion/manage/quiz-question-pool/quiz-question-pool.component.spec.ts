@@ -2234,6 +2234,14 @@ describe('QuizQuestionPoolComponent', () => {
             expect(component.selectedLectureUnitIds()).toEqual([120]);
         });
 
+        it('should name both filter comboboxes for screen readers by their filter', () => {
+            setupWithUnits();
+
+            const comboboxes = Array.from(byTestId('pool-list-toolbar').querySelectorAll('[role="combobox"]')).map((combobox) => combobox.getAttribute('aria-label'));
+
+            expect(comboboxes).toEqual(['artemisApp.hyperion.quizQuestionPool.filter.competency', 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit']);
+        });
+
         it('should offer every lecture unit with questions once, named with its lecture, and load the questions of the selected one', () => {
             setupWithUnits();
 
