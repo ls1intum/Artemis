@@ -664,8 +664,9 @@ public class HyperionQuizQuestionPoolBuildService {
         }
         try {
             recordFinish(buildId, outcome, failure);
-            // A build that lost its lease leaves opening practice to the build that holds the course now.
-            if (renewLease(courseId, leaseToken)) {
+            // A build that lost its lease leaves opening practice to the build that holds the course now; a build that did not complete, such as a
+            // cancelled one whose pending items were dropped, leaves it to a build that completes the pool.
+            if (outcome.stopReason() == StopReason.COMPLETED && renewLease(courseId, leaseToken)) {
                 openStudentPracticeIfRequestedAndComplete(courseId);
             }
         }

@@ -679,6 +679,22 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void buildAndRelease_keepsStudentPracticeWaitingAfterACancelledBuild() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        stubCourseWithoutMaterial();
+        stubBuildRecord();
+        when(settingsService.opensStudentPracticeWhenComplete(5L)).thenReturn(true);
+        when(itemRepository.hasPracticeEligibleQuestions(5L)).thenReturn(true);
+        String leaseToken = service.tryStart(5L);
+        // the cancelled build dropped its pending items, which the next build creates again
+        service.requestCancel(5L);
+
+        service.buildAndRelease(5L, null, 3L, leaseToken, null, Integer.MAX_VALUE);
+
+        verify(settingsService, never()).openStudentPracticeRequestedWhenComplete(5L);
+    }
+
+    @Test
     void buildAndRelease_keepsStudentPracticeWaitingWhileThePoolHoldsNoQuestionStudentsCanPractice() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubCourseWithoutMaterial();
