@@ -184,6 +184,9 @@ artemis:
       shutdown-drain-timeout: PT11M
       test-case-sync-timeout: PT10M
     quiz-pool:
+      # Set true or false to apply the Smart Quizzes toggle whenever a core node starts.
+      # Omit to use the value in the distributed store. An empty store starts with the feature off.
+      # enabled-on-startup: true
       # The pool sends lecture material to the presets below. Set both or neither; without them the pool is off.
       # generator-llm-preset: selfhosted   # Preset that generates pool questions.
       # judge-llm-preset: selfhosted       # Preset that judges generated questions.
@@ -219,7 +222,7 @@ artemis:
   #     large:
   #       endpoint: main
   #       model: gpt-6.1-terra                     # deployment name on Microsoft Foundry
-  #       api: responses                           # responses, chat-completions or embeddings
+  #       api: responses                           # responses or embeddings
   #       reasoning-effort: medium
   #     generation:
   #       endpoint: main
@@ -227,10 +230,11 @@ artemis:
   #       api: responses
   #       max-retries: 0                           # exercise generation retries on its own
   atlas:
+    # Apply the Atlas Agent toggle whenever a core node starts. Omit to keep the stored value (off in an empty store).
+    # agent:
+    #   enabled-on-startup: true
     orchestrator:
-      # Automatic competency orchestration (Feature.AtlasAgent). Disabled by default;
-      # admins flip the toggle to opt the instance in. The scheduler ticks at scheduler-rate-ms and only
-      # claims a course's bucket once debounce-window-seconds have elapsed since the last content edit.
+      # For opted-in courses, the scheduler waits for debounce-window-seconds after the last content edit.
       debounce-window-seconds: 1800
       max-daily-orchestrations: 10
       scheduler-rate-ms: 30000
@@ -358,20 +362,16 @@ artemis:
   weaviate:
     enabled: false
 
-# Spring AI: only the session memory of the Atlas chat agent; models and endpoints are configured under artemis.llm.
-spring:
-  ai:
-    chat:
-      client:
-        enabled: #{${artemis.hyperion.enabled} or ${artemis.atlas.enabled}}
+# spring:
   # data:
-    # Redis configuration, in case `artemis.continuous-integration.data-store` is set to `Redis`
+    # Redis configuration when `artemis.distributed-data.provider` is set to `Redis`
     # redis:
       # host: # hostname or IP
       # port: 6379
       # username: # username
       # password: # password
-      # client-name *must* be unique for each Artemis instance and *must* start with `artemis`
+      # Omit client-name to generate a unique name. An explicit name must start with artemis and be unique per process.
+      # Build agents append a unique suffix on each start so cleanup can distinguish old job assignments.
       # client-name: # artemis-...
 
 management:

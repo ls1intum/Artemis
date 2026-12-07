@@ -56,7 +56,7 @@ ci.yml                                                            (single entry 
 │   ADVISORY — runs for signal, never blocks merge:
 ├── codeql          ── uses ci-codeql.yml         (Java + JS/TS security scan; non-fork; not gated)
 ├── coverage-report                 (internal PRs; posts the coverage table at ~test time; not a check, not gated)
-├── security        ── uses security-scans.yml    (develop pushes and PRs against develop with changes outside documentation/; Semgrep, gitleaks, OSV, Trivy)
+├── security        ── uses security-scans.yml    (develop pushes and PRs against develop with changes outside documentation/ or 3000+ changed files; Semgrep, gitleaks, OSV, Trivy)
 ├── android         ── uses test-android.yml      (only with the repository variable ANDROID_E2E=true; non-fork, non-draft, build-relevant; self-hosted Android runner)
 ├── pr-title                        (pull requests; module prefix of the title; also runs on title edits)
 │
@@ -424,14 +424,16 @@ reports link to the full workflow logs, which retain every finding. Transient ex
 `ci-build.yml` builds the server and client once, in `build-war`, and every Docker image packages that `.war`
 through the Dockerfile's `external_builder` stage instead of building the application inside the image:
 
-- `docker-pr` pushes an amd64 image for internal pull requests (`pr-<number>`, `sha-<commit>`), which E2E and test
+- `docker-pr` pushes an amd64 image per role for internal pull requests (`pr-<number>`, `sha-<commit>`), which E2E and test
   server deployments pull.
-- On every other event, `docker-release-platform` builds one image per architecture on a native GitHub-hosted runner
-  (`ubuntu-24.04`, `ubuntu-24.04-arm`) and pushes it by digest. `docker-release` then publishes both as one
-  multi-arch manifest with the tags `latest` (default branch), the branch or release tag name and `sha-<commit>`,
-  and `sign-mainline-image` signs it.
+- When the build runs for any other event (a push, a merge group, a release or a manual run), `docker-release-platform`
+  builds one image per role (`universal`, `core`, `buildagent`, `aiworker`) and architecture on a native
+  GitHub-hosted runner (`ubuntu-24.04`, `ubuntu-24.04-arm`) and pushes it by digest. `docker-release` then publishes
+  the two images of each role as one multi-arch manifest with the tags `latest` (default branch), the branch or
+  release tag name and `sha-<commit>`. For releases and `develop`, `main` and `release/*` pushes,
+  `sign-mainline-image` signs it; merge-group and manual images stay unsigned.
 
-The image therefore holds exactly the `.war` that E2E tests and that a release uploads, and a release or mainline
+Each image therefore holds exactly the `.war` that E2E tests and that a release uploads, and a release or mainline
 image carries the SBOM because `build-war` builds those with `-Psbom`. The Dockerfile's own `builder` stage remains
 for local builds and for `testserver-deployment.yml`, which builds an image itself when CI has not published one for
 the commit.

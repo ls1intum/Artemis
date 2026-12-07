@@ -36,14 +36,14 @@ public class ModelingFeedbackApi extends AbstractModelingApi {
     }
 
     /**
-     * Triggers automatic Athena feedback for a modeling exercise submission inside a test exam. Soft-skips instead
+     * Triggers automatic Athena feedback for a modeling exercise submission inside a practice exam. Soft-skips instead
      * of throwing when Athena is unavailable, the submission is empty or already has an Athena result.
      *
      * @param participation    the student participation associated with the modeling exercise
      * @param modelingExercise the modeling exercise
      * @param submission       the submission that was validated as eligible for feedback
      */
-    public void generateAutomaticFeedbackForTestExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
-        modelingExerciseFeedbackService.generateAutomaticFeedbackForTestExamAsync(participation, modelingExercise, submission);
+    public void generateAutomaticFeedbackForPracticeExamAsync(StudentParticipation participation, ModelingExercise modelingExercise, Submission submission) {
+        modelingExerciseFeedbackService.generateAutomaticFeedbackForPracticeExamAsync(participation, modelingExercise, submission);
     }
 }

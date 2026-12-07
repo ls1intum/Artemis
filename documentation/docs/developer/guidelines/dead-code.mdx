@@ -17,8 +17,8 @@ single caller passes every one of them.
 
 The result is that dead code is found only when somebody goes looking, and it is created most often
 by a pull request that is otherwise a clean deletion — removing the last caller of a class is exactly
-the change that leaves the class behind. Both checks therefore run on pull requests that touch no
-Java and no TypeScript at all. The server check runs on every pull request, because it also reads the
+the change that leaves the class behind. Both checks therefore also run on pull requests that touch no
+Java and no TypeScript, with one exception for the client check. The server check runs on every pull request, because it also reads the
 documentation for references. The client check reads only TypeScript, so it skips a pull request that
 changes nothing but Markdown and the documentation.
 

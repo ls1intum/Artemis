@@ -65,7 +65,8 @@
                 "content": "Inhalt",
                 "namePlaceHolder": "Gib dem Textinhalt einen Namen",
                 "nameRequiredValidationError": "Der Name ist ein Pflichtfeld.",
-                "nameMaxLengthValidationError": "Der Name kann maximal 255 Zeichen lang sein."
+                "nameMaxLengthValidationError": "Der Name kann maximal 255 Zeichen lang sein.",
+                "contentMaxLengthValidationError": "Der Inhalt darf höchstens {{ max }} Zeichen lang sein."
             },
             "editTextUnit": {
                 "title": "Textinhalt bearbeiten"
@@ -96,6 +97,7 @@
                 "sourcePlaceHolder": "Gib eine URL zu einem externen Onlineangebot ein.",
                 "sourceRequiredValidationError": "Link ist ein Pflichtfeld",
                 "sourceURLValidationError": "Keine valide URL",
+                "sourceMaxLengthValidationError": "Der Link darf höchstens 2048 Zeichen lang sein.",
                 "urlHelperPlaceholder": "Name und Beschreibung werden von den Metadaten des Links geladen",
                 "urlHelperKeepHint": "Ein leerer Name oder eine leere Beschreibung wird aus den Metadaten des Links übernommen."
             },

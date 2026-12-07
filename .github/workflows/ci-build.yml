@@ -163,11 +163,11 @@ jobs:
         # task must run so it can materialize build/webapp-dist into build/resources/main/static.
         # It does so with a plain directory copy rather than rebuilding, so this costs milliseconds.
         run: |
-          if ! ./gradlew -Pprod -Pwar bootWar --offline ${{ inputs.is_release_build && '-Psbom' || '' }}; then
+          if ! ./gradlew -Pprod -Pwar bootWar roleWars verifyRoleDependencies --offline ${{ inputs.is_release_build && '-Psbom' || '' }}; then
             echo "Offline build failed (likely an uncached dependency); retrying online to fetch it and repopulate the cache."
-            ./gradlew -Pprod -Pwar bootWar ${{ inputs.is_release_build && '-Psbom' || '' }}
+            ./gradlew -Pprod -Pwar bootWar roleWars verifyRoleDependencies ${{ inputs.is_release_build && '-Psbom' || '' }}
           fi
-      - name: Verify .war contains Angular client
+      - name: Verify the packaged WAR and indexed repository queries
         run: |
           set -Eeuo pipefail
           shopt -s nullglob
@@ -180,7 +180,18 @@ jobs:
             exit 1
           fi
 
+          unzip -p "${wars[0]}" WEB-INF/classes/META-INF/artemis/static-queries.csv | cmp - build/generated/query-index/static-queries.csv
+          ./gradlew -PqueryIndex test --tests '*StaticQueryEnhancerSelectorTest' --tests '*ExerciseHomeQueryPerformanceTest' -x webapp
           node .github/scripts/verify-war-client.mjs "${wars[0]}"
+          node .github/scripts/verify-war-client.mjs build/role-wars/Artemis-core.war
+          node .github/scripts/verify-role-wars.mjs "${wars[0]}" build/role-wars ${{ inputs.is_release_build && '--sbom' || '--no-sbom' }}
+          (cd build/role-wars && sha256sum Artemis-{core,buildagent,aiworker}.war > SHA256SUMS)
+      - name: Upload dedicated WARs and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Artemis-role-wars
+          path: build/role-wars/
+          if-no-files-found: error
       - name: Upload Artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -390,6 +401,11 @@ jobs:
         with:
           name: Artemis.war
           path: build/libs
+      - name: Download dedicated WARs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Artemis-role-wars
+          path: build/role-wars
       - name: Collect release assets
         # Route the tag through env to keep it out of shell-injection paths.
         env:
@@ -431,8 +447,15 @@ jobs:
             exit 1
           fi
 
+          (cd build/role-wars && sha256sum --check --strict SHA256SUMS)
+          for role in core buildagent aiworker; do
+            archive="Artemis-${role}.war"
+            mv "build/role-wars/$archive" "/tmp/release/$archive"
+            unzip -p "/tmp/release/$archive" WEB-INF/classes/sbom/server-sbom.json > "/tmp/release/artemis-${role}-sbom.cdx.json"
+            test -s "/tmp/release/artemis-${role}-sbom.cdx.json"
+          done
           cd /tmp/release
-          sha256sum Artemis.war artemis-server-sbom.cdx.json artemis-client-sbom.cdx.json > SHA256SUMS
+          sha256sum Artemis*.war artemis-*-sbom.cdx.json > SHA256SUMS
           cat SHA256SUMS
       # The WAR goes up FIRST, on its own. `upload-release` runs on `release: published`, so the
       # release is already public by the time this job starts; if provenance or SBOM work fails
@@ -442,7 +465,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release upload "$RELEASE_TAG" /tmp/release/Artemis.war --clobber --repo "${GITHUB_REPOSITORY}"
+        run: gh release upload "$RELEASE_TAG" /tmp/release/Artemis*.war --clobber --repo "${GITHUB_REPOSITORY}"
 
       - name: Attest build provenance
         id: release-provenance
@@ -470,8 +493,7 @@ jobs:
           jq -ce '.dsseEnvelope | select(.payloadType == "application/vnd.in-toto+json")' \
             "$ATTESTATION_BUNDLE" > /tmp/release/Artemis.war.intoto.jsonl
           gh release upload "$RELEASE_TAG" \
-            /tmp/release/artemis-server-sbom.cdx.json \
-            /tmp/release/artemis-client-sbom.cdx.json \
+            /tmp/release/artemis-*-sbom.cdx.json \
             /tmp/release/SHA256SUMS \
             /tmp/release/Artemis.war.sigstore.json \
             /tmp/release/Artemis.war.intoto.jsonl \
@@ -481,7 +503,11 @@ jobs:
   # Dockerfile's `external_builder` stage, skipping the duplicate Angular + Gradle build the
   # multi-arch reusable would run in-image. Internal PRs only — fork PRs can't push to GHCR.
   docker-pr:
-    name: Build and Push Docker Image (PR, amd64)
+    name: Build and Push ${{ matrix.role }} Docker Image (PR, amd64)
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [universal, core, buildagent, aiworker]
     needs: build-war
     if: ${{ inputs.is_pr && inputs.is_internal_pr && inputs.build_pr_image }}
     runs-on: ubuntu-latest
@@ -496,8 +522,23 @@ jobs:
       - name: Download .war artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Artemis.war
+          name: ${{ matrix.role == 'universal' && 'Artemis.war' || 'Artemis-role-wars' }}
           path: build/libs
+      - name: Select exact Docker input
+        id: war
+        shell: bash
+        env:
+          ROLE: ${{ matrix.role }}
+        run: |
+          set -euo pipefail
+          if [[ "$ROLE" == universal ]]; then
+            files=(build/libs/Artemis-*.war)
+            [[ ${#files[@]} -eq 1 && -f "${files[0]}" ]]
+            echo "file=${files[0]}" >> "$GITHUB_OUTPUT"
+          else
+            (cd build/libs && sha256sum --check --strict SHA256SUMS)
+            echo "file=build/libs/Artemis-${ROLE}.war" >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - name: Log in to GHCR
@@ -510,7 +551,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
-          images: ghcr.io/ls1intum/artemis
+          images: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
           # Publish the convenient PR alias as well as the exact checked-out head commit.
           # E2E consumes only sha-<commit>; github.sha would identify the PR merge commit.
           labels: |
@@ -525,38 +566,45 @@ jobs:
           file: ./deployment/docker/artemis/Dockerfile
           platforms: linux/amd64
           # Skip the in-image .war build; COPY the artifact produced by `build-war` instead.
-          build-args: WAR_FILE_STAGE=external_builder
+          build-args: |
+            WAR_FILE_STAGE=external_builder
+            ARTEMIS_ROLE=${{ matrix.role }}
+            PREBUILT_WAR=${{ steps.war.outputs.file }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=artemis-${{ matrix.role }}
+          cache-to: type=gha,mode=max,scope=artemis-${{ matrix.role }}
       # Consumed by .github/actions/e2e-setup, which downloads the `docker-tag` artifact
       # from the current parent run and pulls ghcr.io/ls1intum/artemis:<tag>.
       - name: Save Docker tag to file
+        if: matrix.role == 'universal'
         env:
           DOCKER_TAG: sha-${{ inputs.commit_sha }}
         run: |
           printf '%s' "$DOCKER_TAG" > docker-tag.txt
           echo "Using Docker tag: $DOCKER_TAG"
       - name: Upload Docker tag as artifact
+        if: matrix.role == 'universal'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-tag
           path: docker-tag.txt
           if-no-files-found: error
 
-  # Release / default-branch path: one image per architecture, each on a native runner and each from the .war that
-  # `build-war` built, then one multi-arch manifest in `docker-release`. Building from the artifact rather than
-  # inside the image saves two complete Gradle and pnpm builds per push, and the published image holds exactly
-  # the .war that E2E tests and that a release uploads.
+  # Release / default-branch path: one image per role and architecture, each on a native runner and each from the
+  # .war that `build-war` built, then one multi-arch manifest per role in `docker-release`. Building from the
+  # artifact rather than inside the image saves two complete Gradle and pnpm builds per role and push, and the
+  # published images hold exactly the .wars that E2E tests and that a release uploads.
   docker-release-platform:
-    name: Build Docker Image (${{ matrix.platform }})
+    name: Build ${{ matrix.role }} Docker Image (${{ matrix.platform }})
     needs: build-war
     if: ${{ !inputs.is_pr }}
     strategy:
       fail-fast: true
       matrix:
+        role: [universal, core, buildagent, aiworker]
+        platform: [linux/amd64, linux/arm64]
         include:
           - platform: linux/amd64
             runner: ubuntu-24.04
@@ -567,6 +615,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -574,8 +624,23 @@ jobs:
       - name: Download .war artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: Artemis.war
+          name: ${{ matrix.role == 'universal' && 'Artemis.war' || 'Artemis-role-wars' }}
           path: build/libs
+      - name: Select exact Docker input
+        id: war
+        shell: bash
+        env:
+          ROLE: ${{ matrix.role }}
+        run: |
+          set -euo pipefail
+          if [[ "$ROLE" == universal ]]; then
+            files=(build/libs/Artemis-*.war)
+            [[ ${#files[@]} -eq 1 && -f "${files[0]}" ]]
+            echo "file=${files[0]}" >> "$GITHUB_OUTPUT"
+          else
+            (cd build/libs && sha256sum --check --strict SHA256SUMS)
+            echo "file=build/libs/Artemis-${ROLE}.war" >> "$GITHUB_OUTPUT"
+          fi
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
       - name: Log in to GHCR
@@ -588,10 +653,10 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
-          images: ghcr.io/ls1intum/artemis
+          images: ${{ env.IMAGE }}
           labels: |
             org.opencontainers.image.revision=${{ inputs.commit_sha }}
-      # Pushed by digest only; `docker-release` gives both digests their tags in one manifest list.
+      # Pushed by digest only; `docker-release` gives both digests of a role their tags in one manifest list.
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -599,11 +664,14 @@ jobs:
           context: .
           file: ./deployment/docker/artemis/Dockerfile
           platforms: ${{ matrix.platform }}
-          build-args: WAR_FILE_STAGE=external_builder
+          build-args: |
+            WAR_FILE_STAGE=external_builder
+            ARTEMIS_ROLE=${{ matrix.role }}
+            PREBUILT_WAR=${{ steps.war.outputs.file }}
           labels: ${{ steps.meta.outputs.labels }}
-          outputs: type=image,name=ghcr.io/ls1intum/artemis,push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=docker-release-${{ matrix.platform }}
-          cache-to: type=gha,mode=max,scope=docker-release-${{ matrix.platform }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=docker-release-${{ matrix.role }}-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=docker-release-${{ matrix.role }}-${{ matrix.platform }}
       - name: Export digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -616,30 +684,34 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docker-digest-${{ env.PLATFORM_PAIR }}
+          name: docker-digest-${{ matrix.role }}-${{ env.PLATFORM_PAIR }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
 
   # Same tags as the shared ls1intum workflow this replaces: `latest` on the default branch, the branch or release
-  # tag name, and the immutable `sha-<commit>` that deployments pull. `image_tag` is the branch or release tag name.
+  # tag name, and the immutable `sha-<commit>` that deployments pull.
   docker-release:
-    name: Build and Push Docker Image
+    name: Build and Push ${{ matrix.role }} Docker Image
     needs: docker-release-platform
     if: ${{ !inputs.is_pr }}
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [universal, core, buildagent, aiworker]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       packages: write
-    outputs:
-      image_tag: ${{ steps.meta.outputs.version }}
+    env:
+      IMAGE: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
     steps:
       - name: Download digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/digests
-          pattern: docker-digest-*
+          pattern: docker-digest-${{ matrix.role }}-*
           merge-multiple: true
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
@@ -653,7 +725,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302  # v6.2.0
         with:
-          images: ghcr.io/ls1intum/artemis
+          images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=branch
@@ -666,13 +738,44 @@ jobs:
           tags=()
           while IFS= read -r tag; do tags+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           sources=()
-          for digest in *; do sources+=("ghcr.io/ls1intum/artemis@sha256:${digest}"); done
+          for digest in *; do sources+=("${IMAGE}@sha256:${digest}"); done
           [ "${#sources[@]}" -eq 2 ] || { echo "::error::Expected two platform digests, got ${#sources[@]}."; exit 1; }
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
       - name: Inspect image
-        env:
-          IMAGE_TAG: ${{ steps.meta.outputs.version }}
-        run: docker buildx imagetools inspect "ghcr.io/ls1intum/artemis:${IMAGE_TAG}"
+        run: docker buildx imagetools inspect "${IMAGE}:sha-${{ inputs.commit_sha }}"
+
+  trial-grading:
+    name: Verify release trial grading
+    needs: docker-release
+    if: ${{ inputs.is_release }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      COMPOSE_FILE: deployment/docker/artemis-dev-local-vc-local-ci-postgres.yml
+      ARTEMIS_TRIAL_IMAGE: ghcr.io/ls1intum/artemis:${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit_sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '${{ env.node }}'
+      - name: Start the published image with the trial Compose configuration
+        run: |
+          ARTEMIS_DOCKER_GROUP_ID="$(stat -c %g /var/run/docker.sock)"
+          ARTEMIS_TRIAL_ARCH="$(docker version --format '{{.Server.Arch}}')"
+          export ARTEMIS_DOCKER_GROUP_ID ARTEMIS_TRIAL_ARCH
+          docker compose --env-file .env pull
+          docker compose --env-file .env up --no-build --detach --wait --wait-timeout 600
+      - name: Import, submit and verify a grade
+        run: node supporting_scripts/trial/verify-grading.mjs
+      - name: Show trial service diagnostics
+        if: failure()
+        run: |
+          docker compose --env-file .env ps -a
+          docker compose --env-file .env logs --no-color --tail=200
 
   # Mirrors the `docker-tag` artifact upload from `docker-pr` for the release path so that
   # .github/actions/e2e-setup can consume it uniformly regardless of which docker job produced
@@ -714,6 +817,10 @@ jobs:
   # so there is no private key to store or rotate.
   sign-mainline-image:
     name: Sign and Attest Docker Image
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [universal, core, buildagent, aiworker]
     needs: docker-release
     # Covers releases AND `develop`/`main`/`release/*` pushes, because test servers and staging pull
     # those images too and they deserve the same verifiability. Gated on `is_release_build` rather
@@ -740,26 +847,27 @@ jobs:
         # Sign by digest, never by tag: a tag is mutable, so a signature bound to one says nothing
         # about which image a consumer actually pulled.
         env:
-          IMAGE_TAG: ${{ needs.docker-release.outputs.image_tag }}
+          IMAGE_TAG: sha-${{ inputs.commit_sha }}
+          IMAGE: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
         run: |
           set -Eeuo pipefail
           # Checked with `if !` rather than a bare assignment: under `set -e` a failing inspect would
           # abort the step before the error message below could explain what went wrong.
-          if ! digest="$(docker buildx imagetools inspect "ghcr.io/ls1intum/artemis:${IMAGE_TAG}" --format '{{ .Manifest.Digest }}')"; then
-            echo "::error::Could not inspect ghcr.io/ls1intum/artemis:${IMAGE_TAG}. Did the docker-release job push it?"
+          if ! digest="$(docker buildx imagetools inspect "${IMAGE}:${IMAGE_TAG}" --format '{{ .Manifest.Digest }}')"; then
+            echo "::error::Could not inspect ${IMAGE}:${IMAGE_TAG}. Did the docker-release job push it?"
             exit 1
           fi
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-            echo "::error::Unexpected digest for ghcr.io/ls1intum/artemis:${IMAGE_TAG} (got '${digest}')."
+            echo "::error::Unexpected digest for ${IMAGE}:${IMAGE_TAG} (got '${digest}')."
             exit 1
           fi
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-          echo "Signing ghcr.io/ls1intum/artemis@${digest}"
+          echo "Signing ${IMAGE}@${digest}"
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/ls1intum/artemis
+          subject-name: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
           subject-digest: ${{ steps.digest.outputs.digest }}
           push-to-registry: true
 
@@ -768,8 +876,9 @@ jobs:
 
       - name: Sign image
         env:
+          IMAGE: ghcr.io/ls1intum/artemis${{ matrix.role != 'universal' && format('-{0}', matrix.role) || '' }}
           DIGEST: ${{ steps.digest.outputs.digest }}
         # `--recursive` also signs the per-platform manifests behind the index. Admission controllers
         # verify whatever digest the pull resolved to, which for a node-level pull is the
         # per-architecture manifest, and an index-only signature would not apply to it.
-        run: cosign sign --yes --recursive "ghcr.io/ls1intum/artemis@${DIGEST}"
+        run: cosign sign --yes --recursive "${IMAGE}@${DIGEST}"

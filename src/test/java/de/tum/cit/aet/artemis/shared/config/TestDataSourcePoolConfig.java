@@ -30,11 +30,6 @@ import com.zaxxer.hikari.HikariDataSource;
  * ({@code idleTimeout}) to detect and remove stale connections after Zonky swaps the underlying
  * database between test contexts.
  * <p>
- * <b>H2 exclusion:</b> H2 runs in-process (no TCP sockets), so pooling is unnecessary. Wrapping H2 with
- * HikariCP actually causes {@link OutOfMemoryError} in large test suites because the pooled H2 sessions
- * live in the same JVM heap and accumulate memory that is not released between tests. H2 DataSources are
- * therefore returned unwrapped.
- * <p>
  * <b>PostgreSQL timezone fix:</b> For PostgreSQL, a {@code SET TIME ZONE 'UTC'} connection init SQL is
  * configured to prevent timezone shift issues. PostgreSQL's {@code TIMESTAMP WITHOUT TIME ZONE} columns
  * can shift values by the JVM's timezone offset during Hibernate round-trips, particularly for fields
@@ -72,14 +67,6 @@ public class TestDataSourcePoolConfig {
             public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
                 if ("dataSource".equals(beanName) && bean instanceof DataSource ds && !(bean instanceof HikariDataSource)) {
                     String dbProduct = getDatabaseProductName(ds);
-
-                    // H2 is in-process and does not use TCP sockets, so pooling is unnecessary.
-                    // Wrapping H2 with HikariCP causes memory overhead (sessions live in-JVM)
-                    // that leads to OOM in large test suites.
-                    if (dbProduct.contains("h2")) {
-                        log.info("Skipping HikariCP wrapping for in-process H2 DataSource");
-                        return bean;
-                    }
 
                     log.info("Wrapping '{}' DataSource ({}) with HikariCP connection pool", beanName, bean.getClass().getSimpleName());
                     HikariDataSource pooled = new HikariDataSource();
