@@ -273,13 +273,18 @@ export class SandboxConfigurationCardComponent {
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
-        // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing.
+        // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing,
+        // but it still drops the previous exercise, so a return to that one (A, B, A) starts afresh.
         effect(() => {
             const exerciseId = this.programmingExercise().id;
-            if (!this.isAvailable() || exerciseId === undefined || exerciseId === this.loadedExerciseId) {
-                return;
-            }
-            untracked(() => this.switchToExercise(exerciseId));
+            const available = this.isAvailable();
+            untracked(() => {
+                if (!available || exerciseId === undefined) {
+                    this.leaveExercise();
+                } else if (exerciseId !== this.loadedExerciseId) {
+                    this.switchToExercise(exerciseId);
+                }
+            });
         });
         effect(() => {
             const visible = this.visible();
@@ -308,15 +313,7 @@ export class SandboxConfigurationCardComponent {
     }
 
     private switchToExercise(exerciseId: number): void {
-        // A confirmation that is still open belongs to the previous exercise.
-        if (this.activationPending()) {
-            this.confirmationService.close(ACTIVATE_CONFIRMATION_KEY);
-            this.activationPending.set(false);
-        }
-        if (this.deactivationPending()) {
-            this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
-            this.deactivationPending.set(false);
-        }
+        this.closeConfirmations();
         this.visit++;
         this.pendingOperation = undefined;
         this.hasFailedOperation.set(false);
@@ -325,6 +322,32 @@ export class SandboxConfigurationCardComponent {
         this.lastSettledActive.set(true);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
+    }
+
+    /**
+     * The card is hidden for an exercise it does not support. Drops the previous exercise like {@link switchToExercise}, so its open confirmation and late
+     * responses cannot act on it, and a return to it loads it again.
+     */
+    private leaveExercise(): void {
+        if (this.loadedExerciseId === undefined) {
+            return;
+        }
+        this.closeConfirmations();
+        this.visit++;
+        this.pendingOperation = undefined;
+        this.loadedExerciseId = undefined;
+    }
+
+    /** A confirmation that is still open belongs to the previous exercise. */
+    private closeConfirmations(): void {
+        if (this.activationPending()) {
+            this.confirmationService.close(ACTIVATE_CONFIRMATION_KEY);
+            this.activationPending.set(false);
+        }
+        if (this.deactivationPending()) {
+            this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
+            this.deactivationPending.set(false);
+        }
     }
 
     /** Whether a change of the shown exercise is still running. A failed change stays in {@link pendingOperation} only so that Retry can re-run it. */
@@ -488,7 +511,7 @@ export class SandboxConfigurationCardComponent {
             details: this.activationDetails(),
             acceptLabel: this.translateService.instant('artemisApp.sandbox.activateConfirmation.confirm'),
             rejectLabel: this.translateService.instant('entity.action.cancel'),
-            acceptSeverity: 'primary',
+            acceptSeverity: 'success',
             accept: () => {
                 this.activationPending.set(false);
                 // The card may have been reused for another exercise while the confirmation was open; never activate the new one unasked.

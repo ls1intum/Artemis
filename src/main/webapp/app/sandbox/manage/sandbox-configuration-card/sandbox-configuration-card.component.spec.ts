@@ -68,6 +68,13 @@ const javaExercise = (id?: number, projectType = ProjectType.PLAIN_GRADLE): Prog
     return exercise;
 };
 
+/** An exercise the card hides, because it cannot load a configuration for another language. */
+const nonJavaExercise = (id: number): ProgrammingExercise => {
+    const exercise = javaExercise(id);
+    exercise.programmingLanguage = ProgrammingLanguage.C;
+    return exercise;
+};
+
 /**
  * Logic-focused spec: the card's status machine and its server contract (getConfiguration, activate, deactivate, updateFrameworkVersion,
  * addMissingTestClasses), driven through a mocked generated {@link SandboxApi}. The template is overridden to empty so the transitions are asserted on the
@@ -283,7 +290,7 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
     });
 
-    it('edit mode activation asks for confirmation with a primary button, then activates with the version', () => {
+    it('edit mode activation asks for confirmation with a success button, then activates with the version', () => {
         initEdit(inactiveConfig());
         api.activate.mockReturnValue(of(configuredConfig()));
         const request = captureConfirmation();
@@ -295,7 +302,7 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(request().header).toBe('artemisApp.sandbox.activateConfirmation.header');
         expect(request().message).toBe('artemisApp.sandbox.activateConfirmation.message');
         expect(request().acceptLabel).toBe('artemisApp.sandbox.activateConfirmation.confirm');
-        expect(request().acceptSeverity).toBe('primary');
+        expect(request().acceptSeverity).toBe('success');
 
         request().accept();
         expect(api.activate).toHaveBeenCalledExactlyOnceWith(42, { frameworkVersion: '3.4.1' });
@@ -328,6 +335,70 @@ describe('SandboxConfigurationCardComponent', () => {
         expect(comp.isToggleOn()).toBe(false);
         request().accept();
         expect(api.activate).not.toHaveBeenCalled();
+        expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+    });
+
+    it('closes an open activation confirmation and never activates when the card returns to the exercise through one it hides', () => {
+        initEdit(inactiveConfig());
+        comp.onActivate();
+        const request = confirmationService().request('sandboxActivateConfirmation')!;
+        expect(request).toBeDefined();
+
+        fixture.componentRef.setInput('programmingExercise', nonJavaExercise(43));
+        fixture.detectChanges();
+        expect(comp.isAvailable()).toBe(false);
+        expect(confirmationService().request('sandboxActivateConfirmation')).toBeUndefined();
+
+        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+        fixture.detectChanges();
+
+        expect(confirmationService().request('sandboxActivateConfirmation')).toBeUndefined();
+        expect(api.getConfiguration).toHaveBeenCalledTimes(2);
+        expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
+        expect(comp.isToggleOn()).toBe(false);
+        request.accept();
+        expect(api.activate).not.toHaveBeenCalled();
+        expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
+    });
+
+    it('closes an open deactivation confirmation and never deactivates when the card returns to the exercise through one it hides', () => {
+        initEdit(configuredConfig());
+        comp.onDeactivate();
+        const request = confirmationService().request('sandboxDeactivateConfirmation')!;
+        expect(request).toBeDefined();
+
+        fixture.componentRef.setInput('programmingExercise', nonJavaExercise(43));
+        fixture.detectChanges();
+        expect(comp.isAvailable()).toBe(false);
+        expect(confirmationService().request('sandboxDeactivateConfirmation')).toBeUndefined();
+
+        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+        fixture.detectChanges();
+
+        expect(confirmationService().request('sandboxDeactivateConfirmation')).toBeUndefined();
+        expect(api.getConfiguration).toHaveBeenCalledTimes(2);
+        expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
+        expect(comp.isToggleOn()).toBe(true);
+        request.accept();
+        expect(api.deactivate).not.toHaveBeenCalled();
+        expect(comp.status()).toBe(SandboxCardStatus.CONFIGURED);
+    });
+
+    it('reloads an exercise on return when a change of it settled while the card was hidden for another exercise', () => {
+        initEdit(configuredConfig());
+        const deactivation$ = new Subject<SandboxConfiguration>();
+        api.deactivate.mockReturnValue(deactivation$);
+        deactivateConfirmed();
+        expect(comp.status()).toBe(SandboxCardStatus.DELETING);
+
+        fixture.componentRef.setInput('programmingExercise', nonJavaExercise(43));
+        fixture.detectChanges();
+        deactivation$.next(inactiveConfig());
+        api.getConfiguration.mockReturnValue(of(inactiveConfig()));
+        fixture.componentRef.setInput('programmingExercise', javaExercise(42));
+        fixture.detectChanges();
+
+        expect(api.getConfiguration).toHaveBeenLastCalledWith(42);
         expect(comp.status()).toBe(SandboxCardStatus.INACTIVE);
     });
 
@@ -1274,7 +1345,7 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect(details.querySelector('tumaet-ui-chip')).toBeNull();
     });
 
-    it('shows what activating switches on and how the policy is restored, with a primary confirm button', () => {
+    it('shows what activating switches on and how the policy is restored, with a success confirm button', () => {
         renderEdit(inactiveConfig());
         fixture.componentInstance.onActivate();
         fixture.detectChanges();
@@ -1497,6 +1568,62 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         fixture.detectChanges();
         toggle().triggerEventHandler('changed', false);
         expect(confirm).toHaveBeenCalledTimes(2);
+        expect(api.deactivate).not.toHaveBeenCalled();
+    });
+
+    /** The native checkbox of the real switch. */
+    const switchInput = () => query(fixture.nativeElement as HTMLElement, 'sandbox-activate-toggle')!.querySelector('input[role="switch"]') as HTMLInputElement;
+
+    /** Clicks a button of the rendered confirmation dialog by its label. */
+    function clickDialogButton(label: string): void {
+        const buttons = Array.from(document.querySelectorAll('.tumaet-ui-dialog tumaet-ui-button button')) as HTMLButtonElement[];
+        const button = buttons.find((candidate) => candidate.textContent?.trim() === label);
+        expect(button).toBeDefined();
+        button!.click();
+    }
+
+    /** Renders, then lets ngModel write the switch's value, which it does asynchronously. */
+    async function settle(): Promise<void> {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        fixture.detectChanges();
+    }
+
+    it('turns the real switch back off and sends nothing when the activation is cancelled in the dialog', async () => {
+        renderEdit(inactiveConfig());
+        await settle();
+        expect(switchInput().checked).toBe(false);
+
+        switchInput().click();
+        await settle();
+        expect(switchInput().checked).toBe(true);
+        expect(document.querySelector('[data-testid="sandbox-activate-details"]')).not.toBeNull();
+
+        clickDialogButton('entity.action.cancel');
+        await settle();
+
+        expect(document.querySelector('[data-testid="sandbox-activate-details"]')).toBeNull();
+        expect(switchInput().checked).toBe(false);
+        expect(api.activate).not.toHaveBeenCalled();
+        expect(api.deactivate).not.toHaveBeenCalled();
+    });
+
+    it('turns the real switch back on and sends nothing when the deactivation is cancelled in the dialog', async () => {
+        renderEdit(configuredConfig());
+        await settle();
+        expect(switchInput().checked).toBe(true);
+
+        switchInput().click();
+        await settle();
+        expect(switchInput().checked).toBe(false);
+        expect(document.querySelector('[data-testid="sandbox-deactivate-details"]')).not.toBeNull();
+
+        clickDialogButton('entity.action.cancel');
+        await settle();
+
+        expect(document.querySelector('[data-testid="sandbox-deactivate-details"]')).toBeNull();
+        expect(switchInput().checked).toBe(true);
+        expect(api.activate).not.toHaveBeenCalled();
         expect(api.deactivate).not.toHaveBeenCalled();
     });
 
