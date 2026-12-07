@@ -248,6 +248,13 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     }
 
     @Test
+    void pieces_cutEveryLineToNothingForABudgetBelowTheLengthOfItsId() {
+        // a line shows as "[p1.1] text", so a budget of five characters leaves no room for any of its text
+        assertThat(HyperionQuizQuestionPoolScreeningService.pieces(LINES, 5)).flatExtracting(piece -> piece).hasSize(LINES.size())
+                .allSatisfy(line -> assertThat(line.text()).isEmpty());
+    }
+
+    @Test
     void pieces_cutALineLongerThanAPieceShortAndKeepItsId() {
         List<MaterialLine> lines = List.of(slide(1, 1, "Testing Patterns I"), slide(2, 1, "A".repeat(200)), slide(3, 1, "Outline"));
 
