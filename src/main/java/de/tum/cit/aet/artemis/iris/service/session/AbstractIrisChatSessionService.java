@@ -300,9 +300,7 @@ public abstract class AbstractIrisChatSessionService<S extends IrisSession> impl
             if (savedMessage == null) {
                 return recordTokenUsage(session, trackedJob, statusUpdate, null);
             }
-            if (statusUpdate.solutionChoice() != null) {
-                updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionChoice(), savedMessage.getId());
-            }
+            updateSolutionOffer(session, session.getMessages(), trackedJob, statusUpdate.solutionChoice(), savedMessage.getId());
             var updatedJob = trackedJob.withAssistantMessageId(savedMessage.getId());
             pyrisJobService.updateJob(updatedJob);
             irisChatWebsocketService.sendMessage(session, savedMessage, PyrisRunState.RUNNING, statusUpdate.error(), sessionTitle, citationInfo, job.jobId(),

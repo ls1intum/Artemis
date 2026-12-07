@@ -215,6 +215,7 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         mockChatResponse(dto -> {
             assertThat(dto.answeredOffer().response().outcome()).isNull();
             retriedReplyId.set(dto.answeredOffer().response().replyMessageId());
+            assertThatNoException().isThrownBy(() -> sendStatus(dto.settings().authenticationToken(), "Let’s keep going.", FINISHED, null, null));
         });
         request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
         await().until(pipelineDone::get);
@@ -223,6 +224,11 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
         assertThat(failed.outcome()).isEqualTo(IrisSolutionOutcome.UNCLASSIFIED);
         request.postWithoutResponseBody(messagesUrl(session) + "/" + failed.replyMessageId() + "/resend", null, HttpStatus.OK);
         await().untilAsserted(() -> assertThat(retriedReplyId.get()).isEqualTo(failed.replyMessageId()));
+        await().untilAsserted(() -> {
+            var completed = IrisSolutionOfferDTO.in(irisMessageRepository.findByIdElseThrow(offer.getId())).orElseThrow().response();
+            assertThat(completed.outcome()).isEqualTo(IrisSolutionOutcome.UNCLASSIFIED);
+            assertThat(completed.answerMessageId()).isNotNull();
+        });
     }
 
     @Test

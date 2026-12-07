@@ -236,14 +236,19 @@ public class IrisChatPipelineExecutionService {
         boolean includeSolutionReference = answeredOffer.filter(offer -> offer.offers(IrisSolutionChoice.SHOW_SOLUTION)).isPresent() && runChoice != IrisSolutionChoice.TRY_MYSELF;
         var solutionTurn = new SolutionTurn(answeredOffer.orElse(null), runChoice, explainsSolution, includeSolutionReference, solutionChoiceEnabled, group,
                 deliveredSolutionMessageId);
-        boolean accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
-                runMessageId, (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course, user,
-                        pyrisUser, latestSubmission, uncommittedFiles, context, history, solutionTurn));
-        if (!accepted && reservedOfferMessage != null) {
-            var offer = answeredOffer.orElseThrow();
-            var response = offer.response();
-            irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), reservedOfferMessage.getId(), response,
-                    new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null));
+        boolean accepted = false;
+        try {
+            accepted = pyrisPipelineService.executeChatPipeline(actualSettings.variant().jsonValue(), actualSettings.supportLevel().jsonValue(), chatSession, event, clientId,
+                    runMessageId, (executionDto, user, pyrisUser) -> buildChatDTO(chatSession.getMode(), chatSession, executionDto, actualSettings.customInstructions(), course,
+                            user, pyrisUser, latestSubmission, uncommittedFiles, context, history, solutionTurn));
+        }
+        finally {
+            if (!accepted && reservedOfferMessage != null) {
+                var offer = answeredOffer.orElseThrow();
+                var response = offer.response();
+                irisSessionRepository.updateSolutionOfferResponse(chatSession.getId(), reservedOfferMessage.getId(), response,
+                        new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), response.replyMessageId(), null));
+            }
         }
         if (!accepted && runChoice != null) {
             throw new ConflictException("Iris could not answer the solution offer", "Iris", "irisSolutionRunFailed");

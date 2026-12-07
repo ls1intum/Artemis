@@ -379,6 +379,22 @@ class IrisChatPipelineContextTest {
         assertThat(result.programmingExercise().solutionRepository().get("Main.java")).isEqualTo(sentSolution);
     }
 
+    @Test
+    void aTypedReplyCanBeRetriedWhenRunPreparationThrows() {
+        prepareProgrammingReferenceContext();
+        appendOffer(SOLUTION_CHOICES);
+        var offer = session.getMessages().getLast();
+        var reply = reply("yes");
+        session.getMessages().add(reply);
+        when(pipelines.executeChatPipeline(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("job registration failed"));
+
+        assertThatThrownBy(() -> runChatPipeline(Optional.empty(), reply)).hasMessage("job registration failed");
+
+        var response = IrisSolutionOfferDTO.in(offer).orElseThrow().response();
+        verify(sessions).updateSolutionOfferResponse(session.getId(), offer.getId(), response,
+                new IrisSolutionOfferResponseDTO(response.via(), IrisSolutionOutcome.UNCLASSIFIED, response.answeredAt(), reply.getId(), null));
+    }
+
     // The summary answer of a run still running during a switch can land after the marker, because the switch and the new message are stored one after the other.
     @ParameterizedTest
     @CsvSource({ "SUMMARIZE, , true", "SUMMARIZE, AFTER_RESPONSE, false", "SUMMARIZE, BEFORE_RESPONSE, false", "SKIP_SUMMARY, , false" })

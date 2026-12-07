@@ -49,6 +49,7 @@ import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisRunState;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.status.PyrisStatusErrorDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleInterventionPipelineExecutionDTO;
 import de.tum.cit.aet.artemis.iris.service.pyris.dto.struggle.PyrisStruggleSignalDTO;
+import de.tum.cit.aet.artemis.iris.service.pyris.job.ChatJob;
 import de.tum.cit.aet.artemis.iris.service.pyris.job.StruggleInterventionJob;
 import de.tum.cit.aet.artemis.iris.service.websocket.IrisChatWebsocketService;
 
@@ -174,13 +175,27 @@ public class PyrisPipelineService {
         var user = userRepository.findByIdElseThrow(session.getUserId());
         var pyrisUser = toPyrisUserDTO(user);
         var runId = pyrisJobService.addChatJob(session.getCourseId(), session.getId(), session.getEntityId(), userMessageId, clientId);
-        materialVersionService.capture(runId, session.getCourseId());
-        // @formatter:off
-        return executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant,
-            runId,
-            executionDto -> dtoBuilder.apply(executionDto, user, pyrisUser),
-            (statusRunId, runState, error) -> irisChatWebsocketService.sendStatusUpdate(session, statusRunId, runState, error));
-        // @formatter:on
+        try {
+            materialVersionService.capture(runId, session.getCourseId());
+            return executePipeline("chat", userAiPreferenceService.findDecision(user.getId()), variant, supportLevel, eventVariant, runId,
+                    executionDto -> dtoBuilder.apply(executionDto, user, pyrisUser), (statusRunId, runState, error) -> {
+                        if (runState == PyrisRunState.FAILED) {
+                            removeFailedChatJob(statusRunId);
+                        }
+                        irisChatWebsocketService.sendStatusUpdate(session, statusRunId, runState, error);
+                    });
+        }
+        catch (RuntimeException e) {
+            removeFailedChatJob(runId);
+            throw e;
+        }
+    }
+
+    private void removeFailedChatJob(String runId) {
+        var job = pyrisJobService.getJob(runId);
+        if (job instanceof ChatJob) {
+            pyrisJobService.removeJob(job);
+        }
     }
 
     @FunctionalInterface

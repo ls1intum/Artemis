@@ -578,9 +578,8 @@ public class PyrisJobService {
         int ttl = (job instanceof LectureIngestionWebhookJob || job instanceof FaqIngestionWebhookJob) ? ingestionJobTimeout : jobTimeout;
         boolean stored = runWithJobLock(job.jobId(), () -> {
             var current = getPyrisJobMap().get(job.jobId());
-            // A run id that belongs to another invocation by now is left alone, and an invocation-bound job that expired is not
-            // brought back, because a later request may take its run id at any time.
-            if (current == null ? job.invocationId() != null : !isSameInvocation(current, job)) {
+            // Keep newer invocations intact. An already authenticated chat callback must also leave a removed job invalidated.
+            if (current == null ? job.invocationId() != null || job instanceof ChatJob : !isSameInvocation(current, job)) {
                 return false;
             }
             getPyrisJobMap().put(job.jobId(), job, Duration.ofSeconds(ttl));
