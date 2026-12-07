@@ -1357,12 +1357,17 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /**
      * Shows a question as the server returned it after a change made on this page, unless the page already shows a later version that a
-     * question-list response read after the change. A question-list response requested before the change keeps the newer question until a later
+     * question-list response read after the change; when the two differ in whether the question is excluded, which a review stores on any
+     * version, the page loads the questions again. A question-list response requested before the change keeps the newer question until a later
      * response carries it.
      */
     private replaceQuestion(updated: PoolQuestion): void {
         const shown = this.questions().find((question) => question.id === updated.id);
         if (shown && shown.version > updated.version) {
+            const courseId = this.courseId();
+            if (shown.reviewState !== updated.reviewState && courseId) {
+                this.loadPool(courseId);
+            }
             return;
         }
         this.reviewSequences.set(updated.id, ++this.requestSequence);

@@ -2049,6 +2049,21 @@ describe('QuizQuestionPoolComponent', () => {
         expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
     });
 
+    it('should load the questions again when an exclusion answers with an earlier version than the page shows', () => {
+        setup({ isAtLeastEditor: true });
+        // another editor saved version 3, which a refresh shows before the exclusion, stored on version 3, answers with version 2
+        const later: PoolQuestion = { ...question(2, 9, 'Arrays, edited elsewhere'), version: 3 };
+        const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(questions().map((item) => (item.id === 2 ? later : item)))));
+        component.refresh();
+        const requests = getQuestions.mock.calls.length;
+        vi.spyOn(poolService, 'review').mockReturnValue(of({ ...question(2, 9, 'Arrays'), reviewState: 'EXCLUDED' as const }));
+
+        component.review({ questionId: 2, reviewState: 'EXCLUDED' });
+
+        expect(component.questions().find((item) => item.id === 2)?.version).toBe(3);
+        expect(getQuestions.mock.calls.length).toBeGreaterThan(requests);
+    });
+
     it('should keep a later version a refresh showed when the response of an earlier edit or revert of the question arrives', () => {
         setup({ isAtLeastEditor: true });
         const pendingRevert = new Subject<PoolQuestion>();
