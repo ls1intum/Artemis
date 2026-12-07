@@ -407,8 +407,10 @@ public class HyperionQuizQuestionPoolPlanService {
             storedSlides = storedCount(counted, fingerprint);
         }
         slidesByUnit.put(unitId, slides);
-        if (reconciliation == Reconciliation.CHANGED) {
-            replaceQuestions(course.getId(), unitId, now, "changed");
+        // Material that returns after it was removed replaces what is left of the earlier one as well, such as a question whose edit was
+        // reverted meanwhile; a unit that was only excluded has nothing left.
+        if (reconciliation == Reconciliation.CHANGED || reconciliation == Reconciliation.NEW) {
+            replaceQuestions(course.getId(), unitId, now, reconciliation == Reconciliation.CHANGED ? "changed" : "got material again");
             lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, storedSlides, now);
         }
         else {

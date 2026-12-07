@@ -2476,6 +2476,23 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void enqueue_replacesWhatIsLeftOfTheEarlierMaterialWhenAUnitGetsMaterialAgain() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        stubCompetencyWithUnit(9L, unit, "fp-2");
+        // the unit lost its material, which kept its edited questions; an edit reverted since then left an unedited question behind
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, null, false)));
+
+        service.enqueue(course, "lease");
+
+        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
+        order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
+        verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any(), any());
+    }
+
+    @Test
     void enqueue_deletesTheUneditedItemsOfAUnitThatLostItsMaterial() {
         HyperionQuizQuestionPoolBuildService service = service();
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
