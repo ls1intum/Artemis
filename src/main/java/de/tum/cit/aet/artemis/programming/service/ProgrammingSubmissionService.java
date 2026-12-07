@@ -566,7 +566,7 @@ public class ProgrammingSubmissionService extends SubmissionService {
     public Result lockSubmission(Submission submission, int correctionRound) {
         SubmissionService.checkCorrectionRoundIsNotNegativeElseThrow(correctionRound);
         Optional<ProgrammingSubmission> submissionWithResultOfRound = findSubmissionWithManualResultOfCorrectionRound(submission.getParticipation().getId(), correctionRound);
-        // returning the result that already holds the round reopens an assessment, so only creating a new one counts as starting it
+        // a new result starts an assessment and gets the date checks; returning the existing one is only a reopen
         teamAssessmentService.checkCanAssessElseThrow(submission, submissionWithResultOfRound.isEmpty());
         if (submissionWithResultOfRound.isPresent()) {
             ProgrammingSubmission holder = submissionWithResultOfRound.get();

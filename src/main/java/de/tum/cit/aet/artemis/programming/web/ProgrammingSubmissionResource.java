@@ -455,9 +455,9 @@ public class ProgrammingSubmissionResource {
         Optional<ProgrammingSubmission> submissionWithResultOfCorrectionRound = programmingSubmissionService.findSubmissionWithManualResultOfCorrectionRound(participation.getId(),
                 correctionRound);
         if (submissionWithResultOfCorrectionRound.isPresent()) {
-            // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
-            teamAssessmentService.checkCanAssessElseThrow(submissionWithResultOfCorrectionRound.get(), false);
             programmingSubmission = submissionWithResultOfCorrectionRound.get();
+            // reopening an existing assessment does not lock the submission, which is where the team assessment rules are checked otherwise
+            teamAssessmentService.checkCanAssessElseThrow(programmingSubmission, false);
         }
         else if (correctionRound < numberOfEnabledCorrectionRounds) {
             // Check lock limit
