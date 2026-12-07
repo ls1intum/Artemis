@@ -205,7 +205,7 @@
                     "defects": {
                         "TYPE_NOT_REQUESTED": "Die Frage muss ihren Typ behalten.",
                         "BLANK_TEXT": "Gib einen Titel und einen Fragetext ein.",
-                        "TEXT_TOO_LONG": "Ein Text ist zu lang. Ein Titel darf bis zu 249 Zeichen haben, ein Fragetext bis zu 5.000, eine Option bis zu 2.000, die Erklärung der Frage bis zu 2.000 und die einer Option bis zu 500.",
+                        "TEXT_TOO_LONG": "Ein Text ist zu lang. Ein Titel darf bis zu 249 Zeichen haben, ein Fragetext bis zu 5.000, eine Option bis zu 2.000 und die Erklärung der Frage und die einer Option je bis zu 2.000.",
                         "DANGLING_REFERENCE": "Die Frage verweist auf eine Tabelle, Abbildung oder ein Programm, das sie nicht enthält. Nimm es in den Fragetext auf.",
                         "OPTIONS_IN_QUESTION_TEXT": "Der Fragetext zählt die Antwortoptionen auf. Schreibe die Optionen nur in ihre eigenen Felder.",
                         "UNDELIMITED_MATH": "Ein LaTeX-Befehl steht außerhalb einer Formel. Setze Mathematik zwischen Dollarzeichen, etwa $a \\leq b$.",

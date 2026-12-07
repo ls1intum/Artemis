@@ -205,7 +205,7 @@
                     "defects": {
                         "TYPE_NOT_REQUESTED": "The question has to keep its type.",
                         "BLANK_TEXT": "Enter a title and a question text.",
-                        "TEXT_TOO_LONG": "A text is too long. A title can have up to 249 characters, a question text up to 5,000, an option up to 2,000, the explanation of the question up to 2,000 and that of an option up to 500.",
+                        "TEXT_TOO_LONG": "A text is too long. A title can have up to 249 characters, a question text up to 5,000, an option up to 2,000, and the explanation of the question and that of an option up to 2,000 each.",
                         "DANGLING_REFERENCE": "The question refers to a table, figure or program that it does not contain. Include it in the question text.",
                         "OPTIONS_IN_QUESTION_TEXT": "The question text lists the answer options. Write the options only in their own fields.",
                         "UNDELIMITED_MATH": "A LaTeX command stands outside math. Put math between dollar signs, as in $a \\leq b$.",
