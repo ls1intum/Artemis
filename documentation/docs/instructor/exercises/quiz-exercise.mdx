@@ -245,7 +245,8 @@ The generation settings also hold two switches, both off by default:
   so questions can also test what was only said. A lecture unit without slides always uses its transcript.
 - **Describe the figures on slides**: a language model describes what the figure on each slide shows beyond its text,
   so questions can also test what only a diagram, chart or screenshot shows. Image analysis can produce occasional
-  inaccuracies, so check questions about a diagram against the slide.
+  inaccuracies, so check questions about a diagram against the slide. Slides whose PDF holds no text at all, such as
+  scanned slides, are not described; a lecture unit with such slides uses its transcript if it has one.
 
 The two switches apply to the material that the next build reads, and switching them deletes no question.
 

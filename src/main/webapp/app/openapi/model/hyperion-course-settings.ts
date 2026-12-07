@@ -33,7 +33,7 @@ export interface HyperionCourseSettings {
     hardPercent: number;
     /** Whether the material of a lecture unit with slides and a completed transcription also holds what the lecturer said, about one line per minute of speech attached to the slide page it is most similar to. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     transcriptsEnabled?: boolean;
-    /** Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page\'s text, as the pool\'s generator model describes it from the rendered page. A description is now and then wrong, so questions built on one are marked for instructors to check against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
+    /** Whether the material of a lecture unit with slides also holds what the figure on each slide page shows beyond the page\'s text, as the pool\'s generator model describes it from the rendered page. A description is now and then wrong, so instructors should check questions built on one against the slide. Applies to material numbered from then on and keeps the existing questions. Omit on update to keep the current value. */
     visualAnalysisEnabled?: boolean;
     /** Whether students may use Smart Quizzes in this course. Absent from generation snapshots. */
     studentPracticeEnabled?: boolean;
