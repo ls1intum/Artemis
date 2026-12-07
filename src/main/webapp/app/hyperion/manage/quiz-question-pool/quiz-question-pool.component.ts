@@ -302,8 +302,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
 
     /** A later refresh or a completed settings update supersedes an unfinished read. */
     private settingsRead?: Subscription;
-    /** Counts the settings reads sent; setup takes the options it stored into the page only while no read was sent after it stored them. */
+    /** Counts the settings reads sent; setup takes the options it stored into the page only while no read sent after it stored them was shown. */
     private settingsReadsSent = 0;
+    /** The number of the last settings read the page shows. */
+    private settingsReadShown = 0;
     private planRead?: Subscription;
     private progressRead?: Subscription;
     private pollingSubscription?: Subscription;
@@ -820,12 +822,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /** Reads the settings and hands them to `then` once the page shows them; a later read or settings update supersedes it. */
     private loadSettings(courseId: number, then?: (settings: PoolSettings) => void): void {
         this.settingsRead?.unsubscribe();
-        this.settingsReadsSent++;
+        const read = ++this.settingsReadsSent;
         this.settingsRead = this.poolService
             .getSettings(courseId)
             .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (settings) => {
+                    this.settingsReadShown = read;
                     this.settings.set(settings);
                     then?.(settings);
                 },
@@ -903,11 +906,13 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     if (!this.isCurrent(courseId)) {
                         return;
                     }
-                    // A read sent after setup stored the options is newer than its response and shows the options itself.
-                    if (storedSettings && this.settingsReadsSent === readsSentBeforeStored) {
+                    // A read sent after setup stored the options is newer than its response and shows the options itself, unless it failed.
+                    if (storedSettings && this.settingsReadShown <= readsSentBeforeStored) {
                         // Only the two course options setup stored come from its response; the other settings stay as the page holds them.
                         const stored = storedSettings;
-                        this.settingsRead?.unsubscribe();
+                        if (this.settingsReadsSent === readsSentBeforeStored) {
+                            this.settingsRead?.unsubscribe();
+                        }
                         this.settings.update((current) =>
                             current
                                 ? cloneWith(current, {
