@@ -25,6 +25,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -633,6 +634,50 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(materialService).withTranscript(eq(unit), any(), any());
         // page 1 holds a line to test besides its title; page 2 holds only the line the screening marked
         verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), eq(List.of(1)), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void build_stopsPreparingTheMaterialOnceAModelCallFindsTheBuildCancelledAndGivesTheBatchBack() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        Course course = new Course();
+        course.setId(5L);
+        when(courseRepository.findByIdElseThrow(5L)).thenReturn(course);
+        Competency competency = new Competency();
+        competency.setId(9L);
+        competency.setTitle("Recursion");
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.<CourseCompetency>of(competency));
+        AttachmentVideoUnit unit = new AttachmentVideoUnit();
+        unit.setId(4L);
+        unit.setName("Base cases");
+        when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
+        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nEvery recursion ends at a base case"));
+        when(materialService.numberedLines(unit)).thenReturn(slides);
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 1, 4, 20, 50, 30, false, true));
+        QuizQuestionPoolItem item = pendingItem(1L, course);
+        when(itemRepository.findAllByCourseIdAndState(5L, QuizQuestionPoolItemState.PENDING, PageRequest.of(0, 1))).thenReturn(List.of(item), List.of());
+        when(itemRepository.findAllInCellWithState(5L, 9L, 4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.MULTIPLE_CHOICE, QuizQuestionDifficulty.MEDIUM,
+                QuizQuestionPoolItemState.PENDING, PageRequest.of(0, 8))).thenReturn(List.of(item));
+        when(itemRepository.claim(anyLong(), any(), any(), any(), anyLong())).thenReturn(1);
+        String leaseToken = service.tryStart(5L);
+        // The instructor cancels while the judge screens the unit, so the screening's model call learns that the build may not go on.
+        AtomicReference<Boolean> mayGoOn = new AtomicReference<>();
+        when(screeningService.screeningOf(eq(course), eq(7L), eq(unit), eq(slides), any())).thenAnswer(invocation -> {
+            service.requestCancel(5L);
+            mayGoOn.set(invocation.<BooleanSupplier>getArgument(4).getAsBoolean());
+            return null;
+        });
+
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
+
+        assertThat(mayGoOn.get()).isFalse();
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.CANCELLED);
+        verify(figureService, never()).descriptionsOf(any(), any(), any(), any(), any());
+        verify(chatModel, never()).call(any(Prompt.class));
+        verify(lectureUnitRepository, never()).updateTestablePages(anyLong(), anyLong(), any(), any());
+        // the claimed item went back to the pool without a spent attempt, and the cancellation dropped it with the other pending items
+        assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
+        assertThat(item.getGenerationAttempts()).isZero();
+        verify(itemRepository).deleteAllByCourseIdAndState(5L, QuizQuestionPoolItemState.PENDING);
     }
 
     @Test

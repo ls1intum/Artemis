@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,9 +48,8 @@ import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 class HyperionQuizQuestionPoolScreeningServiceTest {
 
-    /** Ignores that a model call finished. */
-    private static final Runnable NO_CALLBACK = () -> {
-    };
+    /** Lets the build go on after every model call. */
+    private static final BooleanSupplier NO_CALLBACK = () -> true;
 
     /** Three slide pages: a title page, a page of content and an outline. */
     private static final List<MaterialLine> LINES = List.of(slide(1, 1, "Testing Patterns I"), slide(1, 2, "Winter term"), slide(2, 1, "A mock replaces a collaborator"),
@@ -143,7 +143,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
 
         AtomicInteger finishedCalls = new AtomicInteger();
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, finishedCalls::incrementAndGet);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, () -> finishedCalls.incrementAndGet() > 0);
 
         assertThat(screening).isEqualTo(new QuizQuestionPoolScreening(List.of()));
         verify(chatModel, times(HyperionQuizQuestionPoolScreeningService.MAX_ATTEMPTS)).call(any(Prompt.class));
@@ -157,6 +157,19 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
 
         assertThat(service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK)).isNull();
         verify(chatModel, times(HyperionQuizQuestionPoolScreeningService.MAX_ATTEMPTS)).call(any(Prompt.class));
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void screeningOf_storesNothingOnceTheBuildMayNotGoOn() {
+        when(materialService.maxMaterialCharacters()).thenReturn(80);
+        answer("{ \"ranges\": [ { \"from\": \"p1.1\", \"to\": \"p1.2\", \"category\": \"TITLE\", \"reason\": \"The title page.\" } ] }");
+        AtomicInteger finishedCalls = new AtomicInteger();
+
+        // the build loses its lease, or is cancelled or reaches its deadline, during the call for the second piece
+        assertThat(service.screeningOf(course, 7L, unit, LINES, () -> finishedCalls.incrementAndGet() < 2)).isNull();
+
+        assertThat(prompts).hasSize(2);
         verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
     }
 

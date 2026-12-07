@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -74,7 +75,11 @@ class HyperionQuizQuestionPoolFigureServiceTest {
 
     private final AtomicInteger callbacks = new AtomicInteger();
 
-    private final Runnable afterEachCall = callbacks::incrementAndGet;
+    /** Counts the model calls and lets the build go on. */
+    private final BooleanSupplier afterEachCall = () -> {
+        callbacks.incrementAndGet();
+        return true;
+    };
 
     private AutoCloseable mocks;
 
@@ -187,6 +192,32 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         int failedPages = HyperionQuizQuestionPoolFigureService.MAX_FAILED_PAGES_IN_A_ROW;
         verify(chatModel, times(failedPages * HyperionQuizQuestionPoolFigureService.MAX_ATTEMPTS)).call(any(Prompt.class));
         verify(materialService, times(failedPages)).renderPage(eq(unit), anyInt());
+        verify(lectureUnitRepository, never()).updateFigureDescriptions(anyLong(), anyLong(), any(), any());
+    }
+
+    @Test
+    void descriptionsOf_stopsOnceTheBuildMayNotGoOnAndKeepsTheStoredDescriptions() {
+        answerByPage(
+                Map.of(1, "{ \"sentences\": [ \"Fact of page 1.\" ] }", 2, "{ \"sentences\": [ \"Fact of page 2.\" ] }", 3, "{ \"sentences\": [] }", 4, "{ \"sentences\": [] }"));
+        // the build loses its lease, or is cancelled or reaches its deadline, during the call for page 2
+        BooleanSupplier untilTheSecondCall = () -> callbacks.incrementAndGet() < 2;
+
+        Map<Integer, List<String>> descriptions = service.descriptionsOf(course, 7L, unit, SLIDES, untilTheSecondCall);
+
+        assertThat(descriptions).containsExactly(Map.entry(1, List.of("Fact of page 1.")));
+        assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(1, 2);
+        ArgumentCaptor<QuizQuestionPoolFigureDescriptions> stored = ArgumentCaptor.captor();
+        verify(lectureUnitRepository).updateFigureDescriptions(eq(5L), eq(4L), stored.capture(), any(ZonedDateTime.class));
+        assertThat(stored.getValue().pages()).extracting(Page::page).containsExactly(1);
+    }
+
+    @Test
+    void descriptionsOf_makesNoRepairCallOnceTheBuildMayNotGoOn() {
+        answerByPage(Map.of(1, "{ \"sentences\": [ \"Fact of page 1.\" ", 2, "{ \"sentences\": [] }", 3, "{ \"sentences\": [] }", 4, "{ \"sentences\": [] }"));
+
+        assertThat(service.descriptionsOf(course, 7L, unit, SLIDES, () -> false)).isEmpty();
+
+        assertThat(prompts).singleElement().satisfies(prompt -> assertThat(pageOf(prompt)).isEqualTo(1));
         verify(lectureUnitRepository, never()).updateFigureDescriptions(anyLong(), anyLong(), any(), any());
     }
 

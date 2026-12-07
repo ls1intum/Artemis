@@ -127,7 +127,12 @@ final class HyperionStructuredOutputs {
         /** The repair call failed or its answer could not be read either. */
         REPAIR_FAILED,
         /** The repair changed the content of the answer and was discarded. */
-        REPAIR_REJECTED;
+        REPAIR_REJECTED,
+        /**
+         * The build that asked may not go on after the call, as it lost its lease, was asked to stop or reached its deadline; the answer was
+         * discarded.
+         */
+        STOPPED;
 
         boolean usable() {
             return this == STRICT || this == LENIENT || this == REPAIRED;

@@ -24,7 +24,7 @@ public final class QuizQuestionPoolModelTestSupport {
      */
     public static void routeCallsTo(HyperionQuizQuestionPoolModelService mockedModels, LlmClientService llmClientService) {
         var models = new HyperionQuizQuestionPoolModelService(llmClientService, new HyperionPromptTemplateService(), "generator", "judge");
-        doAnswer(delegatesTo(models)).when(mockedModels).ask(any(), any(), any(), any(), any());
-        doAnswer(delegatesTo(models)).when(mockedModels).askAboutImage(any(), any(), any(), any(), any(), any());
+        doAnswer(delegatesTo(models)).when(mockedModels).ask(any(), any(), any(), any(), any(), any());
+        doAnswer(delegatesTo(models)).when(mockedModels).askAboutImage(any(), any(), any(), any(), any(), any(), any());
     }
 }

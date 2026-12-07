@@ -2,6 +2,8 @@ package de.tum.cit.aet.artemis.hyperion.service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
@@ -25,6 +27,7 @@ import de.tum.cit.aet.artemis.core.service.llm.LlmClientService;
 import de.tum.cit.aet.artemis.hyperion.config.HyperionEnabled;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading;
 
 /**
  * Provides the language models of the quiz question pool: the presets assigned under {@code artemis.hyperion.quiz-pool.generator-llm-preset} and
@@ -133,39 +136,44 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
 
     /**
      * Asks a model of the pool for output of the given shape, whose format the prompt describes. An answer that cannot be read is repaired once
-     * with the same model (see {@link HyperionStructuredOutputs#read}).
+     * with the same model (see {@link HyperionStructuredOutputs#read}). After every call, the repair's included and whatever its outcome,
+     * {@code afterEachCall} tells whether the build that asks may go on; when it may not, no further call is made and the answer is discarded
+     * as {@link Reading#STOPPED}, so that the caller stores nothing from it.
      *
-     * @param model        the model to ask
-     * @param systemPrompt the system prompt
-     * @param userPrompt   the user prompt
-     * @param shape        the output to ask for
-     * @param usage        records the token usage of every response, the repair's included
-     * @param <T>          the output type
+     * @param model         the model to ask
+     * @param systemPrompt  the system prompt
+     * @param userPrompt    the user prompt
+     * @param shape         the output to ask for
+     * @param usage         records the token usage of every response, the repair's included
+     * @param afterEachCall runs after every call and returns whether the build may go on, such as while it still holds its lease
+     * @param <T>           the output type
      * @return the output and how it was read
      * @throws ServiceUnavailableAlertException if the pool is not configured
-     * @throws RuntimeException                 if the call itself fails; a failed repair is reported in the answer instead
+     * @throws RuntimeException                 if the call itself fails while the build may go on; a failed repair is reported in the answer instead
      */
-    public <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, OutputShape<T> shape, Consumer<ChatResponse> usage) {
-        return ask(model, systemPrompt, userPrompt, null, shape, usage);
+    public <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, OutputShape<T> shape, Consumer<ChatResponse> usage, BooleanSupplier afterEachCall) {
+        return ask(model, systemPrompt, userPrompt, null, shape, usage, afterEachCall);
     }
 
     /**
-     * Asks a model of the pool about an image for output of the given shape, as {@link #ask(Model, String, String, OutputShape, Consumer)}
+     * Asks a model of the pool about an image for output of the given shape, as {@link #ask(Model, String, String, OutputShape, Consumer, BooleanSupplier)}
      * does; the user message carries the prompt and the image. The repair of an unreadable answer sees only the answer.
      *
-     * @param model        the model to ask, which must accept images
-     * @param systemPrompt the system prompt
-     * @param userPrompt   the user prompt
-     * @param jpeg         the image, as JPEG
-     * @param shape        the output to ask for
-     * @param usage        records the token usage of every response, the repair's included
-     * @param <T>          the output type
+     * @param model         the model to ask, which must accept images
+     * @param systemPrompt  the system prompt
+     * @param userPrompt    the user prompt
+     * @param jpeg          the image, as JPEG
+     * @param shape         the output to ask for
+     * @param usage         records the token usage of every response, the repair's included
+     * @param afterEachCall runs after every call and returns whether the build may go on, such as while it still holds its lease
+     * @param <T>           the output type
      * @return the output and how it was read
      * @throws ServiceUnavailableAlertException if the pool is not configured
-     * @throws RuntimeException                 if the call itself fails, also when the endpoint refuses images
+     * @throws RuntimeException                 if the call itself fails while the build may go on, also when the endpoint refuses images
      */
-    public <T> Answer<T> askAboutImage(Model model, String systemPrompt, String userPrompt, byte[] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage) {
-        return ask(model, systemPrompt, userPrompt, jpeg, shape, usage);
+    public <T> Answer<T> askAboutImage(Model model, String systemPrompt, String userPrompt, byte[] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage,
+            BooleanSupplier afterEachCall) {
+        return ask(model, systemPrompt, userPrompt, jpeg, shape, usage, afterEachCall);
     }
 
     /**
@@ -183,11 +191,30 @@ public class HyperionQuizQuestionPoolModelService implements LlmPresetAssignment
         return response -> llmTokenUsageService.trackModelCallTokenUsage(response, LLMServiceType.HYPERION, pipelineId, builder -> builder.withCourse(courseId).withUser(userId));
     }
 
-    private <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage) {
+    private <T> Answer<T> ask(Model model, String systemPrompt, String userPrompt, byte @Nullable [] jpeg, OutputShape<T> shape, Consumer<ChatResponse> usage,
+            BooleanSupplier afterEachCall) {
         String preset = presetOf(model);
-        ChatResponse response = call(preset, systemPrompt, userPrompt, jpeg);
+        ChatResponse response;
+        try {
+            response = call(preset, systemPrompt, userPrompt, jpeg);
+        }
+        catch (RuntimeException e) {
+            if (!afterEachCall.getAsBoolean()) {
+                return Answer.unusable(Reading.STOPPED);
+            }
+            throw e;
+        }
         usage.accept(response);
-        return HyperionStructuredOutputs.read(response, shape, broken -> repair(preset, broken, shape, usage));
+        if (!afterEachCall.getAsBoolean()) {
+            return Answer.unusable(Reading.STOPPED);
+        }
+        AtomicBoolean mayGoOn = new AtomicBoolean(true);
+        Answer<T> answer = HyperionStructuredOutputs.read(response, shape, broken -> {
+            String repaired = repair(preset, broken, shape, usage);
+            mayGoOn.set(afterEachCall.getAsBoolean());
+            return mayGoOn.get() ? repaired : null;
+        });
+        return mayGoOn.get() ? answer : Answer.unusable(Reading.STOPPED);
     }
 
     /**

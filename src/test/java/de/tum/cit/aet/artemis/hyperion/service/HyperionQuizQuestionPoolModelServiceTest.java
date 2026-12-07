@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -52,7 +53,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         assertThatThrownBy(service::generatorChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
         assertThatThrownBy(service::judgeChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
         assertThatThrownBy(() -> service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
-        })).isInstanceOf(ServiceUnavailableAlertException.class);
+        }, () -> true)).isInstanceOf(ServiceUnavailableAlertException.class);
         verifyNoInteractions(llmClientService);
     }
 
@@ -66,7 +67,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
                 org.assertj.core.groups.Tuple.tuple(HyperionQuizQuestionPoolModelService.JUDGE_KEY, null));
         assertThatThrownBy(service::generatorChatClient).isInstanceOf(ServiceUnavailableAlertException.class);
         assertThatThrownBy(() -> service.ask(Model.GENERATOR, "system", "user", VERDICT, _ -> {
-        })).isInstanceOf(ServiceUnavailableAlertException.class);
+        }, () -> true)).isInstanceOf(ServiceUnavailableAlertException.class);
     }
 
     @Test
@@ -99,7 +100,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
         List<ChatResponse> usage = new ArrayList<>();
 
-        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, usage::add);
+        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, usage::add, () -> true);
 
         assertThat(answer.output()).isEqualTo(new Verdict("fine"));
         assertThat(answer.reading()).isEqualTo(Reading.STRICT);
@@ -114,7 +115,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
 
         assertThatThrownBy(() -> service.ask(Model.GENERATOR, "system", "user", VERDICT, _ -> {
-        })).isInstanceOf(IllegalStateException.class);
+        }, () -> true)).isInstanceOf(IllegalStateException.class);
         verify(chatModel, times(1)).call(any(Prompt.class));
     }
 
@@ -130,12 +131,66 @@ class HyperionQuizQuestionPoolModelServiceTest {
         HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
         List<ChatResponse> usage = new ArrayList<>();
 
-        Answer<Verdict> answer = service.ask(Model.GENERATOR, "system", "user", VERDICT, usage::add);
+        Answer<Verdict> answer = service.ask(Model.GENERATOR, "system", "user", VERDICT, usage::add, () -> true);
 
         assertThat(answer.reading()).isEqualTo(Reading.REPAIRED);
         assertThat(answer.output()).isEqualTo(new Verdict("fine"));
         assertThat(usage).hasSize(2);
         assertThat(prompts.get(1).getUserMessage().getText()).contains("{\"verdict\": \"fine\"").contains(VERDICT.format());
+    }
+
+    @Test
+    void askChecksAfterEveryCallWhetherTheBuildMayGoOn() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("{\"verdict\": \"fine\""), response("{\"verdict\": \"fine\"}"));
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+        AtomicInteger checks = new AtomicInteger();
+
+        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> checks.incrementAndGet() > 0);
+
+        assertThat(answer.reading()).isEqualTo(Reading.REPAIRED);
+        assertThat(checks).as("the primary call and the repair are each followed by a check").hasValue(2);
+    }
+
+    @Test
+    void askMakesNoRepairCallAndDiscardsTheAnswerOnceTheBuildMayNotGoOn() {
+        ChatModel chatModel = chatModelAnswering("{\"verdict\": \"fine\"");
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+
+        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> false);
+
+        assertThat(answer.reading()).isEqualTo(Reading.STOPPED);
+        assertThat(answer.output()).isNull();
+        verify(chatModel, times(1)).call(any(Prompt.class));
+    }
+
+    @Test
+    void askDiscardsARepairedAnswerWhenTheBuildMayNotGoOnAfterTheRepair() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("{\"verdict\": \"fine\""), response("{\"verdict\": \"fine\"}"));
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+        AtomicInteger checks = new AtomicInteger();
+
+        Answer<Verdict> answer = service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> checks.incrementAndGet() < 2);
+
+        assertThat(answer.reading()).isEqualTo(Reading.STOPPED);
+        verify(chatModel, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
+    void askReportsAFailedCallAsStoppedOnceTheBuildMayNotGoOn() {
+        ChatModel chatModel = mock(ChatModel.class);
+        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("read timed out"));
+        HyperionQuizQuestionPoolModelService service = configuredWith(chatModel);
+
+        assertThat(service.ask(Model.JUDGE, "system", "user", VERDICT, _ -> {
+        }, () -> false).reading()).isEqualTo(Reading.STOPPED);
     }
 
     @Test
@@ -145,7 +200,7 @@ class HyperionQuizQuestionPoolModelServiceTest {
         LLMTokenUsageTraceTestRepository traceRepository = mock(LLMTokenUsageTraceTestRepository.class);
         LLMTokenUsageService usageService = new LLMTokenUsageService(traceRepository, mock(LLMTokenUsageRequestTestRepository.class), LlmTestCatalog.empty());
 
-        service.ask(Model.JUDGE, "system", "user", VERDICT, HyperionQuizQuestionPoolModelService.usageTracker(usageService, "HYPERION_QUIZ_QUESTION_FILTER", 5L, 7L));
+        service.ask(Model.JUDGE, "system", "user", VERDICT, HyperionQuizQuestionPoolModelService.usageTracker(usageService, "HYPERION_QUIZ_QUESTION_FILTER", 5L, 7L), () -> true);
 
         ArgumentCaptor<LLMTokenUsageTrace> trace = ArgumentCaptor.forClass(LLMTokenUsageTrace.class);
         verify(traceRepository).save(trace.capture());

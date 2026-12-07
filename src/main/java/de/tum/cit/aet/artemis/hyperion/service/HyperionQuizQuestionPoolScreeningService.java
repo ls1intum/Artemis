@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -82,25 +84,31 @@ public class HyperionQuizQuestionPoolScreeningService {
      * @param userId        the user the token usage is attributed to; may be {@code null}
      * @param unit          the lecture unit
      * @param lines         the unit's numbered material
-     * @param afterEachCall runs after every model call, whatever its outcome, so that a caller can show that it is still at work
-     * @return the screening, or {@code null} when a piece got no usable answer in {@link #MAX_ATTEMPTS} calls; nothing is stored then
+     * @param afterEachCall runs after every model call and returns whether the build may go on; once it returns {@code false}, the screening
+     *                          stops and stores nothing
+     * @return the screening, or {@code null} when a piece got no usable answer in {@link #MAX_ATTEMPTS} calls or the build may not go on; nothing
+     *         is stored then
      */
     @Nullable
-    public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> lines, Runnable afterEachCall) {
+    public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> lines, BooleanSupplier afterEachCall) {
         Optional<QuizQuestionPoolScreening> stored = lectureUnitRepository.findScreening(course.getId(), unit.getId());
         if (stored.isPresent()) {
             return stored.get();
         }
         List<Range> ranges = new ArrayList<>();
         for (List<MaterialLine> piece : pieces(lines, materialService.maxMaterialCharacters())) {
-            Optional<ScreeningOutput> output = screenPiece(course, userId, unit, piece, afterEachCall);
-            if (output.isEmpty()) {
+            Answer<ScreeningOutput> answer = screenPiece(course, userId, unit, piece, afterEachCall);
+            if (answer == null) {
                 log.warn(
                         "Quiz question pool of course [{}]: the screening of lecture unit [{}] got no usable answer; only repeats, titles and credits are marked until the next build",
                         course.getId(), unit.getId());
                 return null;
             }
-            ranges.addAll(rangesIn(output.get(), piece));
+            if (answer.reading() == Reading.STOPPED) {
+                log.info("Quiz question pool of course [{}]: the build stopped while it screened lecture unit [{}]; the screening is not stored", course.getId(), unit.getId());
+                return null;
+            }
+            ranges.addAll(rangesIn(answer.output(), piece));
         }
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(ranges);
         lectureUnitRepository.updateScreening(course.getId(), unit.getId(), screening, ZonedDateTime.now());
@@ -109,8 +117,12 @@ public class HyperionQuizQuestionPoolScreeningService {
         return screening;
     }
 
-    /** Asks the judge model to screen one piece of the material, up to {@link #MAX_ATTEMPTS} times; empty when no answer was usable. */
-    private Optional<ScreeningOutput> screenPiece(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> piece, Runnable afterEachCall) {
+    /**
+     * Asks the judge model to screen one piece of the material, up to {@link #MAX_ATTEMPTS} times.
+     *
+     * @return the first usable answer, or the {@link Reading#STOPPED} answer once the build may not go on; {@code null} when no answer was usable
+     */
+    private @Nullable Answer<ScreeningOutput> screenPiece(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> piece, BooleanSupplier afterEachCall) {
         String systemPrompt = templateService.render(PROMPT_SCREEN_SYSTEM, Map.of());
         String material = HyperionQuizQuestionPoolMaterial.render(piece, Integer.MAX_VALUE, Map.of());
         String userPrompt = templateService.render(PROMPT_SCREEN_USER,
@@ -118,9 +130,9 @@ public class HyperionQuizQuestionPoolScreeningService {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 Answer<ScreeningOutput> answer = modelService.ask(Model.JUDGE, systemPrompt, userPrompt, SCREENING_OUTPUT,
-                        HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, SCREENING_PIPELINE_ID, course.getId(), userId));
-                if (answer.output() != null && answer.output().ranges() != null) {
-                    return Optional.of(answer.output());
+                        HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, SCREENING_PIPELINE_ID, course.getId(), userId), afterEachCall);
+                if (answer.reading() == Reading.STOPPED || answer.output() != null && answer.output().ranges() != null) {
+                    return answer;
                 }
                 log.info("Quiz question pool of course [{}]: screening answer {} for lecture unit [{}] cannot be read ({})", course.getId(), attempt, unit.getId(),
                         answer.reading());
@@ -128,11 +140,8 @@ public class HyperionQuizQuestionPoolScreeningService {
             catch (RuntimeException e) {
                 log.warn("Quiz question pool of course [{}]: screening call {} for lecture unit [{}] failed: {}", course.getId(), attempt, unit.getId(), e.getMessage());
             }
-            finally {
-                afterEachCall.run();
-            }
         }
-        return Optional.empty();
+        return null;
     }
 
     /**

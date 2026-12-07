@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -621,7 +622,11 @@ public class HyperionQuizQuestionPoolBuildService {
         }
 
         HyperionCourseSettings settings = Objects.requireNonNullElseGet(settingsOfRunningBuild(courseId), () -> settingsService.getSettings(courseId));
-        Materials materials = new Materials(course, userId, settings, () -> renewLease(courseId, leaseToken));
+        // A unit of work can make several model calls, such as the screening of a unit's material; after each of them the build renews its lease
+        // and checks whether it may go on, so that the preparation of the material stops as soon as the build lost its lease, was asked to stop
+        // or reached its deadline.
+        AfterEachCall afterEachCall = new AfterEachCall(courseId, leaseToken, deadline);
+        Materials materials = new Materials(course, userId, settings, afterEachCall);
         Counters counters = new Counters();
         boolean leaseHeld = true;
         boolean cancelled = false;
@@ -734,6 +739,10 @@ public class HyperionQuizQuestionPoolBuildService {
     private void generate(Course course, @Nullable Long userId, List<QuizQuestionPoolItem> batch, Materials materials, HyperionCourseSettings settings, Counters counters) {
         QuizQuestionPoolItem first = batch.getFirst();
         ItemMaterial material = materials.materialFor(first);
+        if (material.stopped()) {
+            batch.forEach(item -> giveBack(item, QuizQuestionPoolItemState.PENDING));
+            return;
+        }
         if (material.failure() != null) {
             log.warn("Quiz question pool of course [{}]: {} items of lecture unit [{}] and competency [{}] cannot be generated: {}", course.getId(), batch.size(),
                     first.getLectureUnitId(), first.getCompetencyId(), material.failure());
@@ -841,6 +850,17 @@ public class HyperionQuizQuestionPoolBuildService {
         }
     }
 
+    /**
+     * Returns a claimed item to the state it was claimed from, without counting an attempt, when the build stops before it works on the item; the
+     * version check of the save leaves an item alone that another build took over meanwhile.
+     */
+    private void giveBack(QuizQuestionPoolItem item, QuizQuestionPoolItemState state) {
+        item.setState(state);
+        item.setClaimedAt(null);
+        item.setUpdatedAt(ZonedDateTime.now());
+        saveIfStillOwned(item);
+    }
+
     private void recordGenerationFailure(QuizQuestionPoolItem item, String failure, boolean retryable, Counters counters) {
         int attempts = item.getGenerationAttempts() + 1;
         item.setGenerationAttempts(attempts);
@@ -855,6 +875,10 @@ public class HyperionQuizQuestionPoolBuildService {
 
     private void judge(Course course, @Nullable Long userId, QuizQuestionPoolItem item, Materials materials, Counters counters) {
         ItemMaterial material = materials.materialFor(item);
+        if (material.stopped()) {
+            giveBack(item, QuizQuestionPoolItemState.GENERATED);
+            return;
+        }
         int attempts = item.getFilterAttempts() + 1;
         item.setFilterAttempts(attempts);
         if (material.failure() != null) {
@@ -932,14 +956,55 @@ public class HyperionQuizQuestionPoolBuildService {
     /**
      * The prompt inputs of one item.
      *
-     * @param competencyBlock the competency's title, cognitive level and description; {@code null} when {@code failure} is set
-     * @param groundingBlock  the fenced material of the item's lecture unit; {@code null} when {@code failure} is set
+     * @param competencyBlock the competency's title, cognitive level and description; {@code null} when {@code failure} is set or {@code stopped}
+     * @param groundingBlock  the fenced material of the item's lecture unit; {@code null} when {@code failure} is set or {@code stopped}
      * @param failure         why no prompt can be built for the item, or {@code null} when it can
+     * @param stopped         whether the build may not go on, so that it stopped while it prepared the material
      */
-    private record ItemMaterial(@Nullable String competencyBlock, @Nullable String groundingBlock, @Nullable String failure) {
+    private record ItemMaterial(@Nullable String competencyBlock, @Nullable String groundingBlock, @Nullable String failure, boolean stopped) {
 
         static ItemMaterial failed(String failure) {
-            return new ItemMaterial(null, null, failure);
+            return new ItemMaterial(null, null, failure, false);
+        }
+
+        static ItemMaterial whenStopped() {
+            return new ItemMaterial(null, null, null, true);
+        }
+    }
+
+    /**
+     * Runs after every model call of a build and tells whether the build may go on: it renews the build's lease and checks that the build was
+     * not asked to stop and has not reached its deadline. Once it answers no, it keeps answering no without renewing the lease again, so that
+     * every further step of the build's current unit of work stops; the build loop then ends the build for the same reason.
+     */
+    private final class AfterEachCall implements BooleanSupplier {
+
+        private final long courseId;
+
+        private final String leaseToken;
+
+        @Nullable
+        private final ZonedDateTime deadline;
+
+        private boolean stopped;
+
+        private AfterEachCall(long courseId, String leaseToken, @Nullable ZonedDateTime deadline) {
+            this.courseId = courseId;
+            this.leaseToken = leaseToken;
+            this.deadline = deadline;
+        }
+
+        @Override
+        public boolean getAsBoolean() {
+            if (!stopped) {
+                stopped = !renewLease(courseId, leaseToken) || isCancelRequested(leaseToken) || (deadline != null && !ZonedDateTime.now().isBefore(deadline));
+            }
+            return !stopped;
+        }
+
+        /** Whether a model call was told that the build may not go on. */
+        private boolean stopped() {
+            return stopped;
         }
     }
 
@@ -949,7 +1014,8 @@ public class HyperionQuizQuestionPoolBuildService {
      * as marker lines, and the slide pages left with something to test are stored with the unit. When the course has visual analysis on, the
      * description of the figure on every page of a unit with slides is added to the page (see {@link HyperionQuizQuestionPoolFigureService}).
      * When the course uses transcripts, the speech of a unit with slides is then attached to the pages it explains; the screening remains
-     * that of the slides.
+     * that of the slides. When the build may not go on after a model call of the screening or the figure descriptions, the preparation stops
+     * and the items it was for go back to the pool.
      */
     private final class Materials {
 
@@ -960,7 +1026,7 @@ public class HyperionQuizQuestionPoolBuildService {
 
         private final HyperionCourseSettings settings;
 
-        private final Runnable afterEachCall;
+        private final AfterEachCall afterEachCall;
 
         private final Map<Long, CourseCompetency> competencies;
 
@@ -968,7 +1034,7 @@ public class HyperionQuizQuestionPoolBuildService {
 
         private final Map<Long, String> unitTexts = new HashMap<>();
 
-        private Materials(Course course, @Nullable Long userId, HyperionCourseSettings settings, Runnable afterEachCall) {
+        private Materials(Course course, @Nullable Long userId, HyperionCourseSettings settings, AfterEachCall afterEachCall) {
             this.course = course;
             this.userId = userId;
             this.settings = settings;
@@ -986,22 +1052,40 @@ public class HyperionQuizQuestionPoolBuildService {
             if (unit.isEmpty()) {
                 return ItemMaterial.failed(FAILURE_LECTURE_UNIT_MISSING);
             }
-            String text = unitTexts.computeIfAbsent(item.getLectureUnitId(), id -> numberedText(unit.get()));
+            String text = unitTexts.get(item.getLectureUnitId());
+            if (text == null) {
+                text = numberedText(unit.get());
+                if (text == null) {
+                    return ItemMaterial.whenStopped();
+                }
+                unitTexts.put(item.getLectureUnitId(), text);
+            }
             if (text.isBlank()) {
                 return ItemMaterial.failed(FAILURE_NO_MATERIAL);
             }
-            return new ItemMaterial(competencyBlock(competency), HyperionQuizQuestionPoolMaterial.groundingBlock(unit.get(), text), null);
+            return new ItemMaterial(competencyBlock(competency), HyperionQuizQuestionPoolMaterial.groundingBlock(unit.get(), text), null, false);
         }
 
-        /** Numbers, screens and completes the unit's material and renders it within the prompt's character budget. */
-        private String numberedText(LectureUnit unit) {
+        /**
+         * Numbers, screens and completes the unit's material and renders it within the prompt's character budget.
+         *
+         * @return the rendered material, or {@code null} when the build may not go on after a model call of the screening or the figure descriptions;
+         *         the testable pages are not stored then
+         */
+        private @Nullable String numberedText(LectureUnit unit) {
             List<MaterialLine> numbered = materialService.numberedLines(unit);
             QuizQuestionPoolScreening screening = numbered.isEmpty() ? null : screeningService.screeningOf(course, userId, unit, numbered, afterEachCall);
+            if (afterEachCall.stopped()) {
+                return null;
+            }
             Map<String, String> notAssessable = HyperionQuizQuestionPoolMaterial.screenedOut(screening, numbered);
             List<MaterialLine> lines = numbered;
             if (settings.visualAnalysisEnabled() && unit instanceof AttachmentVideoUnit slideUnit && !numbered.isEmpty()
                     && numbered.getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.SLIDES) {
                 lines = HyperionQuizQuestionPoolMaterial.withFigures(numbered, figureService.descriptionsOf(course, userId, slideUnit, numbered, afterEachCall));
+                if (afterEachCall.stopped()) {
+                    return null;
+                }
             }
             if (settings.transcriptsEnabled()) {
                 lines = materialService.withTranscript(unit, lines, notAssessable);

@@ -5,8 +5,8 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -27,6 +27,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Reading;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 
 /**
@@ -35,7 +36,8 @@ import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
  * figure adds nothing, such as a logo or a decorative photo. Every page is described, since telling figure pages apart by their images and
  * paths missed half of them. The descriptions are made once per version of the unit's material and stored with the unit's record; a change
  * of the material clears them (see {@link HyperionQuizQuestionPoolPlanService}). A page whose description fails is left without one and
- * described again by the next build.
+ * described again by a later build that prepares the unit's material again, which a build does when it generates or checks questions of
+ * the unit.
  */
 @Service
 @Lazy
@@ -55,7 +57,7 @@ public class HyperionQuizQuestionPoolFigureService {
 
     /**
      * Pages in a row whose description fails before a build stops describing the unit's pages, such as when the generator's endpoint refuses
-     * images; the remaining pages wait for the next build.
+     * images; the remaining pages wait for a later build.
      */
     static final int MAX_FAILED_PAGES_IN_A_ROW = 3;
 
@@ -88,16 +90,17 @@ public class HyperionQuizQuestionPoolFigureService {
      * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions are returned as they are; every page
      * of the unit's PDF without one is described from its rendered image and its text, and the descriptions are stored with the unit after
      * each described page. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW}
-     * such pages in a row the remaining pages are left to the next build.
+     * such pages in a row the remaining pages are left to a later build that prepares the unit's material again. Once the build may not go on,
+     * the remaining pages are left as well; the descriptions stored until then are kept.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
      * @param unit          the lecture unit, with a stored PDF
      * @param slides        the unit's numbered slides, see {@link HyperionQuizQuestionPoolMaterial#numberSlides}
-     * @param afterEachCall runs after every model call, whatever its outcome, so that a caller can show that it is still at work
+     * @param afterEachCall runs after every model call and returns whether the build may go on, such as while it still holds its lease
      * @return the sentences of the description of every described page, by page; a page whose figure shows nothing beyond its text has none
      */
-    public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, List<MaterialLine> slides, Runnable afterEachCall) {
+    public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, List<MaterialLine> slides, BooleanSupplier afterEachCall) {
         Map<Integer, List<String>> described = new TreeMap<>();
         lectureUnitRepository.findFigureDescriptions(course.getId(), unit.getId())
                 .ifPresent(stored -> stored.pages().forEach(page -> described.put(page.page(), page.sentences())));
@@ -116,23 +119,28 @@ public class HyperionQuizQuestionPoolFigureService {
             if (described.containsKey(page)) {
                 continue;
             }
-            Optional<List<String>> sentences = describe(course, userId, unit, page, slides, afterEachCall);
-            if (sentences.isEmpty()) {
-                log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] stays without a description of its figure until the next build", course.getId(), page,
+            Answer<FigureOutput> answer = describe(course, userId, unit, page, slides, afterEachCall);
+            if (answer != null && answer.reading() == Reading.STOPPED) {
+                log.info("Quiz question pool of course [{}]: the build stopped while it described the figures of lecture unit [{}]; page {} and the pages after it wait for a "
+                        + "later build", course.getId(), unit.getId(), page);
+                break;
+            }
+            if (answer == null) {
+                log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] stays without a description of its figure until a later build", course.getId(), page,
                         unit.getId());
                 failedInARow++;
                 continue;
             }
             failedInARow = 0;
             newlyDescribed++;
-            described.put(page, sentences.get());
+            described.put(page, sentencesOf(answer.output()));
             List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
             described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
             lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), new QuizQuestionPoolFigureDescriptions(pages), ZonedDateTime.now());
         }
         if (failedInARow >= MAX_FAILED_PAGES_IN_A_ROW) {
             log.warn("Quiz question pool of course [{}]: the figures of {} pages of lecture unit [{}] in a row got no description, so the generator model may not accept images; "
-                    + "the pages left wait for the next build", course.getId(), failedInARow, unit.getId());
+                    + "the pages left wait for a later build", course.getId(), failedInARow, unit.getId());
         }
         if (newlyDescribed > 0) {
             log.info("Quiz question pool of course [{}]: described the figures of {} pages of lecture unit [{}]; {} of {} pages show something beyond their text", course.getId(),
@@ -144,10 +152,11 @@ public class HyperionQuizQuestionPoolFigureService {
     /**
      * Describes the figure on one page, asking the generator model up to {@link #MAX_ATTEMPTS} times.
      *
-     * @return the sentences of the description, none when the figure shows nothing beyond the text; empty when the page cannot be rendered or no
-     *         call gave a usable answer
+     * @return the first usable answer, or the {@link Reading#STOPPED} answer once the build may not go on; {@code null} when the page cannot be
+     *         rendered or no call gave a usable answer
      */
-    private Optional<List<String>> describe(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, List<MaterialLine> slides, Runnable afterEachCall) {
+    private @Nullable Answer<FigureOutput> describe(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, List<MaterialLine> slides,
+            BooleanSupplier afterEachCall) {
         byte[] jpeg;
         try {
             jpeg = materialService.renderPage(unit, page);
@@ -155,7 +164,7 @@ public class HyperionQuizQuestionPoolFigureService {
         catch (IOException | RuntimeException e) {
             log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] cannot be rendered to describe its figure: {}", course.getId(), page, unit.getId(),
                     e.getMessage());
-            return Optional.empty();
+            return null;
         }
         List<MaterialLine> pageLines = slides.stream().filter(line -> line.part() == Part.SLIDES && line.page() == page).toList();
         String systemPrompt = templateService.render(PROMPT_DESCRIBE_SYSTEM, Map.of());
@@ -166,10 +175,9 @@ public class HyperionQuizQuestionPoolFigureService {
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 Answer<FigureOutput> answer = modelService.askAboutImage(Model.GENERATOR, systemPrompt, userPrompt, jpeg, FIGURE_OUTPUT,
-                        HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, DESCRIPTION_PIPELINE_ID, course.getId(), userId));
-                if (answer.output() != null && answer.output().sentences() != null) {
-                    return Optional
-                            .of(answer.output().sentences().stream().filter(sentence -> sentence != null && !sentence.isBlank()).map(String::strip).limit(MAX_SENTENCES).toList());
+                        HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, DESCRIPTION_PIPELINE_ID, course.getId(), userId), afterEachCall);
+                if (answer.reading() == Reading.STOPPED || answer.output() != null && answer.output().sentences() != null) {
+                    return answer;
                 }
                 log.info("Quiz question pool of course [{}]: figure description {} of page {} of lecture unit [{}] cannot be read ({})", course.getId(), attempt, page,
                         unit.getId(), answer.reading());
@@ -178,11 +186,16 @@ public class HyperionQuizQuestionPoolFigureService {
                 log.warn("Quiz question pool of course [{}]: figure description call {} for page {} of lecture unit [{}] failed: {}", course.getId(), attempt, page, unit.getId(),
                         e.getMessage());
             }
-            finally {
-                afterEachCall.run();
-            }
         }
-        return Optional.empty();
+        return null;
+    }
+
+    /** The sentences of a usable description, blank ones dropped and at most {@link #MAX_SENTENCES} kept. */
+    private static List<String> sentencesOf(@Nullable FigureOutput output) {
+        if (output == null || output.sentences() == null) {
+            return List.of();
+        }
+        return output.sentences().stream().filter(sentence -> sentence != null && !sentence.isBlank()).map(String::strip).limit(MAX_SENTENCES).toList();
     }
 
     /**
