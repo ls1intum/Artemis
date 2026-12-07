@@ -1608,8 +1608,13 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(select(null, 1).questions()).singleElement().satisfies(question -> assertThat(question.question().title()).isEqualTo("While loops"));
 
         // a second edit keeps the generated question as the original
+        long versionBeforeTheSecondEdit = itemRepository.findByIdElseThrow(item.getId()).getVersion();
         putEdit(item.getId(), edit("Do-while loops", 2));
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getOriginalQuestion()).isEqualTo(generated);
+
+        // a revert confirmed on the question before the second edit would discard that edit unseen, so it is refused
+        request.performMvcRequest(delete(questionPath(item.getId()) + "/edit").param("version", String.valueOf(versionBeforeTheSecondEdit))).andExpect(status().isConflict());
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getQuestion().title()).isEqualTo("Do-while loops");
 
         QuizQuestionPoolItemDTO reverted = revert(item.getId());
         assertThat(reverted.question()).isEqualTo(generated);
@@ -1620,7 +1625,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(restored.getEditedAt()).isNull();
 
         // a question that is not edited has nothing to revert to
-        request.performMvcRequest(delete(questionPath(item.getId()) + "/edit")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("notEdited"));
+        request.performMvcRequest(delete(questionPath(item.getId()) + "/edit").param("version", String.valueOf(itemRepository.findByIdElseThrow(item.getId()).getVersion())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("notEdited"));
     }
 
     @Test
@@ -1728,7 +1734,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         String otherPath = "/api/hyperion/courses/" + other.getId() + "/quiz-question-pool/questions/" + item.getId();
 
         request.putWithResponseBody(otherPath, edit("While loops", 0), QuizQuestionPoolItemDTO.class, HttpStatus.NOT_FOUND);
-        request.delete(otherPath + "/edit", HttpStatus.NOT_FOUND);
+        request.delete(otherPath + "/edit?version=" + item.getVersion(), HttpStatus.NOT_FOUND);
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditedAt()).isNull();
     }
 
@@ -1739,7 +1745,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem item = saveAcceptedQuestion(QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
 
         request.putWithResponseBody(questionPath(item.getId()), edit("While loops", 0), QuizQuestionPoolItemDTO.class, HttpStatus.FORBIDDEN);
-        request.delete(questionPath(item.getId()) + "/edit", HttpStatus.FORBIDDEN);
+        request.delete(questionPath(item.getId()) + "/edit?version=" + item.getVersion(), HttpStatus.FORBIDDEN);
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditedAt()).isNull();
     }
 
@@ -2087,8 +2093,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         return request.putWithResponseBody(questionPath(itemId), onStoredVersion(itemId, edit), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
     }
 
+    /** Reverts the edit of an item on its current version, as an instructor who sees the item confirms it. */
     private QuizQuestionPoolItemDTO revert(long itemId) throws Exception {
-        return request.delete(questionPath(itemId) + "/edit", new LinkedMultiValueMap<>(), null, QuizQuestionPoolItemDTO.class, HttpStatus.OK);
+        LinkedMultiValueMap<String, String> version = new LinkedMultiValueMap<>();
+        version.add("version", String.valueOf(itemRepository.findByIdElseThrow(itemId).getVersion()));
+        return request.delete(questionPath(itemId) + "/edit", version, null, QuizQuestionPoolItemDTO.class, HttpStatus.OK);
     }
 
     private QuizQuestionPoolDeletionDTO deleteQuestions(LinkedMultiValueMap<String, String> scope) throws Exception {

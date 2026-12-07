@@ -613,18 +613,22 @@ public class HyperionQuizQuestionPoolService {
      *
      * @param courseId   the course the question must belong to
      * @param questionId the pool item
+     * @param version    the version of the item the instructor confirmed to revert; an edit saved since then is not discarded
      * @return the updated item
      * @throws EntityNotFoundException  if no such item exists in the course
      * @throws BadRequestAlertException if the question is not edited
-     * @throws ConflictException        if another write changed the item meanwhile
+     * @throws ConflictException        if the item changed since that version
      */
-    public QuizQuestionPoolItemDTO revertQuestion(long courseId, long questionId) {
+    public QuizQuestionPoolItemDTO revertQuestion(long courseId, long questionId, long version) {
         QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (!Long.valueOf(version).equals(item.getVersion())) {
+            throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+        }
         GeneratedQuizQuestionDTO original = item.getOriginalQuestion();
         if (item.getEditedAt() == null || original == null) {
             throw new BadRequestAlertException("The question is not edited", "QuizQuestionPool", "notEdited");
         }
-        if (itemRepository.revertEditedQuestion(questionId, item.getVersion(), original, ZonedDateTime.now()) == 0) {
+        if (itemRepository.revertEditedQuestion(questionId, version, original, ZonedDateTime.now()) == 0) {
             throw new ConflictException("The question changed while it was reverted", "QuizQuestionPool", "questionChanged");
         }
         log.info("Quiz question pool of course [{}]: {} reverted question [{}] to the generated one", courseId, currentUser(), questionId);

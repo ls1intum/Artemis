@@ -320,14 +320,15 @@ public class HyperionQuizQuestionPoolResource {
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
-     * @return the updated item; 400 when the question is not edited, 409 when the item changed meanwhile
+     * @param version    the version of the item the instructor confirmed to revert
+     * @return the updated item; 400 when the question is not edited, 409 when the item changed since that version
      */
     @EnforceAtLeastEditorInCourse
     @DeleteMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}/edit")
-    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId) {
+    public ResponseEntity<QuizQuestionPoolItemDTO> revertQuizQuestionPoolQuestion(@PathVariable long courseId, @PathVariable long questionId, @RequestParam long version) {
         log.debug("REST request to revert the edit of quiz question pool item [{}] of course [{}]", questionId, courseId);
         courseRepository.findByIdElseThrow(courseId);
-        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId));
+        return ResponseEntity.ok(poolService.revertQuestion(courseId, questionId, version));
     }
 
     /**

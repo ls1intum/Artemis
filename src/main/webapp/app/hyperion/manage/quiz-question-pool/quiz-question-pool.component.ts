@@ -1265,10 +1265,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.alertService.success('artemisApp.hyperion.quizQuestionPool.edit.saved');
     }
 
-    /** Asks for confirmation, then restores the question as generated in place of an instructor's edit. */
+    /**
+     * Asks for confirmation, then restores the question as generated in place of an instructor's edit. The revert names the version of the
+     * question shown when the instructor asked for it, so that the server refuses it when another edit was saved meanwhile.
+     */
     confirmRevertQuestion(questionId: number): void {
         const courseId = this.courseId();
-        if (!courseId) {
+        const version = this.questions().find((question) => question.id === questionId)?.version;
+        if (!courseId || version === undefined) {
             return;
         }
         this.confirmationService.confirm({
@@ -1279,11 +1283,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             acceptSeverity: 'danger',
             rejectLabel: this.translateService.instant('artemisApp.hyperion.quizQuestionPool.settings.cancel'),
             rejectSeverity: 'secondary',
-            accept: () => this.revertQuestion(courseId, questionId),
+            accept: () => this.revertQuestion(courseId, questionId, version),
         });
     }
 
-    private revertQuestion(courseId: number, questionId: number): void {
+    private revertQuestion(courseId: number, questionId: number, version: number): void {
         if (!this.isCurrent(courseId)) {
             this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
             return;
@@ -1293,7 +1297,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
         this.busyQuestionIds.update((ids) => new Set([...ids, questionId]));
         this.poolService
-            .revertQuestion(courseId, questionId)
+            .revertQuestion(courseId, questionId, version)
             .pipe(
                 finalize(() =>
                     this.busyQuestionIds.update((ids) => {

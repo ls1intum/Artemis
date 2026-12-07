@@ -182,10 +182,11 @@ export class QuizQuestionPoolService {
      *
      * @param courseId   the course
      * @param questionId the pool question
+     * @param version    the version of the question the instructor confirmed to revert; the server refuses the revert when it changed since
      * @returns the updated question
      */
-    revertQuestion(courseId: number, questionId: number): Observable<PoolQuestion> {
-        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
+    revertQuestion(courseId: number, questionId: number, version: number): Observable<PoolQuestion> {
+        return this.api.revertQuizQuestionPoolQuestion(courseId, questionId, version, { context: this.withoutErrorAlert() }).pipe(map((item) => this.toPoolQuestion(item)));
     }
 
     /**

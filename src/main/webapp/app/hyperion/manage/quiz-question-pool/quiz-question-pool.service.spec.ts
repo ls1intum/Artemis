@@ -369,7 +369,7 @@ describe('QuizQuestionPoolService', () => {
     });
 
     it('should revert an edit without the error alert and map the restored item', () => {
-        const response = call(service.revertQuestion(7, 11), 'DELETE', '/questions/11/edit', { ...item, materialChanged: false });
+        const response = call(service.revertQuestion(7, 11, 4), 'DELETE', '/questions/11/edit?version=4', { ...item, materialChanged: false });
 
         expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(response.value!.editedAt).toBeUndefined();

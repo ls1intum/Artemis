@@ -5059,6 +5059,10 @@ paths:
         in: path
         required: true
         schema: {type: integer, format: int64}
+      - name: version
+        in: query
+        required: true
+        schema: {type: integer, format: int64}
       responses:
         '200':
           description: OK

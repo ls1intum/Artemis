@@ -17,6 +17,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { QuizQuestionPoolDeletion } from '../model/quiz-question-pool-deletion';
 import { QuizQuestionPoolEdit } from '../model/quiz-question-pool-edit';
+import { QuizQuestionPoolItem } from '../model/quiz-question-pool-item';
 import { QuizQuestionPoolLectureUnit } from '../model/quiz-question-pool-lecture-unit';
 import { QuizQuestionPoolPlan } from '../model/quiz-question-pool-plan';
 import { QuizQuestionPoolProgress } from '../model/quiz-question-pool-progress';
@@ -29,7 +30,6 @@ import { QuizQuestionPoolBuildStart } from '../model/quiz-question-pool-build-st
 import { QuizQuestionPoolToggle } from '../model/quiz-question-pool-toggle';
 import { QuizQuestionPoolLectureUnitRelevance } from '../model/quiz-question-pool-lecture-unit-relevance';
 import { QuizQuestionPoolReview } from '../model/quiz-question-pool-review';
-import { QuizQuestionPoolItem } from '../model/quiz-question-pool-item';
 import { appendQueryParam } from './query-params';
 
 @Injectable({ providedIn: 'root' })
@@ -171,10 +171,14 @@ export class HyperionQuizQuestionPoolApi {
      *
      * @param courseId
      * @param questionId
+     * @param version
      * @param options the HttpContext and extra headers of this request; a declared header parameter overrides a header of the same name
      */
-    revertQuizQuestionPoolQuestion(courseId: number, questionId: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
-        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/edit`;
+    revertQuizQuestionPoolQuestion(courseId: number, questionId: number, version: number, options?: import('./request-options').RequestOptions): Observable<QuizQuestionPoolItem> {
+        const queryParams = new URLSearchParams();
+        appendQueryParam(queryParams, 'version', version);
+        const queryString = queryParams.toString();
+        const url = `${this.basePath}/api/hyperion/courses/${courseId}/quiz-question-pool/questions/${questionId}/edit${queryString ? `?${queryString}` : ''}`;
         return this.http.delete<QuizQuestionPoolItem>(url, options && { ...(options.context !== undefined && { context: options.context }), ...(options.headers !== undefined && { headers: options.headers }) });
     }
 

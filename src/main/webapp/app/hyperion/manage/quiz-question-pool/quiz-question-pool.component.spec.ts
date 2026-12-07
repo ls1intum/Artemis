@@ -1972,9 +1972,22 @@ describe('QuizQuestionPoolComponent', () => {
         expect(revertSpy).not.toHaveBeenCalled();
         acceptConfirmation();
 
-        expect(revertSpy).toHaveBeenCalledWith(1, 2);
+        expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
         expect(component.questions().find((item) => item.id === 2)!.editedAt).toBeUndefined();
         expect(alertService.success).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.edit.reverted');
+    });
+
+    it('should revert the version of the question shown when the editor asked, so the server refuses a revert of an edit saved meanwhile', () => {
+        setup({ isAtLeastEditor: true });
+        const revertSpy = vi.spyOn(poolService, 'revertQuestion').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays'), editedAt: '2026-12-06T12:00:00Z' });
+
+        component.confirmRevertQuestion(2);
+        // another editor saved a newer edit, which a refresh shows while the confirmation is open
+        component.applyEditedQuestion({ ...question(2, 9, 'Arrays, edited elsewhere'), editedAt: '2026-12-06T13:00:00Z', version: 3 });
+        acceptConfirmation();
+
+        expect(revertSpy).toHaveBeenCalledWith(1, 2, 2);
     });
 
     it.each([
