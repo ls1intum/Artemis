@@ -2,8 +2,10 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -174,12 +176,16 @@ public final class TestRepositoryFiles {
         Set<String> allTypeNames = allTypes.stream().map(AresTestSources.TypeDeclaration::qualifiedName).collect(Collectors.toSet());
         Set<String> testClassNames = new HashSet<>();
         allTypes.stream().filter(AresTestSources.TypeDeclaration::isRelevant).forEach(type -> testClassNames.add(type.qualifiedName()));
-        boolean added = true;
-        while (added) {
-            added = false;
-            for (AresTestSources.TypeDeclaration type : allTypes) {
-                if (AresTestInheritance.superclassOf(type, allTypeNames).filter(testClassNames::contains).isPresent() && testClassNames.add(type.qualifiedName())) {
-                    added = true;
+        // Each type is visited once from its superclass, so a long chain of subclasses is not read again for every class in it.
+        Map<String, List<AresTestSources.TypeDeclaration>> subclasses = new HashMap<>();
+        for (AresTestSources.TypeDeclaration type : allTypes) {
+            AresTestInheritance.superclassOf(type, allTypeNames).ifPresent(superclass -> subclasses.computeIfAbsent(superclass, _ -> new ArrayList<>()).add(type));
+        }
+        Deque<String> pending = new ArrayDeque<>(testClassNames);
+        while (!pending.isEmpty()) {
+            for (AresTestSources.TypeDeclaration subclass : subclasses.getOrDefault(pending.poll(), List.of())) {
+                if (testClassNames.add(subclass.qualifiedName())) {
+                    pending.add(subclass.qualifiedName());
                 }
             }
         }

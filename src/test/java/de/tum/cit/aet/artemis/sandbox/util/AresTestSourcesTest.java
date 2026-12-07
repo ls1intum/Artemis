@@ -96,6 +96,38 @@ class AresTestSourcesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileWithVeryManyTestsQuickly() {
+        // The imports and declarations are read once for the file, not again for every simple @Test.
+        String tests = "    @Test\n    void t() {\n    }\n".repeat(30_000);
+        String source = "package de.example;\n\nimport org.junit.jupiter.api.Test;\n\nclass SortingTest {\n" + tests + "}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.containsTests()).isTrue());
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileWithVeryManyExtensionsAndExtensionClassesQuickly() {
+        // Where @ExtendWith takes its arguments is read once, not again from the start of the file for every class literal of the extension.
+        String source = "package de.example;\n" + JUPITER_IMPORT + "import org.junit.jupiter.api.extension.ExtendWith;\n\n" + "@ExtendWith(Other.class)\n".repeat(12_000)
+                + "class SortingTest {\n" + "    Object extension = JupiterSecurityExtension.class;\n".repeat(12_000) + "}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).problems()).isEmpty();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileWithVeryManyDeclarationsWithoutABodyQuickly() {
+        // The body of each declaration is searched only up to the next declaration, so the rest of the file is not read again for each of them.
+        String source = "package de.example;\n\n" + "class Broken ".repeat(70_000) + "class SortingTest {\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).topLevelTypes()).extracting(AresTestSources.TypeDeclaration::qualifiedName).containsExactly("de.example.SortingTest");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAReferenceToAresWithVeryManySubpackages() {
         // Every subpackage is read in a loop, so a long reference neither overflows the stack nor takes long.
         String subpackages = ".a".repeat(100_000);

@@ -17,6 +17,16 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
  */
 class AresTestCasesTest {
 
+    private static Map<Integer, AresTestCases.TestSignature> signatures(String source) {
+        String masked = AresPolicyAnnotations.mask(source);
+        return AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked));
+    }
+
+    private static Map<Integer, AresTestCases.TestSignature> methodSignatures(String source) {
+        String masked = AresPolicyAnnotations.mask(source);
+        return AresTestCases.methodSignatures(masked, JavaSourceIndex.of(masked));
+    }
+
     private static final String TEST_CLASS = """
             package de.example;
 
@@ -139,7 +149,7 @@ class AresTestCasesTest {
         AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("List"));
         // The braces in the arguments of an annotation end no member, so the modifier before it still counts.
         AresTestCases.TestSignature sizes = new AresTestCases.TestSignature("sizes", "sizes(int)", true, Set.of());
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).containsExactlyInAnyOrder(check, overload, sorts, sizes);
+        assertThat(signatures(source).values()).containsExactlyInAnyOrder(check, overload, sorts, sizes);
     }
 
     @Test
@@ -162,7 +172,7 @@ class AresTestCasesTest {
         // outer is the imported type models.outer, although its name is in lower case like a package, so outer.Inner is models.outer.Inner.
         AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(models.outer.Inner)", true, Set.of("outer"));
         AresTestCases.TestSignature sorts = new AresTestCases.TestSignature("sorts", "sorts(java.util.List)", true, Set.of("java"));
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).containsExactlyInAnyOrder(runs, sorts);
+        assertThat(signatures(source).values()).containsExactlyInAnyOrder(runs, sorts);
     }
 
     @Test
@@ -193,7 +203,7 @@ class AresTestCasesTest {
         // package, so a.Inner names a type of the file, not the package a.
         AresTestCases.TestSignature inPackage = new AresTestCases.TestSignature("runs", "runs(a.Inner)", true, Set.of("a"));
         AresTestCases.TestSignature memberType = new AresTestCases.TestSignature("runs", "runs(?a.Inner)", true, Set.of());
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).containsExactlyInAnyOrder(inPackage, memberType);
+        assertThat(signatures(source).values()).containsExactlyInAnyOrder(inPackage, memberType);
     }
 
     @Test
@@ -216,7 +226,7 @@ class AresTestCasesTest {
     void readsArrayDimensionsAfterTheNameAlsoWithWhitespaceBetweenThem(String parameter) {
         String source = "class SortingTest {\n\n    @Test\n    void runs(" + parameter + ") {\n    }\n}\n";
 
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).extracting(AresTestCases.TestSignature::text).containsExactly("runs(int[][])");
+        assertThat(signatures(source).values()).extracting(AresTestCases.TestSignature::text).containsExactly("runs(int[][])");
     }
 
     @Test
@@ -294,7 +304,7 @@ class AresTestCasesTest {
                 """;
 
         AresTestCases.TestSignature runs = new AresTestCases.TestSignature("runs", "runs(java.util.Date)", true, Set.of("Date"));
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).containsExactly(runs);
+        assertThat(signatures(source).values()).containsExactly(runs);
     }
 
     @Test
@@ -346,8 +356,7 @@ class AresTestCasesTest {
         String source = "class SortingTest<T > {\n\n    @Test\n    void runs(T value) {\n    }\n\n    @Test\n    void sorts(java.util.List<String>values) {\n    }\n}\n";
 
         // The type parameter erases to Object also with whitespace before >, and the name may follow the type arguments directly.
-        assertThat(AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values()).extracting(AresTestCases.TestSignature::text)
-                .containsExactlyInAnyOrder("runs(java.lang.Object)", "sorts(java.util.List)");
+        assertThat(signatures(source).values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("runs(java.lang.Object)", "sorts(java.util.List)");
     }
 
     @Test
@@ -388,7 +397,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        Map<Integer, AresTestCases.TestSignature> signatures = AresTestCases.methodSignatures(AresPolicyAnnotations.mask(source));
+        Map<Integer, AresTestCases.TestSignature> signatures = methodSignatures(source);
 
         assertThat(signatures.values()).extracting(AresTestCases.TestSignature::text).containsExactlyInAnyOrder("sorts()", "sorts(int)", "names(?String)", "values()",
                 "first(java.util.List)");
@@ -422,7 +431,7 @@ class AresTestCasesTest {
                 }
                 """;
 
-        Map<Integer, AresTestCases.TestSignature> signatures = AresTestCases.methodSignatures(AresPolicyAnnotations.mask(source));
+        Map<Integer, AresTestCases.TestSignature> signatures = methodSignatures(source);
 
         // A constructor has no return type and overrides nothing, while a method may have the name of its class. The dimensions of the array a method returns
         // may follow its parameters.
