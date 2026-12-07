@@ -1208,6 +1208,20 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_countsTheSlidesOfTheMaterialReadWhenTheRecordCountedOtherMaterial() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<Prompt> prompts = stubItemOfUnitFourWithTwoParagraphsOfThirtyLines();
+        // the plan counted 16 slides of an earlier version of the unit, which an instructor edited after the build planned it
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-0", false, 16)));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        // the two paragraphs read plan one call of eight questions, so the unit is one section
+        assertThat(prompts).singleElement()
+                .satisfies(prompt -> assertThat(prompt.getUserMessage().getText()).contains("Write all questions on the page range, paragraphs 1 to 2 (lines [l1] to [l60])."));
+    }
+
+    @Test
     void build_countsTheSlidesOfTheMaterialWhenTheRecordHoldsNone() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<Prompt> prompts = stubItemOfUnitFourWithTwoParagraphsOfThirtyLines();

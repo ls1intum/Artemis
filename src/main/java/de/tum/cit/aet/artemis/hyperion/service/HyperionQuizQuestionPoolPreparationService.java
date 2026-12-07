@@ -111,7 +111,7 @@ public class HyperionQuizQuestionPoolPreparationService {
      *
      * @param lines         the numbered lines
      * @param notAssessable why lines hold nothing to test, by line ID
-     * @param slides        the slides the plan sized the unit's cells by
+     * @param slides        the slides the plan sized the unit's cells by, or the pages of the material read when the plan counted another version
      * @param text          the rendered lines within the prompt's character budget
      */
     private record UnitText(List<MaterialLine> lines, Map<String, String> notAssessable, int slides, String text) {
@@ -171,7 +171,8 @@ public class HyperionQuizQuestionPoolPreparationService {
 
         private final Map<Long, UnitText> unitTexts = new HashMap<>();
 
-        private final Map<Long, Integer> recordedSlides = new HashMap<>();
+        /** The records of the course's lecture units that hold a slide count, by lecture unit. */
+        private final Map<Long, QuizQuestionPoolLectureUnit> countedRecords = new HashMap<>();
 
         private Materials(Course course, @Nullable Long userId, HyperionCourseSettings settings, AfterEachCall afterEachCall) {
             this.course = course;
@@ -180,7 +181,7 @@ public class HyperionQuizQuestionPoolPreparationService {
             this.afterEachCall = afterEachCall;
             for (QuizQuestionPoolLectureUnit record : lectureUnitRepository.findAllByCourseId(course.getId())) {
                 if (record.getSlideCount() != null) {
-                    recordedSlides.put(record.getLectureUnitId(), record.getSlideCount());
+                    countedRecords.put(record.getLectureUnitId(), record);
                 }
             }
             Map<Long, CourseCompetency> competencies = courseCompetencyApi.map(api -> api.findAllForCourse(course.getId())).orElse(Set.of()).stream()
@@ -248,7 +249,9 @@ public class HyperionQuizQuestionPoolPreparationService {
             }
             lectureUnitRepository.updateTestablePages(course.getId(), lectureUnitId, material.fingerprint(),
                     HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
-            int slides = recordedSlides.getOrDefault(lectureUnitId, HyperionQuizQuestionPoolMaterial.pageCount(numbered));
+            // the plan's count holds only for the material it was counted from; material read in another version is counted as it was read
+            QuizQuestionPoolLectureUnit record = countedRecords.get(lectureUnitId);
+            int slides = record != null && material.fingerprint().equals(record.getFingerprint()) ? record.getSlideCount() : HyperionQuizQuestionPoolMaterial.pageCount(numbered);
             return new UnitText(lines, notAssessable, slides, HyperionQuizQuestionPoolMaterial.render(lines, materialService.maxMaterialCharacters(), notAssessable));
         }
     }
