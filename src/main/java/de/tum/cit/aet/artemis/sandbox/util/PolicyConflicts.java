@@ -140,8 +140,11 @@ public final class PolicyConflicts {
      * @return the signatures of the test methods of a source file, e.g. {@code runs(int)}; none if there is no source
      */
     private static Set<String> testSignatures(@Nullable String source) {
-        return source == null ? Set.of()
-                : AresTestCases.testSignatures(AresPolicyAnnotations.mask(source)).values().stream().map(AresTestCases.TestSignature::text).collect(Collectors.toSet());
+        if (source == null) {
+            return Set.of();
+        }
+        String masked = AresPolicyAnnotations.mask(source);
+        return AresTestCases.testSignatures(masked, JavaSourceIndex.of(masked)).values().stream().map(AresTestCases.TestSignature::text).collect(Collectors.toSet());
     }
 
     /**
