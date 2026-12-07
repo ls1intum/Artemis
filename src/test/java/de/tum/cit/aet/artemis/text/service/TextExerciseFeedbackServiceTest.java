@@ -337,7 +337,7 @@ class TextExerciseFeedbackServiceTest {
             return null;
         }).when(resultWebsocketService).broadcastNewResult(eq(participation), any(Result.class));
 
-        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForTestExamAsync(participation, textExercise, submission);
+        newService(Optional.of(athenaFeedbackApi)).generateAutomaticFeedbackForPracticeExamAsync(participation, textExercise, submission);
 
         assertThat(completed.await(2, TimeUnit.SECONDS)).isTrue();
         assertThat(completedResult.get().getFeedbacks()).singleElement().satisfies(item -> {
