@@ -35,7 +35,7 @@ import de.tum.cit.aet.artemis.programming.web.repository.RepositoryActionType;
 @Service
 public class RepositoryAccessService {
 
-    private static final String COURSE_ENDED_MESSAGE = "The course has ended. Extend the course end date to change this repository.";
+    static final String COURSE_ENDED_MESSAGE = "The course has ended. Extend the course end date to change this repository.";
 
     private final Optional<PlagiarismAccessApi> plagiarismAccessApi;
 
