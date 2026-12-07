@@ -89,6 +89,15 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         fixture.detectChanges();
     }
 
+    /** The text of the elements the field's aria-labelledby names, which a screen reader announces as its name. */
+    function accessibleName(testId: string): string | undefined {
+        return element<HTMLElement>(testId)
+            .getAttribute('aria-labelledby')
+            ?.split(' ')
+            .map((id) => document.getElementById(id)?.textContent?.trim())
+            .join(' ');
+    }
+
     /** Clicks the native control inside the correctness marker of one option. */
     function markCorrect(index: number): void {
         element<HTMLElement>(`pool-editor-correct-7-${index}`).querySelector('input')!.click();
@@ -258,6 +267,15 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         write('pool-editor-explanation-7', 'y'.repeat(2000));
 
         expect(element<HTMLButtonElement>('pool-editor-save-7').disabled).toBe(false);
+    });
+
+    it('should name the title and the text and explanation of every option by their visible labels', async () => {
+        await setup();
+
+        expect(accessibleName('pool-editor-title-7')).toBe('artemisApp.hyperion.quizQuestionPool.edit.title');
+        expect(accessibleName('pool-editor-option-text-7-1')).toBe('artemisApp.hyperion.quizQuestionPool.edit.option');
+        expect(accessibleName('pool-editor-option-explanation-7-1')).toBe('artemisApp.hyperion.quizQuestionPool.edit.optionExplanation');
+        expect(document.querySelector('label[for="pool-editor-7-option-1"]')?.id).toBe('pool-editor-7-option-1-label');
     });
 
     it('should label the title and the explanation of every option through shared form fields and limit them as every quiz question', async () => {

@@ -1,9 +1,11 @@
 @let prefix = idPrefix();
 @let id = question().id;
 <div class="flex flex-col gap-4 rounded-md border border-(--border-color) p-3 sm:p-4" [attr.data-testid]="'pool-editor-' + id">
-    <tumaet-ui-form-field [label]="'artemisApp.hyperion.quizQuestionPool.edit.title' | artemisTranslate" [controlId]="prefix + '-title'">
+    <tumaet-ui-form-field [controlId]="prefix + '-title'">
+        <span id="{{ prefix }}-title-label" tumAetUiFormFieldLabel jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.title"></span>
         <input
             tumAetUiInput
+            aria-labelledby="{{ prefix }}-title-label"
             type="text"
             [maxlength]="maxTitleLength"
             [disabled]="saving()"
@@ -50,6 +52,7 @@
             <div class="flex flex-col gap-2 rounded-md border border-(--border-color) p-2 sm:p-3" [attr.data-testid]="'pool-editor-option-' + id + '-' + index">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <label
+                        id="{{ prefix }}-option-{{ index }}-label"
                         class="m-0 font-semibold"
                         [for]="prefix + '-option-' + index"
                         jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.option"
@@ -82,6 +85,7 @@
                     tumAetUiTextarea
                     class="field-sizing-content max-h-80 min-h-18"
                     rows="2"
+                    aria-labelledby="{{ prefix }}-option-{{ index }}-label"
                     [tumAetUiInputId]="prefix + '-option-' + index"
                     [maxlength]="maxOptionTextLength"
                     [disabled]="saving()"
@@ -89,14 +93,17 @@
                     (ngModelChange)="setOptionText(index, $event)"
                     [attr.data-testid]="'pool-editor-option-text-' + id + '-' + index"
                 ></textarea>
-                <tumaet-ui-form-field
-                    [label]="'artemisApp.hyperion.quizQuestionPool.edit.optionExplanation' | artemisTranslate"
-                    [controlId]="prefix + '-option-explanation-' + index"
-                >
+                <tumaet-ui-form-field [controlId]="prefix + '-option-explanation-' + index">
+                    <span
+                        id="{{ prefix }}-option-explanation-{{ index }}-label"
+                        tumAetUiFormFieldLabel
+                        jhiTranslate="artemisApp.hyperion.quizQuestionPool.edit.optionExplanation"
+                    ></span>
                     <textarea
                         tumAetUiTextarea
                         class="field-sizing-content max-h-80 min-h-18"
                         rows="2"
+                        aria-labelledby="{{ prefix }}-option-explanation-{{ index }}-label"
                         [maxlength]="maxExplanationLength"
                         [disabled]="saving()"
                         [ngModel]="option.explanation"
