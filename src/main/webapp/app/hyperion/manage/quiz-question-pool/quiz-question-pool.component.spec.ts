@@ -2458,6 +2458,39 @@ describe('QuizQuestionPoolComponent', () => {
             },
         );
 
+        it('should keep a lecture unit filter chosen while a deletion of other units ran', () => {
+            setupWithUnits();
+            interpolateNames();
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            const dialog = catchDeleteDialog();
+            const deleted = new Subject<number>();
+            vi.spyOn(poolService, 'deleteQuestions').mockReturnValue(deleted.asObservable());
+
+            byTestId('pool-delete-questions').click();
+            dialog.confirm();
+            component.selectLectureUnits([100]);
+            deleted.next(2);
+            deleted.complete();
+
+            expect(component.selectedLectureUnitIds()).toEqual([100]);
+        });
+
+        it('should request the list of a filter change again that a single deletion made stale', () => {
+            setupWithUnits();
+            const staleList = new Subject<PoolQuestionPage>();
+            const getQuestions = vi.spyOn(poolService, 'getQuestions').mockReturnValueOnce(staleList.asObservable());
+            vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
+            component.selectLectureUnits([90]);
+
+            component.confirmDeleteQuestion(2);
+            fixture.debugElement.injector.get(TumAetUiConfirmationService).request(undefined)!.accept();
+            staleList.next(page(questions()));
+
+            expect(component.pendingFilterChange()).toBeUndefined();
+            expect(getQuestions).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [90], page: 0, size: 20 });
+        });
+
         it('should not offer to delete after a response drops a selected competency the pool no longer offers until the list without it arrives', () => {
             setupWithUnits();
             const unfiltered = new Subject<PoolQuestionPage>();

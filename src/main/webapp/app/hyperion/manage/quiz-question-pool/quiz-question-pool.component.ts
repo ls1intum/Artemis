@@ -1435,6 +1435,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.loadPlan(courseId);
                     // the slide coverage of the question's lecture unit may have counted a slide only this question tested
                     this.loadLectureUnits(courseId);
+                    // the list of a filter change requested before the deletion is no longer taken, so it is requested again
+                    if (this.pendingFilterChange() !== undefined) {
+                        this.reloadForFilters();
+                    }
                 },
                 error: (error: HttpErrorResponse) => this.alertService.error(this.deleteErrorKey(error, 'artemisApp.hyperion.quizQuestionPool.list.deleteFailed')),
             });
@@ -1495,9 +1499,14 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.deleteError.next('');
                     if (this.isCurrent(courseId)) {
                         this.alertService.success('artemisApp.hyperion.quizQuestionPool.deleteDialog.deleted', { count: deleted });
-                        // The filter of what was deleted would show nothing; within lecture units, the competencies keep questions elsewhere.
-                        const clearsCompetencies = (scope.kind === 'all' || scope.kind === 'competencies') && this.selectedCompetencyIds().length > 0;
-                        const clearsUnits = scope.kind !== 'competencies' && this.selectedLectureUnitIds().length > 0;
+                        // The filter of what was deleted would show nothing; within lecture units, the competencies keep questions elsewhere. A
+                        // filter chosen while the deletion ran is the instructor's newer choice and stays.
+                        const clearsCompetencies =
+                            (scope.kind === 'all' || scope.kind === 'competencies') &&
+                            this.selectedCompetencyIds().length > 0 &&
+                            sameIds(this.selectedCompetencyIds(), scope.competencyIds);
+                        const clearsUnits =
+                            scope.kind !== 'competencies' && this.selectedLectureUnitIds().length > 0 && sameIds(this.selectedLectureUnitIds(), scope.lectureUnitIds);
                         if (clearsCompetencies) {
                             this.selectedCompetencyIds.set([]);
                         }
@@ -1577,6 +1586,11 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.pollingSubscription?.unsubscribe();
         this.pollingSubscription = undefined;
     }
+}
+
+/** Whether two selections hold the same ids, in any order. */
+function sameIds(selected: number[], other: number[]): boolean {
+    return selected.length === other.length && selected.every((id) => other.includes(id));
 }
 
 /**
