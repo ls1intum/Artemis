@@ -20,6 +20,7 @@ sys.dont_write_bytecode = True
 
 import check_exercise_image_sync as sync_cli  # noqa: E402
 import verify_exercise_images_offline as offline_cli  # noqa: E402
+from prepare_gradle_grading_context import prepare_context  # noqa: E402
 from exercise_images import assembly, offline, phases, sync_check  # noqa: E402
 from exercise_images.images import IMAGE_SOURCES, TEMPLATES_DIR, configured_images, read_mapping, split_image  # noqa: E402
 
@@ -96,6 +97,10 @@ class ImagesTest(unittest.TestCase):
 
 
 class PhasesTest(unittest.TestCase):
+    def test_plain_gradle_only_expects_junit_results_when_the_test_phase_runs(self):
+        recipe = phases.load_phases(TEMPLATES_DIR, "java", "plain_gradle.yaml")
+        self.assertEqual([(phase.name, phase.result_paths) for phase in recipe], [("compile", ()), ("test", ("**/test-results/test/*.xml",))])
+
     def test_parses_plain_quoted_and_block_scripts(self):
         parsed = phases.parse_phases(
             textwrap.dedent(
@@ -362,6 +367,26 @@ class TestReportTest(unittest.TestCase):
 
 
 class AssemblyTest(unittest.TestCase):
+    def test_gradle_seed_contains_only_public_build_controls_and_uses_the_localci_recipe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = Path(directory) / "context"
+            prepare_context(context)
+            files = {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()}
+            self.assertEqual(files, {"grade.sh", "gradlew", "settings.gradle", "build.gradle", "gradle/AresReservedPackages.gradle",
+                                     "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"})
+            second = Path(directory) / "second"
+            assembly.assemble(TEMPLATES_DIR, assembly.Variant("java", "plain_gradle"), second, exercise_title="Another Exercise")
+            for name in files - {"grade.sh"}:
+                self.assertEqual((context / name).read_bytes(), (second / name).read_bytes(), name)
+            self.assertIn("Another-Exercise-Solution", (second / "readme.md").read_text())
+            self.assertIn("Another-Exercise-Solution", (second / "assignment/settings.gradle").read_text())
+            # Exercise the exported shell script as the image does, recording the wrapper arguments.
+            wrapper = context / "gradlew"
+            wrapper.write_text('#!/bin/sh\necho "$*"\n', encoding="utf-8")
+            wrapper.chmod(0o644)
+            result = subprocess.run(["sh", "grade.sh"], cwd=context, check=True, capture_output=True, text=True)
+            self.assertEqual(result.stdout.splitlines(), ["clean compileJava compileTestJava", "test"])
+
     def test_sections_are_kept_or_dropped(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "pom.xml"

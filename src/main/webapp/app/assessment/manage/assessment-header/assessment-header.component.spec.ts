@@ -107,6 +107,59 @@ describe('AssessmentHeaderComponent', () => {
         expect(saveSpy).toHaveBeenCalled();
     });
 
+    describe('when the assessment lock was lost', () => {
+        beforeEach(() => {
+            fixture.componentRef.setInput('isAssessor', true);
+            fixture.componentRef.setInput('assessmentsAreValid', true);
+            fixture.componentRef.setInput('result', new Result());
+            fixture.componentRef.setInput('lockLost', true);
+            fixture.detectChanges();
+        });
+
+        it('refuses to save, submit and cancel, although the user is still the assessor of the result they loaded', () => {
+            expect(component.saveDisabled).toBe(true);
+            expect(component.submitDisabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('button#submit').disabled).toBe(true);
+            expect(fixture.nativeElement.querySelector('button#cancel').disabled).toBe(true);
+        });
+
+        it('shows the notice instead of claiming that the user has the lock', () => {
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockLost"]')).not.toBeNull();
+            expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).toBeNull();
+        });
+
+        it('does not emit save or submit for the keyboard shortcuts', () => {
+            const saveSpy = vi.spyOn(component.save, 'emit');
+            const submitSpy = vi.spyOn(component.onSubmit, 'emit');
+            const event = new KeyboardEvent('keydown', { ctrlKey: true });
+
+            component.saveOnControlAndS(event);
+            component.submitOnControlAndEnter(event);
+
+            expect(saveSpy).not.toHaveBeenCalled();
+            expect(submitSpy).not.toHaveBeenCalled();
+        });
+
+        it('refuses to override a submitted assessment', () => {
+            const submitted = new Result();
+            submitted.completionDate = dayjs();
+            fixture.componentRef.setInput('result', submitted);
+            fixture.componentRef.setInput('canOverride', true);
+            fixture.detectChanges();
+
+            expect(component.overrideVisible).toBeTruthy();
+            expect(component.overrideDisabled).toBe(true);
+        });
+    });
+
+    it('does not show the lost-lock notice while the user holds the lock', () => {
+        fixture.componentRef.setInput('result', new Result());
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockLost"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="assessmentLockedCurrentUser"]')).not.toBeNull();
+    });
+
     it('should toggle highlightDifferences', () => {
         expect(component.highlightDifferences()).toBe(false);
         component.toggleHighlightDifferences();

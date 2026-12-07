@@ -58,7 +58,7 @@ public interface LearningPathRepository extends ArtemisJpaRepository<LearningPat
     @Query("""
             SELECT lp
             FROM LearningPath lp
-            JOIN FETCH lp.user
+                JOIN FETCH lp.user
             WHERE (lp.course.id = :courseId)
                 AND (
                     LOWER(lp.user.login) LIKE CONCAT('%', LOWER(CAST(:searchTerm AS string)), '%')

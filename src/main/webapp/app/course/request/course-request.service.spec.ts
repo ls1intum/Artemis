@@ -38,6 +38,7 @@ describe('CourseRequestService', () => {
                 endDate: dayjs('2025-06-30'),
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'I need this course for teaching.',
             };
 
@@ -50,6 +51,7 @@ describe('CourseRequestService', () => {
                 endDate: '2025-06-30T00:00:00Z',
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'I need this course for teaching.',
                 status: CourseRequestStatus.PENDING,
                 createdDate: '2025-01-15T10:30:00Z',
@@ -93,6 +95,7 @@ describe('CourseRequestService', () => {
                 endDate: dayjs('2025-06-30'),
                 testCourse: true,
                 gradeRelevant: false,
+                additionalTestCourse: false,
                 reason: 'Testing purpose.',
             };
 
@@ -102,6 +105,7 @@ describe('CourseRequestService', () => {
                 shortName: 'MC001',
                 testCourse: true,
                 gradeRelevant: false,
+                additionalTestCourse: false,
                 reason: 'Testing purpose.',
                 status: CourseRequestStatus.PENDING,
             };
@@ -133,6 +137,7 @@ describe('CourseRequestService', () => {
                         shortName: 'C1',
                         testCourse: false,
                         gradeRelevant: true,
+                        additionalTestCourse: false,
                         reason: 'Reason 1',
                         status: CourseRequestStatus.PENDING,
                         createdDate: '2025-01-10T08:00:00Z',
@@ -151,6 +156,7 @@ describe('CourseRequestService', () => {
                         shortName: 'C2',
                         testCourse: true,
                         gradeRelevant: false,
+                        additionalTestCourse: false,
                         reason: 'Reason 2',
                         status: CourseRequestStatus.ACCEPTED,
                         createdDate: '2025-01-11T09:00:00Z',
@@ -221,6 +227,7 @@ describe('CourseRequestService', () => {
                 shortName: 'AC001',
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'Valid reason',
                 status: CourseRequestStatus.ACCEPTED,
                 createdDate: '2025-01-10T08:00:00Z',
@@ -252,6 +259,7 @@ describe('CourseRequestService', () => {
                 endDate: dayjs('2025-06-30'),
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'Edited reason',
             };
             const mockResponse = {
@@ -260,6 +268,7 @@ describe('CourseRequestService', () => {
                 shortName: 'EC001',
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'Edited reason',
                 status: CourseRequestStatus.PENDING,
                 requester: { id: 1, login: 'instructor1' },
@@ -286,6 +295,7 @@ describe('CourseRequestService', () => {
                 shortName: 'RC001',
                 testCourse: false,
                 gradeRelevant: true,
+                additionalTestCourse: false,
                 reason: 'Original reason',
                 status: CourseRequestStatus.REJECTED,
                 createdDate: '2025-01-10T08:00:00Z',
@@ -318,6 +328,7 @@ describe('CourseRequestService', () => {
                         shortName: 'DTC',
                         testCourse: false,
                         gradeRelevant: true,
+                        additionalTestCourse: false,
                         reason: 'Testing dates',
                         status: CourseRequestStatus.PENDING,
                         startDate: '2025-02-01T00:00:00Z',
@@ -349,6 +360,7 @@ describe('CourseRequestService', () => {
                         shortName: 'NDC',
                         testCourse: false,
                         gradeRelevant: true,
+                        additionalTestCourse: false,
                         reason: 'No dates provided',
                         status: CourseRequestStatus.PENDING,
                     },

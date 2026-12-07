@@ -1,32 +1,31 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Params, RouterOutlet } from '@angular/router';
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { NavigationEnd, RouterOutlet } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, Subject, of } from 'rxjs';
 import { catchError, distinctUntilChanged, filter, map, startWith } from 'rxjs/operators';
 import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { WebsocketService } from 'app/foundation/service/websocket.service';
 import { AccountService } from 'app/core/auth/account.service';
+import { findResolvedManagementCourse } from 'app/course/manage/services/course-management-resolve.service';
 
-import {
-    faChartBar,
-    faChevronLeft,
-    faChevronRight,
-    faCircleNotch,
-    faClipboard,
-    faEye,
-    faFlag,
-    faListAlt,
-    faQuestion,
-    faSync,
-    faTable,
-    faTableCells,
-    faTimes,
-    faTrash,
-    faUndo,
-    faWrench,
-} from '@fortawesome/free-solid-svg-icons';
+import { faChartBar } from '@fortawesome/free-solid-svg-icons/faChartBar';
+import { faChevronLeft } from '@fortawesome/free-solid-svg-icons/faChevronLeft';
+import { faChevronRight } from '@fortawesome/free-solid-svg-icons/faChevronRight';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faClipboard } from '@fortawesome/free-solid-svg-icons/faClipboard';
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye';
+import { faFlag } from '@fortawesome/free-solid-svg-icons/faFlag';
+import { faListAlt } from '@fortawesome/free-solid-svg-icons/faListAlt';
+import { faQuestion } from '@fortawesome/free-solid-svg-icons/faQuestion';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
+import { faTable } from '@fortawesome/free-solid-svg-icons/faTable';
+import { faTableCells } from '@fortawesome/free-solid-svg-icons/faTableCells';
+import { faTimes } from '@fortawesome/free-solid-svg-icons/faTimes';
+import { faTrash } from '@fortawesome/free-solid-svg-icons/faTrash';
+import { faUndo } from '@fortawesome/free-solid-svg-icons/faUndo';
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench';
 import { FeatureToggle, FeatureToggleService } from 'app/foundation/feature-toggle/feature-toggle.service';
 import { CourseExamArchiveButtonComponent } from 'app/shared-ui/components/buttons/course-exam-archive-button/course-exam-archive-button.component';
 import { CourseSidebarComponent, SidebarItem } from 'app/course/shared/course-sidebar/course-sidebar.component';
@@ -160,11 +159,15 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
 
     private async initializeCourseManagementContainerComponent(): Promise<void> {
         this.gocastEnabled = this.profileService.isGocastEnabled();
-        this.route.firstChild?.params.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params: Params) => {
-            const id = Number(params.courseId);
-            this.handleCourseIdChange(id);
-            this.checkIfSettingsPage();
-        });
+        this.finalizedUrl$
+            .pipe(
+                map(() => Number(this.route.snapshot.firstChild?.params['courseId'])),
+                filter((id) => id > 0),
+                distinctUntilChanged(),
+                takeUntilDestroyed(this.destroyRef),
+            )
+            .subscribe((id) => this.handleCourseIdChange(id));
+        this.checkIfSettingsPage();
 
         this.featureToggleService
             .getFeatureToggleActive(FeatureToggle.LearningPaths)
@@ -210,7 +213,7 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
 
         // Subscribe to course modifications and reload the course after a change.
         this.eventSubscriber = this.eventManager.subscribe('courseModification', () => {
-            this.subscribeToCourseUpdates(this.courseId());
+            this.refreshCourse(false);
         });
     }
 
@@ -225,8 +228,12 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
     }
 
     handleCourseIdChange(courseId: number): void {
+        const previousCourseId = this.courseId();
         this.courseId.set(courseId);
-        this.subscribeToCourseUpdates(courseId);
+        // The base container loads the initial course. An in-place course switch needs its own load.
+        if (previousCourseId && previousCourseId !== courseId) {
+            this.refreshCourse(true);
+        }
         this.subscribeToOperationProgress(courseId);
         this.subscribeToAutoOrchestrationNotifications(courseId);
     }
@@ -311,25 +318,21 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
         }
     }
 
-    private subscribeToCourseUpdates(courseId: number) {
+    private refreshCourse(useResolvedCourse: boolean): void {
         this.courseSub?.unsubscribe();
-        this.courseSub = this.courseManagementService.findForManagement(courseId).subscribe((courseResponse) => {
-            if (courseResponse.body) {
-                this.storeCourseIfAbsent(courseResponse.body);
-                this.course.set(courseResponse.body);
-            }
-            this.sidebarItems.set(this.getSidebarItems());
-        });
+        this.courseSub = this.loadCourse(useResolvedCourse).subscribe();
     }
 
-    loadCourse(): Observable<void> {
-        // The management shell only needs the course record. It used to take it from the course dashboard, which also
-        // loads every exercise, participation, submission and result for the requesting instructor and discards them.
-        return this.courseManagementService.findForManagement(this.courseId()).pipe(
-            map((res: HttpResponse<Course>) => {
-                if (res.body) {
-                    this.storeCourseIfAbsent(res.body);
-                    this.course.set(res.body);
+    loadCourse(useResolvedCourse = true): Observable<void> {
+        const id = this.courseId();
+        const resolved = useResolvedCourse ? findResolvedManagementCourse(this.route.snapshot.firstChild, id) : undefined;
+        const course$ = resolved ? of(resolved) : this.courseManagementService.findForManagement(id).pipe(map((res) => res.body));
+        return course$.pipe(
+            map((course) => {
+                if (course && id === this.courseId()) {
+                    this.storeCourseIfAbsent(course);
+                    this.course.set(course);
+                    this.sidebarItems.set(this.getSidebarItems());
                 }
             }),
         );

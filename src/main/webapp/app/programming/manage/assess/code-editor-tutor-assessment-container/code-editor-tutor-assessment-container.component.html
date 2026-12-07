@@ -40,6 +40,7 @@
             [nextSubmissionBusy]="nextSubmissionBusy()"
             [isTeamMode]="!!exercise()?.teamMode"
             [isAssessor]="isAssessor()"
+            [(lockLost)]="lockLost"
             [isTestRun]="isTestRun()"
             [exerciseDashboardLink]="exerciseDashboardLink()"
             [canOverride]="canOverride"
@@ -64,6 +65,10 @@
                 [isAssessor]="isAssessor()"
                 [resultCompletionDate]="manualResult()?.completionDate"
                 [isFeedbackSuggestionsEnabled]="isFeedbackSuggestionsEnabled()"
+                [requiresAiExperienceOptIn]="requiresAiExperienceOptIn()"
+                [hasChosenNoAi]="hasChosenNoAi()"
+                [canApplyFeedbackSuggestions]="isEligibleForFeedbackSuggestions()"
+                (optIn)="onOptInToAiFeedbackSuggestions()"
             />
             @if (submission()) {
                 <ng-container *ngTemplateOutlet="assessment" />
@@ -149,7 +154,7 @@
             />
             @if (participation()) {
                 <jhi-result
-                    [result]="manualResult()"
+                    [result]="resultPreview()"
                     [showUngradedResults]="true"
                     [showBadge]="false"
                     [isBuilding]="false"

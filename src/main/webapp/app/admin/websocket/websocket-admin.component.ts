@@ -5,7 +5,9 @@ import { WebsocketNode } from 'app/admin/websocket/websocket-node.model';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faPlug, faPowerOff, faSync } from '@fortawesome/free-solid-svg-icons';
+import { faPlug } from '@fortawesome/free-solid-svg-icons/faPlug';
+import { faPowerOff } from '@fortawesome/free-solid-svg-icons/faPowerOff';
+import { faSync } from '@fortawesome/free-solid-svg-icons/faSync';
 import { Subscription, forkJoin, interval } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { AdminTitleBarTitleDirective } from 'app/admin/shared/admin-title-bar-title.directive';
@@ -16,11 +18,10 @@ import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiTableDirective } from '@tumaet/ui-angular/table-directive';
 import { TumAetUiTagComponent } from '@tumaet/ui-angular/tag';
 /**
- * Admin view to monitor and control websocket broker connectivity across Hazelcast nodes.
+ * Admin view to monitor and control websocket broker connectivity across Artemis nodes.
  * <p>
  * Features:
  * - Auto-refresh every 5 seconds with last-success/failed indicator.
- * - Distinguishes core nodes from build agents (lite members).
  * - Per-node connect/disconnect controls and bulk actions for all core nodes.
  */
 @Component({

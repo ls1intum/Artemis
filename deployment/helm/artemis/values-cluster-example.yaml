@@ -11,12 +11,12 @@
 
 image:
   # CHANGE ME. Both images must be pullable by the cluster; ":local" tags only work on Docker Desktop.
-  # Build them with:
+  # Build both images from this chart's Artemis version:
   #   ./gradlew -Pprod -Pwar clean bootWar
   #   docker build --build-arg WAR_FILE_STAGE=external_builder -f deployment/docker/artemis/Dockerfile -t <registry>/artemis:<tag> .
   #   docker build -f deployment/docker/localci-kubernetes-helper/Dockerfile -t <registry>/artemis-localci-helper:<tag> deployment/docker/localci-kubernetes-helper
   repository: registry.example.org/artemis
-  tag: "8.4.0"
+  tag: "10.9"
   pullPolicy: IfNotPresent
 
 # CHANGE ME if the registry is private. Applies to the Artemis pods.
@@ -67,8 +67,7 @@ postgresql:
     port: 5432
     sslmode: require
 
-registry:
-  # Eureka is how Artemis nodes discover each other for Hazelcast. It is always deployed by this chart.
+redis:
   password: ""  # CHANGE ME
 
 broker:
@@ -103,7 +102,7 @@ buildAgents:
   podSecurityLevel: privileged
   helperImage:
     repository: registry.example.org/artemis-localci-helper  # CHANGE ME
-    tag: "8.4.0"
+    tag: "10.9"
     pullPolicy: IfNotPresent
   # CHANGE ME if exercise images or the helper image come from a private registry. This applies to the build Pods,
   # which run in the build namespace, so the Secret must exist there.

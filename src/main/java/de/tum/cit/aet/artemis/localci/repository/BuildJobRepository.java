@@ -100,6 +100,32 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     Set<DockerImageBuild> findAllLastBuildDatesForDockerImages();
 
+    // The next three queries walk idx_build_job_docker_image_build_start_date one image at a time. Neither PostgreSQL nor MySQL
+    // skips ahead to the next distinct value in a grouped scan on its own, but both answer a MIN above a value and a MAX for one value
+    // with a single index probe, however many build jobs there are.
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            """)
+    @Nullable
+    String findFirstDockerImage();
+
+    @Query("""
+            SELECT MIN(b.dockerImage)
+            FROM BuildJob b
+            WHERE b.dockerImage > :dockerImage
+            """)
+    @Nullable
+    String findNextDockerImage(@Param("dockerImage") String dockerImage);
+
+    @Query("""
+            SELECT MAX(b.buildStartDate)
+            FROM BuildJob b
+            WHERE b.dockerImage = :dockerImage
+            """)
+    @Nullable
+    ZonedDateTime findLastBuildStartDate(@Param("dockerImage") String dockerImage);
+
     @Query("""
             SELECT new de.tum.cit.aet.artemis.buildagent.dto.ResultBuildJob(
                 b.result.id,
@@ -195,10 +221,11 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             """)
     long countBuildJobsByExerciseIds(@Param("exerciseIds") Collection<Long> exerciseIds);
 
+    // COUNT(*) can use the covering index for this aggregate because it does not read the primary key.
     @Query("""
             SELECT new de.tum.cit.aet.artemis.localci.dto.BuildJobStatisticsDTO(
                 ROUND(AVG((b.buildCompletionDate - b.buildStartDate) BY SECOND)),
-                COUNT(b),
+                COUNT(*),
                 b.exerciseId
             )
             FROM BuildJob b
@@ -257,12 +284,12 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
             SELECT b
             FROM BuildJob b
             WHERE b.buildStatus = de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.MISSING
-              AND b.buildSubmissionDate >= :startTime
-              AND b.buildSubmissionDate <= :endTime
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM BuildJob b2
-                  WHERE b2.participationId = b.participationId
+                AND b.buildSubmissionDate >= :startTime
+                AND b.buildSubmissionDate <= :endTime
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM BuildJob b2
+                    WHERE b2.participationId = b.participationId
                     AND b2.buildSubmissionDate > b.buildSubmissionDate
               )
             ORDER BY b.buildSubmissionDate DESC
