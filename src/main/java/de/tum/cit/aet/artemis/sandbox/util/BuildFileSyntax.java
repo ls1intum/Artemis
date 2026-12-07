@@ -37,14 +37,23 @@ final class BuildFileSyntax {
     private static final Pattern GRADLE_ARES_1_NOTATION = Pattern.compile(
             "(?:(?<coordinate>['\"])[^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
 
-    /** The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or of a call {@code dependencies.add(...)}. */
-    private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\.\\s*+add\\s*+\\()");
+    /**
+     * The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or {@code dependencies({}, or of a call
+     * {@code dependencies.add(...)}.
+     */
+    private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\(\\s*+\\{|\\.\\s*+add\\s*+\\()");
 
     /** The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or {@code [ares1:}. */
     private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+[=:]\\s*+$");
 
-    /** A Gradle identifier, also one interpolated in a string, e.g. {@code ares1} in {@code "${ares1}"}. */
+    /** A Gradle identifier. */
     private static final Pattern GRADLE_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
+
+    /** An interpolation in a Gradle string, e.g. {@code ${ares1}} or {@code $libs.ares}. */
+    private static final Pattern GRADLE_INTERPOLATION = Pattern.compile("\\$(?:\\{[^}'\"\\r\\n]*+}|[A-Za-z_][\\w.]*+)");
+
+    /** The delimiters that open a Gradle string which interpolates: double quotes, also tripled, and slashy strings; single quotes do not. */
+    private static final String INTERPOLATING_DELIMITERS = "\"/$";
 
     /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
     private static final int MAX_VALUE_DISTANCE = 1_000;
@@ -125,10 +134,13 @@ final class BuildFileSyntax {
         List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
         // Read once, so that many notations do not read the declarations again each.
         boolean[] declared = new boolean[gradleBuild.length()];
+        boolean[] interpolated = interpolations(withoutComments, noCode);
         Set<String> usedNames = new HashSet<>();
         for (int[] declaration : declarations) {
             Arrays.fill(declared, declaration[0], declaration[1], true);
-            GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().forEach(name -> usedNames.add(name.group()));
+            // A name in the code or interpolated in a string refers to a variable, e.g. ares1 in "${ares1}", but not the text of a string, e.g. 'org.example:hint'.
+            GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().filter(name -> !noCode[name.start()] || interpolated[name.start()])
+                    .forEach(name -> usedNames.add(name.group()));
         }
         return notations.stream().anyMatch(notation -> declared[notation.start()] || valueName(withoutComments, noCode, notation).filter(usedNames::contains).isPresent());
     }
@@ -165,14 +177,52 @@ final class BuildFileSyntax {
     }
 
     /**
+     * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @return for each character of the build file whether it lies in an interpolation of a string that interpolates, e.g. in {@code "${ares1}"}, but not
+     *         in {@code '${ares1}'} or after an escaped dollar sign
+     */
+    private static boolean[] interpolations(String withoutComments, boolean[] noCode) {
+        boolean[] interpolated = new boolean[withoutComments.length()];
+        // The offset of the delimiter that opens the string or comment each character belongs to.
+        int[] opening = new int[withoutComments.length()];
+        for (int index = 0; index < withoutComments.length(); index++) {
+            opening[index] = index > 0 && noCode[index] && noCode[index - 1] ? opening[index - 1] : index;
+        }
+        Matcher interpolation = GRADLE_INTERPOLATION.matcher(withoutComments);
+        while (interpolation.find()) {
+            int start = interpolation.start();
+            boolean inString = noCode[start] && opening[start] < start;
+            if (inString && INTERPOLATING_DELIMITERS.indexOf(withoutComments.charAt(opening[start])) >= 0 && !isEscaped(withoutComments, start)) {
+                Arrays.fill(interpolated, start, interpolation.end(), true);
+            }
+        }
+        return interpolated;
+    }
+
+    /** @return whether an odd number of backslashes precedes the offset, so that they escape its character */
+    private static boolean isEscaped(String content, int offset) {
+        int backslashes = 0;
+        while (offset - backslashes > 0 && content.charAt(offset - backslashes - 1) == '\\') {
+            backslashes++;
+        }
+        return backslashes % 2 == 1;
+    }
+
+    /**
      * @param notation a match of {@link #GRADLE_ARES_1_NOTATION}
      * @return the name the notation is the value of: for a coordinate the name right before it, e.g. {@code ares1} of {@code def ares1 = '...'}, and for a
      *         {@code name} entry the name of the map or arguments it is in, e.g. {@code ares1} of {@code def ares1 = [name: '...']}; empty if there is none
      */
     private static Optional<String> valueName(String withoutComments, boolean[] noCode, MatchResult notation) {
-        int value = notation.group("coordinate") != null ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
-        if (value < 0) {
+        int bracket = notation.group("coordinate") != null ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
+        if (bracket < 0) {
             return Optional.empty();
+        }
+        // Parentheses around a value keep it, e.g. def ares1 = ('...').
+        int value = bracket;
+        while (value > Math.max(0, bracket - MAX_VALUE_DISTANCE) && !noCode[value - 1]
+                && (withoutComments.charAt(value - 1) == '(' || Character.isWhitespace(withoutComments.charAt(value - 1)))) {
+            value--;
         }
         Matcher name = GRADLE_VALUE_NAME.matcher(withoutComments).useTransparentBounds(true).region(Math.max(0, value - MAX_VALUE_DISTANCE), value);
         return name.find() ? Optional.of(name.group(1) != null ? name.group(1) : name.group(2)) : Optional.empty();

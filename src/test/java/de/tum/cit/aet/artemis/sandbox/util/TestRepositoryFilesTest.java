@@ -329,6 +329,11 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = [group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox']\\ndependencies { testImplementation ares1 }\\n||true",
             "ext { aresVersion = '2.2.1'\\n    libs = [ares: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'] }\\ndependencies { testImplementation libs.ares }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndependencies.add('testImplementation', 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies({ testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' })\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = ('de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation 'org.example:hint:1.0' }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:\\${hint}:1.0\" }\\n||false",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
