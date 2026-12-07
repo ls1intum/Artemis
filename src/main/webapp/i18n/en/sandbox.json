@@ -27,6 +27,7 @@
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
                 "testClassListNotFound": "The list of test classes in the policy file {{ path }} could not be checked.",
                 "notRepairable": "Artemis cannot repair an invalid, too large or unreadable policy file automatically. Fix the file in the tests repository or deactivate the Security Framework.",
+                "repairable": "Artemis can repair a missing policy file automatically. Click Repair to restore it from the repository history, or to generate a default one if the history has none.",
                 "unsupported": "Artemis cannot manage the sandbox of this test setup automatically:"
             },
             "misconfigured": {
@@ -65,10 +66,23 @@
             "addTestClasses": "Add missing test classes",
             "repair": "Repair",
             "deactivate": "Deactivate",
+            "policyParts": {
+                "codeExecutionSandbox": "Code execution sandbox",
+                "resourceAccessControl": "Resource access control",
+                "testBehaviourControl": "Test behaviour control"
+            },
+            "activateConfirmation": {
+                "header": "Activate the Security Framework?",
+                "message": "Activating adds one commit to the tests repository that creates the security policy. The template and solution builds then run again.",
+                "switchedOn": "Switched on",
+                "restore": "Artemis restores the last policy from the repository history, or generates a default one. Afterwards, check that the template and solution builds still succeed.",
+                "confirm": "Activate"
+            },
             "deactivateConfirmation": {
                 "header": "Deactivate the Security Framework?",
-                "message": "Deactivating creates a commit in the tests repository that deletes the security policy with all its settings, and the template and solution builds run again. This switches off the sandbox for student code and everything the policy configures for the tests, such as hidden-test scheduling, output handling and failure reporting. Ares features the tests use directly, such as @StrictTimeout, keep working. Hidden tests are then protected only by the test visibility settings of Artemis, not by Ares. Activating again restores the last policy from the repository history, or generates a default policy if none is found.",
-                "aresLibraryStays": "The tests also use other parts of Ares ({{ apis }}), so the Ares library stays in the build file.",
+                "message": "Deactivating adds one commit to the tests repository that deletes the security policy. The template and solution builds then run again.",
+                "switchedOff": "Switched off",
+                "reactivate": "Activating again restores the last policy from the repository history, or generates a default one.",
                 "confirm": "Deactivate"
             },
             "retry": "Retry",
@@ -78,7 +92,8 @@
             "noLongerSupportedSuffix": "(no longer supported)",
             "incompatibleSuffix": "(does not accept the policy)",
             "unverifiedSuffix": "(compatibility not verified)",
-            "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}"
+            "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}",
+            "versionsUnchecked": "Which versions accept the policy can only be checked once the policy file exists and is readable."
         }
     }
 }

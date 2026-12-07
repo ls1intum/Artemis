@@ -27,6 +27,7 @@
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
                 "testClassListNotFound": "Die Liste der Testklassen in der Richtliniendatei {{ path }} konnte nicht geprüft werden.",
                 "notRepairable": "Artemis kann eine ungültige, zu große oder unlesbare Richtliniendatei nicht automatisch reparieren. Korrigiere die Datei im Test-Repository oder deaktiviere das Security Framework.",
+                "repairable": "Artemis kann eine fehlende Richtliniendatei automatisch reparieren. Klicke auf Reparieren, um sie aus dem Verlauf des Repositorys wiederherzustellen oder, falls der Verlauf keine enthält, eine Standardrichtlinie zu erzeugen.",
                 "unsupported": "Artemis kann die Sandbox dieses Test-Aufbaus nicht automatisch verwalten:"
             },
             "misconfigured": {
@@ -65,10 +66,23 @@
             "addTestClasses": "Fehlende Testklassen hinzufügen",
             "repair": "Reparieren",
             "deactivate": "Deaktivieren",
+            "policyParts": {
+                "codeExecutionSandbox": "Codeausführungssandbox",
+                "resourceAccessControl": "Ressourcenzugriffskontrolle",
+                "testBehaviourControl": "Testverhaltenskontrolle"
+            },
+            "activateConfirmation": {
+                "header": "Security Framework aktivieren?",
+                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie anlegt. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "switchedOn": "Wird eingeschaltet",
+                "restore": "Artemis stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
+                "confirm": "Aktivieren"
+            },
             "deactivateConfirmation": {
                 "header": "Security Framework deaktivieren?",
-                "message": "Beim Deaktivieren wird ein Commit im Test-Repository erstellt, der die Sicherheitsrichtlinie mit allen ihren Einstellungen löscht, und die Builds der Vorlage und der Lösung laufen erneut. Damit werden die Sandbox für den Code der Studierenden und alles, was die Richtlinie für die Tests festlegt, abgeschaltet, etwa die Zeitsteuerung versteckter Tests, die Behandlung der Ausgabe und das Melden von Fehlern. Ares-Funktionen, die die Tests direkt verwenden, etwa @StrictTimeout, funktionieren weiter. Versteckte Tests schützen dann nur noch die Sichtbarkeitseinstellungen der Tests in Artemis, nicht Ares. Beim erneuten Aktivieren wird die letzte Richtlinie aus dem Verlauf des Repositorys wiederhergestellt oder eine Standardrichtlinie erzeugt, falls keine gefunden wird.",
-                "aresLibraryStays": "Die Tests verwenden außerdem andere Teile von Ares ({{ apis }}), daher bleibt die Ares-Bibliothek in der Build-Datei.",
+                "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie löscht. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "switchedOff": "Wird abgeschaltet",
+                "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
             },
             "retry": "Erneut versuchen",
@@ -78,7 +92,8 @@
             "noLongerSupportedSuffix": "(nicht mehr unterstützt)",
             "incompatibleSuffix": "(akzeptiert die Richtlinie nicht)",
             "unverifiedSuffix": "(Kompatibilität nicht geprüft)",
-            "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}"
+            "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}",
+            "versionsUnchecked": "Die Kompatibilität der Versionen lässt sich erst prüfen, wenn die Richtliniendatei vorhanden und lesbar ist."
         }
     }
 }
