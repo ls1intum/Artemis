@@ -56,6 +56,31 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void numberSlides_keepsABlockThatTwoSlidesOfAShortDeckShareForTheRepeatsToKeepOneCopy() {
+        String code = "for (int i = 0; i < arr.length; i++) {\nif (arr[i] == target) {\nreturn i;";
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Linear search\n" + code, "Linear search\n" + code + "\nreturn -1;", "Binary search halves the range"));
+
+        assertThat(lines).filteredOn(line -> line.text().equals("return i;")).extracting(MaterialLine::id).containsExactly("p1.4", "p2.4");
+        assertThat(HyperionQuizQuestionPoolMaterial.repeats(lines)).containsOnlyKeys("p1.1", "p1.2", "p1.3", "p1.4").containsValue(2);
+    }
+
+    @Test
+    void numberSlides_keepsLinesThatDifferOnlyInANumberThatDoesNotFollowThePages() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Timeout: 100 ms", "Timeout: 200 ms", "Timeout: 300 ms"));
+
+        assertThat(lines).extracting(MaterialLine::text).containsExactly("Timeout: 100 ms", "Timeout: 200 ms", "Timeout: 300 ms");
+    }
+
+    @Test
+    void numberSlides_dropsAFooterWhosePageNumberIsOnItsLineOnSomePagesAndOnALineOfItsOwnOnOthers() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial
+                .numberSlides(List.of("Mocks\nSlide 3 of 40 · 2025", "Stubs\nSlide of · 2025\n4", "Spies\nSlide 5 of 40 · 2025", "Fakes\nSlide 6 of 40 · 2025"));
+
+        assertThat(lines).extracting(MaterialLine::text).containsExactly("Mocks", "Stubs", "Spies", "Fakes");
+    }
+
+    @Test
     void numberSlides_dropsARunningHeaderButKeepsLinesThatRecurInsideOrCloseTheirPages() {
         List<String> titles = List.of("Throwing", "Catching", "Checked", "Unchecked", "Custom", "Propagating", "Finally", "Resources", "Lambdas", "Streams");
         List<String> pages = new ArrayList<>();
@@ -115,6 +140,13 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void render_keepsTheIdAndAPrefixOfAFirstLineThatAloneExceedsTheBudget() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberText("A".repeat(100) + "\nSecond line");
+
+        assertThat(HyperionQuizQuestionPoolMaterial.render(lines, 21, Map.of())).isEqualTo("[l1] " + "A".repeat(15));
+    }
+
+    @Test
     void render_showsARunOfLinesWithTheSameNoteAsOneMarkerLine() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Search\nfor (int i = 0; i < n; i++) {\nif (a[i] == x) {\nreturn i;\nNew line"));
 
@@ -132,6 +164,14 @@ class HyperionQuizQuestionPoolMaterialTest {
         assertThat(HyperionQuizQuestionPoolMaterial.repeats(lines))
                 .containsExactlyInAnyOrderEntriesOf(Map.of("p2.1", 3, "p2.2", 3, "p2.3", 3, "p2.4", 3, "p9.2", 3, "p9.3", 3, "p9.4", 3));
         assertThat(HyperionQuizQuestionPoolMaterial.screenedOut(null, lines)).containsEntry("p9.2", "repeat of page 3").containsEntry("p2.2", "repeat of page 3");
+    }
+
+    @Test
+    void repeats_tellsBlocksApartThatDifferOnlyInTheCaseOfAnIdentifier() {
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(
+                List.of("Constants\nint limit = read();\nif (limit < 0) {\nreturn DEFAULT_VALUE;", "Fields\nint limit = read();\nif (limit < 0) {\nreturn default_value;"));
+
+        assertThat(HyperionQuizQuestionPoolMaterial.repeats(lines)).isEmpty();
     }
 
     @Test

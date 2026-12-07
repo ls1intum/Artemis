@@ -39,7 +39,10 @@ import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
  */
 final class HyperionQuizQuestionPoolMaterial {
 
-    /** Pages from which on a line counts as boilerplate when it repeats on more than half of them, such as a footer or a copyright notice. */
+    /**
+     * Pages from which on a line counts as boilerplate when it repeats on more than half of them, such as a footer or a copyright notice; a line
+     * must occur on at least that many pages, so that a block two slides of a short deck share stays for {@link #repeats} to keep one copy of.
+     */
     private static final int MIN_PAGES_FOR_BOILERPLATE = 3;
 
     /**
@@ -136,17 +139,16 @@ final class HyperionQuizQuestionPoolMaterial {
     /**
      * Numbers the text of a PDF, given page by page. Lines are numbered per page from 1, counting only the lines that are kept: empty lines,
      * bare page numbers and boilerplate are dropped, and image placeholders are removed. Boilerplate, in a deck of at least three pages, is a
-     * line that occurs on more than half of the pages, that occurs without its numbers on at least four in five pages, such as a footer with
-     * the page number, or that is a running header, see {@link #runningHeaders}.
+     * line that occurs on more than half of the pages and on at least three, a footer with the page number (see {@link #numberedFooters}), or a
+     * running header, see {@link #runningHeaders}.
      *
      * @param pageTexts the text of every page, in page order
      * @return the numbered lines
      */
     static List<MaterialLine> numberSlides(List<String> pageTexts) {
         List<List<String>> pages = pageTexts.stream().map(HyperionQuizQuestionPoolMaterial::cleanLines).toList();
-        Set<String> repeated = repeatedOn(pages, HyperionQuizQuestionPoolMaterial::comparable, count -> count * 2 > pages.size());
-        Set<String> repeatedWithoutNumbers = repeatedOn(pages, HyperionQuizQuestionPoolMaterial::withoutNumbers,
-                count -> count * 100 >= pages.size() * MIN_PERCENT_FOR_NUMBERED_BOILERPLATE);
+        Set<String> repeated = repeatedOn(pages, HyperionQuizQuestionPoolMaterial::comparable, count -> count >= MIN_PAGES_FOR_BOILERPLATE && count * 2 > pages.size());
+        Set<String> repeatedWithoutNumbers = numberedFooters(pages);
         Predicate<String> boilerplate = line -> PAGE_NUMBER.matcher(line).matches() || repeated.contains(comparable(line)) || repeatedWithoutNumbers.contains(withoutNumbers(line));
         Set<String> runningHeaders = runningHeaders(pages.stream().map(page -> page.stream().filter(boilerplate.negate()).toList()).toList());
         List<MaterialLine> lines = new ArrayList<>();
@@ -276,7 +278,8 @@ final class HyperionQuizQuestionPoolMaterial {
             for (int start = 0; start + MIN_REPEATED_BLOCK_LINES <= page.size(); start++) {
                 List<MaterialLine> block = page.subList(start, start + MIN_REPEATED_BLOCK_LINES);
                 if (block.stream().mapToLong(line -> line.text().codePoints().filter(Character::isLetterOrDigit).count()).sum() >= MIN_REPEATED_BLOCK_CHARACTERS) {
-                    String text = block.stream().map(line -> comparable(line.text())).collect(Collectors.joining("\n"));
+                    // compared with their case, since code such as DEFAULT_VALUE and default_value names different things
+                    String text = block.stream().map(line -> collapsed(line.text())).collect(Collectors.joining("\n"));
                     copiesByText.computeIfAbsent(text, key -> new ArrayList<>()).add(block);
                 }
             }
@@ -416,7 +419,8 @@ final class HyperionQuizQuestionPoolMaterial {
      * Renders lines as a prompt shows them, one per line with its ID in brackets, such as {@code [p14.16] Arrange, act, assert}, within a
      * character budget. A run of consecutive lines of one page with the same note is shown as one marker line instead, such as
      * {@code [p5.1–p5.4] [not assessable] repeat of page 12}. Whole pages (or paragraphs) are taken in order as long as they fit, so a prompt
-     * never ends in the middle of a page; only a first page that alone exceeds the budget is cut, after its last line that fits.
+     * never ends in the middle of a page; only a first page that alone exceeds the budget is cut, after its last line that fits, or inside its
+     * first line, which keeps its ID, when not even that fits.
      *
      * @param lines         the numbered lines
      * @param maxCharacters the most characters the rendered material may take
@@ -443,6 +447,9 @@ final class HyperionQuizQuestionPoolMaterial {
                         rendered.add(line);
                         used += line.length() + 1;
                     }
+                    if (rendered.isEmpty()) {
+                        rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
+                    }
                 }
                 break;
             }
@@ -451,6 +458,15 @@ final class HyperionQuizQuestionPoolMaterial {
             index = end;
         }
         return String.join("\n", rendered);
+    }
+
+    /** The first characters of a text, at most the given number, without cutting a character that takes two chars apart. */
+    private static String prefixOf(String text, int length) {
+        if (text.length() <= length) {
+            return text;
+        }
+        int end = Character.isLowSurrogate(text.charAt(length)) ? length - 1 : length;
+        return text.substring(0, Math.max(0, end));
     }
 
     /** The lines grouped by page (or paragraph), in order. */
@@ -538,6 +554,58 @@ final class HyperionQuizQuestionPoolMaterial {
     }
 
     /**
+     * The footers with the page number of a deck, in {@link #withoutNumbers} form: lines that occur without their numbers on at least
+     * {@link #MIN_PERCENT_FOR_NUMBERED_BOILERPLATE} percent of the pages of a deck of at least {@link #MIN_PAGES_FOR_BOILERPLATE} pages, and whose
+     * numbers follow the pages: of the occurrences with the same count of numbers, each number either stays the same, such as a year, or grows
+     * with the page, so that it minus the index of its page stays the same. Lines that differ in a number that does not follow the pages, such as
+     * {@code Timeout: 100 ms} and {@code Timeout: 200 ms}, are no footer and stay unless they repeat exactly.
+     *
+     * @param pages the lines of every page
+     */
+    private static Set<String> numberedFooters(List<List<String>> pages) {
+        Set<String> candidates = repeatedOn(pages, HyperionQuizQuestionPoolMaterial::withoutNumbers, count -> count * 100 >= pages.size() * MIN_PERCENT_FOR_NUMBERED_BOILERPLATE);
+        if (candidates.isEmpty()) {
+            return candidates;
+        }
+        // the numbers of every occurrence of a candidate by the candidate and the count of its numbers, each with the index of its page
+        Map<String, Map<Integer, List<NumberedOccurrence>>> occurrences = new HashMap<>();
+        for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+            for (String line : pages.get(pageIndex)) {
+                String form = withoutNumbers(line);
+                if (candidates.contains(form)) {
+                    List<Integer> numbers = STANDALONE_NUMBER.matcher(line).results().map(match -> Integer.valueOf(match.group())).toList();
+                    occurrences.computeIfAbsent(form, key -> new HashMap<>()).computeIfAbsent(numbers.size(), count -> new ArrayList<>())
+                            .add(new NumberedOccurrence(pageIndex, numbers));
+                }
+            }
+        }
+        return candidates.stream().filter(form -> occurrences.get(form).values().stream().allMatch(HyperionQuizQuestionPoolMaterial::numbersFollowThePages))
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * One occurrence of a line on a page, with its standalone numbers.
+     *
+     * @param pageIndex the index of the page
+     * @param numbers   the standalone numbers of the line, in order
+     */
+    private record NumberedOccurrence(int pageIndex, List<Integer> numbers) {
+    }
+
+    /** Whether every number of occurrences with the same count of numbers stays the same or grows with the page, see {@link #numberedFooters}. */
+    private static boolean numbersFollowThePages(List<NumberedOccurrence> occurrences) {
+        for (int position = 0; position < occurrences.getFirst().numbers().size(); position++) {
+            int index = position;
+            boolean same = occurrences.stream().map(occurrence -> occurrence.numbers().get(index)).distinct().count() == 1;
+            boolean followsThePages = occurrences.stream().map(occurrence -> occurrence.numbers().get(index) - occurrence.pageIndex()).distinct().count() == 1;
+            if (!same && !followsThePages) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * The running headers of a deck of at least {@link #MIN_PAGES_FOR_BOILERPLATE} pages, in {@link #comparable} form: lines with a letter or
      * digit on at least that many pages and on {@link #MIN_PERCENT_FOR_RUNNING_HEADER} percent of the pages that stand first or last on their
      * page in at least {@link #MIN_PERCENT_AT_PAGE_EDGE} percent of their occurrences, such as a section title above every slide of the
@@ -586,7 +654,12 @@ final class HyperionQuizQuestionPoolMaterial {
 
     /** A line in the form repeated lines are compared in: lower case, whitespace collapsed. */
     private static String comparable(String line) {
-        return WHITESPACE.matcher(line.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();
+        return collapsed(line.toLowerCase(Locale.ROOT));
+    }
+
+    /** A line with its whitespace collapsed and its case kept. */
+    private static String collapsed(String line) {
+        return WHITESPACE.matcher(line).replaceAll(" ").strip();
     }
 
     /** A line in the form footers with page numbers are compared in: as {@link #comparable}, without standalone numbers. */
