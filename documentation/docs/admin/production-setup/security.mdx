@@ -2,7 +2,7 @@
 id: security
 title: Security
 sidebar_label: Security
-last_reviewed: 2026-11-28
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -83,10 +83,17 @@ Build agents clone repositories from the core nodes. A clone is only served when
 <Callout variant={CalloutVariant.info}>
     **1. SSH keys — recommended, self-configuring.** Set `artemis.version-control.build-agent-use-ssh: true` on the
     build agents *and* on every core node, plus `ssh-template-clone-url` and `ssh-private-key-folder-path` on the
-    agents. Each agent then generates a 4096-bit RSA key pair at startup, creating the key folder if it does not exist,
-    keeps the private key on its own disk and publishes only the public key to the cluster. There is nothing to
-    distribute, rotate or keep in sync: an agent that is replaced generates a new pair and the old one stops being
-    accepted the moment the agent leaves the cluster.
+    agents. Each agent then generates an ECDSA key pair on the curve P-521 at startup, creates the key folder if needed
+    and writes its private key to `artemis-build-agent-ecdsa-p521` in that folder. It uses this identity for Git and
+    publishes only the public key to the cluster. Restrict the key folder to the account running the agent, including
+    inherited permissions on Windows. A replacement agent generates its own pair. The cluster stops accepting the old
+    public key when the old agent leaves.
+
+    Versions up to 10.8 wrote an RSA key to `id_rsa`, and builds from the development of 10.9 wrote an Ed25519 key to
+    `artemis-build-agent-ed25519`. An agent leaves such a file in the key folder and does not use it, so you can
+    delete it after the upgrade. A core node accepts the key that an agent registered, whatever its type. This also
+    holds for core nodes of earlier versions, so the type of the key does not restrict the order in which you upgrade
+    agents and core nodes.
 
     **2. Build job clone tokens — the automatic fallback, also self-configuring.** Used over HTTPS whenever
     `build-agent-use-ssh` is `false`. **Requires no configuration whatsoever.** A token is minted when a build job is
@@ -291,6 +298,12 @@ uses. Docker applies a subnet only when it creates a network, so run `docker com
     the credential pair stays, because Jenkins is not an Artemis build agent and has neither a key nor a build job.
 </Callout>
 
+#### Key types of users
+
+Users can add ECDSA keys on the curves P-384 and P-521 and RSA keys with at least 3072 bits. Artemis refuses every other key, for example Ed25519 keys, ECDSA keys on P-256, shorter RSA keys, DSA keys and security keys (`sk-...`). It also refuses certificates, whatever key they name: a user can only authenticate with a public key, so the holder of a certificate adds the public key itself. The settings page tells users to create an ECDSA key on P-521 with `ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis`. Keys of other types that users added earlier keep working, so that nobody loses access without a reason.
+
+If you want to stop these earlier keys, switch off the feature toggle **Git over SSH with key types that can no longer be added** under Administration > Feature Toggles. It is on by default. While it is off, a user whose SSH key could no longer be added cannot authenticate over SSH and uses HTTPS with a token instead, or adds a key of an accepted type. Artemis sends the SSH client a notice with a link to the credentials settings. The client can still offer another key in the same connection. Keys of the accepted types are never affected. The toggle is read for every SSH authentication, so it takes effect on all nodes at once and needs no restart. Sessions that are already open are not closed. It does not apply to build agents, whose keys are managed as described above.
+
 #### Host key of the SSH server
 
 A build agent that clones over SSH checks the host key of the core node. It reads the SHA-256 fingerprints that the core node publishes at `api/localvc/public/ssh-fingerprints` (the same values that users see on the page for SSH keys) and compares the fingerprint of the key it is shown with them. The agent reaches the endpoint at `artemis.version-control.url`, below the path of that URL if it has one. It reads the fingerprints only over `https`: with an `http` URL it does not ask for them at all, as fingerprints from an unprotected channel would prove nothing, and treats them as not readable (see the table below). It keeps the fingerprints for five minutes and reads them again before it refuses a key, so a host key that you replaced on the core nodes is accepted without restarting the agents. The endpoint lists every host key of the core node, also several keys of one algorithm, so you can add the new key before you remove the old one. A core node keeps what it has read from its key files for 30 seconds, so a key that you add or remove is published within that time. Whether the SSH server itself presents a changed key without a restart depends on the setting: with a directory as `ssh-host-key-path` it reads the key files for every SSH session, with a single key file it keeps that key until it restarts, so restart the core node after you replace that file. An agent that cannot read the fingerprints does not ask again for 30 seconds and logs one warning in that time.
@@ -305,6 +318,20 @@ If the fingerprint is none of the published ones, the clone fails and the log of
 | `required` | The clone fails. |
 
 The table applies when the agent has no fingerprints cached. Fingerprints that the agent read before stay valid when a later refresh fails, also after the five minutes: while the core node cannot be reached, a key from the cached list is still accepted in both modes, and another key is refused in both modes. Use `required` once every agent reaches the endpoint over `https`. With several core nodes behind a load balancer, give all of them the same host key (`artemis.version-control.ssh-host-key-path`), otherwise the agent sees fingerprints of different nodes.
+
+#### Key exchange methods of the SSH server
+
+The SSH server offers a fixed list of key exchange methods. Of the methods that a client and the server both support, the one that the client lists first is used. The list is part of the server and has no setting.
+
+| Kind | Methods |
+|------|---------|
+| Hybrid: ML-KEM or sntrup761 combined with an elliptic curve | `mlkem768x25519-sha256`, `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com`, `mlkem1024nistp384-sha384`, `mlkem768nistp256-sha256` |
+| Elliptic-curve Diffie-Hellman on P-384 and P-521 | `ecdh-sha2-nistp384`, `ecdh-sha2-nistp521` |
+| Diffie-Hellman with 3072 bits or more | `diffie-hellman-group15-sha512`, `diffie-hellman-group16-sha512`, `diffie-hellman-group17-sha512`, `diffie-hellman-group18-sha512` |
+
+OpenSSH 9.0 or newer uses a hybrid method without any setting, and so do the build agents. An older OpenSSH client uses `ecdh-sha2-nistp384`. The server does not offer `curve25519-sha256`, `curve448-sha512`, `ecdh-sha2-nistp256`, `diffie-hellman-group14-sha256` and `diffie-hellman-group-exchange-sha256`.
+
+A client that supports none of the listed methods cannot connect and reports that it found no matching key exchange method. This also happens when the SSH configuration of a user allows only a method that the server does not offer. The user then updates the client or removes that restriction, or uses HTTPS with a token instead. To see which method a client uses, connect with `ssh -v` and look for the line that starts with `kex: algorithm`.
 
 ### Database Credentials
 

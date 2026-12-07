@@ -88,6 +88,7 @@ import de.tum.cit.aet.artemis.globalsearch.dto.searchableentity.ExerciseSearchab
 import de.tum.cit.aet.artemis.globalsearch.service.SearchableEntityWeaviateService;
 import de.tum.cit.aet.artemis.globalsearch.service.WeaviateService;
 import de.tum.cit.aet.artemis.quiz.domain.AnswerOption;
+import de.tum.cit.aet.artemis.quiz.domain.DragAndDropMapping;
 import de.tum.cit.aet.artemis.quiz.domain.DragAndDropQuestion;
 import de.tum.cit.aet.artemis.quiz.domain.DragItem;
 import de.tum.cit.aet.artemis.quiz.domain.DropLocation;
@@ -1166,6 +1167,43 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void reevaluationReplacesAnUploadedPictureAndCorrectsItsDropLocation() throws Exception {
+        QuizExercise quiz = createQuizOnServer(ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), QuizMode.SYNCHRONIZED);
+        DragAndDropQuestion question = (DragAndDropQuestion) quiz.getQuizQuestions().stream().filter(DragAndDropQuestion.class::isInstance).findFirst().orElseThrow();
+        DragItem picture = question.getDragItems().get(1);
+        Path oldPicture = new FileSystemLocation.DragItem(picture.getPictureFilePath()).path();
+        assertThat(oldPicture).isRegularFile();
+        DragAndDropMapping oldMapping = question.getCorrectMappings().stream().filter(mapping -> mapping.getDragItem().getId().equals(picture.getId())).findFirst().orElseThrow();
+        DropLocation oldLocation = oldMapping.getDropLocation();
+        DropLocation correctedLocation = question.getDropLocations().getFirst();
+        DropLocation removedLocation = question.getDropLocations().getLast();
+        oldLocation.setInvalid(true);
+        question.removeDropLocation(removedLocation);
+        question.removeCorrectMapping(oldMapping);
+        question.addCorrectMapping(new DragAndDropMapping().dragItem(picture).dropLocation(correctedLocation));
+        question.setScoringType(ScoringType.PROPORTIONAL_WITHOUT_PENALTY);
+        byte[] bytes = { 1, 2, 3 };
+        var replacement = new MockMultipartFile("files", "corrected.png", MediaType.IMAGE_PNG_VALUE, bytes);
+        picture.setPictureFilePath(replacement.getOriginalFilename());
+
+        reevalQuizExerciseWithFiles(quiz, quiz.getId(), List.of(replacement), OK);
+
+        QuizExercise savedQuiz = quizExerciseTestRepository.findByIdWithQuestionsAndCategoriesAndBatchesElseThrow(quiz.getId());
+        DragAndDropQuestion saved = (DragAndDropQuestion) savedQuiz.getQuizQuestions().stream().filter(q -> q.getId().equals(question.getId())).findFirst().orElseThrow();
+        assertThat(saved.getScoringType()).isEqualTo(ScoringType.PROPORTIONAL_WITHOUT_PENALTY);
+        assertThat(saved.getDropLocations()).extracting(DropLocation::getId).doesNotContain(removedLocation.getId());
+        assertThat(saved.getDropLocations()).filteredOn(location -> location.getId().equals(oldLocation.getId())).singleElement().matches(DropLocation::isInvalid);
+        assertThat(saved.getCorrectMappings()).filteredOn(mapping -> mapping.getDragItem().getId().equals(picture.getId())).singleElement().satisfies(mapping -> {
+            assertThat(mapping.getDropLocation().getId()).isEqualTo(correctedLocation.getId());
+            String filename = mapping.getDragItem().getPictureFilePath();
+            assertThat(filename).endsWith("_corrected.png").doesNotContain("/");
+            assertThat(new FileSystemLocation.DragItem(filename).path()).hasBinaryContent(bytes);
+        });
+        assertThat(oldPicture).doesNotExist();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void testCreateQuizExercise_CopyExistingBackground() throws Exception {
         // Create and save initial quiz with DnD background
         QuizExercise initialQuiz = createQuizOnServer(ZonedDateTime.now().plusHours(5), null, QuizMode.SYNCHRONIZED);
@@ -1258,7 +1296,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
-    void testEvaluateTestExamQuizIsRejected() throws Exception {
+    void testEvaluatePracticeExamQuizIsRejected() throws Exception {
         var quizExercise = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
         var quizSubmission = QuizExerciseFactory.generateSubmissionForThreeQuestions(quizExercise, 1, true, ZonedDateTime.now().minusHours(3));
         var submission = participationUtilService.addSubmission(quizExercise, quizSubmission, TEST_PREFIX + "student1");
@@ -1276,7 +1314,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
     void testGetExamQuizReportsWhetherItCanBeEvaluated() throws Exception {
         var endedExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2));
         var runningExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1));
-        var endedTestExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
+        var endedPracticeExamQuiz = quizExerciseUtilService.createAndSaveEnrolledExamQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2), true);
         var endedCourseQuiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(5), ZonedDateTime.now().minusHours(2),
                 QuizMode.SYNCHRONIZED);
         var runningCourseQuiz = quizExerciseUtilService.createAndSaveEnrolledQuiz(TEST_PREFIX, ZonedDateTime.now().minusHours(1), ZonedDateTime.now().plusHours(1),
@@ -1284,7 +1322,7 @@ class QuizExerciseIntegrationTest extends AbstractQuizExerciseIntegrationTest {
 
         assertThat(canBeEvaluated(endedExamQuiz)).as("exam over").isTrue();
         assertThat(canBeEvaluated(runningExamQuiz)).as("exam still running").isFalse();
-        assertThat(canBeEvaluated(endedTestExamQuiz)).as("test exam").isFalse();
+        assertThat(canBeEvaluated(endedPracticeExamQuiz)).as("test exam").isFalse();
         assertThat(canBeEvaluated(endedCourseQuiz)).as("course quiz over").isTrue();
         assertThat(canBeEvaluated(runningCourseQuiz)).as("course quiz still running").isFalse();
     }

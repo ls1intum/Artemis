@@ -282,6 +282,33 @@ class TestRepositoryResourceIntegrationTest extends AbstractProgrammingIntegrati
         assertThat(userUtilService.getUserByLogin(TEST_PREFIX + "instructor1").getName()).isEqualTo(testRepoCommits.getFirst().getAuthorIdent().getName());
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testWriteOperations_afterCourseEnd_areForbiddenButReadingWorks() throws Exception {
+        programmingExerciseRepository.save(programmingExercise);
+        Course course = programmingExercise.getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        String baseUrl = "/api/programming/programming-exercises/" + programmingExercise.getId() + "/test-repository";
+        var params = new LinkedMultiValueMap<String, String>();
+        params.add("file", "fileAfterCourseEnd");
+
+        course.setEndDate(ZonedDateTime.now().minusMinutes(1));
+        courseRepository.save(course);
+
+        request.postWithoutResponseBody(baseUrl + "/file", HttpStatus.FORBIDDEN, params);
+        request.put(baseUrl + "/files?commit=false", getFileSubmissions(), HttpStatus.FORBIDDEN);
+        request.postWithoutLocation(baseUrl + "/commit", null, HttpStatus.FORBIDDEN, null);
+        request.postWithoutLocation(baseUrl + "/reset", null, HttpStatus.FORBIDDEN, null);
+        assertThat(Path.of(testRepo.workingCopyPath().toFile() + "/fileAfterCourseEnd")).doesNotExist();
+
+        // Reading is not affected by the course end
+        assertThat(request.getMap(baseUrl + "/files", HttpStatus.OK, String.class, FileType.class)).isNotEmpty();
+
+        // Extending the course end opens the repository again
+        course.setEndDate(ZonedDateTime.now().plusDays(1));
+        courseRepository.save(course);
+        request.postWithoutResponseBody(baseUrl + "/file", HttpStatus.OK, params);
+    }
+
     private List<FileSubmission> getFileSubmissions() {
         List<FileSubmission> fileSubmissions = new ArrayList<>();
         FileSubmission fileSubmission = new FileSubmission();

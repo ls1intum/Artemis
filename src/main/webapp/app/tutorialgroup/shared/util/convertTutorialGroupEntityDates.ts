@@ -131,6 +131,7 @@ export function convertTutorialGroupSummaryArrayDatesFromServer(tutorialGroups: 
         tutorialGroup.teachingAssistantImageUrl = summary.teachingAssistantImageUrl;
         tutorialGroup.courseTitle = summary.courseTitle;
         tutorialGroup.averageAttendance = summary.averageAttendance;
+        tutorialGroup.attendancePercentage = summary.attendancePercentage;
         tutorialGroup.tutorialGroupSchedule = summary.tutorialGroupSchedule ? convertTutorialGroupSummarySchedule(summary.tutorialGroupSchedule) : undefined;
         tutorialGroup.tutorialGroupSessions = summary.tutorialGroupSessions?.map(convertTutorialGroupSummarySession);
         tutorialGroup.nextSession = summary.nextSession ? convertTutorialGroupSummarySession(summary.nextSession) : undefined;

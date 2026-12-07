@@ -86,11 +86,14 @@ export const gitClient = new GitClient();
 export enum SshEncryptionAlgorithm {
     rsa = 'RSA',
     ed25519 = 'ED25519',
+    ecdsa = 'ECDSA',
 }
 
+// The RSA key has 4096 bits and the ECDSA key is on P-521, so both can be added. The Ed25519 key cannot.
 export const SSH_KEY_NAMES = {
     [SshEncryptionAlgorithm.rsa]: 'artemis_playwright_rsa',
     [SshEncryptionAlgorithm.ed25519]: 'artemis_playwright_ed25519',
+    [SshEncryptionAlgorithm.ecdsa]: 'artemis_playwright_ecdsa',
 };
 
 export const SSH_KEYS_PATH = path.join(process.cwd(), 'ssh-keys');

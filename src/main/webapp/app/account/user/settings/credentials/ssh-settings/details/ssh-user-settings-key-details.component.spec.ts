@@ -13,11 +13,12 @@ import dayjs from 'dayjs/esm';
 import { AlertService } from 'app/foundation/service/alert.service';
 import { SshUserSettingsKeyDetailsComponent } from 'app/account/user/settings/credentials/ssh-settings/details/ssh-user-settings-key-details.component';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { ECDSA_P521, ECDSA_P521_CERTIFICATE, ED25519, RSA_2048, RSA_4096 } from 'test/helpers/sample/ssh-public-keys';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsKeyDetailsComponent>;
     let comp: SshUserSettingsKeyDetailsComponent;
-    const mockKey = 'mock-key';
+    const mockKey = ECDSA_P521;
     const invalidKeyFormat = 'invalidKeyFormat';
     const keyNotAccepted = 'keyNotAccepted';
     const mockedUserSshKeys = {
@@ -80,7 +81,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        comp.displayedSshKey = mockKey;
+        comp.displayedSshKey.set(mockKey);
         comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
         comp.displayedKeyLabel = 'label';
         comp.validateExpiryDate();
@@ -103,7 +104,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).not.toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        comp.displayedSshKey = mockKey;
+        comp.displayedSshKey.set(mockKey);
         comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
         comp.displayedKeyLabel = 'label';
         comp.validateExpiryDate();
@@ -115,17 +116,106 @@ describe('SshUserSettingsComponent', () => {
         expect(router.navigate).not.toHaveBeenCalled();
     });
 
-    it.each([{ errorKey: 'keyExpiryDateInPast' }, { errorKey: 'tooManyKeys' }])('should show the message of the error $errorKey', ({ errorKey }) => {
-        sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
-        comp.ngOnInit();
-        comp.displayedSshKey = mockKey;
-        comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
-        comp.displayedKeyLabel = 'label';
+    it.each(['keyExpiryDateInPast', 'tooManyKeys', 'certificateNotAccepted', 'keyTypeNotAccepted', 'rsaKeyTooShort', 'keyTooLong'])(
+        'should show the message of the error %s',
+        (errorKey) => {
+            sshServiceMock.addNewSshPublicKey.mockReturnValue(throwError(() => new HttpErrorResponse({ error: { errorKey }, status: 400 })));
+            comp.ngOnInit();
+            comp.displayedSshKey.set(mockKey);
+            comp.displayedExpiryDate.set(dayjs().add(1, 'day'));
+            comp.displayedKeyLabel = 'label';
 
-        comp.saveSshKey();
+            comp.saveSshKey();
 
-        expect(alertServiceMock.error).toHaveBeenCalledWith(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
-        expect(router.navigate).not.toHaveBeenCalled();
+            expect(alertServiceMock.error).toHaveBeenCalledWith(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
+            expect(router.navigate).not.toHaveBeenCalled();
+        },
+    );
+
+    describe('key hint', () => {
+        beforeEach(() => {
+            comp.ngOnInit();
+        });
+
+        it('should always advise on the key type, and show a hint and not let the key be saved while its type or size is not accepted', async () => {
+            const query = (testId: string) => fixture.nativeElement.querySelector(`[data-testid="${testId}"]`);
+            // Typed like a user does: the component is OnPush, so only an event from its own template marks it for a check.
+            const paste = async (key: string) => {
+                const field: HTMLTextAreaElement = query('sshKeyField');
+                field.value = key;
+                field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: key }));
+                await fixture.whenStable();
+                fixture.detectChanges();
+            };
+            fixture.detectChanges();
+            const saveDisabled = () => fixture.debugElement.query(By.css('[data-testid="saveSshKeyButton"]')).componentInstance.disabled();
+            expect(query('sshKeyTypeAdvice')).not.toBeNull();
+            expect(query('sshCertificateHint')).toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+
+            const keyField: HTMLTextAreaElement = query('sshKeyField');
+            expect(keyField.getAttribute('aria-invalid')).toBeNull();
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice');
+
+            keyField.value = 'ecdsa-sha2-nistp521 A';
+            keyField.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 'A' }));
+            await fixture.whenStable();
+            expect(query('sshInvalidKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+            keyField.dispatchEvent(new Event('blur'));
+            await fixture.whenStable();
+            expect(query('sshInvalidKeyHint')).not.toBeNull();
+
+            await paste(ED25519);
+            expect(query('sshKeyTypeHint')).not.toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+            // The hint is tied to the field, so that assistive technology announces it with the field.
+            expect(keyField.getAttribute('aria-invalid')).toBe('true');
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice ssh-key-hint');
+            expect(query('sshKeyTypeHint').id).toBe('ssh-key-hint');
+
+            await paste(ECDSA_P521.padEnd(1001, 'c'));
+            expect(query('sshKeyTooLongHint')).not.toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(`${ECDSA_P521}\n${ED25519}`);
+            expect(query('sshInvalidKeyHint')).not.toBeNull();
+            expect(query('sshKeyTooLongHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            // Blank space is no key. There is nothing to say about it, but nothing to save either.
+            await paste('  \n ');
+            expect(query('sshInvalidKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(ECDSA_P521_CERTIFICATE);
+            expect(query('sshCertificateHint')).not.toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(RSA_2048);
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(query('sshRsaKeyHint')).not.toBeNull();
+            expect(saveDisabled()).toBe(true);
+
+            await paste(RSA_4096);
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(false);
+
+            await paste(`${ECDSA_P521}\r\n`);
+            expect(query('sshCertificateHint')).toBeNull();
+            expect(query('sshInvalidKeyHint')).toBeNull();
+            expect(query('sshKeyTooLongHint')).toBeNull();
+            expect(query('sshKeyTypeHint')).toBeNull();
+            expect(query('sshRsaKeyHint')).toBeNull();
+            expect(saveDisabled()).toBe(false);
+            expect(keyField.getAttribute('aria-invalid')).toBeNull();
+            expect(keyField.getAttribute('aria-describedby')).toBe('ssh-key-type-advice');
+        });
     });
 
     describe('expiry date', () => {
@@ -250,7 +340,7 @@ describe('SshUserSettingsComponent', () => {
         });
 
         it('should render the picker with the required state and disable saving until the date is valid', () => {
-            comp.displayedSshKey = mockKey;
+            comp.displayedSshKey.set(mockKey);
             comp.selectedOption = 'useExpiration';
             fixture.detectChanges();
 
@@ -283,7 +373,7 @@ describe('SshUserSettingsComponent', () => {
         comp.ngOnInit();
         expect(sshServiceMock.getSshPublicKey).toHaveBeenCalled();
         expect(comp.isLoading()).toBe(false);
-        expect(comp.displayedSshKey).toEqual(mockKey);
+        expect(comp.displayedSshKey()).toEqual(mockKey);
         comp.goBack();
         expect(router.navigate).toHaveBeenCalledWith(['/user-settings/credentials']);
     });
@@ -291,25 +381,25 @@ describe('SshUserSettingsComponent', () => {
     it('should detect Windows', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ed25519.pub | clip');
+        expect(comp.copyInstructions()).toBe('cat ~/.ssh/id_ecdsa_artemis.pub | clip');
     });
 
     it('should detect MacOS', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('pbcopy < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect Linux', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('xclip -selection clipboard < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect Android', () => {
         vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 10; Pixel 3)');
         comp.ngOnInit();
-        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ed25519.pub');
+        expect(comp.copyInstructions()).toBe('termux-clipboard-set < ~/.ssh/id_ecdsa_artemis.pub');
     });
 
     it('should detect iOS', () => {

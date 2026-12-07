@@ -56,6 +56,18 @@ describe('TumAetUiRadioButtonComponent', () => {
         expect(input().getAttribute('aria-label')).toBe('Option A');
     });
 
+    it('uses the parent’s checked state when options change in quick succession', () => {
+        fixture.componentRef.setInput('checked', true);
+        fixture.detectChanges();
+        expect(input().checked).toBe(true);
+        expect(input().hasAttribute('id')).toBe(false);
+
+        component.writeValue('a');
+        fixture.componentRef.setInput('checked', false);
+        fixture.detectChanges();
+        expect(input().checked).toBe(false);
+    });
+
     it('does not emit selected when disabled', () => {
         const onClickSpy = vi.fn();
         component.selected.subscribe(onClickSpy);
