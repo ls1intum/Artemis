@@ -168,8 +168,7 @@
                     "outdatedHint": "Für eine frühere Version des Vorlesungsmaterials geschrieben. Prüfe die Frage anhand der aktuellen Folien.",
                     "showSlide": "Folie anzeigen",
                     "slide": "Folie {{ pages }}",
-                    "slides": "Folien {{ pages }}",
-                    "slideOutdated": "Die Folien haben sich geändert, seit diese Frage geschrieben wurde; die Seite passt daher womöglich nicht zu ihr."
+                    "slides": "Folien {{ pages }}"
                 },
                 "edit": {
                     "edit": "Bearbeiten",

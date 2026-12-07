@@ -52,6 +52,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.LinkedMultiValueMap;
@@ -499,6 +500,16 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 });
         assertThat(items).as("the questions of a text unit have no pages").filteredOn(item -> !item.lectureUnitId().equals(slideDeckUnit.getId()))
                 .allSatisfy(item -> assertThat(item.testedPages()).isNullOrEmpty());
+        // a question written for an earlier version of the deck names pages of that version, so it shows none of the stored PDF
+        long outdatedId = items.stream().filter(item -> item.lectureUnitId().equals(slideDeckUnit.getId())).findFirst().orElseThrow().id();
+        QuizQuestionPoolItem outdated = itemRepository.findByIdElseThrow(outdatedId);
+        // the mark is written only through the repository's queries, so the item has no setter for it
+        ReflectionTestUtils.setField(outdated, "materialChanged", true);
+        itemRepository.save(outdated);
+        assertThat(questionsOfUnit(slideDeckUnit.getId())).filteredOn(item -> item.id().equals(outdatedId)).singleElement().satisfies(item -> {
+            assertThat(item.testedPages()).isNullOrEmpty();
+            assertThat(item.slidesLink()).isNull();
+        });
 
         List<QuizQuestionPoolItemDTO> ofFirstCompetency = request
                 .get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions?competencyIds=" + firstCompetency.getId(), HttpStatus.OK, QuizQuestionPoolPageDTO.class)
@@ -764,11 +775,15 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         assertThat(questionsOfUnit(firstTextUnit.getId())).filteredOn(item -> item.id().equals(accepted.id())).singleElement()
                 .satisfies(item -> assertThat(item.materialChanged()).isTrue());
 
-        // a new edit is written against the current material and clears the mark
+        // a new edit is written against the current material and clears the mark, and the lines of the earlier material go with it
+        QuizQuestionPoolItem outdated = itemRepository.findByIdElseThrow(accepted.id());
+        outdated.setTestedLines(List.of("l1"));
+        itemRepository.save(outdated);
         QuizQuestionPoolItemDTO edited = putEdit(accepted.id(), edit("Edited after the change", 0));
         assertThat(edited.editedAt()).isNotNull();
         assertThat(edited.materialChanged()).isFalse();
         assertThat(itemRepository.findByIdElseThrow(accepted.id()).isMaterialChanged()).isFalse();
+        assertThat(itemRepository.findByIdElseThrow(accepted.id()).getTestedLines()).isNull();
 
         // excluding the unit is an instructor's decision and removes the edited question as well
         relevance(firstTextUnit.getId(), true);
@@ -1050,7 +1065,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem edited = saveItemInUse(SINGLE_CHOICE, 6);
         withTestedLines(edited, "p6.1");
         edited = itemRepository.findByIdElseThrow(edited.getId());
-        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), ZonedDateTime.now());
+        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(), ZonedDateTime.now());
         assertThat(itemRepository.markMaterialChangedOfEditedItems(courseId, firstTextUnit.getId(), ZonedDateTime.now())).isEqualTo(1);
 
         assertThat(itemRepository.findTestedLinesOfItemsForUseByCourseId(courseId)).containsExactlyInAnyOrder(

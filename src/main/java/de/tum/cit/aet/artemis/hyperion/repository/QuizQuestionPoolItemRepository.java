@@ -720,6 +720,7 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
      * @param version          the item's version as the caller read it
      * @param question         the edited question
      * @param originalQuestion the question as generated and accepted: the stored question on the first edit, the stored original on later ones
+     * @param testedLines      the lines the question tests, {@code null} when they belong to earlier material
      * @param now              the time of the edit
      * @return 1 when the edit was stored, 0 when the item had changed or no longer exists
      */
@@ -727,12 +728,12 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
-            SET item.question = :question, item.originalQuestion = :originalQuestion, item.editedAt = :now, item.materialChanged = FALSE, item.updatedAt = :now,
-                item.version = item.version + 1
+            SET item.question = :question, item.originalQuestion = :originalQuestion, item.testedLines = :testedLines, item.editedAt = :now, item.materialChanged = FALSE,
+                item.updatedAt = :now, item.version = item.version + 1
             WHERE item.id = :itemId AND item.version = :version
             """)
     int updateEditedQuestion(@Param("itemId") long itemId, @Param("version") long version, @Param("question") GeneratedQuizQuestionDTO question,
-            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("now") ZonedDateTime now);
+            @Param("originalQuestion") GeneratedQuizQuestionDTO originalQuestion, @Param("testedLines") @Nullable List<String> testedLines, @Param("now") ZonedDateTime now);
 
     /**
      * Restores the question as generated and accepted in place of an instructor's edit, unless another write changed the item since the caller

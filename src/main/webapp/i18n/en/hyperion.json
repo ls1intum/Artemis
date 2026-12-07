@@ -168,8 +168,7 @@
                     "outdatedHint": "Written for an earlier version of the lecture material. Check it against the current slides.",
                     "showSlide": "Show slide",
                     "slide": "slide {{ pages }}",
-                    "slides": "slides {{ pages }}",
-                    "slideOutdated": "The slides changed since this question was written, so the page may not match it."
+                    "slides": "slides {{ pages }}"
                 },
                 "edit": {
                     "edit": "Edit",

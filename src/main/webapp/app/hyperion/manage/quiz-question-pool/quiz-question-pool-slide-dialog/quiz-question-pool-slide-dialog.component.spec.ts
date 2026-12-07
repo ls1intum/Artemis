@@ -80,7 +80,6 @@ describe('QuizQuestionPoolSlideDialogComponent', () => {
         expect(document.querySelector('.tumaet-ui-dialog-title')?.textContent?.trim()).toBe('Lecture 3 · Loops · slide 50');
         expect(viewer()?.pdfUrl()).toBe(slidesUrl);
         expect(viewer()?.initialPage()).toBe(50);
-        expect(document.querySelector('[data-testid="pool-slide-outdated"]')).toBeNull();
 
         viewer()!.downloadRequested.emit();
         expect(downloadSpy).toHaveBeenCalledWith(slidesUrl);
@@ -104,12 +103,6 @@ describe('QuizQuestionPoolSlideDialogComponent', () => {
         translateService.use('de');
 
         expect(component.header()).toBe('Lecture 3 · Loops · Folie 50');
-    });
-
-    it('should say that the slides changed since an outdated question was written', () => {
-        setup(question({ materialChanged: true }));
-
-        expect(document.querySelector('[data-testid="pool-slide-outdated"]')?.textContent).toContain('artemisApp.hyperion.quizQuestionPool.list.slideOutdated');
     });
 
     it('should load the PDF as a blob when loading it by its link fails, as the lecture page does, and say so when that fails too', () => {

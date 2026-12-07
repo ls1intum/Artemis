@@ -1,8 +1,5 @@
 <tumaet-ui-dialog [(visible)]="visible" [header]="header()" size="large">
     <div class="flex flex-col gap-3" data-testid="pool-slide-dialog">
-        @if (question().materialChanged) {
-            <tumaet-ui-message severity="warn" data-testid="pool-slide-outdated" [text]="'artemisApp.hyperion.quizQuestionPool.list.slideOutdated' | artemisTranslate" />
-        }
         @if (loadFailed()) {
             <tumaet-ui-message severity="error" data-testid="pool-slide-load-failed" [text]="'artemisApp.attachmentVideoUnit.pdfViewer.loadFailed' | artemisTranslate" />
         } @else if (pdfUrl(); as url) {

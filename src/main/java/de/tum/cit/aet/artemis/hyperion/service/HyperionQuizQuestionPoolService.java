@@ -600,7 +600,9 @@ public class HyperionQuizQuestionPoolService {
             return toDTO(courseId, item);
         }
         GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
-        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, ZonedDateTime.now()) == 0) {
+        // the edit clears the mark of earlier material, so the lines a question of earlier material named, which number that material, go with it
+        List<String> testedLines = item.isMaterialChanged() ? null : item.getTestedLines();
+        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, testedLines, ZonedDateTime.now()) == 0) {
             throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
         }
         log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
@@ -779,7 +781,8 @@ public class HyperionQuizQuestionPoolService {
 
     private static QuizQuestionPoolItemDTO toDTO(QuizQuestionPoolItem item, @Nullable GeneratedQuizQuestionDTO question, List<QuizQuestionPoolCompetencyDTO> competencies,
             UnitInfo unit) {
-        List<Integer> testedPages = unit.slidesLink() == null ? List.of() : testedPagesOf(item);
+        // the pages a question of earlier material names number that material, not the stored PDF
+        List<Integer> testedPages = unit.slidesLink() == null || item.isMaterialChanged() ? List.of() : testedPagesOf(item);
         return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
                 item.getReviewState(), isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt(), item.getEditedAt(),
                 item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages, testedPages.isEmpty() ? null : unit.slidesLink(),
