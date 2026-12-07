@@ -65,6 +65,7 @@ import {
     PoolSelectionCandidate,
     PoolSelectionRequest,
     PoolSettings,
+    PoolSettingsUpdate,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
 /** What the delete button deletes: every question of the course, or the questions of some competencies, of some lecture units or of both. */
@@ -1091,7 +1092,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      *
      * @param settings the edited settings
      */
-    saveSettings(settings: PoolSettings): void {
+    saveSettings(settings: PoolSettingsUpdate): void {
         const courseId = this.courseId();
         if (!courseId) {
             return;
@@ -1111,7 +1112,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         });
     }
 
-    private storeSettings(courseId: number, settings: PoolSettings): void {
+    private storeSettings(courseId: number, settings: PoolSettingsUpdate): void {
         if (!this.isCurrent(courseId)) {
             this.alertService.warning('artemisApp.hyperion.quizQuestionPool.courseChanged');
             return;

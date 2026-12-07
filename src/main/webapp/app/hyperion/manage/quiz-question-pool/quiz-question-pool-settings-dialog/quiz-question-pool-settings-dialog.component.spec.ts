@@ -29,6 +29,9 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
 
     const withMultipleChoice: PoolSettings = { ...settings, multipleChoiceEnabled: true };
 
+    /** The settings as a save sends them while the instructor left the visibility of explanations as the dialog opened with it. */
+    const { explanationsEnabled: _explanationsEnabled, ...withoutExplanations } = settings;
+
     function setup(saving = false, stored = settings): void {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
         fixture = TestBed.createComponent(QuizQuestionPoolSettingsDialogComponent);
@@ -116,7 +119,29 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         component.setSingleChoiceQuestionsPerTenSlides(25);
         component.submit();
 
-        expect(emitted).toHaveBeenCalledWith({ ...settings, singleChoiceQuestionsPerTenSlides: 25 });
+        expect(emitted).toHaveBeenCalledWith({ ...withoutExplanations, singleChoiceQuestionsPerTenSlides: 25 });
+    });
+
+    it('should send whether students see explanations only when the instructor changed it in the dialog', () => {
+        setup();
+        const emitted = vi.fn();
+        component.save.subscribe(emitted);
+        // another instructor showed the explanations while the dialog was open, and a refresh brought the change
+        fixture.componentRef.setInput('settings', { ...settings, explanationsEnabled: true });
+        fixture.detectChanges();
+
+        component.setSingleChoiceQuestionsPerTenSlides(25);
+        component.submit();
+        expect(emitted).toHaveBeenLastCalledWith({ ...withoutExplanations, singleChoiceQuestionsPerTenSlides: 25 });
+        expect(emitted.mock.lastCall![0]).not.toHaveProperty('explanationsEnabled');
+
+        component.setExplanationsEnabled(true);
+        component.submit();
+        expect(emitted).toHaveBeenLastCalledWith({ ...settings, singleChoiceQuestionsPerTenSlides: 25, explanationsEnabled: true });
+
+        component.setExplanationsEnabled(false);
+        component.submit();
+        expect(emitted.mock.lastCall![0]).not.toHaveProperty('explanationsEnabled');
     });
 
     it('should accept whole numbers from 1 to 50 questions per 10 slides', async () => {
@@ -288,7 +313,7 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         switchOn(component);
         component.submit();
 
-        expect(emitted).toHaveBeenCalledWith({ ...settings, [setting]: true });
+        expect(emitted).toHaveBeenCalledWith({ ...(setting === 'explanationsEnabled' ? settings : withoutExplanations), [setting]: true });
     });
 
     it('should show the tooltip of a help icon on keyboard focus', () => {
@@ -381,7 +406,8 @@ describe('QuizQuestionPoolSettingsDialogComponent', () => {
         expect(query('#pool-min-correct-options')).toBeNull();
         expect(save.disabled).toBe(false);
         save.click();
-        expect(emitted).toHaveBeenCalledWith({ ...stored, multipleChoiceEnabled: false, multipleChoiceQuestionsPerTenSlides: 7 });
+        const { explanationsEnabled: _unchanged, ...storedWithoutExplanations } = stored;
+        expect(emitted).toHaveBeenCalledWith({ ...storedWithoutExplanations, multipleChoiceEnabled: false, multipleChoiceQuestionsPerTenSlides: 7 });
     });
 
     it('should restore an invalid hidden count without discarding a valid edited range', () => {

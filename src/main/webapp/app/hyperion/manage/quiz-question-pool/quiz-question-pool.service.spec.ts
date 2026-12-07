@@ -270,6 +270,33 @@ describe('QuizQuestionPoolService', () => {
         expect(updated).toEqual(changed);
     });
 
+    it('should leave out whether students see explanations when the update does not set it', () => {
+        const { explanationsEnabled, ...withoutExplanations } = {
+            studentPracticeEnabled: true,
+            openStudentPracticeWhenComplete: false,
+            poolGenerationEnabled: true,
+            singleChoiceQuestionsPerTenSlides: 20,
+            multipleChoiceEnabled: false,
+            multipleChoiceQuestionsPerTenSlides: 10,
+            multipleChoiceMinCorrectOptions: 1,
+            multipleChoiceMaxCorrectOptions: 4,
+            easyPercent: 20,
+            mediumPercent: 50,
+            hardPercent: 30,
+            explanationsEnabled: true,
+            transcriptsEnabled: false,
+            visualAnalysisEnabled: false,
+        };
+
+        service.updateSettings(7, withoutExplanations).subscribe();
+
+        const req = httpMock.expectOne((r) => r.method === 'PUT' && r.url === '/api/hyperion/courses/7/quiz-question-pool/settings');
+        expect(req.request.body).not.toHaveProperty('explanationsEnabled');
+        expect(req.request.body).not.toHaveProperty('studentPracticeEnabled');
+        expect(req.request.body).toEqual(expect.objectContaining({ singleChoiceQuestionsPerTenSlides: 20, transcriptsEnabled: false }));
+        req.flush({ ...withoutExplanations, explanationsEnabled });
+    });
+
     it('should update each course switch independently of the other settings', () => {
         let stored: PoolSettings | undefined;
         service.updateStudentPracticeAccess(7, true).subscribe((settings) => (stored = settings));

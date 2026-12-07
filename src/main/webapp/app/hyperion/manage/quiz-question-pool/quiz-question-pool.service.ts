@@ -25,6 +25,7 @@ import {
     PoolSelectionCandidate,
     PoolSelectionRequest,
     PoolSettings,
+    PoolSettingsUpdate,
     PoolSlideCoverage,
 } from 'app/hyperion/manage/quiz-question-pool/quiz-question-pool.types';
 
@@ -124,12 +125,13 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Saves the generation parameters. Student access and the overnight schedule have their own controls.
+     * Saves the generation parameters. Student access and the overnight schedule have their own controls, and a setting the update leaves out
+     * keeps its stored value.
      *
      * @param courseId the course
      * @param settings the settings to store
      */
-    updateSettings(courseId: number, settings: PoolSettings): Observable<PoolSettings> {
+    updateSettings(courseId: number, settings: PoolSettingsUpdate): Observable<PoolSettings> {
         const { studentPracticeEnabled, openStudentPracticeWhenComplete, poolGenerationEnabled, ...generation } = settings;
         return this.api.updateQuizQuestionPoolSettings(courseId, generation).pipe(map((stored) => this.toSettings(stored)));
     }

@@ -145,6 +145,12 @@ export interface PoolSettings {
     visualAnalysisEnabled: boolean;
 }
 
+/**
+ * The settings a save of the generation parameters sends. Whether students see explanations is left out when the instructor did not change it,
+ * so that the save keeps the stored value, which another instructor may have changed since the settings were loaded.
+ */
+export type PoolSettingsUpdate = Omit<PoolSettings, 'explanationsEnabled'> & { explanationsEnabled?: boolean };
+
 /** The pool a build would plan with the stored settings: its size and how many questions that build would add. */
 export interface PoolPlan {
     planned: number;
