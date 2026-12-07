@@ -115,6 +115,7 @@ lists the reasons, which can be:
   the sandbox off.
 - A test class inherits a test method with its own `@Policy` annotation from another test class without overriding
   it, so the policy of that test does not follow the class.
+- A test class extends more than 32 test classes in a row, so Artemis cannot tell which inherited tests it runs.
 - A file declares several top-level types that are test classes or carry a `@Policy` annotation.
 - A test class registers Ares but has no `@Policy` annotation of its own.
 - A test class does not register Ares through `@Public`, `@Hidden`, `@PublicTest` or `@HiddenTest`.
