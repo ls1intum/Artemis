@@ -254,28 +254,9 @@
                             <span jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.title"></span>
                         </div>
                         <ul class="mt-1 list-disc space-y-1 ps-10">
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.sandbox"></li>
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.policySettings"></li>
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.hiddenTests"></li>
-                        </ul>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2 font-semibold">
-                            <fa-icon [icon]="faCircleCheck" [fixedWidth]="true" class="text-state-success" />
-                            <span jhiTranslate="artemisApp.sandbox.deactivateConfirmation.keepsWorking.title"></span>
-                        </div>
-                        <ul class="mt-1 list-disc space-y-1 ps-10">
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.keepsWorking.directFeatures"></li>
-                            @if (otherAresApis().length > 0) {
-                                <li data-testid="sandbox-deactivate-ares-library">
-                                    <span jhiTranslate="artemisApp.sandbox.deactivateConfirmation.keepsWorking.aresLibrary"></span>
-                                    <span class="mt-1 flex flex-wrap gap-1">
-                                        @for (api of otherAresApis(); track api) {
-                                            <tumaet-ui-chip size="small" class="font-mono" [label]="api" />
-                                        }
-                                    </span>
-                                </li>
-                            }
+                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.codeExecutionSandbox"></li>
+                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.resourceAccessControl"></li>
+                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.testBehaviourControl"></li>
                         </ul>
                     </div>
                     <div class="flex items-baseline gap-2 text-muted-color">

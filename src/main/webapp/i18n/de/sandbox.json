@@ -67,14 +67,9 @@
                 "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie löscht. Danach laufen die Builds der Vorlage und der Lösung erneut.",
                 "switchedOff": {
                     "title": "Wird abgeschaltet",
-                    "sandbox": "Die Sandbox für den Code der Studierenden",
-                    "policySettings": "Einstellungen der Richtlinie für die Tests: Zeitsteuerung versteckter Tests, Behandlung der Ausgabe, Melden von Fehlern",
-                    "hiddenTests": "Schutz versteckter Tests durch Ares (dann schützen sie nur noch die Sichtbarkeitseinstellungen in Artemis)"
-                },
-                "keepsWorking": {
-                    "title": "Funktioniert weiter",
-                    "directFeatures": "Ares-Funktionen, die die Tests direkt verwenden, etwa @StrictTimeout",
-                    "aresLibrary": "Die Ares-Bibliothek bleibt in der Build-Datei, weil die Tests außerdem Folgendes verwenden:"
+                    "codeExecutionSandbox": "Codeausführungssandbox",
+                    "resourceAccessControl": "Ressourcenzugriffskontrolle",
+                    "testBehaviourControl": "Testverhaltenskontrolle"
                 },
                 "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"

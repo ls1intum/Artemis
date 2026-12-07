@@ -2,14 +2,12 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
-import { TumAetUiChipComponent } from '@tumaet/ui-angular/chip';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
 import { TumAetUiMessageComponent } from '@tumaet/ui-angular/message';
 import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
 import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
@@ -63,7 +61,6 @@ const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
         TumAetUiTooltipDirective,
         TumAetUiButtonDirective,
         TumAetUiConfirmDialogComponent,
-        TumAetUiChipComponent,
         FaIconComponent,
     ],
 })
@@ -79,7 +76,6 @@ export class SandboxConfigurationCardComponent {
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faRotateRight = faRotateRight;
     protected readonly faCircleXmark = faCircleXmark;
-    protected readonly faCircleCheck = faCircleCheck;
 
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
@@ -163,12 +159,7 @@ export class SandboxConfigurationCardComponent {
     private readonly lastSettledActive = signal(true);
     /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
     private readonly deactivationPending = signal(false);
-    /**
-     * The other parts of Ares the tests use, each named once. The confirmation lists them, because the Ares library then has to stay in the build: the
-     * sandbox is switched off, but those tests still need the library.
-     */
-    readonly otherAresApis = computed(() => [...new Set((this.state().aresApiUses ?? []).map((use) => use.api))]);
-    /** What deactivating switches off and what keeps working, shown below the confirmation text. */
+    /** What deactivating switches off, shown below the confirmation text. */
     private readonly deactivationDetails = viewChild('deactivationDetails', { read: TemplateRef });
     /** True when loading the configuration failed, so the card shows a load error and Retry instead of a misleading INACTIVE state. */
     readonly loadFailed = signal(false);

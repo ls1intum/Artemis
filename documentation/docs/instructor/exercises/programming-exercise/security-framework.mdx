@@ -150,17 +150,17 @@ After you confirm, Artemis creates one commit in the tests repository that:
 - sets `activated = false` on every `@Policy` annotation. Other arguments, such as a custom policy path, stay.
 
 The template and solution builds then run again. The Ares library stays in the build file, because tests also use
-its other features, such as structural tests, `@StrictTimeout` and the reflection helpers. The dialog names the
-features the tests of the exercise use, for example `StrictTimeout` or `structural.ClassTestProvider`, because
-these tests would no longer compile without the library. The tests of the Java template use several of them.
+its other features, such as structural tests, `@StrictTimeout` and the reflection helpers, and would no longer
+compile without the library. The tests of the Java template use several of them.
 
 Deactivating switches off more than the restrictions on student code. Everything the policy configures for the tests
 no longer applies either, such as the scheduling of hidden tests, output handling and failure reporting. Ares
 features that the tests use directly keep working, because they do not depend on the policy: for example,
 `@StrictTimeout` still limits how long a test runs, and structural tests still run. Hidden tests are then protected
-only by the test visibility settings of Artemis, so check those before you deactivate. The dialog warns about this,
-because the settings in the deleted policy file are lost from the current state of the repository. Activating again
-restores the last policy from the repository history.
+only by the test visibility settings of Artemis, so check those before you deactivate. The dialog lists what
+deactivating switches off: the code execution sandbox, resource access control and test behaviour control. The
+settings in the deleted policy file are lost from the current state of the repository. Activating again restores the
+last policy from the repository history.
 
 Deactivating an exercise that is already inactive changes nothing.
 

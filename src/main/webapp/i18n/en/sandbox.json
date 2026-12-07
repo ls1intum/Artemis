@@ -67,14 +67,9 @@
                 "message": "Deactivating adds one commit to the tests repository that deletes the security policy. The template and solution builds then run again.",
                 "switchedOff": {
                     "title": "Switched off",
-                    "sandbox": "The sandbox for student code",
-                    "policySettings": "Policy settings for the tests: hidden test timing, output handling, error reporting",
-                    "hiddenTests": "Protection of hidden tests by Ares (only the Artemis visibility settings protect them then)"
-                },
-                "keepsWorking": {
-                    "title": "Keeps working",
-                    "directFeatures": "Ares features the tests use directly, such as @StrictTimeout",
-                    "aresLibrary": "The Ares library stays in the build file, because the tests also use:"
+                    "codeExecutionSandbox": "Code execution sandbox",
+                    "resourceAccessControl": "Resource access control",
+                    "testBehaviourControl": "Test behaviour control"
                 },
                 "reactivate": "Activating again restores the last policy from the repository history, or generates a default one.",
                 "confirm": "Deactivate"
