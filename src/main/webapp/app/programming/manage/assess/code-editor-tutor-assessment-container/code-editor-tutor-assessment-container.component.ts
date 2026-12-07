@@ -880,11 +880,17 @@ export class CodeEditorTutorAssessmentContainerComponent implements OnInit, OnDe
         this.assessmentsAreValid.set((hasReferencedFeedback && this.unreferencedFeedback().length === 0) || hasUnreferencedFeedback);
     }
 
+    /** Set by the assessment layout when another user cancelled or took over the open assessment; the editor is read-only from then on. */
+    readonly lockLost = signal(false);
+
     /**
      * Defines whether the inline feedback should be read only or not
      */
     readOnly() {
-        return !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.manualResult(), this.complaint(), this.exercise());
+        return (
+            this.lockLost() ||
+            !isAllowedToModifyFeedback(this.isTestRun(), this.isAssessor(), this.hasAssessmentDueDatePassed(), this.manualResult(), this.complaint(), this.exercise())
+        );
     }
 
     private handleSaveOrSubmitSuccessWithAlert(response: HttpResponse<Result>, translationKey: string): void {

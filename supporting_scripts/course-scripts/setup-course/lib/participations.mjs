@@ -308,7 +308,7 @@ function createSampleModel(diagramType) {
 
 function generateSampleText(exerciseTitle) {
     const texts = {
-        'Essay: Software Architecture': `
+        'Essay - Software Architecture': `
 # Software Architecture Analysis
 
 ## Introduction
@@ -328,7 +328,7 @@ Systems communicate through events, enabling loose coupling and high scalability
 ## Conclusion
 Choosing the right architecture depends on system requirements, team expertise, and scalability needs. A well-designed architecture facilitates maintainability and evolution.
 `,
-        'Summary: Design Patterns': `
+        'Summary - Design Patterns': `
 # Design Patterns Summary
 
 Design patterns are reusable solutions to common software design problems.

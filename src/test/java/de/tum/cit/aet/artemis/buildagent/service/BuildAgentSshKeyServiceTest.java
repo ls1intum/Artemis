@@ -15,8 +15,11 @@ import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.nio.file.attribute.UserPrincipalLookupService;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.PublicKey;
+import java.security.interfaces.ECPublicKey;
+import java.security.spec.NamedParameterSpec;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +28,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider;
 import org.eclipse.jgit.transport.URIish;
@@ -57,23 +61,28 @@ class BuildAgentSshKeyServiceTest {
         BuildAgentSshKeyService service = new BuildAgentSshKeyService(new TempFileUtilService(keyDirectory));
         ReflectionTestUtils.setField(service, "gitSshPrivateKeyPath", Optional.of(keyDirectory));
         ReflectionTestUtils.setField(service, "useSshForBuildAgent", true);
-        Path privateKey = keyDirectory.resolve("artemis-build-agent-ed25519");
-        Path oldIdentity = keyDirectory.resolve("id_rsa");
-        try (OutputStream outputStream = Files.newOutputStream(oldIdentity)) {
-            var legacyKey = KeyPairGenerator.getInstance("RSA").generateKeyPair();
-            new OpenSSHKeyPairResourceWriter().writePrivateKey(legacyKey, null, null, outputStream);
-        }
-        byte[] previousPrivateKey = Files.readAllBytes(oldIdentity);
+        Path privateKey = keyDirectory.resolve("artemis-build-agent-ecdsa-p521");
+        // The identities that earlier versions left in the folder: an RSA key, and the Ed25519 key of the version before this one
+        Path rsaIdentity = keyDirectory.resolve("id_rsa");
+        Path ed25519Identity = keyDirectory.resolve("artemis-build-agent-ed25519");
+        writeIdentity(rsaIdentity, KeyPairGenerator.getInstance("RSA").generateKeyPair());
+        KeyPairGenerator ed25519Generator = SecurityUtils.getKeyPairGenerator(SecurityUtils.EDDSA);
+        ed25519Generator.initialize(NamedParameterSpec.ED25519);
+        writeIdentity(ed25519Identity, ed25519Generator.generateKeyPair());
+        byte[] rsaIdentityBefore = Files.readAllBytes(rsaIdentity);
+        byte[] ed25519IdentityBefore = Files.readAllBytes(ed25519Identity);
         service.applicationReady();
         String previousPublicKey = service.getPublicKeyAsString();
         service.applicationReady();
 
-        assertThat(Files.readAllBytes(oldIdentity)).containsExactly(previousPrivateKey);
-        assertThat(service.getPublicKeyAsString()).startsWith("ssh-ed25519 ").isNotEqualTo(previousPublicKey);
+        assertThat(Files.readAllBytes(rsaIdentity)).containsExactly(rsaIdentityBefore);
+        assertThat(Files.readAllBytes(ed25519Identity)).containsExactly(ed25519IdentityBefore);
+        assertThat(service.getPublicKeyAsString()).startsWith("ecdsa-sha2-nistp521 ").isNotEqualTo(previousPublicKey);
         if (privateKey.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             assertThat(Files.getPosixFilePermissions(privateKey)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
         }
         PublicKey publishedKey = AuthorizedKeyEntry.parseAuthorizedKeyEntry(service.getPublicKeyAsString()).resolvePublicKey(null, null, null);
+        assertThat(publishedKey).isInstanceOfSatisfying(ECPublicKey.class, key -> assertThat(key.getParams().getOrder().bitLength()).isEqualTo(521));
         List<PublicKey> offeredKeys = new CopyOnWriteArrayList<>();
         try (SshServer server = SshServer.setUpDefaultServer()) {
             server.setHost("127.0.0.1");
@@ -90,6 +99,13 @@ class BuildAgentSshKeyServiceTest {
                 session.disconnect();
             }
         }
+        // The agent authenticated, and with nothing but the new key: neither of the two older identities was offered
         assertThat(offeredKeys).containsOnly(publishedKey);
+    }
+
+    private static void writeIdentity(Path file, KeyPair keyPair) throws Exception {
+        try (OutputStream outputStream = Files.newOutputStream(file)) {
+            new OpenSSHKeyPairResourceWriter().writePrivateKey(keyPair, null, null, outputStream);
+        }
     }
 }
