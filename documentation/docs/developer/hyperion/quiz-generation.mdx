@@ -163,7 +163,7 @@ The pool reaches its models only through `HyperionQuizQuestionPoolModelService`,
 | POST   | `courses/{courseId}/quiz-question-pool/build`            | –                                      | `QuizQuestionPoolBuildStartDTO`         |
 | GET    | `courses/{courseId}/quiz-question-pool/progress`         | –                                      | `QuizQuestionPoolProgressDTO`           |
 | GET    | `courses/{courseId}/quiz-question-pool/questions`        | `competencyIds`, `lectureUnitIds`, `page`, `size` (query, optional) | `QuizQuestionPoolPageDTO` |
-| DELETE | `courses/{courseId}/quiz-question-pool/questions`        | `competencyIds`, `lectureUnitIds` (query, optional; `lectureUnitIds` only with `competencyIds`) | `QuizQuestionPoolDeletionDTO` |
+| DELETE | `courses/{courseId}/quiz-question-pool/questions`        | `competencyIds`, `lectureUnitIds` (query, optional, each on its own or together; the page sends neither to clear the whole pool) | `QuizQuestionPoolDeletionDTO` |
 | DELETE | `courses/{courseId}/quiz-question-pool/questions/{questionId}` | –                                | –                                       |
 | GET    | `courses/{courseId}/quiz-question-pool/settings`         | –                                      | `HyperionCourseSettingsDTO`             |
 | PUT    | `courses/{courseId}/quiz-question-pool/settings`         | `HyperionCourseSettingsDTO`            | `HyperionCourseSettingsDTO`             |
