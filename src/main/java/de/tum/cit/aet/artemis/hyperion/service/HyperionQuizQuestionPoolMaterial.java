@@ -580,8 +580,10 @@ final class HyperionQuizQuestionPoolMaterial {
         for (int index = 0; index < pages.size(); index++) {
             cumulative[index + 1] = cumulative[index] + (int) pages.get(index).stream().filter(line -> counted.contains(line.id())).count();
         }
-        for (int ranges = Math.min(count, pages.size()); ranges > 1; ranges--) {
-            int[] ends = rangeEnds(cumulative, ranges, Math.max(1, minTestableLines));
+        int floor = Math.max(1, minTestableLines);
+        // no cut into more ranges than the most that can each hold the floor is tried, which bounds the search for large, uneven material
+        for (int ranges = Math.min(Math.min(count, pages.size()), mostRanges(cumulative, floor)); ranges > 1; ranges--) {
+            int[] ends = rangeEnds(cumulative, ranges, floor);
             if (ends != null) {
                 List<List<MaterialLine>> result = new ArrayList<>();
                 int start = 0;
@@ -593,6 +595,26 @@ final class HyperionQuizQuestionPoolMaterial {
             }
         }
         return List.of(lines);
+    }
+
+    /**
+     * The most ranges a cut can give at least {@code floor} testable lines each: closing a range as soon as it holds the floor gives the most, the
+     * lines after the last such range joining it.
+     *
+     * @param cumulative the testable lines before every page, and the total at the end
+     * @param floor      the fewest testable lines of a range, at least one
+     * @return the number of ranges, at least one
+     */
+    private static int mostRanges(int[] cumulative, int floor) {
+        int ranges = 0;
+        int start = 0;
+        for (int end = 1; end < cumulative.length; end++) {
+            if (cumulative[end] - cumulative[start] >= floor) {
+                ranges++;
+                start = end;
+            }
+        }
+        return Math.max(1, ranges);
     }
 
     /**

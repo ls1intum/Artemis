@@ -3,7 +3,9 @@ package de.tum.cit.aet.artemis.hyperion.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -388,6 +390,22 @@ class HyperionQuizQuestionPoolMaterialTest {
         assertThat(HyperionQuizQuestionPoolMaterial
                 .pageCount(HyperionQuizQuestionPoolMaterial.numberText("# Loops\nA loop repeats.\n\nA base case ends it.\n## Recursion\nIt calls itself."))).isEqualTo(3);
         assertThat(HyperionQuizQuestionPoolMaterial.pageCount(List.of())).isZero();
+    }
+
+    @Test
+    void pageRanges_cutsLargeUnevenMaterialIntoTheMostRangesThatHoldTheFloorWithoutSearchingFurther() {
+        // 450 paragraphs of one testable line and 50 of a hundred: of the 218 ranges asked for, at most 68 hold 25 lines each
+        int[] linesPerPage = new int[500];
+        Arrays.fill(linesPerPage, 0, 450, 1);
+        Arrays.fill(linesPerPage, 450, 500, 100);
+        List<MaterialLine> lines = slides(linesPerPage);
+
+        long started = System.nanoTime();
+        List<List<MaterialLine>> ranges = HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 218, 25);
+
+        assertThat(ranges).hasSize(68);
+        assertThat(ranges).allSatisfy(range -> assertThat(range).hasSizeGreaterThanOrEqualTo(25));
+        assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(10));
     }
 
     @Test
