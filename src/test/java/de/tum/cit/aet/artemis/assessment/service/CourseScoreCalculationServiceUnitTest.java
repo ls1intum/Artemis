@@ -2,6 +2,9 @@ package de.tum.cit.aet.artemis.assessment.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
 import java.util.List;
@@ -11,6 +14,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
+import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
 import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
@@ -27,8 +31,10 @@ import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
 class CourseScoreCalculationServiceUnitTest {
 
-    private final CourseScoreCalculationService courseScoreCalculationService = new CourseScoreCalculationService(mock(StudentParticipationRepository.class),
-            mock(ExerciseRepository.class), Optional.empty(), mock(UserCourseNotificationStatusRepository.class));
+    private final StudentParticipationRepository studentParticipationRepository = mock(StudentParticipationRepository.class);
+
+    private final CourseScoreCalculationService courseScoreCalculationService = new CourseScoreCalculationService(studentParticipationRepository, mock(ExerciseRepository.class),
+            Optional.empty(), mock(UserCourseNotificationStatusRepository.class));
 
     @Test
     void examBonusCreditsOnlyTheHighestRatedScorePerExercise() {
@@ -65,6 +71,44 @@ class CourseScoreCalculationServiceUnitTest {
 
         assertThat(scores.absoluteScore()).isEqualTo(11.0);
         assertThat(scores.currentRelativeScore()).isEqualTo(110.0);
+    }
+
+    @Test
+    void creditsGradedPresentationPointsWithoutExerciseParticipations() {
+        var course = new Course();
+        course.setId(1L);
+        var gradingScale = new GradingScale();
+        gradingScale.setCourse(course);
+        gradingScale.setPresentationsNumber(2);
+        gradingScale.setPresentationsWeight(20.0);
+        long studentId = 2L;
+        when(studentParticipationRepository.sumPresentationScoreByStudentIdAndCourseId(course.getId(), studentId)).thenReturn(150.0);
+
+        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, gradingScale, studentId, List.of(),
+                new MaxAndReachablePointsDTO(20.0, 20.0, 4.0), List.of());
+
+        assertThat(scores.presentationScore()).isEqualTo(3.0);
+        assertThat(scores.absoluteScore()).isEqualTo(3.0);
+        assertThat(scores.currentRelativeScore()).isEqualTo(15.0);
+        verify(studentParticipationRepository).sumPresentationScoreByStudentIdAndCourseId(course.getId(), studentId);
+    }
+
+    @Test
+    void returnsZeroWithoutParticipationsOrReachablePresentationPoints() {
+        var course = new Course();
+        var gradingScale = new GradingScale();
+        gradingScale.setCourse(course);
+        gradingScale.setPresentationsNumber(2);
+        gradingScale.setPresentationsWeight(20.0);
+
+        var scores = courseScoreCalculationService.calculateCourseScoreForStudentParticipations(course, gradingScale, 2L, List.of(), new MaxAndReachablePointsDTO(0.0, 0.0, 0.0),
+                List.of());
+
+        assertThat(scores.presentationScore()).isZero();
+        assertThat(scores.absoluteScore()).isZero();
+        assertThat(scores.relativeScore()).isZero();
+        assertThat(scores.currentRelativeScore()).isZero();
+        verifyNoInteractions(studentParticipationRepository);
     }
 
     private static StudentParticipation ratedParticipation(TextExercise exercise, long participationId, double score) {

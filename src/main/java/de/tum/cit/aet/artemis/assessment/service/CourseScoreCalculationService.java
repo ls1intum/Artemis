@@ -394,10 +394,6 @@ public class CourseScoreCalculationService {
      */
     public StudentScoresDTO calculateCourseScoreForStudentParticipations(Course course, @Nullable GradingScale gradingScale, Long studentId,
             Collection<StudentParticipation> participationsOfStudent, MaxAndReachablePointsDTO maxAndReachablePoints, Collection<PlagiarismCase> plagiarismCases) {
-        if (participationsOfStudent.isEmpty()) {
-            return new StudentScoresDTO(0.0, 0.0, 0.0, 0.0, 0.0);
-        }
-
         Set<ExerciseCourseScoreDTO> exercises = participationsOfStudent.stream().map(StudentParticipation::getExercise).map(ExerciseCourseScoreDTO::from)
                 .collect(Collectors.toSet());
         var context = new CourseScoreContextDTO(CourseScoreSettingsDTO.from(course), gradedPresentationConfig(gradingScale), exercises, TimeUtil.now(), maxAndReachablePoints);
