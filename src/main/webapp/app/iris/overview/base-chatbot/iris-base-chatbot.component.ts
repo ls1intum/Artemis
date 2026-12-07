@@ -42,14 +42,7 @@ import {
 import { IrisMcqQuestionComponent } from 'app/iris/overview/mcq-question/iris-mcq-question.component';
 import { IrisMcqCarouselComponent } from 'app/iris/overview/mcq-question/iris-mcq-carousel.component';
 import { IrisSolutionChoiceComponent } from 'app/iris/overview/solution-choice/iris-solution-choice.component';
-import {
-    IrisSolutionChoice,
-    SOLUTION_CHOICE_LABEL_KEYS,
-    isSolutionOffer,
-    offeredChoices,
-    offersSummary,
-    solutionChoicesByOffer,
-} from 'app/iris/shared/entities/iris-solution-choice.model';
+import { IrisSolutionChoice, SOLUTION_CHOICE_LABEL_KEYS, isSolutionOffer, offeredChoices, solutionChoicesByOffer } from 'app/iris/shared/entities/iris-solution-choice.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { ChatServiceMode, IrisChatService, IrisLiveAssistantDraft } from 'app/iris/overview/services/iris-chat.service';
 import { IrisChatHttpService } from 'app/iris/overview/services/iris-chat-http.service';
@@ -258,14 +251,6 @@ export class IrisBaseChatbotComponent implements AfterViewInit {
     protected readonly isSolutionOffer = isSolutionOffer;
     protected readonly offeredChoices = offeredChoices;
 
-    /** The fixed invitation to summarize ends the last text of an answer that offers the summary, so it reads as part of the answer. */
-    protected endsWithSummaryInvitation(message: IrisMessage, content: IrisMessageContent): boolean {
-        return (
-            this.solutionChoiceEnabled() &&
-            message.content.some((entry) => isSolutionOffer(entry) && offersSummary(entry)) &&
-            message.content.filter(isTextContent).at(-1) === content
-        );
-    }
     protected selectedSolutionChoice(message: IrisMessage): IrisSolutionChoice | undefined {
         return message.id === undefined ? undefined : this.solutionChoices().get(message.id);
     }

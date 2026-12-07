@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -40,11 +42,16 @@ import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationUtilServi
 import de.tum.cit.aet.artemis.exercise.team.TeamUtilService;
 import de.tum.cit.aet.artemis.exercise.test_repository.SubmissionTestRepository;
 import de.tum.cit.aet.artemis.exercise.util.ExerciseUtilService;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisJsonMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessage;
 import de.tum.cit.aet.artemis.iris.domain.message.IrisMessageSender;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisSolutionChoice;
+import de.tum.cit.aet.artemis.iris.domain.message.IrisTextMessageContent;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatMode;
 import de.tum.cit.aet.artemis.iris.domain.session.IrisChatSession;
 import de.tum.cit.aet.artemis.iris.domain.settings.IrisPipelineVariant;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionChoiceDTO;
+import de.tum.cit.aet.artemis.iris.dto.IrisSolutionOfferDTO;
 import de.tum.cit.aet.artemis.iris.repository.IrisMessageRepository;
 import de.tum.cit.aet.artemis.iris.service.IrisMessageService;
 import de.tum.cit.aet.artemis.iris.service.pyris.PyrisJobService;
@@ -258,6 +265,46 @@ class PyrisEventSystemIntegrationTest extends AbstractIrisIntegrationTest {
         await().atMost(5, TimeUnit.SECONDS).until(() -> pipelineDone.get());
 
         verify(pyrisPipelineService, times(1)).executeChatPipeline(eq("default"), eq("moderate"), eq(irisSession), eq(Optional.of("progress_stalled")), isNull(), isNull(), any());
+    }
+
+    /**
+     * After Iris delivered a solution, a result that raises the score starts the run that checks whether the push applied it; Iris compares the push with the
+     * delivered answer. Without a delivered solution, or without a higher score, nothing runs.
+     */
+    @ParameterizedTest
+    @CsvSource({ "true, 80, true", "true, 40, false", "false, 80, false" })
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testSolutionAppliedCheckRunsOnlyForAHigherScoreAfterADeliveredSolution(boolean solutionDelivered, int newScore, boolean checked) {
+        IrisChatSession irisSession = irisChatSessionUtilService.createAndSaveProgrammingExerciseChatSessionForUser(exercise,
+                userUtilService.getUserByLogin(TEST_PREFIX + "student1"));
+        var offer = new IrisMessage();
+        offer.addContent(new IrisTextMessageContent("Choose how to continue"));
+        offer.addContent(IrisJsonMessageContent.of(new IrisSolutionOfferDTO(IrisSolutionOfferDTO.TYPE, IrisChatMode.PROGRAMMING_EXERCISE_CHAT, exercise.getId(),
+                List.of(IrisSolutionChoice.TRY_MYSELF, IrisSolutionChoice.SHOW_SOLUTION))));
+        var savedOffer = irisMessageService.saveMessage(offer, irisSession, IrisMessageSender.LLM);
+        var solution = new IrisMessage();
+        solution.addContent(new IrisTextMessageContent("Here is the solution."));
+        if (solutionDelivered) {
+            solution.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(savedOffer.getId(), IrisSolutionChoice.SHOW_SOLUTION)));
+        }
+        var savedSolution = irisMessageService.saveMessage(solution, irisSession, IrisMessageSender.LLM);
+        createSubmissionWithScore(studentParticipation, 40);
+        Result result = createSubmissionWithScore(studentParticipation, newScore);
+        irisRequestMockProvider.mockSolutionAppliedEventRunResponse(dto -> {
+            assertThat(dto.deliveredSolutionMessageId()).isEqualTo(savedSolution.getId());
+            pipelineDone.set(true);
+        });
+
+        pyrisEventService.trigger(new NewResultEvent(result)).join();
+
+        if (checked) {
+            await().atMost(5, TimeUnit.SECONDS).until(() -> pipelineDone.get());
+            verify(pyrisPipelineService, times(1)).executeChatPipeline(eq("default"), eq("moderate"), eq(irisSession), eq(Optional.of("solution_applied")), isNull(), isNull(),
+                    any());
+        }
+        else {
+            verify(pyrisPipelineService, after(1000).never()).executeChatPipeline(any(), any(), any(), eq(Optional.of("solution_applied")), any(), any(), any());
+        }
     }
 
     @Test

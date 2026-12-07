@@ -81,7 +81,7 @@ class PyrisPipelineServiceTest {
 
         service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null,
                 (executionDto, ignoredUser, ignoredPyrisUser) -> new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null,
-                        null, null, null, null, null, null, null, null, null, false, true, null));
+                        null, null, null, null, null, null, null, null, null, false, true, null, null));
 
         verify(irisChatWebsocketService).sendStatusUpdate(eq(session), eq("run-1"), eq(PyrisRunState.RUNNING), isNull());
         var order = inOrder(pyrisJobService, materialVersionService, pyrisConnectorService);
@@ -223,7 +223,7 @@ class PyrisPipelineServiceTest {
         service.executeChatPipeline("default", "moderate", session, Optional.empty(), null, null, (executionDto, ignoredUser, ignoredPyrisUser) -> {
             capturedSettings.set(executionDto.settings());
             return new PyrisChatPipelineExecutionDTO(null, List.of(), executionDto.settings(), null, ignoredPyrisUser, null, null, null, null, null, null, null, null, null, null,
-                    null, false, true, null);
+                    null, false, true, null, null);
         });
 
         return capturedSettings.get();

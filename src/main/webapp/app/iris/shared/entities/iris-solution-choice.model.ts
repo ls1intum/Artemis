@@ -27,11 +27,6 @@ function isSolutionChoice(content: IrisMessageContent): content is IrisJsonMessa
     return isJsonContent(content) && content.attributes?.['type'] === 'solution-choice';
 }
 
-/** Whether the offer invites the student to summarize a delivered solution; the client shows its fixed invitation above the buttons. */
-export function offersSummary(offer: IrisJsonMessageContent): boolean {
-    return offeredChoices(offer).includes('SUMMARIZE');
-}
-
 /** The buttons of an offer, in order. */
 export function offeredChoices(offer: IrisJsonMessageContent): IrisSolutionChoice[] {
     return (offer.attributes?.['choices'] as IrisSolutionChoice[] | undefined) ?? [];

@@ -235,6 +235,10 @@ public class IrisRequestMockProvider {
         mockPostRequest("/chat/run?event=progress_stalled", PyrisChatPipelineExecutionDTO.class, responseConsumer, ExpectedCount.max(2));
     }
 
+    public void mockSolutionAppliedEventRunResponse(Consumer<PyrisChatPipelineExecutionDTO> responseConsumer) {
+        mockPostRequest("/chat/run?event=solution_applied", PyrisChatPipelineExecutionDTO.class, responseConsumer, ExpectedCount.max(2));
+    }
+
     public void mockCourseChatResponse(Consumer<PyrisChatPipelineExecutionDTO> responseConsumer) {
         mockPostRequest("/chat/run", PyrisChatPipelineExecutionDTO.class, responseConsumer);
     }

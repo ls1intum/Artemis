@@ -208,22 +208,6 @@ describe('IrisBaseChatbotComponent', () => {
     });
 
     it.each([
-        [['SUMMARIZE', 'SKIP_SUMMARY'], true],
-        [['TRY_MYSELF', 'SHOW_SOLUTION'], false],
-    ])('shows the fixed summary invitation only above the summary offer (%s)', (choices, shown) => {
-        const offer = cloneWith(mockServerMessage, {
-            id: 10,
-            content: [
-                new IrisTextMessageContent('Here is the solution.'),
-                new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices }),
-            ],
-        });
-        chatService.messages.next([offer]);
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-summary-offer"]') !== null).toBe(shown);
-    });
-
-    it.each([
         [['TRY_MYSELF', 'SHOW_SOLUTION'], true],
         [undefined, false],
     ])('sends a typed message as the reply to the open offer only while one is open (%s)', (choices, answersOffer) => {
@@ -244,7 +228,7 @@ describe('IrisBaseChatbotComponent', () => {
         expect(send).toHaveBeenCalledExactlyOnceWith('yes please', {}, undefined, ...(answersOffer ? [{ offerMessageId: 10 }] : []));
     });
 
-    it('reacts to the global toggle by hiding existing offers and summary invitations and restoring suggestions', () => {
+    it('reacts to the global toggle by hiding existing offers and restoring suggestions', () => {
         const features = TestBed.inject(FeatureToggleService);
         const offer = cloneWith(mockServerMessage, {
             id: 10,
@@ -262,7 +246,6 @@ describe('IrisBaseChatbotComponent', () => {
         features.initializeFeatureToggles([]);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-summary-offer"]')).toBeNull();
         expect(component.canShowSuggestions()).toBe(true);
         const send = vi.spyOn(chatService, 'sendMessage');
         component['onSolutionChoice'](offer, 'SKIP_SUMMARY');
@@ -276,7 +259,6 @@ describe('IrisBaseChatbotComponent', () => {
         features.initializeFeatureToggles([FeatureToggle.IrisSolutionChoice, FeatureToggle.IrisSolutionOfferGroup]);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('[data-testid="iris-solution-choice"]')).not.toBeNull();
-        expect(fixture.nativeElement.querySelector('[data-testid="iris-summary-offer"]')).not.toBeNull();
         expect(component.canShowSuggestions()).toBe(false);
     });
 

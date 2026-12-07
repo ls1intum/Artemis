@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IrisJsonMessageContent, IrisTextMessageContent } from './iris-content-type.model';
-import { isSolutionOffer, offeredChoices, offersSummary, solutionChoicesByOffer } from './iris-solution-choice.model';
+import { isSolutionOffer, offeredChoices, solutionChoicesByOffer } from './iris-solution-choice.model';
 import { ChatServiceMode } from './iris-session-context.model';
 import { IrisMessage, IrisSender } from './iris-message.model';
 
@@ -29,7 +29,5 @@ describe('Iris solution choice content', () => {
         const offer = (choices?: string[]) => new IrisJsonMessageContent({ type: 'solution-offer', chatMode: ChatServiceMode.PROGRAMMING_EXERCISE, entityId: 42, choices });
         expect(offeredChoices(offer(['SUMMARIZE', 'SKIP_SUMMARY']))).toEqual(['SUMMARIZE', 'SKIP_SUMMARY']);
         expect(offeredChoices(offer())).toEqual([]);
-        expect(offersSummary(offer(['SUMMARIZE', 'SKIP_SUMMARY']))).toBe(true);
-        expect(offersSummary(offer(['TRY_MYSELF', 'SHOW_SOLUTION']))).toBe(false);
     });
 });

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -292,6 +293,34 @@ class IrisChatPipelineContextTest {
         assertThat(dto.solutionChoice()).isNull();
         assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
         verify(dtoService, never()).toPyrisProgrammingExerciseWithSolutionDTO(any());
+    }
+
+    /**
+     * The run after a push names the answer that delivered the solution of this exercise, as long as no summary offer followed it; only the offer group has one.
+     */
+    @ParameterizedTest
+    @CsvSource({ "PENDING, true", "SUMMARY_OFFERED, false", "OTHER_EXERCISE, false", "CONTROL_GROUP, false" })
+    void solutionAppliedRunNamesThePendingDeliveredSolution(String situation, boolean named) {
+        prepareProgrammingReferenceContext();
+        appendOffer(SOLUTION_CHOICES);
+        if ("OTHER_EXERCISE".equals(situation)) {
+            session.getMessages().getLast().setContent(new ArrayList<>(List.of(solutionOffer(session.getMode(), 99L, SOLUTION_CHOICES))));
+        }
+        session.getMessages().add(reply("Show me"));
+        var solution = message(IrisMessageSender.LLM, "Here is the solution.");
+        solution.addContent(IrisJsonMessageContent.of(new IrisSolutionChoiceDTO(10L, IrisSolutionChoice.SHOW_SOLUTION)));
+        session.getMessages().add(solution);
+        if ("SUMMARY_OFFERED".equals(situation)) {
+            var acknowledgement = message(IrisMessageSender.LLM, "Your tests pass now.");
+            acknowledgement.addContent(solutionOffer(session.getMode(), session.getEntityId(), SUMMARY_CHOICES));
+            session.getMessages().add(acknowledgement);
+        }
+        if ("CONTROL_GROUP".equals(situation)) {
+            when(features.isFeatureEnabled(Feature.IrisSolutionOfferGroup)).thenReturn(false);
+        }
+        var dto = runChatPipeline(Optional.of(IrisSolutionReflection.SOLUTION_APPLIED_EVENT), null);
+        assertThat(dto.deliveredSolutionMessageId()).isEqualTo(named ? solution.getId() : null);
+        assertThat(dto.programmingExercise().solutionRepository()).isEmpty();
     }
 
     /** Every click but the one for the solution goes to Iris and keeps the reference back. */

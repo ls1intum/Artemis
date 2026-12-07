@@ -378,9 +378,6 @@
                                             } @else if (content.type === IrisMessageContentType.TEXT) {
                                                 <div [class]="messageHasMcq(message) ? 'mcq-intro-text' : 'bubble-left'">
                                                     <jhi-iris-citation-text [text]="(content | as: IrisTextMessageContent).textContent" [citationInfo]="citationInfo()" />
-                                                    @if (endsWithSummaryInvitation(message, content)) {
-                                                        <span data-testid="iris-summary-offer" jhiTranslate="artemisApp.iris.solutionChoice.summaryOffer"></span>
-                                                    }
                                                 </div>
                                             }
                                         }
