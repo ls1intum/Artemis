@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.ai.chat.client.ChatClient;
@@ -72,7 +74,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolBuildRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
-import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPlanService.Cell;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
@@ -606,8 +608,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         unit.setId(4L);
         unit.setName("Base cases");
         when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
-        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nEvery recursion ends at a base case", "Ask questions in the forum"));
-        when(materialService.numberedLines(unit)).thenReturn(slides);
+        NumberedMaterial slides = new NumberedMaterial(
+                HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nEvery recursion ends at a base case", "Ask questions in the forum")), "fp-1");
+        when(materialService.numberedMaterial(unit)).thenReturn(slides);
         when(materialService.maxMaterialCharacters()).thenReturn(60_000);
         when(screeningService.screeningOf(eq(course), eq(7L), eq(unit), eq(slides), any()))
                 .thenReturn(new QuizQuestionPoolScreening(List.of(new Range("p2.1", "p2.1", Category.ORGANISATIONAL, "forum"))));
@@ -632,8 +635,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(prompt.get().getUserMessage().getText()).contains("[p1.2] Every recursion ends at a base case").contains("[p1.i1] The calls form a chain that ends in a leaf.")
                 .contains("[p2.1] [not assessable] organisational");
         verify(materialService).withTranscript(eq(unit), any(), any());
-        // page 1 holds a line to test besides its title; page 2 holds only the line the screening marked
-        verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), eq(List.of(1)), any(ZonedDateTime.class));
+        // page 1 holds a line to test besides its title; page 2 holds only the line the screening marked; the store is fenced on the material read
+        verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), eq("fp-1"), eq(List.of(1)), any(ZonedDateTime.class));
     }
 
     @Test
@@ -650,8 +653,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         unit.setId(4L);
         unit.setName("Base cases");
         when(materialService.findUnits(List.of(4L))).thenReturn(Map.of(4L, unit));
-        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nEvery recursion ends at a base case"));
-        when(materialService.numberedLines(unit)).thenReturn(slides);
+        NumberedMaterial slides = new NumberedMaterial(HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Recursion\nEvery recursion ends at a base case")), "fp-1");
+        when(materialService.numberedMaterial(unit)).thenReturn(slides);
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 1, 4, 20, 50, 30, false, true));
         QuizQuestionPoolItem item = pendingItem(1L, course);
         when(itemRepository.findAllByCourseIdAndState(5L, QuizQuestionPoolItemState.PENDING, PageRequest.of(0, 1))).thenReturn(List.of(item), List.of());
@@ -673,7 +676,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.CANCELLED);
         verify(figureService, never()).descriptionsOf(any(), any(), any(), any(), any());
         verify(chatModel, never()).call(any(Prompt.class));
-        verify(lectureUnitRepository, never()).updateTestablePages(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).updateTestablePages(anyLong(), anyLong(), any(), any(), any());
         // the claimed item went back to the pool without a spent attempt, and the cancellation dropped it with the other pending items
         assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
         assertThat(item.getGenerationAttempts()).isZero();
@@ -867,12 +870,12 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
         service.enqueue(course);
 
-        verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
-        verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
-        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
-        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
-        verify(lectureUnitRepository).updateFigureDescriptions(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
-        verify(lectureUnitRepository).updateTestablePages(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
+        // the new fingerprint is recorded first, so a build still at work on the earlier material stores nothing more on the record
+        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        order.verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-2"), any(ZonedDateTime.class));
+        order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
+        order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(lectureUnitRepository).clearAnalysis(eq(5L), eq(4L), any(ZonedDateTime.class));
     }
 
     @Test
@@ -888,9 +891,11 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int created = service.enqueue(course);
 
         assertThat(created).isZero();
-        verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
-        verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
-        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
+        InOrder order = inOrder(lectureUnitRepository, itemRepository);
+        order.verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), isNull(), any(ZonedDateTime.class));
+        order.verify(itemRepository).deleteAllByLectureUnitExceptReviewState(5L, 4L, QuizQuestionReviewState.APPROVED);
+        order.verify(itemRepository).markMaterialChangedByLectureUnit(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(lectureUnitRepository).clearAnalysis(eq(5L), eq(4L), any(ZonedDateTime.class));
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 6L, QuizQuestionReviewState.APPROVED);
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(5L, 7L, QuizQuestionReviewState.APPROVED);
     }
@@ -935,8 +940,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isZero();
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
-        verify(lectureUnitRepository, never()).updateTestablePages(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).clearAnalysis(anyLong(), anyLong(), any());
     }
 
     @Test
@@ -944,14 +948,14 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = service();
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-current");
-        when(materialService.isEarlierFingerprintOf(unit, "fp-earlier")).thenReturn(true);
+        when(materialService.isEarlierFingerprint("fp-earlier", "fp-current")).thenReturn(true);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-earlier", false)));
 
         service.enqueue(course);
 
         verify(itemRepository, never()).deleteAllByLectureUnitExceptReviewState(anyLong(), anyLong(), any());
         verify(itemRepository, never()).markMaterialChangedByLectureUnit(anyLong(), anyLong(), any());
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).clearAnalysis(anyLong(), anyLong(), any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), any(ZonedDateTime.class));
     }
 
@@ -1167,7 +1171,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     /** Lets the material service number the given text as the unit's material, which the build screens and renders. */
     private void stubMaterial(LectureUnit unit, String text) {
-        when(materialService.numberedLines(unit)).thenReturn(HyperionQuizQuestionPoolMaterial.numberText(text));
+        when(materialService.numberedMaterial(unit)).thenReturn(new NumberedMaterial(HyperionQuizQuestionPoolMaterial.numberText(text), "fp-1"));
         when(materialService.maxMaterialCharacters()).thenReturn(60_000);
     }
 

@@ -11,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +37,9 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
+import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.lecture.api.LectureTranscriptionsRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -59,6 +63,12 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     @Mock
     private LectureTranscriptionsRepositoryApi transcriptionsApi;
 
+    @TempDir
+    private Path uploadRoot;
+
+    @Nullable
+    private Path originalFileUploadPath;
+
     private HyperionQuizQuestionPoolMaterialService service;
 
     private AutoCloseable mocks;
@@ -67,10 +77,16 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     void setup() {
         mocks = MockitoAnnotations.openMocks(this);
         service = new HyperionQuizQuestionPoolMaterialService(Optional.of(competencyRelationApi), Optional.of(lectureUnitApi), Optional.of(transcriptionsApi), 60000);
+        // the upload root is process-wide, and the integration test base sets it once per JVM: swap it for this test's and put it back after
+        originalFileUploadPath = FilePathConverter.getFileUploadPath();
+        FilePathConverter.setFileUploadPath(uploadRoot);
     }
 
     @AfterEach
     void tearDown() throws Exception {
+        if (originalFileUploadPath != null) {
+            FilePathConverter.setFileUploadPath(originalFileUploadPath);
+        }
         mocks.close();
     }
 
@@ -107,32 +123,71 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     }
 
     @Test
-    void numberedLines_numbersATextUnitAndKeepsTheIndentationOfCode() {
-        assertThat(service.numberedLines(textUnit(1L, "Loops repeat a block.\n\n    for (int i = 0; i < 3; i++) {\n"))).extracting(MaterialLine::id, MaterialLine::text)
-                .containsExactly(tuple("l1", "Loops repeat a block."), tuple("l2", "    for (int i = 0; i < 3; i++) {"));
-        assertThat(service.numberedLines(textUnit(2L, null))).isEmpty();
+    void numberedMaterial_numbersATextUnitAndKeepsTheIndentationOfCode() {
+        TextUnit unit = textUnit(1L, "Loops repeat a block.\n\n    for (int i = 0; i < 3; i++) {\n");
+
+        NumberedMaterial material = service.numberedMaterial(unit);
+
+        assertThat(material.lines()).extracting(MaterialLine::id, MaterialLine::text).containsExactly(tuple("l1", "Loops repeat a block."),
+                tuple("l2", "    for (int i = 0; i < 3; i++) {"));
+        assertThat(material.fingerprint()).isEqualTo(service.fingerprintOf(unit, null));
+        assertThat(service.numberedMaterial(textUnit(2L, null)).lines()).isEmpty();
     }
 
     @Test
-    void numberedLines_numbersTheTranscriptOfAVideoUnitWithoutPdf() {
+    void numberedMaterial_numbersTheTranscriptOfAVideoUnitWithoutPdf() {
         AttachmentVideoUnit unit = videoUnit(2L);
         Attachment attachment = new Attachment();
         attachment.setLink("https://example.org/slides.pdf");
         unit.setAttachment(attachment);
         when(transcriptionsApi.findByLectureUnit_Id(2L)).thenReturn(Optional.of(transcription(unit, "First sentence.", "Second sentence.")));
 
+        NumberedMaterial material = service.numberedMaterial(unit);
+
         assertThat(service.isGroundable(unit)).isTrue();
-        assertThat(service.numberedLines(unit)).extracting(MaterialLine::id, MaterialLine::text).containsExactly(tuple("l1", "First sentence."), tuple("l2", "Second sentence."));
+        assertThat(material.lines()).extracting(MaterialLine::id, MaterialLine::text).containsExactly(tuple("l1", "First sentence."), tuple("l2", "Second sentence."));
+        assertThat(material.fingerprint()).isEqualTo(service.fingerprintOf(unit, null));
     }
 
     @Test
-    void numberedLines_isEmptyForAVideoUnitWithoutPdfOrTranscript() {
+    void numberedMaterial_isEmptyForAVideoUnitWithoutPdfOrTranscript() {
         AttachmentVideoUnit unit = videoUnit(2L);
         when(transcriptionsApi.findByLectureUnit_Id(2L)).thenReturn(Optional.empty());
 
         assertThat(service.isGroundable(unit)).isFalse();
-        assertThat(service.numberedLines(unit)).isEmpty();
-        assertThat(service.numberedLines(new OnlineUnit())).isEmpty();
+        assertThat(service.numberedMaterial(unit).lines()).isEmpty();
+        assertThat(service.numberedMaterial(unit).fingerprint()).isEqualTo(service.fingerprintOf(unit, null)).endsWith(":none");
+        assertThat(service.numberedMaterial(new OnlineUnit())).isEqualTo(new NumberedMaterial(List.of(), "none"));
+    }
+
+    @Test
+    void numberedMaterial_numbersTheSlidesOfAStoredPdfWithTheFingerprintOfTheSlides() throws IOException {
+        AttachmentVideoUnit unit = storedPdfUnit(3L, "Weak duality bounds the primal.", "Strong duality closes the gap.");
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+
+        NumberedMaterial material = service.numberedMaterial(unit);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
+
+        assertThat(material.lines()).extracting(MaterialLine::id, MaterialLine::text).containsExactly(tuple("p1.1", "Weak duality bounds the primal."),
+                tuple("p2.1", "Strong duality closes the gap."));
+        // the slides supply the material, so a new transcript leaves the fingerprint as it is
+        assertThat(material.fingerprint()).endsWith(":slides").isEqualTo(service.fingerprintOf(unit, null)).isEqualTo(service.numberedMaterial(unit).fingerprint());
+    }
+
+    @Test
+    void numberedMaterial_numbersTheTranscriptOfAStoredPdfWithoutTextWithTheFingerprintOfTheTranscript() throws IOException {
+        AttachmentVideoUnit unit = storedPdfUnit(3L, "", "");
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
+        NumberedMaterial withoutTranscript = service.numberedMaterial(unit);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+
+        NumberedMaterial withTranscript = service.numberedMaterial(unit);
+
+        assertThat(withoutTranscript.lines()).isEmpty();
+        assertThat(withoutTranscript.fingerprint()).endsWith(":none");
+        assertThat(withTranscript.lines()).extracting(MaterialLine::text).containsExactly("Welcome back.");
+        // a deck of scanned slides that gains a transcript has new material
+        assertThat(withTranscript.fingerprint()).isEqualTo(service.fingerprintOf(unit, withoutTranscript.fingerprint())).isNotEqualTo(withoutTranscript.fingerprint());
     }
 
     @Test
@@ -244,60 +299,86 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
     }
 
     @Test
-    void fingerprintOf_ignoresTheTranscriptOfAVideoUnitWithAStoredPdf() {
-        AttachmentVideoUnit unit = storedPdfUnit(3L);
+    void fingerprintOf_ignoresTheTranscriptOfAVideoUnitWhoseStoredPdfYieldsText() throws IOException {
+        AttachmentVideoUnit unit = storedPdfUnit(3L, "Weak duality bounds the primal.");
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
         String withoutTranscript = service.fingerprintOf(unit, null);
 
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
 
         assertThat(unit.getAttachment().isStoredPdf()).isTrue();
-        // a PDF that cannot be read counts as one that yields text, so a passing read failure changes nothing
+        assertThat(withoutTranscript).endsWith(":slides");
         assertThat(service.fingerprintOf(unit, null)).isEqualTo(withoutTranscript);
         assertThat(service.fingerprintOf(unit, withoutTranscript)).isEqualTo(withoutTranscript);
     }
 
     @Test
-    void fingerprintOfLines_hashesTheTranscriptOnlyWhenItSuppliesTheMaterial() {
-        AttachmentVideoUnit unit = storedPdfUnit(3L);
+    void fingerprintOf_keepsTheFingerprintRecordedForTheSameAttachmentWhileItsPdfCannotBeRead() {
+        AttachmentVideoUnit unit = unreadablePdfUnit(3L);
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-        List<MaterialLine> slides = HyperionQuizQuestionPoolMaterial.numberSlides(List.of("Weak duality bounds the primal."));
-        List<MaterialLine> speech = HyperionQuizQuestionPoolMaterial.numberText("Welcome back.");
+        String ofTranscript = service.fingerprintOf(unit, null);
+        String ofSlides = ofTranscript.substring(0, ofTranscript.lastIndexOf(':') + 1) + "slides";
 
-        String ofSlides = service.fingerprintOfLines(unit, slides);
-        String ofSpeech = service.fingerprintOfLines(unit, speech);
-        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
-
-        assertThat(ofSlides).isEqualTo(service.fingerprintOf(unit, null)).isNotEqualTo(ofSpeech);
-        assertThat(service.fingerprintOfLines(unit, slides)).isEqualTo(ofSlides);
-        assertThat(service.fingerprintOfLines(unit, speech)).isNotEqualTo(ofSpeech);
-        assertThat(service.fingerprintOfLines(textUnit(1L, "Loops repeat a block."), List.of())).isEqualTo(service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null));
+        // read as a deck without text when nothing was recorded, so the fingerprint is the one of the material a build would read
+        assertThat(ofTranscript).isEqualTo(service.numberedMaterial(unit).fingerprint()).doesNotEndWith(":slides");
+        assertThat(service.fingerprintOf(unit, ofSlides)).isEqualTo(ofSlides);
+        assertThat(service.fingerprintOf(unit, ofSlides.replace(":slides", ":none"))).isEqualTo(ofSlides.replace(":slides", ":none"));
+        // a fingerprint recorded for an earlier version of the attachment does not stay
+        unit.getAttachment().setVersion(2);
+        assertThat(service.fingerprintOf(unit, ofSlides)).isNotEqualTo(ofSlides).isEqualTo(service.fingerprintOf(unit, null));
     }
 
     @Test
-    void isEarlierFingerprintOf_recognisesTheFingerprintTheEarlierVersionGaveUnchangedSources() {
-        AttachmentVideoUnit unit = storedPdfUnit(3L);
+    void isEarlierFingerprint_recognisesTheFingerprintEarlierVersionsGaveTheSlidesOfAnUnchangedAttachment() throws IOException {
+        AttachmentVideoUnit unit = storedPdfUnit(3L, "Weak duality bounds the primal.");
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
-        // the form the earlier version stored: the attachment and the transcript, also for a unit whose PDF supplies the material
         Attachment attachment = unit.getAttachment();
-        String earlier = "video:" + DigestUtils.sha256Hex(attachment.getVersion() + "::" + attachment.getLink()) + ":" + DigestUtils.sha256Hex("Welcome back.");
+        // the forms earlier versions stored: the attachment and the transcript, or none, also for a unit whose PDF supplies the material
+        String attachmentHash = DigestUtils.sha256Hex(attachment.getVersion() + "::" + attachment.getLink());
+        String earlier = "video:" + attachmentHash + ":" + DigestUtils.sha256Hex("Welcome back.");
+        String current = service.fingerprintOf(unit, earlier);
 
-        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isTrue();
-        assertThat(service.fingerprintOf(unit, earlier)).isNotEqualTo(earlier);
+        assertThat(current).isEqualTo("video:" + attachmentHash + ":slides");
+        assertThat(service.isEarlierFingerprint(earlier, current)).isTrue();
+        assertThat(service.isEarlierFingerprint("video:" + attachmentHash + ":none", current)).isTrue();
+        assertThat(service.isEarlierFingerprint(current, current)).isFalse();
 
-        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back to the lecture.")));
-        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isFalse();
+        // only the attachment version differs: a fingerprint of the earlier version names other material
         attachment.setVersion(2);
-        assertThat(service.isEarlierFingerprintOf(unit, earlier)).isFalse();
-        assertThat(service.isEarlierFingerprintOf(textUnit(1L, "Loops repeat a block."), service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null))).isFalse();
+        assertThat(service.isEarlierFingerprint(earlier, service.fingerprintOf(unit, earlier))).isFalse();
+        // the material of a unit whose transcript supplies it is never in an earlier form
+        assertThat(service.isEarlierFingerprint("video:" + attachmentHash + ":none", "video:" + attachmentHash + ":" + DigestUtils.sha256Hex("Welcome back."))).isFalse();
+        String ofText = service.fingerprintOf(textUnit(1L, "Loops repeat a block."), null);
+        assertThat(service.isEarlierFingerprint(ofText, ofText)).isFalse();
     }
 
-    private static AttachmentVideoUnit storedPdfUnit(long id) {
+    /** An attachment video unit whose PDF, stored under the test's upload root, has a page with each given text, none for an empty one. */
+    private AttachmentVideoUnit storedPdfUnit(long id, String... pageTexts) throws IOException {
+        AttachmentVideoUnit unit = unreadablePdfUnit(id);
+        Path file = FilePathConverter.getAttachmentVideoUnitFileSystemPath().resolve(String.valueOf(id)).resolve("slides.pdf");
+        Files.createDirectories(file.getParent());
+        try (PDDocument document = new PDDocument()) {
+            for (String text : pageTexts) {
+                if (text.isEmpty()) {
+                    document.addPage(new PDPage());
+                }
+                else {
+                    addPage(document, text);
+                }
+            }
+            document.save(file.toFile());
+        }
+        return unit;
+    }
+
+    /** An attachment video unit with a stored PDF that is missing under the test's upload root. */
+    private static AttachmentVideoUnit unreadablePdfUnit(long id) {
         AttachmentVideoUnit unit = videoUnit(id);
         Attachment attachment = new Attachment();
         attachment.setAttachmentType(AttachmentType.FILE);
         attachment.setLink("slides.pdf");
         attachment.setVersion(1);
+        attachment.setAttachmentVideoUnit(unit);
         unit.setAttachment(attachment);
         return unit;
     }

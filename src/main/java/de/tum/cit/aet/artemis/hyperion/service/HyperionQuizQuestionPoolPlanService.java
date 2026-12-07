@@ -290,12 +290,16 @@ public class HyperionQuizQuestionPoolPlanService {
         if (record.getFingerprint() == null) {
             reconciliation = Reconciliation.NEW;
         }
-        // a fingerprint in the form of an earlier version that still describes the unit's sources is brought to the current form below
-        else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprintOf(unit, record.getFingerprint())) {
-            replaceQuestions(course.getId(), unitId, now, "changed");
+        // a fingerprint in the form of an earlier version that still describes the unit's material is brought to the current form below
+        else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
+        // The new fingerprint is recorded before what was read from the earlier material is cleared: a build still at work on the earlier
+        // material stores its analysis only on that material's fingerprint, so none of it reaches the record of the current material.
         lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, now);
+        if (reconciliation == Reconciliation.CHANGED) {
+            replaceQuestions(course.getId(), unitId, now, "changed");
+        }
         return reconciliation;
     }
 
@@ -304,8 +308,8 @@ public class HyperionQuizQuestionPoolPlanService {
      * belongs to a competency, loses its unreviewed items, keeps its approved ones flagged, and gets no cells until it has material again.
      */
     private Reconciliation reconcileRemovedMaterial(Course course, long unitId, ZonedDateTime now) {
-        replaceQuestions(course.getId(), unitId, now, "lost its material");
         lectureUnitRepository.updateBuildState(course.getId(), unitId, null, now);
+        replaceQuestions(course.getId(), unitId, now, "lost its material");
         return Reconciliation.MATERIAL_REMOVED;
     }
 
@@ -317,9 +321,7 @@ public class HyperionQuizQuestionPoolPlanService {
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteAllByLectureUnitExceptReviewState(courseId, unitId, QuizQuestionReviewState.APPROVED);
         int flagged = itemRepository.markMaterialChangedByLectureUnit(courseId, unitId, now);
-        lectureUnitRepository.updateScreening(courseId, unitId, null, now);
-        lectureUnitRepository.updateFigureDescriptions(courseId, unitId, null, now);
-        lectureUnitRepository.updateTestablePages(courseId, unitId, null, now);
+        lectureUnitRepository.clearAnalysis(courseId, unitId, now);
         log.info("Lecture unit [{}] of course [{}] {}: {} unreviewed items deleted, {} approved items flagged", unitId, courseId, reason, deleted, flagged);
     }
 

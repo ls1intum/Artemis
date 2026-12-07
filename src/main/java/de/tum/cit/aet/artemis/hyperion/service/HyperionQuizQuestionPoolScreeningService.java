@@ -29,6 +29,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Category
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
@@ -79,25 +80,25 @@ public class HyperionQuizQuestionPoolScreeningService {
 
     /**
      * Returns the screening of a lecture unit's material. A screening is stored with the unit's record for the material the record names: a
-     * stored screening is returned as it is when the given lines are that material. Otherwise the material is screened in pieces of at most the
-     * prompt's character budget, each answer's ranges are checked against its piece, and the result is stored with the unit when the record names
-     * the screened material; material that changed after the build reconciled the unit is screened for this build only, and the next build, which
-     * reconciles the change, screens it again.
+     * stored screening is returned as it is when the record's fingerprint is that of the given material. Otherwise the material is screened in
+     * pieces of at most the prompt's character budget, each answer's ranges are checked against its piece, and the result is stored with the unit
+     * on the fingerprint of the screened material, which leaves a record that names other material untouched; material that changed after the
+     * build reconciled the unit is so screened for this build only, and the next build, which reconciles the change, screens it again.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
      * @param unit          the lecture unit
-     * @param lines         the unit's numbered material
+     * @param material      the unit's numbered material with the fingerprint of the sources it was read from
      * @param afterEachCall runs after every model call and returns whether the build may go on; once it returns {@code false}, the screening
      *                          stops and stores nothing
      * @return the screening, or {@code null} when a piece got no usable answer in {@link #MAX_ATTEMPTS} calls or the build may not go on; nothing
      *         is stored then
      */
     @Nullable
-    public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, List<MaterialLine> lines, BooleanSupplier afterEachCall) {
+    public QuizQuestionPoolScreening screeningOf(Course course, @Nullable Long userId, LectureUnit unit, NumberedMaterial material, BooleanSupplier afterEachCall) {
+        List<MaterialLine> lines = material.lines();
         Optional<QuizQuestionPoolLectureUnit> record = lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId());
-        boolean ofRecordedMaterial = record.isPresent() && materialService.fingerprintOfLines(unit, lines).equals(record.get().getFingerprint());
-        if (ofRecordedMaterial && record.get().getScreening() != null) {
+        if (record.isPresent() && material.fingerprint().equals(record.get().getFingerprint()) && record.get().getScreening() != null) {
             return record.get().getScreening();
         }
         List<Range> ranges = new ArrayList<>();
@@ -116,10 +117,7 @@ public class HyperionQuizQuestionPoolScreeningService {
             ranges.addAll(rangesIn(answer.output(), piece));
         }
         QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(ranges);
-        if (ofRecordedMaterial) {
-            lectureUnitRepository.updateScreening(course.getId(), unit.getId(), screening, ZonedDateTime.now());
-        }
-        else {
+        if (lectureUnitRepository.updateScreening(course.getId(), unit.getId(), material.fingerprint(), screening, ZonedDateTime.now()) == 0) {
             log.info("Quiz question pool of course [{}]: the material of lecture unit [{}] changed after the build reconciled it; its screening is used by this build only",
                     course.getId(), unit.getId());
         }

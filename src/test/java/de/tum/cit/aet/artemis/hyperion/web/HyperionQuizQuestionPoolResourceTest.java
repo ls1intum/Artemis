@@ -52,8 +52,14 @@ import de.tum.cit.aet.artemis.core.util.CourseFactory;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionDifficulty;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolBuildTrigger;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions.Page;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolLectureUnit;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Category;
+import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionReviewState;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizAnswerOptionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.GeneratedQuizQuestionDTO;
@@ -74,6 +80,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionRequestDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolToggleDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
+import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolBuildService;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolService;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
@@ -138,6 +145,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Autowired
     private QuizQuestionPoolItemRepository itemRepository;
+
+    @Autowired
+    private QuizQuestionPoolLectureUnitRepository lectureUnitRepository;
 
     private long courseId;
 
@@ -633,6 +643,44 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/progress", HttpStatus.FORBIDDEN, QuizQuestionPoolProgressDTO.class);
         request.get("/api/hyperion/courses/" + courseId + "/quiz-question-pool/questions", HttpStatus.FORBIDDEN, QuizQuestionPoolPageDTO.class);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldStoreTheAnalysisOfALectureUnitOnlyOnTheMaterialItWasMadeFrom() {
+        QuizQuestionPoolLectureUnit record = new QuizQuestionPoolLectureUnit();
+        record.setCourse(courseRepository.findByIdElseThrow(courseId));
+        record.setLectureUnitId(firstTextUnit.getId());
+        record.setFingerprint("text:current");
+        lectureUnitRepository.save(record);
+        long unitId = firstTextUnit.getId();
+        QuizQuestionPoolScreening screening = new QuizQuestionPoolScreening(List.of(new Range("l1", "l1", Category.TITLE, "The title.")));
+        QuizQuestionPoolFigureDescriptions descriptions = new QuizQuestionPoolFigureDescriptions(List.of(new Page(1, List.of("A loop runs three times."))));
+        ZonedDateTime now = ZonedDateTime.now();
+
+        // a build that read the material before it changed stores nothing on the record of the current material
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:earlier", screening, now)).isZero();
+        assertThat(lectureUnitRepository.updateFigureDescriptions(courseId, unitId, "text:earlier", descriptions, now)).isZero();
+        assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:earlier", List.of(1), now)).isZero();
+        QuizQuestionPoolLectureUnit untouched = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(untouched.getScreening()).isNull();
+        assertThat(untouched.getFigureDescriptions()).isNull();
+        assertThat(untouched.getTestablePages()).isNull();
+
+        assertThat(lectureUnitRepository.updateScreening(courseId, unitId, "text:current", screening, now)).isEqualTo(1);
+        assertThat(lectureUnitRepository.updateFigureDescriptions(courseId, unitId, "text:current", descriptions, now)).isEqualTo(1);
+        assertThat(lectureUnitRepository.updateTestablePages(courseId, unitId, "text:current", List.of(1), now)).isEqualTo(1);
+        QuizQuestionPoolLectureUnit stored = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(stored.getScreening()).isEqualTo(screening);
+        assertThat(stored.getFigureDescriptions()).isEqualTo(descriptions);
+        assertThat(stored.getTestablePages()).containsExactly(1);
+
+        assertThat(lectureUnitRepository.clearAnalysis(courseId, unitId, now)).isEqualTo(1);
+        QuizQuestionPoolLectureUnit cleared = lectureUnitRepository.findByCourseIdAndLectureUnitId(courseId, unitId).orElseThrow();
+        assertThat(cleared.getScreening()).isNull();
+        assertThat(cleared.getFigureDescriptions()).isNull();
+        assertThat(cleared.getTestablePages()).isNull();
+        assertThat(cleared.getFingerprint()).isEqualTo("text:current");
     }
 
     @Test

@@ -62,72 +62,86 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
     Optional<QuizQuestionPoolLectureUnit> findByCourseIdAndLectureUnitId(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Stores or clears the screening of a lecture unit's material, leaving everything else untouched.
+     * Stores the screening of a lecture unit's material, leaving everything else untouched. The screening is stored only while the unit's record
+     * names the material it was made from, so that a build that read earlier material, such as one that lost its lease, cannot store its
+     * screening for material that changed since.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
-     * @param screening     the screening, or {@code null} to have the material screened again at the next build
-     * @param updatedAt     when the screening was stored or cleared
-     * @return the number of updated rows
+     * @param fingerprint   the fingerprint of the material that was screened
+     * @param screening     the screening
+     * @param updatedAt     when the screening was stored
+     * @return the number of updated rows, 0 when the record names other material
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolLectureUnit unit
             SET unit.screening = :screening, unit.updatedAt = :updatedAt
-            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
             """)
-    int updateScreening(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("screening") @Nullable QuizQuestionPoolScreening screening,
-            @Param("updatedAt") ZonedDateTime updatedAt);
+    int updateScreening(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("screening") QuizQuestionPoolScreening screening, @Param("updatedAt") ZonedDateTime updatedAt);
 
     /**
-     * Finds the stored descriptions of the figures on the slides of a lecture unit's material.
-     *
-     * @param courseId      the course
-     * @param lectureUnitId the lecture unit
-     * @return the descriptions, empty when the unit has no record or no page of its material has been described since it last changed
-     */
-    default Optional<QuizQuestionPoolFigureDescriptions> findFigureDescriptions(long courseId, long lectureUnitId) {
-        return findByCourseIdAndLectureUnitId(courseId, lectureUnitId).map(QuizQuestionPoolLectureUnit::getFigureDescriptions);
-    }
-
-    /**
-     * Stores or clears the descriptions of the figures on the slides of a lecture unit's material, leaving everything else untouched.
+     * Stores the descriptions of the figures on the slides of a lecture unit's material, leaving everything else untouched; like
+     * {@link #updateScreening}, only while the unit's record names the material they were made from.
      *
      * @param courseId           the course
      * @param lectureUnitId      the lecture unit
-     * @param figureDescriptions the descriptions, or {@code null} to have the pages described again at the next build with visual analysis on
-     * @param updatedAt          when the descriptions were stored or cleared
-     * @return the number of updated rows
+     * @param fingerprint        the fingerprint of the material whose figures were described
+     * @param figureDescriptions the descriptions
+     * @param updatedAt          when the descriptions were stored
+     * @return the number of updated rows, 0 when the record names other material
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolLectureUnit unit
             SET unit.figureDescriptions = :figureDescriptions, unit.updatedAt = :updatedAt
-            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
             """)
-    int updateFigureDescriptions(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId,
-            @Param("figureDescriptions") @Nullable QuizQuestionPoolFigureDescriptions figureDescriptions, @Param("updatedAt") ZonedDateTime updatedAt);
+    int updateFigureDescriptions(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("figureDescriptions") QuizQuestionPoolFigureDescriptions figureDescriptions, @Param("updatedAt") ZonedDateTime updatedAt);
 
     /**
-     * Stores or clears which slide pages of a lecture unit's material hold something to test, leaving everything else untouched.
+     * Stores which slide pages of a lecture unit's material hold something to test, leaving everything else untouched; like
+     * {@link #updateScreening}, only while the unit's record names the material they were counted from.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
-     * @param testablePages the slide pages with a line to test, in ascending order; {@code null} for a text, and to clear them after the material changed
-     * @param updatedAt     when the pages were stored or cleared
-     * @return the number of updated rows
+     * @param fingerprint   the fingerprint of the material the pages were counted from
+     * @param testablePages the slide pages with a line to test, in ascending order; {@code null} for a text
+     * @param updatedAt     when the pages were stored
+     * @return the number of updated rows, 0 when the record names other material
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolLectureUnit unit
             SET unit.testablePages = :testablePages, unit.updatedAt = :updatedAt
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
+            """)
+    int updateTestablePages(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("testablePages") @Nullable List<Integer> testablePages, @Param("updatedAt") ZonedDateTime updatedAt);
+
+    /**
+     * Clears what builds read from a lecture unit's earlier material, its screening, the descriptions of its figures and its testable slide pages,
+     * so that the next build screens, describes and counts the current material.
+     *
+     * @param courseId      the course
+     * @param lectureUnitId the lecture unit
+     * @param updatedAt     when the analysis was cleared
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional // ok because of the update
+    @Query("""
+            UPDATE QuizQuestionPoolLectureUnit unit
+            SET unit.screening = NULL, unit.figureDescriptions = NULL, unit.testablePages = NULL, unit.updatedAt = :updatedAt
             WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
             """)
-    int updateTestablePages(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("testablePages") @Nullable List<Integer> testablePages,
-            @Param("updatedAt") ZonedDateTime updatedAt);
+    int clearAnalysis(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("updatedAt") ZonedDateTime updatedAt);
 
     /**
      * Stores whether a lecture unit is excluded from generation, leaving what builds recorded about it untouched.

@@ -47,6 +47,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening.Range;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.Part;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 class HyperionQuizQuestionPoolScreeningServiceTest {
@@ -57,6 +58,9 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     /** Three slide pages: a title page, a page of content and an outline. */
     private static final List<MaterialLine> LINES = List.of(slide(1, 1, "Testing Patterns I"), slide(1, 2, "Winter term"), slide(2, 1, "A mock replaces a collaborator"),
             slide(2, 2, "verify checks every expectation"), slide(3, 1, "Outline"), slide(3, 2, "Next week: strict mocks"));
+
+    /** The three pages as the build read them, with the fingerprint of their sources. */
+    private static final NumberedMaterial MATERIAL = new NumberedMaterial(LINES, "fp-1");
 
     @Mock
     private ChatModel chatModel;
@@ -96,8 +100,8 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         unit.setId(4L);
         unit.setName("Testing Patterns I");
         // the build reconciled the unit with the material it screens, and the material was not screened yet
-        lenient().when(materialService.fingerprintOfLines(eq(unit), any())).thenReturn("fp-1");
         lenient().when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", null)));
+        lenient().when(lectureUnitRepository.updateScreening(eq(5L), eq(4L), eq("fp-1"), any(), any())).thenReturn(1);
     }
 
     @AfterEach
@@ -110,24 +114,26 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
         when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-1", stored)));
 
-        assertThat(service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK)).isEqualTo(stored);
+        assertThat(service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK)).isEqualTo(stored);
         verify(chatModel, never()).call(any(Prompt.class));
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test
-    void screeningOf_screensMaterialThatChangedAfterTheBuildReconciledItAgainAndStoresNothing() {
+    void screeningOf_screensMaterialWhoseStoredScreeningBelongsToOtherMaterialAndStoresItFencedOnTheScreenedMaterial() {
         // the instructor edited the unit after the build reconciled it, so the stored screening belongs to the earlier material
         QuizQuestionPoolScreening stored = new QuizQuestionPoolScreening(List.of(new Range("p1.1", "p1.2", Category.TITLE, "Screened before.")));
         when(lectureUnitRepository.findByCourseIdAndLectureUnitId(5L, 4L)).thenReturn(Optional.of(record("fp-0", stored)));
+        // the record names the earlier material, so the write fenced on the screened material changes nothing
+        when(lectureUnitRepository.updateScreening(eq(5L), eq(4L), eq("fp-1"), any(), any())).thenReturn(0);
         answer("{ \"ranges\": [ { \"from\": \"p3.1\", \"to\": \"p3.2\", \"category\": \"OUTLINE\", \"reason\": \"What comes next.\" } ] }");
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK);
 
         assertThat(screening).isNotNull();
         assertThat(screening.ranges()).containsExactly(new Range("p3.1", "p3.2", Category.OUTLINE, "What comes next."));
         assertThat(prompts).hasSize(1);
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), eq("fp-1"), eq(screening), any(ZonedDateTime.class));
     }
 
     @Test
@@ -140,14 +146,14 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
                               { "from": "p2.1-p2.2", "to": "p2.2", "category": "OTHER", "reason": "Two lines in one end." },
                               { "from": "p2.2", "to": "p2.2", "category": "AGENDA", "reason": "An unknown category." } ] }""");
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK);
 
         List<Range> expected = List.of(new Range("p1.1", "p1.2", Category.TITLE, "The title page."), new Range("p3.1", "p3.2", Category.OUTLINE, "What comes next."),
                 new Range("p2.2", "p2.2", Category.OTHER, "An unknown category."));
         assertThat(screening).isNotNull();
         assertThat(screening.ranges()).containsExactlyElementsOf(expected);
         ArgumentCaptor<QuizQuestionPoolScreening> stored = ArgumentCaptor.captor();
-        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), stored.capture(), any(ZonedDateTime.class));
+        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), eq("fp-1"), stored.capture(), any(ZonedDateTime.class));
         assertThat(stored.getValue().ranges()).containsExactlyElementsOf(expected);
         assertThat(prompts).singleElement().satisfies(prompt -> {
             assertThat(prompt.getSystemMessage().getText()).startsWith("You prepare lecture material for question writing.");
@@ -164,12 +170,12 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
 
         AtomicInteger finishedCalls = new AtomicInteger();
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, () -> finishedCalls.incrementAndGet() > 0);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, MATERIAL, () -> finishedCalls.incrementAndGet() > 0);
 
         assertThat(screening).isEqualTo(new QuizQuestionPoolScreening(List.of()));
         verify(chatModel, times(HyperionQuizQuestionPoolScreeningService.MAX_ATTEMPTS)).call(any(Prompt.class));
         assertThat(finishedCalls).hasValue(HyperionQuizQuestionPoolScreeningService.MAX_ATTEMPTS);
-        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), eq(new QuizQuestionPoolScreening(List.of())), any(ZonedDateTime.class));
+        verify(lectureUnitRepository).updateScreening(eq(5L), eq(4L), eq("fp-1"), eq(new QuizQuestionPoolScreening(List.of())), any(ZonedDateTime.class));
     }
 
     @Test
@@ -179,7 +185,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
                         + "{ \"from\": \"p1.1\", \"category\": \"TITLE\", \"reason\": \"No last line.\" } ] }"))
                 .thenReturn(response("{ \"ranges\": [ { \"from\": \"p1.1\", \"to\": \"p1.2\", \"category\": \"TITLE\", \"reason\": \"The title page.\" } ] }"));
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK);
 
         assertThat(screening).isNotNull();
         assertThat(screening.ranges()).containsExactly(new Range("p1.1", "p1.2", Category.TITLE, "The title page."));
@@ -190,9 +196,9 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     void screeningOf_storesNothingWhenNoAnswerIsUsable() {
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("judge unavailable"));
 
-        assertThat(service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK)).isNull();
+        assertThat(service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK)).isNull();
         verify(chatModel, times(HyperionQuizQuestionPoolScreeningService.MAX_ATTEMPTS)).call(any(Prompt.class));
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -202,10 +208,10 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
         AtomicInteger finishedCalls = new AtomicInteger();
 
         // the build loses its lease, or is cancelled or reaches its deadline, during the call for the second piece
-        assertThat(service.screeningOf(course, 7L, unit, LINES, () -> finishedCalls.incrementAndGet() < 2)).isNull();
+        assertThat(service.screeningOf(course, 7L, unit, MATERIAL, () -> finishedCalls.incrementAndGet() < 2)).isNull();
 
         assertThat(prompts).hasSize(2);
-        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any());
+        verify(lectureUnitRepository, never()).updateScreening(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -222,7 +228,7 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
                     : text.contains("[p3.1]") ? "{ \"ranges\": [ " + outline + ", " + title + " ] }" : "{ \"ranges\": [] }");
         });
 
-        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, MATERIAL, NO_CALLBACK);
 
         assertThat(prompts).hasSize(3);
         assertThat(prompts.get(1).getUserMessage().getText()).contains("[p2.1]").doesNotContain("[p1.1]").doesNotContain("[p3.1]");

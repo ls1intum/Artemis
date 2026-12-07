@@ -24,6 +24,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolFigureDescriptions
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.Part;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolModelService.Model;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.Answer;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionStructuredOutputs.OutputShape;
@@ -89,21 +90,26 @@ public class HyperionQuizQuestionPoolFigureService {
     /**
      * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions are returned as they are; every page
      * of the unit's PDF without one is described from its rendered image and its text, and the descriptions are stored with the unit after
-     * each described page. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW}
-     * such pages in a row the remaining pages are left to a later build that prepares the unit's material again. Once the build may not go on,
-     * the remaining pages are left as well; the descriptions stored until then are kept.
+     * each described page, while the unit's record names the material they were made from. Stored descriptions of other material are not
+     * taken over. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW} such pages in a
+     * row the remaining pages are left to a later build that prepares the unit's material again. Once the build may not go on, the remaining
+     * pages are left as well; the descriptions stored until then are kept.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
      * @param unit          the lecture unit, with a stored PDF
-     * @param slides        the unit's numbered slides, see {@link HyperionQuizQuestionPoolMaterial#numberSlides}
+     * @param material      the unit's numbered slides, see {@link HyperionQuizQuestionPoolMaterial#numberSlides}, with the fingerprint of the
+     *                          sources they were read from
      * @param afterEachCall runs after every model call and returns whether the build may go on, such as while it still holds its lease
      * @return the sentences of the description of every described page, by page; a page whose figure shows nothing beyond its text has none
      */
-    public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, List<MaterialLine> slides, BooleanSupplier afterEachCall) {
+    public Map<Integer, List<String>> descriptionsOf(Course course, @Nullable Long userId, AttachmentVideoUnit unit, NumberedMaterial material, BooleanSupplier afterEachCall) {
+        List<MaterialLine> slides = material.lines();
         Map<Integer, List<String>> described = new TreeMap<>();
-        lectureUnitRepository.findFigureDescriptions(course.getId(), unit.getId())
-                .ifPresent(stored -> stored.pages().forEach(page -> described.put(page.page(), page.sentences())));
+        // stored descriptions belong to the material the unit's record names; the descriptions of other material are not taken over
+        lectureUnitRepository.findByCourseIdAndLectureUnitId(course.getId(), unit.getId())
+                .filter(record -> material.fingerprint().equals(record.getFingerprint()) && record.getFigureDescriptions() != null)
+                .ifPresent(record -> record.getFigureDescriptions().pages().forEach(page -> described.put(page.page(), page.sentences())));
         int pageCount;
         try {
             pageCount = materialService.pageCount(unit);
@@ -138,7 +144,8 @@ public class HyperionQuizQuestionPoolFigureService {
             described.put(page, sentencesOf(answer.output()));
             List<QuizQuestionPoolFigureDescriptions.Page> pages = new ArrayList<>();
             described.forEach((number, text) -> pages.add(new QuizQuestionPoolFigureDescriptions.Page(number, text)));
-            lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), new QuizQuestionPoolFigureDescriptions(pages), ZonedDateTime.now());
+            lectureUnitRepository.updateFigureDescriptions(course.getId(), unit.getId(), material.fingerprint(), new QuizQuestionPoolFigureDescriptions(pages),
+                    ZonedDateTime.now());
         }
         if (failedInARow >= MAX_FAILED_PAGES_IN_A_ROW) {
             log.warn("Quiz question pool of course [{}]: the figures of {} pages of lecture unit [{}] in a row got no description, so the generator model may not accept images; "

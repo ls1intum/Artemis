@@ -26,6 +26,7 @@ import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItem;
 import de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolScreening;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
 import de.tum.cit.aet.artemis.lecture.domain.AttachmentVideoUnit;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
@@ -187,14 +188,17 @@ public class HyperionQuizQuestionPoolPreparationService {
         }
 
         /**
-         * Numbers, screens and completes the unit's material and renders it within the prompt's character budget.
+         * Numbers, screens and completes the unit's material and renders it within the prompt's character budget. The material is read once;
+         * what the build stores about it, its screening, the descriptions of its figures and its testable pages, is stored on the fingerprint of
+         * that read, so it reaches the unit's record only while the record names the same material.
          *
          * @return the rendered material, or {@code null} when the build may not go on after a model call of the screening or the figure descriptions;
          *         the testable pages are not stored then
          */
         private @Nullable String numberedText(LectureUnit unit) {
-            List<MaterialLine> numbered = materialService.numberedLines(unit);
-            QuizQuestionPoolScreening screening = numbered.isEmpty() ? null : screeningService.screeningOf(course, userId, unit, numbered, afterEachCall);
+            NumberedMaterial material = materialService.numberedMaterial(unit);
+            List<MaterialLine> numbered = material.lines();
+            QuizQuestionPoolScreening screening = numbered.isEmpty() ? null : screeningService.screeningOf(course, userId, unit, material, afterEachCall);
             if (afterEachCall.stopped()) {
                 return null;
             }
@@ -202,7 +206,7 @@ public class HyperionQuizQuestionPoolPreparationService {
             List<MaterialLine> lines = numbered;
             if (settings.visualAnalysisEnabled() && unit instanceof AttachmentVideoUnit slideUnit && !numbered.isEmpty()
                     && numbered.getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.SLIDES) {
-                lines = HyperionQuizQuestionPoolMaterial.withFigures(numbered, figureService.descriptionsOf(course, userId, slideUnit, numbered, afterEachCall));
+                lines = HyperionQuizQuestionPoolMaterial.withFigures(numbered, figureService.descriptionsOf(course, userId, slideUnit, material, afterEachCall));
                 if (afterEachCall.stopped()) {
                     return null;
                 }
@@ -210,7 +214,8 @@ public class HyperionQuizQuestionPoolPreparationService {
             if (settings.transcriptsEnabled()) {
                 lines = materialService.withTranscript(unit, lines, notAssessable);
             }
-            lectureUnitRepository.updateTestablePages(course.getId(), unit.getId(), HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
+            lectureUnitRepository.updateTestablePages(course.getId(), unit.getId(), material.fingerprint(),
+                    HyperionQuizQuestionPoolMaterial.testableSlidePages(lines, notAssessable), ZonedDateTime.now());
             return HyperionQuizQuestionPoolMaterial.render(lines, materialService.maxMaterialCharacters(), notAssessable);
         }
     }

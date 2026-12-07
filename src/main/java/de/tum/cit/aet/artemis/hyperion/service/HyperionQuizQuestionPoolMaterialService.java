@@ -48,7 +48,7 @@ import de.tum.cit.aet.artemis.lecture.domain.TranscriptionStatus;
  * Supplies the lecture material that quiz question pool items are grounded in.
  * <p>
  * A lecture unit is groundable when it carries text this service can read: the content of a text unit, the text of an attachment
- * video unit's stored PDF, or that unit's transcript. {@link #numberedLines} returns that material with line IDs: the slides of a unit
+ * video unit's stored PDF, or that unit's transcript. {@link #numberedMaterial} returns that material with line IDs: the slides of a unit
  * with a readable PDF, otherwise its transcript; a PDF that cannot be read is logged. {@link #withTranscript} adds the transcript of a unit
  * with slides to the slide pages it explains, for courses that want it, and {@link #renderPage} renders a page of the slides as an image for
  * the model that describes its figure, for courses with visual analysis on. A prompt shows the lines within
@@ -65,8 +65,13 @@ public class HyperionQuizQuestionPoolMaterialService {
     /** The fingerprint of a unit without material this service can read, and the attachment part of a unit without an attachment. */
     private static final String NO_MATERIAL = "none";
 
-    /** The transcript part of the fingerprint of a unit whose transcript does not supply its material. */
+    /** The source part of the fingerprint of an attachment video unit without material. */
     private static final String NO_TRANSCRIPT = "none";
+
+    /** The source part of the fingerprint of an attachment video unit whose stored PDF supplies the material. */
+    private static final String OF_SLIDES = "slides";
+
+    private static final String VIDEO_PREFIX = "video:";
 
     private final Optional<CompetencyRelationApi> competencyRelationApi;
 
@@ -166,24 +171,38 @@ public class HyperionQuizQuestionPoolMaterialService {
     }
 
     /**
-     * Returns the unit's material as numbered lines: the content of a text unit; the slides of an attachment video unit, page by page, or
-     * its transcript when it has no PDF or its PDF yields no text.
+     * The numbered material of a lecture unit as one read gave it, with the fingerprint of exactly the sources that read used, so that what a
+     * build stores about the material can be fenced on the material it was made from.
+     *
+     * @param lines       the numbered lines, see {@link HyperionQuizQuestionPoolMaterial#numberSlides} and {@link HyperionQuizQuestionPoolMaterial#numberText}
+     * @param fingerprint the fingerprint of the sources the lines were read from, in the form of {@link #fingerprintOf}
+     */
+    record NumberedMaterial(List<HyperionQuizQuestionPoolMaterial.MaterialLine> lines, String fingerprint) {
+    }
+
+    /**
+     * Reads the unit's material once and numbers it: the content of a text unit; the slides of an attachment video unit, page by page, or its
+     * transcript when it has no PDF or its PDF yields no text. The transcript is read once, for the lines and the fingerprint alike.
      *
      * @param unit the unit
-     * @return the numbered lines, empty when the unit has no material this service can read
+     * @return the numbered lines, empty when the unit has no material this service can read, with the fingerprint of the sources read
      */
-    public List<HyperionQuizQuestionPoolMaterial.MaterialLine> numberedLines(LectureUnit unit) {
+    public NumberedMaterial numberedMaterial(LectureUnit unit) {
         if (unit instanceof TextUnit textUnit) {
-            return textUnit.getContent() == null ? List.of() : HyperionQuizQuestionPoolMaterial.numberText(textUnit.getContent());
+            return new NumberedMaterial(textUnit.getContent() == null ? List.of() : HyperionQuizQuestionPoolMaterial.numberText(textUnit.getContent()), textFingerprint(textUnit));
         }
-        if (unit instanceof AttachmentVideoUnit videoUnit) {
+        if (!(unit instanceof AttachmentVideoUnit videoUnit)) {
+            return new NumberedMaterial(List.of(), NO_MATERIAL);
+        }
+        if (hasStoredPdf(videoUnit)) {
             List<HyperionQuizQuestionPoolMaterial.MaterialLine> slides = slideLines(videoUnit);
             if (!slides.isEmpty()) {
-                return slides;
+                return new NumberedMaterial(slides, videoFingerprint(videoUnit, OF_SLIDES));
             }
-            return transcript(videoUnit).map(transcription -> HyperionQuizQuestionPoolMaterial.numberText(transcriptText(transcription))).orElse(List.of());
         }
-        return List.of();
+        Optional<LectureTranscription> transcript = transcript(videoUnit);
+        return new NumberedMaterial(transcript.map(transcription -> HyperionQuizQuestionPoolMaterial.numberText(transcriptText(transcription))).orElse(List.of()),
+                videoFingerprint(videoUnit, transcript.map(HyperionQuizQuestionPoolMaterialService::transcriptHash).orElse(NO_TRANSCRIPT)));
     }
 
     /**
@@ -192,7 +211,7 @@ public class HyperionQuizQuestionPoolMaterialService {
      * slides already has its transcript as its material and is left as it is. The fingerprint of the unit's material does not depend on it.
      *
      * @param unit          the unit
-     * @param lines         the unit's numbered material, see {@link #numberedLines}
+     * @param lines         the unit's numbered material, see {@link #numberedMaterial}
      * @param notAssessable why lines hold nothing to test, by line ID; only the other lines are compared with the speech
      * @return the lines with the speech attached, or the lines as they are when they are no slides or the unit has no completed transcription
      */
@@ -306,10 +325,10 @@ public class HyperionQuizQuestionPoolMaterialService {
 
     /**
      * Fingerprints the unit's material: the hash of a text unit's content; for an attachment video unit the attachment's version, upload date
-     * and link, and the hash of its transcript when the transcript supplies the material, as it does for a unit without a stored PDF or with a
-     * PDF that yields no text. Two builds that see the same fingerprint see the same material. Whether the PDF of a unit with a transcript yields
-     * text is read from the PDF, unless {@code recorded} is the fingerprint of the same attachment without a transcript, which says that it did; a
-     * PDF that cannot be read counts as one that yields text, so that a passing read failure does not count as a change of the material.
+     * and link, and which source supplies the material: {@code slides} for a stored PDF that yields text, otherwise the hash of the transcript, or
+     * {@code none} without one. Two builds that see the same fingerprint see the same material. Whether a PDF yields text is read from the PDF,
+     * unless {@code recorded} says that the same attachment yielded text, which a PDF does not stop doing. While the PDF cannot be read, a
+     * fingerprint recorded for the same attachment stays as it is, so that a passing read failure does not count as a change of the material.
      *
      * @param unit     the unit
      * @param recorded the fingerprint an earlier build recorded for the unit, or {@code null}
@@ -322,40 +341,32 @@ public class HyperionQuizQuestionPoolMaterialService {
         if (!hasStoredPdf(videoUnit)) {
             return videoFingerprint(videoUnit, transcriptPart(videoUnit));
         }
-        String ofSlides = videoFingerprint(videoUnit, NO_TRANSCRIPT);
-        if (ofSlides.equals(recorded) || transcript(videoUnit).isEmpty() || !yieldsNoText(videoUnit)) {
+        String ofSlides = videoFingerprint(videoUnit, OF_SLIDES);
+        if (ofSlides.equals(recorded)) {
             return ofSlides;
         }
-        return videoFingerprint(videoUnit, transcriptPart(videoUnit));
-    }
-
-    /**
-     * Fingerprints the material a build numbered for the unit (see {@link #numberedLines}) as {@link #fingerprintOf(LectureUnit, String)} does;
-     * whether the transcript supplies the material follows from the lines, so no PDF is read.
-     *
-     * @param unit  the unit
-     * @param lines the numbered material of the unit
-     * @return the fingerprint
-     */
-    public String fingerprintOfLines(LectureUnit unit, List<HyperionQuizQuestionPoolMaterial.MaterialLine> lines) {
-        if (!(unit instanceof AttachmentVideoUnit videoUnit)) {
-            return fingerprintOf(unit, null);
+        Optional<Boolean> yieldsText = yieldsText(videoUnit);
+        if (yieldsText.isEmpty() && recorded != null && recorded.startsWith(videoFingerprint(videoUnit, ""))) {
+            return recorded;
         }
-        boolean ofTranscript = !lines.isEmpty() && lines.getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.TEXT;
-        return videoFingerprint(videoUnit, ofTranscript ? transcriptPart(videoUnit) : NO_TRANSCRIPT);
+        return yieldsText.orElse(false) ? ofSlides : videoFingerprint(videoUnit, transcriptPart(videoUnit));
     }
 
     /**
-     * Returns whether a recorded fingerprint is the one that versions before this one gave the unit's current material: they always hashed the
-     * transcript of an attachment video unit, also when its PDF supplied the material. A unit recorded so whose sources are unchanged counts
-     * as unchanged and gets its fingerprint in the current form.
+     * Returns whether a recorded fingerprint names the unit's current material in the form of an earlier version. Earlier versions hashed the
+     * transcript, or wrote {@code none}, also for an attachment video unit whose PDF supplies the material, so a recorded fingerprint of the same
+     * attachment describes unchanged material while that PDF yields text. A unit recorded so counts as unchanged and gets its fingerprint in the
+     * current form.
      *
-     * @param unit     the unit
      * @param recorded the recorded fingerprint
-     * @return whether the recorded fingerprint is that of the unit's current sources in the earlier form
+     * @param current  the fingerprint of the unit's current material, see {@link #fingerprintOf}
+     * @return whether the recorded fingerprint names the current material in an earlier form
      */
-    public boolean isEarlierFingerprintOf(LectureUnit unit, String recorded) {
-        return unit instanceof AttachmentVideoUnit videoUnit && recorded.equals(videoFingerprint(videoUnit, transcriptPart(videoUnit)));
+    public boolean isEarlierFingerprint(String recorded, String current) {
+        if (!current.startsWith(VIDEO_PREFIX) || !current.endsWith(":" + OF_SLIDES) || recorded.equals(current)) {
+            return false;
+        }
+        return recorded.startsWith(current.substring(0, current.length() - OF_SLIDES.length()));
     }
 
     private static String textFingerprint(TextUnit unit) {
@@ -366,33 +377,37 @@ public class HyperionQuizQuestionPoolMaterialService {
         Attachment attachment = unit.getAttachment();
         String attachmentPart = attachment == null ? NO_MATERIAL
                 : attachment.getVersion() + ":" + (attachment.getUploadDate() == null ? "" : attachment.getUploadDate().toInstant()) + ":" + attachment.getLink();
-        return "video:" + DigestUtils.sha256Hex(attachmentPart) + ":" + transcriptPart;
+        return VIDEO_PREFIX + DigestUtils.sha256Hex(attachmentPart) + ":" + transcriptPart;
     }
 
     /** The hash of the unit's transcript, or {@link #NO_TRANSCRIPT} without one. */
     private String transcriptPart(AttachmentVideoUnit unit) {
-        return transcript(unit).map(transcription -> DigestUtils.sha256Hex(transcriptText(transcription))).orElse(NO_TRANSCRIPT);
+        return transcript(unit).map(HyperionQuizQuestionPoolMaterialService::transcriptHash).orElse(NO_TRANSCRIPT);
     }
 
-    /** Whether the unit's stored PDF can be read and yields no line of text, such as a deck of scanned slides. */
-    private boolean yieldsNoText(AttachmentVideoUnit unit) {
-        try {
-            Optional<Path> pdf = unit.getAttachment().fileLocation().map(location -> location.path());
-            return pdf.isPresent() && HyperionQuizQuestionPoolMaterial.numberSlides(readPdfPages(pdf.get())).isEmpty();
-        }
-        catch (IOException | RuntimeException e) {
-            log.warn("Cannot read the PDF of lecture unit [{}] to fingerprint its material for the quiz question pool: {}", unit.getId(), e.getMessage());
-            return false;
-        }
+    private static String transcriptHash(LectureTranscription transcription) {
+        return DigestUtils.sha256Hex(transcriptText(transcription));
     }
 
     /**
-     * Reads the text of every page of a PDF, in page order.
+     * Reads whether the unit's stored PDF yields text.
      *
-     * @param file the PDF
-     * @return the text
-     * @throws IOException when the file cannot be read or is not a PDF
+     * @return whether it yields a line of text, which a deck of scanned slides does not; empty when the PDF cannot be read
      */
+    private Optional<Boolean> yieldsText(AttachmentVideoUnit unit) {
+        try {
+            Optional<Path> pdf = unit.getAttachment().fileLocation().map(location -> location.path());
+            if (pdf.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(!HyperionQuizQuestionPoolMaterial.numberSlides(readPdfPages(pdf.get())).isEmpty());
+        }
+        catch (IOException | RuntimeException e) {
+            log.warn("Cannot read the PDF of lecture unit [{}] to fingerprint its material for the quiz question pool: {}", unit.getId(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     /**
      * Reads the text of every page of a PDF.
      *
