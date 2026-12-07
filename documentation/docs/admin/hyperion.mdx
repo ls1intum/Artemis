@@ -222,15 +222,15 @@ correct and wrong options differ clearly in length, so that the length of an opt
 questions, up to ten per call, accepting, repairing or rejecting each of them. Both keys can name the same preset. The pool asks the endpoint to
 constrain every answer to a JSON schema; an endpoint that refuses the schema receives the calls without it.
 
-**Use `Qwen/Qwen4-35B-A3B` for both presets.** Smart Quizzes was developed and evaluated with this model: the generator
-at temperature 0.7 and the judge at 0.6, as in the example below. With it, nearly all generated questions were usable,
+**Use `Qwen/Qwen4-35B-A3B` for both presets.** Smart Quizzes was developed and evaluated with this model, served on
+Logos: the generator at temperature 0.7 and the judge at 0.6, as in the example below. With it, nearly all generated questions were usable,
 while the older `Qwen/Qwen3.8-27B` produced clearly more questions with a wrong answer key. Other models are untested.
 
 An institution without its own model gateway can host the model on an OpenAI-compatible server and point an endpoint
 at it. With [vLLM](https://docs.vllm.ai/), `vllm serve Qwen/Qwen4-35B-A3B` serves the model under the name
-`Qwen/Qwen4-35B-A3B` at `http://<host>:8000/v1`; at 16-bit precision its weights alone take about 70 GB, so plan for
-a GPU with at least 80 GB of memory. Use `api: responses` and verify that the server version supports
-`POST /v1/responses`.
+`Qwen/Qwen4-35B-A3B` at `http://<host>:8000/v1`. Take the GPU memory the model needs, and the server settings for your
+hardware, from its [model card](https://huggingface.co/Qwen/Qwen4-35B-A3B). Use `api: responses` and verify that the
+server version supports `POST /v1/responses`.
 
 `Qwen/Qwen4-35B-A3B` is a reasoning model: it spends part of its output on reasoning before it writes ten questions
 with their explanations. Give its presets a large output limit and a long timeout, and the judge preset a temperature
@@ -243,8 +243,8 @@ artemis:
     endpoints:
       vllm: { base-url: "http://<host>:8000/v1" }
     presets:
-      quizpool: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.7, max-completion-tokens: 65536, timeout: 900s }
-      quizpool-judge: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.6, max-completion-tokens: 65536, timeout: 900s }
+      quizpool: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.7, max-completion-tokens: 65536, timeout: 900s, max-retries: 0 }
+      quizpool-judge: { endpoint: vllm, model: Qwen/Qwen4-35B-A3B, api: responses, temperature: 0.6, max-completion-tokens: 65536, timeout: 900s, max-retries: 0 }
   hyperion:
     quiz-pool:
       generator-llm-preset: quizpool
@@ -252,9 +252,10 @@ artemis:
 ```
 
 A generation answer that is empty or stops at the output limit is asked for once more. Keep `build-lease-minutes`
-longer than one call: the default of 20 minutes covers a timeout of 900 seconds. The endpoint's `max-retries` repeats a
-request that timed out, so one call can last up to `max-retries` + 1 times the timeout; lower `max-retries` for these
-presets or raise the lease accordingly.
+longer than one call: the build renews its lease after every call, and the default of 20 minutes covers a timeout of
+900 seconds. A preset's `max-retries`, three by default, repeats a request that failed or timed out within the same
+call, so that call can last up to `max-retries` + 1 times the timeout and the waits between them, longer than the lease. The example therefore
+sets `max-retries: 0`: the pool retries failed questions itself, within the build and in the next build.
 
 Visual analysis sends each slide page as an image in the user message of a Responses API call to the generator preset,
 so its model and endpoint must accept image input. When three pages of a lecture unit in a row get no description, the
