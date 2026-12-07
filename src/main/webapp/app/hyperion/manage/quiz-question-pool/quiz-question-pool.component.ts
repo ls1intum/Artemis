@@ -574,10 +574,9 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.competencyOptions.set(page.competencies);
         const offered = new Set(page.competencies.map((competency) => competency.id));
         const kept = this.selectedCompetencyIds().filter((id) => offered.has(id));
-        const courseId = this.courseId();
-        if (kept.length < this.selectedCompetencyIds().length && courseId) {
-            this.selectedCompetencyIds.set(kept);
-            this.loadPool(courseId);
+        if (kept.length < this.selectedCompetencyIds().length) {
+            // dropping a selected competency the pool no longer offers changes the filter, so the count waits for the list without it
+            this.selectCompetencies(kept);
         }
     }
 
@@ -1444,7 +1443,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     confirmDeleteQuestions(): void {
         const course = this.course();
         const courseId = this.courseId();
-        if (!course || !courseId) {
+        // while the list of a new filter has not arrived, the count names the earlier list
+        if (!course || !courseId || this.pendingFilterChange() !== undefined) {
             return;
         }
         const scope = this.deleteScope();

@@ -2448,6 +2448,28 @@ describe('QuizQuestionPoolComponent', () => {
             },
         );
 
+        it('should not offer to delete after a response drops a selected competency the pool no longer offers until the list without it arrives', () => {
+            setupWithUnits();
+            const unfiltered = new Subject<PoolQuestionPage>();
+            // the list of competency 9 is empty, and the pool no longer offers competency 9
+            vi.spyOn(poolService, 'getQuestions')
+                .mockReturnValueOnce(of(page([])))
+                .mockReturnValueOnce(unfiltered.asObservable());
+            const openDialog = vi.spyOn(TestBed.inject(DeleteDialogService), 'openDeleteDialog');
+
+            component.selectCompetencies([9]);
+            fixture.detectChanges();
+
+            expect(component.selectedCompetencyIds()).toEqual([]);
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+            component.confirmDeleteQuestions();
+            expect(openDialog).not.toHaveBeenCalled();
+
+            unfiltered.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
         it('should not offer to delete while the list of a new filter has not arrived, since the count would name the earlier list', () => {
             setupWithUnits();
             const pendingList = new Subject<PoolQuestionPage>();
