@@ -112,6 +112,15 @@ final class HyperionQuizQuestionChecks {
                     + "|\\b(?:option|antwort(?:option|möglichkeit)?|answer|choice)\\s+\\(?(?-i:[A-D])\\)?(?![\\p{L}\\p{N}])" + "|\\boption\\s+\\(?[1-4]\\)?(?![\\p{L}\\p{N}])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /**
+     * A reference of the question text to an answer option by its position, which the shuffled order of the options makes wrong: "the second
+     * answer", "die erste Antwort". Only ordinals before "option" or "answer" count, and not when a complement follows, as in "the first option of
+     * the form", since the text may name the options of what it asks about.
+     */
+    private static final Pattern STEM_POSITION_REFERENCE = Pattern
+            .compile("\\b(?:erst|zweit|dritt|viert|letzt)(?:e|en|er|es|em)\\s+(?:option|antwort(?:option|möglichkeit)?)\\b(?!\\s+(?:von|des|der|im|in|aus)\\b)"
+                    + "|\\b(?:first|second|third|fourth|last)\\s+(?:option|answer)\\b(?!\\s+(?:of|in|from|on|for)\\b)", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     /** A LaTeX command such as {@code \leq} or {@code \frac}. */
     private static final Pattern LATEX_COMMAND = Pattern.compile("\\\\[A-Za-z]{2,}");
 
@@ -233,7 +242,8 @@ final class HyperionQuizQuestionChecks {
 
     /**
      * Detects an option or an explanation that names an option by its position, letter or number, outside code and math. The title and the
-     * question text are not checked, since they come before the options and may name lines or variants.
+     * question text are checked only for an ordinal before "option" or "answer" (see {@link #STEM_POSITION_REFERENCE}), since they come before the
+     * options and may name lines or variants.
      */
     private static boolean namesAnOptionByPosition(GeneratedQuizQuestionDTO question) {
         List<String> texts = new ArrayList<>();
@@ -242,7 +252,8 @@ final class HyperionQuizQuestionChecks {
             texts.add(option.explanation());
         }
         texts.add(question.explanation());
-        return texts.stream().filter(Objects::nonNull).anyMatch(text -> POSITION_REFERENCE.matcher(CODE_OR_MATH.matcher(text).replaceAll(" ")).find());
+        return texts.stream().filter(Objects::nonNull).anyMatch(text -> POSITION_REFERENCE.matcher(CODE_OR_MATH.matcher(text).replaceAll(" ")).find())
+                || STEM_POSITION_REFERENCE.matcher(CODE_OR_MATH.matcher(question.questionText()).replaceAll(" ")).find();
     }
 
     /**

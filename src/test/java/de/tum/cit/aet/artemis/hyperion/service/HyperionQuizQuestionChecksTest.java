@@ -35,7 +35,12 @@ class HyperionQuizQuestionChecksTest {
     /** Single-choice questions, the first option correct, each with the defect the checks find in it or none. */
     private static Stream<Arguments> singleChoiceQuestions() {
         return Stream.of(Arguments.of("an option named by its position", IDEMPOTENT, List.of("PUT", "POST", "PATCH", "Option 2"), Defect.POSITION_REFERENCE),
-                Arguments.of("a position word in the text", "Which method does the first option of the form use?", METHODS, null));
+                Arguments.of("a position word in the text", "Which method does the first option of the form use?", METHODS, null),
+                Arguments.of("an answer named by its position in the text", "Take the second answer as the starting point: which method is idempotent?", METHODS,
+                        Defect.POSITION_REFERENCE),
+                Arguments.of("an answer named by its position in a German text", "Welche Methode ist idempotent, wenn die letzte Antwort nicht zutrifft?", METHODS,
+                        Defect.POSITION_REFERENCE),
+                Arguments.of("a position word in code of the text", "Which method does `first answer` call?", METHODS, null));
     }
 
     @ParameterizedTest(name = "{0}: {3}")
