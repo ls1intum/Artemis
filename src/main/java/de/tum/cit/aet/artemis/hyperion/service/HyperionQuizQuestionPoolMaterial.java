@@ -460,8 +460,14 @@ final class HyperionQuizQuestionPoolMaterial {
         return String.join("\n", rendered);
     }
 
-    /** The first characters of a text, at most the given number, without cutting a character that takes two chars apart. */
-    private static String prefixOf(String text, int length) {
+    /**
+     * Returns the first characters of a text, at most the given number, without cutting a character that takes two chars apart.
+     *
+     * @param text   the text
+     * @param length the most chars to keep; none when it is not positive
+     * @return the prefix
+     */
+    static String prefixOf(String text, int length) {
         if (text.length() <= length) {
             return text;
         }

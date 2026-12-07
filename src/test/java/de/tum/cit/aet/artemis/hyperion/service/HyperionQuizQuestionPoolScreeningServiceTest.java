@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
@@ -172,6 +173,20 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     }
 
     @Test
+    void screeningOf_asksAgainWhenNoRangeOfAnAnswerNamesLinesOfTheMaterial() {
+        when(chatModel.call(any(Prompt.class)))
+                .thenReturn(response("{ \"ranges\": [ { \"from\": \"p9.1\", \"to\": \"p9.2\", \"category\": \"TITLE\", \"reason\": \"Not in the material.\" }, "
+                        + "{ \"from\": \"p1.1\", \"category\": \"TITLE\", \"reason\": \"No last line.\" } ] }"))
+                .thenReturn(response("{ \"ranges\": [ { \"from\": \"p1.1\", \"to\": \"p1.2\", \"category\": \"TITLE\", \"reason\": \"The title page.\" } ] }"));
+
+        QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
+
+        assertThat(screening).isNotNull();
+        assertThat(screening.ranges()).containsExactly(new Range("p1.1", "p1.2", Category.TITLE, "The title page."));
+        verify(chatModel, times(2)).call(any(Prompt.class));
+    }
+
+    @Test
     void screeningOf_storesNothingWhenNoAnswerIsUsable() {
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("judge unavailable"));
 
@@ -196,14 +211,24 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
     @Test
     void screeningOf_asksAboutALongUnitPieceByPieceAndKeepsOnlyTheRangesOfEachPiece() {
         when(materialService.maxMaterialCharacters()).thenReturn(80);
-        answer("{ \"ranges\": [ { \"from\": \"p1.1\", \"to\": \"p1.2\", \"category\": \"TITLE\", \"reason\": \"The title page.\" } ] }");
+        String title = "{ \"from\": \"p1.1\", \"to\": \"p1.2\", \"category\": \"TITLE\", \"reason\": \"The title page.\" }";
+        String outline = "{ \"from\": \"p3.1\", \"to\": \"p3.2\", \"category\": \"OUTLINE\", \"reason\": \"What comes next.\" }";
+        // every piece's answer also names the range of another piece, which is dropped
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            prompts.add(prompt);
+            String text = prompt.getUserMessage().getText();
+            return response(text.contains("[p1.1]") ? "{ \"ranges\": [ " + title + ", " + outline + " ] }"
+                    : text.contains("[p3.1]") ? "{ \"ranges\": [ " + outline + ", " + title + " ] }" : "{ \"ranges\": [] }");
+        });
 
         QuizQuestionPoolScreening screening = service.screeningOf(course, 7L, unit, LINES, NO_CALLBACK);
 
         assertThat(prompts).hasSize(3);
         assertThat(prompts.get(1).getUserMessage().getText()).contains("[p2.1]").doesNotContain("[p1.1]").doesNotContain("[p3.1]");
         assertThat(screening).isNotNull();
-        assertThat(screening.ranges()).containsExactly(new Range("p1.1", "p1.2", Category.TITLE, "The title page."));
+        assertThat(screening.ranges()).containsExactly(new Range("p1.1", "p1.2", Category.TITLE, "The title page."),
+                new Range("p3.1", "p3.2", Category.OUTLINE, "What comes next."));
     }
 
     @Test
@@ -214,6 +239,17 @@ class HyperionQuizQuestionPoolScreeningServiceTest {
                 .containsExactly(List.of("p1.1", "p1.2"), List.of("p2.1"), List.of("p2.2"), List.of("p3.1", "p3.2"));
         assertThat(HyperionQuizQuestionPoolScreeningService.pieces(LINES, 60_000)).hasSize(1);
         assertThat(HyperionQuizQuestionPoolScreeningService.pieces(List.of(), 80)).isEmpty();
+    }
+
+    @Test
+    void pieces_cutALineLongerThanAPieceShortAndKeepItsId() {
+        List<MaterialLine> lines = List.of(slide(1, 1, "Testing Patterns I"), slide(2, 1, "A".repeat(200)), slide(3, 1, "Outline"));
+
+        List<List<MaterialLine>> pieces = HyperionQuizQuestionPoolScreeningService.pieces(lines, 80);
+
+        assertThat(pieces).extracting(piece -> piece.stream().map(MaterialLine::id).toList()).containsExactly(List.of("p1.1"), List.of("p2.1"), List.of("p3.1"));
+        assertThat(pieces.get(1).getFirst().text()).isEqualTo("A".repeat(72));
+        assertThat(HyperionQuizQuestionPoolMaterial.render(pieces.get(1), Integer.MAX_VALUE, Map.of()).length() + 1).isEqualTo(80);
     }
 
     @Test

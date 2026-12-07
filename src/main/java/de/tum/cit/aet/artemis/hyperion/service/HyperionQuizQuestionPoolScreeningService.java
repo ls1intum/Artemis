@@ -142,17 +142,25 @@ public class HyperionQuizQuestionPoolScreeningService {
             try {
                 Answer<ScreeningOutput> answer = modelService.ask(Model.JUDGE, systemPrompt, userPrompt, SCREENING_OUTPUT,
                         HyperionQuizQuestionPoolModelService.usageTracker(llmTokenUsageService, SCREENING_PIPELINE_ID, course.getId(), userId), afterEachCall);
-                if (answer.reading() == Reading.STOPPED || answer.output() != null && answer.output().ranges() != null) {
+                if (answer.reading() == Reading.STOPPED || isUsable(answer.output(), piece)) {
                     return answer;
                 }
-                log.info("Quiz question pool of course [{}]: screening answer {} for lecture unit [{}] cannot be read ({})", course.getId(), attempt, unit.getId(),
-                        answer.reading());
+                log.info("Quiz question pool of course [{}]: screening answer {} for lecture unit [{}] cannot be read or names no range of the material ({})", course.getId(),
+                        attempt, unit.getId(), answer.reading());
             }
             catch (RuntimeException e) {
                 log.warn("Quiz question pool of course [{}]: screening call {} for lecture unit [{}] failed: {}", course.getId(), attempt, unit.getId(), e.getMessage());
             }
         }
         return null;
+    }
+
+    /**
+     * Whether a screening answer can be used: one that names no range, or one with at least one range whose ends are lines of the piece. An
+     * answer whose every range names other lines, or lacks an end, is asked again rather than taken for a material without such ranges.
+     */
+    private static boolean isUsable(@Nullable ScreeningOutput output, List<MaterialLine> piece) {
+        return output != null && output.ranges() != null && (output.ranges().isEmpty() || !rangesIn(output, piece).isEmpty());
     }
 
     /**
@@ -187,13 +195,15 @@ public class HyperionQuizQuestionPoolScreeningService {
 
     /**
      * Cuts the material into consecutive pieces of at most the given number of characters as {@link HyperionQuizQuestionPoolMaterial#render} shows
-     * them, at page or paragraph boundaries; a page larger than that is cut between its lines.
+     * them, at page or paragraph boundaries; a page larger than that is cut between its lines, and a line larger than that is cut short, keeping
+     * its ID.
      *
-     * @param lines         the numbered material
+     * @param material      the numbered material
      * @param maxCharacters the most characters a piece may take
      * @return the pieces, in order
      */
-    static List<List<MaterialLine>> pieces(List<MaterialLine> lines, int maxCharacters) {
+    static List<List<MaterialLine>> pieces(List<MaterialLine> material, int maxCharacters) {
+        List<MaterialLine> lines = material.stream().map(line -> cutTo(line, maxCharacters)).toList();
         List<List<MaterialLine>> pieces = new ArrayList<>();
         List<MaterialLine> piece = new ArrayList<>();
         int used = 0;
@@ -225,6 +235,15 @@ public class HyperionQuizQuestionPoolScreeningService {
             pieces.add(piece);
         }
         return pieces;
+    }
+
+    /** The line with its text cut short so that it takes at most the given number of characters, see {@link #renderedLength}; its ID stays. */
+    private static MaterialLine cutTo(MaterialLine line, int maxCharacters) {
+        int excess = renderedLength(line) - maxCharacters;
+        if (excess <= 0) {
+            return line;
+        }
+        return new MaterialLine(line.id(), line.part(), line.page(), HyperionQuizQuestionPoolMaterial.prefixOf(line.text(), line.text().length() - excess));
     }
 
     /** The characters a line takes as {@link HyperionQuizQuestionPoolMaterial#render} shows it, {@code [p14.16] text}, with its line break. */
