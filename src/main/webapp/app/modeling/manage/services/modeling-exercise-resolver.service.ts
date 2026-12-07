@@ -32,7 +32,7 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
                     map(
                         (exerciseGroup: HttpResponse<ExerciseGroup>) =>
                             exerciseForImportFromFile<ModelingExercise>(this.router, undefined, exerciseGroup.body!) ??
-                            new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, exerciseGroup.body || undefined),
+                            new ModelingExercise(UMLDiagramType.ClassDiagram, undefined, exerciseGroup.body!),
                     ),
                 );
             } else {
@@ -41,7 +41,7 @@ export class ModelingExerciseResolver implements Resolve<ModelingExercise> {
                     map(
                         (course: HttpResponse<Course>) =>
                             exerciseForImportFromFile<ModelingExercise>(this.router, course.body!, undefined) ??
-                            new ModelingExercise(UMLDiagramType.ClassDiagram, course.body || undefined, undefined),
+                            new ModelingExercise(UMLDiagramType.ClassDiagram, course.body!, undefined),
                     ),
                 );
             }
