@@ -251,7 +251,7 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should load the questions a draw may take before opening the create-quiz dialog', () => {
         setup({ isAtLeastEditor: true, isAtLeastInstructor: false });
-        const candidates = [{ competencyId: 9, lectureUnitId: 90, questionType: 'single-choice' as const, difficulty: 'MEDIUM' as const, count: 2 }];
+        const candidates = [{ questionId: 1, competencyId: 9, lectureUnitId: 90, questionType: 'single-choice' as const, difficulty: 'MEDIUM' as const }];
         vi.spyOn(poolService, 'getSelectionCandidates').mockReturnValue(of(candidates));
 
         component.openCreateQuizDialog();

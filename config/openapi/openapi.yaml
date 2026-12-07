@@ -8260,9 +8260,10 @@ components:
       required: [difficulty, language, numberOfQuestions, questionTypes]
     QuizQuestionPoolSelectionCandidate:
       type: object
-      description: How many questions a draw may take from one cell of the quiz question
-        pool
+      description: A question a draw may take from the quiz question pool, under one
+        competency it counts for
       properties:
+        questionId: {type: integer, format: int64, description: Id of the question}
         competencyId: {type: integer, format: int64, description: Id of the competency}
         lectureUnitId: {type: integer, format: int64, description: Id of the lecture
             unit}
@@ -8274,7 +8275,6 @@ components:
           type: string
           description: Difficulty
           enum: [EASY, MEDIUM, HARD]
-        count: {type: integer, format: int64, description: Questions a draw may take}
       required: [difficulty, questionType]
     TutorialGroupSummarySession:
       type: object

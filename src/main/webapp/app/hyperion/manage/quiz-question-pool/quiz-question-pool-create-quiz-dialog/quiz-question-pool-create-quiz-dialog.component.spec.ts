@@ -26,12 +26,12 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
         };
     }
 
-    function candidate(competencyId: number, lectureUnitId: number, overrides: Partial<PoolSelectionCandidate> = {}): PoolSelectionCandidate {
-        return { competencyId, lectureUnitId, questionType: 'single-choice', difficulty: 'MEDIUM', count: 1, ...overrides };
+    function candidate(questionId: number, competencyId: number, lectureUnitId: number, overrides: Partial<PoolSelectionCandidate> = {}): PoolSelectionCandidate {
+        return { questionId, competencyId, lectureUnitId, questionType: 'single-choice', difficulty: 'MEDIUM', ...overrides };
     }
 
     const lectureUnits = [unit(9, 90, 'Unit 9'), unit(10, 100, 'Unit 10'), unit(10, 110, 'Unit 11')];
-    const candidates = [candidate(9, 90), candidate(9, 90, { questionType: 'multiple-choice', difficulty: 'HARD' }), candidate(10, 100, { count: 2 })];
+    const candidates = [candidate(1, 9, 90), candidate(2, 9, 90, { questionType: 'multiple-choice', difficulty: 'HARD' }), candidate(3, 10, 100), candidate(4, 10, 100)];
 
     function setup(initialCompetencyId?: number): void {
         TestBed.configureTestingModule({ providers: [{ provide: TranslateService, useClass: MockTranslateService }] });
@@ -56,6 +56,13 @@ describe('QuizQuestionPoolCreateQuizDialogComponent', () => {
         expect(component.difficultyOptions().map((option) => option.value)).toEqual(['MEDIUM', 'HARD']);
         expect(component.availableCount()).toBe(4);
         expect(component.isValid()).toBe(true);
+    });
+
+    it('should count a question that counts for several chosen competencies once', () => {
+        setup();
+        fixture.componentRef.setInput('candidates', [candidate(1, 9, 90), candidate(1, 10, 90), candidate(2, 10, 100)]);
+
+        expect(component.availableCount()).toBe(2);
     });
 
     it('should start from the competency the page filters by', () => {

@@ -181,11 +181,11 @@ class HyperionQuizQuestionPoolSelectionServiceTest {
     @Test
     void candidates_dropsCompetenciesWhoseLinkToTheUnitIsGone() {
         linkedUnitIds.put(9L, new HashSet<>(Set.of(90L)));
-        QuizQuestionPoolSelectionCandidateDTO linked = new QuizQuestionPoolSelectionCandidateDTO(9L, 90L, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM,
-                2);
-        QuizQuestionPoolSelectionCandidateDTO unlinked = new QuizQuestionPoolSelectionCandidateDTO(10L, 90L, QuizQuestionGenerationType.SINGLE_CHOICE,
-                QuizQuestionDifficulty.MEDIUM, 2);
-        when(itemRepository.countSelectionCandidates(5L)).thenReturn(List.of(linked, unlinked));
+        QuizQuestionPoolSelectionCandidateDTO linked = new QuizQuestionPoolSelectionCandidateDTO(1L, 9L, 90L, QuizQuestionGenerationType.SINGLE_CHOICE,
+                QuizQuestionDifficulty.MEDIUM);
+        QuizQuestionPoolSelectionCandidateDTO unlinked = new QuizQuestionPoolSelectionCandidateDTO(1L, 10L, 90L, QuizQuestionGenerationType.SINGLE_CHOICE,
+                QuizQuestionDifficulty.MEDIUM);
+        when(itemRepository.findSelectionCandidates(5L)).thenReturn(List.of(linked, unlinked));
 
         assertThat(service.candidates(5L)).containsExactly(linked);
     }

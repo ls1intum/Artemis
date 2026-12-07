@@ -183,7 +183,7 @@ export class QuizQuestionPoolService {
     }
 
     /**
-     * Counts the questions a draw may take, per competency, lecture unit, question type and difficulty.
+     * Lists the questions a draw may take, once per competency they count for.
      *
      * @param courseId the course
      */
@@ -191,11 +191,11 @@ export class QuizQuestionPoolService {
         return this.api.getQuizQuestionPoolSelectionCandidates(courseId).pipe(
             map((candidates) =>
                 candidates.map((candidate) => ({
+                    questionId: candidate.questionId ?? 0,
                     competencyId: candidate.competencyId ?? 0,
                     lectureUnitId: candidate.lectureUnitId ?? 0,
                     questionType: candidate.questionType,
                     difficulty: candidate.difficulty,
-                    count: candidate.count ?? 0,
                 })),
             ),
         );

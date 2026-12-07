@@ -321,16 +321,16 @@ public class HyperionQuizQuestionPoolResource {
     }
 
     /**
-     * GET /courses/{courseId}/quiz-question-pool/selection-candidates : Count the questions a draw may take, per competency, lecture
-     * unit, question type and difficulty.
+     * GET /courses/{courseId}/quiz-question-pool/selection-candidates : List the questions a draw may take, once per competency they count
+     * for, with their lecture unit, question type and difficulty, so that the create-quiz dialog counts each matching question once.
      *
      * @param courseId the id of the course
-     * @return one count per cell that holds questions a draw may take
+     * @return one candidate per question a draw may take and competency it counts for
      */
     @EnforceAtLeastEditorInCourse
     @GetMapping("courses/{courseId}/quiz-question-pool/selection-candidates")
     public ResponseEntity<List<QuizQuestionPoolSelectionCandidateDTO>> getQuizQuestionPoolSelectionCandidates(@PathVariable long courseId) {
-        log.debug("REST request to count the questions a draw may take from the Hyperion quiz question pool of course [{}]", courseId);
+        log.debug("REST request to list the questions a draw may take from the Hyperion quiz question pool of course [{}]", courseId);
         courseRepository.findByIdElseThrow(courseId);
         return ResponseEntity.ok(poolService.getSelectionCandidates(courseId));
     }

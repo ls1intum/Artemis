@@ -418,10 +418,10 @@ public class HyperionQuizQuestionPoolService {
     }
 
     /**
-     * Counts the questions a draw may take, per competency, lecture unit, question type and difficulty.
+     * Lists the questions a draw may take, once per competency they count for, see {@link HyperionQuizQuestionPoolSelectionService#candidates}.
      *
      * @param courseId the course
-     * @return one count per cell that holds such questions
+     * @return one candidate per such question and competency
      */
     public List<QuizQuestionPoolSelectionCandidateDTO> getSelectionCandidates(long courseId) {
         return selectionService.candidates(courseId);

@@ -170,11 +170,14 @@ export interface PoolSelection {
     competencyIdsWithoutQuestions: number[];
 }
 
-/** How many questions a draw may take from one cell of the pool: those the filter accepted that no instructor excluded. */
+/**
+ * A question a draw may take, one the filter accepted that no instructor excluded, under one competency it counts for; a question that counts
+ * for several competencies comes once per competency, with the same id.
+ */
 export interface PoolSelectionCandidate {
+    questionId: number;
     competencyId: number;
     lectureUnitId: number;
     questionType: GeneratedQuestionType;
     difficulty: PoolDifficulty;
-    count: number;
 }

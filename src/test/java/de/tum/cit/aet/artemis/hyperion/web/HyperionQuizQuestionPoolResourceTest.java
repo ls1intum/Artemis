@@ -499,8 +499,8 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             assertThat(item.id()).isEqualTo(flagged.getId());
             assertThat(item.reviewState()).isEqualTo(QuizQuestionReviewState.PENDING);
         });
-        assertThat(candidates).containsExactly(new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
-                QuizQuestionDifficulty.MEDIUM, 1));
+        assertThat(candidates).containsExactly(new QuizQuestionPoolSelectionCandidateDTO(flagged.getId(), firstCompetency.getId(), firstTextUnit.getId(),
+                QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM));
     }
 
     @Test
@@ -1305,11 +1305,11 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
-    void shouldCountTheQuestionsADrawMayTakePerCell() throws Exception {
+    void shouldListTheQuestionsADrawMayTake() throws Exception {
         userUtilService.changeUser(TEST_PREFIX + "editor1");
-        saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
-        saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 2);
-        saveItemInUse(QuizQuestionGenerationType.MULTIPLE_CHOICE, 3);
+        QuizQuestionPoolItem first = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 1);
+        QuizQuestionPoolItem second = saveItemInUse(QuizQuestionGenerationType.SINGLE_CHOICE, 2);
+        QuizQuestionPoolItem multipleChoice = saveItemInUse(QuizQuestionGenerationType.MULTIPLE_CHOICE, 3);
         saveJudgedItem(QuizQuestionGenerationType.MULTIPLE_CHOICE, 4, QuizQuestionReviewState.EXCLUDED, true);
         savePendingItem(courseId);
 
@@ -1317,10 +1317,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
                 QuizQuestionPoolSelectionCandidateDTO.class);
 
         assertThat(candidates).containsExactlyInAnyOrder(
-                new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM,
-                        2),
-                new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.MULTIPLE_CHOICE, QuizQuestionDifficulty.MEDIUM,
-                        1));
+                new QuizQuestionPoolSelectionCandidateDTO(first.getId(), firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
+                        QuizQuestionDifficulty.MEDIUM),
+                new QuizQuestionPoolSelectionCandidateDTO(second.getId(), firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
+                        QuizQuestionDifficulty.MEDIUM),
+                new QuizQuestionPoolSelectionCandidateDTO(multipleChoice.getId(), firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.MULTIPLE_CHOICE,
+                        QuizQuestionDifficulty.MEDIUM));
     }
 
     @Test
@@ -1353,8 +1355,7 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolSelectionDTO draw = request.postWithResponseBody("/api/hyperion/courses/" + courseId + "/quiz-question-pool/select",
                 new QuizQuestionPoolSelectionRequestDTO(List.of(firstCompetency.getId()), null, 10, null, null), QuizQuestionPoolSelectionDTO.class, HttpStatus.OK);
 
-        assertThat(candidates).containsExactly(new QuizQuestionPoolSelectionCandidateDTO(firstCompetency.getId(), firstTextUnit.getId(), QuizQuestionGenerationType.SINGLE_CHOICE,
-                QuizQuestionDifficulty.MEDIUM, 3));
+        assertThat(candidates).extracting(QuizQuestionPoolSelectionCandidateDTO::questionId).containsExactlyInAnyOrder(accepted.getId(), flagged.getId(), repaired.getId());
         assertThat(draw.questions()).extracting(QuizQuestionPoolItemDTO::id).containsExactlyInAnyOrder(accepted.getId(), flagged.getId(), repaired.getId());
     }
 

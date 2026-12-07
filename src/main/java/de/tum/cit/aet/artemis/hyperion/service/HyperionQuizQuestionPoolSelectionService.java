@@ -99,14 +99,14 @@ public class HyperionQuizQuestionPoolSelectionService {
     }
 
     /**
-     * Counts the questions a draw may take, per competency, lecture unit, question type and difficulty: the questions the filter accepted
-     * that no instructor excluded. A question counts under every competency it assesses whose link to its lecture unit still exists.
+     * Lists the questions a draw may take: the questions the filter accepted that no instructor excluded. A question is listed under every
+     * competency it assesses whose link to its lecture unit still exists.
      *
      * @param courseId the course
-     * @return one count per cell that holds such questions
+     * @return one candidate per such question and competency
      */
     public List<QuizQuestionPoolSelectionCandidateDTO> candidates(long courseId) {
-        List<QuizQuestionPoolSelectionCandidateDTO> candidates = itemRepository.countSelectionCandidates(courseId);
+        List<QuizQuestionPoolSelectionCandidateDTO> candidates = itemRepository.findSelectionCandidates(courseId);
         Map<Long, Set<Long>> linkedUnitIds = materialService.findLinkedUnitIds(candidates.stream().map(QuizQuestionPoolSelectionCandidateDTO::competencyId).distinct().toList());
         return candidates.stream().filter(candidate -> linkedUnitIds.getOrDefault(candidate.competencyId(), Set.of()).contains(candidate.lectureUnitId())).toList();
     }

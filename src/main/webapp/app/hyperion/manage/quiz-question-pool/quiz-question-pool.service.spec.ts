@@ -263,20 +263,20 @@ describe('QuizQuestionPoolService', () => {
         overnight.flush(null, { status: 204, statusText: 'No Content' });
     });
 
-    it('should load the questions a draw may take per cell with defaults for omitted counts', () => {
+    it('should load the questions a draw may take with defaults for omitted ids', () => {
         let result: PoolSelectionCandidate[] | undefined;
         service.getSelectionCandidates(7).subscribe((candidates) => (result = candidates));
 
         httpMock
             .expectOne((r) => r.method === 'GET' && r.url === '/api/hyperion/courses/7/quiz-question-pool/selection-candidates')
             .flush([
-                { competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM', count: 3 },
+                { questionId: 3, competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM' },
                 { questionType: 'true-false', difficulty: 'EASY' },
             ]);
 
         expect(result).toEqual([
-            { competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM', count: 3 },
-            { competencyId: 0, lectureUnitId: 0, questionType: 'true-false', difficulty: 'EASY', count: 0 },
+            { questionId: 3, competencyId: 9, lectureUnitId: 90, questionType: 'single-choice', difficulty: 'MEDIUM' },
+            { questionId: 0, competencyId: 0, lectureUnitId: 0, questionType: 'true-false', difficulty: 'EASY' },
         ]);
     });
 

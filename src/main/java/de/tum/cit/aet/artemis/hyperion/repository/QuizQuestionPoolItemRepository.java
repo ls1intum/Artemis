@@ -625,22 +625,19 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int deleteAllByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Counts, per competency, lecture unit, question type and difficulty, the items a draw may take: the items in use (see {@link #IN_USE}).
-     * An item that assesses several competencies is counted under each of them.
+     * Lists the items a draw may take, the items in use (see {@link #IN_USE}), with their lecture unit, question type and difficulty: once per
+     * competency an item assesses, so that a count over several competencies can take each item once.
      *
      * @param courseId the course
-     * @return one count per combination that holds such items
+     * @return one candidate per item and competency it assesses
      */
     @Query("""
-            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO(competency, item.lectureUnitId, item.questionType, item.difficulty,
-                COUNT(item))
+            SELECT new de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolSelectionCandidateDTO(item.id, competency, item.lectureUnitId, item.questionType, item.difficulty)
             FROM QuizQuestionPoolItem item
                 JOIN item.competencyIds competency
             WHERE item.course.id = :courseId
-            """ + IN_USE + """
-            GROUP BY competency, item.lectureUnitId, item.questionType, item.difficulty
-            """)
-    List<QuizQuestionPoolSelectionCandidateDTO> countSelectionCandidates(@Param("courseId") long courseId);
+            """ + IN_USE)
+    List<QuizQuestionPoolSelectionCandidateDTO> findSelectionCandidates(@Param("courseId") long courseId);
 
     /**
      * Counts the items of a course per lecture unit.
