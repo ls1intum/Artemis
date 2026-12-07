@@ -1088,6 +1088,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
                     this.alertService.success('artemisApp.hyperion.quizQuestionPool.list.deleted');
                     this.loadProgress(courseId);
                     this.loadPlan(courseId);
+                    // the slide coverage of the question's lecture unit may have counted a slide only this question tested
+                    this.loadLectureUnits(courseId);
                 },
                 error: (error: HttpErrorResponse) => this.alertService.error(this.deleteErrorKey(error, 'artemisApp.hyperion.quizQuestionPool.list.deleteFailed')),
             });

@@ -1663,12 +1663,15 @@ describe('QuizQuestionPoolComponent', () => {
         const deleteSpy = vi.spyOn(poolService, 'deleteQuestion').mockReturnValue(of(undefined));
         const successSpy = vi.spyOn(alertService, 'success');
         const confirmationService = fixture.debugElement.injector.get(TumAetUiConfirmationService);
+        const unitReads = vi.mocked(poolService.getLectureUnits).mock.calls.length;
 
         component.confirmDeleteQuestion(2);
         expect(deleteSpy).not.toHaveBeenCalled();
         confirmationService.request(undefined)!.accept();
 
         expect(deleteSpy).toHaveBeenCalledWith(1, 2);
+        // the slide coverage of the question's unit is read again
+        expect(vi.mocked(poolService.getLectureUnits).mock.calls.length).toBeGreaterThan(unitReads);
         expect(component.questions().map((question) => question.id)).toEqual([1, 3]);
         expect(component.totalQuestionCount()).toBe(2);
         expect(successSpy).toHaveBeenCalledWith('artemisApp.hyperion.quizQuestionPool.list.deleted');
