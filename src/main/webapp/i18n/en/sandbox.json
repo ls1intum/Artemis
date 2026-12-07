@@ -27,6 +27,7 @@
                 "missingTestClasses": "These test classes are missing in the policy and are treated like student code: {{ classes }}. Adding them never removes an entry.",
                 "testClassListNotFound": "The list of test classes in the policy file {{ path }} could not be checked.",
                 "notRepairable": "Artemis cannot repair an invalid, too large or unreadable policy file automatically. Fix the file in the tests repository or deactivate the Security Framework.",
+                "repairable": "Artemis can repair a missing policy file automatically. Click Repair to restore it from the repository history, or to generate a default one if the history has none.",
                 "unsupported": "Artemis cannot manage the sandbox of this test setup automatically:"
             },
             "misconfigured": {
@@ -85,7 +86,8 @@
             "noLongerSupportedSuffix": "(no longer supported)",
             "incompatibleSuffix": "(does not accept the policy)",
             "unverifiedSuffix": "(compatibility not verified)",
-            "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}"
+            "versionIncompatible": "Version {{ version }} cannot be pinned, because it does not accept these parts of the policy: {{ details }}",
+            "versionsUnchecked": "Which versions accept the policy can only be checked once the policy file exists and is readable."
         }
     }
 }

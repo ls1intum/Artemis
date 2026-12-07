@@ -27,6 +27,7 @@
                 "missingTestClasses": "Diese Testklassen fehlen in der Richtlinie und werden wie Code der Studierenden behandelt: {{ classes }}. Beim Hinzufügen wird kein Eintrag entfernt.",
                 "testClassListNotFound": "Die Liste der Testklassen in der Richtliniendatei {{ path }} konnte nicht geprüft werden.",
                 "notRepairable": "Artemis kann eine ungültige, zu große oder unlesbare Richtliniendatei nicht automatisch reparieren. Korrigiere die Datei im Test-Repository oder deaktiviere das Security Framework.",
+                "repairable": "Artemis kann eine fehlende Richtliniendatei automatisch reparieren. Klicke auf Reparieren, um sie aus dem Verlauf des Repositorys wiederherzustellen oder, falls der Verlauf keine enthält, eine Standardrichtlinie zu erzeugen.",
                 "unsupported": "Artemis kann die Sandbox dieses Test-Aufbaus nicht automatisch verwalten:"
             },
             "misconfigured": {
@@ -85,7 +86,8 @@
             "noLongerSupportedSuffix": "(nicht mehr unterstützt)",
             "incompatibleSuffix": "(akzeptiert die Richtlinie nicht)",
             "unverifiedSuffix": "(Kompatibilität nicht geprüft)",
-            "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}"
+            "versionIncompatible": "Version {{ version }} kann nicht festgelegt werden, weil sie diese Teile der Richtlinie nicht akzeptiert: {{ details }}",
+            "versionsUnchecked": "Die Kompatibilität der Versionen lässt sich erst prüfen, wenn die Richtliniendatei vorhanden und lesbar ist."
         }
     }
 }

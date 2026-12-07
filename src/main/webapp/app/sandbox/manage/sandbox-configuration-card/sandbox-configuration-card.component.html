@@ -95,6 +95,8 @@
                                             </ul>
                                             @if (hasUnrepairableProblem()) {
                                                 <span class="block" jhiTranslate="artemisApp.sandbox.desc.notRepairable" data-testid="sandbox-not-repairable"></span>
+                                            } @else {
+                                                <span class="block" jhiTranslate="artemisApp.sandbox.desc.repairable" data-testid="sandbox-repairable"></span>
                                             }
                                         }
                                         @case (SandboxCardStatus.UNSUPPORTED) {
@@ -182,6 +184,11 @@
                                         [translateValues]="{ version: compatibility.version, details: (compatibility.incompatibilities ?? []).join('; ') }"
                                     ></li>
                                 }
+                            </ul>
+                        }
+                        @if (versionsUncheckedForPolicyProblem()) {
+                            <ul class="sf-list text-sm" data-testid="sandbox-versions-unchecked">
+                                <li jhiTranslate="artemisApp.sandbox.versionsUnchecked"></li>
                             </ul>
                         }
                     }

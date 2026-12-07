@@ -239,6 +239,8 @@ export class SandboxConfigurationCardComponent {
     readonly hasUnrepairableProblem = computed(() =>
         (this.state().policyFiles ?? []).some((file) => file.problem !== undefined && UNREPAIRABLE_POLICY_FILE_PROBLEMS.has(file.problem)),
     );
+    /** Whether a broken policy file kept the server from checking which versions accept the policy, so no version can be ruled out yet. */
+    readonly versionsUncheckedForPolicyProblem = computed(() => this.isMisconfigured() && this.problemMessages().length > 0 && !(this.state().versionCompatibilities ?? []).length);
     /** The test classes an active policy file does not list; Ares treats them like student code. */
     readonly missingTestClasses = computed(() => (this.state().policyFiles ?? []).flatMap((file) => file.missingTestClasses ?? []));
     /** The policy files whose list of test classes could not be located, so they were not checked. */

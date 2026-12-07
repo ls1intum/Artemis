@@ -1297,6 +1297,37 @@ describe('SandboxConfigurationCardComponent rendering', () => {
         expect((query(element, 'sandbox-deactivate') as HTMLButtonElement).disabled).toBe(false);
     });
 
+    it('explains that Repair restores a missing policy file, and only then', () => {
+        const element = renderEdit(misconfiguredConfig('MISSING'));
+        expect(query(element, 'sandbox-repairable')).not.toBeNull();
+        expect(query(element, 'sandbox-not-repairable')).toBeNull();
+    });
+
+    it('explains that an unreadable policy file cannot be repaired instead of offering Repair', () => {
+        const element = renderEdit(misconfiguredConfig('UNPARSEABLE'));
+        expect(query(element, 'sandbox-not-repairable')).not.toBeNull();
+        expect(query(element, 'sandbox-repairable')).toBeNull();
+    });
+
+    it('says the versions cannot be checked while the policy file is missing and the server checked none', () => {
+        const element = renderEdit({ ...misconfiguredConfig('MISSING'), versionCompatibilities: undefined });
+        expect(query(element, 'sandbox-versions-unchecked')?.textContent).toContain('artemisApp.sandbox.versionsUnchecked');
+    });
+
+    it('does not say the versions are unchecked when the server checked them', () => {
+        const element = renderEdit({
+            ...misconfiguredConfig('UNPARSEABLE'),
+            versionCompatibilities: [{ version: '3.3.0', verdict: 'INCOMPATIBLE', incompatibilities: ['SecurityPolicy.yaml: a.b'] }],
+        });
+        expect(query(element, 'sandbox-versions-unchecked')).toBeNull();
+        expect(query(element, 'sandbox-incompatible-versions')).not.toBeNull();
+    });
+
+    it('does not say the versions are unchecked for a configured sandbox', () => {
+        const element = renderEdit(configuredConfig('3.4.1'));
+        expect(query(element, 'sandbox-versions-unchecked')).toBeNull();
+    });
+
     it('enables Repair for a missing policy file', () => {
         const element = renderEdit(misconfiguredConfig('MISSING'));
         expect((query(element, 'sandbox-repair') as HTMLButtonElement).disabled).toBe(false);
