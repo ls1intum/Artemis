@@ -4,10 +4,12 @@ import static de.tum.cit.aet.artemis.core.util.RoundingUtil.roundToNDecimalPlace
 
 import java.time.ZonedDateTime;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -201,7 +203,10 @@ public final class CourseScoreCalculator {
     }
 
     private static Map<Long, List<CourseGradeScoreDTO>> ratedGradeScoresPerExercise(Collection<CourseGradeScoreDTO> gradeScores) {
-        return gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated())).collect(Collectors.groupingBy(CourseGradeScoreDTO::exerciseId));
+        // Tied result timestamps can produce multiple rated projections for a single participation.
+        var bestRatedScorePerParticipation = gradeScores.stream().filter(gradeScore -> Boolean.TRUE.equals(gradeScore.rated()))
+                .collect(Collectors.toMap(CourseGradeScoreDTO::participationId, score -> score, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
+        return bestRatedScorePerParticipation.values().stream().collect(Collectors.groupingBy(CourseGradeScoreDTO::exerciseId));
     }
 
     private static Map<Long, PlagiarismCaseScoreDTO> plagiarismCasesForStudent(StudentCourseScoreInputDTO studentInput) {

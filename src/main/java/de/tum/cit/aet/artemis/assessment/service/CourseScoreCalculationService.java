@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 
 import org.hibernate.Hibernate;
@@ -113,7 +114,7 @@ public class CourseScoreCalculationService {
             return null;
         }
 
-        MaxAndReachablePointsDTO maxAndReachablePoints = calculateMaxAndReachablePoints(course, gradingScale, courseExercises);
+        var context = CourseScoreCalculator.createContext(CourseScoreSettingsDTO.from(course), gradedPresentationConfig(gradingScale), courseExercises, TimeUtil.now());
 
         List<PlagiarismCase> plagiarismCases;
 
@@ -141,13 +142,13 @@ public class CourseScoreCalculationService {
             plagiarismCases = plagiarismCaseApi.map(api -> api.findByCourseId(courseId)).orElse(List.of());
         }
 
-        return studentIdToGradeScores.entrySet().parallelStream().collect(Collectors.toMap(Map.Entry::getKey,
-                entry -> constructBonusSourceResultDTO(course, gradingScale, entry.getKey(), entry.getValue(), maxAndReachablePoints, plagiarismCases, courseExercises)));
+        return studentIdToGradeScores.entrySet().parallelStream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> constructBonusSourceResultDTO(course, entry.getKey(), entry.getValue(), context, plagiarismCases)));
     }
 
-    private BonusSourceResultDTO constructBonusSourceResultDTO(Course course, GradingScale gradingScale, Long studentId, List<CourseGradeScoreDTO> participations,
-            MaxAndReachablePointsDTO maxAndReachablePoints, List<PlagiarismCase> plagiarismCases, Set<ExerciseCourseScoreDTO> courseExercises) {
-        StudentScoresDTO studentScores = calculateCourseScoreForStudent(course, gradingScale, studentId, participations, maxAndReachablePoints, plagiarismCases, courseExercises);
+    private BonusSourceResultDTO constructBonusSourceResultDTO(Course course, Long studentId, List<CourseGradeScoreDTO> participations, CourseScoreContextDTO context,
+            List<PlagiarismCase> plagiarismCases) {
+        StudentScoresDTO studentScores = calculateProjectedCourseScore(course, studentId, participations, plagiarismCases, context);
 
         boolean presentationScorePassed;
         PlagiarismVerdict mostSeverePlagiarismVerdict = null;
@@ -257,14 +258,14 @@ public class CourseScoreCalculationService {
      *         variant group contributes
      */
     Map<Long, Double> calculateAchievedPointsPerVariantGroup(long userId, Collection<StudentParticipation> participationsOfStudent, Collection<PlagiarismCase> plagiarismCases) {
-        if (participationsOfStudent.isEmpty()) {
+        var variantParticipations = participationsOfStudent.stream().filter(participation -> participation.getExercise().getExerciseVariantGroup() != null).toList();
+        if (variantParticipations.isEmpty()) {
             return Map.of();
         }
-        Set<ExerciseCourseScoreDTO> exercises = participationsOfStudent.stream().map(StudentParticipation::getExercise).map(ExerciseCourseScoreDTO::from)
-                .collect(Collectors.toSet());
-        Course course = participationsOfStudent.iterator().next().getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
+        Set<ExerciseCourseScoreDTO> exercises = variantParticipations.stream().map(StudentParticipation::getExercise).map(ExerciseCourseScoreDTO::from).collect(Collectors.toSet());
+        Course course = variantParticipations.getFirst().getExercise().getCourseViaExerciseGroupOrCourseMemberElseThrow();
         var context = new CourseScoreContextDTO(CourseScoreSettingsDTO.from(course), null, exercises, TimeUtil.now(), new MaxAndReachablePointsDTO(0.0, 0.0, 0.0));
-        var studentInput = new StudentCourseScoreInputDTO(userId, gradeScoresFromParticipations(participationsOfStudent, userId), plagiarismScoreDTOs(plagiarismCases), 0.0, 0L);
+        var studentInput = new StudentCourseScoreInputDTO(userId, gradeScoresFromParticipations(variantParticipations, userId), plagiarismScoreDTOs(plagiarismCases), 0.0, 0L);
         return CourseScoreCalculator.calculateAchievedPointsPerVariantGroup(context, studentInput);
     }
 
@@ -320,8 +321,17 @@ public class CourseScoreCalculationService {
             Set<ExerciseCourseScoreDTO> courseExercises) {
         var presentationConfig = gradedPresentationConfig(gradingScale);
         var context = new CourseScoreContextDTO(CourseScoreSettingsDTO.from(course), presentationConfig, courseExercises, TimeUtil.now(), maxAndReachablePoints);
-        var studentInput = studentScoreInput(course, studentId, courseGradeScoreDTOsOfStudent, plagiarismCases, context);
-        return CourseScoreCalculator.calculateCourseScoreForStudent(context, studentInput);
+        return calculateProjectedCourseScore(course, studentId, courseGradeScoreDTOsOfStudent, plagiarismCases, context);
+    }
+
+    private StudentScoresDTO calculateProjectedCourseScore(Course course, long studentId, Collection<CourseGradeScoreDTO> gradeScores, Collection<PlagiarismCase> plagiarismCases,
+            CourseScoreContextDTO context) {
+        var studentInput = studentScoreInput(course, studentId, gradeScores, plagiarismCases, context);
+        // Exam bonus credits each exercise once, even when both individual and team participations exist.
+        var bestRatedScorePerExercise = gradeScores.stream().filter(score -> Boolean.TRUE.equals(score.rated()))
+                .collect(Collectors.toMap(CourseGradeScoreDTO::exerciseId, score -> score, BinaryOperator.maxBy(Comparator.comparingDouble(CourseGradeScoreDTO::score))));
+        return CourseScoreCalculator.calculateCourseScoreForStudent(context, new StudentCourseScoreInputDTO(studentId, bestRatedScorePerExercise.values(),
+                studentInput.plagiarismCases(), studentInput.gradedPresentationScoreSum(), studentInput.basicPresentationScoreCount()));
     }
 
     /**
@@ -355,10 +365,15 @@ public class CourseScoreCalculationService {
      */
     private StudentCourseScoreInputDTO studentScoreInput(Course course, long studentId, Collection<CourseGradeScoreDTO> gradeScores, Collection<PlagiarismCase> plagiarismCases,
             CourseScoreContextDTO context) {
-        double gradedPresentationScoreSum = context.usesGradedPresentations() ? studentParticipationRepository.sumPresentationScoreByStudentIdAndCourseId(course.getId(), studentId)
+        var projectedPlagiarismCases = plagiarismScoreDTOs(plagiarismCases);
+        boolean plagiarized = projectedPlagiarismCases.stream()
+                .anyMatch(plagiarismCase -> plagiarismCase.studentId() == studentId && plagiarismCase.verdict() == PlagiarismVerdict.PLAGIARISM);
+        double gradedPresentationScoreSum = context.usesGradedPresentations() && !plagiarized
+                ? studentParticipationRepository.sumPresentationScoreByStudentIdAndCourseId(course.getId(), studentId)
                 : 0.0;
-        long basicPresentationScoreCount = gradeScores.stream().filter(score -> score.presentationScore() != null && score.presentationScore() > 0.0).count();
-        return new StudentCourseScoreInputDTO(studentId, gradeScores, plagiarismScoreDTOs(plagiarismCases), gradedPresentationScoreSum, basicPresentationScoreCount);
+        long basicPresentationScoreCount = gradeScores.stream().filter(score -> score.presentationScore() != null && score.presentationScore() > 0.0)
+                .mapToLong(CourseGradeScoreDTO::participationId).distinct().count();
+        return new StudentCourseScoreInputDTO(studentId, gradeScores, projectedPlagiarismCases, gradedPresentationScoreSum, basicPresentationScoreCount);
     }
 
     private static List<PlagiarismCaseScoreDTO> plagiarismScoreDTOs(Collection<PlagiarismCase> plagiarismCases) {
