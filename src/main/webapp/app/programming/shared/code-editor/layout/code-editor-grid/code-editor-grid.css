@@ -2,8 +2,7 @@
    Code-Editor Layout
    ========================================================================== */
 .editor-wrapper {
-    /* The width of the grips below the editor and the build output of a grid that does not fill the page, and the colour of the grip drawn on them. */
-    --code-editor-divider: 12px;
+    /* The colour of the grip drawn on the dividers; the dividers are as wide as every other divider (--spacing-divider). */
     --code-editor-divider-grip: color-mix(in srgb, var(--tumaet-ui-text-color) 62%, transparent);
 
     display: grid;
@@ -20,7 +19,7 @@
 
 /* A collapsed side panel keeps the divider next to it, like the collapsed panel of the course exercise page. */
 .editor-wrapper .collapsed--horizontal {
-    width: calc(3rem + var(--code-editor-divider)) !important;
+    width: calc(3rem + var(--spacing-divider)) !important;
 }
 
 .editor-wrapper .collapsed--vertical {
@@ -50,7 +49,7 @@
     display: grid;
     grid-template-rows: auto auto;
     height: 500px;
-    margin-bottom: var(--code-editor-divider);
+    margin-bottom: var(--spacing-divider);
 }
 
 .editor-wrapper .editor-main__content {
@@ -131,8 +130,8 @@
    handle, so the build output could not be resized. Sticky keeps it reachable at the bottom while scrolling.
    The negative margin lays it over the bottom edge of the panel instead of below it, so it does not make the panel scroll. */
 .editor-wrapper .editor-bottom > .rg-bottom-bottom {
-    height: var(--code-editor-divider);
-    margin-top: calc(-1 * var(--code-editor-divider));
+    height: var(--spacing-divider);
+    margin-top: calc(-1 * var(--spacing-divider));
     position: sticky;
     bottom: 0;
 }
@@ -428,7 +427,7 @@
    Resizable drag elements
    ========================================================================== */
 
-/* The divider between two panels is one `--code-editor-divider` wide and carries the same small grip as the split of the course exercise
+/* The divider between two panels is one `--spacing-divider` wide and carries the same small grip as the split of the course exercise
    page. Its box is the gap between the panels. The grab area reaches 4px into the panel that follows the divider, and never into the
    one before it, whose scrollbar sits on that edge. */
 .rg-main-bottom,
@@ -453,7 +452,7 @@
 
 .rg-main-bottom,
 .rg-bottom-bottom {
-    height: var(--code-editor-divider);
+    height: var(--spacing-divider);
     background: var(--body-bg);
     cursor: row-resize;
 }

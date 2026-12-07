@@ -42,6 +42,7 @@
     <ng-template #fileBrowserAndEditor>
         <tumaet-ui-splitter
             class="editor-sidebars editor-sidebars--inner"
+            data-testid="editor-file-browser-split"
             [class.editor-sidebars--left-collapsed]="fileBrowserIsCollapsed()"
             [panelSizes]="innerSizes()"
             [minSizes]="innerMinSizes"

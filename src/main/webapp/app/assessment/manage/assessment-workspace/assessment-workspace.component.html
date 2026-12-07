@@ -82,7 +82,7 @@
             [collapseSnapPercent]="15"
             (collapseRequested)="detailsExpanded.set(false)"
         >
-            <div feedbackSplitTop class="assessment-workspace__canvas">
+            <div feedbackSplitTop class="assessment-workspace__canvas" data-testid="assessment-workspace-canvas">
                 <ng-content select="[assessmentWorkspaceCanvas]" />
             </div>
         </jhi-feedback-split>
