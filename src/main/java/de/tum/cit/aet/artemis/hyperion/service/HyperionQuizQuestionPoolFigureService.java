@@ -91,9 +91,9 @@ public class HyperionQuizQuestionPoolFigureService {
      * Returns the descriptions of the figures on the slide pages of a lecture unit. Stored descriptions are returned as they are; every page
      * of the unit's PDF without one is described from its rendered image and its text, and the descriptions are stored with the unit after
      * each described page, while the unit's record names the material they were made from. Stored descriptions of other material are not
-     * taken over. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW} such pages in a
-     * row the remaining pages are left to a later build that prepares the unit's material again. Once the build may not go on, the remaining
-     * pages are left as well; the descriptions stored until then are kept.
+     * taken over. A page whose rendering or description fails is logged and left out; after {@link #MAX_FAILED_PAGES_IN_A_ROW} pages in a row
+     * whose description failed, pages that cannot be rendered not counted, the remaining pages are left to a later build that prepares the
+     * unit's material again. Once the build may not go on, the remaining pages are left as well; the descriptions stored until then are kept.
      *
      * @param course        the course
      * @param userId        the user the token usage is attributed to; may be {@code null}
@@ -127,7 +127,12 @@ public class HyperionQuizQuestionPoolFigureService {
                 failedInARow = 0;
                 continue;
             }
-            Answer<FigureOutput> answer = describe(course, userId, unit, page, slides, afterEachCall);
+            byte[] jpeg = render(course, unit, page);
+            if (jpeg == null) {
+                // a page that cannot be rendered says nothing about whether the generator accepts images, so it is not counted as a failed page
+                continue;
+            }
+            Answer<FigureOutput> answer = describe(course, userId, unit, page, jpeg, slides, afterEachCall);
             if (answer != null && answer.reading() == Reading.STOPPED) {
                 log.info("Quiz question pool of course [{}]: the build stopped while it described the figures of lecture unit [{}]; page {} and the pages after it wait for a "
                         + "later build", course.getId(), unit.getId(), page);
@@ -158,23 +163,26 @@ public class HyperionQuizQuestionPoolFigureService {
         return described;
     }
 
-    /**
-     * Describes the figure on one page, asking the generator model up to {@link #MAX_ATTEMPTS} times.
-     *
-     * @return the first usable answer, or the {@link Reading#STOPPED} answer once the build may not go on; {@code null} when the page cannot be
-     *         rendered or no call gave a usable answer
-     */
-    private @Nullable Answer<FigureOutput> describe(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, List<MaterialLine> slides,
-            BooleanSupplier afterEachCall) {
-        byte[] jpeg;
+    /** Renders one page of the unit's PDF; {@code null} when it cannot be rendered, which leaves the page to a later build. */
+    private byte @Nullable [] render(Course course, AttachmentVideoUnit unit, int page) {
         try {
-            jpeg = materialService.renderPage(unit, page);
+            return materialService.renderPage(unit, page);
         }
         catch (IOException | RuntimeException e) {
             log.warn("Quiz question pool of course [{}]: page {} of lecture unit [{}] cannot be rendered to describe its figure: {}", course.getId(), page, unit.getId(),
                     e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Describes the figure on one rendered page, asking the generator model up to {@link #MAX_ATTEMPTS} times.
+     *
+     * @return the first usable answer, or the {@link Reading#STOPPED} answer once the build may not go on; {@code null} when no call gave a usable
+     *         answer
+     */
+    private @Nullable Answer<FigureOutput> describe(Course course, @Nullable Long userId, AttachmentVideoUnit unit, int page, byte[] jpeg, List<MaterialLine> slides,
+            BooleanSupplier afterEachCall) {
         List<MaterialLine> pageLines = slides.stream().filter(line -> line.part() == Part.SLIDES && line.page() == page).toList();
         String systemPrompt = templateService.render(PROMPT_DESCRIBE_SYSTEM, Map.of());
         String userPrompt = templateService.render(PROMPT_DESCRIBE_USER,

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.intThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -277,6 +278,20 @@ class HyperionQuizQuestionPoolFigureServiceTest {
         assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(1, 2, 3, 4);
         // every store is fenced on the material described, which leaves a record of other material untouched
         verify(lectureUnitRepository, times(4)).updateFigureDescriptions(eq(5L), eq(4L), eq("fp-1"), any(), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void descriptionsOf_doesNotCountPagesThatCannotBeRenderedAsFailedPagesInARow() throws IOException {
+        when(materialService.pageCount(unit)).thenReturn(5);
+        when(materialService.renderPage(eq(unit), intThat(page -> page <= 4))).thenThrow(new IOException("broken page"));
+        answerByPage(Map.of(5, "{ \"sentences\": [ \"Fact of page 5.\" ] }"));
+
+        Map<Integer, List<String>> descriptions = service.descriptionsOf(course, 7L, unit, MATERIAL, afterEachCall);
+
+        // four pages in a row cannot be rendered, yet the page after them is still asked
+        assertThat(descriptions).containsExactly(Map.entry(5, List.of("Fact of page 5.")));
+        verify(materialService, times(5)).renderPage(eq(unit), anyInt());
+        assertThat(prompts).extracting(HyperionQuizQuestionPoolFigureServiceTest::pageOf).containsExactly(5);
     }
 
     /** Answers every description prompt with the answer for its page. */
