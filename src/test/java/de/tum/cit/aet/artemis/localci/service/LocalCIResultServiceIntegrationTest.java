@@ -1521,6 +1521,98 @@ class LocalCIResultServiceIntegrationTest extends AbstractProgrammingIntegration
                 .containsExactly(tuple("compiling ...", "compile"));
     }
 
+    /**
+     * A reevaluation while a multi-container solution build is running leaves its aggregate alone: scoring it would store "not executed" feedback for the test cases of
+     * the container that has not reported yet, and its passing report could no longer replace that feedback.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testAReevaluationDuringASolutionBuildKeepsTheFeedbackOfTheContainerReportingAfterIt() throws Exception {
+        solutionParticipation.setProgrammingExercise(programmingExercise);
+        String commitHash = "00000000000000000000000000000000000000f3";
+        ProgrammingSubmission submission = new ProgrammingSubmission();
+        submission.setCommitHash(commitHash);
+        submission.setSubmissionDate(ZonedDateTime.now());
+        submission.setType(SubmissionType.MANUAL);
+        submission.setSubmitted(true);
+        submission.setParticipation(solutionParticipation);
+        programmingSubmissionRepository.save(submission);
+        ProgrammingExerciseTestCase firstTest = testCaseRepository.save(new ProgrammingExerciseTestCase().testName("firstContainerTest").weight(1.0).active(true)
+                .exercise(programmingExercise).visibility(Visibility.ALWAYS).bonusMultiplier(1D).bonusPoints(0D));
+        ProgrammingExerciseTestCase secondTest = testCaseRepository.save(new ProgrammingExerciseTestCase().testName("secondContainerTest").weight(1.0).active(true)
+                .exercise(programmingExercise).visibility(Visibility.ALWAYS).bonusMultiplier(1D).bonusPoints(0D));
+
+        var firstJob = new LocalCIJobDTO(List.of(), List.of(new LocalCITestJobDTO("firstContainerTest", List.of())));
+        BuildResult firstResult = new BuildResult(null, commitHash, commitHash, true, ZonedDateTime.now(), List.of(firstJob), null, null, false, 0);
+        Result aggregatedResult = programmingExerciseGradingService.appendContainerResult(solutionParticipation, firstResult, true, "container_a", null, null).result();
+        buildJobRepository
+                .save(new BuildJob(buildJobFor("reevaluate-0", "reevaluate", solutionParticipation, commitHash, "container_a"), BuildStatus.SUCCESSFUL, aggregatedResult));
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/grading/re-evaluate", "{}", Integer.class, HttpStatus.OK);
+
+        assertThat(testCaseFeedbackRepository.findTestCaseIdsByResultId(aggregatedResult.getId())).as("the running build's aggregate is not scored")
+                .containsExactly(firstTest.getId());
+
+        var secondJob = new LocalCIJobDTO(List.of(), List.of(new LocalCITestJobDTO("secondContainerTest", List.of())));
+        BuildResult secondResult = new BuildResult(null, commitHash, commitHash, true, ZonedDateTime.now(), List.of(secondJob), null, null, false, 0);
+        programmingExerciseGradingService.appendContainerResult(solutionParticipation, secondResult, true, "container_b", aggregatedResult.getId(), null);
+        buildJobRepository
+                .save(new BuildJob(buildJobFor("reevaluate-1", "reevaluate", solutionParticipation, commitHash, "container_b"), BuildStatus.SUCCESSFUL, aggregatedResult));
+
+        Result finalizedResult = programmingExerciseGradingService.finalizeContainerResult(aggregatedResult.getId(), solutionParticipation, true, false, ZonedDateTime.now(), null);
+
+        assertThat(finalizedResult.getTestCaseFeedbacks()).filteredOn(feedback -> secondTest.getId().equals(feedback.getTestCase().getId()))
+                .extracting(TestCaseFeedback::isPositive).as("the report of the container that finished after the reevaluation is kept").containsExactly(true);
+    }
+
+    /**
+     * A reevaluation keeps a result unsuccessful whose build had a container that did not run through, here a compile-only container that timed out while the other
+     * passed every test: the finalization marked it unsuccessful whatever its score, and rescoring derives the flag from the score again. A build whose containers all
+     * ran through stays successful.
+     */
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void testAReevaluationKeepsTheVerdictOfABuildWithAContainerThatTimedOut() throws Exception {
+        List<String> testNames = testCaseRepository.findByExerciseIdAndActive(programmingExercise.getId(), true).stream().map(ProgrammingExerciseTestCase::getTestName).toList();
+        var passingJob = new LocalCIJobDTO(List.of(), testNames.stream().map(name -> new LocalCITestJobDTO(name, List.of())).toList());
+
+        ProgrammingExerciseStudentParticipation timedOutParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student1Login);
+        timedOutParticipation.setProgrammingExercise(programmingExercise);
+        String timedOutCommitHash = "00000000000000000000000000000000000000f4";
+        submissionOf(timedOutParticipation, timedOutCommitHash);
+        BuildResult testsResult = new BuildResult(null, timedOutCommitHash, timedOutCommitHash, true, ZonedDateTime.now(), List.of(passingJob), null, null, false, 0);
+        var tests = programmingExerciseGradingService.appendContainerResult(timedOutParticipation, testsResult, true, "tests", null, null);
+        buildJobRepository.save(new BuildJob(buildJobFor("verdict-0", "verdict", timedOutParticipation, timedOutCommitHash, "tests"), BuildStatus.SUCCESSFUL, tests.result(),
+                tests.containerFailed()));
+        BuildResult timedOutResult = new BuildResult(null, timedOutCommitHash, timedOutCommitHash, List.of(new BuildLogDTO(ZonedDateTime.now(), "compiling ...")), false);
+        var compile = programmingExerciseGradingService.appendContainerResult(timedOutParticipation, timedOutResult, false, "compile", tests.result().getId(), null);
+        buildJobRepository.save(new BuildJob(buildJobFor("verdict-1", "verdict", timedOutParticipation, timedOutCommitHash, "compile"), BuildStatus.TIMEOUT, compile.result(),
+                compile.containerFailed()));
+        Result timedOutBuild = programmingExerciseGradingService.finalizeContainerResult(tests.result().getId(), timedOutParticipation, false, anyContainerFailedToBuild("verdict"),
+                ZonedDateTime.now(), null);
+        assertThat(timedOutBuild.getScore()).isEqualTo(100.0);
+        assertThat(timedOutBuild.isSuccessful()).isFalse();
+
+        ProgrammingExerciseStudentParticipation passedParticipation = localVCLocalCITestService.createParticipation(programmingExercise, student2Login);
+        passedParticipation.setProgrammingExercise(programmingExercise);
+        String passedCommitHash = "00000000000000000000000000000000000000f5";
+        submissionOf(passedParticipation, passedCommitHash);
+        BuildResult passedTestsResult = new BuildResult(null, passedCommitHash, passedCommitHash, true, ZonedDateTime.now(), List.of(passingJob), null, null, false, 0);
+        Result passedAggregate = programmingExerciseGradingService.appendContainerResult(passedParticipation, passedTestsResult, true, "tests", null, null).result();
+        buildJobRepository.save(new BuildJob(buildJobFor("passed-0", "passed", passedParticipation, passedCommitHash, "tests"), BuildStatus.SUCCESSFUL, passedAggregate));
+        programmingExerciseGradingService.appendContainerResult(passedParticipation, okResult(passedCommitHash), true, "compile", passedAggregate.getId(), null);
+        buildJobRepository.save(new BuildJob(buildJobFor("passed-1", "passed", passedParticipation, passedCommitHash, "compile"), BuildStatus.SUCCESSFUL, passedAggregate));
+        Result passedBuild = programmingExerciseGradingService.finalizeContainerResult(passedAggregate.getId(), passedParticipation, true, false, ZonedDateTime.now(), null);
+        assertThat(passedBuild.isSuccessful()).isTrue();
+
+        request.putWithResponseBody("/api/programming/programming-exercises/" + programmingExercise.getId() + "/grading/re-evaluate", "{}", Integer.class, HttpStatus.OK);
+
+        Result timedOutBuildAfterReevaluation = resultRepository.findByIdElseThrow(timedOutBuild.getId());
+        assertThat(timedOutBuildAfterReevaluation.getScore()).isEqualTo(100.0);
+        assertThat(timedOutBuildAfterReevaluation.isSuccessful()).as("the container that timed out still makes the build unsuccessful").isFalse();
+        assertThat(resultRepository.findByIdElseThrow(passedBuild.getId()).isSuccessful()).as("a build whose containers all ran through stays successful").isTrue();
+    }
+
     /** a container result that failed to build with one log line, as a crashed container reports */
     private static BuildResult failedResult(String commitHash, String logLine) {
         return new BuildResult(null, commitHash, commitHash, false, ZonedDateTime.now(), List.of(), List.of(new BuildLogDTO(ZonedDateTime.now(), logLine)), null, true, 1);

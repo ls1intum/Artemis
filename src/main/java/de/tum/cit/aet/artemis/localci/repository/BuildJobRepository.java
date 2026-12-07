@@ -155,6 +155,29 @@ public interface BuildJobRepository extends ArtemisJpaRepository<BuildJob, Long>
     boolean existsFinalizedBuildOfSubmissionTriggeredAfter(@Param("aggregatedResultId") long aggregatedResultId, @Param("submittedAfter") ZonedDateTime submittedAfter);
 
     /**
+     * Finds the results among the given ones whose multi-container build had a container that did not run through: its job did not succeed, did not merge its
+     * result, or failed to build. The finalization marks such a result unsuccessful whatever its score, by the same conditions over the group's jobs.
+     *
+     * @param resultIds the ids of the results to check
+     * @return the ids of the results whose build group has such a container
+     */
+    @Query("""
+            SELECT DISTINCT b.result.id
+            FROM BuildJob b
+            WHERE b.result.id IN :resultIds
+                AND b.buildGroupId IS NOT NULL
+                AND EXISTS (
+                    SELECT sibling.id
+                    FROM BuildJob sibling
+                    WHERE sibling.buildGroupId = b.buildGroupId
+                        AND (sibling.buildStatus <> de.tum.cit.aet.artemis.programming.domain.build.BuildStatus.SUCCESSFUL
+                            OR sibling.result IS NULL
+                            OR sibling.buildFailed = TRUE)
+                )
+            """)
+    Set<Long> findResultIdsOfBuildGroupsWithFailedContainer(@Param("resultIds") Collection<Long> resultIds);
+
+    /**
      * Checks whether a build of the submission that was triggered after the given date has already finalized, like
      * {@link #existsFinalizedBuildOfSubmissionTriggeredAfter}, for a container that has no aggregated result yet.
      *

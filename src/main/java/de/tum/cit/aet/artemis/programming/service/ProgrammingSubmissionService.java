@@ -5,7 +5,6 @@ import static de.tum.cit.aet.artemis.core.config.Constants.SETUP_COMMIT_MESSAGE;
 
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -630,21 +629,12 @@ public class ProgrammingSubmissionService extends SubmissionService {
                     .or(() -> findSubmissionWithManualResultOfCorrectionRound(target.getParticipation().getId(), previousRound)
                             .map(holder -> holder.getResultForCorrectionRound(previousRound)));
         }
-        Result latestBuild = latestResultIgnoringRunningBuild(target);
+        Result latestBuild = target.getLatestFinishedResult();
         // Older exercises can store the automatic result on a separate submission, sometimes without a commit hash.
         if (latestBuild == null && (requested.getCommitHash() == null || requested.getCommitHash().equals(target.getCommitHash()))) {
-            latestBuild = latestResultIgnoringRunningBuild(requested);
+            latestBuild = requested.getLatestFinishedResult();
         }
         return Optional.ofNullable(latestBuild).filter(Result::isAutomatic);
-    }
-
-    /**
-     * The latest result of the submission, leaving out the result of a running multi-container build: it holds only the feedback of the containers that have finished, so the
-     * assessment starts from the last finished build instead.
-     */
-    @Nullable
-    private static Result latestResultIgnoringRunningBuild(ProgrammingSubmission submission) {
-        return submission.getResults().stream().filter(result -> result != null && !result.isBuildInProgress()).max(Comparator.comparing(Result::getId)).orElse(null);
     }
 
     /**
