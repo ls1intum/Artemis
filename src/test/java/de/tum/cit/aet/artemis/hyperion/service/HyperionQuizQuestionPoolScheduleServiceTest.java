@@ -24,7 +24,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -367,6 +369,77 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
 
         assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(30));
         verify(buildService, times(1)).buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt());
+    }
+
+    @Test
+    void buildEnabledPools_keepsACourseInThePublishedQueueWhileTheLanesPauseAndChecksSmartQuizzesAfterThePause() throws Exception {
+        scheduler = scheduler(executor, 1, 12, Duration.ofSeconds(1));
+        enabledCourses(1L);
+        AtomicBoolean enabled = new AtomicBoolean(true);
+        when(featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)).thenAnswer(_ -> enabled.get());
+        AtomicReference<List<Long>> publishedDuringThePause = new AtomicReference<>();
+        ExecutorService observer = Executors.newSingleThreadExecutor();
+        try {
+            when(buildService.buildAndRelease(1L, null, 1L, "lease", openDeadline, 12)).thenAnswer(_ -> {
+                // during the pause after this turn, the course still waits in the published queue, and the administrator turns Smart Quizzes off
+                observer.execute(() -> {
+                    sleepQuietly(Duration.ofMillis(300));
+                    publishedDuringThePause.set(overnightQueue.get(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY));
+                    enabled.set(false);
+                });
+                return outcome(StopReason.GENERATION_UNAVAILABLE);
+            });
+
+            assertThat(scheduler.buildEnabledPools(now, openDeadline)).isEqualTo(1);
+
+            assertThat(publishedDuringThePause.get()).containsExactly(1L);
+            verify(buildService, times(1)).buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt());
+        }
+        finally {
+            observer.shutdownNow();
+        }
+    }
+
+    @Test
+    void buildEnabledPools_waitsForEveryLaneBeforeItWithdrawsTheQueueWhenTheLaneOfTheCallingThreadFails() {
+        ExecutorService threads = Executors.newSingleThreadExecutor();
+        try {
+            scheduler = scheduler(new TaskExecutorAdapter(threads), 2, 12, Duration.ZERO);
+            enabledCourses(1L, 2L);
+            Thread caller = Thread.currentThread();
+            CountDownLatch callerFailed = new CountDownLatch(1);
+            AtomicBoolean otherLaneEnded = new AtomicBoolean();
+            when(courseRepository.findById(anyLong())).thenAnswer(invocation -> {
+                if (Thread.currentThread() == caller) {
+                    callerFailed.countDown();
+                    throw new IllegalStateException("database unavailable");
+                }
+                return Optional.of(course(invocation.getArgument(0), null));
+            });
+            when(buildService.buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt())).thenAnswer(_ -> {
+                assertThat(callerFailed.await(10, TimeUnit.SECONDS)).isTrue();
+                sleepQuietly(Duration.ofMillis(200));
+                otherLaneEnded.set(true);
+                return outcome(StopReason.COMPLETED);
+            });
+
+            assertThatThrownBy(() -> scheduler.buildEnabledPools(now, openDeadline)).isInstanceOf(IllegalStateException.class);
+
+            assertThat(otherLaneEnded).as("the other lane ended before the run withdrew the queue").isTrue();
+            assertThat(overnightQueue.get(HyperionQuizQuestionPoolScheduleService.OVERNIGHT_QUEUE_KEY)).isNull();
+        }
+        finally {
+            threads.shutdownNow();
+        }
+    }
+
+    private static void sleepQuietly(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

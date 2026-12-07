@@ -11,7 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -175,8 +177,8 @@ public class HyperionQuizQuestionPoolScheduleService {
         log.info("Scheduled quiz question pool build: {} courses enabled, {} lanes, {} questions per turn, window ends at {}", queue.size(), lanes, questionsPerTurn, deadline);
         Run run = new Run(queue, now, deadline);
         publishQueue(run);
+        List<CompletableFuture<Void>> otherLanes = new ArrayList<>();
         try {
-            List<CompletableFuture<Void>> otherLanes = new ArrayList<>();
             // counted before the first lane starts: a started lane takes a course from the queue, which would otherwise keep the next lane from starting
             int lanesToStart = Math.min(lanes, queue.size());
             for (int lane = 2; lane <= lanesToStart; lane++) {
@@ -189,13 +191,26 @@ public class HyperionQuizQuestionPoolScheduleService {
                 }
             }
             runLane(run);
-            otherLanes.forEach(CompletableFuture::join);
         }
         finally {
+            // every lane ends before the order is withdrawn, also when a lane failed, so that no lane publishes it again afterwards
+            awaitLanes(otherLanes);
             withdrawQueue();
         }
         log.info("Scheduled quiz question pool build finished: {} courses built", run.built.size());
         return run.built.size();
+    }
+
+    /** Waits until every given lane has ended; a lane that failed is logged and does not keep the others from being waited for. */
+    private static void awaitLanes(List<CompletableFuture<Void>> lanes) {
+        for (CompletableFuture<Void> lane : lanes) {
+            try {
+                lane.join();
+            }
+            catch (CompletionException | CancellationException e) {
+                log.error("Scheduled quiz question pool build: a lane failed", e);
+            }
+        }
     }
 
     /**
@@ -246,18 +261,25 @@ public class HyperionQuizQuestionPoolScheduleService {
     /**
      * Gives the courses in the queue their turns until the queue is empty, the window has ended or Smart Quizzes were turned off. A course
      * whose turn ended with questions left goes to the back of the queue, and so does a course whose turn found the generator not answering,
-     * after which every lane pauses. Lanes share the queue, so a course is built by one lane at a time.
+     * after which every lane pauses. A lane waits out a pause before it takes the next course, so the courses stay in the published queue while
+     * they wait, and checks after the pause whether Smart Quizzes are still on. Lanes share the queue, so a course is built by one lane at a time.
      */
     private void runLane(Run run) {
-        Long courseId;
-        while ((courseId = run.queue().pollFirst()) != null && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
-            publishQueue(run);
+        while (!run.queue().isEmpty() && featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
             if (!waitForPause(run) || !ZonedDateTime.now().isBefore(run.deadline())) {
                 if (run.windowEnded().compareAndSet(false, true)) {
-                    log.info("Scheduled quiz question pool build: the window ended, {} courses wait for the next run", run.queue().size() + 1);
+                    log.info("Scheduled quiz question pool build: the window ended, {} courses wait for the next run", run.queue().size());
                 }
                 return;
             }
+            if (!featureToggleService.isFeatureEnabled(Feature.SmartQuizzes)) {
+                return;
+            }
+            Long courseId = run.queue().pollFirst();
+            if (courseId == null) {
+                return;
+            }
+            publishQueue(run);
             Optional<HyperionQuizQuestionPoolBuildService.StopReason> stopReason = buildTurn(courseId, run.now(), run.deadline());
             if (stopReason.isEmpty()) {
                 continue;
@@ -296,7 +318,9 @@ public class HyperionQuizQuestionPoolScheduleService {
     private boolean waitForPause(Run run) {
         while (true) {
             ZonedDateTime now = ZonedDateTime.now();
-            ZonedDateTime until = run.pausedUntil().get().isBefore(run.deadline()) ? run.pausedUntil().get() : run.deadline();
+            // read once: another lane can extend the pause in the meantime, which the next round of the loop waits for
+            ZonedDateTime paused = run.pausedUntil().get();
+            ZonedDateTime until = paused.isBefore(run.deadline()) ? paused : run.deadline();
             if (!now.isBefore(until)) {
                 return now.isBefore(run.deadline());
             }
