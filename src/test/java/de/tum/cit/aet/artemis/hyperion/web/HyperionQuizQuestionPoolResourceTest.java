@@ -1736,6 +1736,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
             assertThat(item.getEditedAt()).isNull();
             assertThat(item.getOriginalQuestion()).isNull();
         });
+        // nor did a refused edit store any of its content
+        assertThat(itemRepository.findByIdElseThrow(single.getId()).getQuestion()).isEqualTo(single.getQuestion());
+        assertThat(itemRepository.findByIdElseThrow(multiple.getId()).getQuestion()).isEqualTo(multiple.getQuestion());
 
         QuizQuestionPoolItemDTO edited = putEdit(multiple.getId(), edit("While loops", 0, 2));
         assertThat(edited.question().type()).isEqualTo(MULTIPLE_CHOICE);
