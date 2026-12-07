@@ -295,6 +295,9 @@ jobs:
             migration_exam_user_unique:
               - 'supporting_scripts/liquibase/test_exam_user_unique_migration.py'
               - 'src/main/resources/config/liquibase/changelog/20261204145202_changelog.xml'
+            migration_quiz_open_submission_unique:
+              - 'supporting_scripts/liquibase/test_quiz_open_submission_unique_migration.py'
+              - 'src/main/resources/config/liquibase/changelog/20261207123719_changelog.xml'
             has_skills:
               - '.github/workflows/ci.yml'
               - '.github/workflows/ci-skills.yml'
