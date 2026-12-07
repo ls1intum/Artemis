@@ -245,18 +245,38 @@
                     }
                 </output>
             </div>
+            <tumaet-ui-confirm-dialog [key]="ACTIVATE_CONFIRMATION_KEY" />
+            <ng-template #activationDetails>
+                <div class="flex flex-col gap-4" data-testid="sandbox-activate-details">
+                    <div>
+                        <div class="flex items-center gap-2 font-semibold">
+                            <fa-icon [icon]="faCircleCheck" [fixedWidth]="true" class="text-state-success" />
+                            <span jhiTranslate="artemisApp.sandbox.activateConfirmation.switchedOn"></span>
+                        </div>
+                        <ul class="mt-1 list-disc space-y-1 ps-10">
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.codeExecutionSandbox"></li>
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.resourceAccessControl"></li>
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.testBehaviourControl"></li>
+                        </ul>
+                    </div>
+                    <div class="flex items-baseline gap-2 text-muted-color">
+                        <fa-icon [icon]="faCircleInfo" [fixedWidth]="true" />
+                        <span jhiTranslate="artemisApp.sandbox.activateConfirmation.restore"></span>
+                    </div>
+                </div>
+            </ng-template>
             <tumaet-ui-confirm-dialog [key]="DEACTIVATE_CONFIRMATION_KEY" />
             <ng-template #deactivationDetails>
                 <div class="flex flex-col gap-4" data-testid="sandbox-deactivate-details">
                     <div>
                         <div class="flex items-center gap-2 font-semibold">
                             <fa-icon [icon]="faCircleXmark" [fixedWidth]="true" class="text-state-danger" />
-                            <span jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.title"></span>
+                            <span jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff"></span>
                         </div>
                         <ul class="mt-1 list-disc space-y-1 ps-10">
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.codeExecutionSandbox"></li>
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.resourceAccessControl"></li>
-                            <li jhiTranslate="artemisApp.sandbox.deactivateConfirmation.switchedOff.testBehaviourControl"></li>
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.codeExecutionSandbox"></li>
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.resourceAccessControl"></li>
+                            <li jhiTranslate="artemisApp.sandbox.policyParts.testBehaviourControl"></li>
                         </ul>
                     </div>
                     <div class="flex items-baseline gap-2 text-muted-color">

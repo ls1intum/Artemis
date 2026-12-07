@@ -166,7 +166,10 @@ Deactivating an exercise that is already inactive changes nothing.
 
 ## Activate the Sandbox
 
-Switching on **Activate Security Framework** creates one commit in the tests repository that:
+Switching on **Activate Security Framework** opens a confirmation dialog first. It lists what activating switches
+on: the code execution sandbox, resource access control and test behaviour control. If you cancel, the toggle
+returns to off and nothing changes. **Repair** of a **Misconfigured** exercise activates without asking.
+After you confirm, Artemis creates one commit in the tests repository that:
 
 - switches the `@Policy` annotations back on as they were before the last deactivation. A test class you had
   switched off yourself stays off. Test classes added since then are switched on, and a renamed class counts as a

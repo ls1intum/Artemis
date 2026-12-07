@@ -62,15 +62,22 @@
             "addTestClasses": "Fehlende Testklassen hinzufügen",
             "repair": "Reparieren",
             "deactivate": "Deaktivieren",
+            "policyParts": {
+                "codeExecutionSandbox": "Codeausführungssandbox",
+                "resourceAccessControl": "Ressourcenzugriffskontrolle",
+                "testBehaviourControl": "Testverhaltenskontrolle"
+            },
+            "activateConfirmation": {
+                "header": "Security Framework aktivieren?",
+                "message": "Beim Aktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie anlegt. Danach laufen die Builds der Vorlage und der Lösung erneut.",
+                "switchedOn": "Wird eingeschaltet",
+                "restore": "Artemis stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie. Prüfe danach, ob die Builds der Vorlage und der Lösung weiterhin erfolgreich sind.",
+                "confirm": "Aktivieren"
+            },
             "deactivateConfirmation": {
                 "header": "Security Framework deaktivieren?",
                 "message": "Beim Deaktivieren entsteht ein Commit im Test-Repository, der die Sicherheitsrichtlinie löscht. Danach laufen die Builds der Vorlage und der Lösung erneut.",
-                "switchedOff": {
-                    "title": "Wird abgeschaltet",
-                    "codeExecutionSandbox": "Codeausführungssandbox",
-                    "resourceAccessControl": "Ressourcenzugriffskontrolle",
-                    "testBehaviourControl": "Testverhaltenskontrolle"
-                },
+                "switchedOff": "Wird abgeschaltet",
                 "reactivate": "Erneutes Aktivieren stellt die letzte Richtlinie aus dem Verlauf des Repositorys wieder her oder erzeugt eine Standardrichtlinie.",
                 "confirm": "Deaktivieren"
             },

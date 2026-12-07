@@ -62,15 +62,22 @@
             "addTestClasses": "Add missing test classes",
             "repair": "Repair",
             "deactivate": "Deactivate",
+            "policyParts": {
+                "codeExecutionSandbox": "Code execution sandbox",
+                "resourceAccessControl": "Resource access control",
+                "testBehaviourControl": "Test behaviour control"
+            },
+            "activateConfirmation": {
+                "header": "Activate the Security Framework?",
+                "message": "Activating adds one commit to the tests repository that creates the security policy. The template and solution builds then run again.",
+                "switchedOn": "Switched on",
+                "restore": "Artemis restores the last policy from the repository history, or generates a default one. Afterwards, check that the template and solution builds still succeed.",
+                "confirm": "Activate"
+            },
             "deactivateConfirmation": {
                 "header": "Deactivate the Security Framework?",
                 "message": "Deactivating adds one commit to the tests repository that deletes the security policy. The template and solution builds then run again.",
-                "switchedOff": {
-                    "title": "Switched off",
-                    "codeExecutionSandbox": "Code execution sandbox",
-                    "resourceAccessControl": "Resource access control",
-                    "testBehaviourControl": "Test behaviour control"
-                },
+                "switchedOff": "Switched off",
                 "reactivate": "Activating again restores the last policy from the repository history, or generates a default one.",
                 "confirm": "Deactivate"
             },
