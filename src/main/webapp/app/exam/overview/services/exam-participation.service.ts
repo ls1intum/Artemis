@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
-import { faLightbulb } from '@fortawesome/free-solid-svg-icons';
+import { faLightbulb } from '@fortawesome/free-solid-svg-icons/faLightbulb';
 import { captureException } from 'app/core/error-reporting/capture-exception';
 import { Exam } from 'app/exam/shared/entities/exam.model';
 import { isRealExam } from 'app/exam/overview/exam.utils';
@@ -17,9 +17,10 @@ import { StudentExamWithGradeDTO } from 'app/exam/manage/exam-scores/exam-score-
 import { ExerciseService } from 'app/exercise/services/exercise.service';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
+import { BrowserFingerprintService } from 'app/account/fingerprint/browser-fingerprint.service';
 import dayjs from 'dayjs/esm';
-import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
-import { catchError, filter, map, tap } from 'rxjs/operators';
+import { BehaviorSubject, Observable, Subject, from, of, throwError } from 'rxjs';
+import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
 import { SidebarCardElement } from 'app/foundation/types/sidebar';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
 
@@ -30,6 +31,7 @@ export class ExamParticipationService {
     private httpClient = inject(HttpClient);
     private localStorageService = inject(LocalStorageService);
     private sessionStorageService = inject(SessionStorageService);
+    private browserFingerprintService = inject(BrowserFingerprintService);
 
     public currentlyLoadedStudentExam = new Subject<StudentExam>();
 
@@ -101,6 +103,8 @@ export class ExamParticipationService {
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
      * @param studentExamId the id of the student Exam which should be loaded
+     * @param purpose selects the conduction endpoint permitted for the caller
+     * @param onServerLoad receives the fresh timing before starting or waiting on the cover. The offline fallback skips this callback.
      * @returns the studentExam with Exercises for the conduction-phase
      */
     public loadStudentExamWithExercisesForConduction(
@@ -108,10 +112,16 @@ export class ExamParticipationService {
         examId: number,
         studentExamId: number,
         purpose: 'student' | 'instructor-owner' = 'student',
+        onServerLoad?: (studentExam: StudentExam) => void,
     ): Observable<StudentExam | undefined> {
         const suffix = purpose === 'instructor-owner' ? '/for-instructor' : '';
         const url = this.getResourceURL(courseId, examId) + '/student-exams/' + studentExamId + '/conduction' + suffix;
-        return this.getStudentExamFromServer(url).pipe(
+        // The request creates the exam session, which records the browser fingerprint, so it has to carry it. The wait is bounded, and there is none when
+        // the fingerprint is disabled or already available: a fingerprint that is not available never keeps a student from starting the exam.
+        const fingerprint$ = this.browserFingerprintService.isFingerprintPending() ? from(this.browserFingerprintService.ensureFingerprint()) : of(undefined);
+        return fingerprint$.pipe(
+            switchMap(() => this.getStudentExamFromServer(url)),
+            tap(onServerLoad),
             // During the conduction, blocking the student on a failed request would be worse than letting them work on
             // the copy cached on this device, which is a faithful snapshot of the exam they were handed.
             catchError(() => of(this.getStudentExamFromLocalStorage(courseId, examId))),
@@ -237,11 +247,11 @@ export class ExamParticipationService {
     }
 
     /**
-     * Loads {@link StudentExamDTO} objects linked to a test exam per user and per course from server and stores them in the service.
+     * Loads {@link StudentExamDTO} objects linked to a practice exam per user and per course from server and stores them in the service.
      * @param courseId the id of the course we are interested
      */
-    public loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
-        const url = `api/exam/courses/${courseId}/test-exams-per-user`;
+    public loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage(courseId: number): Observable<void> {
+        const url = `api/exam/courses/${courseId}/practice-exams-per-user`;
         return this.httpClient.get<StudentExamDTO[]>(url, { observe: 'response' }).pipe(
             map((studentExam: HttpResponse<StudentExamDTO[]>) => this.processListOfStudentExamsFromServer(studentExam)),
             tap((studentExams) => this.testStudentExams.set(studentExams)),
@@ -251,7 +261,7 @@ export class ExamParticipationService {
 
     /**
      * Unlike {@link convertStudentExamDateFromServer}, this does not touch the nested `exam` — the DTO returned by
-     * `test-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
+     * `practice-exams-per-user` (`ExamForStudentExamDTO`) never carries date fields (no `startDate`/`endDate`), so there
      * is nothing to convert there.
      */
     private processListOfStudentExamsFromServer(studentExamsResponse: HttpResponse<StudentExamDTO[]>): StudentExamDTO[] {
@@ -286,7 +296,7 @@ export class ExamParticipationService {
     }
 
     /**
-     * Requests Athena AI feedback for all text and modeling exercises in the given submitted test exam.
+     * Requests Athena AI feedback for all text and modeling exercises in the given submitted practice exam.
      *
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
@@ -299,7 +309,7 @@ export class ExamParticipationService {
     }
 
     /**
-     * Fetches how many Athena AI feedback requests the current user has used for this test exam and the configured cap.
+     * Fetches how many Athena AI feedback requests the current user has used for this practice exam and the configured cap.
      *
      * @param courseId the id of the course the exam is created in
      * @param examId the id of the exam
@@ -378,7 +388,7 @@ export class ExamParticipationService {
 
     private static convertStudentExamFromServer(studentExam: StudentExam): StudentExam {
         studentExam.exercises = ExerciseService.convertExercisesDateFromServer(studentExam.exercises);
-        studentExam.exam = ExamParticipationService.convertExamDateFromServer(studentExam.exam);
+        ExamParticipationService.convertStudentExamDateFromServer(studentExam);
         // Add a default exercise group to connect exercises with the exam.
         studentExam.exercises = studentExam.exercises.map((exercise: Exercise) => {
             // Built field by field, not copied: the group's `exercises` are the very objects being mapped here, so they

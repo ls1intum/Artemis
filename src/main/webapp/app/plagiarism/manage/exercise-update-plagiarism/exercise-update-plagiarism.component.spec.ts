@@ -41,6 +41,18 @@ describe('Exercise Update Plagiarism Component', () => {
         expect(comp.exercise()?.plagiarismDetectionConfig).toEqual(cfg);
     });
 
+    it('opens the settings when a course editor needs a correction and keeps them open while editing', () => {
+        fixture.componentRef.setInput('revealInvalidFields', true);
+        fixture.detectChanges();
+        expect(comp.isCPCCollapsed()).toBe(true);
+        comp.form.patchValue({ continuousPlagiarismControlEnabled: true, similarityThreshold: 110 });
+        fixture.detectChanges();
+        expect(comp.isCPCCollapsed()).toBe(false);
+        comp.form.patchValue({ similarityThreshold: 90 });
+        fixture.detectChanges();
+        expect(comp.isCPCCollapsed()).toBe(false);
+    });
+
     it('should use default if exercise does not have plagiarism checks config', () => {
         fixture.componentRef.setInput('exercise', { ...comp.exercise(), plagiarismDetectionConfig: undefined });
         comp.ngOnInit();

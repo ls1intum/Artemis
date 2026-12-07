@@ -28,11 +28,11 @@ test.describe('Apollon canvas is never scrolled past', { tag: '@fast' }, () => {
         await login(admin, `/course-management/${course.id}/modeling-exercises/${modelingExercise.id}/edit`);
         await expect(page.locator('.apollon-editor')).toBeVisible();
 
-        const pageScrolls = await page.evaluate(() => document.documentElement.scrollHeight > document.documentElement.clientHeight + 1);
-        const containerScrolls = await page.locator('#course-body-container').evaluate((element) => element.scrollHeight > element.clientHeight + 1);
-        expect(pageScrolls || containerScrolls).toBe(true);
+        // The form is a scroll area of its own, above the save bar; neither the page nor the card of the shell scrolls.
+        const scroller = page.locator('.page-scroll-layout__content');
+        const scrolls = await scroller.evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+        expect(scrolls).toBe(true);
 
-        const scroller = page.locator('#course-body-container');
         const before = await scroller.evaluate((element) => element.scrollTop);
         const zoom = page.locator('[data-apollon-control="apollon:zoom"]');
         const zoomBefore = (await zoom.textContent()) ?? '';

@@ -68,7 +68,7 @@ export class CourseExamsComponent implements SidebarView {
     readonly courseId = computed(() => Number(this.parentParams()['courseId'] ?? 0));
 
     private examsSubscription?: Subscription;
-    private studentExamTestExamInitialFetchSubscription?: Subscription;
+    private studentExamPracticeExamInitialFetchSubscription?: Subscription;
     private realExamWorkingTimeSubscription?: Subscription;
 
     /** The exams of the course visible to the user, loaded by this tab rather than shipped with the course. */
@@ -84,7 +84,7 @@ export class CourseExamsComponent implements SidebarView {
     protected readonly realExamsOfCourse = computed(() => this.visibleExams().filter((exam) => isRealExam(exam)));
     protected readonly realExamWorkingTimeByExamId = signal<Map<number, number>>(new Map());
 
-    protected readonly testExamsOfCourse = computed(() => this.visibleExams().filter((exam) => !isRealExam(exam)));
+    protected readonly practiceExamsOfCourse = computed(() => this.visibleExams().filter((exam) => !isRealExam(exam)));
 
     readonly sidebarData = computed<SidebarData | undefined>(() => this.buildSidebarData());
 
@@ -98,7 +98,7 @@ export class CourseExamsComponent implements SidebarView {
     readonly canRenderSelectedExam = computed(() => {
         const selectedExamId = Number(this.childParams()['examId']);
         const selectedExam = this.exams()?.find((exam) => exam.id === selectedExamId);
-        return selectedExam?.examMode !== ExamMode.TEST_WITH_SUPERVISED_SESSION || this.testStudentExamsLoaded();
+        return selectedExam?.examMode !== ExamMode.PRACTICE_WITH_SUPERVISED_SESSION || this.testStudentExamsLoaded();
     });
 
     readonly DEFAULT_COLLAPSE_STATE = DEFAULT_COLLAPSE_STATE;
@@ -143,10 +143,10 @@ export class CourseExamsComponent implements SidebarView {
      * @param courseId the course to load the exams of
      */
     private loadExams(courseId: number): void {
-        // test exams have multiple attempts, therefore those need to be loaded so the attempts can be viewed by the student
-        this.studentExamTestExamInitialFetchSubscription?.unsubscribe();
-        this.studentExamTestExamInitialFetchSubscription = this.examParticipationService
-            .loadStudentExamsForTestExamsPerCourseAndPerUserForOverviewPage(courseId)
+        // practice exams have multiple attempts, therefore those need to be loaded so the attempts can be viewed by the student
+        this.studentExamPracticeExamInitialFetchSubscription?.unsubscribe();
+        this.studentExamPracticeExamInitialFetchSubscription = this.examParticipationService
+            .loadStudentExamsForPracticeExamsPerCourseAndPerUserForOverviewPage(courseId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: () => this.testStudentExamsLoaded.set(true),
@@ -230,7 +230,7 @@ export class CourseExamsComponent implements SidebarView {
         return 0;
     }
 
-    protected groupExamsByRealOrTestOrAttempt(realExams: Exam[], testExams: Exam[], testExamAttemptsMap: Map<number, StudentExamOrDTO[]>): AccordionGroups {
+    protected groupExamsByRealOrTestOrAttempt(realExams: Exam[], practiceExams: Exam[], practiceExamAttemptsMap: Map<number, StudentExamOrDTO[]>): AccordionGroups {
         const groupedExamGroups = deepClone(DEFAULT_UNIT_GROUPS);
 
         const realExamWorkingTimeByExamId = this.realExamWorkingTimeByExamId();
@@ -239,15 +239,15 @@ export class CourseExamsComponent implements SidebarView {
             groupedExamGroups['real'].entityData.push(examCardItem);
         }
 
-        testExams.forEach((testExam) => {
-            const examCardItem = this.courseOverviewService.mapExamToSidebarCardElement(testExam, {
-                numberOfAttempts: testExamAttemptsMap.get(testExam.id!)?.length ?? 0,
+        practiceExams.forEach((practiceExam) => {
+            const examCardItem = this.courseOverviewService.mapExamToSidebarCardElement(practiceExam, {
+                numberOfAttempts: practiceExamAttemptsMap.get(practiceExam.id!)?.length ?? 0,
             });
             groupedExamGroups['test'].entityData.push(examCardItem);
-            const testExamAttempts = testExamAttemptsMap.get(testExam.id!);
-            if (testExamAttempts) {
-                testExamAttempts.forEach((attempt, index) => {
-                    const attemptNumber = testExamAttempts.length - index;
+            const practiceExamAttempts = practiceExamAttemptsMap.get(practiceExam.id!);
+            if (practiceExamAttempts) {
+                practiceExamAttempts.forEach((attempt, index) => {
+                    const attemptNumber = practiceExamAttempts.length - index;
                     const attemptCardItem = this.courseOverviewService.mapAttemptToSidebarCardElement(attempt, attemptNumber);
                     groupedExamGroups['attempt'].entityData.push(attemptCardItem);
                 });
@@ -276,17 +276,17 @@ export class CourseExamsComponent implements SidebarView {
         }
 
         const sortedRealExams: Exam[] = [...this.realExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
-        const sortedTestExams: Exam[] = [...this.testExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
+        const sortedPracticeExams: Exam[] = [...this.practiceExamsOfCourse()].sort((a, b) => this.sortExamsByStartDate(a, b));
 
-        const testExamAttempts = this.examParticipationService.testStudentExams();
-        const testExamAttemptsMap: Map<number, StudentExamOrDTO[]> = new Map();
-        for (const testExam of sortedTestExams) {
-            const orderedTestExamAttempts = this.getStudentExamForExamIdOrderedByIdReverse(testExamAttempts, testExam.id!);
-            const submittedAttempts = orderedTestExamAttempts.filter((attempt) => attempt.submitted);
-            testExamAttemptsMap.set(testExam.id!, submittedAttempts);
+        const practiceExamAttempts = this.examParticipationService.testStudentExams();
+        const practiceExamAttemptsMap: Map<number, StudentExamOrDTO[]> = new Map();
+        for (const practiceExam of sortedPracticeExams) {
+            const orderedPracticeExamAttempts = this.getStudentExamForExamIdOrderedByIdReverse(practiceExamAttempts, practiceExam.id!);
+            const submittedAttempts = orderedPracticeExamAttempts.filter((attempt) => attempt.submitted);
+            practiceExamAttemptsMap.set(practiceExam.id!, submittedAttempts);
         }
 
-        const accordionExamGroups = this.groupExamsByRealOrTestOrAttempt(sortedRealExams, sortedTestExams, testExamAttemptsMap);
+        const accordionExamGroups = this.groupExamsByRealOrTestOrAttempt(sortedRealExams, sortedPracticeExams, practiceExamAttemptsMap);
         const sidebarExams: SidebarCardElement[] = [
             ...accordionExamGroups['real'].entityData,
             ...accordionExamGroups['test'].entityData,
