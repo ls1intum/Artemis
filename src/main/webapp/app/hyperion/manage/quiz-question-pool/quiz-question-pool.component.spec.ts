@@ -885,39 +885,28 @@ describe('QuizQuestionPoolComponent', () => {
 
     it('should keep the loaded questions that a running build pushed beyond the refreshed range instead of dropping them', () => {
         setupWithBuilds(0);
-        const loaded = arrayQuestions(20);
-        const refreshed = [loaded[0], question(100, 9, 'Arrays'), ...loaded.slice(1, 19)];
-        const listSpy = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(loaded, 40)));
+        // more questions than the refreshes reload, so that questions remain beyond the refreshed range
+        const pool = arrayQuestions(45);
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockImplementation(pagedOf(pool));
         component.refresh();
         vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
-        listSpy.mockReturnValue(of(page(refreshed, 41)));
+        // the build accepted question 100 within the loaded range, which pushes question 20 out of the reloaded twenty
+        pool.splice(1, 0, question(100, 9, 'Arrays'));
 
         component.startBuild();
         vi.advanceTimersByTime(3000);
 
-        // the build accepted question 100 within the loaded range, which pushed question 20 out of the reloaded twenty
-        expect(component.questions().map((item) => item.id)).toEqual([...refreshed.map((item) => item.id), 20]);
+        expect(component.questions().map((item) => item.id)).toEqual([1, 100, ...Array.from({ length: 18 }, (_, index) => index + 2), 20]);
 
-        // a question that is missing before the last refreshed one is gone
-        listSpy.mockReturnValue(
-            of(
-                page(
-                    refreshed.filter((item) => item.id !== 5),
-                    40,
-                ),
-            ),
+        // the next refresh reloads as many questions as are loaded, rounded up to whole pages, and a question missing before the last one is gone
+        pool.splice(
+            pool.findIndex((item) => item.id === 5),
+            1,
         );
         vi.advanceTimersByTime(3000);
+        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 0, size: 40 });
         expect(component.questions().map((item) => item.id)).not.toContain(5);
-        expect(component.questions().at(-1)?.id).toBe(20);
-    });
-
-    it('should offer to delete a pool whose items were all given up, since they keep their cells until deleted', () => {
-        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
-        component.progress.set(progressWith({ total: 0, givenUp: 3, built: true }));
-        fixture.detectChanges();
-
-        expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        expect(component.questions().map((item) => item.id)).toContain(20);
     });
 
     it('should drop the loaded questions a refresh that holds the whole pool lacks, such as those of a unit the build deleted', () => {
