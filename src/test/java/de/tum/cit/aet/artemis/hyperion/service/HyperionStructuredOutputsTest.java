@@ -134,6 +134,14 @@ class HyperionStructuredOutputsTest {
         assertThat(HyperionStructuredOutputs.keepsContent("{'verdict': 'fine', 'note': 'checked'", "{\"verdict\": \"fine\", \"note\": \"checked\"}")).isTrue();
     }
 
+    @Test
+    void keepsContent_countsSingleQuotedValuesThatFollowEachOtherWithoutAComma() {
+        String broken = "{'sentences': ['The operation is not safe' 'It blocks the caller' 'It is slow']}";
+
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\", \"It is slow\"]}")).isTrue();
+        assertThat(HyperionStructuredOutputs.keepsContent(broken, "{\"sentences\": [\"The operation is not safe\", \"It blocks the caller\"]}")).isFalse();
+    }
+
     private Answer<Claims> read(String text, @Nullable String repaired) {
         Function<String, @Nullable String> repair = broken -> {
             repairRequests.add(broken);

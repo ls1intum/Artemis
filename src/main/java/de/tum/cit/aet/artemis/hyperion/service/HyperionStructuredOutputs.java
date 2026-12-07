@@ -214,7 +214,7 @@ final class HyperionStructuredOutputs {
 
     /**
      * The quoted values of a text that may be broken JSON, with their escapes as written: every string literal in double quotes, or in single
-     * quotes where a value can start, after a colon, a comma or an opening bracket, that no colon follows. A literal the text ends in before
+     * quotes where a value can start, after a colon, a comma, an opening bracket or another literal, that no colon follows. A literal the text ends in before
      * its closing quote counts up to the end.
      */
     private static List<String> quotedValues(String text) {
@@ -223,7 +223,8 @@ final class HyperionStructuredOutputs {
         int index = 0;
         while (index < text.length()) {
             char character = text.charAt(index);
-            boolean opensLiteral = character == '"' || (character == '\'' && "{[,:".indexOf(previous) >= 0);
+            // a value starts after a colon, a comma or an opening bracket, or right after another value whose comma is missing
+            boolean opensLiteral = character == '"' || (character == '\'' && "{[,:\"'".indexOf(previous) >= 0);
             if (!opensLiteral) {
                 if (!Character.isWhitespace(character)) {
                     previous = character;
