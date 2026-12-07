@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 
 import de.tum.cit.aet.artemis.core.service.ResourceLoaderService;
 import de.tum.cit.aet.artemis.core.web.TemplateFileResource;
@@ -24,8 +25,11 @@ class ExamTextTemplatesResourceTest {
         when(loader.getResource(Path.of("templates", "exam", "confirmation-start.md"))).thenReturn(new ByteArrayResource("Start declaration".getBytes(StandardCharsets.UTF_8)));
         when(loader.getResource(Path.of("templates", "exam", "confirmation-end.md"))).thenReturn(new ClassPathResource("missing-exam-template.md"));
 
-        var templates = new TemplateFileResource(loader).getExamTextTemplates(1L);
+        var response = new TemplateFileResource(loader).getExamTextTemplates(1L);
 
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var templates = response.getBody();
+        assertThat(templates).isNotNull();
         assertThat(templates.startText()).isEqualTo("Prüfungshinweise");
         assertThat(templates.endText()).isEqualTo("Exam follow-up");
         assertThat(templates.confirmationStartText()).isEqualTo("Start declaration");

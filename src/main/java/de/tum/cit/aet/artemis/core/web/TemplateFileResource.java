@@ -122,9 +122,10 @@ public class TemplateFileResource {
     @GetMapping("courses/{courseId}/files/templates/exam-texts")
     @EnforceAtLeastInstructorInCourse
     @FeatureUsage(UserFeature.EXAM_AUTHORING)
-    public ExamTextTemplatesDTO getExamTextTemplates(@PathVariable long courseId) throws IOException {
-        return new ExamTextTemplatesDTO(readExamTextTemplate("start.md"), readExamTextTemplate("end.md"), readExamTextTemplate("confirmation-start.md"),
+    public ResponseEntity<ExamTextTemplatesDTO> getExamTextTemplates(@PathVariable long courseId) throws IOException {
+        var templates = new ExamTextTemplatesDTO(readExamTextTemplate("start.md"), readExamTextTemplate("end.md"), readExamTextTemplate("confirmation-start.md"),
                 readExamTextTemplate("confirmation-end.md"));
+        return ResponseEntity.ok(templates);
     }
 
     private @Nullable String readExamTextTemplate(String filename) throws IOException {
