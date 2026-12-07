@@ -16,6 +16,7 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         await navigationBar.openCourseManagement();
         await courseManagement.openExercisesOfCourse(course.id!);
         await courseManagementExercises.createFileUploadExercise();
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to advanced mode', exact: true }).click();
 
         // Fill out file upload exercise form
         const exerciseTitle = 'file upload exercise' + generateUUID();
@@ -33,6 +34,13 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         const exampleSolution = 'E = mc^2';
         await fileUploadExerciseCreation.typeProblemStatement(problemStatement);
         await fileUploadExerciseCreation.typeExampleSolution(exampleSolution);
+        await page.getByTestId('switch-edit-mode-button').getByRole('button', { name: 'Switch to simple mode', exact: true }).click();
+        await fileUploadExerciseCreation.setFilePattern('.pdf');
+        await expect(page.locator('#save-entity')).toBeDisabled();
+        await fileUploadExerciseCreation.setFilePattern('pdf,c');
+        await page.getByTestId('file-format-preset-pdf').click();
+        await expect(page.locator('#field_filePattern')).toHaveValue('c');
+        await expect(page.locator('#save-entity')).toBeEnabled();
         const exerciseCreationResponse = await fileUploadExerciseCreation.create();
         const exercise: FileUploadExercise = await readResponseJson(exerciseCreationResponse);
 
@@ -48,6 +56,7 @@ test.describe('File upload exercise management', { tag: '@fast' }, () => {
         const fetched: FileUploadExercise = await fetchResponse.json();
         expect(fetched.title).toBe(exerciseTitle);
         expect(fetched.exampleSolution).toBe(exampleSolution);
+        expect(fetched.filePattern).toBe('c');
         expect(dayjs(fetched.releaseDate).isSame(releaseDate)).toBeTruthy();
         expect(dayjs(fetched.startDate).isSame(startDate)).toBeTruthy();
         expect(dayjs(fetched.dueDate).isSame(dueDate)).toBeTruthy();

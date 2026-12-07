@@ -2,7 +2,7 @@
 id: hyperion
 title: Hyperion Service
 sidebar_label: Hyperion Setup
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-02
 ---
 
 import { CalloutVariant } from '../../src/components/Callout/Callout.types';
@@ -183,9 +183,13 @@ When you omit the setting, Artemis reuses the toggle value saved in Redis or Val
 Smart Quizzes starts off. The Local provider starts with an empty store on every restart.
 
 Administrators can switch **Smart Quizzes** on or off under **Administration → Configuration → Features** while
-Artemis is running. Turning it off removes the course sidebar link, blocks access to the pool, and prevents new
-manual and scheduled builds. Builds already underway can finish. Stored questions and course settings are
-available again when the switch is turned back on.
+Artemis is running. Switching it on makes the course management tab available to editors and instructors. Student
+practice starts off in every course, including courses with existing pools or overnight builds. Instructors open access
+under **Course management → Smart Quizzes → Enable student practice**.
+
+Switching off the platform feature closes access to both the pool and student practice and prevents new manual and
+scheduled builds. Builds already underway can finish. Switching it back on restores each course's saved access and
+generation settings, question pool and saved attempts.
 
 ```yaml
 artemis:
@@ -613,7 +617,7 @@ and worker must be upgraded together after draining.
 
 ### Toolchains and deployment placement
 
-The standalone process uses the normal Artemis entry point with the `aiworker` profile. Its execution infrastructure has no Hyperion
+The standalone process runs `Artemis-aiworker.war` with the `aiworker` profile. Its execution infrastructure has no Hyperion
 imports. Hyperion supplies `HyperionWorkloadService`, which validates and decodes its
 bounded assignment, selects a qualified toolchain and returns typed generation evidence.
 The generic transport does not interpret briefs, tests, quality findings or exercise IDs.
@@ -840,11 +844,9 @@ only when `artemis.hyperion.exercise-generation.enabled=true`, even if its
 generation card is inactive. Set this flag on every writer before admitting
 generation on any node.
 
-The standalone worker is a separate process of the normal Artemis WAR, not an additional core
-profile. It uses the normal Artemis component scan, with profiles and feature
-conditions selecting worker services. It starts without an HTTP server. Provision access to the selected provider, an immutable sandbox image and positive
-resource limits. An
-unconfigured worker fails startup; a transport-only worker without a generation
+The standalone worker runs the dedicated AI Worker WAR or the universal WAR with
+`prod,aiworker`. It starts without an HTTP server. Provision access to the Redis or Valkey store shared with core, an immutable sandbox image and positive
+resource limits. An unconfigured worker fails startup; a transport-only worker without a generation
 engine does not advertise usable capacity. Core module flags do not stop a
 worker process. Drain active runs before changing profiles, disabling
 coordination, or replacing either artifact.
@@ -858,11 +860,11 @@ continuation of interrupted runs.
 
 ### Build-agent and worker deployment boundaries
 
-| Process                               | Application contents    | Activation and exclusions                                                                                                                                                                          |
-| ------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Standalone LocalCI build agent        | Artemis server artifact | `buildagent` disables feature modules and excludes database auto-configuration. Hyperion server services require `core` even if an external setting enables their flag.                            |
-| Combined core and LocalCI build agent | Artemis server artifact | Place `buildagent` before `core`; the core profile restores database configuration. Hyperion generation still needs both opt-ins and `localci,localvc`.                                            |
-| Hyperion generation worker            | Normal Artemis WAR      | The `aiworker` profile loads worker services and the selected Hyperion workload, not core or database services. It uses the distributed-data provider as a client and has no incoming HTTP server. |
+| Process | Application contents | Activation and exclusions |
+| --- | --- | --- |
+| Standalone LocalCI build agent | Build Agent WAR or universal WAR | The `buildagent` profile disables feature modules and excludes database auto-configuration. Hyperion server services require `core`. |
+| Combined core and LocalCI build agent | Universal WAR | Place `buildagent` before `core` so the core profile restores database configuration. Hyperion generation also requires both opt-ins and `localci,localvc`. |
+| Hyperion generation worker | AI Worker WAR or universal WAR | The `aiworker` profile starts worker services, the selected workload and the Redis client. It runs without a database connection or incoming HTTP server. |
 
 The generation worker uses chat models only; its bundled configuration excludes
 OpenAI embedding, image, speech, transcription, and moderation auto-configuration.

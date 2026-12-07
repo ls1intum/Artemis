@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -65,6 +66,8 @@ public class SharedQueueManagementService {
     private static final Set<String> SORTABLE_FINISHED_BUILD_JOB_PROPERTIES = Set.of("id", "buildJobId", "name", "participationId", "exerciseId", "courseId", "buildAgentAddress",
             "buildSubmissionDate", "buildStartDate", "buildCompletionDate", "repositoryType", "repositoryName", "commitHash", "retryCount", "priority", "triggeredByPushTo",
             "buildStatus");
+
+    private static final int INDEXED_IMAGE_LIMIT = 1024;
 
     private final BuildJobRepository buildJobRepository;
 
@@ -137,7 +140,7 @@ public class SharedQueueManagementService {
         if (profileService.isSchedulingActive()) {
             var startDate = System.currentTimeMillis();
             distributedDataAccessService.getDistributedDockerImageCleanupInfo().clear();
-            Set<DockerImageBuild> lastBuildDatesForDockerImages = buildJobRepository.findAllLastBuildDatesForDockerImages();
+            Set<DockerImageBuild> lastBuildDatesForDockerImages = findLastBuildDatesForDockerImages();
             for (DockerImageBuild dockerImageBuild : lastBuildDatesForDockerImages) {
                 // Distributed maps do not allow null keys or values, so skip entries with null values
                 if (dockerImageBuild.dockerImage() != null && dockerImageBuild.lastBuildCompletionDate() != null) {
@@ -146,6 +149,26 @@ public class SharedQueueManagementService {
             }
             log.debug("pushDockerImageCleanupInfo took {}ms", System.currentTimeMillis() - startDate);
         }
+    }
+
+    /**
+     * Finds the last build start date of every named docker image by probing the image index once per image, so the cost depends on the number of images rather than
+     * on the number of build jobs. More images than {@link #INDEXED_IMAGE_LIMIT} fall back to one grouped query, which reads every build job.
+     * Build jobs without an image are left out, because nothing could be cleaned up for them.
+     *
+     * @return the last build start date per image, which is null for an image whose build jobs never started
+     */
+    Set<DockerImageBuild> findLastBuildDatesForDockerImages() {
+        Set<DockerImageBuild> lastBuildDates = new HashSet<>();
+        String dockerImage = buildJobRepository.findFirstDockerImage();
+        while (dockerImage != null) {
+            if (lastBuildDates.size() == INDEXED_IMAGE_LIMIT) {
+                return buildJobRepository.findAllLastBuildDatesForDockerImages();
+            }
+            lastBuildDates.add(new DockerImageBuild(dockerImage, buildJobRepository.findLastBuildStartDate(dockerImage)));
+            dockerImage = buildJobRepository.findNextDockerImage(dockerImage);
+        }
+        return lastBuildDates;
     }
 
     public void pauseBuildAgent(String agent) {
@@ -225,7 +248,7 @@ public class SharedQueueManagementService {
             buildJobRepository.updateBuildJobStatus(queuedJob.id(), BuildStatus.CANCELLED);
             // Send WebSocket notification for the cancelled job (only on scheduling node)
             localCIQueueWebsocketService.ifPresent(websocketService -> buildJobRepository.findByBuildJobId(queuedJob.id()).ifPresent(buildJob -> {
-                FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobDTO.of(buildJob);
+                FinishedBuildJobDTO finishedBuildJobDTO = FinishedBuildJobMapper.of(buildJob);
                 websocketService.sendFinishedBuildJobOverWebsocket(finishedBuildJobDTO);
             }));
         }

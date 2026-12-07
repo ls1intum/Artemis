@@ -122,10 +122,26 @@
             },
             "link": {
                 "title": "Linked Competencies",
-                "lectureUnit": "Optionally link this lecture content to one or more competencies.",
-                "exercise": "Optionally link this exercise to one or more competencies.",
-                "weightTooltip": "The relevance of this learning object for the competency.",
+                "lectureUnit": "Students can find linked units on competency pages. Completing a unit counts toward progress and mastery.",
+                "exercise": "Exercise scores count toward progress in linked competencies. You can use mastery to decide what to revisit.",
+                "search": "Search competencies",
+                "searchHint": "Title or description",
+                "level": "Learning level",
+                "allLevels": "All levels",
+                "linkedTotal": "{{ count }} linked in total",
+                "linkedOnly": "Linked only",
+                "noMatches": "No competencies match these filters.",
+                "clearFilters": "Clear filters",
+                "pages": "Competency pages",
+                "relevance": "Relevance",
+                "relevanceForMastery": "Relevance for mastery",
+                "weightHints": {
+                    "low": "brief connection",
+                    "medium": "supporting role",
+                    "high": "main focus"
+                },
                 "weightLabels": {
+                    "notLinked": "Not linked",
                     "low": "Low",
                     "medium": "Medium",
                     "high": "High"

@@ -35,6 +35,8 @@ public interface SearchableEntityReconcileStateRepository extends ArtemisJpaRepo
      */
     @Transactional // ok because of the modifying delete
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM SearchableEntityReconcileState s")
+    @Query("""
+            DELETE FROM SearchableEntityReconcileState s
+            """)
     void deleteAllForRebuild();
 }

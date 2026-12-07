@@ -2,7 +2,9 @@ package de.tum.cit.aet.artemis.sandbox.util;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
 import java.util.regex.MatchResult;
@@ -27,30 +29,57 @@ final class BuildFileSyntax {
 
     private static final String ARES_1_ARTIFACT = "artemis-java-test-sandbox";
 
-    /** The Ares 1 library in a Gradle dependency, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} or {@code name: 'artemis-java-test-sandbox'}. */
-    private static final Pattern GRADLE_ARES_1_DEPENDENCY = Pattern.compile("[:'\"]\\s*+" + ARES_1_ARTIFACT + "\\s*+[:'\"]");
+    /**
+     * The Ares 1 library in the notation of a Gradle dependency: the artifact of a coordinate, e.g. {@code 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'},
+     * whose opening quote is the group {@code coordinate}, or a {@code name} entry, also with a quoted key, e.g. {@code name: 'artemis-java-test-sandbox'} or
+     * {@code 'name': 'artemis-java-test-sandbox'}. The bare name in another string, e.g. in {@code println 'artemis-java-test-sandbox'}, is none.
+     */
+    private static final Pattern GRADLE_ARES_1_NOTATION = Pattern.compile(
+            "(?:(?<coordinate>['\"])[^'\"\\s:]++\\s*+:\\s*+|(?<![\\w$'\"])(?:name|'name'|\"name\")\\s*+:\\s*+['\"]\\s*+)" + ARES_1_ARTIFACT + "\\s*+(?::[^'\"\\s]*+)?['\"]");
+
+    /** The start of a block that declares dependencies, e.g. {@code dependencies {} also in {@code subprojects}, or of a call {@code dependencies.add(...)}. */
+    private static final Pattern GRADLE_DEPENDENCY_DECLARATIONS = Pattern.compile("(?<![\\w$])dependencies\\s*+(?:\\{|\\.\\s*+add\\s*+\\()");
+
+    /** The name of a variable, property or map entry that a value right after it is assigned to, e.g. {@code ares1} of {@code def ares1 =} or {@code [ares1:}. */
+    private static final Pattern GRADLE_VALUE_NAME = Pattern.compile("(?:(?<![\\w$])([A-Za-z_][\\w$]*+)|['\"]([A-Za-z_][\\w$]*+)['\"])\\s*+[=:]\\s*+$");
+
+    /** A Gradle identifier, also one interpolated in a string, e.g. {@code ares1} in {@code "${ares1}"}. */
+    private static final Pattern GRADLE_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
+
+    /** How far before a value Artemis looks for the name it is assigned to, or for the map or arguments a {@code name} entry is in. */
+    private static final int MAX_VALUE_DISTANCE = 1_000;
 
     /** The Ares 1 library as the artifact of a Maven dependency. */
     private static final Pattern MAVEN_ARES_1_DEPENDENCY = Pattern.compile("<artifactId>\\s*+" + ARES_1_ARTIFACT + "\\s*+</artifactId>");
 
-    /** A keyword or type right before a Gradle variable that declares it, e.g. {@code def}, matched at the end of the code before the variable. */
-    private static final Pattern GRADLE_DECLARATION_BEFORE = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})(?:def|var|final|String|Object)\\s++$");
+    /** The keywords and types right before a Gradle variable that declare it, e.g. {@code def} in {@code def aresVersion = '2.3.0'}. */
+    private static final Set<String> GRADLE_DECLARATION_WORDS = Set.of("def", "var", "final", "String", "Object");
 
-    /** A closed Gradle block comment, e.g. {@code /* Ares 2 *}{@code /}, also one that spans several lines. */
-    private static final String GRADLE_BLOCK_COMMENT = "/\\*(?:[^*]|\\*(?!/))*+\\*/";
+    /** A Gradle comment: a closed block comment, e.g. {@code /* Ares 2 *}{@code /}, also one that spans several lines, or a line comment. */
+    private static final String GRADLE_COMMENT = "/\\*(?:[^*]|\\*(?!/))*+\\*/|//[^\\r\\n]*+";
 
     /**
-     * The Ares version as a complete string literal on the right of {@code aresVersion =}, e.g. {@code aresVersion = '2.2.1'}. An expression such as
-     * {@code '2.2' + '.1'} or an interpolation such as {@code "${base}.1"} pins no version Artemis could read or replace, so it is no pin. Block comments
-     * after the literal are skipped, so {@code '2.2.' /* note *}{@code / + '1'} is an expression as well.
+     * The Ares version as a complete string literal on the right of {@code aresVersion =}, e.g. {@code aresVersion = '2.2.1'}, matched on the build file
+     * whose comments are blanked, so a comment before or after the {@code =} or after the literal separates tokens like whitespace. An expression such as
+     * {@code '2.2' + '.1'} or an interpolation such as {@code "${base}.1"} pins no version Artemis could read or replace, so it is no pin, and neither is
+     * {@code '2.2.' /* note *}{@code / + '1'}.
      */
-    private static final Pattern GRADLE_ARES_VERSION = Pattern
-            .compile("(?<!\\p{javaJavaIdentifierPart})(aresVersion\\s*=\\s*['\"])([^'\"$]+)(['\"])(?=(?:[ \\t]|" + GRADLE_BLOCK_COMMENT + ")*+(?:[;}\\r\\n]|//|$))");
+    private static final Pattern GRADLE_ARES_VERSION_IN_CODE = Pattern
+            .compile("(?<!\\p{javaJavaIdentifierPart})aresVersion\\s*+=\\s*+['\"][^'\"$]++['\"](?=[ \\t]*+(?:[;}\\r\\n]|$))");
+
+    /**
+     * A match of {@link #GRADLE_ARES_VERSION_IN_CODE} as written, with its comments, so that replacing the version keeps them: the assignment up to the
+     * opening quote, the version and the closing quote.
+     */
+    private static final Pattern GRADLE_ARES_VERSION = Pattern.compile("(aresVersion(?:\\s|" + GRADLE_COMMENT + ")*+=(?:\\s|" + GRADLE_COMMENT + ")*+['\"])([^'\"$]++)(['\"])");
 
     /** The Ares version as the text of {@code <ares.version>}; a reference to another property, e.g. {@code ${base.version}}, is no pin. */
     private static final Pattern MAVEN_ARES_VERSION = Pattern.compile("(<ares\\.version\\s*+>)([^<$]+)(</ares\\.version\\s*+>)");
 
-    /** Any assignment of the Ares version in Gradle, whatever its value, e.g. also {@code aresVersion = "${base}.1"}; {@code ==} compares and is none. */
+    /**
+     * Any assignment of the Ares version in Gradle, whatever its value, e.g. also {@code aresVersion = "${base}.1"}, matched on the build file whose comments
+     * are blanked; {@code ==} compares and is none.
+     */
     private static final Pattern GRADLE_ARES_VERSION_ASSIGNMENT = Pattern.compile("(?<!\\p{javaJavaIdentifierPart})aresVersion\\s*+=(?!=)");
 
     /**
@@ -76,8 +105,95 @@ final class BuildFileSyntax {
     static boolean declaresAres1Dependency(BuildFiles buildFiles) {
         String gradleBuild = buildFiles.gradleBuild();
         String mavenPom = buildFiles.mavenPom();
-        return (gradleBuild != null && GRADLE_ARES_1_DEPENDENCY.matcher(withoutMarked(gradleBuild, gradleComments(gradleBuild))).find())
+        return (gradleBuild != null && gradleDeclaresAres1Dependency(gradleBuild))
                 || (mavenPom != null && MAVEN_ARES_1_DEPENDENCY.matcher(withoutMarked(mavenPom, mavenComments(mavenPom))).find());
+    }
+
+    /**
+     * Whether the Gradle build declares a dependency on Ares 1: its notation, see {@link #GRADLE_ARES_1_NOTATION}, lies in a declaration of dependencies,
+     * see {@link #GRADLE_DEPENDENCY_DECLARATIONS}, or is the value of a name such a declaration uses, e.g. {@code def ares1 = '...'} with
+     * {@code testImplementation ares1}. A notation elsewhere, e.g. in {@code println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'} of a task, declares
+     * none.
+     */
+    private static boolean gradleDeclaresAres1Dependency(String gradleBuild) {
+        String withoutComments = withoutMarked(gradleBuild, gradleComments(gradleBuild));
+        List<MatchResult> notations = GRADLE_ARES_1_NOTATION.matcher(withoutComments).results().toList();
+        if (notations.isEmpty()) {
+            return false;
+        }
+        boolean[] noCode = gradleCommentsAndStrings(gradleBuild);
+        List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
+        // Read once, so that many notations do not read the declarations again each.
+        boolean[] declared = new boolean[gradleBuild.length()];
+        Set<String> usedNames = new HashSet<>();
+        for (int[] declaration : declarations) {
+            Arrays.fill(declared, declaration[0], declaration[1], true);
+            GRADLE_IDENTIFIER.matcher(withoutComments).region(declaration[0], declaration[1]).results().forEach(name -> usedNames.add(name.group()));
+        }
+        return notations.stream().anyMatch(notation -> declared[notation.start()] || valueName(withoutComments, noCode, notation).filter(usedNames::contains).isPresent());
+    }
+
+    /**
+     * @param code the build file with its comments and strings blanked
+     * @return the start and end of each declaration of dependencies, from its name to its closing bracket; a declaration within another one is part of it
+     */
+    private static List<int[]> dependencyDeclarations(String code) {
+        List<int[]> declarations = new ArrayList<>();
+        Matcher start = GRADLE_DEPENDENCY_DECLARATIONS.matcher(code);
+        int from = 0;
+        while (from < code.length() && start.find(from)) {
+            int end = closingBracket(code, start.end() - 1);
+            declarations.add(new int[] { start.start(), end });
+            from = end;
+        }
+        return declarations;
+    }
+
+    /** @return the offset after the bracket that closes the one at the offset, or the end of the code if it is not closed */
+    private static int closingBracket(String code, int opening) {
+        int depth = 0;
+        for (int index = opening; index < code.length(); index++) {
+            char character = code.charAt(index);
+            if ("{([".indexOf(character) >= 0) {
+                depth++;
+            }
+            else if ("})]".indexOf(character) >= 0 && --depth == 0) {
+                return index + 1;
+            }
+        }
+        return code.length();
+    }
+
+    /**
+     * @param notation a match of {@link #GRADLE_ARES_1_NOTATION}
+     * @return the name the notation is the value of: for a coordinate the name right before it, e.g. {@code ares1} of {@code def ares1 = '...'}, and for a
+     *         {@code name} entry the name of the map or arguments it is in, e.g. {@code ares1} of {@code def ares1 = [name: '...']}; empty if there is none
+     */
+    private static Optional<String> valueName(String withoutComments, boolean[] noCode, MatchResult notation) {
+        int value = notation.group("coordinate") != null ? notation.start() : openingBracketBefore(withoutComments, noCode, notation.start());
+        if (value < 0) {
+            return Optional.empty();
+        }
+        Matcher name = GRADLE_VALUE_NAME.matcher(withoutComments).useTransparentBounds(true).region(Math.max(0, value - MAX_VALUE_DISTANCE), value);
+        return name.find() ? Optional.of(name.group(1) != null ? name.group(1) : name.group(2)) : Optional.empty();
+    }
+
+    /** @return the offset of the bracket of the map or arguments that the code at the offset is in, or -1 if there is none close before it */
+    private static int openingBracketBefore(String code, boolean[] noCode, int offset) {
+        int depth = 0;
+        for (int index = offset - 1; index >= Math.max(0, offset - MAX_VALUE_DISTANCE); index--) {
+            char character = code.charAt(index);
+            if (noCode[index]) {
+                continue;
+            }
+            if (")]}".indexOf(character) >= 0) {
+                depth++;
+            }
+            else if ("([{".indexOf(character) >= 0 && depth-- == 0) {
+                return character == '{' ? -1 : index;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -111,14 +227,25 @@ final class BuildFileSyntax {
      */
     static List<MatchResult> aresVersionPins(String content, BuildTool buildTool) {
         boolean gradle = buildTool == BuildTool.GRADLE;
+        String code = gradle ? withoutMarked(content, gradleComments(content)) : content;
         // The literal is matched only where the build reads an assignment, so a pin-shaped line in a comment is not followed to the end of the comment.
-        Matcher literal = (gradle ? GRADLE_ARES_VERSION : MAVEN_ARES_VERSION).matcher(content).useTransparentBounds(true);
+        Matcher literal = (gradle ? GRADLE_ARES_VERSION_IN_CODE : MAVEN_ARES_VERSION).matcher(code).useTransparentBounds(true);
+        Matcher asWritten = GRADLE_ARES_VERSION.matcher(content);
         List<MatchResult> pins = new ArrayList<>();
-        for (int start : assignments(content, gradle, readByTheBuild(content, gradle)).toArray()) {
-            if (!literal.region(start, content.length()).lookingAt()) {
+        for (int start : assignments(code, gradle, readByTheBuild(content, gradle)).toArray()) {
+            if (!literal.region(start, code.length()).lookingAt()) {
                 return List.of();
             }
-            pins.add(literal.toMatchResult());
+            if (!gradle) {
+                pins.add(literal.toMatchResult());
+            }
+            // The pin as written ends where the one in the code does, so its comments are read only once.
+            else if (asWritten.region(start, literal.end()).matches()) {
+                pins.add(asWritten.toMatchResult());
+            }
+            else {
+                return List.of();
+            }
         }
         // Pins of different versions leave open which one the dependency reads, e.g. after a later assignment of project.ext.aresVersion.
         boolean oneVersion = pins.stream().map(pin -> pin.group(2).trim()).distinct().count() <= 1;
@@ -130,14 +257,15 @@ final class BuildFileSyntax {
      *         {@code aresVersion = "${base}.1"} or two pins of different versions
      */
     static boolean assignsGradleAresVersion(String gradleBuild) {
-        return assignments(gradleBuild, true, readByTheBuild(gradleBuild, true)).findAny().isPresent();
+        return assignments(withoutMarked(gradleBuild, gradleComments(gradleBuild)), true, readByTheBuild(gradleBuild, true)).findAny().isPresent();
     }
 
     /**
+     * @param code the build file, for Gradle with its comments blanked
      * @return the offsets of the assignments of the Ares version that the build reads, whatever their value
      */
-    private static IntStream assignments(String content, boolean gradle, IntPredicate counts) {
-        return (gradle ? GRADLE_ARES_VERSION_ASSIGNMENT : MAVEN_ARES_VERSION_DEFINITION).matcher(content).results().mapToInt(MatchResult::start).filter(counts);
+    private static IntStream assignments(String code, boolean gradle, IntPredicate counts) {
+        return (gradle ? GRADLE_ARES_VERSION_ASSIGNMENT : MAVEN_ARES_VERSION_DEFINITION).matcher(code).results().mapToInt(MatchResult::start).filter(counts);
     }
 
     /**
@@ -146,8 +274,13 @@ final class BuildFileSyntax {
      */
     private static IntPredicate readByTheBuild(String content, boolean gradle) {
         boolean[] noCode = gradle ? gradleCommentsAndStrings(content) : mavenComments(content);
-        boolean[] profiles = gradle ? new boolean[content.length()] : mavenProfiles(content, noCode);
-        return start -> !noCode[start] && !profiles[start] && !(gradle && declaresLocalGradleVariable(content, noCode, start));
+        if (!gradle) {
+            boolean[] profiles = mavenProfiles(content, noCode);
+            return start -> !noCode[start] && !profiles[start];
+        }
+        // Read once for all assignments, so a build file with many of them is still read in linear time.
+        int[] depths = braceDepths(content, noCode);
+        return start -> !noCode[start] && !declaresLocalGradleVariable(content, noCode, depths, start);
     }
 
     /**
@@ -163,20 +296,43 @@ final class BuildFileSyntax {
 
     /**
      * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @param depths the depth of the braces of the code before each offset, see {@link #braceDepths}
      * @return whether the Gradle code at the offset declares a local variable of a method or closure, e.g. {@code def aresVersion = '2.3.0'} in a helper
      *         method, which sets no project property; a declaration at the top level of the script declares a script variable the build may use
      */
-    private static boolean declaresLocalGradleVariable(String content, boolean[] noCode, int offset) {
-        int depth = 0;
-        for (int index = 0; index < offset; index++) {
+    private static boolean declaresLocalGradleVariable(String content, boolean[] noCode, int[] depths, int offset) {
+        if (depths[offset] <= 0) {
+            return false;
+        }
+        // The word of code right before the variable, separated from it by whitespace or comments, e.g. def.
+        int end = offset;
+        while (end > 0 && (noCode[end - 1] || Character.isWhitespace(content.charAt(end - 1)))) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && !noCode[start - 1] && Character.isJavaIdentifierPart(content.charAt(start - 1))) {
+            start--;
+        }
+        return end < offset && GRADLE_DECLARATION_WORDS.contains(content.substring(start, end));
+    }
+
+    /**
+     * @param noCode for each character of the build file whether it belongs to a comment or a string
+     * @return for each offset, the number of braces of the code before it that are still open, e.g. 1 within {@code ext { ... }}
+     */
+    private static int[] braceDepths(String content, boolean[] noCode) {
+        int[] depths = new int[content.length() + 1];
+        for (int index = 0; index < content.length(); index++) {
+            int change = 0;
             if (!noCode[index] && content.charAt(index) == '{') {
-                depth++;
+                change = 1;
             }
             else if (!noCode[index] && content.charAt(index) == '}') {
-                depth--;
+                change = -1;
             }
+            depths[index + 1] = depths[index] + change;
         }
-        return depth > 0 && GRADLE_DECLARATION_BEFORE.matcher(withoutMarked(content.substring(0, offset), noCode)).find();
+        return depths;
     }
 
     /**
@@ -213,11 +369,13 @@ final class BuildFileSyntax {
         int index = 0;
         // The last token of code before the current one, without whitespace and comments: a word, ++, -- or a single character; a string counts as an operand.
         String previous = ";";
+        // Once a slashy string of a kind is not closed, no later one of that kind is either, see endOfSlashyString, so the rest is not searched again.
+        boolean[] unclosedSlashy = new boolean[2];
         while (index < content.length()) {
             int end = endOfComment(content, index);
             boolean marked = true;
             if (end < 0) {
-                end = endOfStringLiteral(content, index, previous);
+                end = endOfStringLiteral(content, index, previous, unclosedSlashy);
                 if (end >= 0) {
                     previous = "\"";
                     marked = strings;
@@ -250,10 +408,11 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @param previous the last token of code before {@code index}, which decides whether a {@code /} opens a slashy string
+     * @param previous       the last token of code before {@code index}, which decides whether a {@code /} opens a slashy string
+     * @param unclosedSlashy whether a slashy string ({@code /.../}) or a dollar slashy string ({@code $/.../$}) before {@code index} was not closed; set here
      * @return the offset after a quoted or slashy string that starts at {@code index}, or -1 if none starts there
      */
-    private static int endOfStringLiteral(String content, int index, String previous) {
+    private static int endOfStringLiteral(String content, int index, String previous, boolean[] unclosedSlashy) {
         char character = content.charAt(index);
         if (character == '\'' || character == '"') {
             String quote = String.valueOf(character);
@@ -261,7 +420,10 @@ final class BuildFileSyntax {
             return endOfString(content, index + delimiter.length(), delimiter);
         }
         if ((character == '/' || content.startsWith("$/", index)) && slashyStringMayStartAfter(previous)) {
-            return endOfSlashyString(content, index);
+            int kind = character == '$' ? 1 : 0;
+            int end = unclosedSlashy[kind] ? -1 : endOfSlashyString(content, index);
+            unclosedSlashy[kind] = end < 0;
+            return end;
         }
         return -1;
     }
@@ -308,6 +470,9 @@ final class BuildFileSyntax {
     }
 
     /**
+     * Finds the end of a slashy string. If one is not closed, no later one of the same kind is either: the search for its end passed every later opening
+     * delimiter as an escaped character, e.g. {@code \/} or {@code $/}, and a search from there reads the rest of the file the same way.
+     *
      * @param from the offset of the opening {@code /} or {@code $/}
      * @return the offset after the closing delimiter, or {@code -1} if the string is not closed, in which case the {@code /} is read as code
      */

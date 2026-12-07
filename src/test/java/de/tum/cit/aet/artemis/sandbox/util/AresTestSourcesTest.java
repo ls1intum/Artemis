@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -94,6 +95,16 @@ class AresTestSourcesTest {
     }
 
     @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileOfBlankLinesWithoutPackageQuickly() {
+        // The package declaration is looked for on each line, not across all the blank lines that follow it.
+        String source = "\n".repeat(500_000) + "class SortingTest {\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("SortingTest"));
+    }
+
+    @Test
     void aFileWithoutPackageNamesItsTypesWithoutOne() {
         AresTestSources.Summary summary = analyze("class SortingTest extends de.example.BaseTest {\n\n    @org.junit.jupiter.api.Test\n    void sorts() {\n    }\n}\n");
 
@@ -150,7 +161,8 @@ class AresTestSourcesTest {
     @ParameterizedTest
     @ValueSource(strings = { "@ExtendWith(de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class)",
             "import de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension;\n@ExtendWith(JupiterSecurityExtension.class)",
-            JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)" })
+            JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)", "@ExtendWith(de.tum.cit.ase.ares.api.jupiter . /* Ares */ JupiterSecurityExtension.class)",
+            "@ExtendWith({ Other.class, de.tum.cit.ase.ares.api.jupiter.JupiterSecurityExtension.class })" })
     void registeringTheSecurityExtensionDirectlyIsUnsupported(String registration) {
         AresTestSources.Summary summary = analyze("package de.example;\n\n" + registration + "\nclass SortingTest {\n}\n");
 
@@ -159,7 +171,7 @@ class AresTestSourcesTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "@ExtendWith(JupiterSecurityExtension.class)", JUPITER_IMPORT + "@ExtendWith(de.example.JupiterSecurityExtension.class)",
-            JUPITER_IMPORT + "@ExtendWith(MyJupiterSecurityExtension.class)",
+            JUPITER_IMPORT + "@ExtendWith(MyJupiterSecurityExtension.class)", JUPITER_IMPORT + "@ExtendWith(de.example . JupiterSecurityExtension.class)",
             JUPITER_IMPORT + "@ExtendWith(JupiterSecurityExtension.class)\nclass JupiterSecurityExtension {\n}\n" })
     void anotherExtensionOfTheSameNameIsNoRegistration(String registration) {
         AresTestSources.Summary summary = analyze("package de.example;\n\n" + registration + "\nclass SortingTest {\n}\n");

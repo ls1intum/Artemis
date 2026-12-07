@@ -1171,6 +1171,152 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
     }
 
     @Nested
+    class CourseEndTests {
+
+        private void setCourseEnd(ZonedDateTime end) {
+            course.setEndDate(end);
+            course = courseRepository.save(course);
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testPushToInstructorRepositories_afterCourseEnd_isForbiddenButReadingWorks() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-course-end-staff");
+            String projectKey = exercise.getProjectKey();
+            String prefix = projectKey.toLowerCase(Locale.ROOT);
+            List<String> slugs = List.of(prefix + "-exercise", prefix + "-solution", prefix + "-tests");
+
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+
+            for (String slug : slugs) {
+                try (Git git = cloneRepository(instructor1.getLogin(), projectKey, slug)) {
+                    testFetchSuccessful(git, tutor1.getLogin(), projectKey, slug);
+                    testFetchSuccessful(git, instructor1.getLogin(), projectKey, slug);
+                    commitFile(git, "after-course-end.txt");
+                    testPushReturnsForbidden(git, editor1.getLogin(), projectKey, slug);
+                    testPushReturnsForbidden(git, instructor1.getLogin(), projectKey, slug);
+                }
+            }
+
+            // Extending the course end opens the repositories again, nothing else has to be done
+            setCourseEnd(ZonedDateTime.now().plusDays(1));
+            for (String slug : slugs) {
+                try (Git git = cloneRepository(instructor1.getLogin(), projectKey, slug)) {
+                    commitFile(git, "after-extension.txt");
+                    testPushSuccessful(git, instructor1.getLogin(), projectKey, slug);
+                }
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testPushToAuxiliaryRepository_afterCourseEnd_isForbidden() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseWithAuxRepoViaApi();
+            String projectKey = exercise.getProjectKey();
+            AuxiliaryRepository auxRepo = exercise.getAuxiliaryRepositories().iterator().next();
+            String auxRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-" + auxRepo.getName().toLowerCase(Locale.ROOT);
+
+            try (Git git = cloneRepository(instructor1.getLogin(), projectKey, auxRepoSlug)) {
+                commitFile(git, "initial-aux.txt");
+                testPushSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+            }
+
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+
+            try (Git git = cloneRepository(instructor1.getLogin(), projectKey, auxRepoSlug)) {
+                testFetchSuccessful(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+                commitFile(git, "after-course-end.txt");
+                testPushReturnsForbidden(git, instructor1.getLogin(), projectKey, auxRepoSlug);
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testPushToPracticeRepository_afterCourseEnd_isForbiddenForEveryone() throws Exception {
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-course-end-practice");
+            exercise.setDueDate(ZonedDateTime.now().minusMinutes(1));
+            programmingExerciseRepository.save(exercise);
+            String projectKey = exercise.getProjectKey();
+
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            StudentParticipationDTO practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
+                    StudentParticipationDTO.class, HttpStatus.CREATED);
+            assertThat(practiceParticipation.testRun()).isTrue();
+            String practiceRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-practice-" + student1.getLogin();
+            mockDockerClientForStudentBuild();
+
+            try (Git git = cloneRepository(student1.getLogin(), projectKey, practiceRepoSlug)) {
+                commitFile(git, "before-course-end.txt");
+                testPushSuccessful(git, student1.getLogin(), projectKey, practiceRepoSlug);
+            }
+
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+
+            try (Git git = cloneRepository(student1.getLogin(), projectKey, practiceRepoSlug)) {
+                testFetchSuccessful(git, student1.getLogin(), projectKey, practiceRepoSlug);
+                commitFile(git, "after-course-end.txt");
+                testPushReturnsForbidden(git, student1.getLogin(), projectKey, practiceRepoSlug);
+                testPushReturnsForbidden(git, instructor1.getLogin(), projectKey, practiceRepoSlug);
+            }
+
+            setCourseEnd(ZonedDateTime.now().plusDays(1));
+            mockDockerClientForStudentBuild();
+            try (Git git = cloneRepository(student1.getLogin(), projectKey, practiceRepoSlug)) {
+                commitFile(git, "after-extension.txt");
+                testPushSuccessful(git, student1.getLogin(), projectKey, practiceRepoSlug);
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+        void testPushToGradedRepository_afterCourseEnd_isNotAffectedByTheCourseEnd() throws Exception {
+            // A graded repository closes at its own deadline, the course end only matters for practice and instructor repositories
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-course-end-graded");
+            String projectKey = exercise.getProjectKey();
+
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            mockDockerClientForStudentBuild();
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations", null, StudentParticipationDTO.class, HttpStatus.CREATED);
+            String gradedRepoSlug = projectKey.toLowerCase(Locale.ROOT) + "-" + student1.getLogin();
+            mockDockerClientForStudentBuild();
+
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+
+            try (Git git = cloneRepository(student1.getLogin(), projectKey, gradedRepoSlug)) {
+                commitFile(git, "graded-work.txt");
+                testPushSuccessful(git, student1.getLogin(), projectKey, gradedRepoSlug);
+            }
+        }
+
+        @Test
+        @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+        void testStartPracticeMode_afterCourseEnd_isForbidden() throws Exception {
+            userUtilService.changeUser(TEST_PREFIX + "instructor1");
+            ProgrammingExercise exercise = createProgrammingExerciseViaApi("test-course-end-start-practice");
+            exercise.setDueDate(ZonedDateTime.now().minusMinutes(1));
+            programmingExerciseRepository.save(exercise);
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+
+            userUtilService.changeUser(TEST_PREFIX + "student1");
+            request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null, StudentParticipationDTO.class, HttpStatus.FORBIDDEN);
+
+            setCourseEnd(ZonedDateTime.now().plusDays(1));
+            mockDockerClientForStudentBuild();
+            var practiceParticipation = request.postWithResponseBody("/api/exercise/exercises/" + exercise.getId() + "/participations/practice", null,
+                    StudentParticipationDTO.class, HttpStatus.CREATED);
+
+            // resuming the practice participation is closed with the course as well
+            setCourseEnd(ZonedDateTime.now().minusMinutes(1));
+            String resumePath = "/api/exercise/exercises/" + exercise.getId() + "/participations/" + practiceParticipation.id() + "/resume-programming-participation";
+            request.put(resumePath, null, HttpStatus.FORBIDDEN);
+
+            setCourseEnd(ZonedDateTime.now().plusDays(1));
+            request.put(resumePath, null, HttpStatus.OK);
+        }
+    }
+
+    @Nested
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     class ExamExerciseTests {
 
@@ -1521,7 +1667,7 @@ class LocalVCFetchAndPushIntegrationTest extends AbstractProgrammingIntegrationL
             ZonedDateTime now = ZonedDateTime.now();
             exam.setStartDate(now.plusHours(1));
             exam.setEndDate(now.plusHours(2));
-            exam.setExamMode(ExamMode.TEST);
+            exam.setExamMode(ExamMode.PRACTICE);
             examRepository.save(exam);
 
             // Create an instructor exam test run, including its participation and repository.
