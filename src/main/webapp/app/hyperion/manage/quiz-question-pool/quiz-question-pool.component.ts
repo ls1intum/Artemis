@@ -221,6 +221,10 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     });
     /** The lecture units the list is filtered by; a question matches when it belongs to any of them, and none means every lecture unit. */
     readonly selectedLectureUnitIds = signal<number[]>([]);
+    /** Whether the competency filter is shown: while it offers a choice, and while it holds a selection, which the instructor must be able to clear. */
+    readonly showCompetencyFilter = computed(() => this.competencyOptions().length > 1 || this.selectedCompetencyIds().length > 0);
+    /** Whether the lecture unit filter is shown: while it offers a choice, and while it holds a selection, which the instructor must be able to clear. */
+    readonly showLectureUnitFilter = computed(() => this.lectureUnitOptions().length > 1 || this.selectedLectureUnitIds().length > 0);
     /**
      * The competencies the competency filter lists: with lecture units selected, those linked to any of them, and always the selected ones;
      * without, every competency.

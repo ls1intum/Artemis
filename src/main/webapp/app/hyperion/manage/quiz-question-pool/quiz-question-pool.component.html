@@ -399,10 +399,10 @@
         </tumaet-ui-panel>
     }
 
-    @if (competencyOptions().length > 1 || lectureUnitOptions().length > 1 || questions().length > 0 || canDeleteQuestions()) {
+    @if (showCompetencyFilter() || showLectureUnitFilter() || questions().length > 0 || canDeleteQuestions()) {
         <!-- The filters combine: the list shows the questions that match both. Each filter searches its options as the instructor types. -->
         <div #listToolbar class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="pool-list-toolbar">
-            @if (competencyOptions().length > 1) {
+            @if (showCompetencyFilter()) {
                 <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
                     <label for="pool-competency-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.competency' | artemisTranslate }}</label>
                     <jhi-searchable-multi-select
@@ -418,7 +418,7 @@
                     />
                 </div>
             }
-            @if (lectureUnitOptions().length > 1) {
+            @if (showLectureUnitFilter()) {
                 <div class="flex w-full flex-col items-start gap-1 sm:w-auto lg:flex-row lg:items-center lg:gap-2">
                     <label for="pool-lecture-unit-filter" class="m-0 font-semibold">{{ 'artemisApp.hyperion.quizQuestionPool.filter.lectureUnit' | artemisTranslate }}</label>
                     <jhi-searchable-multi-select

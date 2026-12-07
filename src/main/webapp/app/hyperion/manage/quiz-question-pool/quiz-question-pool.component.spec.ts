@@ -2184,6 +2184,20 @@ describe('QuizQuestionPoolComponent', () => {
             expect(element('#pool-lecture-unit-filter')).toBeNull();
         });
 
+        it('should keep a filter that holds a selection when only one option remains, so that the selection can be cleared', () => {
+            setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 3), lectureUnit(10, 100, 'Unit 10', 2)]));
+            component.refresh();
+            component.selectLectureUnits([90]);
+            // the other unit was excluded and lost its questions, so the filter offers only the selected unit
+            vi.spyOn(poolService, 'getLectureUnits').mockReturnValue(of([lectureUnit(9, 90, 'Unit 9', 3), lectureUnit(10, 100, 'Unit 10', 0)]));
+            component.refresh();
+            fixture.detectChanges();
+
+            expect(component.selectedLectureUnitIds()).toEqual([90]);
+            expect(element('#pool-lecture-unit-filter')).not.toBeNull();
+        });
+
         it.each([
             ['pool-competency-filter', 'selectCompetencies', ['Arrays', 'Loops'], [9, 10]],
             ['pool-lecture-unit-filter', 'selectLectureUnits', ['Unit 9 (Week 1)', 'Unit 10 (Week 2)'], [90, 100]],
