@@ -583,6 +583,24 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
             @Param("now") ZonedDateTime now);
 
     /**
+     * Returns whether a course holds items whose last attempt failed on a model call or an unusable verdict, which the next build revives (see
+     * {@link #reviveTransientFailures}), so the pool is not complete while they wait.
+     *
+     * @param courseId       the course
+     * @param callFailed     the failure of a failed generation call
+     * @param filterUnusable the failure of an unusable verdict
+     * @return whether such an item exists
+     */
+    @Query("""
+            SELECT COUNT(item) > 0
+            FROM QuizQuestionPoolItem item
+            WHERE item.course.id = :courseId
+                AND ((item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_GENERATION AND item.failure = :callFailed)
+                    OR (item.state = de.tum.cit.aet.artemis.hyperion.domain.QuizQuestionPoolItemState.FAILED_FILTER AND item.failure = :filterUnusable))
+            """)
+    boolean hasTransientFailures(@Param("courseId") long courseId, @Param("callFailed") String callFailed, @Param("filterUnusable") String filterUnusable);
+
+    /**
      * Finds the items of a course that ended the build that just ran without a usable question, see {@link #FAILED_FOR_GOOD}.
      *
      * @param courseId       the course

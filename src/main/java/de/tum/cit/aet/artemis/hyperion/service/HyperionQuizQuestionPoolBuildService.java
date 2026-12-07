@@ -223,7 +223,10 @@ public class HyperionQuizQuestionPoolBuildService {
     /** The failure a build records when it failed; the exception itself is only logged, since the record is shown to course staff. */
     static final String BUILD_FAILED = "The build failed; the server log has the details";
 
-    /** The states of items a build still has to generate or judge, as the progress counts them; items that failed for good are done. */
+    /**
+     * The states of items a build still has to generate or judge, as the progress counts them; items that failed for good are done, while items
+     * that failed on a transient failure wait for the next build, see {@link #hasWorkLeft}.
+     */
     private static final Set<QuizQuestionPoolItemState> UNFINISHED_STATES = Set.of(QuizQuestionPoolItemState.PENDING, QuizQuestionPoolItemState.GENERATING,
             QuizQuestionPoolItemState.GENERATED, QuizQuestionPoolItemState.FILTERING);
 
@@ -661,7 +664,10 @@ public class HyperionQuizQuestionPoolBuildService {
         }
         try {
             recordFinish(buildId, outcome, failure);
-            openStudentPracticeIfRequestedAndComplete(courseId);
+            // A build that lost its lease leaves opening practice to the build that holds the course now.
+            if (renewLease(courseId, leaseToken)) {
+                openStudentPracticeIfRequestedAndComplete(courseId);
+            }
         }
         finally {
             release(courseId, leaseToken);
@@ -703,7 +709,8 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Opens student practice once, when setup asked to open it with the first complete pool and the build that just ended leaves nothing in
-     * the course's pool to generate or judge; items that failed for good do not count. Practice stays open when later material adds gaps.
+     * the course's pool to generate or judge; items that failed for good do not count, while items that failed on a transient failure, which the
+     * next build revives, do. Practice stays open when later material adds gaps.
      *
      * @param courseId the course whose build ended
      */
@@ -719,13 +726,15 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /**
-     * Whether the course's pool holds items to generate or to judge, counted as the progress counts them.
+     * Whether the course's pool holds items to generate or to judge, counted as the progress counts them, or items that failed on a transient
+     * failure, such as a generation call the generator did not answer, which the next build revives.
      *
      * @param courseId the course
      * @return whether a build has work left
      */
     private boolean hasWorkLeft(long courseId) {
-        return itemRepository.countByStateForCourse(courseId).stream().anyMatch(count -> count.count() > 0 && UNFINISHED_STATES.contains(count.state()));
+        return itemRepository.countByStateForCourse(courseId).stream().anyMatch(count -> count.count() > 0 && UNFINISHED_STATES.contains(count.state()))
+                || itemRepository.hasTransientFailures(courseId, FAILURE_CALL_FAILED, FAILURE_FILTER_UNUSABLE);
     }
 
     /**

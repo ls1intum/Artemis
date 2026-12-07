@@ -661,6 +661,23 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void buildAndRelease_opensStudentPracticeOnlyOnceNoItemWaitsForTheRetryOfAFailedCall() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        stubCourseWithoutMaterial();
+        stubBuildRecord();
+        when(settingsService.opensStudentPracticeWhenComplete(5L)).thenReturn(true);
+        // after the first build, the items of its last batch wait for the next build, which revives them, since the generator did not answer
+        when(itemRepository.hasTransientFailures(5L, HyperionQuizQuestionPoolBuildService.FAILURE_CALL_FAILED, HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE))
+                .thenReturn(true, false);
+
+        service.buildAndRelease(5L, null, 3L, service.tryStart(5L), null, Integer.MAX_VALUE);
+        verify(settingsService, never()).openStudentPracticeRequestedWhenComplete(5L);
+
+        service.buildAndRelease(5L, null, 3L, service.tryStart(5L), null, Integer.MAX_VALUE);
+        verify(settingsService).openStudentPracticeRequestedWhenComplete(5L);
+    }
+
+    @Test
     void buildAndRelease_recordsThatTheBuildWasCancelled() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         Course course = new Course();

@@ -205,8 +205,8 @@ see `IN_USE`); without one, as before the first build, it sets `open_student_pra
 instead, so students never see a half-built pool. Turning practice off clears the flag as well, and practice that is open stays open.
 The endpoint returns the stored settings, so the switch and its note follow the server's decision. When a build, manual or an
 overnight turn, ends and the course's pool has nothing left to generate or judge (`toGenerate + toJudge = 0` of the progress;
-items that failed for good do not count), `HyperionQuizQuestionPoolBuildService.buildAndRelease` opens practice and clears the flag
-in one update, which logs "the first pool is complete; student practice opened". It happens once: later gaps, such as new lectures,
+items that failed for good do not count, while items whose last call failed, which the next build revives, do), and the build still
+holds its lease, `HyperionQuizQuestionPoolBuildService.buildAndRelease` opens practice and clears the flag in one update, which logs "the first pool is complete; student practice opened". It happens once: later gaps, such as new lectures,
 leave practice open. The settings response carries the flag (`openStudentPracticeWhenComplete`); the practice switch shows practice
 on while it is open or the flag is set, with the note "Not active yet: opens for students once the first question pool is complete"
 in the second case, and the page loads the settings again when a build ends. The setup page uses the saved build plan and counts
