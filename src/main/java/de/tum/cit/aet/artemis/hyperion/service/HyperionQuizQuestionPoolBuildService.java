@@ -177,6 +177,9 @@ public class HyperionQuizQuestionPoolBuildService {
     /** The item's lecture unit carries no text to ground questions in. */
     static final String FAILURE_NO_MATERIAL = "NO_MATERIAL";
 
+    /** The pages the item's question names exceed the filter prompt's character budget on their own, so the filter cannot be shown them. */
+    static final String FAILURE_PAGES_TOO_LONG = "PAGES_TOO_LONG";
+
     /** The fewest testable lines a section of a lecture unit holds, so that a call's questions find enough different lines to test. */
     static final int MIN_RANGE_LINES = 25;
 
@@ -1514,10 +1517,22 @@ public class HyperionQuizQuestionPoolBuildService {
             SortedSet<Integer> pages = contextPages(item.getTestedLines(), pageOf, section);
             SortedSet<Integer> together = new TreeSet<>(shownPages);
             together.addAll(pages);
-            if (!fitting.isEmpty() && !fitsTheBudget(material, together)) {
-                // The pages of the questions so far and of this one do not fit into one prompt together; this question waits for the next filter call,
-                // which shows its pages, so that no question is checked without the material it is about.
-                giveBack(item, QuizQuestionPoolItemState.GENERATED);
+            if (!fitsTheBudget(material, together)) {
+                // the neighbours of the pages a question names are a help, its named pages are required
+                pages = citedPages(item.getTestedLines(), pageOf, section);
+                together = new TreeSet<>(shownPages);
+                together.addAll(pages);
+            }
+            if (!fitsTheBudget(material, together)) {
+                if (fitting.isEmpty()) {
+                    // not even the pages this question names fit into a prompt, so the filter cannot judge it against them
+                    recordFilterFailure(item, FAILURE_PAGES_TOO_LONG, counters);
+                }
+                else {
+                    // The pages of the questions so far and of this one do not fit into one prompt together; this question waits for the next filter
+                    // call, which shows its pages, so that no question is checked without the material it is about.
+                    giveBack(item, QuizQuestionPoolItemState.GENERATED);
+                }
                 continue;
             }
             shownPages = together;
@@ -1721,6 +1736,18 @@ public class HyperionQuizQuestionPoolBuildService {
      * @return the pages in order
      */
     static SortedSet<Integer> contextPages(@Nullable List<String> testedLines, Map<String, Integer> pageOf, List<MaterialLine> section) {
+        SortedSet<Integer> cited = citedPages(testedLines, pageOf, section);
+        if (testedLines == null || testedLines.stream().noneMatch(pageOf::containsKey)) {
+            return cited;
+        }
+        Set<Integer> existing = new HashSet<>(pageOf.values());
+        SortedSet<Integer> pages = new TreeSet<>();
+        cited.forEach(page -> List.of(page - 1, page, page + 1).stream().filter(existing::contains).forEach(pages::add));
+        return pages;
+    }
+
+    /** The pages a question is about without their neighbours, see {@link #contextPages}: the material the filter must see to judge it. */
+    static SortedSet<Integer> citedPages(@Nullable List<String> testedLines, Map<String, Integer> pageOf, List<MaterialLine> section) {
         Map<Integer, Long> named = testedLines == null ? Map.of()
                 : testedLines.stream().map(pageOf::get).filter(Objects::nonNull).collect(Collectors.groupingBy(Function.identity(), TreeMap::new, Collectors.counting()));
         SortedSet<Integer> pages = new TreeSet<>();
@@ -1728,9 +1755,7 @@ public class HyperionQuizQuestionPoolBuildService {
             section.forEach(line -> pages.add(line.page()));
             return pages;
         }
-        Set<Integer> existing = new HashSet<>(pageOf.values());
-        named.entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).limit(2).map(Map.Entry::getKey)
-                .forEach(page -> List.of(page - 1, page, page + 1).stream().filter(existing::contains).forEach(pages::add));
+        named.entrySet().stream().sorted(Map.Entry.<Integer, Long>comparingByValue().reversed()).limit(2).map(Map.Entry::getKey).forEach(pages::add);
         return pages;
     }
 
