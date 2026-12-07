@@ -66,6 +66,19 @@ class AresTestSourcesTest {
 
     @Test
     @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAReferenceToAresWithVeryManySubpackages() {
+        // Every subpackage is read in a loop, so a long reference neither overflows the stack nor takes long.
+        String subpackages = ".a".repeat(100_000);
+        String source = "package de.example;\n\nimport de.tum.cit.ase.ares.api" + subpackages + ".X;\n\nclass SortingTest {\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).aresApis()).containsExactly(subpackages.substring(1) + ".X");
+        assertThat(analyze("package de.example;\n\nimport de.tum.cit.ase.ares.api . jupiter . *;\nimport de.tum.cit.ase.ares.api.util.Example;\n").aresApis())
+                .containsExactly("util.Example");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void readsAFileOfBlankLinesWithoutPackageQuickly() {
         // The package declaration is looked for on each line, not across all the blank lines that follow it.
         String source = "\n".repeat(500_000) + "class SortingTest {\n}\n";
