@@ -7,7 +7,6 @@ export default [
             '^/management$',
             '/api-docs',
             '/scalar',
-            '/h2-console/',
             '/auth/',
             '/health/',
             '/public/',
