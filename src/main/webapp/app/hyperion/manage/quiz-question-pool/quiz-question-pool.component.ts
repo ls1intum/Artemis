@@ -1035,9 +1035,16 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         }
     }
 
-    /** Stores student access and takes the settings the server returns, which say whether practice opened or waits for the first complete pool. */
+    /**
+     * Stores student access and takes from the settings the server returns whether practice opened or waits for the first complete pool; the
+     * other settings stay as the page holds them, which a refresh may have read after the request was sent.
+     */
     private storeStudentPractice(courseId: number, enabled: boolean): void {
-        this.storeCourseOption(courseId, this.poolService.updateStudentPracticeAccess(courseId, enabled), (current, stored) => stored ?? current);
+        this.storeCourseOption(courseId, this.poolService.updateStudentPracticeAccess(courseId, enabled), (current, stored) =>
+            stored
+                ? cloneWith(current, { studentPracticeEnabled: stored.studentPracticeEnabled, openStudentPracticeWhenComplete: stored.openStudentPracticeWhenComplete })
+                : current,
+        );
     }
 
     /**

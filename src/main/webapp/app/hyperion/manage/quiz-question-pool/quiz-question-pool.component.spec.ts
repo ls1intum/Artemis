@@ -567,6 +567,25 @@ describe('QuizQuestionPoolComponent', () => {
         expect(access).not.toHaveBeenCalled();
     });
 
+    it('should take only whether practice is open or waits from the answer of a practice update', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const pending = new Subject<PoolSettings>();
+        vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(pending);
+        component.setStudentPractice(true);
+        // a refresh reads the settings another instructor stored after the update was sent
+        component.settings.set({ ...settings, explanationsEnabled: true, singleChoiceQuestionsPerTenSlides: 30 });
+
+        pending.next({ ...settings, studentPracticeEnabled: false, openStudentPracticeWhenComplete: true });
+
+        expect(component.settings()).toEqual({
+            ...settings,
+            explanationsEnabled: true,
+            singleChoiceQuestionsPerTenSlides: 30,
+            studentPracticeEnabled: false,
+            openStudentPracticeWhenComplete: true,
+        });
+    });
+
     it('should keep course changes independent from a pending practice update', () => {
         const params = new Subject<Record<string, string>>();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true }, params);
