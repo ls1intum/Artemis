@@ -323,6 +323,12 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox' }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = \"de.tum.in.ase:artemis-java-test-sandbox:${ares1Version}\"\\ndependencies { testImplementation ares1 }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'artemis-java-test-sandbox' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ntasks.register('hint') { doLast { println 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ntasks.register('hint') { doLast { println hint } }\\n||false",
+            "ext { aresVersion = '2.2.1' }\\ndependencies { testImplementation(['group': 'de.tum.in.ase', 'name': 'artemis-java-test-sandbox', 'version': '1.13.0']) }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = [group: 'de.tum.in.ase', name: 'artemis-java-test-sandbox']\\ndependencies { testImplementation ares1 }\\n||true",
+            "ext { aresVersion = '2.2.1'\\n    libs = [ares: 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'] }\\ndependencies { testImplementation libs.ares }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndependencies.add('testImplementation', 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\n||true",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
             "|<properties><ares.version>2.2.1</ares.version></properties><dependency><artifactId> artemis-java-test-sandbox </artifactId></dependency>|true" })
     void onlyADependencyOnAres1MakesTheBuildUnsupported(String gradleBuild, String mavenPom, boolean ares1) {
@@ -356,6 +362,17 @@ class TestRepositoryFilesTest {
         assertThat(TestRepositoryFiles.parseAresVersion(pins, null)).contains("2.2.1");
         String localVariables = "void helper() {\n" + "    def aresVersion = '9.9.9'\n".repeat(35_000) + "}\next { aresVersion = '2.2.1' }\n";
         assertThat(TestRepositoryFiles.parseAresVersion(localVariables, null)).contains("2.2.1");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsABuildFileFullOfAres1NotationsAndDeclarationsQuickly() {
+        // Whether a notation is declared or used by a declaration is decided without reading the declarations again for every notation.
+        String gradleBuild = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n".repeat(10_000) + "dependencies { testImplementation other }\n".repeat(10_000);
+        assertThat((long) gradleBuild.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild, null))).isFalse();
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null))).isTrue();
     }
 
     @Test
