@@ -57,7 +57,7 @@
                             (input)="onTitleTextareaInput()"
                             (blur)="applyDefaultTitleIfEmpty()"
                             [placeholder]="defaultTitlePlaceholder()"
-                            [attr.aria-label]="defaultTitlePlaceholder()"
+                            [attr.aria-label]="'artemisApp.feedback.titleLabel' | artemisTranslate"
                             [disabled]="readOnly()"
                         ></textarea>
                     } @else if (inferredTitle()) {
