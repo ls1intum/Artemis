@@ -581,21 +581,21 @@ describe('ProgrammingExerciseUpdateComponent', () => {
             fixture.detectChanges();
             comp.programmingExercise = new ProgrammingExercise(course, undefined);
             comp.sandboxCardAvailable.set(true);
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
             const card = fixture.debugElement.query(By.css('jhi-sandbox-configuration-card'))?.nativeElement as HTMLElement;
             const container = fixture.debugElement.query(By.css('[data-testid="sandbox-card-container"]')).nativeElement as HTMLElement;
             expect(card).toBeDefined();
             expect(container.hidden).toBe(false);
 
-            comp.isSimpleMode.set(true);
+            comp.preferredSimpleMode.set(true);
             fixture.detectChanges();
 
             expect(container.hidden).toBe(true);
             expect(fixture.debugElement.query(By.css('jhi-sandbox-configuration-card')).nativeElement).toBe(card);
             expect(sandboxCard().visible()).toBe(false);
 
-            comp.isSimpleMode.set(false);
+            comp.preferredSimpleMode.set(false);
             fixture.detectChanges();
 
             expect(container.hidden).toBe(false);
