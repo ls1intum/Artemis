@@ -49,9 +49,6 @@ final class BuildFileSyntax {
     /** A Gradle identifier. */
     private static final Pattern GRADLE_IDENTIFIER = Pattern.compile("[A-Za-z_]\\w*+");
 
-    /** An interpolation in a Gradle string, e.g. {@code ${ares1}} or {@code $libs.ares}. */
-    private static final Pattern GRADLE_INTERPOLATION = Pattern.compile("\\$(?:\\{[^}'\"\\r\\n]*+}|[A-Za-z_][\\w.]*+)");
-
     /** The delimiters that open a Gradle string which interpolates: double quotes, also tripled, and slashy strings; single quotes do not. */
     private static final String INTERPOLATING_DELIMITERS = "\"/$";
 
@@ -125,7 +122,8 @@ final class BuildFileSyntax {
      * none.
      */
     private static boolean gradleDeclaresAres1Dependency(String gradleBuild) {
-        String withoutComments = withoutMarked(gradleBuild, gradleComments(gradleBuild));
+        boolean[] comments = gradleComments(gradleBuild);
+        String withoutComments = withoutMarked(gradleBuild, comments);
         List<MatchResult> notations = GRADLE_ARES_1_NOTATION.matcher(withoutComments).results().toList();
         if (notations.isEmpty()) {
             return false;
@@ -134,7 +132,7 @@ final class BuildFileSyntax {
         List<int[]> declarations = dependencyDeclarations(withoutMarked(gradleBuild, noCode));
         // Read once, so that many notations do not read the declarations again each.
         boolean[] declared = new boolean[gradleBuild.length()];
-        boolean[] interpolated = interpolations(withoutComments, noCode);
+        boolean[] interpolated = interpolations(gradleBuild, comments, noCode);
         Set<String> usedNames = new HashSet<>();
         for (int[] declaration : declarations) {
             Arrays.fill(declared, declaration[0], declaration[1], true);
@@ -177,35 +175,100 @@ final class BuildFileSyntax {
     }
 
     /**
-     * @param noCode for each character of the build file whether it belongs to a comment or a string
-     * @return for each character of the build file whether it lies in an interpolation of a string that interpolates, e.g. in {@code "${ares1}"}, but not
-     *         in {@code '${ares1}'} or after an escaped dollar sign
+     * Reads the interpolations of all strings in one pass: an escaped dollar sign or an interpolation that is not closed is read only once.
+     *
+     * @param comments for each character of the build file whether it belongs to a comment
+     * @param noCode   for each character of the build file whether it belongs to a comment or a string
+     * @return for each character of the build file whether it lies in an interpolation of a string that interpolates, e.g. {@code ares1} in
+     *         {@code "${ares1}"} or {@code "${ares1 + ''}"}, but not in {@code '${ares1}'}, after an escaped dollar sign or in a string within the
+     *         interpolation
      */
-    private static boolean[] interpolations(String withoutComments, boolean[] noCode) {
-        boolean[] interpolated = new boolean[withoutComments.length()];
-        // The offset of the delimiter that opens the string or comment each character belongs to.
-        int[] opening = new int[withoutComments.length()];
-        for (int index = 0; index < withoutComments.length(); index++) {
-            opening[index] = index > 0 && noCode[index] && noCode[index - 1] ? opening[index - 1] : index;
-        }
-        Matcher interpolation = GRADLE_INTERPOLATION.matcher(withoutComments);
-        while (interpolation.find()) {
-            int start = interpolation.start();
-            boolean inString = noCode[start] && opening[start] < start;
-            if (inString && INTERPOLATING_DELIMITERS.indexOf(withoutComments.charAt(opening[start])) >= 0 && !isEscaped(withoutComments, start)) {
-                Arrays.fill(interpolated, start, interpolation.end(), true);
+    private static boolean[] interpolations(String content, boolean[] comments, boolean[] noCode) {
+        boolean[] interpolated = new boolean[content.length()];
+        int index = 0;
+        while (index < content.length()) {
+            if (!noCode[index] || comments[index]) {
+                index++;
+                continue;
             }
+            // A string, without the comments next to it; its first character is the delimiter that opens it.
+            int end = index;
+            while (end < content.length() && noCode[end] && !comments[end]) {
+                end++;
+            }
+            if (INTERPOLATING_DELIMITERS.indexOf(content.charAt(index)) >= 0) {
+                markInterpolations(content, interpolated, index + 1, end);
+            }
+            index = end;
         }
         return interpolated;
     }
 
-    /** @return whether an odd number of backslashes precedes the offset, so that they escape its character */
-    private static boolean isEscaped(String content, int offset) {
-        int backslashes = 0;
-        while (offset - backslashes > 0 && content.charAt(offset - backslashes - 1) == '\\') {
-            backslashes++;
+    /** Marks the interpolations of a string that interpolates, between the offsets. */
+    private static void markInterpolations(String content, boolean[] interpolated, int from, int to) {
+        boolean escaped = false;
+        int index = from;
+        while (index < to) {
+            char character = content.charAt(index);
+            if (character == '$' && !escaped) {
+                index = markInterpolation(content, interpolated, index + 1, to);
+                continue;
+            }
+            escaped = character == '\\' && !escaped;
+            index++;
         }
-        return backslashes % 2 == 1;
+    }
+
+    /**
+     * Marks the interpolation after a dollar sign: {@code ${...}} up to its closing brace, without the strings within it, or a name such as
+     * {@code $libs.ares}. An interpolation that is not closed, which Groovy rejects, marks nothing.
+     *
+     * @return the offset after the interpolation, or the end of the string if it is not closed
+     */
+    private static int markInterpolation(String content, boolean[] interpolated, int offset, int to) {
+        int index = offset;
+        if (index < to && content.charAt(index) == '{') {
+            int closing = closingBraceOfInterpolation(content, offset + 1, to);
+            if (closing < 0) {
+                return to;
+            }
+            char quote = 0;
+            for (index = offset + 1; index < closing; index++) {
+                char character = content.charAt(index);
+                if (quote == 0 && (character == '\'' || character == '"')) {
+                    quote = character;
+                }
+                else if (character == quote) {
+                    quote = 0;
+                }
+                else {
+                    interpolated[index] = quote == 0;
+                }
+            }
+            return closing + 1;
+        }
+        while (index < to && (Character.isLetterOrDigit(content.charAt(index)) || content.charAt(index) == '_' || content.charAt(index) == '.')) {
+            interpolated[index++] = true;
+        }
+        return index;
+    }
+
+    /** @return the offset of the brace that closes an interpolation whose expression starts at {@code from}, outside the strings within it; -1 if none does */
+    private static int closingBraceOfInterpolation(String content, int from, int to) {
+        char quote = 0;
+        for (int index = from; index < to; index++) {
+            char character = content.charAt(index);
+            if (quote == 0 && (character == '\'' || character == '"')) {
+                quote = character;
+            }
+            else if (character == quote) {
+                quote = 0;
+            }
+            else if (quote == 0 && character == '}') {
+                return index;
+            }
+        }
+        return -1;
     }
 
     /**
