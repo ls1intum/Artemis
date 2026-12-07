@@ -817,14 +817,18 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
             });
     }
 
-    private loadSettings(courseId: number): void {
+    /** Reads the settings and hands them to `then` once the page shows them; a later read or settings update supersedes it. */
+    private loadSettings(courseId: number, then?: (settings: PoolSettings) => void): void {
         this.settingsRead?.unsubscribe();
         this.settingsReadsSent++;
         this.settingsRead = this.poolService
             .getSettings(courseId)
             .pipe(takeUntil(this.courseChanged), takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: (settings) => this.settings.set(settings),
+                next: (settings) => {
+                    this.settings.set(settings);
+                    then?.(settings);
+                },
                 error: () => this.setupDetailsLoadFailed(),
             });
     }
@@ -1020,7 +1024,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
     /**
      * Turns practice on or off. The switch shows practice on while it waits for the first complete pool, too. Turning it on opens practice
      * at once when the pool holds a question in use and otherwise once the first pool is complete, as the server decides. Turning open practice
-     * off also interrupts access to active attempts, so it asks first; turning off practice that only waits stops the waiting without asking.
+     * off also interrupts access to active attempts, so it asks first; turning off practice that only waits stops the waiting without asking,
+     * once the settings read again show that practice did not open meanwhile.
      *
      * @param enabled whether students may practice
      */
@@ -1030,10 +1035,23 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         if (!courseId || !settings || !this.isInstructor() || this.isSavingSettings() || this.practiceShownOn() === enabled) {
             return;
         }
-        if (enabled || !settings.studentPracticeEnabled) {
-            this.storeStudentPractice(courseId, enabled);
-            return;
+        if (enabled) {
+            this.storeStudentPractice(courseId, true);
+        } else if (settings.studentPracticeEnabled) {
+            this.confirmDisableStudentPractice(courseId);
+        } else {
+            // A build may have opened the waiting practice since the settings were read.
+            this.loadSettings(courseId, (current) => {
+                if (current.studentPracticeEnabled) {
+                    this.confirmDisableStudentPractice(courseId);
+                } else if (current.openStudentPracticeWhenComplete) {
+                    this.storeStudentPractice(courseId, false);
+                }
+            });
         }
+    }
+
+    private confirmDisableStudentPractice(courseId: number): void {
         const prefix = 'artemisApp.hyperion.quizQuestionPool.access.';
         this.confirmationService.confirm({
             header: this.translateService.instant(prefix + 'confirmTitle'),

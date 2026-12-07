@@ -1455,6 +1455,8 @@ describe('QuizQuestionPoolComponent', () => {
         expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
         expect(note().textContent).toContain('artemisApp.hyperion.quizQuestionPool.access.opensWhenComplete');
 
+        // the settings read again show that practice still waits
+        vi.mocked(poolService.getSettings).mockReturnValue(of(waiting));
         pressToggle('pool-student-practice-toggle', 'disable');
 
         expect(confirmations().request(undefined)).toBeUndefined();
@@ -1468,6 +1470,21 @@ describe('QuizQuestionPoolComponent', () => {
 
         expect(toggleShowsEnabled('pool-student-practice-toggle')).toBe(true);
         expect(note()).toBeNull();
+    });
+
+    it('should ask before turning off practice shown as waiting that a build opened since the settings were read', () => {
+        setup({ isAtLeastEditor: true, isAtLeastInstructor: true });
+        const access = vi.spyOn(poolService, 'updateStudentPracticeAccess').mockReturnValue(of(settings));
+        component.settings.set({ ...settings, openStudentPracticeWhenComplete: true });
+        const opened = { ...settings, studentPracticeEnabled: true };
+        vi.mocked(poolService.getSettings).mockReturnValue(of(opened));
+
+        component.setStudentPractice(false);
+
+        expect(component.settings()).toEqual(opened);
+        expect(access).not.toHaveBeenCalled();
+        acceptConfirmation();
+        expect(access).toHaveBeenCalledExactlyOnceWith(1, false);
     });
 
     it('offers only setup and the generation settings before setup, without separate switches or a one-time build, and says that setup opens practice once the pool is complete', () => {
