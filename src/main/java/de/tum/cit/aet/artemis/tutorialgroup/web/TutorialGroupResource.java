@@ -516,12 +516,23 @@ public class TutorialGroupResource {
      * @param courseId        the id of the course to which the tutorial group belongs
      * @param tutorialGroupId the id of the tutorial group
      * @return the {@link ResponseEntity} with the registered students of the tutorial group
+     * @throws EntityNotFoundException  {@code 404 (Not Found)} if the course has no tutorial group with the given id
+     * @throws AccessForbiddenException {@code 403 (Forbidden)} if the requesting user is neither the tutor of the tutorial group nor at least editor in the course
      */
     @GetMapping("courses/{courseId}/tutorial-groups/{tutorialGroupId}/registered-students")
     @EnforceAtLeastTutorInCourse
     public ResponseEntity<Set<TutorialGroupStudentDTO>> getRegisteredStudents(@PathVariable long courseId, @PathVariable long tutorialGroupId) {
         if (!tutorialGroupRepository.existsByIdAndCourse_Id(tutorialGroupId, courseId)) {
             throw new EntityNotFoundException("There exists no tutorial group with the given tutorialGroupId for the course with the given courseId.");
+        }
+
+        // The annotation already enforces the teaching assistant role in this course, so only the assignment to this tutorial group is left to check. The registered students are
+        // visible to the tutor of the group, and to editors and instructors of the course, like the other registration operations of this class.
+        User user = userRepository.getUser();
+        boolean isUserAllowedToSeeRegisteredStudents = tutorialGroupRepository.isTutorInTutorialGroup(user.getId(), tutorialGroupId, courseId)
+                || authorizationCheckService.isAtLeastEditorInCourse(user.getLogin(), courseId);
+        if (!isUserAllowedToSeeRegisteredStudents) {
+            throw new AccessForbiddenException("Only the tutor of the group, editors and instructors are allowed to access the registered students of a tutorial group.");
         }
 
         var registerStudentDTOs = tutorialGroupRepository.getRegisteredStudentsOfTutorialGroup(tutorialGroupId);

@@ -52,7 +52,7 @@
                 </a>
             }
         }
-        @if (loggedInUserAccessLevel() >= TutorialGroupDetailManagementAccessLevel.TUTOR_OF_OTHER_GROUP_OR_EDITOR_OR_INSTRUCTOR_OF_OTHER_COURSE) {
+        @if (loggedInUserAccessLevel() >= TutorialGroupDetailManagementAccessLevel.TUTOR_OF_GROUP) {
             <a tumAetUiButton size="small" [routerLink]="['registrations']" data-testid="registrations-link">
                 <fa-icon [icon]="faUsers" />
                 <span jhiTranslate="artemisApp.pages.tutorialGroupDetail.registrationsLinkLabel"></span>

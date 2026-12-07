@@ -1483,14 +1483,31 @@ class TutorialGroupIntegrationTest extends AbstractTutorialGroupIntegrationTest 
         }
 
         @Test
+        @WithMockUser(username = FIRST_COURSE_TUTOR2_LOGIN, roles = "USER")
+        void getRegisteredStudents_asTutorOfOtherGroup_shouldReturnForbidden() throws Exception {
+            request.getSet("/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/registered-students", HttpStatus.FORBIDDEN,
+                    TutorialGroupStudentDTO.class);
+        }
+
+        @Test
         @WithMockUser(username = FIRST_COURSE_TUTOR1_LOGIN, roles = "USER")
-        void getRegisteredStudents_asTutorOfCourse_shouldReturnOk() throws Exception {
+        void getRegisteredStudents_asTutorOfGroup_shouldReturnOk() throws Exception {
             var registeredStudents = request.getSet(
                     "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/registered-students", HttpStatus.OK,
                     TutorialGroupStudentDTO.class);
 
             assertThat(registeredStudents).extracting(TutorialGroupStudentDTO::login, TutorialGroupStudentDTO::name, TutorialGroupStudentDTO::registrationNumber)
                     .containsExactlyInAnyOrder(tuple(FIRST_COURSE_STUDENT1_LOGIN, FIRST_COURSE_STUDENT1_LOGIN + "First " + FIRST_COURSE_STUDENT1_LOGIN + "Last", null));
+        }
+
+        @Test
+        @WithMockUser(username = FIRST_COURSE_EDITOR1_LOGIN, roles = "USER")
+        void getRegisteredStudents_asEditorOfCourse_shouldReturnOk() throws Exception {
+            var registeredStudents = request.getSet(
+                    "/api/tutorialgroup/courses/" + exampleCourseId + "/tutorial-groups/" + firstCourseTutorialGroup1.getId() + "/registered-students", HttpStatus.OK,
+                    TutorialGroupStudentDTO.class);
+
+            assertThat(registeredStudents).extracting(TutorialGroupStudentDTO::login).containsExactly(FIRST_COURSE_STUDENT1_LOGIN);
         }
     }
 

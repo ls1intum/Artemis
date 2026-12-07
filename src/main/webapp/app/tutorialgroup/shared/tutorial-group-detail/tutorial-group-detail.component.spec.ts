@@ -184,14 +184,14 @@ describe('TutorialGroupDetailComponent', () => {
         expect(fixture.debugElement.query(By.css('[data-testid="delete-session-button"]'))).toBeNull();
     });
 
-    it('should display no other management actions than registrations link if access level is TUTOR_OF_OTHER_GROUP_OR_EDITOR_OR_INSTRUCTOR_OF_OTHER_COURSE', () => {
+    it('should display no management actions if access level is TUTOR_OF_OTHER_GROUP_OR_EDITOR_OR_INSTRUCTOR_OF_OTHER_COURSE', () => {
         fixture.componentRef.setInput('loggedInUserAccessLevel', TutorialGroupDetailAccessLevel.TUTOR_OF_OTHER_GROUP_OR_EDITOR_OR_INSTRUCTOR_OF_OTHER_COURSE);
         const session = createRawTutorialGroupSessionDTO();
         const tutorialGroup = createTutorialGroupDetailData({ sessions: [session] });
         fixture.componentRef.setInput('tutorialGroup', tutorialGroup);
         fixture.detectChanges();
 
-        expect(fixture.debugElement.query(By.css('[data-testid="registrations-link"]'))).not.toBeNull();
+        expect(fixture.debugElement.query(By.css('[data-testid="registrations-link"]'))).toBeNull();
         expect(fixture.debugElement.query(By.css('[data-testid="edit-button"]'))).toBeNull();
         expect(fixture.debugElement.query(By.css('[data-testid="delete-button"]'))).toBeNull();
         expect(fixture.debugElement.query(By.css('[data-testid="new-session-button"]'))).toBeNull();
