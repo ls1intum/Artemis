@@ -1649,8 +1649,10 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(3);
         PoolQuestionOutput repair = new PoolQuestionOutput(null, "Base cases", "Which claims about base cases hold?", null,
-                List.of(new PoolOptionOutput("A) Every recursion needs one", true, "Without one it never ends."), new PoolOptionOutput("B) It runs first", false, "It runs last."),
-                        new PoolOptionOutput("C) It calls itself", false, "That is the recursive case."), new PoolOptionOutput("D) It is optional", false, "It is required.")),
+                List.of(new PoolOptionOutput("A) Every recursion needs one", true, "Without one it never ends."),
+                        new PoolOptionOutput("B) It runs before any recursive call", false, "It runs last."),
+                        new PoolOptionOutput("C) It calls itself once more", false, "That is the recursive case."),
+                        new PoolOptionOutput("D) It is optional in Java", false, "It is required.")),
                 "Think of when a recursion stops.", null, null, null);
         when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any())).thenReturn(Arrays.asList(new Verdict(Outcome.ACCEPT, Set.of(), "", null),
                 new Verdict(Outcome.REPAIR, Set.of(QuizQuestionFailureMode.EXPLANATION), "An explanation was wrong.", repair), null));
@@ -1668,8 +1670,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(generated.get(1).getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
         assertThat(generated.get(1).getDecision().repaired()).isTrue();
         assertThat(generated.get(1).getQuestion().title()).isEqualTo("Base cases");
-        assertThat(generated.get(1).getQuestion().options()).extracting(GeneratedQuizAnswerOptionDTO::text).containsExactlyInAnyOrder("Every recursion needs one", "It runs first",
-                "It calls itself", "It is optional");
+        assertThat(generated.get(1).getQuestion().options()).extracting(GeneratedQuizAnswerOptionDTO::text).containsExactlyInAnyOrder("Every recursion needs one",
+                "It runs before any recursive call", "It calls itself once more", "It is optional in Java");
         assertThat(generated.get(1).getAccepted()).isTrue();
         assertThat(generated.get(2).getState()).as("no usable verdict: judged again").isEqualTo(QuizQuestionPoolItemState.GENERATED);
         assertThat(generated.get(2).getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE);
@@ -1690,6 +1692,39 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(generated.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
         assertThat(generated.getFirst().getQuestion()).isNull();
         assertThat(generated.getFirst().getDecision()).isNull();
+    }
+
+    @Test
+    void build_generatesAQuestionAgainWhenItsRepairMarksFewerOptionsCorrectThanTheCourseAllows() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
+        // the course asks for two to three correct options in a multiple-choice question
+        when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 12, false, 12, 2, 3, 20, 50, 30, false, false));
+        PoolQuestionOutput oneCorrect = new PoolQuestionOutput(null, "Base cases", "Which claims hold?", null, List.of(new PoolOptionOutput("One", true, "a"),
+                new PoolOptionOutput("Two", false, "b"), new PoolOptionOutput("Six", false, "c"), new PoolOptionOutput("Ten", false, "d")), "Because.", null, null, null);
+        when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any()))
+                .thenReturn(List.of(new Verdict(Outcome.REPAIR, Set.of(QuizQuestionFailureMode.FACTUAL_ERROR), "Two is wrong.", oneCorrect)));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        assertThat(generated.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
+        assertThat(generated.getFirst().getQuestion()).isNull();
+    }
+
+    @Test
+    void build_generatesAQuestionAgainWhenItsRepairGivesTheAnswerAwayByTheLengthsOfItsOptions() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
+        GeneratedQuizQuestionDTO cued = lengthCuedQuestion();
+        PoolQuestionOutput cuedRepair = new PoolQuestionOutput(null, cued.title(), cued.questionText(), null,
+                cued.options().stream().map(option -> new PoolOptionOutput(option.text(), option.correct(), option.explanation())).toList(), "Because.", null, null, null);
+        when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any()))
+                .thenReturn(List.of(new Verdict(Outcome.REPAIR, Set.of(QuizQuestionFailureMode.EXPLANATION), "An explanation was wrong.", cuedRepair)));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        assertThat(generated.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
+        assertThat(generated.getFirst().getQuestion()).isNull();
     }
 
     @Test

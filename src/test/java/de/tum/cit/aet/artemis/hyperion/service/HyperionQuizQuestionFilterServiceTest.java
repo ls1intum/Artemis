@@ -116,7 +116,7 @@ class HyperionQuizQuestionFilterServiceTest {
         assertThat(verdicts.get(0).reason()).isEmpty();
         assertThat(verdicts.get(1).failures()).containsExactlyInAnyOrder(QuizQuestionFailureMode.EXPLANATION, QuizQuestionFailureMode.STANDALONE);
         assertThat(verdicts.get(1).repaired()).isNotNull();
-        assertThat(HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdicts.get(1).repaired(), QuizQuestionGenerationType.SINGLE_CHOICE, 3).question())
+        assertThat(HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdicts.get(1).repaired(), QuizQuestionGenerationType.SINGLE_CHOICE, 1, 3).question())
                 .satisfies(repaired -> assertThat(repaired.options()).extracting(GeneratedQuizAnswerOptionDTO::text).containsExactly("PUT", "POST", "PATCH", "GET"));
         assertThat(verdicts.get(2).failures()).containsExactly(QuizQuestionFailureMode.FACTUAL_ERROR);
         assertThat(verdicts.get(2).reason()).isEqualTo("Two options are correct.");

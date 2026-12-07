@@ -115,15 +115,16 @@ final class HyperionQuizQuestionPoolQuestionMapper {
      *
      * @param repaired          the repaired question as the filter wrote it
      * @param type              the type of the question it repairs
+     * @param minCorrectOptions the fewest options a multiple-choice question may mark correct
      * @param maxCorrectOptions the most options a multiple-choice question may mark correct
      * @return the repaired question, or the defect for which it cannot be used
      */
-    static MappedQuestion mapRepair(PoolQuestionOutput repaired, QuizQuestionGenerationType type, int maxCorrectOptions) {
+    static MappedQuestion mapRepair(PoolQuestionOutput repaired, QuizQuestionGenerationType type, int minCorrectOptions, int maxCorrectOptions) {
         Optional<GeneratedQuizQuestionDTO> question = toQuestion(repaired, type);
         if (question.isEmpty()) {
             return MappedQuestion.discarded(HyperionQuizQuestionChecks.Defect.UNMAPPABLE);
         }
-        Optional<HyperionQuizQuestionChecks.Defect> defect = HyperionQuizQuestionChecks.defectOf(question.get(), Set.of(type), maxCorrectOptions);
+        Optional<HyperionQuizQuestionChecks.Defect> defect = HyperionQuizQuestionChecks.defectOf(question.get(), Set.of(type), minCorrectOptions, maxCorrectOptions);
         return defect.map(MappedQuestion::discarded).orElseGet(() -> new MappedQuestion(question.get(), List.of(), null, List.of(), null));
     }
 

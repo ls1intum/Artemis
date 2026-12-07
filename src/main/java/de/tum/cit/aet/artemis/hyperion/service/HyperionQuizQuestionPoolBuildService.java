@@ -1581,7 +1581,8 @@ public class HyperionQuizQuestionPoolBuildService {
         if (rewritten == null) {
             return null;
         }
-        GeneratedQuizQuestionDTO question = HyperionQuizQuestionPoolQuestionMapper.mapRepair(rewritten, original.type(), settings.multipleChoiceMaxCorrectOptions()).question();
+        GeneratedQuizQuestionDTO question = HyperionQuizQuestionPoolQuestionMapper
+                .mapRepair(rewritten, original.type(), settings.multipleChoiceMinCorrectOptions(), settings.multipleChoiceMaxCorrectOptions()).question();
         if (question == null || HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(question)
                 || !HyperionQuizQuestionChecks.normalise(question.title()).equals(HyperionQuizQuestionChecks.normalise(original.title()))
                 || !HyperionQuizQuestionChecks.normalise(question.questionText()).equals(HyperionQuizQuestionChecks.normalise(original.questionText()))) {
@@ -1618,8 +1619,13 @@ public class HyperionQuizQuestionPoolBuildService {
         else {
             QuizQuestionFilterDecisionDTO decision = verdict.decision();
             if (verdict.outcome() == HyperionQuizQuestionFilterService.Outcome.REPAIR) {
-                MappedQuestion repair = HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdict.repaired(), item.getQuestionType(), settings.multipleChoiceMaxCorrectOptions());
-                if (repair.question() != null) {
+                MappedQuestion repair = HyperionQuizQuestionPoolQuestionMapper.mapRepair(verdict.repaired(), item.getQuestionType(), settings.multipleChoiceMinCorrectOptions(),
+                        settings.multipleChoiceMaxCorrectOptions());
+                if (repair.question() != null && HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(repair.question())) {
+                    // the length cue is evened out before the filter call; a repair that brings it back is not taken
+                    decision = verdict.rejectedRepair("The repaired question gives the answer away by the lengths of its options.");
+                }
+                else if (repair.question() != null) {
                     item.setQuestion(withShuffledOptions(repair.question(), repairOrderSeed(item.getId(), item.getGenerationAttempts())));
                     repaired = true;
                 }
