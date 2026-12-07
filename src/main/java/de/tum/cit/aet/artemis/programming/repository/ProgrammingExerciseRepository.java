@@ -346,6 +346,7 @@ public interface ProgrammingExerciseRepository extends DynamicSpecificationRepos
             SELECT new de.tum.cit.aet.artemis.programming.dto.GitRepositoryAccessDTO(
                 pe.id,
                 CASE WHEN eg.id IS NOT NULL THEN ec.id ELSE c.id END,
+                CASE WHEN eg.id IS NOT NULL THEN ec.endDate ELSE c.endDate END,
                 pe.mode,
                 pe.allowOfflineIde,
                 pe.startDate,

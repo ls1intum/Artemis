@@ -1,223 +1,227 @@
-<form name="editForm" role="form" novalidate #editForm="ngForm">
-    <jhi-exercise-group-timeline-lock #variantLock [exercise]="fileUploadExercise()" (exerciseChange)="exerciseState.set($event)" />
-    <div class="flex items-center gap-2">
-        @if (fileUploadExercise().id && !isImport()) {
-            <h2 id="jhi-file-upload-exercise-heading-edit" jhiTranslate="artemisApp.fileUploadExercise.home.editLabel"></h2>
-        } @else if (!fileUploadExercise().id) {
-            <h2 id="jhi-file-upload-exercise-heading-create" jhiTranslate="artemisApp.fileUploadExercise.home.createLabel"></h2>
-        } @else if (isImport()) {
-            <h2 id="jhi-file-upload-exercise-heading-import" jhiTranslate="artemisApp.fileUploadExercise.home.importLabel"></h2>
-        }
-        <jhi-documentation-button [type]="documentationType" />
-    </div>
-    @if (!isExamMode()) {
-        <jhi-exercise-advanced-settings-summary [settings]="editorMode.activeSettings()" />
-    }
-    <jhi-form-status-bar [formStatusSections]="formStatusSections()" />
-    <h3 jhiTranslate="artemisApp.exercise.sections.general" id="artemisApp.exercise.sections.general"></h3>
-    <div>
-        <jhi-exercise-title-channel-name
-            [simpleMode]="editorMode.simple()"
-            [exercise]="fileUploadExercise()"
-            (exerciseChange)="exerciseState.set($event)"
-            [course]="fileUploadExercise().course"
-            [minTitleLength]="3"
-            [isExamMode]="isExamMode()"
-            [isImport]="isImport()"
-        />
-        <jhi-course-exercise-general-settings
-            [exercise]="fileUploadExercise()"
-            (exerciseChange)="exerciseState.set($event)"
-            [editorMode]="editorMode"
-            [isExamMode]="isExamMode()"
-            [isImport]="isImport()"
-            [existingCategories]="existingCategories()"
-        />
-        <hr class="mb-12" />
-        <h3 jhiTranslate="artemisApp.exercise.sections.problem" id="artemisApp.exercise.sections.problem"></h3>
-        <div class="mb-4" id="field_problemStatement">
-            <label jhiTranslate="artemisApp.exercise.problemStatement" for="field_problemStatement"></label>
-            <jhi-markdown-editor-monaco
-                #assignmentMarkdown
-                class="markdown-editor"
-                [domainActions]="domainActionsProblemStatement"
-                [markdown]="fileUploadExercise().problemStatement"
-                (markdownChange)="exerciseState.patch('problemStatement', $event)"
-            />
+<form class="page-scroll-layout" name="editForm" role="form" novalidate #editForm="ngForm">
+    <div class="page-scroll-layout__content" cdkScrollable>
+        <jhi-exercise-group-timeline-lock #variantLock [exercise]="fileUploadExercise()" (exerciseChange)="exerciseState.set($event)" />
+        <div class="flex items-center gap-2">
+            @if (fileUploadExercise().id && !isImport()) {
+                <h2 id="jhi-file-upload-exercise-heading-edit" jhiTranslate="artemisApp.fileUploadExercise.home.editLabel"></h2>
+            } @else if (!fileUploadExercise().id) {
+                <h2 id="jhi-file-upload-exercise-heading-create" jhiTranslate="artemisApp.fileUploadExercise.home.createLabel"></h2>
+            } @else if (isImport()) {
+                <h2 id="jhi-file-upload-exercise-heading-import" jhiTranslate="artemisApp.fileUploadExercise.home.importLabel"></h2>
+            }
+            <jhi-documentation-button [type]="documentationType" />
         </div>
-        @if (editorMode.simple()) {
-            <ng-container [ngTemplateOutlet]="fileFormats" />
+        @if (!isExamMode()) {
+            <jhi-exercise-advanced-settings-summary [settings]="editorMode.activeSettings()" />
         }
-        @if (!isExamMode() && editorMode.advancedOpened()) {
-            <div class="mb-4" [hidden]="editorMode.simple()">
-                <jhi-competency-selection
-                    id="competencies"
-                    [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
-                    [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
-                    [ngModel]="fileUploadExercise().competencyLinks"
-                    (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
-                    name="competencyLinks"
+        <jhi-form-status-bar [formStatusSections]="formStatusSections()" />
+        <h3 jhiTranslate="artemisApp.exercise.sections.general" id="artemisApp.exercise.sections.general"></h3>
+        <div>
+            <jhi-exercise-title-channel-name
+                [simpleMode]="editorMode.simple()"
+                [exercise]="fileUploadExercise()"
+                (exerciseChange)="exerciseState.set($event)"
+                [course]="fileUploadExercise().course"
+                [minTitleLength]="3"
+                [isExamMode]="isExamMode()"
+                [isImport]="isImport()"
+            />
+            <jhi-course-exercise-general-settings
+                [exercise]="fileUploadExercise()"
+                (exerciseChange)="exerciseState.set($event)"
+                [editorMode]="editorMode"
+                [isExamMode]="isExamMode()"
+                [isImport]="isImport()"
+                [existingCategories]="existingCategories()"
+            />
+            <hr class="mb-12" />
+            <h3 jhiTranslate="artemisApp.exercise.sections.problem" id="artemisApp.exercise.sections.problem"></h3>
+            <div class="mb-4" id="field_problemStatement">
+                <label jhiTranslate="artemisApp.exercise.problemStatement" for="field_problemStatement"></label>
+                <jhi-markdown-editor-monaco
+                    #assignmentMarkdown
+                    class="markdown-editor"
+                    [domainActions]="domainActionsProblemStatement"
+                    [markdown]="fileUploadExercise().problemStatement"
+                    (markdownChange)="exerciseState.patch('problemStatement', $event)"
                 />
             </div>
-        }
-        @if (editorMode.advancedOpened() || editorMode.showSolution()) {
-            <div [hidden]="!editorMode.showSolution()">
-                <hr class="mb-12" />
-                <h3 jhiTranslate="artemisApp.exercise.sections.solution" id="artemisApp.exercise.sections.solution"></h3>
-                <!-- TODO we want to have a file upload here and store a PDF, not a text. We could allow to add text in the sample_solution_explanation field -->
-                <div class="mb-4" id="field_exampleSolution">
-                    <label jhiTranslate="artemisApp.exercise.exampleSolution" for="field_exampleSolution"></label>
-                    <jhi-markdown-editor-monaco
-                        #assignmentMarkdown
-                        class="markdown-editor"
-                        [domainActions]="domainActionsExampleSolution"
-                        [markdown]="fileUploadExercise().exampleSolution"
-                        (markdownChange)="exerciseState.patch('exampleSolution', $event)"
+            @if (editorMode.simple()) {
+                <ng-container [ngTemplateOutlet]="fileFormats" />
+            }
+            @if (!isExamMode() && editorMode.advancedOpened()) {
+                <div class="mb-4" [hidden]="editorMode.simple()">
+                    <jhi-competency-selection
+                        id="competencies"
+                        [labelName]="'artemisApp.competency.link.title' | artemisTranslate"
+                        [description]="'artemisApp.competency.link.exercise' | artemisTranslate"
+                        [ngModel]="fileUploadExercise().competencyLinks"
+                        (ngModelChange)="exerciseState.patch('competencyLinks', $event)"
+                        name="competencyLinks"
                     />
                 </div>
-            </div>
-        }
-        <hr class="mb-12" />
-        <h3 jhiTranslate="artemisApp.exercise.sections.grading" id="artemisApp.exercise.sections.grading"></h3>
-        <div class="grading-layout">
-            @if (!isExamMode()) {
-                <jhi-exercise-timeline
-                    class="exercise-timeline"
-                    [simpleMode]="editorMode.simple()"
-                    [releaseDate]="fileUploadExercise().releaseDate"
-                    (releaseDateChange)="exerciseState.patch('releaseDate', $event)"
-                    [startDate]="fileUploadExercise().startDate"
-                    (startDateChange)="exerciseState.patch('startDate', $event)"
-                    [dueDate]="fileUploadExercise().dueDate"
-                    (dueDateChange)="exerciseState.patch('dueDate', $event)"
-                    [assessmentDueDate]="fileUploadExercise().assessmentDueDate"
-                    (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
-                    [exampleSolutionPublicationDate]="fileUploadExercise().exampleSolutionPublicationDate"
-                    (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
-                    [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
-                    [exercisePartOfExerciseGroup]="variantLock.locked()"
-                    [isImport]="isImport()"
-                    (timelineStatus)="timelineStatus.set($event)"
-                />
             }
-            <div class="grading-options">
-                @if (variantLock.locked()) {
-                    <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
-                }
-                <div class="mb-4">
-                    <label jhiTranslate="artemisApp.exercise.includedInOverallScore{{ fileUploadExercise().course ? 'Course' : 'Exam' }}Label"></label>
-                    <div>
-                        <jhi-included-in-overall-score-picker
-                            [includedInOverallScore]="fileUploadExercise().includedInOverallScore"
-                            (includedInOverallScoreChange)="exerciseState.patch('includedInOverallScore', $event)"
-                            [allowNotIncluded]="!isExamMode()"
+            @if (editorMode.advancedOpened() || editorMode.showSolution()) {
+                <div [hidden]="!editorMode.showSolution()">
+                    <hr class="mb-12" />
+                    <h3 jhiTranslate="artemisApp.exercise.sections.solution" id="artemisApp.exercise.sections.solution"></h3>
+                    <!-- TODO we want to have a file upload here and store a PDF, not a text. We could allow to add text in the sample_solution_explanation field -->
+                    <div class="mb-4" id="field_exampleSolution">
+                        <label jhiTranslate="artemisApp.exercise.exampleSolution" for="field_exampleSolution"></label>
+                        <jhi-markdown-editor-monaco
+                            #assignmentMarkdown
+                            class="markdown-editor"
+                            [domainActions]="domainActionsExampleSolution"
+                            [markdown]="fileUploadExercise().exampleSolution"
+                            (markdownChange)="exerciseState.patch('exampleSolution', $event)"
                         />
                     </div>
                 </div>
-                <div class="score-fields">
+            }
+            <hr class="mb-12" />
+            <h3 jhiTranslate="artemisApp.exercise.sections.grading" id="artemisApp.exercise.sections.grading"></h3>
+            <div class="grading-layout">
+                @if (!isExamMode()) {
+                    <jhi-exercise-timeline
+                        class="exercise-timeline"
+                        [simpleMode]="editorMode.simple()"
+                        [releaseDate]="fileUploadExercise().releaseDate"
+                        (releaseDateChange)="exerciseState.patch('releaseDate', $event)"
+                        [startDate]="fileUploadExercise().startDate"
+                        (startDateChange)="exerciseState.patch('startDate', $event)"
+                        [dueDate]="fileUploadExercise().dueDate"
+                        (dueDateChange)="exerciseState.patch('dueDate', $event)"
+                        [assessmentDueDate]="fileUploadExercise().assessmentDueDate"
+                        (assessmentDueDateChange)="exerciseState.patch('assessmentDueDate', $event)"
+                        [exampleSolutionPublicationDate]="fileUploadExercise().exampleSolutionPublicationDate"
+                        (exampleSolutionPublicationDateChange)="exerciseState.patch('exampleSolutionPublicationDate', $event)"
+                        [exampleSolutionPublicationDateErrorStringKey]="editorMode.solutionPublicationDateError()"
+                        [exercisePartOfExerciseGroup]="variantLock.locked()"
+                        [isImport]="isImport()"
+                        (timelineStatus)="timelineStatus.set($event)"
+                    />
+                }
+                <div class="grading-options">
+                    @if (variantLock.locked()) {
+                        <jhi-exercise-group-date-notice class="mb-4!" (editGroupDates)="variantLock.openModal()" />
+                    }
                     <div class="mb-4">
-                        <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
-                        <jhi-points-input
-                            required
-                            fluid
-                            [min]="1"
-                            [max]="9999"
-                            name="points"
-                            inputId="field_points"
-                            [ngModel]="fileUploadExercise().maxPoints"
-                            (ngModelChange)="exerciseState.patch('maxPoints', $event)"
-                            #points="ngModel"
-                        />
-                        @if (points?.invalid && (points?.dirty || points?.touched) && points?.errors) {
-                            <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
-                        }
+                        <label jhiTranslate="artemisApp.exercise.includedInOverallScore{{ fileUploadExercise().course ? 'Course' : 'Exam' }}Label"></label>
+                        <div>
+                            <jhi-included-in-overall-score-picker
+                                [includedInOverallScore]="fileUploadExercise().includedInOverallScore"
+                                (includedInOverallScoreChange)="exerciseState.patch('includedInOverallScore', $event)"
+                                [allowNotIncluded]="!isExamMode()"
+                            />
+                        </div>
                     </div>
-                    <!--
+                    <div class="score-fields">
+                        <div class="mb-4">
+                            <label jhiTranslate="artemisApp.exercise.points" for="field_points"></label><span class="text-state-danger" aria-hidden="true">*</span>
+                            <jhi-points-input
+                                required
+                                fluid
+                                [min]="1"
+                                [max]="9999"
+                                name="points"
+                                inputId="field_points"
+                                [ngModel]="fileUploadExercise().maxPoints"
+                                (ngModelChange)="exerciseState.patch('maxPoints', $event)"
+                                #points="ngModel"
+                            />
+                            @if (points?.invalid && (points?.dirty || points?.touched) && points?.errors) {
+                                <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.pointsError"></span></tumaet-ui-message>
+                            }
+                        </div>
+                        <!--
                         Removed rather than hidden. A hidden control stays registered, and `min`/`max` are plain
                         attributes, so an out of range value kept the form invalid after the score mode moved away
                         from it - with Save refusing to submit, the reason for it suppressed because bonus points no
                         longer apply, and the field itself out of reach to correct.
                     -->
-                    @if (fileUploadExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())) {
-                        <div class="mb-4" [hidden]="!editorMode.showBonus()">
-                            <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label><span class="text-state-danger" aria-hidden="true">*</span>
-                            <jhi-points-input
-                                required
-                                fluid
-                                [min]="0"
-                                [max]="9999"
-                                name="bonusPoints"
-                                inputId="field_bonusPoints"
-                                [ngModel]="fileUploadExercise().bonusPoints"
-                                (ngModelChange)="exerciseState.patch('bonusPoints', $event)"
-                                #bonusPoints="ngModel"
-                            />
-                            @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
-                                <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.bonusPointsError"></span></tumaet-ui-message>
-                            }
-                        </div>
+                        @if (
+                            fileUploadExercise().includedInOverallScore === IncludedInOverallScore.INCLUDED_COMPLETELY && (editorMode.advancedOpened() || editorMode.showBonus())
+                        ) {
+                            <div class="mb-4" [hidden]="!editorMode.showBonus()">
+                                <label jhiTranslate="artemisApp.exercise.bonusPoints" for="field_bonusPoints"></label><span class="text-state-danger" aria-hidden="true">*</span>
+                                <jhi-points-input
+                                    required
+                                    fluid
+                                    [min]="0"
+                                    [max]="9999"
+                                    name="bonusPoints"
+                                    inputId="field_bonusPoints"
+                                    [ngModel]="fileUploadExercise().bonusPoints"
+                                    (ngModelChange)="exerciseState.patch('bonusPoints', $event)"
+                                    #bonusPoints="ngModel"
+                                />
+                                @if (bonusPoints?.invalid && (bonusPoints?.dirty || bonusPoints?.touched) && bonusPoints?.errors) {
+                                    <tumaet-ui-message class="mt-2" severity="error"><span jhiTranslate="artemisApp.exercise.bonusPointsError"></span></tumaet-ui-message>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (!editorMode.simple()) {
+                        <ng-container [ngTemplateOutlet]="fileFormats" />
+                    }
+                    @if (editorMode.advancedOpened()) {
+                        <jhi-presentation-score-checkbox [hidden]="editorMode.simple()" [exercise]="fileUploadExercise()" />
                     }
                 </div>
-                @if (!editorMode.simple()) {
-                    <ng-container [ngTemplateOutlet]="fileFormats" />
-                }
-                @if (editorMode.advancedOpened()) {
-                    <jhi-presentation-score-checkbox [hidden]="editorMode.simple()" [exercise]="fileUploadExercise()" />
-                }
             </div>
-        </div>
-        @if (editorMode.advancedOpened()) {
-            <div class="mb-4" [hidden]="editorMode.simple()">
-                <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
-                <jhi-grading-instructions-details
-                    id="gradingInstructions"
-                    [exercise]="fileUploadExercise()"
-                    [editable]="!isSaving()"
-                    [exampleSolution]="fileUploadExercise().exampleSolution"
-                    (criteriaGenerated)="exerciseState.set(fileUploadExercise()); editForm.form.markAsDirty()"
-                />
-            </div>
-        }
-    </div>
-    <ng-template #fileFormats>
-        <div class="mb-4">
-            <label
-                [jhiTranslate]="editorMode.simple() ? 'artemisApp.fileUploadExercise.allowedFileFormats' : 'artemisApp.fileUploadExercise.filePattern'"
-                for="field_filePattern"
-            ></label
-            ><span class="text-state-danger" aria-hidden="true">*</span>
-            <jhi-help-icon text="artemisApp.fileUploadExercise.filePatternInfo" />
-            @if (editorMode.simple()) {
-                <div class="my-2 flex flex-wrap gap-1" role="group" [attr.aria-label]="'artemisApp.fileUploadExercise.allowedFileFormats' | artemisTranslate">
-                    @for (extension of fileFormatPresets; track extension) {
-                        <button
-                            type="button"
-                            tumAetUiButton
-                            size="small"
-                            severity="secondary"
-                            [variant]="selectedFileFormats().includes(extension) ? 'solid' : 'outlined'"
-                            [attr.aria-pressed]="selectedFileFormats().includes(extension)"
-                            [attr.data-testid]="'file-format-preset-' + extension"
-                            (click)="toggleFileFormat(extension); editForm.form.markAsDirty()"
-                        >
-                            {{ extension.toUpperCase() }}
-                        </button>
-                    }
+            @if (editorMode.advancedOpened()) {
+                <div class="mb-4" [hidden]="editorMode.simple()">
+                    <label jhiTranslate="artemisApp.exercise.assessmentInstructions" for="gradingInstructions"></label>
+                    <jhi-grading-instructions-details
+                        id="gradingInstructions"
+                        [exercise]="fileUploadExercise()"
+                        [editable]="!isSaving()"
+                        [exampleSolution]="fileUploadExercise().exampleSolution"
+                        (criteriaGenerated)="exerciseState.set(fileUploadExercise()); editForm.form.markAsDirty()"
+                    />
                 </div>
             }
-            <input
-                required
-                [pattern]="filePattern"
-                type="text"
-                tumAetUiInput
-                class="w-full"
-                name="filePattern"
-                id="field_filePattern"
-                [ngModel]="fileUploadExercise().filePattern"
-                (ngModelChange)="exerciseState.patch('filePattern', $event)"
-            />
         </div>
-    </ng-template>
+        <ng-template #fileFormats>
+            <div class="mb-4">
+                <label
+                    [jhiTranslate]="editorMode.simple() ? 'artemisApp.fileUploadExercise.allowedFileFormats' : 'artemisApp.fileUploadExercise.filePattern'"
+                    for="field_filePattern"
+                ></label
+                ><span class="text-state-danger" aria-hidden="true">*</span>
+                <jhi-help-icon text="artemisApp.fileUploadExercise.filePatternInfo" />
+                @if (editorMode.simple()) {
+                    <div class="my-2 flex flex-wrap gap-1" role="group" [attr.aria-label]="'artemisApp.fileUploadExercise.allowedFileFormats' | artemisTranslate">
+                        @for (extension of fileFormatPresets; track extension) {
+                            <button
+                                type="button"
+                                tumAetUiButton
+                                size="small"
+                                severity="secondary"
+                                [variant]="selectedFileFormats().includes(extension) ? 'solid' : 'outlined'"
+                                [attr.aria-pressed]="selectedFileFormats().includes(extension)"
+                                [attr.data-testid]="'file-format-preset-' + extension"
+                                (click)="toggleFileFormat(extension); editForm.form.markAsDirty()"
+                            >
+                                {{ extension.toUpperCase() }}
+                            </button>
+                        }
+                    </div>
+                }
+                <input
+                    required
+                    [pattern]="filePattern"
+                    type="text"
+                    tumAetUiInput
+                    class="w-full"
+                    name="filePattern"
+                    id="field_filePattern"
+                    [ngModel]="fileUploadExercise().filePattern"
+                    (ngModelChange)="exerciseState.patch('filePattern', $event)"
+                />
+            </div>
+        </ng-template>
+    </div>
     <jhi-form-footer
         [isSimpleMode]="isExamMode() ? undefined : editorMode.simple()"
         [switchEditMode]="editorMode.switchEditMode"

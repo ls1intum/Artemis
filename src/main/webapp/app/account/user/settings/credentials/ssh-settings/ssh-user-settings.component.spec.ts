@@ -12,11 +12,12 @@ import { DeleteDialogService } from 'app/shared-ui/delete-dialog/service/delete-
 import { triggerDeleteDialogDelete } from 'app/shared-ui/delete-dialog/delete-dialog.model';
 import { FontAwesomeTestingModule } from '@fortawesome/angular-fontawesome/testing';
 import { provideRouter } from '@angular/router';
+import { ECDSA_P521, ED25519 } from 'test/helpers/sample/ssh-public-keys';
 
 describe('SshUserSettingsComponent', () => {
     let fixture: ComponentFixture<SshUserSettingsComponent>;
     let comp: SshUserSettingsComponent;
-    const mockKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxKWdvcbNTWl4vBjsijoY5HN5dpjxU40huy1PFpdd2o comment';
+    const mockKey = ECDSA_P521;
     const mockedUserSshKeys: GetUserSshPublicKeyDTO[] = [
         {
             id: 3,
@@ -193,6 +194,12 @@ describe('SshUserSettingsComponent', () => {
             const errorId = keyField.getAttribute('aria-describedby');
             const error = document.getElementById(errorId!);
             expect(error?.getAttribute('role')).toBe('alert');
+            expect(error?.hidden).toBe(false);
+
+            keyField.value = ED25519;
+            keyField.dispatchEvent(new Event('input'));
+            await renderDialog();
+            expect(save().disabled).toBe(true);
             expect(error?.hidden).toBe(false);
 
             keyField.value = mockKey.padEnd(1000, 'x');

@@ -847,6 +847,7 @@ public class LocalVCServletService {
                 if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
                     throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
                 }
+                checkCourseOpenForWrite(exercise);
             }
             else if (!authorizationCheckService.isAtLeastTeachingAssistantInCourse(courseId, user)) {
                 throw new LocalVCForbiddenException("You are not allowed to access the " + repositoryTypeOrUserName + " repository of this programming exercise.");
@@ -864,11 +865,24 @@ public class LocalVCServletService {
         }
 
         // Auxiliary repository: TAs can read; writing requires at least editor permissions.
-        if (repositoryActionType == RepositoryActionType.WRITE && !authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
-            throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
+        if (repositoryActionType == RepositoryActionType.WRITE) {
+            if (!authorizationCheckService.isAtLeastEditorInCourse(courseId, user)) {
+                throw new LocalVCForbiddenException("You are not allowed to push to the " + repositoryTypeOrUserName + " repository of this programming exercise.");
+            }
+            checkCourseOpenForWrite(exercise);
         }
 
         return true;
+    }
+
+    /** Template, solution, tests and auxiliary repositories are read-only once the course has ended. */
+    private void checkCourseOpenForWrite(GitRepositoryAccessDTO exercise) throws LocalVCForbiddenException {
+        try {
+            repositoryAccessService.checkCourseOpenElseThrow(exercise.courseEndDate());
+        }
+        catch (AccessForbiddenException e) {
+            throw new LocalVCForbiddenException(e);
+        }
     }
 
     /**

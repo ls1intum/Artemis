@@ -137,7 +137,8 @@ public class LocalVCAgentTokenService {
             throw new LocalVCForbiddenException("An agent token opens only the template, solution, tests and auxiliary repositories of an exercise, not those of students.");
         }
         if (repositoryAction == RepositoryActionType.WRITE) {
-            Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise.exerciseId(), exercise.releaseDate(), exercise.startDate());
+            Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise.exerciseId(), exercise.releaseDate(), exercise.startDate(),
+                    exercise.courseEndDate());
             if (blocked.isPresent()) {
                 throw new LocalVCForbiddenException(blocked.get());
             }
@@ -145,14 +146,14 @@ public class LocalVCAgentTokenService {
     }
 
     /**
-     * Tells why a token may not push any more, for the check that runs when the push has been received. A push can take long to arrive, and the exercise may have been released
-     * or may have got a participation in the meantime, which the check before the push could not see.
+     * Tells why a token may not push any more, for the check that runs when the push has been received. The course may have ended, the exercise may have been released,
+     * or a participation may have started since the initial check.
      *
      * @param exercise the exercise the repository belongs to, as stored now
      * @return the reason, or empty if the push may go on
      */
     public Optional<String> pushBlockedReason(ProgrammingExercise exercise) {
-        return programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise.getId(), exercise.getReleaseDate(), exercise.getStartDate());
+        return programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise);
     }
 
     /**

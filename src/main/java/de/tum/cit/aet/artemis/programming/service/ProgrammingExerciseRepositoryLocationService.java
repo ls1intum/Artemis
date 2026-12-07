@@ -66,7 +66,7 @@ public class ProgrammingExerciseRepositoryLocationService {
             }
         }
 
-        Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exerciseId, exercise.getReleaseDate(), exercise.getStartDate());
+        Optional<String> blocked = programmingExerciseDraftGuardService.repositoryPushBlockedReason(exercise);
         String branch = programmingExerciseRepository.findBranchByExerciseId(exerciseId);
         return new ProgrammingExerciseRepositoriesDTO(username, branch, blocked.isEmpty(), blocked.orElse(null), repositories);
     }

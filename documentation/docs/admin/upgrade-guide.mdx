@@ -323,6 +323,12 @@ For `DELETE /api/programming/git-tokens/{id}`, use `tokenType=STUDENT` in place 
     user that a personal VCS token has expired now says so.
 </Callout>
 
+### Update the Exam Participation Checker before upgrading to 10.9
+
+If your institution uses the [Exam Participation Checker](/instructor/exams/participation-checker), update the app on supervisors' iPads to **3.2.2 or later** before upgrading the server.
+Artemis 10.9 sends the new practice exam mode names. Earlier app versions cannot open the exam list when it contains a practice exam.
+The server publishes the minimum and recommended app versions at `/management/info`, using the `artemis.compatible-versions.exam-attendance.min` and `.recommended` settings.
+
 ### 10.9: A Student Is Registered Once for an Exam
 
 <Callout variant={CalloutVariant.warning}>

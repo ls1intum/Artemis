@@ -210,7 +210,7 @@ public class ExamRegistrationService {
         }
 
         // Batch-insert/update all exam users in two round trips instead of one INSERT/UPDATE per student.
-        examUserRepository.saveAll(examUsersToCreate).forEach(exam::addExamUser);
+        saveNewExamUsers(exam, examUsersToCreate).forEach(exam::addExamUser);
         examUserRepository.saveAll(examUsersToUpdate);
 
         examRepository.save(exam);
@@ -406,7 +406,7 @@ public class ExamRegistrationService {
         }
 
         // Batch-insert all new exam users in one round trip instead of one INSERT per student.
-        examUserRepository.saveAll(newExamUsers).forEach(exam::addExamUser);
+        saveNewExamUsers(exam, newExamUsers).forEach(exam::addExamUser);
 
         examRepository.save(exam);
         AuditEvent auditEvent = new AuditEvent(userRepository.getUser().getLogin(), Constants.ADD_USER_TO_EXAM, userData);
@@ -438,6 +438,62 @@ public class ExamRegistrationService {
             long start = System.nanoTime();
             studentExamService.startExercises(exam.getId()).thenAccept(numberOfGeneratedParticipations -> log.info("Generated {} participations in {} for student exams of exam {}",
                     numberOfGeneratedParticipations, formatDurationFrom(start), exam.getId()));
+        }
+    }
+
+    /**
+     * Stores the registrations of students that are not registered yet, in one round trip if possible.
+     * <p>
+     * If a concurrent import rolls back the batch, keep the registrations it already created and retry the remaining students in a smaller batch.
+     *
+     * @param exam         the exam the students are registered for
+     * @param examUsersNew the registrations to store, none of them stored yet
+     * @return the stored registrations, including those that existed already
+     */
+    private List<ExamUser> saveNewExamUsers(Exam exam, List<ExamUser> examUsersNew) {
+        List<ExamUser> pending = examUsersNew;
+        List<ExamUser> saved = new ArrayList<>();
+        while (!pending.isEmpty()) {
+            try {
+                saved.addAll(examUserRepository.saveAll(pending));
+                break;
+            }
+            catch (DataIntegrityViolationException e) {
+                var userIds = pending.stream().map(registration -> registration.getUser().getId()).toList();
+                var existingByUserId = examUserRepository.findByExamIdAndUserIdIn(exam.getId(), userIds).stream()
+                        .collect(Collectors.toMap(registration -> registration.getUser().getId(), registration -> registration));
+                if (existingByUserId.isEmpty()) {
+                    throw e;
+                }
+                List<ExamUser> missing = new ArrayList<>();
+                for (ExamUser rejected : pending) {
+                    ExamUser existing = existingByUserId.get(rejected.getUser().getId());
+                    if (existing != null) {
+                        applyImportedSeat(existing, rejected);
+                        saved.add(existing);
+                        continue;
+                    }
+                    // A rolled-back insert may already have assigned an ID to the original instance.
+                    ExamUser fresh = new ExamUser();
+                    fresh.setExam(exam);
+                    fresh.setUser(rejected.getUser());
+                    fresh.setPlannedRoom(rejected.getPlannedRoom());
+                    fresh.setPlannedSeat(rejected.getPlannedSeat());
+                    missing.add(fresh);
+                }
+                pending = missing;
+            }
+        }
+        return saved;
+    }
+
+    private void applyImportedSeat(ExamUser existing, ExamUser imported) {
+        String room = imported.getPlannedRoom();
+        String seat = imported.getPlannedSeat();
+        if (room != null || seat != null) {
+            examUserRepository.updatePlannedRoomAndSeat(existing.getId(), room, seat);
+            existing.setPlannedRoom(room != null ? room : existing.getPlannedRoom());
+            existing.setPlannedSeat(seat != null ? seat : existing.getPlannedSeat());
         }
     }
 

@@ -14,6 +14,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { AlertService } from 'app/foundation/service/alert.service';
 import { getOS } from 'app/foundation/util/os-detector.util';
 import { finalize } from 'rxjs';
+import { findSshPublicKeyProblem } from '../ssh-public-key.util';
 import { SshService } from '../ssh.service';
 
 @Component({
@@ -73,7 +74,7 @@ export class CreateSshKeyDialogComponent {
         this.sshService
             .addUserSshPublicKey({
                 label: this.label(),
-                publicKey: this.publicKey(),
+                publicKey: this.publicKey().trim(),
                 expiryDate: this.expiryDate()?.endOf('day').toISOString(),
             })
             .pipe(
@@ -97,24 +98,31 @@ export class CreateSshKeyDialogComponent {
     private getCopyPublicKeyCommand(): string | undefined {
         switch (getOS()) {
             case 'Windows':
-                return 'Get-Content ~/.ssh/id_ed25519.pub | Set-Clipboard';
+                return 'Get-Content ~/.ssh/id_ecdsa_artemis.pub | Set-Clipboard';
             case 'MacOS':
-                return 'pbcopy < ~/.ssh/id_ed25519.pub';
+                return 'pbcopy < ~/.ssh/id_ecdsa_artemis.pub';
             case 'Linux':
-                return 'xclip -selection clipboard < ~/.ssh/id_ed25519.pub';
+                return 'xclip -selection clipboard < ~/.ssh/id_ecdsa_artemis.pub';
             case 'Android':
-                return 'termux-clipboard-set < ~/.ssh/id_ed25519.pub';
+                return 'termux-clipboard-set < ~/.ssh/id_ecdsa_artemis.pub';
             default:
                 return undefined;
         }
     }
 
     private computePublicKeyError(): string | undefined {
-        const keyType = this.publicKey().trim().split(/\s+/, 1)[0];
-        if (keyType.startsWith('ssh-rsa')) {
-            return 'artemisApp.userSettings.sshSettingsPage.rsaKeyHint';
+        const problem = findSshPublicKeyProblem(this.publicKey());
+        if (!problem) {
+            return undefined;
         }
-        return this.publicKey().length > 1000 ? 'artemisApp.userSettings.sshSettingsPage.publicKeyTooLong' : undefined;
+        const hints = {
+            keyTooLong: 'keyTooLongHint',
+            invalidKeyFormat: 'invalidKeyHint',
+            certificateNotAccepted: 'certificateHint',
+            keyTypeNotAccepted: 'keyTypeHint',
+            rsaKeyTooShort: 'rsaKeyHint',
+        };
+        return `artemisApp.userSettings.sshSettingsPage.${hints[problem]}`;
     }
 
     private computeCanSave(): boolean {

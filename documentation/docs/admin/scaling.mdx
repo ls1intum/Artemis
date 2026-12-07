@@ -230,7 +230,7 @@ Every build runs the same amount of work, so the way to keep the queue short is 
 Courses that are marked as a test course add 5 to every priority, so their builds wait behind the builds of real courses. This includes exams in a test course, which can end up at priority 6.
 Because the number decides first, a flood of pushes to one normal exercise delays the builds of other normal exercises that are submitted after it, and builds of a lower priority such as practice mode.
 It does not delay the builds of a regular exam in a real course during its working period.
-Builds triggered in bulk are throttled so that they cannot fill the queue, see [Bulk builds](/admin/production-setup/integrated-code-lifecycle-setup#bulk-builds).
+Builds triggered in bulk are throttled so that they leave a part of the build slots free for students' pushes and keep the queue short, see [Bulk builds](/admin/production-setup/integrated-code-lifecycle-setup#bulk-builds).
 
 **What limits the damage.**
 

@@ -46,9 +46,14 @@ public class SshSettingsTestService {
 
     private final String requestPrefix = "/api/programming/ssh-settings/";
 
-    private static final String sshKey1 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJxKWdvcbNTWl4vBjsijoY5HN5dpjxU40huy1PFpdd2o keyComment1 many comments";
+    /**
+     * An ECDSA key on P-521 with a comment, which is a key type that users can add.
+     */
+    public static final String SSH_KEY_WITH_COMMENT = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAECLnO8fgpPrFqriJmyLoGofKt9oB7rBAWpbkgNb1exMxxwxgCumMQCSnLJQzbYQWyoueWT5PjdLqXgyMXfUdvuPAGrxfyab+1kGFkCFNLGFvKPCSZia8BM/moTqRaswbz0VyXDZjhrCTWMrn/hLv62L/ARtUcpHnhGmrLv6pxkhGs4Xw== keyComment1 many comments";
 
-    private static final String sshKey2 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEbgjoSpKnry5yuMiWh/uwhMG2Jq5Sh8Uw9vz+39or2i";
+    private static final String sshKey1 = SSH_KEY_WITH_COMMENT;
+
+    private static final String sshKey2 = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBABjNrHsQKf4jwznZqkveoH1ASE/MvZ0UUC00iTiA19B2pZ8maz5F3ZsCjG0ftu541LkB5VEGFR+yizoMJLg7vw/SADWqli+uj4nXAKsQUaE+Lc1mxadfCvSUj0ytpxL57H54YfnntGrZHV8+/OXJjh1M6sPiMvPuMxmVhcYA9usiwVV5Q==";
 
     User student;
 

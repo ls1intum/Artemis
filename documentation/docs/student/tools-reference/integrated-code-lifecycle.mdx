@@ -2,7 +2,7 @@
 id: integrated-code-lifecycle
 title: Integrated Code Lifecycle
 sidebar_label: Integrated Code Lifecycle
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -166,29 +166,27 @@ all your repositories.
 To set up SSH, you need to generate a key pair. The **private key** stays on your computer and is never shared.
 You provide the **public key** to Artemis.
 
-To generate a key pair, execute the following command in a terminal or in Git Bash on Windows:
+Artemis accepts ECDSA keys on P-521 and P-384 and RSA keys of at least 3072 bits. To generate a dedicated
+ECDSA P-521 key, run the following command in a terminal or in Git Bash on Windows.
 
 ```bash
-ssh-keygen -t ed25519 -C "your_login@your-laptop"
+ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis -C "your_login@your-laptop"
 ```
 
-1. **Choose where to save the key.** Press Enter to accept the default path, or enter your own path and filename.
-2. **Choose a passphrase.** A passphrase encrypts the private key on disk. Without further setup, SSH will ask
-   for the passphrase to unlock the key. To create a key without a passphrase, leave
-   the prompt and its confirmation blank by pressing Enter twice.
+If `id_ecdsa_artemis` already exists, decline the overwrite prompt and choose an unused filename.
+Set a passphrase when prompted to protect the private key. The command creates the private key
+`id_ecdsa_artemis` and the public key `id_ecdsa_artemis.pub`.
 
-The `-C` option in the command sets a label. Artemis suggests this label as the key's name when you add it.
-Use a label that identifies your computer, such as `your_login@your-laptop`, so you can tell which key to remove later.
+##### Select the Key
 
-The command creates two files. With the default filename, `id_ed25519` is the private key and stays on your computer.
-`id_ed25519.pub` is the public key you add to Artemis. If you choose a custom filename, the public key uses that same
-name with `.pub` appended.
+If you use OpenSSH and it doesn't pick up the key automatically, add an entry to your SSH client's
+`~/.ssh/config`. Replace `artemis.example.org` with the SSH hostname from your Artemis clone URL. If you chose
+a different filename, use that private key path in `IdentityFile`.
 
-<Callout variant={CalloutVariant.info}>
-
-  SSH supports other key types besides Ed25519. Artemis does not support RSA public keys.
-
-</Callout>
+```text
+Host artemis.example.org
+    IdentityFile ~/.ssh/id_ecdsa_artemis
+```
 
 <Callout variant={CalloutVariant.danger}>
 
@@ -204,9 +202,12 @@ In User Settings, go to **Credentials → SSH Keys** and click **Add**.
 <Image src={sshAddKey} alt="The Add new SSH Key dialog with a clipboard command above the Public Key field" size={ImageSize.large} />
 
 Paste the contents of your `.pub` file into **Public Key**. The upper right of the field shows a command for your
-operating system that copies the public key to your clipboard. If you used a custom path when generating the key,
-replace the default path in the command with your custom path to the `.pub` file. You can optionally choose a
-**Custom Name** and an **Expiry Date** on which the key will stop working. Click **Save**.
+operating system that copies the public key to your clipboard. If you used a custom path, adjust the command
+to point to your `.pub` file.
+
+You can enter a **Custom Name** to identify the key. If you leave it blank, Artemis uses the comment supplied
+with `-C`. You can also set an **Expiry Date**. If you leave it blank, the key remains valid until you remove it.
+Click **Save**.
 
 If Artemis signs you out when you save the key, your password was changed or reset after you signed in. Sign in again
 and repeat the process of adding the public key. See [Signing in again](/student/getting-started/account#signing-in-again-before-you-create-or-reveal-a-credential).
