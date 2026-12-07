@@ -191,8 +191,9 @@ public class HyperionQuizQuestionPoolBuildService {
     static final String BUILD_LEASES = "hyperion-quiz-pool-build-leases";
 
     /**
-     * Name of the expiring distributed map that holds, for every course that is being built, the settings the build planned its cells with. An
-     * entry has the lifetime of the course's lease and is renewed with it, so the settings of a crashed build expire with its lease.
+     * Name of the expiring distributed map that holds, under the lease token of every running build, the settings the build planned its cells
+     * with. An entry has the lifetime of the build's lease and is renewed with it, so the settings of a crashed build expire with its lease, and
+     * a build that lost its lease removes only its own settings, never those of the build that took the course over.
      */
     static final String BUILD_SETTINGS = "hyperion-quiz-pool-build-plan-settings";
 
@@ -248,7 +249,7 @@ public class HyperionQuizQuestionPoolBuildService {
 
     private final DistributedMap<Long, String> buildLeases;
 
-    private final DistributedMap<Long, HyperionCourseSettings> buildSettings;
+    private final DistributedMap<String, HyperionCourseSettings> buildSettings;
 
     private final DistributedMap<String, Boolean> cancelRequests;
 
@@ -457,7 +458,7 @@ public class HyperionQuizQuestionPoolBuildService {
      */
     public void release(long courseId, String leaseToken) {
         if (leaseToken.equals(buildLeases.get(courseId))) {
-            buildSettings.remove(courseId);
+            buildSettings.remove(leaseToken);
             cancelRequests.remove(leaseToken);
             buildLeases.remove(courseId, leaseToken);
         }
@@ -481,7 +482,8 @@ public class HyperionQuizQuestionPoolBuildService {
      */
     @Nullable
     public HyperionCourseSettings settingsOfRunningBuild(long courseId) {
-        return isRunning(courseId) ? buildSettings.get(courseId) : null;
+        String leaseToken = buildLeases.get(courseId);
+        return leaseToken == null ? null : buildSettings.get(leaseToken);
     }
 
     /**
@@ -525,7 +527,7 @@ public class HyperionQuizQuestionPoolBuildService {
         boolean renewed = buildLeases.replace(courseId, leaseToken, leaseToken) && buildLeases.refreshTimeToLive(courseId, leaseDuration)
                 && leaseToken.equals(buildLeases.get(courseId));
         if (renewed) {
-            buildSettings.refreshTimeToLive(courseId, leaseDuration);
+            buildSettings.refreshTimeToLive(leaseToken, leaseDuration);
         }
         return renewed;
     }
@@ -575,14 +577,15 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Reconciles the course's lecture units and tops every cell of its pool up to its target with the course's stored settings, which are
-     * kept while the build runs; see {@link HyperionQuizQuestionPoolPlanService#enqueue}.
+     * kept under the build's lease while the build runs; see {@link HyperionQuizQuestionPoolPlanService#enqueue}.
      *
-     * @param course the course
+     * @param course     the course
+     * @param leaseToken the lease of the build that plans the pool, see {@link #tryStart}
      * @return the number of items created
      */
-    public int enqueue(Course course) {
+    public int enqueue(Course course, String leaseToken) {
         HyperionCourseSettings settings = settingsService.getSettings(course.getId());
-        buildSettings.put(course.getId(), settings);
+        buildSettings.put(leaseToken, settings);
         return planService.enqueue(course, settings, generationBatchSize);
     }
 
@@ -732,7 +735,7 @@ public class HyperionQuizQuestionPoolBuildService {
                     + "usable question", courseId, released, revived, retried);
         }
 
-        HyperionCourseSettings settings = Objects.requireNonNullElseGet(settingsOfRunningBuild(courseId), () -> settingsService.getSettings(courseId));
+        HyperionCourseSettings settings = Objects.requireNonNullElseGet(buildSettings.get(leaseToken), () -> settingsService.getSettings(courseId));
         // A unit of work can make several model calls: the screening and the figure descriptions that prepare a unit's material, a repeated
         // generation call, a length repair and the repair of an unreadable answer. The build renews its lease after each of them. Once a renewal
         // fails, another build may hold the course: no further model call starts, and the build writes nothing more to the course's items, so the

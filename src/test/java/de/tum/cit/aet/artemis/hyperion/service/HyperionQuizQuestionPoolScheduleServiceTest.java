@@ -145,8 +145,8 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         when(courseRepository.findById(3L)).thenReturn(Optional.of(ended));
         when(courseRepository.findById(4L)).thenReturn(Optional.of(openEnded));
         when(buildService.tryStart(anyLong())).thenReturn("lease");
-        when(buildService.enqueue(running)).thenReturn(12);
-        when(buildService.enqueue(openEnded)).thenReturn(0);
+        when(buildService.enqueue(running, "lease")).thenReturn(12);
+        when(buildService.enqueue(openEnded, "lease")).thenReturn(0);
         when(buildService.recordStart(any(), any(), anyInt())).thenAnswer(invocation -> {
             QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
             build.setId(((Course) invocation.getArgument(0)).getId() * 10);
@@ -194,12 +194,12 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         when(courseRepository.findById(2L)).thenReturn(Optional.of(second));
         when(buildService.tryStart(1L)).thenReturn(null);
         when(buildService.tryStart(2L)).thenReturn("lease");
-        when(buildService.enqueue(second)).thenThrow(new IllegalStateException("no material"));
+        when(buildService.enqueue(second, "lease")).thenThrow(new IllegalStateException("no material"));
 
         int built = scheduler.buildEnabledPools(now, openDeadline);
 
         assertThat(built).isZero();
-        verify(buildService, never()).enqueue(first);
+        verify(buildService, never()).enqueue(eq(first), any());
         verify(buildService).release(2L, "lease");
         verify(buildService, never()).buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt());
     }
@@ -334,8 +334,8 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         order.verify(buildService).buildAndRelease(1L, null, 1L, "lease", openDeadline, 12);
         order.verify(buildService).buildAndRelease(2L, null, 2L, "lease", openDeadline, 12);
         order.verify(buildService, times(2)).buildAndRelease(1L, null, 1L, "lease", openDeadline, 12);
-        verify(buildService, times(3)).enqueue(large);
-        verify(buildService, times(1)).enqueue(small);
+        verify(buildService, times(3)).enqueue(eq(large), any());
+        verify(buildService, times(1)).enqueue(eq(small), any());
     }
 
     @Test

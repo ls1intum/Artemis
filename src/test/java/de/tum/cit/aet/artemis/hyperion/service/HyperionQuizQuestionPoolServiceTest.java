@@ -145,7 +145,7 @@ class HyperionQuizQuestionPoolServiceTest {
     @Test
     void startBuild_enqueuesRecordsAndDispatchesWhenTheLeaseIsFree() {
         when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course)).thenReturn(12);
+        when(buildService.enqueue(course, "lease")).thenReturn(12);
         QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
         build.setId(3L);
         when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
@@ -162,7 +162,7 @@ class HyperionQuizQuestionPoolServiceTest {
 
         assertThatThrownBy(() -> service.startBuild(course, 7L)).isInstanceOf(ServiceUnavailableAlertException.class).hasMessageContaining("no LLM presets assigned");
         verify(buildService, never()).tryStart(anyLong());
-        verify(buildService, never()).enqueue(course);
+        verify(buildService, never()).enqueue(eq(course), any());
     }
 
     @Test
@@ -172,14 +172,14 @@ class HyperionQuizQuestionPoolServiceTest {
         QuizQuestionPoolBuildStartDTO result = service.startBuild(course, 7L);
 
         assertThat(result).isEqualTo(new QuizQuestionPoolBuildStartDTO(false, 0));
-        verify(buildService, never()).enqueue(course);
+        verify(buildService, never()).enqueue(eq(course), any());
         verify(taskService, never()).runBuildAsync(eq(5L), eq(7L), anyLong(), any());
     }
 
     @Test
     void startBuild_freesTheSlotWhenDispatchFails() {
         when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course)).thenReturn(12);
+        when(buildService.enqueue(course, "lease")).thenReturn(12);
         QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
         build.setId(3L);
         when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
@@ -195,7 +195,7 @@ class HyperionQuizQuestionPoolServiceTest {
     @Test
     void startBuild_freesTheSlotAndKeepsTheDispatchFailureWhenRecordingItFails() {
         when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course)).thenReturn(12);
+        when(buildService.enqueue(course, "lease")).thenReturn(12);
         QuizQuestionPoolBuild build = new QuizQuestionPoolBuild();
         build.setId(3L);
         when(buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, 12)).thenReturn(build);
@@ -212,7 +212,7 @@ class HyperionQuizQuestionPoolServiceTest {
     @Test
     void startBuild_freesTheSlotWhenEnqueuingFails() {
         when(buildService.tryStart(5L)).thenReturn("lease");
-        when(buildService.enqueue(course)).thenThrow(new IllegalStateException("no competencies"));
+        when(buildService.enqueue(course, "lease")).thenThrow(new IllegalStateException("no competencies"));
 
         assertThatThrownBy(() -> service.startBuild(course, 7L)).isInstanceOf(IllegalStateException.class);
 

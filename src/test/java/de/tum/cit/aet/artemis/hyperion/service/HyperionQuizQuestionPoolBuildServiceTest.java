@@ -167,7 +167,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
 
     private LocalMap<Long, String> leases;
 
-    private LocalMap<Long, HyperionCourseSettings> buildSettings;
+    private LocalMap<String, HyperionCourseSettings> buildSettings;
 
     private LocalMap<String, Boolean> cancellations;
 
@@ -302,7 +302,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 10, 9)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         // 12 slides at one question each round up to two calls of eight
         ArgumentCaptor<List<QuizQuestionPoolItem>> saved = ArgumentCaptor.captor();
@@ -320,7 +320,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(2, 11)));
 
         // two items are left of a cell whose others were deleted one by one, so the new ones take the indices above the highest
-        assertThat(service.enqueue(course)).isEqualTo(UNIT_SLIDES - 2);
+        assertThat(service.enqueue(course, "lease")).isEqualTo(UNIT_SLIDES - 2);
         ArgumentCaptor<List<QuizQuestionPoolItem>> saved = ArgumentCaptor.captor();
         verify(itemRepository).saveAll(saved.capture());
         assertThat(saved.getValue()).extracting(QuizQuestionPoolItem::getItemIndex).containsExactlyElementsOf(IntStream.range(12, 10 + UNIT_SLIDES).boxed().toList());
@@ -335,7 +335,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.slideCount(unit)).thenReturn(new SlideCount(3, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         ArgumentCaptor<List<QuizQuestionPoolItem>> saved = ArgumentCaptor.captor();
         verify(itemRepository).saveAll(saved.capture());
@@ -362,7 +362,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 7, 7)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         ArgumentCaptor<List<QuizQuestionPoolItem>> saved = ArgumentCaptor.captor();
         verify(itemRepository).saveAll(saved.capture());
@@ -432,10 +432,10 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(settingsService.getSettings(5L)).thenReturn(settings);
         String leaseToken = service.tryStart(5L);
 
-        service.enqueue(course);
+        service.enqueue(course, leaseToken);
 
         assertThat(service.settingsOfRunningBuild(5L)).isEqualTo(settings);
-        assertThat(remainingLifetime(buildSettings, 5L)).isGreaterThan(LEASE_DURATION.minusMinutes(1)).isLessThanOrEqualTo(LEASE_DURATION);
+        assertThat(remainingLifetime(buildSettings, leaseToken)).isGreaterThan(LEASE_DURATION.minusMinutes(1)).isLessThanOrEqualTo(LEASE_DURATION);
         assertThat(service.settingsOfRunningBuild(6L)).isNull();
         service.release(5L, leaseToken);
         assertThat(service.settingsOfRunningBuild(5L)).isNull();
@@ -712,13 +712,29 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         String expired = service.tryStart(5L);
         leases.remove(5L);
         String later = service.tryStart(5L);
-        buildSettings.put(5L, HyperionCourseSettings.defaultSettings());
+        buildSettings.put(later, HyperionCourseSettings.defaultSettings());
         service.requestCancel(5L);
 
         service.release(5L, expired);
 
-        assertThat(buildSettings.get(5L)).isEqualTo(HyperionCourseSettings.defaultSettings());
+        assertThat(buildSettings.get(later)).isEqualTo(HyperionCourseSettings.defaultSettings());
+        assertThat(service.settingsOfRunningBuild(5L)).isEqualTo(HyperionCourseSettings.defaultSettings());
         assertThat(cancellations.get(later)).isTrue();
+    }
+
+    @Test
+    void release_removesOnlyTheSettingsOfItsOwnBuildWhenTheLeaseChangesHandsDuringTheRelease() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        String expired = service.tryStart(5L);
+        buildSettings.put(expired, new HyperionCourseSettings(false, 30, false, 10, 1, 4, 20, 50, 30, false, false));
+        buildSettings.put("other-node/replacement", HyperionCourseSettings.defaultSettings());
+
+        // the lease of the stalled build still names it when the release checks it, and another build takes the course afterwards
+        service.release(5L, expired);
+        leases.put(5L, "other-node/replacement");
+
+        assertThat(buildSettings.get(expired)).isNull();
+        assertThat(service.settingsOfRunningBuild(5L)).isEqualTo(HyperionCourseSettings.defaultSettings());
     }
 
     @Test
@@ -1615,7 +1631,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         /** Runs one build as the pool page starts it: it plans the missing items with the current settings, then works the pool. */
         private HyperionQuizQuestionPoolBuildService.BuildOutcome build() {
             String leaseToken = service.tryStart(5L);
-            service.enqueue(course);
+            service.enqueue(course, leaseToken);
             HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
             service.release(5L, leaseToken);
             return outcome;
@@ -2094,15 +2110,15 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void tryStart_takesOverTheCourseOnceTheLeaseOfACrashedBuildExpired() {
         HyperionQuizQuestionPoolBuildService service = service();
         String crashed = service.tryStart(5L);
-        buildSettings.put(5L, HyperionCourseSettings.defaultSettings(), LEASE_DURATION);
+        buildSettings.put(crashed, HyperionCourseSettings.defaultSettings(), LEASE_DURATION);
         // The node of the build crashes and renews nothing any more, so the store lets the rest of the lifetime run out.
         leases.refreshTimeToLive(5L, Duration.ofMillis(1));
-        buildSettings.refreshTimeToLive(5L, Duration.ofMillis(1));
+        buildSettings.refreshTimeToLive(crashed, Duration.ofMillis(1));
 
         await().atMost(Duration.ofSeconds(5)).until(() -> !service.isRunning(5L));
 
         assertThat(service.settingsOfRunningBuild(5L)).isNull();
-        assertThat(buildSettings.get(5L)).isNull();
+        assertThat(buildSettings.get(crashed)).isNull();
         assertThat(service.requestCancel(5L)).isFalse();
         assertThat(service.renewLease(5L, crashed)).as("an expired lease").isFalse();
         String leaseToken = service.tryStart(5L);
@@ -2128,14 +2144,14 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void renewLease_givesTheLeaseAndTheSettingsOfTheBuildTheirFullLifetimeAgain() {
         HyperionQuizQuestionPoolBuildService service = service();
         String leaseToken = service.tryStart(5L);
-        buildSettings.put(5L, HyperionCourseSettings.defaultSettings(), Duration.ofMinutes(1));
+        buildSettings.put(leaseToken, HyperionCourseSettings.defaultSettings(), Duration.ofMinutes(1));
         leases.refreshTimeToLive(5L, Duration.ofMinutes(1));
 
         assertThat(service.renewLease(5L, leaseToken)).isTrue();
 
         assertThat(leases.get(5L)).isEqualTo(leaseToken);
         assertThat(remainingLifetime(leases, 5L)).isGreaterThan(LEASE_DURATION.minusMinutes(1));
-        assertThat(remainingLifetime(buildSettings, 5L)).isGreaterThan(LEASE_DURATION.minusMinutes(1));
+        assertThat(remainingLifetime(buildSettings, leaseToken)).isGreaterThan(LEASE_DURATION.minusMinutes(1));
     }
 
     @Test
@@ -2196,7 +2212,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         stubCompetencyWithUnit(9L, unit, "fp-1");
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of());
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isEqualTo(UNIT_SLIDES);
         ArgumentCaptor<Collection<QuizQuestionPoolLectureUnit>> records = ArgumentCaptor.captor();
@@ -2224,7 +2240,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         QuizQuestionPoolLectureUnit record = record(4L, "fp-1", false, 40);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isEqualTo(UNIT_SLIDES);
         // the questions go first and the record last, which takes the new fingerprint and clears the earlier analysis in one statement: a failure
@@ -2243,10 +2259,10 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
         when(itemRepository.deleteAllByLectureUnit(5L, 4L)).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
 
-        assertThatThrownBy(() -> service.enqueue(course)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.enqueue(course, "lease")).isInstanceOf(IllegalStateException.class);
         // the record still names the earlier material, so the next build replaces the questions again before it records the new material
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
-        service.enqueue(course);
+        service.enqueue(course, "lease");
 
         verify(itemRepository, times(2)).deleteAllByLectureUnit(5L, 4L);
         verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
@@ -2259,7 +2275,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(settingsService.getSettings(5L)).thenReturn(HyperionCourseSettings.defaultSettings());
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false), record(6L, "fp-1", true), record(7L, null, false)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isZero();
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
@@ -2285,7 +2301,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         QuizQuestionPoolLectureUnit included = record(6L, "fp-1", false);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(excluded, included));
 
-        service.enqueue(course);
+        service.enqueue(course, "lease");
 
         ArgumentCaptor<Collection<QuizQuestionPoolLectureUnit>> inserted = ArgumentCaptor.captor();
         verify(lectureUnitRepository).saveAll(inserted.capture());
@@ -2305,7 +2321,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 20)));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(24, 23)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         // the stored 20 slides plan 24 questions, which the cell holds, although the material would count UNIT_SLIDES now
         assertThat(created).isZero();
@@ -2323,7 +2339,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(materialService.isEarlierFingerprint("fp-earlier", "fp-current")).thenReturn(true);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-earlier", false, 20)));
 
-        service.enqueue(course);
+        service.enqueue(course, "lease");
 
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
@@ -2338,7 +2354,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(List.of(cellOfUnitFour(UNIT_SLIDES, 15)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isZero();
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
@@ -2353,7 +2369,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // the PDF could not be read when the unit was first counted, and its fingerprint has not changed since
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 0)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isEqualTo(UNIT_SLIDES);
         verify(materialService).slideCount(unit);
@@ -2373,7 +2389,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-slides", false)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isEqualTo(2 * UNIT_SLIDES);
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-slides"), isNull(), any(ZonedDateTime.class));
@@ -2392,7 +2408,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         stubCompetencyWithUnit(9L, unit, "fp-1");
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", true)));
 
-        int created = service.enqueue(course);
+        int created = service.enqueue(course, "lease");
 
         assertThat(created).isZero();
         verify(itemRepository).deleteAllByLectureUnit(5L, 4L);
@@ -2765,9 +2781,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     /**
      * Returns how long the local provider keeps the entry of the key before it expires it.
      */
-    private static Duration remainingLifetime(LocalMap<Long, ?> map, long key) {
+    private static <K> Duration remainingLifetime(LocalMap<K, ?> map, K key) {
         @SuppressWarnings("unchecked")
-        Map<Long, Long> deadlines = (Map<Long, Long>) ReflectionTestUtils.getField(map, "expiryDeadlines");
+        Map<K, Long> deadlines = (Map<K, Long>) ReflectionTestUtils.getField(map, "expiryDeadlines");
         assertThat(deadlines).containsKey(key);
         return Duration.ofNanos(deadlines.get(key) - System.nanoTime());
     }

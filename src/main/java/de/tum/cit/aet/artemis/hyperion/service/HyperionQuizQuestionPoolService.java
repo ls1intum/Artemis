@@ -155,7 +155,7 @@ public class HyperionQuizQuestionPoolService {
         int enqueued;
         long buildId;
         try {
-            enqueued = buildService.enqueue(course);
+            enqueued = buildService.enqueue(course, leaseToken);
             buildId = buildService.recordStart(course, QuizQuestionPoolBuildTrigger.MANUAL, enqueued).getId();
         }
         catch (RuntimeException e) {
