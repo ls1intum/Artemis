@@ -23,7 +23,6 @@ import { ModelingEditorBottomCenterDirective } from 'app/modeling/shared/modelin
 import { ModelingEditorTopLeftDirective } from 'app/modeling/shared/modeling-editor/modeling-editor-top-left.directive';
 import { DocumentationButtonComponent, DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { PageFooterDirective } from 'app/shared-ui/page-footer/page-footer.directive';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { MarkdownEditorMonacoComponent } from 'app/editor/markdown-editor/monaco/markdown-editor-monaco.component';
@@ -84,7 +83,6 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         PresentationScoreComponent,
         GradingInstructionsDetailsComponent,
         FormFooterComponent,
-        PageFooterDirective,
         ArtemisTranslatePipe,
         ExerciseTimelineComponent,
         TumAetUiConfirmDialogComponent,

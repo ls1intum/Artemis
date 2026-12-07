@@ -45,7 +45,6 @@ import { AccountService } from 'app/core/auth/account.service';
 import { CourseExerciseGeneralSettingsComponent } from 'app/exercise/course-exercise-editor/course-exercise-general-settings.component';
 import { ExerciseAdvancedSettingsSummaryComponent } from 'app/exercise/course-exercise-editor/exercise-advanced-settings-summary.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { PageFooterDirective } from 'app/shared-ui/page-footer/page-footer.directive';
 import { CategorySelectorComponent } from 'app/exercise/category-selector/category-selector.component';
 import { DifficultyPickerComponent } from 'app/exercise/difficulty-picker/difficulty-picker.component';
 import { HelpIconComponent } from 'app/shared-ui/components/help-icon/help-icon.component';
@@ -279,7 +278,6 @@ describe('ModelingExerciseUpdateComponent', () => {
                         MockComponent(DocumentationButtonComponent),
                         MockComponent(FormStatusBarComponent),
                         MockComponent(FormFooterComponent),
-                        PageFooterDirective,
                         MockComponent(CompetencySelectionComponent),
                         ExerciseTimelineComponent,
                         StubMarkdownEditorMonacoComponent,

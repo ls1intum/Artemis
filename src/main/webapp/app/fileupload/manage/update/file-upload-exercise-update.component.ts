@@ -35,7 +35,6 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { PageFooterDirective } from 'app/shared-ui/page-footer/page-footer.directive';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
 import { TimelineStatus } from 'app/shared-ui/timeline/timeline.component';
 import { ExerciseTimelineComponent } from 'app/exercise/exercise-timeline/exercise-timeline.component';
@@ -87,7 +86,6 @@ function normalizedExtension(extension: string): string {
         PresentationScoreComponent,
         GradingInstructionsDetailsComponent,
         FormFooterComponent,
-        PageFooterDirective,
         ArtemisTranslatePipe,
         ExerciseTimelineComponent,
         ExerciseGroupDateNoticeComponent,

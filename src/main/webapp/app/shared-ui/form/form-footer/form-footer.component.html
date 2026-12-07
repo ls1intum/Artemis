@@ -3,7 +3,7 @@
         @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
             <div class="flex items-center gap-1">
                 <div
-                    class="min-w-0 max-w-full max-sm:[&_button]:h-auto! max-sm:[&_button]:max-w-full max-sm:[&_button]:whitespace-normal!"
+                    class="min-w-0 max-w-full"
                     [tumAetUiTooltip]="
                         areAuxiliaryRepositoriesValid()
                             ? undefined
@@ -26,7 +26,7 @@
     </div>
     @if (!isCreation() && !isImport()) {
         <jhi-exercise-update-notification
-            class="min-w-0 max-w-80 flex-[1_1_12rem]"
+            class="page-bottom-bar-optional min-w-20 max-w-80 flex-[1_1_12rem]"
             [notificationText]="notificationText()"
             (notificationTextChange)="notificationTextChange.emit($event)"
         />
@@ -39,7 +39,7 @@
             }
         </ul>
     }
-    <div class="ms-auto flex gap-2 text-right">
+    <div class="ms-auto flex shrink-0 gap-2 text-right">
         @if (isSaving()) {
             <tumaet-ui-tag severity="secondary" size="sm" class="self-center" data-testid="form-footer-saving"><span jhiTranslate="entity.action.saving"></span></tumaet-ui-tag>
         }
@@ -53,7 +53,7 @@
             (click)="onCancel.emit()"
         >
             <fa-icon [fixedWidth]="true" [icon]="faBan" class="sm" />
-            <span class="hidden sm:inline" jhiTranslate="entity.action.cancel"></span>
+            <span class="page-bottom-bar-label" jhiTranslate="entity.action.cancel"></span>
         </button>
         <button
             tumAetUiButton
@@ -74,7 +74,7 @@
             } @else {
                 <fa-icon [fixedWidth]="true" [icon]="faSave" class="sm" />
             }
-            <span class="hidden sm:inline" [jhiTranslate]="saveTitle()"></span>
+            <span class="page-bottom-bar-label" [jhiTranslate]="saveTitle()"></span>
         </button>
     </div>
 </div>

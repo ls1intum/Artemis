@@ -1,6 +1,5 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, OnDestroy, OnInit, inject, signal, viewChild } from '@angular/core';
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { CdkPortalOutlet } from '@angular/cdk/portal';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, RouterOutlet } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -52,7 +51,6 @@ import { IS_AT_LEAST_ADMIN } from 'app/foundation/constants/authority.constants'
 import { Subscription } from 'rxjs';
 import { convertDateFromServer } from 'app/foundation/util/date.utils';
 import { AutoOrchestrationNotificationService } from 'app/atlas/shared/services/auto-orchestration-notification.service';
-import { PageFooterService } from 'app/shared-ui/page-footer/page-footer.service';
 import { MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
 
 @Component({
@@ -62,7 +60,6 @@ import { MODULE_FEATURE_ATLASLLM } from 'app/app.constants';
     providers: [CourseConversationsService],
     imports: [
         CdkScrollable,
-        CdkPortalOutlet,
         NgClass,
         RouterOutlet,
         NgTemplateOutlet,
@@ -85,7 +82,6 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
     private readonly websocketService = inject(WebsocketService);
     private readonly accountService = inject(AccountService);
     private readonly autoOrchestrationNotificationService = inject(AutoOrchestrationNotificationService);
-    protected readonly pageFooterService = inject(PageFooterService);
 
     private autoOrchestrationCourseId?: number;
     private autoOrchestrationActive = false;
@@ -158,7 +154,6 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
     activatedComponentReference = signal<SidebarView | undefined>(undefined);
 
     override ngOnInit() {
-        this.pageFooterService.hasOutlet.set(true);
         void this.initializeCourseManagementContainerComponent();
     }
 
@@ -487,8 +482,6 @@ export class CourseManagementContainerComponent extends BaseCourseContainerCompo
 
     override ngOnDestroy() {
         super.ngOnDestroy();
-        this.pageFooterService.hasOutlet.set(false);
-        this.pageFooterService.portal.set(undefined);
         this.courseSub?.unsubscribe();
         this.progressSubscription?.unsubscribe();
         this.eventSubscriber?.unsubscribe();

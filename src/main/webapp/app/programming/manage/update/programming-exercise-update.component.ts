@@ -67,7 +67,6 @@ import { BUILD_TIME_WINDOW_ERROR_TRANSLATION_KEYS, BuildTimeWindowError, getBuil
 import { ProgrammingExerciseVersionControlComponent } from 'app/programming/manage/update/update-components/version-control/programming-exercise-version-control.component';
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
-import { PageFooterDirective } from 'app/shared-ui/page-footer/page-footer.directive';
 import { FileService } from 'app/foundation/service/file.service';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
 import { CalendarService } from 'app/calendar/shared/service/calendar.service';
@@ -122,7 +121,6 @@ const GRADING_FIELD_REASON_KEYS = new Set([
         ExerciseGroupTimelineLockComponent,
         ExerciseUpdatePlagiarismComponent,
         FormFooterComponent,
-        PageFooterDirective,
         FeatureOverlayComponent,
     ],
 })

@@ -103,27 +103,98 @@
 }
 
 /*
- * A bar at the bottom of a page, such as the save bar of an exercise. It has the frame of the title bar, so it is
- * `--title-bar-height` high, and it is rendered next to the scroll region of the shell (see `PageFooterService`), so the
- * content and its scrollbar end above it instead of running behind it.
+ * A page that owns its scrolling, with a bar at the bottom that is part of the page, such as the save bar of an exercise.
+ * The page is a column of two elements: `page-scroll-layout__content`, which scrolls, and the bar below it. The content, and
+ * its scrollbar, therefore end at the bar, which is always visible, instead of running behind a bar that sticks to the
+ * bottom of a region that scrolls as a whole.
  *
- * The line on top is a shadow rather than a border, so it adds nothing to the height of the bar. On a narrow screen the
- * controls wrap into more rows, which is why it only has a minimum height.
+ * Inside a content card (`scrollable-content`: the card of the course shell, the content of an exam) the page fills the
+ * card, so the bar sits at the bottom edge of the card and the dividers around the card stay as they are. The card stops
+ * scrolling itself then. The page is placed relative to the card rather than sized with a percentage, so it does not
+ * depend on the elements between the two. The content takes over the padding of the card, so the headline bar that sticks
+ * to the top of the content (`top: -1rem`) behaves as it did when the card scrolled.
+ *
+ * Outside of a card, for example in a test, there is no fixed height: the content takes the room it needs and the bar
+ * follows it.
+ */
+.page-scroll-layout {
+    display: flex;
+    flex-direction: column;
+}
+
+.page-scroll-layout__content {
+    /* The containing block of the positioned elements of the page, so they scroll with it and do not enlarge the card. */
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem;
+}
+
+.scrollable-content:has(.page-scroll-layout) {
+    position: relative;
+    overflow: hidden;
+}
+
+.scrollable-content:has(.page-scroll-layout) .page-scroll-layout {
+    position: absolute;
+    inset: 0;
+}
+
+/*
+ * The bar at the bottom of a page, such as the save bar of an exercise. It is `--title-bar-height` high, like the title bars,
+ * and the line on top is a shadow rather than a border, so it adds nothing to the height.
+ *
+ * It always stays on one line. Below the widths in the container queries underneath, the labels of its controls give way
+ * first (`page-bottom-bar-label`), then the controls that are optional (`page-bottom-bar-optional`), so what is left
+ * always fits. The bar is the size container of those queries, so they follow the width the bar has, not the viewport.
  */
 .page-bottom-bar {
     display: flex;
     flex: none;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    column-gap: 1.5rem;
-    row-gap: 0.25rem;
+    column-gap: 0.75rem;
     box-sizing: border-box;
     min-height: var(--title-bar-height);
     padding: var(--title-bar-padding-block) 1rem;
+    overflow: hidden;
     background: var(--update-footer-background);
-    box-shadow:
-        inset 0 1px 0 var(--border-color),
-        0 -2px 8px color-mix(in srgb, var(--body-color) 8%, transparent);
+    box-shadow: inset 0 1px 0 var(--border-color);
+    white-space: nowrap;
+    container: page-bottom-bar / inline-size;
+}
+
+/* The label of the switch button is a plain button title, so it is reached through its class. */
+.page-bottom-bar .jhi-btn__title {
+    margin-inline-start: 0.25rem;
+}
+
+/*
+ * Labels give way to icons. They are hidden the accessible way, not with `display: none`, so an icon-only button keeps its
+ * name for screen readers and for tests that query by role.
+ */
+@container page-bottom-bar (max-width: 42rem) {
+    .page-bottom-bar .page-bottom-bar-label,
+    .page-bottom-bar .jhi-btn__title {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/*
+ * Controls that are optional leave a phone-sized bar. The class is repeated to outrank the `display` of a component host,
+ * which Angular compiles to a tag plus an attribute.
+ */
+@container page-bottom-bar (max-width: 26rem) {
+    /* stylelint-disable-next-line no-duplicate-selectors */
+    .page-bottom-bar-optional.page-bottom-bar-optional {
+        display: none;
+    }
 }
 
 /*
