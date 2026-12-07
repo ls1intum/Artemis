@@ -36,6 +36,7 @@ describe('QuizQuestionPoolItemComponent', () => {
                 onFigureDescription: false,
                 testedPages: [],
                 updatedAt: '2026-10-13T10:00:00Z',
+                version: 2,
                 ...changes,
             },
             index: 2,

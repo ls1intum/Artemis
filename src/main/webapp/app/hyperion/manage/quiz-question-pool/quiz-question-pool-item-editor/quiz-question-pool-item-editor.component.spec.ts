@@ -43,6 +43,7 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
             onFigureDescription: false,
             testedPages: [],
             updatedAt: '2026-12-06T10:00:00Z',
+            version: 2,
         };
     }
 
@@ -117,7 +118,7 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
         expect(editQuestion).not.toHaveBeenCalled();
     });
 
-    it('should save the edit with one correct option of a single-choice question and hand the stored question on', async () => {
+    it('should save the edit on the version of the question it opened with, with one correct option of a single-choice question, and hand the stored question on', async () => {
         await setup();
         const stored: PoolQuestion = { ...poolQuestion(), editedAt: '2026-12-06T12:00:00Z' };
         editQuestion.mockReturnValue(of(stored));
@@ -140,6 +141,7 @@ describe('QuizQuestionPoolItemEditorComponent', () => {
                 { text: 'It defines a method', correct: false, explanation: 'That is a declaration.' },
                 { text: 'It imports a package', correct: false, explanation: undefined },
             ],
+            version: 2,
         });
         expect(saved).toHaveBeenCalledWith(stored);
     });

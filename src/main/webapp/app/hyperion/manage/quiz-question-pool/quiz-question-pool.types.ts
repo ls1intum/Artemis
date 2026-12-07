@@ -22,6 +22,8 @@ export interface PoolQuestion {
     generatorModel?: string;
     judgeModel?: string;
     updatedAt: string;
+    /** The version of the item, which an edit names, so that the server refuses the edit of a question that changed since it was loaded. */
+    version: number;
     /** When an instructor last edited the question; absent while the question is as generated. The question shown is the edited one. */
     editedAt?: string;
     /**
@@ -51,6 +53,8 @@ export interface PoolQuestionEdit {
     questionText: string;
     options: PoolOptionEdit[];
     explanation?: string;
+    /** The version of the question the edit was made on; the server refuses the edit when the question changed since. */
+    version: number;
 }
 
 export interface PoolProgress {

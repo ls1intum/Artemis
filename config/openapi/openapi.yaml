@@ -7617,8 +7617,11 @@ components:
         slidesVersion: {type: integer, format: int32, description: 'The version of
             the lecture unit''s stored PDF, present when the question tests pages
             of it'}
+        version: {type: integer, format: int64, description: 'The version of the item,
+            which an edit names, so that the edit of a question that changed since
+            it was loaded is refused'}
       required: [competencies, difficulty, id, language, lectureUnitId, questionType,
-        reviewState, testedPages, updatedAt]
+        reviewState, testedPages, updatedAt, version]
     QuizQuestionPoolEdit:
       type: object
       description: An instructor's edit of one quiz question pool item; the question
@@ -7631,7 +7634,10 @@ components:
           description: The answer options in the order the question shows them
           items: {$ref: '#/components/schemas/QuizQuestionPoolEditOption'}
         explanation: {type: string, description: Explanation of the question}
-      required: [options, questionText, title]
+        version: {type: integer, format: int64, description: 'The version of the item
+            the edit was made on, as the item named it; the edit is refused when the
+            item changed since'}
+      required: [options, questionText, title, version]
     QuizQuestionPoolEditOption:
       type: object
       description: One answer option of an instructor's edit of a quiz question pool

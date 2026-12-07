@@ -29,6 +29,7 @@ describe('QuizQuestionPoolSlideDialogComponent', () => {
             reviewState: 'PENDING',
             onFigureDescription: false,
             updatedAt: '2026-12-06T10:00:00Z',
+            version: 2,
             lectureId: 3,
             lectureTitle: 'Lecture 3',
             testedPages: [50],

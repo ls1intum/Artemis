@@ -37,5 +37,6 @@ public record QuizQuestionPoolItemDTO(@NotNull @Schema(description = "Id of the 
         @Schema(description = "Title of the lecture of the question's lecture unit") @Nullable String lectureTitle,
         @NotNull @Schema(description = "The pages of the lecture unit's PDF that the question tests, from 1, ascending; absent for a text unit or a unit without a stored PDF") List<Integer> testedPages,
         @Schema(description = "The link of the lecture unit's stored PDF, present when the question tests pages of it") @Nullable String slidesLink,
-        @Schema(description = "The version of the lecture unit's stored PDF, present when the question tests pages of it") @Nullable Integer slidesVersion) {
+        @Schema(description = "The version of the lecture unit's stored PDF, present when the question tests pages of it") @Nullable Integer slidesVersion,
+        @NotNull @Schema(description = "The version of the item, which an edit names, so that the edit of a question that changed since it was loaded is refused") Long version) {
 }

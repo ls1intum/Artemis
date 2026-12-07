@@ -22,4 +22,6 @@ export interface QuizQuestionPoolEdit {
     options: Array<QuizQuestionPoolEditOption>;
     /** Explanation of the question */
     explanation?: string;
+    /** The version of the item the edit was made on, as the item named it; the edit is refused when the item changed since */
+    version: number;
 }

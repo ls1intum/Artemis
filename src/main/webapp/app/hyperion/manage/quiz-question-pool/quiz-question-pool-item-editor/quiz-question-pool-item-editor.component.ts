@@ -59,8 +59,8 @@ interface EditError {
  * Edits one pool question the filter accepted in place of the question: its title, its text in the Markdown editor, the text, correctness and
  * explanation of every option, and the question's explanation in the Markdown editor. The question keeps its type: a single-choice question marks one option correct with radio
  * buttons, a multiple-choice question any number with checkboxes, and the server checks the count against the course's range. The editor
- * starts from the question shown when it opens and saves through the server, which runs the checks of a generated question; a refusal is
- * shown at the form.
+ * starts from the question shown when it opens and saves through the server, which runs the checks of a generated question and refuses an
+ * edit of a question that changed since it was loaded; a refusal is shown at the form.
  */
 @Component({
     selector: 'jhi-quiz-question-pool-item-editor',
@@ -115,6 +115,7 @@ export class QuizQuestionPoolItemEditorComponent implements OnInit {
         questionText: this.questionText(),
         explanation: this.explanation().trim() ? this.explanation() : undefined,
         options: this.options().map((option) => ({ text: option.text, correct: option.correct, explanation: option.explanation?.trim() ? option.explanation : undefined })),
+        version: this.question().version,
     }));
     /** Whether the title, the text and every option have a text; the server checks everything else. */
     readonly complete = computed(() => !!this.title().trim() && !!this.questionText().trim() && this.options().every((option) => !!option.text.trim()));

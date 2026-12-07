@@ -324,6 +324,7 @@ export class QuizQuestionPoolService {
             generatorModel: item.generatorModel ?? undefined,
             judgeModel: item.judgeModel ?? undefined,
             updatedAt: item.updatedAt,
+            version: item.version,
             editedAt: item.editedAt ?? undefined,
             materialChanged: !!item.materialChanged,
             lectureId: item.lectureId ?? undefined,

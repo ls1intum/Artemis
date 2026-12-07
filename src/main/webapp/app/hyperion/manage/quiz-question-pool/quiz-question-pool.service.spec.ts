@@ -33,6 +33,7 @@ describe('QuizQuestionPoolService', () => {
         reviewState: 'PENDING',
         question: { type: 'single-choice', title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }, { text: 'B' }] },
         updatedAt: '2026-10-13T10:00:00Z',
+        version: 2,
     };
 
     /** Subscribes to the call, answers the one request it sends to the given method and path of the pool, and returns what the call emitted and the request. */
@@ -83,6 +84,7 @@ describe('QuizQuestionPoolService', () => {
         ]);
         expect(result!.items[0].lectureUnitId).toBe(4);
         expect(result!.items[0].lectureUnitName).toBe('Arrays in Java');
+        expect(result!.items[0].version).toBe(2);
     });
 
     it('should pass the competency and lecture unit filters and the page as query parameters, each selected id once and no empty filter', () => {
@@ -328,14 +330,15 @@ describe('QuizQuestionPoolService', () => {
         expect(review.value!.id).toBe(11);
     });
 
-    it('should send an edit without the error alert and map the edited item', () => {
-        const edit = { title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }], explanation: 'Because.' };
-        const response = call(service.editQuestion(7, 11, edit), 'PUT', '/questions/11', { ...item, editedAt: '2026-12-06T12:00:00Z' });
+    it('should send an edit with the version it was made on without the error alert and map the edited item', () => {
+        const edit = { title: 'Q', questionText: 'Q?', options: [{ text: 'A', correct: true }], explanation: 'Because.', version: 2 };
+        const response = call(service.editQuestion(7, 11, edit), 'PUT', '/questions/11', { ...item, editedAt: '2026-12-06T12:00:00Z', version: 3 });
 
         expect(response.request.body).toEqual(edit);
         expect(response.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
         expect(response.value!.editedAt).toBe('2026-12-06T12:00:00Z');
         expect(response.value!.materialChanged).toBe(false);
+        expect(response.value!.version).toBe(3);
     });
 
     it('should revert an edit without the error alert and map the restored item', () => {

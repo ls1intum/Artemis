@@ -563,8 +563,10 @@ public class HyperionQuizQuestionPoolService {
      * Replaces a question the filter accepted, in use or excluded, with an instructor's edit, which practice, quiz draws and quiz creation use
      * from then on. The question keeps its type, its tested lines and its competencies, and must pass the checks of a generated question
      * ({@link HyperionQuizQuestionChecks#defectOf}) with the course's range of correct options for a multiple-choice question; neither the filter
-     * nor the check of the option lengths judges an instructor's edit. The first edit keeps the question as generated and accepted, so that the
-     * edit can be reverted. An edit is written against the current material, so it clears the mark that the question was written for earlier
+     * nor the check of the option lengths judges an instructor's edit. The edit names the version of the item it was made on, and an edit of an
+     * item that changed since, such as by another instructor's edit, is refused, so that it overwrites nothing it did not show. The first edit
+     * keeps the question as generated and accepted, so that the edit can be reverted. An edit is written against the current material, so it clears the mark that the question was
+     * written for earlier
      * material. An edit that changes nothing leaves the question as it is. Pool questions carry no hints, and the edit has none.
      *
      * @param courseId   the course the question must belong to
@@ -574,10 +576,13 @@ public class HyperionQuizQuestionPoolService {
      * @throws EntityNotFoundException  if no such item exists in the course
      * @throws BadRequestAlertException if the filter has not accepted the question, or the edited question fails a check, which the error names
      *                                      as {@code defect} with the course's range of correct options
-     * @throws ConflictException        if another write changed the item while the edit was checked
+     * @throws ConflictException        if the item changed since the version the edit was made on, also while the edit was checked
      */
     public QuizQuestionPoolItemDTO editQuestion(long courseId, long questionId, QuizQuestionPoolEditDTO edit) {
         QuizQuestionPoolItem item = findItemOfCourse(courseId, questionId);
+        if (!item.getVersion().equals(edit.version())) {
+            throw new ConflictException("The question changed since it was loaded", "QuizQuestionPool", "questionChanged");
+        }
         GeneratedQuizQuestionDTO current = item.getQuestion();
         if (item.getState() != QuizQuestionPoolItemState.FILTERED || !Boolean.TRUE.equals(item.getAccepted()) || current == null) {
             throw new BadRequestAlertException("Only questions the filter accepted can be edited", "QuizQuestionPool", "notAccepted");
@@ -595,7 +600,7 @@ public class HyperionQuizQuestionPoolService {
             return toDTO(courseId, item);
         }
         GeneratedQuizQuestionDTO original = item.getOriginalQuestion() != null ? item.getOriginalQuestion() : current;
-        if (itemRepository.updateEditedQuestion(questionId, item.getVersion(), edited, original, ZonedDateTime.now()) == 0) {
+        if (itemRepository.updateEditedQuestion(questionId, edit.version(), edited, original, ZonedDateTime.now()) == 0) {
             throw new ConflictException("The question changed while it was edited", "QuizQuestionPool", "questionChanged");
         }
         log.info("Quiz question pool of course [{}]: {} edited question [{}]", courseId, currentUser(), questionId);
@@ -774,7 +779,7 @@ public class HyperionQuizQuestionPoolService {
         return new QuizQuestionPoolItemDTO(item.getId(), competencies, item.getLectureUnitId(), unit.name(), item.getLanguage(), item.getQuestionType(), item.getDifficulty(),
                 item.getReviewState(), isOnFigureDescription(item), question, item.getGeneratorModel(), item.getJudgeModel(), item.getUpdatedAt(), item.getEditedAt(),
                 item.isMaterialChanged(), unit.lectureId(), unit.lectureTitle(), testedPages, testedPages.isEmpty() ? null : unit.slidesLink(),
-                testedPages.isEmpty() ? null : unit.slidesVersion());
+                testedPages.isEmpty() ? null : unit.slidesVersion(), item.getVersion());
     }
 
     /**

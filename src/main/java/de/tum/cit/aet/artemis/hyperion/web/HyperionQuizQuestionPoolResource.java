@@ -301,9 +301,9 @@ public class HyperionQuizQuestionPoolResource {
      *
      * @param courseId   the id of the course
      * @param questionId the id of the pool item
-     * @param edit       the edited title, text, options and explanations
+     * @param edit       the edited title, text, options and explanations, with the version of the item the edit was made on
      * @return the updated item; 400 when the filter has not accepted the question or the edited question fails a check, 409 when the item
-     *         changed meanwhile
+     *         changed since the version the edit was made on
      */
     @EnforceAtLeastEditorInCourse
     @PutMapping("courses/{courseId}/quiz-question-pool/questions/{questionId}")

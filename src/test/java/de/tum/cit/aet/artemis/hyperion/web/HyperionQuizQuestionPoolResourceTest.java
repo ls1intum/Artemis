@@ -205,6 +205,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
     /** The question text of {@link #edit}. */
     private static final String EDITED_TEXT = "Which statement about a `while` loop holds?";
 
+    /** The version an edit names until {@link #putEdit} or {@link #expectDefect} sends it on the version of the item that is stored then. */
+    private static final long ANY_VERSION = -1L;
+
     /** The option texts of {@link #edit}, which pass the checks of a generated question. */
     private static final List<String> EDITED_OPTIONS = List.of("It repeats its body while its condition holds", "It runs its body exactly once",
             "It checks its condition only after the last run", "It needs a recursive call to repeat");
@@ -1629,13 +1632,37 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         List<QuizQuestionPoolEditOptionDTO> sameOptions = generated.options().stream()
                 .map(option -> new QuizQuestionPoolEditOptionDTO(option.text(), option.correct(), option.explanation())).toList();
 
-        QuizQuestionPoolItemDTO unchanged = putEdit(item.getId(), new QuizQuestionPoolEditDTO(generated.title(), generated.questionText(), sameOptions, generated.explanation()));
+        QuizQuestionPoolItemDTO unchanged = putEdit(item.getId(),
+                new QuizQuestionPoolEditDTO(generated.title(), generated.questionText(), sameOptions, generated.explanation(), ANY_VERSION));
         assertThat(unchanged.editedAt()).isNull();
         assertThat(itemRepository.findByIdElseThrow(item.getId()).getOriginalQuestion()).isNull();
 
         QuizQuestionPoolItemDTO edited = putEdit(item.getId(), edit("While loops", 0));
         assertThat(edited.reviewState()).isEqualTo(QuizQuestionReviewState.EXCLUDED);
         assertThat(edited.editedAt()).isNotNull();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "editor1", roles = "USER")
+    void shouldRefuseAnEditMadeOnAVersionOfTheQuestionThatChangedSince() throws Exception {
+        userUtilService.changeUser(TEST_PREFIX + "editor1");
+        QuizQuestionPoolItem item = saveAcceptedQuestion(SINGLE_CHOICE, QuizQuestionReviewState.PENDING);
+        // two editors load the question; the first one saves an edit
+        long loaded = itemRepository.findByIdElseThrow(item.getId()).getVersion();
+        QuizQuestionPoolItemDTO first = putEdit(item.getId(), edit("While loops", 0));
+        assertThat(first.version()).isGreaterThan(loaded);
+
+        QuizQuestionPoolEditDTO stale = edit("Do-while loops", 1);
+        request.performMvcRequest(put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(new QuizQuestionPoolEditDTO(stale.title(), stale.questionText(), stale.options(), stale.explanation(), loaded))))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.errorKey").value("questionChanged"));
+
+        assertThat(itemRepository.findByIdElseThrow(item.getId()).getQuestion().title()).isEqualTo("While loops");
+        // an edit on the version the first edit returned is saved
+        QuizQuestionPoolEditDTO next = edit("Do-while loops", 1);
+        assertThat(request.putWithResponseBody(questionPath(item.getId()),
+                new QuizQuestionPoolEditDTO(next.title(), next.questionText(), next.options(), next.explanation(), first.version()), QuizQuestionPoolItemDTO.class, HttpStatus.OK)
+                .question().title()).isEqualTo("Do-while loops");
     }
 
     @Test
@@ -1650,13 +1677,15 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
         expectDefect(single, edit("While loops", 0, 1), "CORRECT_COUNT");
         expectDefect(single, edit(" ", 0), "BLANK_TEXT");
-        expectDefect(single, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT, options.subList(0, 3), null), "OPTION_COUNT");
+        expectDefect(single, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT, options.subList(0, 3), null, ANY_VERSION), "OPTION_COUNT");
         expectDefect(single,
                 new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT,
-                        List.of(options.get(0), options.get(1), options.get(2), new QuizQuestionPoolEditOptionDTO(options.get(1).text() + ".", false, null)), null),
+                        List.of(options.get(0), options.get(1), options.get(2), new QuizQuestionPoolEditOptionDTO(options.get(1).text() + ".", false, null)), null, ANY_VERSION),
                 "DUPLICATE_OPTIONS");
-        expectDefect(single, new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT,
-                List.of(options.get(0), options.get(1), options.get(2), new QuizQuestionPoolEditOptionDTO("All of the above", false, null)), null), "BANNED_CONSTRUCTION");
+        expectDefect(single,
+                new QuizQuestionPoolEditDTO("While loops", EDITED_TEXT,
+                        List.of(options.get(0), options.get(1), options.get(2), new QuizQuestionPoolEditOptionDTO("All of the above", false, null)), null, ANY_VERSION),
+                "BANNED_CONSTRUCTION");
         // the course asks for two or three correct options in a multiple-choice question
         expectDefect(multiple, edit("While loops", 0), "CORRECT_COUNT").andExpect(jsonPath("$.params.minCorrectOptions").value(2))
                 .andExpect(jsonPath("$.params.maxCorrectOptions").value(3));
@@ -1679,8 +1708,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         QuizQuestionPoolItem pending = savePendingItem(courseId);
 
         for (QuizQuestionPoolItem item : List.of(rejected, pending)) {
-            request.performMvcRequest(put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(edit("While loops", 0))))
-                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("notAccepted"));
+            request.performMvcRequest(put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON)
+                    .content(jsonMapper.writeValueAsString(onStoredVersion(item.getId(), edit("While loops", 0))))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorKey").value("notAccepted"));
             assertThat(itemRepository.findByIdElseThrow(item.getId()).getEditedAt()).isNull();
         }
         assertThat(itemRepository.findByIdElseThrow(rejected.getId()).getQuestion().title()).isEqualTo("Question 1");
@@ -1993,7 +2023,12 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         Set<Integer> correct = IntStream.of(correctPositions).boxed().collect(Collectors.toSet());
         List<QuizQuestionPoolEditOptionDTO> options = IntStream.range(0, EDITED_OPTIONS.size())
                 .mapToObj(index -> new QuizQuestionPoolEditOptionDTO(EDITED_OPTIONS.get(index), correct.contains(index), "Explained " + index)).toList();
-        return new QuizQuestionPoolEditDTO(title, EDITED_TEXT, options, " Edited explanation. ");
+        return new QuizQuestionPoolEditDTO(title, EDITED_TEXT, options, " Edited explanation. ", ANY_VERSION);
+    }
+
+    /** The edit as made on the item as it is stored now, the version an editor that loaded the item sends. */
+    private QuizQuestionPoolEditDTO onStoredVersion(long itemId, QuizQuestionPoolEditDTO edit) {
+        return new QuizQuestionPoolEditDTO(edit.title(), edit.questionText(), edit.options(), edit.explanation(), itemRepository.findByIdElseThrow(itemId).getVersion());
     }
 
     private String questionPath(long itemId) {
@@ -2047,8 +2082,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         return request.putWithResponseBody(questionPath(itemId) + "/review", new QuizQuestionPoolReviewDTO(reviewState), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
     }
 
+    /** Saves the edit on the version of the item that is stored now. */
     private QuizQuestionPoolItemDTO putEdit(long itemId, QuizQuestionPoolEditDTO edit) throws Exception {
-        return request.putWithResponseBody(questionPath(itemId), edit, QuizQuestionPoolItemDTO.class, HttpStatus.OK);
+        return request.putWithResponseBody(questionPath(itemId), onStoredVersion(itemId, edit), QuizQuestionPoolItemDTO.class, HttpStatus.OK);
     }
 
     private QuizQuestionPoolItemDTO revert(long itemId) throws Exception {
@@ -2083,7 +2119,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     /** Sends the edit and expects it to be refused for the given defect of a generated question. */
     private ResultActions expectDefect(QuizQuestionPoolItem item, QuizQuestionPoolEditDTO edit, String defect) throws Exception {
-        return request.performMvcRequest(put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(edit)))
+        return request
+                .performMvcRequest(
+                        put(questionPath(item.getId())).contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(onStoredVersion(item.getId(), edit))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errorKey").value("invalidQuestion")).andExpect(jsonPath("$.params.defect").value(defect));
     }
 
