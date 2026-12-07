@@ -12,6 +12,7 @@ import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroup;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSchedule;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSession;
 import de.tum.cit.aet.artemis.tutorialgroup.domain.TutorialGroupSessionStatus;
+import de.tum.cit.aet.artemis.tutorialgroup.util.TutorialGroupAttendance;
 
 /**
  * REST response payload for the tutorial group overview list of a course.
@@ -27,7 +28,7 @@ public record TutorialGroupSummaryDTO(Long id, String title, @Nullable Integer c
         Boolean isOnline, @Nullable TutorialGroupSummaryScheduleDTO tutorialGroupSchedule, @Nullable List<TutorialGroupSummarySessionDTO> tutorialGroupSessions,
         @Nullable ChannelDTO channel, @Nullable Boolean isUserRegistered, @Nullable Boolean isUserTutor, @Nullable Integer numberOfRegisteredUsers,
         @Nullable Boolean capacityReached, @Nullable String teachingAssistantName, @Nullable Long teachingAssistantId, @Nullable String teachingAssistantImageUrl,
-        @Nullable String courseTitle, @Nullable TutorialGroupSummarySessionDTO nextSession, @Nullable Integer averageAttendance) {
+        @Nullable String courseTitle, @Nullable TutorialGroupSummarySessionDTO nextSession, @Nullable Double averageAttendance, @Nullable Integer attendancePercentage) {
 
     /**
      * Builds a {@link TutorialGroupSummaryDTO} from a tutorial group entity enriched with summary information.
@@ -40,7 +41,8 @@ public record TutorialGroupSummaryDTO(Long id, String title, @Nullable Integer c
                 tutorialGroup.getAdditionalInformation(), tutorialGroup.getIsOnline(), TutorialGroupSummaryScheduleDTO.from(tutorialGroup.getTutorialGroupSchedule()), null,
                 tutorialGroup.getChannel(), tutorialGroup.getIsUserRegistered(), tutorialGroup.getIsUserTutor(), tutorialGroup.getNumberOfRegisteredUsers(),
                 tutorialGroup.getCapacityReached(), tutorialGroup.getTeachingAssistantName(), tutorialGroup.getTeachingAssistantId(), tutorialGroup.getTeachingAssistantImageUrl(),
-                tutorialGroup.getCourseTitle(), TutorialGroupSummarySessionDTO.from(tutorialGroup.getNextSession()), tutorialGroup.getAverageAttendance());
+                tutorialGroup.getCourseTitle(), TutorialGroupSummarySessionDTO.from(tutorialGroup.getNextSession()), tutorialGroup.getAverageAttendance(),
+                TutorialGroupAttendance.percentage(tutorialGroup.getAverageAttendance(), tutorialGroup.getCapacity()));
     }
 
     /**

@@ -1653,6 +1653,42 @@ class RepositoryIntegrationTest extends AbstractProgrammingIntegrationLocalCILoc
         testCommitChanges();
     }
 
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testSaveFilesInPracticeMode_afterCourseEnd_isForbiddenForTheOwnerAndInstructors() throws Exception {
+        programmingExercise.setDueDate(ZonedDateTime.now().minusHours(1));
+        programmingExercise.setBuildAndTestStudentSubmissionsAfterDueDate(null);
+        programmingExerciseRepository.save(programmingExercise);
+        participation.setPracticeMode(true);
+        studentParticipationRepository.save(participation);
+        String url = participationsBaseUrl + participation.getId() + "/repository/files?commit=false";
+
+        request.put(url, getFileSubmissions("beforeCourseEnd"), HttpStatus.OK);
+
+        course.setEndDate(ZonedDateTime.now().minusMinutes(1));
+        courseRepository.save(course);
+
+        request.put(url, getFileSubmissions("afterCourseEnd"), HttpStatus.FORBIDDEN);
+        userUtilService.changeUser(TEST_PREFIX + "instructor1");
+        request.put(url, getFileSubmissions("afterCourseEnd"), HttpStatus.FORBIDDEN);
+        request.postWithoutLocation(participationsBaseUrl + participation.getId() + "/repository/reset", null, HttpStatus.FORBIDDEN, null);
+
+        // Reading is still possible, and the repository opens again as soon as the course end is extended
+        request.getMap(participationsBaseUrl + participation.getId() + "/repository/files", HttpStatus.OK, String.class, FileType.class);
+        course.setEndDate(ZonedDateTime.now().plusDays(1));
+        courseRepository.save(course);
+        request.put(url, getFileSubmissions("afterExtension"), HttpStatus.OK);
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "student1", roles = "USER")
+    void testSaveFilesOfTheGradedParticipation_afterCourseEnd_isNotAffected() throws Exception {
+        course.setEndDate(ZonedDateTime.now().minusMinutes(1));
+        courseRepository.save(course);
+
+        request.put(participationsBaseUrl + participation.getId() + "/repository/files?commit=false", getFileSubmissions("gradedWork"), HttpStatus.OK);
+    }
+
     private void assertUnchangedRepositoryStatusForForbiddenReset(boolean ensureUncommittedChanges) throws Exception {
         if (ensureUncommittedChanges) {
             userUtilService.changeUser(TEST_PREFIX + "student1");
