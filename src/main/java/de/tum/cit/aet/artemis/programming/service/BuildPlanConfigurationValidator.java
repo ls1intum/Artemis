@@ -90,6 +90,11 @@ public final class BuildPlanConfigurationValidator {
                 throw badRequest("A repository selection of a build container must name a repository type", "invalidBuildContainerRepository",
                         Map.of(CONTAINER_PARAMETER, container.name()));
             }
+            // a selection by type provides every repository of that type, so a name the caller meant to restrict it with is refused
+            if (repository.name() != null) {
+                throw badRequest("A build container selects repositories by type, not by name", "namedBuildContainerRepository",
+                        Map.of(CONTAINER_PARAMETER, container.name(), "repository", repository.name()));
+            }
         }
     }
 

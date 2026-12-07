@@ -130,6 +130,13 @@ class BuildPlanConfigurationValidatorTest {
 
         assertThat(errorKeyOf(planOf(withNullEntry))).isEqualTo("invalidBuildContainerRepository");
         assertThat(errorKeyOf(planOf(withoutType))).isEqualTo("invalidBuildContainerRepository");
+    }
+
+    @Test
+    void testRejectsARepositorySelectedByName() {
+        var named = new BuildContainerDTO("student_tests", DOCKER_IMAGE, List.of(new BuildContainerRepositoryDTO(RepositoryType.AUXILIARY, "helpers")), List.of(phase("test")));
+
+        assertThat(errorKeyOf(planOf(named))).isEqualTo("namedBuildContainerRepository");
         assertThatCode(() -> BuildPlanConfigurationValidator
                 .validate(planOf(new BuildContainerDTO("student_tests", DOCKER_IMAGE, List.of(new BuildContainerRepositoryDTO(RepositoryType.TESTS)), List.of(phase("test")))), 0))
                 .doesNotThrowAnyException();
