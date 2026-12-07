@@ -97,8 +97,8 @@ public class HyperionQuizQuestionFilterService {
     /** A letter of an option standing alone in a result's solution, such as both letters of {@code A, C} and none of {@code and}. */
     private static final Pattern SOLVED_LETTER = Pattern.compile("(?<![\\p{L}])[A-Ha-h](?![\\p{L}])");
 
-    /** A solution that names option letters and nothing else, such as {@code A}, {@code A, C} or {@code C and A}. */
-    private static final Pattern SOLVED_LETTERS = Pattern.compile("(?i)[A-H](?:(?:\\s*[,;/&]\\s*|\\s+(?:(?:and|und)\\s+)?)[A-H])*\\.?");
+    /** The separators between the letters of a solution, such as the comma in {@code A, C}. */
+    private static final Pattern SOLUTION_SEPARATORS = Pattern.compile("[\\s,;/&]+");
 
     /** A solution that finds no option correct. */
     private static final Pattern NO_OPTION = Pattern.compile("(?i)none|keine?|-");
@@ -349,11 +349,34 @@ public class HyperionQuizQuestionFilterService {
             }
         }
         String solution = solved.strip();
-        if (!SOLVED_LETTERS.matcher(solution).matches()) {
+        if (!namesOnlyOptionLetters(solution)) {
             return keyed.isEmpty() && NO_OPTION.matcher(solution).matches();
         }
         Set<String> letters = SOLVED_LETTER.matcher(solution).results().map(match -> match.group().toUpperCase(Locale.ROOT)).collect(Collectors.toCollection(TreeSet::new));
         return letters.equals(keyed);
+    }
+
+    /**
+     * Whether a solution names option letters and nothing else, such as {@code A}, {@code A, C}, {@code C and A} or {@code A und C}: letters
+     * separated by commas, slashes, ampersands or spaces, with at most one "and" or "und" between two letters and an optional final period.
+     */
+    private static boolean namesOnlyOptionLetters(String solution) {
+        String text = solution.endsWith(".") ? solution.substring(0, solution.length() - 1) : solution;
+        boolean afterLetter = false;
+        int letters = 0;
+        for (String token : SOLUTION_SEPARATORS.split(text, -1)) {
+            if (token.length() == 1 && OPTION_LETTERS.indexOf(Character.toUpperCase(token.charAt(0))) >= 0) {
+                afterLetter = true;
+                letters++;
+            }
+            else if (afterLetter && ("and".equalsIgnoreCase(token) || "und".equalsIgnoreCase(token))) {
+                afterLetter = false;
+            }
+            else {
+                return false;
+            }
+        }
+        return letters > 0 && afterLetter;
     }
 
     /**
