@@ -56,23 +56,25 @@ public interface QuizQuestionPoolLectureUnitRepository extends ArtemisJpaReposit
             @Param("slideCount") @Nullable Integer slideCount, @Param("builtAt") ZonedDateTime builtAt);
 
     /**
-     * Stores the number of slides of a lecture unit's material, leaving everything else untouched.
+     * Stores the number of slides of a lecture unit's material, leaving everything else untouched; like {@link #updateScreening}, only while the
+     * unit's record names the material they were counted from.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
+     * @param fingerprint   the fingerprint of the material the slides were counted from
      * @param slideCount    the number of slides
      * @param updatedAt     when the slides were counted
-     * @return the number of updated rows
+     * @return the number of updated rows, 0 when the record names other material
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolLectureUnit unit
             SET unit.slideCount = :slideCount, unit.updatedAt = :updatedAt
-            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId
+            WHERE unit.course.id = :courseId AND unit.lectureUnitId = :lectureUnitId AND unit.fingerprint = :fingerprint
             """)
-    int updateSlideCount(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("slideCount") int slideCount,
-            @Param("updatedAt") ZonedDateTime updatedAt);
+    int updateSlideCount(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("fingerprint") String fingerprint,
+            @Param("slideCount") int slideCount, @Param("updatedAt") ZonedDateTime updatedAt);
 
     @Query("""
             SELECT unit

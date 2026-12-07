@@ -109,6 +109,7 @@ import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionFilterService
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionFilterService.Verdict;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.SlideCount;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolPlanService.Cell;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.MappedQuestion;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolQuestionMapper.PoolOptionOutput;
@@ -296,7 +297,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.<CourseCompetency>of(competency));
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
-        when(materialService.slideCount(unit)).thenReturn(12);
+        when(materialService.slideCount(unit)).thenReturn(new SlideCount(12, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 10, 9)));
@@ -331,7 +332,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit unit = textUnit(4L);
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.<CourseCompetency>of(competency(9L), competency(10L)));
         when(materialService.findGroundableUnits(List.of(9L, 10L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit), 10L, List.<LectureUnit>of(unit)));
-        when(materialService.slideCount(unit)).thenReturn(3);
+        when(materialService.slideCount(unit)).thenReturn(new SlideCount(3, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
 
         int created = service.enqueue(course);
@@ -356,7 +357,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.<CourseCompetency>of(competency));
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
-        when(materialService.slideCount(unit)).thenReturn(2);
+        when(materialService.slideCount(unit)).thenReturn(new SlideCount(2, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 7, 7)));
@@ -381,7 +382,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.<CourseCompetency>of(competency));
         when(materialService.findLinkedUnitIds(Set.of(9L))).thenReturn(Map.of(9L, Set.of(4L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit)));
-        when(materialService.slideCount(unit)).thenReturn(10);
+        when(materialService.slideCount(unit)).thenReturn(new SlideCount(10, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 15, true, 5, 1, 4, 0, 100, 0, false, false));
         when(itemRepository.countByCellForCourse(5L)).thenReturn(
                 List.of(new QuizQuestionPoolCellCountDTO(4L, QuizQuestionGenerationLanguage.EN, QuizQuestionGenerationType.SINGLE_CHOICE, QuizQuestionDifficulty.MEDIUM, 17, 16),
@@ -393,7 +394,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(plan).isEqualTo(new QuizQuestionPoolPlanDTO(24, 7));
         verify(itemRepository, never()).saveAll(any());
         verify(lectureUnitRepository, never()).saveAll(any());
-        verify(lectureUnitRepository, never()).updateSlideCount(anyLong(), anyLong(), anyInt(), any());
+        verify(lectureUnitRepository, never()).updateSlideCount(anyLong(), anyLong(), any(), anyInt(), any());
         assertThat(service.settingsOfRunningBuild(5L)).isNull();
     }
 
@@ -405,7 +406,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit excluded = textUnit(7L);
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(counted, uncounted, excluded)));
-        when(materialService.slideCount(uncounted)).thenReturn(9);
+        when(materialService.slideCount(uncounted)).thenReturn(new SlideCount(9, "fp-1"));
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false, 17), record(6L, "fp-1", false), record(7L, "fp-1", true, 30)));
         when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
 
@@ -415,8 +416,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(plan).isEqualTo(new QuizQuestionPoolPlanDTO(40, 40));
         verify(materialService, never()).slideCount(counted);
         verify(materialService, never()).slideCount(excluded);
-        verify(lectureUnitRepository).updateSlideCount(eq(5L), eq(6L), eq(9), any(ZonedDateTime.class));
-        verify(lectureUnitRepository, never()).updateSlideCount(eq(5L), eq(4L), anyInt(), any());
+        verify(lectureUnitRepository).updateSlideCount(eq(5L), eq(6L), eq("fp-1"), eq(9), any(ZonedDateTime.class));
+        verify(lectureUnitRepository, never()).updateSlideCount(eq(5L), eq(4L), any(), anyInt(), any());
         verify(itemRepository, never()).saveAll(any());
     }
 
@@ -2187,7 +2188,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
         when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.of(excludedUnit, includedUnit)));
         when(materialService.fingerprintOf(eq(includedUnit), any())).thenReturn("fp-1");
-        when(materialService.slideCount(includedUnit)).thenReturn(UNIT_SLIDES);
+        when(materialService.slideCount(includedUnit)).thenReturn(new SlideCount(UNIT_SLIDES, "fp-1"));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
         QuizQuestionPoolLectureUnit excluded = record(4L, "fp-1", true);
         QuizQuestionPoolLectureUnit included = record(6L, "fp-1", false);
@@ -2266,6 +2267,31 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(created).isEqualTo(UNIT_SLIDES);
         verify(materialService).slideCount(unit);
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void enqueue_plansWithButDoesNotStoreACountOfOtherMaterialThanTheRecordedFingerprintNames() {
+        HyperionQuizQuestionPoolBuildService service = service();
+        TextUnit unit = textUnit(4L);
+        TextUnit added = textUnit(6L);
+        when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency(9L)));
+        when(materialService.findGroundableUnits(List.of(9L))).thenReturn(Map.of(9L, List.<LectureUnit>of(unit, added)));
+        when(materialService.fingerprintOf(any(LectureUnit.class), any())).thenReturn("fp-slides");
+        // the PDF of both units cannot be read for now, so the count falls back to their transcripts
+        when(materialService.slideCount(any(LectureUnit.class))).thenReturn(new SlideCount(UNIT_SLIDES, "fp-transcript"));
+        when(settingsService.getSettings(5L)).thenReturn(TEN_MEDIUM_SINGLE_CHOICE);
+        when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-slides", false)));
+
+        int created = service.enqueue(course);
+
+        assertThat(created).isEqualTo(2 * UNIT_SLIDES);
+        verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-slides"), isNull(), any(ZonedDateTime.class));
+        ArgumentCaptor<Collection<QuizQuestionPoolLectureUnit>> inserted = ArgumentCaptor.captor();
+        verify(lectureUnitRepository).saveAll(inserted.capture());
+        assertThat(inserted.getValue()).singleElement().satisfies(record -> {
+            assertThat(record.getFingerprint()).isEqualTo("fp-slides");
+            assertThat(record.getSlideCount()).as("counted again by the next build").isNull();
+        });
     }
 
     @Test
@@ -2466,7 +2492,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         when(courseCompetencyApi.findAllForCourse(5L)).thenReturn(Set.of(competency));
         when(materialService.findGroundableUnits(List.of(competencyId))).thenReturn(Map.of(competencyId, List.of(unit)));
         lenient().when(materialService.fingerprintOf(eq(unit), any())).thenReturn(fingerprint);
-        lenient().when(materialService.slideCount(unit)).thenReturn(UNIT_SLIDES);
+        lenient().when(materialService.slideCount(unit)).thenReturn(new SlideCount(UNIT_SLIDES, fingerprint));
         when(settingsService.getSettings(5L)).thenReturn(new HyperionCourseSettings(false, 10, false, 10, 1, 4, 0, 100, 0, false, false));
     }
 

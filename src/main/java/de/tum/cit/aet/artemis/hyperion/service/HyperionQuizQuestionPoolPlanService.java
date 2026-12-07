@@ -38,6 +38,7 @@ import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolCellCountDTO;
 import de.tum.cit.aet.artemis.hyperion.dto.QuizQuestionPoolPlanDTO;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolItemRepository;
 import de.tum.cit.aet.artemis.hyperion.repository.QuizQuestionPoolLectureUnitRepository;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.SlideCount;
 import de.tum.cit.aet.artemis.lecture.domain.LectureUnit;
 
 /**
@@ -288,16 +289,25 @@ public class HyperionQuizQuestionPoolPlanService {
         return planCells(slidesByUnit, languageOf(course), settings, batchSize);
     }
 
-    /** The slides of a unit as its record holds them; counted from the unit's material when the record holds none, and then stored on the record. */
+    /**
+     * The slides of a unit as its record holds them; counted from the unit's material when the record holds none, and then stored on the record
+     * while the record names the material they were counted from, so that a count of material a build reconciled since never lands beside the
+     * fingerprint of the newer material.
+     */
     private int recordedSlidesOf(Course course, LectureUnit unit, @Nullable QuizQuestionPoolLectureUnit record) {
         if (hasSlides(record)) {
             return record.getSlideCount();
         }
-        int slides = materialService.slideCount(unit);
+        SlideCount counted = materialService.slideCount(unit);
         if (record != null) {
-            lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), slides, ZonedDateTime.now());
+            lectureUnitRepository.updateSlideCount(course.getId(), unit.getId(), counted.fingerprint(), counted.slides(), ZonedDateTime.now());
         }
-        return slides;
+        return counted.slides();
+    }
+
+    /** The count to store beside the given fingerprint: the counted slides when they were counted from that material, otherwise none. */
+    private static @Nullable Integer storedCount(SlideCount counted, @Nullable String fingerprint) {
+        return counted.fingerprint().equals(fingerprint) ? counted.slides() : null;
     }
 
     /**
@@ -320,22 +330,24 @@ public class HyperionQuizQuestionPoolPlanService {
      * {@link QuizQuestionPoolLectureUnitRepository#updateBuildState}, or {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial} once the
      * questions of changed material are replaced, both leaving the exclusion an instructor may change meanwhile untouched.
      * The slides of a unit that is not excluded go to {@code slidesByUnit}: counted for a new unit, a unit whose material changed and a unit
-     * whose record lacks them, and otherwise taken from its record.
+     * whose record lacks them, and otherwise taken from its record. A count is stored only when it was counted from the material the recorded
+     * fingerprint names; a count of other material, such as the transcript a build fell back to while the unit's PDF could not be read, plans
+     * this build only, and the next build counts again.
      */
     private Reconciliation reconcile(Course course, LectureUnit unit, Map<Long, QuizQuestionPoolLectureUnit> records, Map<Long, Integer> slidesByUnit, ZonedDateTime now) {
         long unitId = unit.getId();
         QuizQuestionPoolLectureUnit record = records.get(unitId);
         if (record == null) {
-            int slides = materialService.slideCount(unit);
+            SlideCount counted = materialService.slideCount(unit);
             record = new QuizQuestionPoolLectureUnit();
             record.setCourse(course);
             record.setLectureUnitId(unitId);
             record.setFingerprint(materialService.fingerprintOf(unit, null));
-            record.setSlideCount(slides);
+            record.setSlideCount(storedCount(counted, record.getFingerprint()));
             record.setLastBuiltAt(now);
             record.setUpdatedAt(now);
             records.put(unitId, record);
-            slidesByUnit.put(unitId, slides);
+            slidesByUnit.put(unitId, counted.slides());
             return Reconciliation.NEW;
         }
         if (record.isExcluded()) {
@@ -351,14 +363,24 @@ public class HyperionQuizQuestionPoolPlanService {
         else if (!fingerprint.equals(record.getFingerprint()) && !materialService.isEarlierFingerprint(record.getFingerprint(), fingerprint)) {
             reconciliation = Reconciliation.CHANGED;
         }
-        int slides = reconciliation == Reconciliation.UNCHANGED && hasSlides(record) ? record.getSlideCount() : materialService.slideCount(unit);
+        int slides;
+        Integer storedSlides;
+        if (reconciliation == Reconciliation.UNCHANGED && hasSlides(record)) {
+            slides = record.getSlideCount();
+            storedSlides = slides;
+        }
+        else {
+            SlideCount counted = materialService.slideCount(unit);
+            slides = counted.slides();
+            storedSlides = storedCount(counted, fingerprint);
+        }
         slidesByUnit.put(unitId, slides);
         if (reconciliation == Reconciliation.CHANGED) {
             replaceQuestions(course.getId(), unitId, "changed");
-            lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, slides, now);
+            lectureUnitRepository.replaceMaterial(course.getId(), unitId, fingerprint, storedSlides, now);
         }
         else {
-            lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, slides, now);
+            lectureUnitRepository.updateBuildState(course.getId(), unitId, fingerprint, storedSlides, now);
         }
         return reconciliation;
     }

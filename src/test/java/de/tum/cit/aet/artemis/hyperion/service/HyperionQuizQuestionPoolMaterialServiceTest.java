@@ -41,6 +41,7 @@ import de.tum.cit.aet.artemis.atlas.api.CompetencyRelationApi;
 import de.tum.cit.aet.artemis.core.util.FilePathConverter;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterial.MaterialLine;
 import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.NumberedMaterial;
+import de.tum.cit.aet.artemis.hyperion.service.HyperionQuizQuestionPoolMaterialService.SlideCount;
 import de.tum.cit.aet.artemis.lecture.api.LectureTranscriptionsRepositoryApi;
 import de.tum.cit.aet.artemis.lecture.api.LectureUnitApi;
 import de.tum.cit.aet.artemis.lecture.domain.Attachment;
@@ -199,10 +200,25 @@ class HyperionQuizQuestionPoolMaterialServiceTest {
         AttachmentVideoUnit empty = videoUnit(3L);
         when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.empty());
 
-        assertThat(service.slideCount(textUnit(1L, "Loops repeat a block.\n\nA base case ends a recursion.\n\nA loop needs a condition."))).isEqualTo(3);
-        assertThat(service.slideCount(transcribed)).as("the speech of a unit without slides is one paragraph").isEqualTo(1);
-        assertThat(service.slideCount(empty)).isZero();
-        assertThat(service.slideCount(new OnlineUnit())).isZero();
+        TextUnit text = textUnit(1L, "Loops repeat a block.\n\nA base case ends a recursion.\n\nA loop needs a condition.");
+        assertThat(service.slideCount(text)).isEqualTo(new SlideCount(3, service.fingerprintOf(text, null)));
+        assertThat(service.slideCount(transcribed).slides()).as("the speech of a unit without slides is one paragraph").isEqualTo(1);
+        assertThat(service.slideCount(transcribed).fingerprint()).isEqualTo(service.fingerprintOf(transcribed, null));
+        assertThat(service.slideCount(empty).slides()).isZero();
+        assertThat(service.slideCount(new OnlineUnit())).isEqualTo(new SlideCount(0, "none"));
+    }
+
+    @Test
+    void slideCount_givesTheFingerprintOfTheTranscriptItCountedWhenThePdfCannotBeRead() {
+        AttachmentVideoUnit unit = unreadablePdfUnit(3L);
+        when(transcriptionsApi.findByLectureUnit_Id(3L)).thenReturn(Optional.of(transcription(unit, "Welcome back.")));
+        String ofSlides = "video:" + DigestUtils.sha256Hex(unit.getAttachment().getVersion() + "::" + unit.getAttachment().getLink()) + ":slides";
+
+        SlideCount counted = service.slideCount(unit);
+
+        // the count of the transcript the read fell back to is not that of the slides a record of the unit names
+        assertThat(counted.slides()).isEqualTo(1);
+        assertThat(counted.fingerprint()).isNotEqualTo(ofSlides).isEqualTo(service.numberedMaterial(unit).fingerprint());
     }
 
     @Test
