@@ -966,10 +966,13 @@ public class HyperionQuizQuestionPoolBuildService {
                 .toList();
     }
 
-    /** The sections a unit's material is cut into for the questions of one type, one per call of the type's target; see {@link #rangeCount}. */
+    /**
+     * The sections a unit's material is cut into for the questions of one type, one per call of the type's target (see {@link #rangeCount}), each
+     * with at least {@link #MIN_RANGE_LINES} testable lines; fewer when the testable lines do not allow that many.
+     */
     private List<List<MaterialLine>> sectionsOf(ItemMaterial material, QuizQuestionGenerationType questionType, HyperionCourseSettings settings) {
         return HyperionQuizQuestionPoolMaterial.pageRanges(material.lines(), material.notAssessable(),
-                rangeCount(targetOf(material, questionType, settings), testableLines(material), generationBatchSize));
+                rangeCount(targetOf(material, questionType, settings), testableLines(material), generationBatchSize), MIN_RANGE_LINES);
     }
 
     /**

@@ -4,6 +4,7 @@ import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeExer
 import static de.tum.cit.aet.artemis.hyperion.service.HyperionUtils.sanitizeInput;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -556,52 +557,92 @@ final class HyperionQuizQuestionPoolMaterial {
     /**
      * Cuts the material into consecutive ranges of whole pages (or paragraphs) with about the same number of testable lines, the lines that count by
      * {@link #countedLines}: not counting speech attached to a page or the description of a figure on a page with lines to test of its own, so that
-     * the ranges are the same with and without transcripts and visual analysis. A range ends at the page boundary nearest to its share of the
-     * testable lines, and every range holds at least one page, so a material with fewer pages than ranges is cut into one range per page.
+     * the ranges are the same with and without transcripts and visual analysis. Every range holds at least {@code minTestableLines} testable lines,
+     * and at least one; of the cuts that give every range that many, the one whose ends lie nearest to the even shares of the testable lines is
+     * taken. When no cut into {@code count} ranges gives every range its floor, such as when the testable lines lie on fewer pages than ranges,
+     * the material is cut into fewer ranges. Pages without testable lines, such as a title page or a page the screening marked, belong to the
+     * range of a neighbouring page, so no range consists of them alone.
      *
-     * @param lines         the numbered lines
-     * @param notAssessable why lines hold nothing to test, by line ID
-     * @param count         how many ranges to cut, at least one
+     * @param lines            the numbered lines
+     * @param notAssessable    why lines hold nothing to test, by line ID
+     * @param count            how many ranges to cut at most, at least one
+     * @param minTestableLines the fewest testable lines a range holds when the material is cut into more than one range
      * @return the ranges in order, each with its lines in order; empty when there are no lines
      */
-    static List<List<MaterialLine>> pageRanges(List<MaterialLine> lines, Map<String, String> notAssessable, int count) {
+    static List<List<MaterialLine>> pageRanges(List<MaterialLine> lines, Map<String, String> notAssessable, int count, int minTestableLines) {
         List<List<MaterialLine>> pages = pagesOf(lines);
-        int ranges = Math.max(1, Math.min(count, pages.size()));
+        if (pages.isEmpty()) {
+            return List.of();
+        }
         Set<String> counted = countedLines(lines, notAssessable);
-        int[] testable = new int[pages.size()];
-        int total = 0;
+        // cumulative[page] holds the testable lines of the pages before that page
+        int[] cumulative = new int[pages.size() + 1];
         for (int index = 0; index < pages.size(); index++) {
-            testable[index] = (int) pages.get(index).stream().filter(line -> counted.contains(line.id())).count();
-            total += testable[index];
+            cumulative[index + 1] = cumulative[index] + (int) pages.get(index).stream().filter(line -> counted.contains(line.id())).count();
         }
-        List<List<MaterialLine>> result = new ArrayList<>();
-        List<MaterialLine> current = new ArrayList<>();
-        int closed = 0;
-        int cumulative = 0;
-        for (int index = 0; index < pages.size(); index++) {
-            double target = (double) (closed + 1) * total / ranges;
-            boolean rangesLeftToOpen = closed < ranges - 1;
-            // Close before this page when the range is nearer to its share without it than with it.
-            if (rangesLeftToOpen && !current.isEmpty() && cumulative + testable[index] > target && target - cumulative < cumulative + testable[index] - target) {
-                result.add(current);
-                current = new ArrayList<>();
-                closed++;
-                target = (double) (closed + 1) * total / ranges;
-            }
-            current.addAll(pages.get(index));
-            cumulative += testable[index];
-            int pagesLeft = pages.size() - index - 1;
-            int rangesToOpen = ranges - closed - 1;
-            if (rangesToOpen > 0 && (cumulative >= target || pagesLeft == rangesToOpen)) {
-                result.add(current);
-                current = new ArrayList<>();
-                closed++;
+        for (int ranges = Math.min(count, pages.size()); ranges > 1; ranges--) {
+            int[] ends = rangeEnds(cumulative, ranges, Math.max(1, minTestableLines));
+            if (ends != null) {
+                List<List<MaterialLine>> result = new ArrayList<>();
+                int start = 0;
+                for (int end : ends) {
+                    result.add(pages.subList(start, end).stream().flatMap(List::stream).toList());
+                    start = end;
+                }
+                return result;
             }
         }
-        if (!current.isEmpty()) {
-            result.add(current);
+        return List.of(lines);
+    }
+
+    /**
+     * Finds where the ranges of a cut into the given number of ranges end such that every range holds at least {@code floor} testable lines and
+     * the ends lie as near as they can to the even shares of the testable lines, summed over all ends; of equal cuts, the one with the earlier ends.
+     *
+     * @param cumulative the testable lines before every page, and the total at the end
+     * @param ranges     the number of ranges, at least two
+     * @param floor      the fewest testable lines of a range
+     * @return the index of the page after the last page of every range, the last range's being the number of pages; {@code null} when no cut gives
+     *         every range its floor
+     */
+    private static int @Nullable [] rangeEnds(int[] cumulative, int ranges, int floor) {
+        int pages = cumulative.length - 1;
+        double total = cumulative[pages];
+        // cost[cut][end]: the smallest summed distance of the first cut + 1 ends from their shares when range cut ends before page end; NaN when impossible
+        double[][] cost = new double[ranges][pages + 1];
+        int[][] previous = new int[ranges][pages + 1];
+        for (double[] row : cost) {
+            Arrays.fill(row, Double.NaN);
         }
-        return result;
+        for (int end = 1; end <= pages; end++) {
+            if (cumulative[end] >= floor) {
+                cost[0][end] = Math.abs(cumulative[end] - total / ranges);
+            }
+        }
+        for (int cut = 1; cut < ranges; cut++) {
+            double share = (cut + 1) * total / ranges;
+            for (int end = cut + 1; end <= pages; end++) {
+                for (int start = cut; start < end; start++) {
+                    if (Double.isNaN(cost[cut - 1][start]) || cumulative[end] - cumulative[start] < floor) {
+                        continue;
+                    }
+                    double candidate = cost[cut - 1][start] + (cut == ranges - 1 ? 0 : Math.abs(cumulative[end] - share));
+                    if (Double.isNaN(cost[cut][end]) || candidate < cost[cut][end]) {
+                        cost[cut][end] = candidate;
+                        previous[cut][end] = start;
+                    }
+                }
+            }
+        }
+        if (Double.isNaN(cost[ranges - 1][pages])) {
+            return null;
+        }
+        int[] ends = new int[ranges];
+        ends[ranges - 1] = pages;
+        for (int cut = ranges - 1; cut > 0; cut--) {
+            ends[cut - 1] = previous[cut][ends[cut]];
+        }
+        return ends;
     }
 
     /**

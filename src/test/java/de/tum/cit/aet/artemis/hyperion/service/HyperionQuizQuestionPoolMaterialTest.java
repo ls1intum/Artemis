@@ -365,9 +365,9 @@ class HyperionQuizQuestionPoolMaterialTest {
     void pageRanges_cutsWholePagesWithAboutTheSameNumberOfTestableLines() {
         List<MaterialLine> lines = slides(10, 10, 10, 10);
 
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 1))).containsExactly(List.of(1, 2, 3, 4));
-        assertThat(HyperionQuizQuestionPoolMaterial.pageRanges(List.of(), Map.of(), 3)).isEmpty();
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2, 1))).containsExactly(List.of(1, 2), List.of(3, 4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 1, 1))).containsExactly(List.of(1, 2, 3, 4));
+        assertThat(HyperionQuizQuestionPoolMaterial.pageRanges(List.of(), Map.of(), 3, 1)).isEmpty();
     }
 
     @Test
@@ -376,9 +376,9 @@ class HyperionQuizQuestionPoolMaterialTest {
         Map<String, String> outline = new HashMap<>();
         screenedFirstPage.stream().filter(line -> line.page() == 1).forEach(line -> outline.put(line.id(), "outline"));
 
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(screenedFirstPage, outline, 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(45, 40, 15), Map.of(), 2))).containsExactly(List.of(1), List.of(2, 3));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(5, 30, 5, 5, 5), Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4, 5));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(screenedFirstPage, outline, 3, 1))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(45, 40, 15), Map.of(), 2, 1))).containsExactly(List.of(1), List.of(2, 3));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(5, 30, 5, 5, 5), Map.of(), 2, 1))).containsExactly(List.of(1, 2), List.of(3, 4, 5));
     }
 
     @Test
@@ -391,9 +391,25 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void pageRanges_givesEveryRangeTheFloorOfTestableLinesOrCutsFewerRanges() {
+        // the greedy cut nearest to the shares would leave the last page alone with one line; the floor of 25 leaves it to the third range
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(25, 25, 62, 1), Map.of(), 3, 25))).containsExactly(List.of(1), List.of(2), List.of(3, 4));
+        // all testable lines lie on the last page: one range holds every page, as no second range could hold any of them
+        List<MaterialLine> lastPageOnly = slides(3, 3, 3, 50);
+        Map<String, String> screened = new HashMap<>();
+        lastPageOnly.stream().filter(line -> line.page() < 4).forEach(line -> screened.put(line.id(), "outline"));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lastPageOnly, screened, 2, 25))).containsExactly(List.of(1, 2, 3, 4));
+        // a page without testable lines between two that have them belongs to a neighbouring range, never to a range of its own
+        List<MaterialLine> screenedMiddle = slides(30, 4, 30);
+        Map<String, String> outline = new HashMap<>();
+        screenedMiddle.stream().filter(line -> line.page() == 2).forEach(line -> outline.put(line.id(), "outline"));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(screenedMiddle, outline, 3, 1))).containsExactly(List.of(1), List.of(2, 3));
+    }
+
+    @Test
     void pageRanges_givesEveryRangeAPageWhenThereAreFewerPagesThanRanges() {
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(30, 2), Map.of(), 3))).containsExactly(List.of(1), List.of(2));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(1, 1, 1, 30), Map.of(), 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(30, 2), Map.of(), 3, 1))).containsExactly(List.of(1), List.of(2));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides(1, 1, 1, 30), Map.of(), 3, 1))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
     }
 
     /** Slides whose pages hold the given numbers of lines. */
@@ -419,7 +435,7 @@ class HyperionQuizQuestionPoolMaterialTest {
             lines.add(10, new MaterialLine("p1.t" + line, Part.SLIDES, 1, "speech " + line));
         }
 
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2))).containsExactly(List.of(1, 2), List.of(3, 4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(lines, Map.of(), 2, 1))).containsExactly(List.of(1, 2), List.of(3, 4));
     }
 
     @Test
@@ -474,13 +490,13 @@ class HyperionQuizQuestionPoolMaterialTest {
             descriptions.get(1).add("Figure fact " + sentence + ".");
         }
 
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), Map.of(), 2)))
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), Map.of(), 2, 1)))
                 .containsExactly(List.of(1, 2), List.of(3, 4));
         // the description of a page that only labels its figure counts, since nothing else on the page does
         Map<String, String> labelsOnly = new HashMap<>();
         slides.stream().filter(line -> line.page() == 1).forEach(line -> labelsOnly.put(line.id(), "title"));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides, labelsOnly, 3))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
-        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), labelsOnly, 3)))
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(slides, labelsOnly, 3, 1))).containsExactly(List.of(1, 2), List.of(3), List.of(4));
+        assertThat(pagesOf(HyperionQuizQuestionPoolMaterial.pageRanges(HyperionQuizQuestionPoolMaterial.withFigures(slides, descriptions), labelsOnly, 3, 1)))
                 .containsExactly(List.of(1), List.of(2), List.of(3, 4));
     }
 
