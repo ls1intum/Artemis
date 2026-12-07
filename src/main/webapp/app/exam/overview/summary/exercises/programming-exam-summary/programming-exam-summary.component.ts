@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { ProgrammingExercise } from 'app/programming/shared/entities/programming-exercise.model';
 import { ProgrammingExerciseStudentParticipation } from 'app/exercise/shared/entities/participation/programming-exercise-student-participation.model';
 import { ProgrammingSubmission } from 'app/programming/shared/entities/programming-submission.model';
@@ -61,9 +61,17 @@ export class ProgrammingExamSummaryComponent implements OnInit {
     routerLink!: string; // set in ngOnInit() from the current router URL
     isInCourseManagement = false;
 
+    constructor() {
+        // The parent hands in a new participation when the automatic grading finishes while the summary is open, so what is derived from it has to follow the input.
+        effect(() => this.showLatestSubmissionOf(this.participation()));
+    }
+
     ngOnInit() {
         this.routerLink = this.router.url;
-        const participation = this.participation();
+        this.isInCourseManagement = this.router.url.includes('course-management');
+    }
+
+    private showLatestSubmissionOf(participation: ProgrammingExerciseStudentParticipation) {
         participation.exercise = this.exercise();
         const latestSubmission: ProgrammingSubmission | undefined = getLatestSubmission(participation);
         this.submission.set(latestSubmission);
@@ -73,13 +81,14 @@ export class ProgrammingExamSummaryComponent implements OnInit {
             this.result.submission.participation = participation;
         }
         this.commitHash.set(latestSubmission?.commitHash?.slice(0, 11));
-        this.isInCourseManagement = this.router.url.includes('course-management');
         const isBuilding = false;
         const missingResultInfo = MissingResultInformation.NONE;
 
         const templateStatus = evaluateTemplateStatus(this.exercise(), participation, this.result, isBuilding, missingResultInfo);
 
-        if (this.result) {
+        if (!this.result) {
+            this.feedbackComponentParameters.set(undefined!);
+        } else {
             this.feedbackComponentParameters.set(
                 prepareFeedbackComponentParameters(
                     this.exercise(),

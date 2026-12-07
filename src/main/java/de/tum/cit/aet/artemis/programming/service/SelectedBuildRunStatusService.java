@@ -34,7 +34,7 @@ public class SelectedBuildRunStatusService {
     private static final String ACTIVE_RUNS = "selected-build-runs-active";
 
     /**
-     * Longer than a run can wait for room in the build queue and than it needs to queue its builds, so that an entry normally ends
+     * Longer than a run can wait for free build slots and than it needs to queue its builds, so that an entry normally ends
      * with the run. If a run does outlast it, its client becomes available again early, which at worst allows a duplicate rebuild.
      */
     private static final Duration ACTIVE_RUN_TIME_TO_LIVE = Duration.ofHours(24);
