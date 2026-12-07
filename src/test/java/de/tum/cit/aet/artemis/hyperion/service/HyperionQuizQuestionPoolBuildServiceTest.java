@@ -978,18 +978,23 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         int correct = HyperionQuizQuestionPoolBuildService.correctOptionCountFor(items.getFirst(), HyperionCourseSettings.defaultSettings());
         AtomicInteger calls = new AtomicInteger();
         when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
-            String lines = calls.incrementAndGet() == 1 ? "[\"l30\"]" : "[\"l3\", \"l30\"]";
+            String lines = switch (calls.incrementAndGet()) {
+                case 1 -> "[\"l999\"]";
+                case 2 -> "[\"l30\"]";
+                default -> "[\"l3\", \"l30\"]";
+            };
             return answerWith(question("Q1", correct).replace("\"explanation\":", "\"lines\": " + lines + ", \"explanation\":"));
         });
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
 
         service.build(5L, 7L, service.tryStart(5L));
 
-        // the first question tests only a line of the second paragraph and would count for it; the second keeps only its line of the first
-        verify(chatModel, times(2)).call(any(Prompt.class));
+        // the first question names a line the material does not have, the second only a line of the second paragraph, so both would count for
+        // another section; the third keeps only its line of the first
+        verify(chatModel, times(3)).call(any(Prompt.class));
         QuizQuestionPoolItem item = items.getFirst();
         assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
-        assertThat(item.getGenerationAttempts()).isEqualTo(2);
+        assertThat(item.getGenerationAttempts()).isEqualTo(3);
         assertThat(item.getTestedLines()).containsExactly("l3");
     }
 

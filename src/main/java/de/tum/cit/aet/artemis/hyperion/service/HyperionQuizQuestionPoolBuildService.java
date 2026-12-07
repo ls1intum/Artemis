@@ -1172,8 +1172,9 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Generates the questions of a batch with one call and stores every usable one; an item without one goes back to the pool while it has attempts left.
-     * A question tests the lines it names of the requested section; one that names lines of the material but none of the section is no usable
-     * question, since it would count for another section. When the build lost its lease during the call, nothing is stored and
+     * A question tests the lines it names of the requested section; one that names lines but none of the section, such as lines of another section
+     * or IDs the material does not have, is no usable question, since it would count for another section. A question that names no line counts
+     * for the section it was generated on. When the build lost its lease during the call, nothing is stored and
      * the items keep their claims.
      *
      * @param leaseKept renews the build's lease after every model call and stops further calls once a renewal failed
@@ -1232,7 +1233,6 @@ public class HyperionQuizQuestionPoolBuildService {
 
         List<MappedQuestion> questions = HyperionQuizQuestionPoolQuestionMapper.mapQuestions(answer, first.getQuestionType(), course.getId(),
                 batch.stream().map(item -> correctOptionCountFor(item, settings)).toList(), settings.multipleChoiceMaxCorrectOptions());
-        Set<String> lineIds = material.lines().stream().map(MaterialLine::id).collect(Collectors.toSet());
         // A question counts for the section of the lines it tests (see sectionOf), so it tests only the lines of the requested section.
         Set<String> sectionLineIds = claimed.section().stream().map(MaterialLine::id).collect(Collectors.toSet());
         int usable = 0;
@@ -1244,9 +1244,8 @@ public class HyperionQuizQuestionPoolBuildService {
                 recordGenerationFailure(item, noValidQuestion(mapped.defect()), true, counters);
                 continue;
             }
-            List<String> namedLines = mapped.lines().stream().filter(lineIds::contains).distinct().toList();
-            List<String> testedLines = namedLines.stream().filter(sectionLineIds::contains).toList();
-            if (!namedLines.isEmpty() && testedLines.isEmpty()) {
+            List<String> testedLines = mapped.lines().stream().filter(sectionLineIds::contains).distinct().toList();
+            if (!mapped.lines().isEmpty() && testedLines.isEmpty()) {
                 recordGenerationFailure(item, noValidQuestion(HyperionQuizQuestionChecks.Defect.OUTSIDE_SECTION), true, counters);
                 continue;
             }
