@@ -245,26 +245,23 @@ To set up SSH, you need to generate a key pair. The **private key** stays on you
 You provide the **public key** to Artemis.
 
 Artemis accepts ECDSA keys on P-521 and P-384 and RSA keys of at least 3072 bits. To generate a dedicated
-ECDSA P-521 key, run the following command in a terminal or in Git Bash on Windows.
+ECDSA P-521 key, run the following command in a terminal or in Git Bash on Windows and follow the next steps:
 
 ```bash
 ssh-keygen -t ecdsa -b 521 -f ~/.ssh/id_ecdsa_artemis -C "your_login@your-laptop"
 ```
 
-If `id_ecdsa_artemis` already exists, decline the overwrite prompt and choose an unused filename.
-Set a passphrase when prompted to protect the private key. The command creates the private key
+- **Choose a different filename if needed.** If `id_ecdsa_artemis` already exists, decline the overwrite prompt
+  and run the command again with an unused filename in the `-f` option.
+- **Choose a passphrase.** A passphrase encrypts the private key on disk. Without further setup, SSH will ask
+  for the passphrase to unlock the key. To create a key without a passphrase, leave
+  the prompt and its confirmation blank by pressing Enter twice.
+
+The `-C` option in the command sets a label. Artemis suggests this label as the key's name when you add it.
+Use a label that identifies your computer, such as `your_login@your-laptop`, so you can tell which key to remove later.
+
+The command creates the private key
 `id_ecdsa_artemis` and the public key `id_ecdsa_artemis.pub`.
-
-##### Select the Key
-
-If you use OpenSSH and it doesn't pick up the key automatically, add an entry to your SSH client's
-`~/.ssh/config`. Replace `artemis.example.org` with the SSH hostname from your Artemis clone URL. If you chose
-a different filename, use that private key path in `IdentityFile`.
-
-```text
-Host artemis.example.org
-    IdentityFile ~/.ssh/id_ecdsa_artemis
-```
 
 <Callout variant={CalloutVariant.danger}>
 
