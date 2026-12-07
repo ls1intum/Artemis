@@ -109,9 +109,6 @@
     <ng-container editorSidebarRight>
         <!-- In an assessment the instructions run the whole height of the column; the page's feedback panel is under the file browser
              and the editor, in the bottom area. The column collapses to its rail when it is dragged narrow (see the grid). -->
-        <ng-container [ngTemplateOutlet]="instructionsTemplate" />
-    </ng-container>
-    <ng-template #instructionsTemplate>
         <jhi-code-editor-instructions
             #sidebarInstructions
             [class.hidden]="!showEditorInstructions()"
@@ -122,7 +119,7 @@
             <div instructionsHeader class="code-editor-instructions-header"><ng-content select="[editorSidebarHeader]" /></div>
             <ng-content select="[editorSidebar]" />
         </jhi-code-editor-instructions>
-    </ng-template>
+    </ng-container>
     <ng-container editorBottomArea>
         @if (assessmentWorkspace()) {
             <!-- The page's feedback panel of an assessment, as the general feedback panel under the editor of a student: the page puts

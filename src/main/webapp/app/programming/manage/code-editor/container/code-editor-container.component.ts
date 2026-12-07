@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faCommentDots, faTerminal } from '@fortawesome/free-solid-svg-icons';
 import { CollapsedPanelRailItem } from 'app/shared-ui/components/collapsed-panel-rail/collapsed-panel-rail.component';
@@ -65,7 +64,6 @@ export enum CollapsableCodeEditorElement {
         CodeEditorBuildOutputComponent,
         KeysPipe,
         FaIconComponent,
-        NgTemplateOutlet,
         TumAetUiTabsComponent,
         TumAetUiTabListComponent,
         TumAetUiTabComponent,
