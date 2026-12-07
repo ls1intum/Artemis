@@ -55,7 +55,9 @@ jhi-quiz-question-list-edit {
 .save-status {
     display: inline-flex;
     align-items: center;
-    padding: 0.3rem 0.7rem;
+    box-sizing: border-box;
+    height: var(--title-bar-content-height);
+    padding: 0 0.7rem;
     border-radius: 0.5rem;
     border: 1px solid;
     font-size: 0.8rem;
