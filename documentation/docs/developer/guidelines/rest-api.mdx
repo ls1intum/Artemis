@@ -2,7 +2,7 @@
 id: rest-api
 title: REST API Guidelines
 sidebar_label: REST API Guidelines
-last_reviewed: 2026-11-03
+last_reviewed: 2026-11-29
 ---
 
 import Callout from "../../../src/components/Callout/Callout";
@@ -570,6 +570,17 @@ The on-disk directory names are **not** required to match the REST path segments
   evidence of this coupling rather than a consequence of the rename, and the fix is to remove the coupling.
   The same applies to widening a column so a new path spelling fits.
 </Callout>
+
+#### Uploading files
+
+Use `FileUploadService` to store files received from users. The calling module checks access and updates the
+owning entity after storage succeeds. Keep the existing ownership model when adding an upload entry point.
+For example, an attachment stores its filename and a submission stores its public file reference.
+
+Conversation attachments have a separate `FileUpload` row. It holds the public reference used in messages
+and the original download name. Orphan cleanup can run after the conversation itself has been deleted.
+It resolves the stored reference against the current upload directory, so moving that directory does not
+leave cleanup pointing at an old server path.
 
 #### Reading values written before this rule
 

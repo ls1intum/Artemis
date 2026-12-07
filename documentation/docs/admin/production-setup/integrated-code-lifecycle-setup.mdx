@@ -91,26 +91,38 @@ More options can be found in `src/main/resources/config/application-localci.yml`
 
 An instructor can trigger the builds of a whole exercise (**Trigger All** on the grading page) or of selected submissions, for example to rebuild the ones that failed.
 Such a run does not queue all of its builds at once.
-The server queues them one after the other in the background, pauses after every batch, and waits while the build queue is longer than the build agents can work off.
+The server queues them one after the other in the background and waits while running and queued builds already take most of the build slots.
 
-- The pause after every batch is set with `artemis.external-system-request.batch-size` (default 50 builds) and `artemis.external-system-request.batch-waiting-time` (default 30 seconds).
-- The wait for room in the queue is set in `application-localci.yml`:
+- The pause after every batch is set with `artemis.external-system-request.batch-size` (default 50 builds) and `artemis.external-system-request.batch-waiting-time` (default 30 seconds). It applies only while the wait for free build slots is switched off, because that wait paces a run more precisely.
+- The wait for free build slots is set in `application-localci.yml`:
 
 ```yaml
 artemis:
     continuous-integration:
         bulk-trigger:
-            # How many queued jobs each build slot may have before a bulk trigger waits. 0 turns the wait off.
-            max-queued-jobs-per-build-slot: 2
+            # The share of the build slots in percent that running and queued builds may take before a bulk trigger waits. 0 turns the wait off.
+            max-build-slot-share-percent: 80
             # The longest one bulk trigger waits in total, in minutes. After that, it queues the rest of its builds without waiting.
             max-wait-minutes: 180
 ```
 
 A build slot is one build that a build agent runs at the same time, so the number of build slots is the sum of the concurrent builds of all connected build agents that are not paused.
-With 20 build slots and the default of 2, a bulk trigger waits while 40 or more jobs are queued and continues as soon as the queue is shorter.
-Jobs of other bulk runs and of students' pushes count towards the queue, because they compete for the same slots.
+With 100 build slots and the default of 80%, a bulk trigger waits while 80 or more builds are running or queued and continues within a few seconds after a build finishes.
+The number of builds is rounded down, but a bulk trigger always may run one build, so with 10 slots it takes 8 and with a single slot it takes 1.
+The builds of a bulk run therefore start right away and the queue stays almost empty, while 20 slots remain free for students' pushes.
+Builds of other bulk runs and of students' pushes count towards the share, because they take the same slots.
+The share is approximate: runs that look at the same time may each add one build too many.
 Builds triggered by a student's push and the builds at the start and the end of an exam are never held back.
-A bulk trigger also does not wait while no build agent is connected, because the queue cannot shrink then; its builds stay queued until an agent is available.
+The build after the due date of an exam exercise is a bulk run and waits like the others.
+A bulk trigger also does not wait while no build agent is connected, because no build can run then; its builds stay queued until an agent is available.
+
+<Callout variant={CalloutVariant.warning}>
+
+  Earlier versions used the setting `max-queued-jobs-per-build-slot`, which is no longer read.
+  Its value cannot be carried over, because it counted queued jobs per slot and `max-build-slot-share-percent` is a percentage of the slots.
+  Remove the old setting and choose a percentage, or keep the default.
+
+</Callout>
 
 <Callout variant={CalloutVariant.info}>
 

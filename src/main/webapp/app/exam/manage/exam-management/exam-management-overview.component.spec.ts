@@ -24,7 +24,7 @@ describe('ExamManagementOverviewComponent', () => {
 
     const course: Course = { id: 456, isAtLeastInstructor: true } as Course;
     const exam1: Exam = { id: 1, title: 'Exam 1', examMode: ExamMode.REAL } as Exam;
-    const exam2: Exam = { id: 2, title: 'Exam 2', examMode: ExamMode.TEST } as Exam;
+    const exam2: Exam = { id: 2, title: 'Exam 2', examMode: ExamMode.PRACTICE } as Exam;
 
     const courseSignal = signal<Course>(course);
     const examsSignal = signal<Exam[]>([exam1, exam2]);

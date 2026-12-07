@@ -604,6 +604,10 @@ describe('HomeComponent', () => {
 
             it('should focus the username field again while it is focused and empty', async () => {
                 const refocus = await startMediationAndGetRefocus();
+                // The form is hidden while the page loads or a user is signed in, and an element inside a hidden subtree cannot be focused.
+                component.account.set(undefined);
+                component.loading.set(false);
+                fixture.detectChanges();
                 const input: HTMLInputElement = component.usernameInput()!.nativeElement;
                 component.username = '';
                 input.focus();

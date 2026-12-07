@@ -62,6 +62,16 @@ public class UserPublicInfoDTO {
     public static void assignRoleProperties(Course course, User user, UserPublicInfoDTO userPublicInfoDTO) {
         Long courseId = course.getId();
         Set<CourseRole> roles = user.getCourseRoles().stream().filter(r -> courseId.equals(r.getCourse().getId())).map(UserCourseRole::getRole).collect(Collectors.toSet());
+        assignRoleProperties(roles, userPublicInfoDTO);
+    }
+
+    /**
+     * Assigns the role flags using the roles already resolved for one course.
+     *
+     * @param roles             the user's roles in the relevant course
+     * @param userPublicInfoDTO the DTO to assign the roles to
+     */
+    public static void assignRoleProperties(Set<CourseRole> roles, UserPublicInfoDTO userPublicInfoDTO) {
         userPublicInfoDTO.setIsStudent(roles.contains(CourseRole.STUDENT));
         userPublicInfoDTO.setIsTeachingAssistant(roles.contains(CourseRole.TEACHING_ASSISTANT));
         userPublicInfoDTO.setIsEditor(roles.contains(CourseRole.EDITOR));
