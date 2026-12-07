@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-06
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -285,6 +285,12 @@ inodes inherit on Linux.
     to do for a token that leaked. The access tokens of a single participation or repository replace the personal token, and the clone dialog
     creates them. The e-mail that tells a user that a personal token has expired now says so.
 </Callout>
+
+### Update the Exam Participation Checker before upgrading to 10.9
+
+If your institution uses the [Exam Participation Checker](/instructor/exams/participation-checker), update the app on supervisors' iPads to **3.2.2 or later** before upgrading the server.
+Artemis 10.9 sends the new practice exam mode names. Earlier app versions cannot open the exam list when it contains a practice exam.
+The server publishes the minimum and recommended app versions at `/management/info`, using the `artemis.compatible-versions.exam-attendance.min` and `.recommended` settings.
 
 ### 10.9: A Student Is Registered Once for an Exam
 

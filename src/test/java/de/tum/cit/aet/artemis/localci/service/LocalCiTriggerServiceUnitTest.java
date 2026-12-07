@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import de.tum.cit.aet.artemis.course.domain.Course;
@@ -17,8 +19,11 @@ import de.tum.cit.aet.artemis.programming.domain.RepositoryType;
 
 /**
  * Unit tests for guards in {@link LocalCITriggerService} that do not need a Spring context.
+ * <p>
+ * The class name must not contain the upper case letters "IT" ("LocalCI" followed by "Trigger" does), because the Gradle
+ * test task excludes every class matching {@code *IT*} as an integration test and would silently skip it.
  */
-class LocalCITriggerServiceUnitTest {
+class LocalCiTriggerServiceUnitTest {
 
     private LocalCITriggerService service;
 
@@ -27,8 +32,8 @@ class LocalCITriggerServiceUnitTest {
         service = serviceWithBulkTriggerSettings(0, 0);
     }
 
-    private static LocalCITriggerService serviceWithBulkTriggerSettings(int maxQueuedJobsPerBuildSlot, int maxWaitMinutes) {
-        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxQueuedJobsPerBuildSlot, maxWaitMinutes);
+    private static LocalCITriggerService serviceWithBulkTriggerSettings(int maxBuildSlotSharePercent, int maxWaitMinutes) {
+        return new LocalCITriggerService(null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, maxBuildSlotSharePercent, maxWaitMinutes);
     }
 
     @Test
@@ -58,14 +63,14 @@ class LocalCITriggerServiceUnitTest {
     }
 
     @Test
-    void createBulkTriggerThrottle_withALimitOfZero_neverWaits() {
+    void createBulkTriggerThrottle_withAShareOfZero_neverWaits() {
         // 0 is how an operator switches the wait off.
         assertThat(service.createBulkTriggerThrottle()).isSameAs(BulkTriggerThrottle.NONE);
     }
 
     @Test
-    void createBulkTriggerThrottle_withALimit_createsAThrottleOfItsOwnForEveryRun() {
-        service = serviceWithBulkTriggerSettings(2, 180);
+    void createBulkTriggerThrottle_withAShare_createsAThrottleOfItsOwnForEveryRun() {
+        service = serviceWithBulkTriggerSettings(80, 180);
 
         var first = service.createBulkTriggerThrottle();
         var second = service.createBulkTriggerThrottle();
@@ -75,20 +80,32 @@ class LocalCITriggerServiceUnitTest {
     }
 
     @Test
-    void constructor_rejectsANegativeLimitOfQueuedJobsPerBuildSlot() {
-        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> serviceWithBulkTriggerSettings(-1, 180)).withMessageContaining("max-queued-jobs-per-build-slot")
+    void constructor_rejectsANegativeShareOfBuildSlots() {
+        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> serviceWithBulkTriggerSettings(-1, 180)).withMessageContaining("max-build-slot-share-percent")
                 .withMessageContaining("-1");
     }
 
     @Test
+    void constructor_rejectsAShareOfBuildSlotsAboveOneHundredPercent() {
+        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> serviceWithBulkTriggerSettings(101, 180)).withMessageContaining("max-build-slot-share-percent")
+                .withMessageContaining("101");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 1, 100 })
+    void createBulkTriggerThrottle_withTheLowestAndTheHighestShare_isAccepted(int sharePercent) {
+        assertThat(serviceWithBulkTriggerSettings(sharePercent, 180).createBulkTriggerThrottle()).isInstanceOf(LocalCIBulkTriggerThrottle.class);
+    }
+
+    @Test
     void constructor_rejectsANegativeMaximumWait() {
-        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> serviceWithBulkTriggerSettings(2, -1)).withMessageContaining("max-wait-minutes")
+        assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> serviceWithBulkTriggerSettings(80, -1)).withMessageContaining("max-wait-minutes")
                 .withMessageContaining("-1");
     }
 
     @Test
     void createBulkTriggerThrottle_withAMaximumWaitOfZero_isAccepted() {
         // 0 minutes is a valid way to say "never wait for room", unlike a negative number.
-        assertThat(serviceWithBulkTriggerSettings(2, 0).createBulkTriggerThrottle()).isInstanceOf(LocalCIBulkTriggerThrottle.class);
+        assertThat(serviceWithBulkTriggerSettings(80, 0).createBulkTriggerThrottle()).isInstanceOf(LocalCIBulkTriggerThrottle.class);
     }
 }

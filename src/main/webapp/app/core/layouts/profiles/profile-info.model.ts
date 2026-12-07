@@ -109,6 +109,7 @@ export interface MobileVersion {
 export class CompatibleVersions {
     public android?: MobileVersion;
     public ios?: MobileVersion;
+    public examAttendance?: MobileVersion;
 }
 
 export interface ProgrammingLanguageFeature {
