@@ -80,11 +80,14 @@ describe('QuizQuestionPoolItemListComponent', () => {
         expect(query('section')).toBeNull();
     });
 
-    it('should keep an open edit and its draft when all questions are collapsed and expanded again', () => {
+    it('should keep an open edit and its draft when all questions are collapsed and expanded again', async () => {
         setup();
         set('courseId', 1);
         const item = fixture.debugElement.query(By.directive(QuizQuestionPoolItemComponent)).componentInstance as QuizQuestionPoolItemComponent;
         item.startEditing();
+        fixture.detectChanges();
+        // the editor loads once the edit starts
+        await fixture.whenStable();
         fixture.detectChanges();
         const editor = fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance;
 

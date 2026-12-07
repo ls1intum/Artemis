@@ -316,10 +316,23 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(toggled).toHaveBeenCalledWith(7);
     });
 
-    it('should open the editor in place of the question and close it on cancel', () => {
+    it('should load the editor, with its Markdown editors, only once an edit starts', async () => {
+        setup(view(), true, 1);
+        expect(await fixture.getDeferBlocks()).toHaveLength(0);
+
+        query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+
+        expect(await fixture.getDeferBlocks()).toHaveLength(1);
+    });
+
+    it('should open the editor in place of the question and close it on cancel', async () => {
         setup(view(), true, 1);
 
         query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+        // the editor loads once the edit starts
+        await fixture.whenStable();
         fixture.detectChanges();
 
         expect(query('pool-editor-7')).not.toBeNull();
@@ -335,9 +348,12 @@ describe('QuizQuestionPoolItemComponent', () => {
         expect(query('pool-edit-7')).not.toBeNull();
     });
 
-    it('should keep the editor and its draft while the question is folded and unfolded again', () => {
+    it('should keep the editor and its draft while the question is folded and unfolded again', async () => {
         setup(view(), true, 1);
         query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+        // the editor loads once the edit starts
+        await fixture.whenStable();
         fixture.detectChanges();
         const editor = fixture.debugElement.query(By.directive(QuizQuestionPoolItemEditorComponent)).componentInstance;
 
@@ -362,11 +378,14 @@ describe('QuizQuestionPoolItemComponent', () => {
         }
     });
 
-    it('should close the editor once the edit is saved and hand the stored question on', () => {
+    it('should close the editor once the edit is saved and hand the stored question on', async () => {
         setup(view(), true, 1);
         const edited = vi.fn();
         component.edited.subscribe(edited);
         query('pool-edit-7').nativeElement.click();
+        fixture.detectChanges();
+        // the editor loads once the edit starts
+        await fixture.whenStable();
         fixture.detectChanges();
         const stored = view(EDITED).question;
 
