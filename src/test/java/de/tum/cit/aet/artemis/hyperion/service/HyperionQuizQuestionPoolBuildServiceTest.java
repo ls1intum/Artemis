@@ -503,13 +503,19 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     void build_asksOnceMoreAfterACutOffAnswerInsteadOfRepairingIt() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         stubOneMultipleChoiceItemOfUnitFour();
-        when(chatModel.call(any(Prompt.class))).thenAnswer(_ -> new ChatResponse(
-                List.of(new Generation(new AssistantMessage("{ \"questions\": [ { \"title\": \"Alp"), ChatGenerationMetadata.builder().finishReason("LENGTH").build()))));
+        List<Prompt> prompts = new ArrayList<>();
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            prompts.add(invocation.getArgument(0));
+            return new ChatResponse(
+                    List.of(new Generation(new AssistantMessage("{ \"questions\": [ { \"title\": \"Alp"), ChatGenerationMetadata.builder().finishReason("LENGTH").build())));
+        });
 
         service.build(5L, 7L, service.tryStart(5L));
 
         // The same prompt once more, and no repair call for the cut-off answers.
         verify(chatModel, times(2)).call(any(Prompt.class));
+        assertThat(prompts.get(1).getSystemMessage().getText()).isEqualTo(prompts.getFirst().getSystemMessage().getText());
+        assertThat(prompts.get(1).getUserMessage().getText()).isEqualTo(prompts.getFirst().getUserMessage().getText()).contains("Number of Questions: 1");
         assertThat(pendingItemOfUnitFour.getState()).isEqualTo(QuizQuestionPoolItemState.PENDING);
         assertThat(pendingItemOfUnitFour.getFailure()).isEqualTo("NO_VALID_QUESTION:UNPARSEABLE");
         assertThat(pendingItemOfUnitFour.getGenerationAttempts()).isEqualTo(1);
