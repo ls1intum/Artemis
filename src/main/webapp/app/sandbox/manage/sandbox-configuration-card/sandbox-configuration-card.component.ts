@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, TemplateRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiConfirmDialogComponent, TumAetUiConfirmationService } from '@tumaet/ui-angular/confirm-dialog';
@@ -8,7 +8,10 @@ import { TumAetUiSelectComponent } from '@tumaet/ui-angular/select';
 import { TumAetUiToggleSwitchComponent } from '@tumaet/ui-angular/toggle-switch';
 import { TumAetUiTooltipDirective } from '@tumaet/ui-angular/tooltip';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faCircleCheck } from '@fortawesome/free-solid-svg-icons/faCircleCheck';
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo';
 import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faCircleXmark } from '@fortawesome/free-solid-svg-icons/faCircleXmark';
 import { faQuestionCircle } from '@fortawesome/free-solid-svg-icons/faQuestionCircle';
 import { faRotateRight } from '@fortawesome/free-solid-svg-icons/faRotateRight';
 import { faTriangleExclamation } from '@fortawesome/free-solid-svg-icons/faTriangleExclamation';
@@ -36,6 +39,7 @@ import {
     toCardState,
 } from 'app/sandbox/shared/entities/sandbox-card-state.model';
 
+const ACTIVATE_CONFIRMATION_KEY = 'sandboxActivateConfirmation';
 const DEACTIVATE_CONFIRMATION_KEY = 'sandboxDeactivateConfirmation';
 
 /**
@@ -71,11 +75,15 @@ export class SandboxConfigurationCardComponent {
     private readonly confirmationService = inject(TumAetUiConfirmationService);
 
     protected readonly SandboxCardStatus = SandboxCardStatus;
+    protected readonly ACTIVATE_CONFIRMATION_KEY = ACTIVATE_CONFIRMATION_KEY;
     protected readonly DEACTIVATE_CONFIRMATION_KEY = DEACTIVATE_CONFIRMATION_KEY;
     protected readonly faQuestionCircle = faQuestionCircle;
     protected readonly faCircleNotch = faCircleNotch;
     protected readonly faTriangleExclamation = faTriangleExclamation;
     protected readonly faRotateRight = faRotateRight;
+    protected readonly faCircleXmark = faCircleXmark;
+    protected readonly faCircleCheck = faCircleCheck;
+    protected readonly faCircleInfo = faCircleInfo;
 
     /** The exercise whose tests repository the card shows and changes; it must have been saved. */
     readonly programmingExercise = input.required<ProgrammingExercise>();
@@ -157,8 +165,14 @@ export class SandboxConfigurationCardComponent {
 
     /** Whether the last settled state was active, so an ERROR (which can follow an activation or a deactivation) shows the toggle in the right position. */
     private readonly lastSettledActive = signal(true);
+    /** True while the activation confirmation is open, so the toggle shows the requested position until the instructor decides. */
+    private readonly activationPending = signal(false);
     /** True while the deactivation confirmation is open, so the toggle shows the requested position until the instructor decides. */
     private readonly deactivationPending = signal(false);
+    /** What activating switches on, shown below the confirmation text. */
+    private readonly activationDetails = viewChild('activationDetails', { read: TemplateRef });
+    /** What deactivating switches off, shown below the confirmation text. */
+    private readonly deactivationDetails = viewChild('deactivationDetails', { read: TemplateRef });
     /** True when loading the configuration failed, so the card shows a load error and Retry instead of a misleading INACTIVE state. */
     readonly loadFailed = signal(false);
     /** True while the configuration loads. Keeps the controls disabled until it settles, so an early toggle cannot be overwritten by a late load. */
@@ -221,6 +235,9 @@ export class SandboxConfigurationCardComponent {
     readonly isToggleDisabled = computed(() => this.isBusy() || (!this.isToggleOn() && !this.activationVersion()));
     /** The toggle is on whenever the sandbox is on or being turned on, and on ERROR it shows the last settled state. */
     readonly isToggleOn = computed(() => {
+        if (this.activationPending()) {
+            return true;
+        }
         if (this.deactivationPending()) {
             return false;
         }
@@ -243,6 +260,8 @@ export class SandboxConfigurationCardComponent {
     readonly hasUnrepairableProblem = computed(() =>
         (this.state().policyFiles ?? []).some((file) => file.problem !== undefined && UNREPAIRABLE_POLICY_FILE_PROBLEMS.has(file.problem)),
     );
+    /** Whether a broken policy file kept the server from checking which versions accept the policy, so no version can be ruled out yet. */
+    readonly versionsUncheckedForPolicyProblem = computed(() => this.isMisconfigured() && this.problemMessages().length > 0 && !(this.state().versionCompatibilities ?? []).length);
     /** The test classes an active policy file does not list; Ares treats them like student code. */
     readonly missingTestClasses = computed(() => (this.state().policyFiles ?? []).flatMap((file) => file.missingTestClasses ?? []));
     /** The policy files whose list of test classes could not be located, so they were not checked. */
@@ -271,13 +290,18 @@ export class SandboxConfigurationCardComponent {
 
     constructor() {
         // The route can reuse this card for another exercise. Drop everything that belongs to the previous one, including a failed change that Retry
-        // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing.
+        // would re-run, and load the configuration and the versions of the new one. A hidden card (another language, the black-box template) reads nothing,
+        // but it still drops the previous exercise, so a return to that one (A, B, A) starts afresh.
         effect(() => {
             const exerciseId = this.programmingExercise().id;
-            if (!this.isAvailable() || exerciseId === undefined || exerciseId === this.loadedExerciseId) {
-                return;
-            }
-            untracked(() => this.switchToExercise(exerciseId));
+            const available = this.isAvailable();
+            untracked(() => {
+                if (!available || exerciseId === undefined) {
+                    this.leaveExercise();
+                } else if (exerciseId !== this.loadedExerciseId) {
+                    this.switchToExercise(exerciseId);
+                }
+            });
         });
         effect(() => {
             const visible = this.visible();
@@ -306,11 +330,7 @@ export class SandboxConfigurationCardComponent {
     }
 
     private switchToExercise(exerciseId: number): void {
-        // A confirmation that is still open belongs to the previous exercise.
-        if (this.deactivationPending()) {
-            this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
-            this.deactivationPending.set(false);
-        }
+        this.closeConfirmations();
         this.visit++;
         this.pendingOperation = undefined;
         this.hasFailedOperation.set(false);
@@ -321,6 +341,32 @@ export class SandboxConfigurationCardComponent {
         this.configuration.set(undefined);
         this.loadVersions(exerciseId);
         this.loadConfiguration(exerciseId);
+    }
+
+    /**
+     * The card is hidden for an exercise it does not support. Drops the previous exercise like {@link switchToExercise}, so its open confirmation and late
+     * responses cannot act on it, and a return to it loads it again.
+     */
+    private leaveExercise(): void {
+        if (this.loadedExerciseId === undefined) {
+            return;
+        }
+        this.closeConfirmations();
+        this.visit++;
+        this.pendingOperation = undefined;
+        this.loadedExerciseId = undefined;
+    }
+
+    /** A confirmation that is still open belongs to the previous exercise. */
+    private closeConfirmations(): void {
+        if (this.activationPending()) {
+            this.confirmationService.close(ACTIVATE_CONFIRMATION_KEY);
+            this.activationPending.set(false);
+        }
+        if (this.deactivationPending()) {
+            this.confirmationService.close(DEACTIVATE_CONFIRMATION_KEY);
+            this.deactivationPending.set(false);
+        }
     }
 
     /** Whether a change of the shown exercise is still running. A failed change stays in {@link pendingOperation} only so that Retry can re-run it. */
@@ -398,9 +444,9 @@ export class SandboxConfigurationCardComponent {
         }
     }
 
-    /** Switching the sandbox on activates it right away and settles to the state the server committed. */
+    /** Switching the sandbox on: activates it after confirmation and settles to the state the server committed. */
     onActivate(): void {
-        this.activate();
+        this.confirmActivation();
     }
 
     /** CONFIGURED: adds the test classes that point to a policy file but are missing from it, so Ares does not treat them like student code. */
@@ -468,17 +514,33 @@ export class SandboxConfigurationCardComponent {
     }
 
     /**
-     * The confirmation text. If the tests use other parts of Ares, it also names them, because the Ares library then has to stay in the build: the sandbox
-     * is switched off, but those tests still need the library.
+     * Activating commits to the tests repository and runs the builds again, so the instructor confirms it; cancelling leaves everything as it was. The
+     * version is taken when the instructor confirms, by the same rules as Repair.
      */
-    private deactivationMessage(): string {
-        const message = this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.message');
-        const apis = [...new Set((this.state().aresApiUses ?? []).map((use) => use.api))];
-        if (apis.length === 0) {
-            return message;
+    private confirmActivation(): void {
+        if (this.programmingExercise().id === undefined || !this.activationVersion()) {
+            return;
         }
-        const library = this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.aresLibraryStays', { apis: apis.join(', ') });
-        return `${message} ${library}`;
+        const visit = this.visit;
+        this.activationPending.set(true);
+        this.confirmationService.confirm({
+            key: ACTIVATE_CONFIRMATION_KEY,
+            header: this.translateService.instant('artemisApp.sandbox.activateConfirmation.header'),
+            message: this.translateService.instant('artemisApp.sandbox.activateConfirmation.message'),
+            details: this.activationDetails(),
+            acceptLabel: this.translateService.instant('artemisApp.sandbox.activateConfirmation.confirm'),
+            rejectLabel: this.translateService.instant('entity.action.cancel'),
+            acceptSeverity: 'success',
+            accept: () => {
+                this.activationPending.set(false);
+                // The card may have been reused for another exercise while the confirmation was open; never activate the new one unasked.
+                if (visit !== this.visit) {
+                    return;
+                }
+                this.activate();
+            },
+            reject: () => this.activationPending.set(false),
+        });
     }
 
     /** Deactivating commits to the tests repository and runs the builds again, so the instructor confirms it; cancelling leaves everything as it was. */
@@ -492,7 +554,8 @@ export class SandboxConfigurationCardComponent {
         this.confirmationService.confirm({
             key: DEACTIVATE_CONFIRMATION_KEY,
             header: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.header'),
-            message: this.deactivationMessage(),
+            message: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.message'),
+            details: this.deactivationDetails(),
             acceptLabel: this.translateService.instant('artemisApp.sandbox.deactivateConfirmation.confirm'),
             rejectLabel: this.translateService.instant('entity.action.cancel'),
             acceptSeverity: 'danger',
