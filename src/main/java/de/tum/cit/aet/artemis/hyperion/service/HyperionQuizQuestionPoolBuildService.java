@@ -1608,6 +1608,12 @@ public class HyperionQuizQuestionPoolBuildService {
         Set<Long> failed = new HashSet<>();
         for (int index = 0; index < cued.size(); index++) {
             QuizQuestionPoolItem item = cued.get(index);
+            if (rewritten.get(index) == null) {
+                // an answer without this question says nothing about it: as after a failed call, it keeps its question for another attempt
+                failed.add(item.getId());
+                applyVerdict(item, null, settings, counters);
+                continue;
+            }
             GeneratedQuizQuestionDTO repaired = usableLengthRepair(item.getQuestion(), rewritten.get(index), settings);
             if (repaired == null) {
                 failed.add(item.getId());

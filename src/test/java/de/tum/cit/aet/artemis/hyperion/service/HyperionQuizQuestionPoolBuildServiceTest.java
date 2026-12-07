@@ -1924,6 +1924,22 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(item.getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE);
     }
 
+    @Test
+    void build_keepsAQuestionForAnotherAttemptWhenTheLengthRepairAnswerLeavesItOut() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
+        generated.getFirst().setQuestion(lengthCuedQuestion());
+        when(filterService.repairLength(eq(course), eq(7L), any(), any(), any())).thenReturn(Collections.singletonList(null));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        verify(filterService, never()).judge(any(), any(), any(), any(), anyList(), any());
+        QuizQuestionPoolItem item = generated.getFirst();
+        assertThat(item.getGenerationAttempts()).isEqualTo(1);
+        assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.GENERATED);
+        assertThat(item.getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE);
+    }
+
     /** A multiple-choice question whose two correct options are both clearly longer than its two wrong ones. */
     private static GeneratedQuizQuestionDTO lengthCuedQuestion() {
         return new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "Q1", "Which claims hold?",
