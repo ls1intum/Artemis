@@ -625,7 +625,10 @@ public class HyperionQuizQuestionPoolBuildService {
         try {
             outcome = build(courseId, userId, leaseToken, deadline, generationLimit);
             failure = outcome.stopReason().failure();
-            countBuildsWithoutAUsableQuestion(courseId);
+            // A build that lost its lease leaves the items of the course, and counting their failed builds, to the build that holds the course now.
+            if (outcome.stopReason() != StopReason.LEASE_LOST && renewLease(courseId, leaseToken)) {
+                countBuildsWithoutAUsableQuestion(courseId);
+            }
         }
         catch (Exception e) {
             log.error("Quiz question pool build of course [{}] failed", courseId, e);
@@ -643,7 +646,8 @@ public class HyperionQuizQuestionPoolBuildService {
     /**
      * Counts the build that just ended for every item that ended it without a usable question (see
      * {@link QuizQuestionPoolItemRepository#FAILED_FOR_GOOD}). An item that reaches {@link #MAX_FAILED_BUILDS} is given up: it keeps its place,
-     * so the planner does not create it again, and no build revives it.
+     * so the planner does not create it again, and no build revives it. Each item is saved with the version this build read, so an item another
+     * build changed meanwhile is left as that build left it.
      *
      * @param courseId the course whose build ended
      */
@@ -658,11 +662,12 @@ public class HyperionQuizQuestionPoolBuildService {
             if (item.getFailedBuilds() >= MAX_FAILED_BUILDS) {
                 item.setState(QuizQuestionPoolItemState.ABANDONED);
                 item.setUpdatedAt(now);
+            }
+            if (saveIfStillOwned(item) && item.getState() == QuizQuestionPoolItemState.ABANDONED) {
                 log.info("Quiz question pool of course [{}]: gave up lecture unit [{}], {}, section {} after two builds without a usable question", courseId,
                         item.getLectureUnitId(), item.getQuestionType(), sectionLabel(item));
             }
         }
-        itemRepository.saveAll(failed);
     }
 
     /** The section of an item as the log names it: its first and last page, or "unknown" before a question named one. */
@@ -718,15 +723,14 @@ public class HyperionQuizQuestionPoolBuildService {
 
         HyperionCourseSettings settings = Objects.requireNonNullElseGet(settingsOfRunningBuild(courseId), () -> settingsService.getSettings(courseId));
         // A unit of work can make several model calls: the screening and the figure descriptions that prepare a unit's material, a repeated
-        // generation call, a length repair and the repair of an unreadable answer. The build renews its lease after each of them. The preparation of
-        // material, which can take a call per slide, also stops as soon as the build lost its lease, was asked to stop or reached its deadline; a
-        // generation or a judgement finishes once its call returned, and the loop checks after it whether the build goes on.
+        // generation call, a length repair and the repair of an unreadable answer. The build renews its lease after each of them. Once a renewal
+        // fails, another build may hold the course: no further model call starts, and the build writes nothing more to the course's items, so the
+        // items it claimed wait until a later build releases its stale claims.
+        AfterEachCall leaseKept = new AfterEachCall(() -> renewLease(courseId, leaseToken));
+        // The preparation of material, which can take a call per slide, also stops as soon as the build was asked to stop or reached its deadline;
+        // a generation or a judgement finishes once its call returned, and the loop checks after it whether the build goes on.
         AfterEachCall afterEachCall = new AfterEachCall(
-                () -> renewLease(courseId, leaseToken) && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now().isBefore(deadline)));
-        BooleanSupplier renewAfterEachCall = () -> {
-            renewLease(courseId, leaseToken);
-            return true;
-        };
+                () -> leaseKept.getAsBoolean() && !isCancelRequested(leaseToken) && (deadline == null || ZonedDateTime.now().isBefore(deadline)));
         Materials materials = preparationService.materialsOf(course, userId, settings, afterEachCall);
         Counters counters = new Counters();
         boolean leaseHeld = true;
@@ -750,8 +754,8 @@ public class HyperionQuizQuestionPoolBuildService {
             }
             List<QuizQuestionPoolItem> toJudge = claimJudgeBatch(courseId);
             if (!toJudge.isEmpty()) {
-                judge(course, userId, toJudge, materials, settings, counters, renewAfterEachCall);
-                leaseHeld = renewLease(courseId, leaseToken);
+                judge(course, userId, toJudge, materials, settings, counters, leaseKept);
+                leaseHeld = leaseKept.getAsBoolean();
                 continue;
             }
             if (generationsAnswered >= generationLimit) {
@@ -762,13 +766,13 @@ public class HyperionQuizQuestionPoolBuildService {
             Batch batch = claimBatch(courseId, materials, settings, Math.min(generationBatchSize, generationLimit - generationsAnswered), givenUp);
             if (afterEachCall.stopped()) {
                 // A model call that prepared a unit's material found that the build may not go on; the loop ends for the reason it found.
-                leaseHeld = renewLease(courseId, leaseToken);
+                leaseHeld = leaseKept.getAsBoolean();
                 continue;
             }
             if (batch.items().isEmpty()) {
                 break;
             }
-            if (generate(course, userId, batch, materials, settings, counters, renewAfterEachCall)) {
+            if (generate(course, userId, batch, materials, settings, counters, leaseKept)) {
                 generationsAnswered += batch.items().size();
             }
             QuizQuestionPoolItem first = batch.items().getFirst();
@@ -780,7 +784,7 @@ public class HyperionQuizQuestionPoolBuildService {
             if (counters.generatorUnavailable()) {
                 // The loop renews the lease and checks for a cancellation before its next unit of work, which this exit skips. The lease comes first: a build that lost it must not
                 // drop the pending items of the course, which belong to the build that took the course over. An accepted cancellation still drops them.
-                leaseHeld = renewLease(courseId, leaseToken);
+                leaseHeld = leaseKept.getAsBoolean();
                 if (leaseHeld && isCancelRequested(leaseToken)) {
                     cancelled = true;
                 }
@@ -789,7 +793,7 @@ public class HyperionQuizQuestionPoolBuildService {
                 }
                 break;
             }
-            leaseHeld = renewLease(courseId, leaseToken);
+            leaseHeld = leaseKept.getAsBoolean();
         }
         long seconds = Duration.ofNanos(System.nanoTime() - startedAt).toSeconds();
         StopReason stopReason;
@@ -1144,11 +1148,13 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Generates the questions of a batch with one call and stores every usable one; an item without one goes back to the pool while it has attempts left.
+     * When the build lost its lease during the call, nothing is stored and the items keep their claims.
      *
-     * @return whether the generator answered the call; {@code false} when the call failed or the unit's material could not be read
+     * @param leaseKept renews the build's lease after every model call and stops further calls once a renewal failed
+     * @return whether the generator answered the call; {@code false} when the call failed, the build lost its lease or the unit's material could not be read
      */
     private boolean generate(Course course, @Nullable Long userId, Batch claimed, Materials materials, HyperionCourseSettings settings, Counters counters,
-            BooleanSupplier afterEachCall) {
+            AfterEachCall leaseKept) {
         List<QuizQuestionPoolItem> batch = claimed.items();
         QuizQuestionPoolItem first = batch.getFirst();
         ItemMaterial material = materials.materialFor(first.getLectureUnitId());
@@ -1174,18 +1180,23 @@ public class HyperionQuizQuestionPoolBuildService {
 
         Answer<PoolQuestionsOutput> answer;
         try {
-            answer = askGenerator(course, userId, systemPrompt, userPrompt, afterEachCall);
+            answer = askGenerator(course, userId, systemPrompt, userPrompt, leaseKept);
             if (answer.reading() == Reading.EMPTY || answer.reading() == Reading.CUT_OFF) {
                 // A reasoning model sometimes spends its whole answer on reasoning and returns no text; the same prompt usually succeeds when asked once more.
                 log.info("Quiz question pool of course [{}]: the generation answer for lecture unit [{}] was {}; asking once more", course.getId(), first.getLectureUnitId(),
                         answer.reading());
-                answer = askGenerator(course, userId, systemPrompt, userPrompt, afterEachCall);
+                answer = askGenerator(course, userId, systemPrompt, userPrompt, leaseKept);
             }
         }
         catch (Exception e) {
             log.warn("Generation of {} pool questions for lecture unit [{}] in course [{}] failed", batch.size(), first.getLectureUnitId(), course.getId(), e);
             counters.callFailed(batch.stream().map(QuizQuestionPoolItem::getId).toList());
             batch.forEach(item -> recordGenerationFailure(item, FAILURE_CALL_FAILED, true, counters));
+            return false;
+        }
+        if (answer.reading() == Reading.STOPPED) {
+            log.warn("Quiz question pool of course [{}]: the build lost its lease during the generation call for lecture unit [{}]; its {} questions are discarded", course.getId(),
+                    first.getLectureUnitId(), batch.size());
             return false;
         }
         counters.callAnswered();
@@ -1427,13 +1438,17 @@ public class HyperionQuizQuestionPoolBuildService {
      * accepted question is stored as it is and a repaired one in its repaired form, once it passes the checks of a generated question; a
      * rejected question, or one whose repair fails those checks, is generated again while its item has generation attempts left. Before the
      * filter call, the questions whose correct option is longer than every wrong option get their wrong options lengthened in one call; the
-     * filter then checks the rewritten questions.
+     * filter then checks the rewritten questions. When the build lost its lease, nothing more is stored and the items keep their claims.
+     *
+     * @param leaseKept renews the build's lease after every model call and stops further calls once a renewal failed
      */
     private void judge(Course course, @Nullable Long userId, List<QuizQuestionPoolItem> batch, Materials materials, HyperionCourseSettings settings, Counters counters,
-            BooleanSupplier afterEachCall) {
+            AfterEachCall leaseKept) {
         ItemMaterial material = materials.materialFor(batch.getFirst().getLectureUnitId());
         if (material.stopped()) {
-            batch.forEach(item -> giveBack(item, QuizQuestionPoolItemState.GENERATED));
+            if (!leaseKept.stopped()) {
+                batch.forEach(item -> giveBack(item, QuizQuestionPoolItemState.GENERATED));
+            }
             return;
         }
         List<QuizQuestionPoolItem> toCheck = new ArrayList<>();
@@ -1467,13 +1482,18 @@ public class HyperionQuizQuestionPoolBuildService {
         List<MaterialLine> shownLines = material.lines().stream().filter(line -> shownPages.contains(line.page())).toList();
         String pagesBlock = HyperionQuizQuestionPoolMaterial.groundingBlock(material.unit(),
                 HyperionQuizQuestionPoolMaterial.render(shownLines, materialService.maxMaterialCharacters(), material.notAssessable()));
-        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, toCheck, pagesBlock, settings, counters, afterEachCall);
-        if (toJudge.isEmpty()) {
+        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, toCheck, pagesBlock, settings, counters, leaseKept);
+        if (toJudge.isEmpty() || leaseKept.stopped()) {
             return;
         }
         List<HyperionQuizQuestionFilterService.Candidate> candidates = toJudge.stream()
                 .map(item -> new HyperionQuizQuestionFilterService.Candidate(item.getQuestion(), item.getDifficulty(), pagesName(pagesOfItem.get(item.getId()), slides))).toList();
-        List<HyperionQuizQuestionFilterService.@Nullable Verdict> verdicts = filterService.judge(course, userId, material.competencyBlock(), pagesBlock, candidates, afterEachCall);
+        List<HyperionQuizQuestionFilterService.@Nullable Verdict> verdicts = filterService.judge(course, userId, material.competencyBlock(), pagesBlock, candidates, leaseKept);
+        if (leaseKept.stopped()) {
+            log.warn("Quiz question pool of course [{}]: the build lost its lease during the filter call for {} questions; their verdicts are discarded", course.getId(),
+                    toJudge.size());
+            return;
+        }
         for (int index = 0; index < toJudge.size(); index++) {
             applyVerdict(toJudge.get(index), verdicts.get(index), settings, counters);
         }
@@ -1485,16 +1505,20 @@ public class HyperionQuizQuestionPoolBuildService {
      * same question, passes the checks of a generated question, keeps which options are correct and no longer has that cue (see
      * {@link #usableLengthRepair}); otherwise its item is generated again while it has generation attempts left.
      *
-     * @return the items to judge: those without the length cue and those whose rewritten question replaced the stored one
+     * @return the items to judge: those without the length cue and those whose rewritten question replaced the stored one; none when the build lost
+     *         its lease during the call, which then stores nothing
      */
     private List<QuizQuestionPoolItem> withoutLengthCues(Course course, @Nullable Long userId, List<QuizQuestionPoolItem> items, String pagesBlock, HyperionCourseSettings settings,
-            Counters counters, BooleanSupplier afterEachCall) {
+            Counters counters, AfterEachCall leaseKept) {
         List<QuizQuestionPoolItem> cued = items.stream().filter(item -> HyperionQuizQuestionChecks.optionLengthsGiveAnswerAway(item.getQuestion())).toList();
         if (cued.isEmpty()) {
             return items;
         }
         List<@Nullable PoolQuestionOutput> rewritten = filterService.repairLength(course, userId, pagesBlock, cued.stream().map(QuizQuestionPoolItem::getQuestion).toList(),
-                afterEachCall);
+                leaseKept);
+        if (leaseKept.stopped()) {
+            return List.of();
+        }
         Set<Long> failed = new HashSet<>();
         for (int index = 0; index < cued.size(); index++) {
             QuizQuestionPoolItem item = cued.get(index);

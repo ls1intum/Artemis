@@ -647,7 +647,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(firstTime.getState()).as("tried again by the next build").isEqualTo(QuizQuestionPoolItemState.FAILED_GENERATION);
         assertThat(secondTime.getFailedBuilds()).isEqualTo(2);
         assertThat(secondTime.getState()).as("given up, keeping its place").isEqualTo(QuizQuestionPoolItemState.ABANDONED);
-        verify(itemRepository).saveAll(List.of(firstTime, secondTime));
+        verify(itemRepository).save(firstTime);
+        verify(itemRepository).save(secondTime);
     }
 
     @Test
@@ -863,6 +864,52 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // The pending items of the course now belong to the other build, so this build must not drop them.
         assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.LEASE_LOST);
         verify(itemRepository, never()).deleteAllByCourseIdAndState(anyLong(), any());
+    }
+
+    @Test
+    void buildAndRelease_startsNoRepairAndWritesNothingOnceTheLeaseIsLostDuringAGenerationCall() {
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
+        stubBuildRecord();
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        String leaseToken = service.tryStart(5L);
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            // The call outlasts the lease and another build takes over the course; the answer is cut off, which a build that still held its lease would repair.
+            leases.put(5L, "other-node/replacement");
+            return response("{ \"questions\": [ { \"title\": \"Alpha\"");
+        });
+
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.buildAndRelease(5L, 7L, 3L, leaseToken, null, Integer.MAX_VALUE);
+
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.LEASE_LOST);
+        verify(chatModel, times(1)).call(any(Prompt.class));
+        // the item keeps the claim of this build, without a spent attempt, until the build that holds the course releases stale claims
+        assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.GENERATING);
+        assertThat(items.getFirst().getGenerationAttempts()).isZero();
+        verify(itemRepository, never()).save(any(QuizQuestionPoolItem.class));
+        verify(itemRepository, never()).findFailedForGood(anyLong(), anyString(), anyString());
+        assertThat(leases.get(5L)).isEqualTo("other-node/replacement");
+    }
+
+    @Test
+    void build_storesNoVerdictOnceTheLeaseIsLostDuringAFilterCall() {
+        List<QuizQuestionPoolItem> items = stubPendingItemsOfOneCell(1, 1);
+        stubGeneratorWritingAValidQuestionForEveryClaimedItem(items);
+        stubFilterAcceptingEveryGeneratedItem(items);
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        String leaseToken = service.tryStart(5L);
+        when(filterService.judge(any(), any(), any(), any(), anyList(), any())).thenAnswer(invocation -> {
+            // another build takes over the course while the judge answers, which the renewal after the call finds
+            leases.put(5L, "other-node/replacement");
+            assertThat(invocation.<BooleanSupplier>getArgument(5).getAsBoolean()).isFalse();
+            return Collections.nCopies(invocation.<List<Candidate>>getArgument(4).size(), new Verdict(Outcome.ACCEPT, Set.of(), "", null));
+        });
+
+        HyperionQuizQuestionPoolBuildService.BuildOutcome outcome = service.build(5L, 7L, leaseToken);
+
+        assertThat(outcome.stopReason()).isEqualTo(HyperionQuizQuestionPoolBuildService.StopReason.LEASE_LOST);
+        assertThat(outcome.judged()).isZero();
+        assertThat(items.getFirst().getState()).isEqualTo(QuizQuestionPoolItemState.FILTERING);
+        assertThat(items.getFirst().getAccepted()).isNull();
     }
 
     /**
