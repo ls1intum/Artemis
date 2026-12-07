@@ -48,7 +48,7 @@ export class StructuredGradingCriterionService {
             throw err;
         }
         // Valid JSON from another drag source, such as selected text, is no serialized instruction.
-        if (typeof instruction !== 'object' || instruction === null || instruction.id === undefined) {
+        if (typeof instruction !== 'object' || instruction?.id === undefined) {
             return false;
         }
         // The criterion title only travels with the drag for Apollon and is never stored with the feedback.
