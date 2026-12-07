@@ -9,7 +9,7 @@
     [bottomResizable]="!fillHeight() && !(buildable() && generalFeedbackCount() > 0)"
     [fillHeight]="fillHeight()"
     (collapseFileBrowserRequest)="fileBrowser.collapse()"
-    (collapseInstructionsRequest)="sidebarInstructions()?.collapse()"
+    (collapseInstructionsRequest)="sidebarInstructions.collapse()"
 >
     <div #navbar editorNavbar class="flex flex-wrap items-center" data-testid="programming-toolbar">
         <span>

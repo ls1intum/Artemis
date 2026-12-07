@@ -90,7 +90,6 @@ export class CodeEditorContainerComponent implements ComponentCanDeactivate, OnD
     // grid is the root layout element and is always rendered, so it is required and safe to dereference.
     readonly grid = viewChild.required(CodeEditorGridComponent);
     // The instructions beside the editor, which collapse when their column is dragged shut; behind the assessment's split template
-    protected readonly sidebarInstructions = viewChild<CodeEditorInstructionsComponent>('sidebarInstructions');
     // fileBrowser, actions, buildOutput and monacoEditor are optional viewChildren:
     // - actions is behind `@if (!isTutorAssessment() || commitState === CommitState.CONFLICT)`
     // - buildOutput is behind `@if (buildable())`
