@@ -1503,7 +1503,9 @@ public class HyperionQuizQuestionPoolBuildService {
      * Rewrites, in one call, the questions whose option lengths separate the correct from the wrong options, so that the length of an option
      * no longer gives the answer away in either direction. The options of a rewritten question replace those of the stored one when it is the
      * same question, passes the checks of a generated question, keeps which options are correct and no longer has that cue (see
-     * {@link #usableLengthRepair}); otherwise its item is generated again while it has generation attempts left.
+     * {@link #usableLengthRepair}); otherwise its item is generated again while it has generation attempts left. A call that fails, or whose answer
+     * cannot be read, says nothing about the questions: like a filter call that failed, it leaves each item its question for another attempt (see
+     * {@link #applyVerdict}).
      *
      * @return the items to judge: those without the length cue and those whose rewritten question replaced the stored one; none when the build lost
      *         its lease during the call, which then stores nothing
@@ -1518,6 +1520,12 @@ public class HyperionQuizQuestionPoolBuildService {
                 leaseKept);
         if (leaseKept.stopped()) {
             return List.of();
+        }
+        if (rewritten == null) {
+            cued.forEach(item -> applyVerdict(item, null, settings, counters));
+            log.info("Quiz question pool of course [{}]: the length repair call for {} questions failed; they keep their questions for another attempt", course.getId(),
+                    cued.size());
+            return items.stream().filter(item -> !cued.contains(item)).toList();
         }
         Set<Long> failed = new HashSet<>();
         for (int index = 0; index < cued.size(); index++) {

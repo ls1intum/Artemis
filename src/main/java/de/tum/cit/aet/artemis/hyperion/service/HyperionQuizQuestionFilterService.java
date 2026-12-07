@@ -240,10 +240,11 @@ public class HyperionQuizQuestionFilterService {
      * @param material      the fenced lecture pages the questions are about
      * @param questions     the questions to rewrite, at most {@link #QUESTIONS_PER_CALL}
      * @param afterEachCall runs after every model call and returns whether the build may go on, see {@link HyperionQuizQuestionPoolModelService#ask}
-     * @return one rewritten question per question, in order; an entry is {@code null} when the answer has none for that question, and every
-     *         entry is when the call failed or its answer cannot be read
+     * @return one rewritten question per question, in order, an entry {@code null} when the answer has none for that question; {@code null} when
+     *         the call failed or its answer cannot be read, which says nothing about the questions
      * @throws ServiceUnavailableAlertException if the pool has no judge preset
      */
+    @Nullable
     List<@Nullable PoolQuestionOutput> repairLength(Course course, @Nullable Long userId, String material, List<GeneratedQuizQuestionDTO> questions,
             BooleanSupplier afterEachCall) {
         List<String> shown = new ArrayList<>();
@@ -258,7 +259,6 @@ public class HyperionQuizQuestionFilterService {
         String systemPrompt = templateService.render(PROMPT_LENGTH_REPAIR_SYSTEM, Map.of());
         String userPrompt = templateService.renderObject(PROMPT_LENGTH_REPAIR_USER, Map.ofEntries(Map.entry("material", material), Map.entry("count", questions.size()),
                 Map.entry("questions", String.join("\n\n", shown)), Map.entry("format", LENGTH_REPAIR_OUTPUT.format())));
-        List<@Nullable PoolQuestionOutput> repaired = new ArrayList<>(Collections.nCopies(questions.size(), null));
         Answer<LengthRepairOutput> answer;
         try {
             answer = modelService.ask(Model.JUDGE, systemPrompt, userPrompt, LENGTH_REPAIR_OUTPUT,
@@ -269,12 +269,13 @@ public class HyperionQuizQuestionFilterService {
         }
         catch (Exception e) {
             log.warn("Quiz question pool of course [{}]: the length repair call for {} questions failed", course.getId(), questions.size(), e);
-            return repaired;
+            return null;
         }
         if (answer.output() == null || answer.output().questions() == null) {
             log.warn("Quiz question pool of course [{}]: the length repair answer for {} questions cannot be read ({})", course.getId(), questions.size(), answer.reading());
-            return repaired;
+            return null;
         }
+        List<@Nullable PoolQuestionOutput> repaired = new ArrayList<>(Collections.nCopies(questions.size(), null));
         List<RepairedQuestionOutput> results = answer.output().questions();
         for (int index = 0; index < Math.min(results.size(), questions.size()); index++) {
             if (results.get(index) != null) {

@@ -220,11 +220,11 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
-    void repairLength_givesNoQuestionWhenTheCallFailsOrTheAnswerCannotBeRead() {
+    void repairLength_givesNoAnswerWhenTheCallFailsOrTheAnswerCannotBeRead() {
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("judge unavailable")).thenReturn(response("not json at all"));
 
-        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).containsExactly((PoolQuestionOutput) null);
-        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).containsExactly((PoolQuestionOutput) null);
+        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).isNull();
+        assertThat(service.repairLength(course, 7L, MATERIAL, List.of(candidate().question()), () -> true)).isNull();
     }
 
     @Test

@@ -1695,6 +1695,26 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(generated.getFirst().getGenerationAttempts()).isEqualTo(2);
     }
 
+    @Test
+    void build_keepsAQuestionForAnotherAttemptWhenItsLengthRepairCallFails() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
+        generated.getFirst().setQuestion(lengthCuedQuestion());
+        // the judge is down: every length repair call fails, which says nothing about the question
+        when(filterService.repairLength(eq(course), eq(7L), any(), any(), any())).thenReturn(null);
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        verify(filterService, never()).judge(any(), any(), any(), any(), anyList(), any());
+        QuizQuestionPoolItem item = generated.getFirst();
+        // as after a failed filter call, the item keeps its question and goes back to be checked again, without a spent generation attempt
+        assertThat(item.getQuestion()).isEqualTo(lengthCuedQuestion());
+        assertThat(item.getGenerationAttempts()).isEqualTo(1);
+        assertThat(item.getFilterAttempts()).isEqualTo(1);
+        assertThat(item.getState()).isEqualTo(QuizQuestionPoolItemState.GENERATED);
+        assertThat(item.getFailure()).isEqualTo(HyperionQuizQuestionPoolBuildService.FAILURE_FILTER_UNUSABLE);
+    }
+
     /** A multiple-choice question whose two correct options are both clearly longer than its two wrong ones. */
     private static GeneratedQuizQuestionDTO lengthCuedQuestion() {
         return new GeneratedQuizQuestionDTO(QuizQuestionGenerationType.MULTIPLE_CHOICE, "Q1", "Which claims hold?",
