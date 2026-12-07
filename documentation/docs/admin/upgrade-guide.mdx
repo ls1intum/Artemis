@@ -2,7 +2,7 @@
 id: upgrade-guide
 title: Upgrade Guide
 sidebar_label: Upgrade Guide
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-07
 ---
 
 import Callout from "../../src/components/Callout/Callout";
@@ -275,6 +275,43 @@ the original file. Give the service accounts membership in the intended shared g
 the affected files and configure group inheritance on the directory. Restart service processes after changing
 group membership. Installations with extended ACLs should also verify the directory's default ACL, which new
 inodes inherit on Linux.
+
+### 10.9: Breaking Server API Changes {/* #breaking-token-api-changes */}
+
+Update external server API consumers when upgrading to Artemis 10.9. This release renames several token endpoint paths and a property in credential revocation request bodies.
+
+#### Changed Endpoints
+
+Use the new paths below. The previous paths have been removed.
+
+| Method | Previous path | New path |
+| --- | --- | --- |
+| GET, PUT | `/api/account/participation-vcs-access-token` | `/api/account/student-git-token` |
+| GET, PUT | `/api/programming/repository-vcs-access-token` | `/api/programming/staff-git-token` |
+| GET | `/api/programming/vcs-access-tokens` | `/api/programming/git-tokens` |
+| DELETE | `/api/programming/vcs-access-tokens/{id}` | `/api/programming/git-tokens/{id}` |
+| GET, POST | `/api/account/personal-access-tokens` | `/api/account/agent-tokens` |
+| GET | `/api/account/personal-access-token-scopes` | `/api/account/agent-token-scopes` |
+| DELETE | `/api/account/personal-access-tokens/{tokenId}` | `/api/account/agent-tokens/{tokenId}` |
+| GET, DELETE | `/api/account/admin/users/{login}/personal-access-tokens` | `/api/account/admin/users/{login}/agent-tokens` |
+
+For `DELETE /api/programming/git-tokens/{id}`, use `tokenType=STUDENT` in place of `tokenType=PARTICIPATION` and `tokenType=STAFF` in place of `tokenType=REPOSITORY`.
+
+#### Request Body Changes
+
+- In the request body of `POST /api/account/revoke-credentials`, rename the top-level property `vcsAccessTokens` to `gitTokens`.
+- In the request body of `POST /api/account/change-password`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+- In the request body of `POST /api/core/public/account/reset-password/finish`, rename `revokeCredentials.vcsAccessTokens` to `revokeCredentials.gitTokens`.
+
+#### Response Body Changes
+
+- In the response body of `GET /api/programming/git-tokens` (previously `GET /api/programming/vcs-access-tokens`), each item’s `tokenType` now uses `STUDENT` in place of `PARTICIPATION` and `STAFF` in place of `REPOSITORY`.
+
+#### Known Consumers That Need to Be Migrated
+
+- [artemis-extension](https://github.com/ls1intum/artemis-extension)
+- [Scorpio](https://github.com/EduIDE/scorpio)
+- [Artemis-Benchmarking](https://github.com/ls1intum/Artemis-Benchmarking)
 
 ### 10.9: Personal VCS Tokens Are Deprecated
 
