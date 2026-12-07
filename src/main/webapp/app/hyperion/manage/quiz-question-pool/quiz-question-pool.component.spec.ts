@@ -911,6 +911,20 @@ describe('QuizQuestionPoolComponent', () => {
         expect(component.questions().at(-1)?.id).toBe(20);
     });
 
+    it('should drop the loaded questions a refresh that holds the whole pool lacks, such as those of a unit the build deleted', () => {
+        setupWithBuilds(0);
+        const loaded = [question(1, 9, 'Arrays'), question(2, 10, 'Loops')];
+        const listSpy = vi.spyOn(poolService, 'getQuestions').mockReturnValue(of(page(loaded)));
+        component.refresh();
+        vi.mocked(poolService.getProgress).mockReturnValue(of(progressWith({ running: true })));
+        listSpy.mockReturnValue(of(page([loaded[0]])));
+
+        component.startBuild();
+        vi.advanceTimersByTime(3000);
+
+        expect(component.questions().map((item) => item.id)).toEqual([1]);
+    });
+
     it('should keep polling until the final question list arrives', () => {
         vi.useFakeTimers();
         setup({ isAtLeastEditor: true, isAtLeastInstructor: true });

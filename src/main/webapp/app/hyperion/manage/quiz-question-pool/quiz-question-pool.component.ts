@@ -429,7 +429,8 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
      *
      * @param page        the response
      * @param requestedAt the sequence number of the request
-     * @param keepTail    whether the loaded questions that a running build pushed beyond the refreshed range stay, see {@link withLoadedTail}
+     * @param keepTail    whether the loaded questions that a running build pushed beyond the refreshed range stay, see {@link withLoadedTail};
+     *                    a response that holds the whole pool leaves nothing beyond it, so then no loaded question stays that it lacks
      */
     private applyQuestions(page: PoolQuestionPage, requestedAt: number, keepTail = false): void {
         if (requestedAt < this.appliedQuestionsAt) {
@@ -438,7 +439,7 @@ export class QuizQuestionPoolComponent implements OnInit, OnDestroy {
         this.appliedQuestionsAt = requestedAt;
         this.questions.update((current) => {
             const refreshed = this.keepNewerDecisions(current, page.items, requestedAt);
-            return keepTail ? withLoadedTail(current, refreshed) : refreshed;
+            return keepTail && page.items.length < page.totalCount ? withLoadedTail(current, refreshed) : refreshed;
         });
         this.totalQuestionCount.set(page.totalCount);
     }
