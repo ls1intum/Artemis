@@ -88,8 +88,12 @@ final class AresTestSources {
     /** The {@code .class} after a type name. */
     private static final String CLASS_LITERAL = "\\s*\\.\\s*class" + END_OF_IDENTIFIER;
 
-    /** The security extension registered directly, e.g. in {@code @ExtendWith(JupiterSecurityExtension.class)}, with or without its package. */
-    private static final Pattern SECURITY_EXTENSION_USE = Pattern.compile("(" + Pattern.quote(ARES_JUPITER_PACKAGE + ".") + ")?" + SECURITY_EXTENSION + CLASS_LITERAL);
+    /**
+     * The security extension registered directly, e.g. in {@code @ExtendWith(JupiterSecurityExtension.class)}, with or without its package, which may have
+     * whitespace or comments around each dot.
+     */
+    private static final Pattern SECURITY_EXTENSION_USE = Pattern
+            .compile("(" + AresPolicyAnnotations.packagePrefix(ARES_JUPITER_PACKAGE) + ")?" + SECURITY_EXTENSION + CLASS_LITERAL);
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
@@ -673,12 +677,29 @@ final class AresTestSources {
             if (!isInExtendWith(masked, uses.start())) {
                 continue;
             }
-            boolean partOfLongerName = uses.start() > 0 && (Character.isJavaIdentifierPart(masked.charAt(uses.start() - 1)) || masked.charAt(uses.start() - 1) == '.');
-            if (uses.group(1) != null || (simpleNameIsAres && !partOfLongerName && !AresPolicyAnnotations.isShadowedAt(masked, SECURITY_EXTENSION, uses.start()))) {
+            if (continuesAName(masked, uses.start())) {
+                continue;
+            }
+            if (uses.group(1) != null || (simpleNameIsAres && !AresPolicyAnnotations.isShadowedAt(masked, SECURITY_EXTENSION, uses.start()))) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * @return whether the name at the offset continues another name, e.g. {@code JupiterSecurityExtension} in {@code MyJupiterSecurityExtension} or in
+     *         {@code de.example . JupiterSecurityExtension}, whose dot may have whitespace or comments around it
+     */
+    private static boolean continuesAName(String masked, int offset) {
+        if (offset > 0 && Character.isJavaIdentifierPart(masked.charAt(offset - 1))) {
+            return true;
+        }
+        int before = offset - 1;
+        while (before >= 0 && Character.isWhitespace(masked.charAt(before))) {
+            before--;
+        }
+        return before >= 0 && masked.charAt(before) == '.';
     }
 
     /**
