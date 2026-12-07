@@ -134,6 +134,21 @@ class HyperionQuizQuestionFilterServiceTest {
     }
 
     @Test
+    void judge_ignoresAResultWhoseIdNamesNoQuestion() {
+        when(chatModel.call(any(Prompt.class))).thenReturn(response("""
+                { "results": [
+                  { "id": "Q0", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q9", "solved": "A", "verdict": "ACCEPT", "issues": [], "reason": "" },
+                  { "id": "Q2", "solved": "B", "verdict": "REJECT", "issues": ["AMBIGUOUS"], "reason": "Unclear." }
+                ] }"""));
+
+        List<Verdict> verdicts = service.judge(course, 7L, COMPETENCIES, MATERIAL, List.of(candidate(), candidate()), () -> true);
+
+        assertThat(verdicts.getFirst()).isNull();
+        assertThat(verdicts.get(1).outcome()).isEqualTo(Outcome.REJECT);
+    }
+
+    @Test
     void judge_takesAResultWithoutAnIdForItsPosition() {
         when(chatModel.call(any(Prompt.class))).thenReturn(response(
                 """

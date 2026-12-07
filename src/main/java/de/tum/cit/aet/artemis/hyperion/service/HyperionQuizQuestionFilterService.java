@@ -218,7 +218,7 @@ public class HyperionQuizQuestionFilterService {
             }
             int index = indexOf(result.id(), position);
             Optional<Verdict> verdict = verdictOf(result);
-            if (index < candidates.size() && verdicts.get(index) == null && verdict.isPresent()) {
+            if (index >= 0 && index < candidates.size() && verdicts.get(index) == null && verdict.isPresent()) {
                 verdicts.set(index, verdict.get());
             }
         }
