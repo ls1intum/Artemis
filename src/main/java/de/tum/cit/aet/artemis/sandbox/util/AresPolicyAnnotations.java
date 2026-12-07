@@ -62,8 +62,11 @@ final class AresPolicyAnnotations {
     /** A declaration of a type, of any kind and at any depth; the second group is its simple name. */
     static final Pattern TYPE_DECLARATION = Pattern.compile("(@\\s*interface|(?<![\\p{javaJavaIdentifierPart}.])(?:class|interface|enum|record))\\s+(" + JAVA_IDENTIFIER + ")");
 
-    /** A named annotation argument such as {@code activated = false}, matched on the masked source. */
-    private static final Pattern NAMED_ARGUMENT = Pattern.compile("^\\s*([A-Za-z_]\\w*)\\s*=(?!=)\\s*(.*?)\\s*$", Pattern.DOTALL);
+    /**
+     * A named annotation argument such as {@code activated = false}, matched as a whole on the masked source. Its expression runs to the end of the argument and is
+     * stripped afterwards: a lazy expression followed by trailing whitespace would try every offset of a masked literal as its end.
+     */
+    private static final Pattern NAMED_ARGUMENT = Pattern.compile("\\s*+([A-Za-z_]\\w*+)\\s*+=(?!=)(.*)", Pattern.DOTALL);
 
     private static final String ACTIVATED_ARGUMENT = "activated";
 

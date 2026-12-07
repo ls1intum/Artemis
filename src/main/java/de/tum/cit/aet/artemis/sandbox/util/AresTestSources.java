@@ -37,7 +37,11 @@ final class AresTestSources {
 
     private static final String ARES_1_PACKAGE = "de.tum.in.test.api";
 
-    private static final Pattern PACKAGE_DECLARATION = Pattern.compile("^\\s*package\\s+([\\p{javaJavaIdentifierPart}.]+)\\s*;", Pattern.MULTILINE);
+    /**
+     * A package declaration at the start of a line. Only the whitespace of its own line comes before it (JLS 3.6), so a file of blank lines is not read to its end
+     * again from each of them.
+     */
+    private static final Pattern PACKAGE_DECLARATION = Pattern.compile("^[ \\t\\f]*+package\\s++([\\p{javaJavaIdentifierPart}.]++)\\s*+;", Pattern.MULTILINE);
 
     /** A type declaration; the keyword must not follow a dot, so {@code Foo.class} is no declaration. */
     private static final Pattern TYPE_DECLARATION = AresPolicyAnnotations.TYPE_DECLARATION;

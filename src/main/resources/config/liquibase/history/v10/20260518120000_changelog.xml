@@ -26,7 +26,7 @@
     -->
 
     <!-- MySQL / H2: native ENUM column for course_role -->
-    <changeSet id="20260518120000-1-mysql" author="ayca-cevdet" dbms="mysql,h2">
+    <changeSet id="20260518120000-1-mysql" author="ayca-cevdet" dbms="mysql">
         <createTable tableName="user_course_role">
             <column name="user_id" type="bigint">
                 <constraints nullable="false" primaryKey="true" primaryKeyName="pk_user_course_role"/>
