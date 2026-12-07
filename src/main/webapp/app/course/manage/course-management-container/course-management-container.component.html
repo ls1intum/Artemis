@@ -95,6 +95,8 @@
                             <ng-template *ngTemplateOutlet="routerOutlet" />
                         }
                     </div>
+                    <!-- The footer of a page, such as the save bar of an exercise. It is next to the scroll region, not inside it, so the content ends above it. -->
+                    <ng-template [cdkPortalOutlet]="pageFooterService.portal()" />
                 }
             </div>
         </div>

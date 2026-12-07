@@ -1,4 +1,4 @@
-<div class="update-footer flex-wrap gap-x-6 gap-y-2">
+<div class="page-bottom-bar" data-testid="form-footer">
     <div class="min-w-0 max-w-full text-left">
         @if (isSimpleMode() !== undefined && switchEditMode() !== undefined) {
             <div class="flex items-center gap-1">
@@ -25,7 +25,11 @@
         }
     </div>
     @if (!isCreation() && !isImport()) {
-        <jhi-exercise-update-notification class="min-w-0 flex-[1_1_12rem]" [notificationText]="notificationText()" (notificationTextChange)="notificationTextChange.emit($event)" />
+        <jhi-exercise-update-notification
+            class="min-w-0 max-w-80 flex-[1_1_12rem]"
+            [notificationText]="notificationText()"
+            (notificationTextChange)="notificationTextChange.emit($event)"
+        />
     }
     <!-- The tooltip would only describe its host while open, so it leaves aria-describedby to this permanent list. -->
     @if (invalidReasons().length) {

@@ -82,36 +82,6 @@ jhi-quiz-question-list-edit {
     cursor: pointer;
 }
 
-.section-card--save {
-    overflow: visible;
-
-    --section-bg-start: transparent;
-}
-
-.edit-quiz .section-card--save .section-header {
-    border-bottom: none;
-}
-
-.section-card--save .section-header-text {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.quiz-save-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.footer-notification-input {
-    max-width: 320px;
-    font-size: 0.85rem;
-    height: 2rem;
-    padding: 0.25rem 0.6rem;
-}
-
 .quiz-max-score-badge {
     display: inline-block;
     border-radius: 0.5rem;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
+import { PageFooterService } from 'app/shared-ui/page-footer/page-footer.service';
 import { CourseManagementResolve } from 'app/course/manage/services/course-management-resolve.service';
 import { SessionStorageService } from 'app/foundation/service/session-storage.service';
 import { EMPTY, Observable, Subject, of, throwError } from 'rxjs';
@@ -256,6 +257,17 @@ describe('CourseManagementContainerComponent', () => {
         localStorageService?.clear();
         TestBed.inject(SessionStorageService).clear();
         vi.unstubAllGlobals();
+    });
+
+    it('should announce the footer outlet while it is shown and withdraw it afterwards', () => {
+        const pageFooterService = TestBed.inject(PageFooterService);
+
+        component.ngOnInit();
+        expect(pageFooterService.hasOutlet()).toBe(true);
+
+        component.ngOnDestroy();
+        expect(pageFooterService.hasOutlet()).toBe(false);
+        expect(pageFooterService.portal()).toBeUndefined();
     });
 
     it('should call necessary methods on init', async () => {

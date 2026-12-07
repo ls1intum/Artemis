@@ -360,9 +360,9 @@
                     />
                 }
 
-                <!-- Save -->
-                <div class="section-card section-card--save mb-4">
-                    <div class="section-header flex-wrap">
+                <!-- Save: the footer of the page, below the scroll region. It is only offered while the quiz can still be edited. -->
+                @if (quizExercise().isEditable || !quizExercise().id) {
+                    <div *jhiPageFooter class="page-bottom-bar" data-testid="form-footer">
                         @if (!isExamMode()) {
                             <div class="flex min-w-0 max-w-full items-center gap-1">
                                 <jhi-switch-edit-mode-button
@@ -380,7 +380,7 @@
                                 />
                             </div>
                         }
-                        <div class="section-header-text">
+                        <div class="flex min-w-0 items-center gap-2">
                             @if (!pendingChangesCache() && !isSaving()) {
                                 <span class="save-status save-status--saved" jhiTranslate="artemisApp.quizExercise.edit.saved"></span>
                             }
@@ -409,7 +409,7 @@
                                 </span>
                             }
                         </div>
-                        <div class="quiz-save-actions min-w-0 flex-wrap">
+                        <div class="ms-auto flex min-w-0 flex-wrap items-center gap-2">
                             @if (!isExamMode() && quizExercise().id) {
                                 <input
                                     [attr.aria-label]="'artemisApp.exercise.notificationText' | artemisTranslate"
@@ -418,7 +418,7 @@
                                     placeholder="{{ 'artemisApp.exercise.notificationText' | artemisTranslate }}"
                                     tumAetUiInput
                                     tumAetUiInputSize="small"
-                                    class="footer-notification-input"
+                                    class="max-w-80"
                                     name="notificationText"
                                     id="field_notification_text"
                                     [(ngModel)]="notificationText"
@@ -474,7 +474,7 @@
                             </button>
                         </div>
                     </div>
-                </div>
+                }
             </div>
         </div>
         @if (hasMcQuestionsForRefinement) {

@@ -34,6 +34,7 @@ import { ExerciseUpdatePlagiarismComponent } from 'app/plagiarism/manage/exercis
 import { FormSectionStatus, FormStatusBarComponent } from 'app/shared-ui/form/form-status-bar/form-status-bar.component';
 import { CompetencySelectionComponent } from 'app/atlas/shared/competency-selection/competency-selection.component';
 import { FormFooterComponent } from 'app/shared-ui/form/form-footer/form-footer.component';
+import { PageFooterDirective } from 'app/shared-ui/page-footer/page-footer.directive';
 import { ProfileService } from 'app/core/layouts/profiles/shared/profile.service';
 import { MODULE_FEATURE_PLAGIARISM } from 'app/app.constants';
 import { FeatureOverlayComponent } from 'app/shared-ui/components/feature-overlay/feature-overlay.component';
@@ -72,6 +73,7 @@ import { PointsInputComponent } from 'app/shared-ui/tum-aet-ui-integration/point
         PresentationScoreComponent,
         GradingInstructionsDetailsComponent,
         FormFooterComponent,
+        PageFooterDirective,
         ArtemisTranslatePipe,
         FeatureOverlayComponent,
         ExerciseTimelineComponent,

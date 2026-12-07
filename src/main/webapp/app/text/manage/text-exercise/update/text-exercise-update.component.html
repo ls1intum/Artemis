@@ -182,6 +182,7 @@
         }
     </div>
     <jhi-form-footer
+        *jhiPageFooter
         [isSimpleMode]="isExamMode() ? undefined : editorMode.simple()"
         [switchEditMode]="editorMode.switchEditMode"
         [isCreation]="!textExercise.id"
