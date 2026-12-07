@@ -1561,7 +1561,7 @@ class TextExerciseIntegrationTest extends AbstractSpringIntegrationIndependentTe
         // null); dropping it loses course context on the exam exercise management screens.
         assertThat(examRef.course()).as("nested exam course is present for an exam exercise").isNotNull();
         assertThat(examRef.course().id()).as("nested exam course carries its id").isEqualTo(examCourse.getId());
-        // The unchanged Angular views also read exam.title (detail-page exam link), exam.testExam (gates feedback-
+        // The unchanged Angular views also read exam.title (detail-page exam link), exam.practiceExam (gates feedback-
         // suggestion options) and exam.numberOfCorrectionRoundsInExam (assessment controls); they must survive the DTO.
         assertThat(examRef.id()).as("nested exam id").isEqualTo(exam.getId());
         assertThat(examRef.title()).as("nested exam title for the detail-page exam link").isEqualTo(exam.getTitle());
