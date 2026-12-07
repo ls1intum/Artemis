@@ -1073,6 +1073,22 @@ describe('ModelingAssessmentEditorComponent', () => {
         expect(handleFeedbackSpy).toHaveBeenCalled();
     });
 
+    it('should accept a diagram comment without a title, but not a title without a comment', () => {
+        // An untitled comment of an Apollon box is kept in `text`; a titled box without a comment keeps an empty `detailText`
+        component.referencedFeedback = [{ reference: 'Class:a', credits: 1, text: 'Wrong', type: FeedbackType.MANUAL } as Feedback];
+        component.validateFeedback();
+        expect(component.assessmentsAreValid()).toBe(true);
+
+        component.referencedFeedback = [{ reference: 'Class:a', credits: 1, text: 'Title', detailText: '', type: FeedbackType.MANUAL } as Feedback];
+        component.validateFeedback();
+        expect(component.assessmentsAreValid()).toBe(false);
+
+        component.referencedFeedback = [];
+        component.unreferencedFeedback.set([{ credits: 1, text: 'Title', type: FeedbackType.MANUAL_UNREFERENCED } as Feedback]);
+        component.validateFeedback();
+        expect(component.assessmentsAreValid()).toBe(false);
+    });
+
     describe('test assessNext', () => {
         it('should navigate to the next submission', async () => {
             const course = new Course();
