@@ -175,7 +175,7 @@ The pool reaches its models only through `HyperionQuizQuestionPoolModelService`,
 | PUT    | `courses/{courseId}/quiz-question-pool/settings`         | `HyperionCourseSettingsDTO`            | `HyperionCourseSettingsDTO`             |
 | PUT    | `courses/{courseId}/quiz-question-pool/questions/{questionId}/review` | `QuizQuestionPoolReviewDTO` | `QuizQuestionPoolItemDTO`              |
 | PUT    | `courses/{courseId}/quiz-question-pool/questions/{questionId}` | `QuizQuestionPoolEditDTO`        | `QuizQuestionPoolItemDTO`               |
-| DELETE | `courses/{courseId}/quiz-question-pool/questions/{questionId}/edit` | –                          | `QuizQuestionPoolItemDTO`               |
+| DELETE | `courses/{courseId}/quiz-question-pool/questions/{questionId}/edit` | `version` (query, required) | `QuizQuestionPoolItemDTO`               |
 | GET    | `courses/{courseId}/quiz-question-pool/lecture-units`    | –                                      | `List<QuizQuestionPoolLectureUnitDTO>`  |
 | PUT    | `courses/{courseId}/quiz-question-pool/lecture-units/{lectureUnitId}/relevance` | `QuizQuestionPoolLectureUnitRelevanceDTO` | `QuizQuestionPoolLectureUnitRelevanceDTO` |
 | GET    | `courses/{courseId}/quiz-question-pool/selection-candidates` | —                                  | `QuizQuestionPoolSelectionCandidateDTO[]` |
