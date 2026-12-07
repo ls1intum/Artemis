@@ -337,6 +337,9 @@ class TestRepositoryFilesTest {
             "ext { aresVersion = '2.2.1' }\\ndependencies({ testImplementation 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0' })\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = ('de.tum.in.ase:artemis-java-test-sandbox:1.13.0')\\ndependencies { testImplementation ares1 }\\n||true",
             "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"${ares1 + ''}\" }\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef ares1 = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies {\\n    testImplementation(/*note*/\"${ares1}\")\\n}\\n||true",
+            "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:${'hint'}:1.0\" }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation 'org.example:hint:1.0' }\\n||false",
             "ext { aresVersion = '2.2.1' }\\ndef hint = 'de.tum.in.ase:artemis-java-test-sandbox:1.13.0'\\ndependencies { testImplementation \"org.example:\\${hint}:1.0\" }\\n||false",
             "|<!-- replaced artemis-java-test-sandbox --><properties><ares.version>2.2.1</ares.version></properties>|false",
@@ -383,6 +386,20 @@ class TestRepositoryFilesTest {
 
         assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild, null))).isFalse();
         assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(gradleBuild + "dependencies { testImplementation hint }\n", null))).isTrue();
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAStringFullOfEscapedOrUnclosedInterpolationsQuickly() {
+        // Each start of an interpolation is read once, also an escaped one or one that is not closed.
+        String hint = "def hint = 'de.tum.in.ase:artemis-java-test-sandbox'\n";
+        String escaped = hint + "dependencies { testImplementation \"" + "\\${".repeat(250_000) + "hint\" }\n";
+        String unclosed = hint + "dependencies { testImplementation \"" + "$x{${".repeat(150_000) + "hint\" }\n";
+        assertThat((long) escaped.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+        assertThat((long) unclosed.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(escaped, null))).isFalse();
+        assertThat(BuildFileSyntax.declaresAres1Dependency(new BuildFiles(unclosed, null))).isFalse();
     }
 
     @Test
