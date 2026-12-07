@@ -4,6 +4,8 @@ import java.time.ZonedDateTime;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import jakarta.validation.constraints.Size;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -12,8 +14,8 @@ import de.tum.cit.aet.artemis.lecture.domain.TextUnit;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
-public record TextUnitDTO(Long id, String name, ZonedDateTime releaseDate, String content, Set<CompetencyLinkDTO> competencyLinks, @JsonProperty("type") String type)
-        implements LectureUnitDTO {
+public record TextUnitDTO(Long id, String name, ZonedDateTime releaseDate, @Size(max = 100_000) String content, Set<CompetencyLinkDTO> competencyLinks,
+        @JsonProperty("type") String type) implements LectureUnitDTO {
 
     public TextUnitDTO {
         type = "text";

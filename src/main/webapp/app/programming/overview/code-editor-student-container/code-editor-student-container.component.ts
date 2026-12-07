@@ -19,8 +19,9 @@ import { getAllResultsOfAllSubmissions } from 'app/exercise/shared/entities/subm
 import { SubmissionPolicyType } from 'app/exercise/shared/entities/submission/submission-policy.model';
 import { Course } from 'app/course/shared/entities/course.model';
 import { SubmissionPolicyService } from 'app/programming/manage/services/submission-policy.service';
-import { hasExerciseDueDatePassed } from 'app/exercise/util/exercise.utils';
-import { faCircleNotch, faTimesCircle } from '@fortawesome/free-solid-svg-icons';
+import { hasExerciseDueDatePassed, isCourseEnded } from 'app/exercise/util/exercise.utils';
+import { faCircleNotch } from '@fortawesome/free-solid-svg-icons/faCircleNotch';
+import { faTimesCircle } from '@fortawesome/free-solid-svg-icons/faTimesCircle';
 import { isManualResult as isManualResultFunction } from 'app/exercise/result/result.utils';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
@@ -91,6 +92,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
     readonly loadingParticipation = signal(false);
     readonly participationCouldNotBeFetched = signal(false);
     readonly repositoryIsLocked = signal(false);
+    readonly canSubmitExercise = computed(() => !!this.participation() && !this.repositoryIsLocked());
     // Written only in a template event handler, which schedules change detection itself — may stay plain.
     showEditorInstructions = true;
     readonly latestResult = signal<Result | undefined>(undefined);
@@ -136,7 +138,7 @@ export class CodeEditorStudentContainerComponent implements OnInit, OnDestroy, E
                             this.lightweight.set(!exercise?.exerciseGroup && !this.fullPage());
                             const dueDateHasPassed = hasExerciseDueDatePassed(exercise, participationWithResults);
                             // TODO: load this information from the server in case submission policies are enabled for programming exercises
-                            this.repositoryIsLocked.set(dueDateHasPassed && !isPracticeMode(participationWithResults));
+                            this.repositoryIsLocked.set(isPracticeMode(participationWithResults) ? isCourseEnded(exercise) : dueDateHasPassed);
                             const allResults = getAllResultsOfAllSubmissions(participationWithResults.submissions);
                             this.latestResult.set(allResults.length >= 1 ? allResults.first() : undefined);
                             this.checkForTutorAssessment(dueDateHasPassed);

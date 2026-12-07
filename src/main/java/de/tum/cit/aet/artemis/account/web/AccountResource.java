@@ -2,8 +2,6 @@ package de.tum.cit.aet.artemis.account.web;
 
 import static de.tum.cit.aet.artemis.core.config.Constants.PROFILE_CORE;
 
-import java.nio.file.Path;
-
 import jakarta.validation.Valid;
 
 import org.slf4j.Logger;
@@ -32,7 +30,6 @@ import de.tum.cit.aet.artemis.account.service.AccountService;
 import de.tum.cit.aet.artemis.account.service.EmailChangeService;
 import de.tum.cit.aet.artemis.account.service.UserAiPreferenceService;
 import de.tum.cit.aet.artemis.account.service.user.UserService;
-import de.tum.cit.aet.artemis.core.FilePathType;
 import de.tum.cit.aet.artemis.core.dto.CredentialRevocationChoiceDTO;
 import de.tum.cit.aet.artemis.core.dto.PasswordChangeDTO;
 import de.tum.cit.aet.artemis.core.dto.UserDTO;
@@ -47,9 +44,8 @@ import de.tum.cit.aet.artemis.core.service.FileService;
 import de.tum.cit.aet.artemis.core.service.SessionFreshnessService;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UserFeature;
-import de.tum.cit.aet.artemis.core.util.FilePathConverter;
+import de.tum.cit.aet.artemis.core.service.file.FileUploadService;
 import de.tum.cit.aet.artemis.core.util.FileSystemLocation;
-import de.tum.cit.aet.artemis.core.util.FileUtil;
 import de.tum.cit.aet.artemis.localvc.service.UserVcsAccessTokenService;
 
 /**
@@ -88,10 +84,12 @@ public class AccountResource {
 
     private static final float MAX_PROFILE_PICTURE_FILESIZE_IN_MEGABYTES = 0.1f;
 
+    private final FileUploadService fileUploadService;
+
     public AccountResource(UserRepository userRepository, UserService userService, AccountService accountService, FileService fileService,
             AccountCredentialRevocationService accountCredentialRevocationService, AccountSecurityNotificationService accountSecurityNotificationService,
             UserVcsAccessTokenService userVcsAccessTokenService, UserAiPreferenceService userAiPreferenceService, SessionFreshnessService sessionFreshnessService,
-            EmailChangeService emailChangeService) {
+            EmailChangeService emailChangeService, FileUploadService fileUploadService) {
         this.userRepository = userRepository;
         this.userAiPreferenceService = userAiPreferenceService;
         this.userVcsAccessTokenService = userVcsAccessTokenService;
@@ -102,6 +100,7 @@ public class AccountResource {
         this.accountSecurityNotificationService = accountSecurityNotificationService;
         this.sessionFreshnessService = sessionFreshnessService;
         this.emailChangeService = emailChangeService;
+        this.fileUploadService = fileUploadService;
     }
 
     /**
@@ -278,7 +277,7 @@ public class AccountResource {
         log.debug("REST request to update profile picture for logged-in user");
         String contentType = file.getContentType();
 
-        // The declared content type comes from the client and only filters out obvious mistakes; saveImageFile checks the content itself
+        // The client declares the content type. The upload service checks the image bytes.
         if (contentType == null || (!contentType.equals("image/png") && !contentType.equals("image/jpeg") && !contentType.equals("image/jpg"))) {
             throw new BadRequestAlertException("The file format is not supported, please make sure to upload a .png or .jpg file.", ENTITY_NAME,
                     "profilePictureFileFormatNotSupported", true);
@@ -288,9 +287,7 @@ public class AccountResource {
         }
 
         User user = userRepository.getUser();
-        Path basePath = FilePathConverter.getProfilePictureFilePath();
-
-        Path savePath = FileUtil.saveImageFile(file, basePath, FilePathType.PROFILE_PICTURE);
+        String filename = fileUploadService.saveProfilePicture(file);
 
         // Delete the previous picture only once the new one is stored, so a rejected upload keeps it
         if (user.getImageUrl() != null) {
@@ -298,7 +295,6 @@ public class AccountResource {
         }
 
         // The column stores the filename; the URL the client needs is assembled on the way out, see User.getImageUrl().
-        String filename = savePath.getFileName().toString();
         userRepository.updateUserImageUrl(user.getId(), filename);
         user.setImageUrl(filename);
         return ResponseEntity.ok(new UserDTO(user));

@@ -191,7 +191,7 @@ describe('Plagiarism Split View Component', () => {
         fixture.detectChanges();
 
         expect(comp.lockButtonLeft()).toBe('calc((100% - 6px) * 0.3 + 3px)');
-        expect(lockControl().style.left).toContain('0.3');
+        expect(lockControl().style.left).toBe('calc(30% + 1.2px)');
     });
 
     it('should leave the collapsed state when the user moves the divider at the edge', () => {

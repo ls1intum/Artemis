@@ -174,15 +174,15 @@ describe('ExamStudentsComponent', () => {
             expect(component.examPreparationsComplete()).toBe(false);
         });
 
-        it('isTestExam should be false for a regular exam', () => {
+        it('isPracticeExam should be false for a regular exam', () => {
             fixture.detectChanges();
-            expect(component.isTestExam()).toBe(false);
+            expect(component.isPracticeExam()).toBe(false);
         });
 
-        it('isTestExam should be true when examMode is TEST', () => {
+        it('isPracticeExam should be true when examMode is TEST', () => {
             fixture.detectChanges();
-            component.exam.set({ ...examWithCourse, examMode: ExamMode.TEST });
-            expect(component.isTestExam()).toBe(true);
+            component.exam.set({ ...examWithCourse, examMode: ExamMode.PRACTICE });
+            expect(component.isPracticeExam()).toBe(true);
         });
 
         it('examStudentFilterOptions should contain only the progress filters while the exam is running', () => {

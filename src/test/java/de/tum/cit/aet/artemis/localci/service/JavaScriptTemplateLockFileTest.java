@@ -40,4 +40,16 @@ class JavaScriptTemplateLockFileTest {
         String linkEntry = lockFile.substring(linkEntryStart, lockFile.indexOf("\n        }", linkEntryStart));
         assertThat(linkEntry).contains("\"resolved\": \"" + WORKSPACE_PLACEHOLDER + "\"").contains("\"link\": true");
     }
+
+    /**
+     * The lock file is generated for a student repository in a directory called {@code assignment}, but the server replaces the placeholder with the configured checkout directory.
+     * A key that still names {@code assignment} (the workspace or a dependency nested below it) then has no matching entry, and {@code npm ci} fails.
+     */
+    @ParameterizedTest
+    @CsvSource({ "javascript, test", "javascript, staticCodeAnalysis/test", "typescript, test", "typescript, staticCodeAnalysis/test" })
+    void lockFileShouldNotNameTheDefaultCheckoutDirectory(String language, String testTemplateDirectory) throws Exception {
+        String lockFile = read("templates/" + language + "/" + testTemplateDirectory + "/package-lock.json");
+
+        assertThat(lockFile).doesNotContain("\"assignment\"").doesNotContain("\"assignment/");
+    }
 }

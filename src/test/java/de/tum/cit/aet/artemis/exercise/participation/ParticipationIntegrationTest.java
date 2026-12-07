@@ -2986,17 +2986,17 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
      */
     @Test
     @WithMockUser(username = TEST_PREFIX + "student1")
-    void participateInTestExamTextExerciseOnlyWithAnAttemptThatWasNotHandedIn() throws Exception {
+    void participateInPracticeExamTextExerciseOnlyWithAnAttemptThatWasNotHandedIn() throws Exception {
         TextExercise examTextExercise = examUtilService.addEnrolledCourseExamExerciseGroupWithOneTextExercise(TEST_PREFIX);
-        Exam testExam = examTextExercise.getExam();
-        testExam.setExamMode(ExamMode.TEST);
-        testExam.setStartDate(ZonedDateTime.now().minusHours(2));
-        testExam.setEndDate(ZonedDateTime.now().plusHours(1));
-        testExam.setWorkingTime(60 * 60);
-        examTestRepository.save(testExam);
+        Exam practiceExam = examTextExercise.getExam();
+        practiceExam.setExamMode(ExamMode.PRACTICE);
+        practiceExam.setStartDate(ZonedDateTime.now().minusHours(2));
+        practiceExam.setEndDate(ZonedDateTime.now().plusHours(1));
+        practiceExam.setWorkingTime(60 * 60);
+        examTestRepository.save(practiceExam);
         String url = "/api/exercise/exercises/" + examTextExercise.getId() + "/participations";
 
-        StudentExam firstAttempt = examUtilService.addStudentExamForTestExam(testExam, TEST_PREFIX + "student1");
+        StudentExam firstAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         firstAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
         firstAttempt.setStartedAndStartDate(ZonedDateTime.now().minusHours(1));
         firstAttempt.setSubmitted(true);
@@ -3006,7 +3006,7 @@ class ParticipationIntegrationTest extends AbstractAthenaTest {
         // the only attempt was handed in already
         request.postWithResponseBody(url, null, StudentParticipation.class, HttpStatus.FORBIDDEN);
 
-        StudentExam secondAttempt = examUtilService.addStudentExamForTestExam(testExam, TEST_PREFIX + "student1");
+        StudentExam secondAttempt = examUtilService.addStudentExamForPracticeExam(practiceExam, TEST_PREFIX + "student1");
         secondAttempt.setExercises(new ArrayList<>(List.of(examTextExercise)));
         secondAttempt.setStartedAndStartDate(ZonedDateTime.now().minusMinutes(5));
         studentExamRepository.save(secondAttempt);

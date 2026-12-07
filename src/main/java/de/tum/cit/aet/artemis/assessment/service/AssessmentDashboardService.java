@@ -116,7 +116,7 @@ public class AssessmentDashboardService {
             }
 
             exercise.setNumberOfAssessmentsOfCorrectionRounds(numberOfAssessmentsOfCorrectionRounds);
-            // numberOfAssessmentsOfCorrectionRounds can be length 0 for test exams
+            // numberOfAssessmentsOfCorrectionRounds can be length 0 for practice exams
             if (numberOfAssessmentsOfCorrectionRounds.length > 0) {
                 exercise.setTotalNumberOfAssessments(numberOfAssessmentsOfCorrectionRounds[0]);
             }
