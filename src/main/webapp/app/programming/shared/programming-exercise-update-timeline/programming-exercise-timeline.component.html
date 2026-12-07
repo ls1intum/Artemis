@@ -96,7 +96,7 @@
                         }
                     </div>
                 }
-                @if (isExamMode() && isImport()) {
+                @if (isExamMode() && canChangeTestCaseVisibility()) {
                     <div class="flex items-center gap-2">
                         <tumaet-ui-checkbox
                             name="setTestCaseVisibilityToAfterDueDate"

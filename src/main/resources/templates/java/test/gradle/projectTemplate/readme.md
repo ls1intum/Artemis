@@ -10,38 +10,15 @@ package structure of your base and solution repository.
 Otherwise, during the test run Gradle will not be able to find the imported
 classes in your test files.
 
-In order to use classes from the template or solution repository in a test case,
-you have to add the respective repository files as a dependency to the test
-project. Follow this description for IntelliJ:
+For local development with the exercise or solution repository as a Gradle composite build:
 
-1. Open the Test-Project first
-2. Select `File` -> `New` -> `Module from Existing Source`. Then choose the
-   template project root folder. Select the option
-   `Import module from external model` and `Gradle` and press `Finish`.
-3. Repeat the previous step for the Solution-Project.
-4. Uncomment and edit the following line in `settings.gradle` within the
-   Test-Project:
-   `includeBuild('/path/to/repository-exercise')` or
-   `includeBuild('/path/to/repository-solution')`
-   depending on which project you want to use the source files for executing the
-   test cases.
-   The path can be given relative to the test project directory
-   (e.g., `../repository-solution`).
-5. Inside the `dependencies`-block in the `build.gradle` inside the Test-Project,
-   uncomment one of the lines:
-   `testImplementation(':${exerciseNamePomXml}')` or
-   `testImplementation(':${exerciseNamePomXml}-Solution')`
-   depending on which project you want to use the source files for executing the
-   test cases.
-6. Change the `assignmentSrcDir` variable in `build.gradle` to the corresponding
-   `src/` directory within the template or solution repository
-   (e.g., `../repository-solution/src/`).
+1. Open the test repository as a Gradle project in IntelliJ IDEA.
+2. Clone the exercise or solution repository into `${studentParentWorkingDirectoryName}/` **inside the test repository**. This directory is already ignored by Git. Ares expects the Java sources inside the grading project, and the generated `assignmentSrcDir` points to this checkout.
+3. In the test repository's `settings.gradle`, add `includeBuild('${studentParentWorkingDirectoryName}')`.
+4. In the `dependencies` block of the test repository's `build.gradle`, add `testImplementation(':${exerciseNamePomXml}')` for the exercise or `testImplementation(':${exerciseNamePomXml}-Solution')` for the solution. The included repository keeps its exercise-specific Gradle name.
+5. Reload the Gradle project in IntelliJ IDEA. Run `./gradlew clean test` from the test repository to grade the selected checkout.
 
-**Note**:
-The described changes to the `build.gradle` and `settings.gradle` files must
-*not* be pushed to the remote repository as they can only be used for editing
-all three projects in the local IDE.
-
+Keep these composite-build settings local. LocalCI checks out the submission into the configured assignment directory.
 
 ### Sequential test runs
 In case you have enabled sequential test runs when creating the exercise a

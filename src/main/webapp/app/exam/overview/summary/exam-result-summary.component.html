@@ -16,7 +16,7 @@
             </ng-container>
             @if (studentExam()) {
                 <!-- display: contents, so a button that is not shown leaves no empty flex item (and no extra gap) next to the export button -->
-                <jhi-exam-request-ai-feedback-button class="contents" [courseId]="courseId()" [studentExam]="studentExam()" [testExamConduction]="testExamConduction()" />
+                <jhi-exam-request-ai-feedback-button class="contents" [courseId]="courseId()" [studentExam]="studentExam()" [practiceExamConduction]="practiceExamConduction()" />
             }
             <button severity="secondary" type="button" id="exportToPDFButton" data-testid="exam-summary-export-button" tumAetUiButton size="small" (click)="printPDF()">
                 <fa-icon [icon]="faPrint" />
@@ -147,7 +147,7 @@
                         @if (exerciseInfos()[exercise.id!].displayExampleSolution) {
                             <div>
                                 @if (exercise.id !== undefined) {
-                                    <jhi-example-solution [exerciseId]="exercise.id" [displayHeader]="false" />
+                                    <jhi-example-solution [attr.data-modeling]="exercise.type === MODELING ? '' : null" [exerciseId]="exercise.id" [displayHeader]="false" />
                                 }
                             </div>
                         } @else {
@@ -166,14 +166,20 @@
                                         />
                                     }
                                     @case (MODELING) {
-                                        <jhi-modeling-exam-summary
-                                            [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
-                                            [exercise]="exercise"
-                                            [submission]="exerciseInfos()[exercise.id!]!.submission!"
-                                            [isPrinting]="isPrinting()"
-                                            [expandProblemStatement]="expandProblemStatement()"
-                                            [isAfterResultsArePublished]="resultsArePublished"
-                                        />
+                                        @defer (on immediate) {
+                                            <jhi-modeling-exam-summary
+                                                [viewingPurpose]="instructorView() || isTestRun() ? 'staff-preview' : 'owner'"
+                                                [exercise]="exercise"
+                                                [submission]="exerciseInfos()[exercise.id!]!.submission!"
+                                                [isPrinting]="isPrinting()"
+                                                [expandProblemStatement]="expandProblemStatement()"
+                                                [isAfterResultsArePublished]="resultsArePublished"
+                                            />
+                                        } @error {
+                                            <tumaet-ui-message severity="error" data-testid="modeling-editor-load-failed">{{
+                                                'artemisApp.modelingEditor.loadFailed' | artemisTranslate
+                                            }}</tumaet-ui-message>
+                                        }
                                     }
                                     @case (QUIZ) {
                                         <jhi-quiz-exam-summary

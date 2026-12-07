@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRouteSnapshot } from '@angular/router';
-import { firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of } from 'rxjs';
 import { HttpResponse } from '@angular/common/http';
 
 import { FileUploadExerciseManagementResolve } from './file-upload-exercise-management-resolve.service';
@@ -82,6 +82,32 @@ describe('FileUploadExerciseManagementResolve', () => {
     });
 
     describe('resolve with exerciseId', () => {
+        it('never exposes a source exercise on a failed or superseded exam group lookup', () => {
+            const source = createExercise(createCourse(1));
+            const groups = new Subject<HttpResponse<ExerciseGroup>>();
+            vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: source })));
+            vi.spyOn(exerciseGroupService, 'find').mockReturnValue(groups);
+            const snapshot = new ActivatedRouteSnapshot();
+            snapshot.params = { courseId: 2, examId: 3, exerciseGroupId: 4, exerciseId: 456 };
+            snapshot.queryParams = {};
+            vi.spyOn(snapshot, 'routeConfig', 'get').mockReturnValue({ path: ':examId/exercise-groups/:exerciseGroupId/file-upload-exercises/import/:exerciseId' });
+            vi.spyOn(snapshot, 'pathFromRoot', 'get').mockReturnValue([snapshot]);
+
+            const ready = vi.fn();
+            const cancelled = service.resolve(snapshot).subscribe(ready);
+            expect(ready).not.toHaveBeenCalled();
+            expect(groups.observed).toBe(true);
+            cancelled.unsubscribe();
+            expect(groups.observed).toBe(false);
+
+            const failed = vi.fn();
+            service.resolve(snapshot).subscribe({ next: ready, error: failed });
+            const error = new Error('Group is unavailable');
+            groups.error(error);
+            expect(ready).not.toHaveBeenCalled();
+            expect(failed).toHaveBeenCalledWith(error);
+        });
+
         it('should resolve existing exercise by ID', async () => {
             const exercise = createExercise(createCourse());
             vi.spyOn(fileUploadExerciseService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
@@ -293,11 +319,18 @@ describe('FileUploadExerciseManagementResolve', () => {
         const courseFind = vi.spyOn(detailService, 'find').mockReturnValue(of(new HttpResponse({ body: exercise })));
         const examFind = vi.spyOn(detailService, 'findForExam').mockReturnValue(of(new HttpResponse({ body: exercise })));
         const snapshot = new ActivatedRouteSnapshot();
-        snapshot.params = { exerciseId: 123, ...(targetIsExam ? { examId: 7 } : {}) };
+        const targetCourse = { id: 8 } as Course;
+        const targetGroup = { id: 9 } as ExerciseGroup;
+        vi.spyOn(TestBed.inject(CourseManagementService), 'findForManagement').mockReturnValue(of(new HttpResponse({ body: targetCourse })));
+        vi.spyOn(TestBed.inject(ExerciseGroupService), 'find').mockReturnValue(of(new HttpResponse({ body: targetGroup })));
+        snapshot.params = { exerciseId: 123, courseId: 8, ...(targetIsExam ? { examId: 7, exerciseGroupId: 9 } : {}) };
+        vi.spyOn(snapshot, 'parent', 'get').mockReturnValue(null);
         snapshot.queryParams = sourceFlag === undefined ? {} : { sourceIsExamExercise: sourceFlag };
         vi.spyOn(snapshot, 'routeConfig', 'get').mockReturnValue({ path: 'exercises/:exerciseId/import' });
         vi.spyOn(snapshot, 'pathFromRoot', 'get').mockReturnValue([snapshot]);
-        service.resolve(snapshot).subscribe((result) => expect(result).toBe(exercise));
+        const ready = vi.fn();
+        service.resolve(snapshot).subscribe(ready);
+        expect(ready).toHaveBeenCalledWith(expect.objectContaining({ course: targetIsExam ? undefined : targetCourse, exerciseGroup: targetIsExam ? targetGroup : undefined }));
         expect(sourceFlag === 'true' ? examFind : courseFind).toHaveBeenCalledExactlyOnceWith(123);
         expect(sourceFlag === 'true' ? courseFind : examFind).not.toHaveBeenCalled();
     });

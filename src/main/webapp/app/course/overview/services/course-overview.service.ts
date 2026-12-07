@@ -1,6 +1,13 @@
 import { Service, inject } from '@angular/core';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
-import { faBarsProgress, faBoxArchive, faBullhorn, faGraduationCap, faHashtag, faLayerGroup, faLock, faSquareCheck } from '@fortawesome/free-solid-svg-icons';
+import { faBarsProgress } from '@fortawesome/free-solid-svg-icons/faBarsProgress';
+import { faBoxArchive } from '@fortawesome/free-solid-svg-icons/faBoxArchive';
+import { faBullhorn } from '@fortawesome/free-solid-svg-icons/faBullhorn';
+import { faGraduationCap } from '@fortawesome/free-solid-svg-icons/faGraduationCap';
+import { faHashtag } from '@fortawesome/free-solid-svg-icons/faHashtag';
+import { faLayerGroup } from '@fortawesome/free-solid-svg-icons/faLayerGroup';
+import { faLock } from '@fortawesome/free-solid-svg-icons/faLock';
+import { faSquareCheck } from '@fortawesome/free-solid-svg-icons/faSquareCheck';
 import { TranslateService } from '@ngx-translate/core';
 import { ConversationService } from 'app/communication/conversations/service/conversation.service';
 import { ChannelSubType, getAsChannelDTO } from 'app/communication/shared/entities/conversation/channel.model';
@@ -21,6 +28,7 @@ import { StudentParticipation } from 'app/exercise/shared/entities/participation
 import { Lecture } from 'app/lecture/shared/entities/lecture.model';
 import { AccordionGroups, ChannelGroupCategory, SidebarCardElement, TimeGroupCategory } from 'app/foundation/types/sidebar';
 import { TutorialGroup } from 'app/tutorialgroup/shared/entities/tutorial-group.model';
+import { attendanceColor, attendancePercentageLabel } from 'app/tutorialgroup/shared/util/tutorial-group-utilization';
 import dayjs, { Dayjs } from 'dayjs/esm';
 import { LocalStorageService } from 'app/foundation/service/local-storage.service';
 import { cloneWith, deepClone } from 'app/foundation/util/deep-clone.util';
@@ -485,8 +493,8 @@ export class CourseOverviewService {
     }
 
     mapTutorialGroupToSidebarCardElement(tutorialGroup: TutorialGroup): SidebarCardElement {
-        const [attendanceText, averageAttendanceRatio] = this.computeAttendanceChipData(tutorialGroup);
-        const attendanceChipColor = this.computeAttendanceChipColor(averageAttendanceRatio);
+        const [attendanceText, attendancePercentage] = this.computeAttendanceChipData(tutorialGroup);
+        const attendanceChipColor = attendancePercentage === undefined ? undefined : attendanceColor(attendancePercentage);
         const [subtitleLeft, subtitleRight] = this.computeTutorialSidebarCardSubtitles(tutorialGroup.nextSession?.start, tutorialGroup.nextSession?.end);
         return {
             title: tutorialGroup.title ?? '',
@@ -499,48 +507,21 @@ export class CourseOverviewService {
         };
     }
 
-    private computeAttendanceChipData(tutorialGroup: TutorialGroup): [attendanceText?: string, averageAttendanceRatio?: number] {
+    private computeAttendanceChipData(tutorialGroup: TutorialGroup): [attendanceText?: string, attendancePercentage?: number] {
         const capacity = tutorialGroup.capacity;
         if (capacity === undefined) {
             return [undefined, undefined];
         }
-        let averageAttendanceRatio: number | undefined;
-        let attendanceText: string | undefined;
-        // The list endpoint sends no sessions, only this server-computed average of the last completed sessions (students get it too).
-        if (tutorialGroup.averageAttendance !== undefined && tutorialGroup.averageAttendance !== null && capacity > 0) {
-            averageAttendanceRatio = tutorialGroup.averageAttendance / capacity;
-            return [`Ø ${(averageAttendanceRatio * 100).toFixed(0)}%`, averageAttendanceRatio];
+        // The percentage is computed once on the server (also for students), so the list and the detail page cannot disagree.
+        const attendancePercentage = tutorialGroup.attendancePercentage;
+        if (attendancePercentage !== undefined && attendancePercentage !== null) {
+            return [attendancePercentageLabel(attendancePercentage), attendancePercentage];
         }
-        const sessionsWithAttendance = tutorialGroup.tutorialGroupSessions?.filter((session) => session.attendanceCount !== undefined && session.attendanceCount !== null) ?? [];
-        if (sessionsWithAttendance.length !== 0) {
-            const averageAttendance = sessionsWithAttendance.reduce((sum, session) => sum + session.attendanceCount!, 0) / sessionsWithAttendance.length;
-            averageAttendanceRatio = averageAttendance / capacity;
-            attendanceText = `Ø ${(averageAttendanceRatio * 100).toFixed(0)}%`;
-            return [attendanceText, averageAttendanceRatio];
-        } else {
-            const numberOfRegisteredUsers = tutorialGroup.numberOfRegisteredUsers;
-            if (numberOfRegisteredUsers) {
-                averageAttendanceRatio = numberOfRegisteredUsers / capacity;
-                attendanceText = numberOfRegisteredUsers + ' / ' + capacity;
-                return [attendanceText, averageAttendanceRatio];
-            }
+        const numberOfRegisteredUsers = tutorialGroup.numberOfRegisteredUsers;
+        if (numberOfRegisteredUsers && capacity > 0) {
+            return [numberOfRegisteredUsers + ' / ' + capacity, (numberOfRegisteredUsers / capacity) * 100];
         }
         return [undefined, undefined];
-    }
-
-    private computeAttendanceChipColor(averageAttendanceRatio?: number): string | undefined {
-        if (averageAttendanceRatio === undefined) {
-            return undefined;
-        }
-        if (averageAttendanceRatio >= 0.9) {
-            return 'var(--red)';
-        } else if (averageAttendanceRatio >= 0.8) {
-            return 'var(--orange)';
-        } else if (averageAttendanceRatio >= 0.7) {
-            return 'var(--yellow)';
-        } else {
-            return 'var(--green)';
-        }
     }
 
     private computeTutorialSidebarCardSubtitles(start?: Dayjs, end?: Dayjs): [string?, string?] {
@@ -583,7 +564,7 @@ export class CourseOverviewService {
             attainablePoints: exam.examMaxPoints ?? 0,
             size: 'L',
             isAttempt: false,
-            testExam: !isRealExam(exam),
+            practiceExam: !isRealExam(exam),
             attempts: options?.numberOfAttempts ?? 0,
         };
     }
@@ -591,9 +572,9 @@ export class CourseOverviewService {
     mapAttemptToSidebarCardElement(attempt: StudentExamOrDTO, index: number): SidebarCardElement {
         return {
             title: attempt.exam!.title ?? '',
-            id: attempt.exam!.id + '/test-exam/' + attempt.id,
+            id: attempt.exam!.id + '/practice-exam/' + attempt.id,
             icon: faGraduationCap,
-            subtitleLeft: this.translate.instant('artemisApp.courseOverview.sidebar.testExamAttempt') + ' ' + index,
+            subtitleLeft: this.translate.instant('artemisApp.courseOverview.sidebar.practiceExamAttempt') + ' ' + index,
             submissionDate: attempt.submissionDate,
             usedWorkingTime: this.calculateUsedWorkingTime(attempt),
             size: 'L',

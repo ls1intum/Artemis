@@ -45,11 +45,6 @@
     <property name="hashType" value="BYTEA" dbms="postgresql"/>
     <property name="messageTextType" value="MEDIUMTEXT" dbms="mysql"/>
     <property name="messageTextType" value="TEXT" dbms="postgresql"/>
-    <!-- Fallback for every other database, which in practice is the in-memory H2 that the bean instantiation
-         check boots against. A property keeps the value it is first given, so the two definitions above still
-         win on the databases they name; without these the placeholders would reach H2 unsubstituted. -->
-    <property name="hashType" value="VARBINARY(32)"/>
-    <property name="messageTextType" value="CLOB"/>
 
     <!-- One DDL statement per changeset with an existence precondition, for the reason spelled out above
          changeset 08a: on MySQL every DDL auto-commits, so a changeset that fails after its first statement

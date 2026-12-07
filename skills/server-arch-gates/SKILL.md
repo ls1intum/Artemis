@@ -148,6 +148,12 @@ quiz endpoint or DTO change must regenerate it (`./gradlew generateOpenApiDocs p
 operations under `/api/quiz/`, their parameters and every DTO schema they use with the committed file. See
 [OpenAPI](../../documentation/docs/developer/openapi.mdx).
 
+## File upload entry points
+
+Use `FileUploadService` for files uploaded by users. Keep authorization and ownership updates in the calling module.
+See [file storage and REST paths](../../documentation/docs/developer/guidelines/rest-api.mdx#uploading-files)
+for the stored references and the conversation cleanup lifecycle.
+
 ## Before adding a cache
 
 The default answer is not to. The bar is a measured performance gain that justifies the

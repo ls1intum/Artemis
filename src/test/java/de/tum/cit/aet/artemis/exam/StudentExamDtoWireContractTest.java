@@ -196,7 +196,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
 
         // A test exam, because that is the only kind whose summary offers the button. The flag used to be on the wire of
         // every exam only because the association was eager; a real exam summary no longer reads it.
-        exam.setExamMode(de.tum.cit.aet.artemis.exam.domain.ExamMode.TEST);
+        exam.setExamMode(de.tum.cit.aet.artemis.exam.domain.ExamMode.PRACTICE);
         exam = examRepository.save(exam);
 
         StudentExam studentExam = createSubmittedStudentExamWithResult(false).studentExam();
@@ -212,7 +212,7 @@ class StudentExamDtoWireContractTest extends AbstractSpringIntegrationIndependen
     /**
      * The same flag has to reach the summary wire of a test run, which the instructor sees after handing in a run from the
      * conduction screen ({@code exam-participation.component} loads the summary through this endpoint). A test run is an
-     * attempt on a real exam, so gating the (lazy) configuration on {@code exam.testExam} alone leaves the flag false and
+     * attempt on a real exam, so gating the (lazy) configuration on {@code exam.practiceExam} alone leaves the flag false and
      * hides the AI feedback button on exactly the screen this feature adds it to.
      */
     @Test
