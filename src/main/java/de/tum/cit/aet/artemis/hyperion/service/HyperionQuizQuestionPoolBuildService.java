@@ -1465,6 +1465,19 @@ public class HyperionQuizQuestionPoolBuildService {
     }
 
     /** Records that the item's question failed, with the generation attempt that wrote it counted already. */
+    /** Removes a question that is generated again from its item, with everything a build or the filter recorded about it. */
+    private static void discardQuestion(QuizQuestionPoolItem item) {
+        item.setQuestion(null);
+        item.setCompetencyIds(Set.of());
+        item.setTestedLines(null);
+        item.setSectionFirstPage(null);
+        item.setSectionLastPage(null);
+        item.setDecision(null);
+        item.setAccepted(null);
+        item.setGeneratorModel(null);
+        item.setFilterAttempts(0);
+    }
+
     private void recordFailedQuestion(QuizQuestionPoolItem item, String failure, boolean retryable, Counters counters) {
         item.setFailure(failure);
         item.setState(retryable && item.getGenerationAttempts() < MAX_ATTEMPTS ? QuizQuestionPoolItemState.PENDING : QuizQuestionPoolItemState.FAILED_GENERATION);
@@ -1620,6 +1633,10 @@ public class HyperionQuizQuestionPoolBuildService {
             GeneratedQuizQuestionDTO repaired = usableLengthRepair(item.getQuestion(), rewritten.get(index), settings);
             if (repaired == null) {
                 failed.add(item.getId());
+                if (item.getGenerationAttempts() < MAX_ATTEMPTS) {
+                    // the question is generated again, so the filter attempts of the discarded one do not count against the next
+                    discardQuestion(item);
+                }
                 recordFailedQuestion(item, noValidQuestion(HyperionQuizQuestionChecks.Defect.CONSPICUOUS_LENGTH), true, counters);
             }
             else {
@@ -1701,16 +1718,8 @@ public class HyperionQuizQuestionPoolBuildService {
             }
             if (!decision.accepted() && item.getGenerationAttempts() < MAX_ATTEMPTS) {
                 log.debug("Quiz question pool item [{}]: the filter rejected generation attempt {}, generating another question", item.getId(), item.getGenerationAttempts());
-                item.setQuestion(null);
-                item.setCompetencyIds(Set.of());
-                item.setTestedLines(null);
-                item.setSectionFirstPage(null);
-                item.setSectionLastPage(null);
-                item.setDecision(null);
-                item.setAccepted(null);
-                item.setGeneratorModel(null);
+                discardQuestion(item);
                 item.setFailure(null);
-                item.setFilterAttempts(0);
                 item.setState(QuizQuestionPoolItemState.PENDING);
             }
             else {

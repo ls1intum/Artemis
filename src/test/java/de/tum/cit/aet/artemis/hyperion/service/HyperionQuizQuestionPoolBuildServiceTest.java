@@ -1891,6 +1891,8 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);
         generated.getFirst().setQuestion(lengthCuedQuestion());
+        // two earlier answers left the question out, which spent filter attempts on it
+        generated.getFirst().setFilterAttempts(2);
         PoolQuestionOutput rekeyed = new PoolQuestionOutput(null, "Q1", "Which claims hold?", null,
                 List.of(new PoolOptionOutput("One, a correct claim of some length", true, "a"), new PoolOptionOutput("Two, another correct claim of some length", false, "b"),
                         new PoolOptionOutput("Three, an even longer option than all others", true, "c"), new PoolOptionOutput("Four", false, "d")),
@@ -1904,6 +1906,9 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         assertThat(generated.getFirst().getFailure()).isEqualTo("NO_VALID_QUESTION:CONSPICUOUS_LENGTH");
         // the generation that wrote the question counted its attempt already
         assertThat(generated.getFirst().getGenerationAttempts()).isEqualTo(1);
+        // the question is generated again, so neither it nor the filter attempts spent on it stay
+        assertThat(generated.getFirst().getQuestion()).isNull();
+        assertThat(generated.getFirst().getFilterAttempts()).isZero();
     }
 
     @Test
