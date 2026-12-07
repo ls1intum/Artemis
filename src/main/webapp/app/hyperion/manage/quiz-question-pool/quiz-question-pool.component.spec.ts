@@ -2432,6 +2432,20 @@ describe('QuizQuestionPoolComponent', () => {
             },
         );
 
+        it('should not offer to delete while the list of a new filter has not arrived, since the count would name the earlier list', () => {
+            setupWithUnits();
+            const pendingList = new Subject<PoolQuestionPage>();
+            vi.spyOn(poolService, 'getQuestions').mockReturnValue(pendingList.asObservable());
+
+            component.selectLectureUnits([90]);
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(true);
+
+            pendingList.next(page(questions()));
+            fixture.detectChanges();
+            expect(byTestId<HTMLButtonElement>('pool-delete-questions').disabled).toBe(false);
+        });
+
         it('should delete only the questions of the selected options when every offered option is selected', () => {
             setupWithUnits();
             interpolateNames();
