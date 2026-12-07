@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -28,6 +29,20 @@ class AresPolicyAnnotationsTest {
 
         assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> assertThat(annotation.policyPath()).contains("SecurityPolicy.yaml"));
         assertThat(AresPolicyAnnotations.mask(source)).hasSameSizeAs(source).contains("\r@de.tum.cit.ase.ares.api.Policy(value = \"                   \")\r");
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsANamedArgumentWithALongLiteralQuickly() {
+        // The content of the literal is masked as whitespace, which is not tried as the end of the argument at every offset.
+        String path = "a".repeat(500_000) + ".yaml";
+        String source = source("", "@de.tum.cit.ase.ares.api.Policy(value = \"" + path + "\", activated = false)");
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(AresPolicyAnnotations.find(source)).singleElement().satisfies(annotation -> {
+            assertThat(annotation.policyPath()).contains(path);
+            assertThat(annotation.isActivated()).isFalse();
+        });
     }
 
     @ParameterizedTest

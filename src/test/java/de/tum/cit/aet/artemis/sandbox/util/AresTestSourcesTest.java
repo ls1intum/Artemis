@@ -3,6 +3,7 @@ package de.tum.cit.aet.artemis.sandbox.util;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -18,6 +19,16 @@ class AresTestSourcesTest {
 
     private static AresTestSources.Summary analyze(String source) {
         return AresTestSources.analyze("test/de/example/SortingTest.java", source);
+    }
+
+    @Test
+    @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void readsAFileOfBlankLinesWithoutPackageQuickly() {
+        // The package declaration is looked for on each line, not across all the blank lines that follow it.
+        String source = "\n".repeat(500_000) + "class SortingTest {\n}\n";
+        assertThat((long) source.length()).isLessThan(TestRepositoryFiles.MAX_SOURCE_SIZE);
+
+        assertThat(analyze(source).topLevelTypes()).singleElement().satisfies(type -> assertThat(type.qualifiedName()).isEqualTo("SortingTest"));
     }
 
     @Test
