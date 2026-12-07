@@ -160,7 +160,7 @@ final class HyperionQuizQuestionChecks {
         CONSPICUOUS_LENGTH,
         /** An option or an explanation names an option by its position, letter or number, which the shuffled order of the options makes wrong. */
         POSITION_REFERENCE,
-        /** The question names lines of the material, but none with something to test in the section its call asked about, so it cannot count for that section. */
+        /** The question names lines of the material, but none of the section its call asked about, so it cannot count for that section. */
         OUTSIDE_SECTION
     }
 
