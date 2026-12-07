@@ -1702,6 +1702,33 @@ class HyperionQuizQuestionPoolBuildServiceTest {
     }
 
     @Test
+    void build_leavesAQuestionWhosePagesNoLongerFitIntoTheFilterPromptToTheNextFilterCall() {
+        HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
+        List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(2);
+        // five paragraphs of about 120 characters, of which a prompt of 400 characters holds three
+        String paragraphs = IntStream.rangeClosed(1, 5).mapToObj(paragraph -> "Paragraph " + paragraph + " " + "states a fact about recursion. ".repeat(4).strip())
+                .collect(Collectors.joining("\n\n"));
+        when(materialService.numberedMaterial(any(LectureUnit.class))).thenReturn(material(HyperionQuizQuestionPoolMaterial.numberText(paragraphs)));
+        when(materialService.maxMaterialCharacters()).thenReturn(400);
+        generated.get(0).setTestedLines(List.of("l1"));
+        generated.get(1).setTestedLines(List.of("l5"));
+        when(filterService.judge(eq(course), eq(7L), any(), any(), any(), any()))
+                .thenAnswer(invocation -> Collections.nCopies(invocation.<List<Candidate>>getArgument(4).size(), new Verdict(Outcome.ACCEPT, Set.of(), "", null)));
+
+        service.build(5L, 7L, service.tryStart(5L));
+
+        // the first question is checked with its pages 1 and 2; the second, about pages 4 and 5, waits for a call that shows them
+        ArgumentCaptor<String> material = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<List<Candidate>> candidates = ArgumentCaptor.captor();
+        verify(filterService).judge(eq(course), eq(7L), any(), material.capture(), candidates.capture(), any());
+        assertThat(candidates.getValue()).singleElement().extracting(Candidate::pages).isEqualTo("paragraphs 1 to 2");
+        assertThat(material.getValue()).contains("[l1] Paragraph 1").contains("[l2] Paragraph 2").doesNotContain("[l5]");
+        assertThat(generated.get(0).getState()).isEqualTo(QuizQuestionPoolItemState.FILTERED);
+        assertThat(generated.get(1).getState()).isEqualTo(QuizQuestionPoolItemState.GENERATED);
+        assertThat(generated.get(1).getFilterAttempts()).isZero();
+    }
+
+    @Test
     void build_generatesAQuestionAgainWhenItsRepairFailsTheChecks() {
         HyperionQuizQuestionPoolBuildService service = serviceWithChatClient();
         List<QuizQuestionPoolItem> generated = stubGeneratedItemsOfUnitFour(1);

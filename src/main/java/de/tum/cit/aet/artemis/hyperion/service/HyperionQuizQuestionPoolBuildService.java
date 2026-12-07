@@ -1465,7 +1465,9 @@ public class HyperionQuizQuestionPoolBuildService {
 
     /**
      * Checks a batch of generated items of one lecture unit with one filter call. The call shows the pages the questions are about: for each
-     * question the two pages most of its named lines lie on, each with its neighbours, or the pages of its section when it names no line. An
+     * question the two pages most of its named lines lie on, each with its neighbours, or the pages of its section when it names no line. When
+     * the pages of all questions do not fit into the prompt's character budget, the questions whose pages no longer fit go back to wait for the
+     * next filter call. An
      * accepted question is stored as it is and a repaired one in its repaired form, once it passes the checks of a generated question; a
      * rejected question, or one whose repair fails those checks, is generated again while its item has generation attempts left. Before the
      * filter call, the questions whose correct option is longer than every wrong option get their wrong options lengthened in one call; the
@@ -1504,16 +1506,27 @@ public class HyperionQuizQuestionPoolBuildService {
         boolean slides = material.lines().getFirst().part() == HyperionQuizQuestionPoolMaterial.Part.SLIDES;
         Map<Long, SortedSet<Integer>> pagesOfItem = new HashMap<>();
         SortedSet<Integer> shownPages = new TreeSet<>();
+        List<QuizQuestionPoolItem> fitting = new ArrayList<>();
         for (QuizQuestionPoolItem item : toCheck) {
             List<MaterialLine> section = sections.get(sectionOf(item.getTestedLines(), item.getSectionFirstPage(), item.getSectionLastPage(), firstPages, pageOf));
             SortedSet<Integer> pages = contextPages(item.getTestedLines(), pageOf, section);
-            shownPages.addAll(pages);
+            SortedSet<Integer> together = new TreeSet<>(shownPages);
+            together.addAll(pages);
+            if (!fitting.isEmpty() && !fitsTheBudget(material, together)) {
+                // The pages of the questions so far and of this one do not fit into one prompt together; this question waits for the next filter call,
+                // which shows its pages, so that no question is checked without the material it is about.
+                giveBack(item, QuizQuestionPoolItemState.GENERATED);
+                continue;
+            }
+            shownPages = together;
+            fitting.add(item);
             pagesOfItem.put(item.getId(), pages);
         }
-        List<MaterialLine> shownLines = material.lines().stream().filter(line -> shownPages.contains(line.page())).toList();
+        SortedSet<Integer> pagesToShow = shownPages;
+        List<MaterialLine> shownLines = material.lines().stream().filter(line -> pagesToShow.contains(line.page())).toList();
         String pagesBlock = HyperionQuizQuestionPoolMaterial.groundingBlock(material.unit(),
                 HyperionQuizQuestionPoolMaterial.render(shownLines, materialService.maxMaterialCharacters(), material.notAssessable()));
-        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, toCheck, pagesBlock, settings, counters, leaseKept);
+        List<QuizQuestionPoolItem> toJudge = withoutLengthCues(course, userId, fitting, pagesBlock, settings, counters, leaseKept);
         if (toJudge.isEmpty() || leaseKept.stopped()) {
             return;
         }
@@ -1528,6 +1541,12 @@ public class HyperionQuizQuestionPoolBuildService {
         for (int index = 0; index < toJudge.size(); index++) {
             applyVerdict(toJudge.get(index), verdicts.get(index), settings, counters);
         }
+    }
+
+    /** Whether the given pages of a unit's material fit into a prompt's character budget as a whole, see {@link HyperionQuizQuestionPoolMaterial#render}. */
+    private boolean fitsTheBudget(ItemMaterial material, SortedSet<Integer> pages) {
+        List<MaterialLine> lines = material.lines().stream().filter(line -> pages.contains(line.page())).toList();
+        return HyperionQuizQuestionPoolMaterial.render(lines, Integer.MAX_VALUE, material.notAssessable()).length() < materialService.maxMaterialCharacters();
     }
 
     /**
