@@ -4,7 +4,8 @@ import { TranslateDirective } from 'app/foundation/language/translate.directive'
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
 import { Subject, Subscription, concatMap, filter, tap } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
-import { faEdit, faSave } from '@fortawesome/free-solid-svg-icons';
+import { faEdit } from '@fortawesome/free-solid-svg-icons/faEdit';
+import { faSave } from '@fortawesome/free-solid-svg-icons/faSave';
 import { DocumentationType } from 'app/shared-ui/components/buttons/documentation-button/documentation-button.component';
 import { TumAetUiButtonComponent } from '@tumaet/ui-angular/button';
 import { TumAetUiDatePickerComponent } from '@tumaet/ui-angular/date-picker';
@@ -18,6 +19,7 @@ import dayjs from 'dayjs/esm';
 import { FormsModule } from '@angular/forms';
 import { ArtemisDatePipe } from 'app/foundation/pipes/artemis-date.pipe';
 import { SshUserSettingsService } from 'app/account/user/settings/credentials/ssh-settings/ssh-user-settings.service';
+import { findSshPublicKeyProblem } from 'app/account/user/settings/credentials/ssh-settings/ssh-public-key.util';
 
 @Component({
     selector: 'jhi-account-information',
@@ -44,11 +46,17 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     readonly alertService = inject(AlertService);
 
     readonly documentationType: DocumentationType = 'SshSetup';
-    readonly invalidKeyFormat = 'invalidKeyFormat';
-    readonly keyNotAccepted = 'keyNotAccepted';
-    readonly keyExpiryDateInPast = 'keyExpiryDateInPast';
-    readonly tooManyKeys = 'tooManyKeys';
-    readonly keyLabelTooLong = 'keyLabelTooLong';
+    private readonly validationErrorKeys = [
+        'invalidKeyFormat',
+        'certificateNotAccepted',
+        'keyTypeNotAccepted',
+        'rsaKeyTooShort',
+        'keyTooLong',
+        'keyNotAccepted',
+        'keyExpiryDateInPast',
+        'tooManyKeys',
+        'keyLabelTooLong',
+    ];
 
     protected readonly faEdit = faEdit;
     protected readonly faSave = faSave;
@@ -64,7 +72,8 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
 
     // Key details from input fields
     displayedKeyLabel = '';
-    displayedSshKey = '';
+    readonly displayedSshKey = signal('');
+    protected readonly typingKey = signal(false);
     displayedKeyHash = '';
     readonly hasExpired = signal<boolean | undefined>(false);
     readonly displayedExpiryDate = signal<dayjs.Dayjs | undefined>(undefined);
@@ -95,6 +104,16 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private dialogErrorSource = new Subject<string>();
     dialogError$ = this.dialogErrorSource.asObservable();
 
+    protected readonly keyProblem = computed(() => findSshPublicKeyProblem(this.displayedSshKey()));
+    protected readonly keyHint = computed(() => (this.isCreateMode() && !this.typingKey() ? this.keyProblem() : undefined));
+
+    /** Show feedback immediately after paste or drop, and after leaving the field for keyboard edits. */
+    protected onKeyInput(event: Event) {
+        this.typingKey.set(
+            event instanceof InputEvent && (event.isComposing || event.inputType.startsWith('delete') || (event.inputType === 'insertText' && event.data?.length === 1)),
+        );
+    }
+
     ngOnInit() {
         this.setMessageBasedOnOS(getOS());
         this.currentDate.set(dayjs());
@@ -116,7 +135,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
                     return this.sshUserSettingsService.getSshPublicKey(Number(params['keyId']));
                 }),
                 tap((publicKey: UserSshPublicKey) => {
-                    this.displayedSshKey = publicKey.publicKey;
+                    this.displayedSshKey.set(publicKey.publicKey);
                     this.displayedKeyLabel = publicKey.label;
                     this.displayedKeyHash = publicKey.keyHash;
                     this.displayCreationDate.set(publicKey.creationDate);
@@ -136,7 +155,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     saveSshKey() {
         const newUserSshKey: Partial<UserSshPublicKey> = {
             label: this.displayedKeyLabel,
-            publicKey: this.displayedSshKey,
+            publicKey: this.displayedSshKey().trim(),
             expiryDate: this.displayedExpiryDate(),
         };
         this.sshUserSettingsService.addNewSshPublicKey(newUserSshKey as UserSshPublicKey).subscribe({
@@ -146,7 +165,7 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
             },
             error: (error) => {
                 const errorKey = error.error.errorKey;
-                if ([this.invalidKeyFormat, this.keyNotAccepted, this.keyLabelTooLong, this.keyExpiryDateInPast, this.tooManyKeys].indexOf(errorKey) > -1) {
+                if (this.validationErrorKeys.includes(errorKey)) {
                     this.alertService.error(`artemisApp.userSettings.sshSettingsPage.${errorKey}`);
                 } else {
                     this.alertService.error('artemisApp.userSettings.sshSettingsPage.saveFailure');
@@ -191,16 +210,16 @@ export class SshUserSettingsKeyDetailsComponent implements OnInit, OnDestroy {
     private setMessageBasedOnOS(os: string): void {
         switch (os) {
             case 'Windows':
-                this.copyInstructions.set('cat ~/.ssh/id_ed25519.pub | clip');
+                this.copyInstructions.set('cat ~/.ssh/id_ecdsa_artemis.pub | clip');
                 break;
             case 'MacOS':
-                this.copyInstructions.set('pbcopy < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('pbcopy < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             case 'Linux':
-                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('xclip -selection clipboard < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             case 'Android':
-                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ed25519.pub');
+                this.copyInstructions.set('termux-clipboard-set < ~/.ssh/id_ecdsa_artemis.pub');
                 break;
             default:
                 this.copyInstructions.set('Ctrl + C');

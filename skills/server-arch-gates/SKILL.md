@@ -155,6 +155,12 @@ the operation id (`TutorialGroupFreePeriod_create_1`). Enforced by
 `OpenApiOperationIdArchitectureTest` in `src/test/java/de/tum/cit/aet/artemis/shared/architecture/`, and by `pruneOpenApiSpec`
 on regeneration.
 
+## File upload entry points
+
+Use `FileUploadService` for files uploaded by users. Keep authorization and ownership updates in the calling module.
+See [file storage and REST paths](../../documentation/docs/developer/guidelines/rest-api.mdx#uploading-files)
+for the stored references and the conversation cleanup lifecycle.
+
 ## Before adding a cache
 
 The default answer is not to. The bar is a measured performance gain that justifies the

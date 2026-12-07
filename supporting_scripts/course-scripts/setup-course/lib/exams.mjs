@@ -9,7 +9,7 @@ const timestamp = Date.now();
 /**
  * Create a complete exam with exercises, student registration, and preparation
  */
-export async function createExam(client, courseId, students) {
+export async function createExam(client, courseId) {
     // Step 1: Create the exam
     console.log('  Creating exam...');
     const exam = await createExamEntity(client, courseId);
@@ -20,7 +20,7 @@ export async function createExam(client, courseId, students) {
 
     // Step 3: Register all students for the exam
     console.log('  Registering students...');
-    await registerStudentsForExam(client, courseId, exam.id, students);
+    await registerStudentsForExam(client, courseId, exam.id);
 
     // Step 4: Generate student exams
     console.log('  Generating student exams...');
@@ -31,7 +31,7 @@ export async function createExam(client, courseId, students) {
     await prepareExerciseStart(client, courseId, exam.id);
 
     console.log(`  Created exam: ${exam.title} with ${exerciseGroups.length} exercise groups`);
-    console.log(`  Registered ${students.length} students, generated ${studentExams.length} student exams`);
+    console.log(`  Generated ${studentExams.length} student exams`);
 
     return { exam, exerciseGroups, studentExams };
 }
@@ -47,7 +47,7 @@ async function createExamEntity(client, courseId) {
 
     const exam = {
         title: `Programming Exam ${new Date().toISOString().split('T')[0]}`,
-        testExam: false,
+        examMode: 'REAL',
         visibleDate: now.toISOString(),
         startDate: startDate.toISOString(),
         endDate: endDate.toISOString(),
@@ -155,18 +155,6 @@ Implement the required algorithm according to the specifications below.
 - Read the test cases carefully
 - Consider the time limit for your solution`,
         buildConfig: {
-            buildScript: `#!/usr/bin/env bash
-set -e
-gradle () {
-  echo '⚙️ executing gradle'
-  chmod +x ./gradlew
-  ./gradlew clean test
-}
-main () {
-  gradle
-}
-main "\${@}"
-`,
             checkoutSolutionRepository: false,
         },
     };
@@ -257,23 +245,15 @@ async function createExamQuizExercise(client, courseId, exerciseGroupId) {
 }
 
 /**
- * Register all students for the exam
+ * Register all students of the course for the exam
  */
-async function registerStudentsForExam(client, courseId, examId, students) {
-    // Register students one by one using the single student endpoint
-    let registeredCount = 0;
-    for (const student of students) {
-        try {
-            await client.post(`/api/exam/courses/${courseId}/exams/${examId}/students/${student.login}`);
-            registeredCount++;
-        } catch (error) {
-            // Student might already be registered
-            if (error.response?.status !== 400) {
-                console.log(`    Warning: Could not register ${student.login}: ${error.response?.status}`);
-            }
-        }
+async function registerStudentsForExam(client, courseId, examId) {
+    try {
+        await client.post(`/api/exam/courses/${courseId}/exams/${examId}/register-course-students`);
+        console.log('    Registered the students of the course for the exam');
+    } catch (error) {
+        console.log(`    Warning: Could not register the students of the course: ${error.response?.status}`);
     }
-    console.log(`    Registered ${registeredCount} students for exam`);
 }
 
 /**
