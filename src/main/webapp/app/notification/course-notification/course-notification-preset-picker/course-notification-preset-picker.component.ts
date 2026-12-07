@@ -7,7 +7,7 @@ import { faBellSlash } from '@fortawesome/free-solid-svg-icons/faBellSlash';
 import { faBullhorn } from '@fortawesome/free-solid-svg-icons/faBullhorn';
 import { faChevronDown } from '@fortawesome/free-solid-svg-icons/faChevronDown';
 import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders';
-import { CourseNotificationSettingPreset } from 'app/notification/shared/entities/course-notification/course-notification-setting-preset';
+import { UserCourseNotificationSettingPreset as CourseNotificationSettingPreset } from 'app/openapi/model/user-course-notification-setting-preset';
 import { TumAetUiButtonDirective } from '@tumaet/ui-angular/button';
 import { TumAetUiMenuComponent, TumAetUiMenuItemDirective, TumAetUiMenuTriggerDirective } from '@tumaet/ui-angular/menu';
 import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pipe';
