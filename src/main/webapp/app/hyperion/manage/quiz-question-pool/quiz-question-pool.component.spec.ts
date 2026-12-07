@@ -1061,7 +1061,7 @@ describe('QuizQuestionPoolComponent', () => {
             1,
         );
         vi.advanceTimersByTime(3000);
-        expect(listSpy).toHaveBeenLastCalledWith(1, { page: 0, size: 40 });
+        expect(listSpy).toHaveBeenLastCalledWith(1, { competencyIds: [], lectureUnitIds: [], page: 0, size: 40 });
         expect(component.questions().map((item) => item.id)).not.toContain(5);
         expect(component.questions().map((item) => item.id)).toContain(20);
     });
