@@ -20,6 +20,7 @@ import { ConnectionError } from 'app/programming/shared/code-editor/services/cod
 import { CodeEditorFileService } from 'app/programming/shared/code-editor/services/code-editor-file.service';
 import { Participation } from 'app/exercise/shared/entities/participation/participation.model';
 import { Submission } from 'app/exercise/shared/entities/submission/submission.model';
+import { AssessmentType } from 'app/assessment/shared/entities/assessment-type.model';
 import { Result } from 'app/exercise/shared/entities/result/result.model';
 import { editor } from 'monaco-editor';
 import { ExerciseReviewCommentService } from 'app/exercise/review/exercise-review-comment.service';
@@ -131,23 +132,25 @@ describe('CodeEditorContainerComponent', () => {
         expect(component.fileBadges()['src/Other.java'][0].count).toBe(2);
     });
 
-    it('should fall back to the submission feedback for file badges when referencedFeedback is not bound', () => {
+    it('should show official and Athena feedback and count both in file badges when opening a submission', () => {
+        const officialFeedback = { id: 1, reference: 'file:src/main/App.java_line:3' } as Feedback;
+        const athenaFeedback = { id: 2, reference: 'file:src/main/App.java_line:10' } as Feedback;
         fixture.componentRef.setInput('participation', {
             submissions: [
                 {
                     results: [
                         {
-                            feedbacks: [
-                                { text: 'Regular manual feedback', reference: 'file:src/main/App.java_line:3' } as Feedback,
-                                { text: 'FeedbackSuggestion:accepted:1', reference: 'file:src/main/App.java_line:10' } as Feedback,
-                            ],
+                            assessmentType: AssessmentType.AUTOMATIC,
+                            feedbacks: [officialFeedback],
                         },
+                        { assessmentType: AssessmentType.AUTOMATIC_ATHENA, feedbacks: [athenaFeedback] },
                     ],
                 },
             ],
         } as Participation);
         fixture.detectChanges();
 
+        expect(component.feedbackForSubmission()).toEqual([officialFeedback, athenaFeedback]);
         expect(component.fileBadges()['src/main/App.java'][0].count).toBe(2);
     });
 
