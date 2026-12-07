@@ -318,7 +318,8 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
 
     /**
      * Lists the items of the given lecture units that hold a generated question but assess no competency, as after the only competency they
-     * assessed was deleted. Pending items, which assess no competency yet, hold no question.
+     * assessed was deleted, edited questions included, since no competency can draw them. Pending items, which assess no competency yet, hold no
+     * question.
      *
      * @param courseId       the course
      * @param lectureUnitIds the lecture units

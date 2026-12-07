@@ -254,7 +254,8 @@ public class HyperionQuizQuestionPoolPlanService {
      * Deletes the items of the groundable lecture units whose competencies all lost their link to the unit, such as when the unit moved to
      * another competency: no draw takes them, yet they fill the unit's cells, so the build generates them anew for the competencies the unit
      * is linked to now. A generated question that assesses no competency any more, as after the only competency it assessed was deleted, goes as
-     * well; pending items, which assess no competency yet, stay.
+     * well; pending items, which assess no competency yet, stay. Edited questions are deleted too, on purpose unlike a change of the material,
+     * which keeps them tagged as outdated: a question that no competency linked to its unit can draw would otherwise stay in the pool forever.
      *
      * @param courseId           the course
      * @param linkedCompetencies the competencies of every groundable lecture unit, by lecture unit

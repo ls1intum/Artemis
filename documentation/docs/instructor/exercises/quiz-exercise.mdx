@@ -309,7 +309,10 @@ generates new ones from the current material. Edited questions are kept, so your
 slides: they stay in use, count towards the unit's questions and carry the tag **Outdated**, because they were written for an
 earlier version of the material. Check such a question against the current slides and edit it again or delete it; saving an
 edit removes the tag. **Revert to original** is still offered, but the original was generated from the earlier material, so
-the restored question keeps the tag.
+the restored question keeps the tag. Edited questions are not kept, however, when their lecture unit is no longer linked to
+any of the competencies they assess, for example because it moved to other competencies, or when none of the competencies a
+question assesses is left: no competency could draw such a question for a quiz or for practice, so the next build deletes it
+and generates its place anew.
 
 The **Lecture units** panel lists the lecture units under each competency and shows for a lecture unit with slides how many
 of its slides with something to test have questions in use, as "*n* of *m* slides with questions (*p* %)". Slides that only repeat an earlier slide, title slides, outlines and similar
