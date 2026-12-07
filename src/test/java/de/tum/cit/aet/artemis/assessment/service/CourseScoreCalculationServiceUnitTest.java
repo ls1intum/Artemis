@@ -8,11 +8,13 @@ import static org.mockito.Mockito.when;
 
 import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.assessment.domain.AssessmentType;
 import de.tum.cit.aet.artemis.assessment.domain.GradingScale;
 import de.tum.cit.aet.artemis.assessment.domain.Result;
@@ -20,12 +22,16 @@ import de.tum.cit.aet.artemis.assessment.dto.ExerciseCourseScoreDTO;
 import de.tum.cit.aet.artemis.assessment.dto.MaxAndReachablePointsDTO;
 import de.tum.cit.aet.artemis.course.domain.Course;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
+import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
+import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.repository.ExerciseRepository;
 import de.tum.cit.aet.artemis.exercise.test_repository.StudentParticipationTestRepository;
 import de.tum.cit.aet.artemis.notification.repository.UserCourseNotificationStatusRepository;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismCase;
+import de.tum.cit.aet.artemis.plagiarism.domain.PlagiarismVerdict;
 import de.tum.cit.aet.artemis.text.domain.TextExercise;
 import de.tum.cit.aet.artemis.text.domain.TextSubmission;
 
@@ -109,6 +115,51 @@ class CourseScoreCalculationServiceUnitTest {
         assertThat(scores.relativeScore()).isZero();
         assertThat(scores.currentRelativeScore()).isZero();
         verifyNoInteractions(studentParticipationRepository);
+    }
+
+    @Test
+    void achievedPointsPerVariantGroupApplyTeamPlagiarismDeductionToEveryMember() {
+        var group = new ExerciseVariantGroup();
+        group.setId(200L);
+        group.setMaxPoints(100.0);
+        var variantCourse = new Course();
+        variantCourse.setId(1L);
+        TextExercise variant1 = variantExercise(101L, variantCourse, group);
+        TextExercise variant2 = variantExercise(102L, variantCourse, group);
+        User firstStudent = new User();
+        firstStudent.setId(1L);
+        User secondStudent = new User();
+        secondStudent.setId(2L);
+        Team team = new Team();
+        team.setStudents(Set.of(firstStudent, secondStudent));
+
+        StudentParticipation participation1 = ratedParticipation(variant1, 1L, 100.0);
+        participation1.setParticipant(team);
+        StudentParticipation participation2 = ratedParticipation(variant2, 2L, 100.0);
+        participation2.setParticipant(team);
+        PlagiarismCase teamPlagiarism = new PlagiarismCase();
+        teamPlagiarism.setTeam(team);
+        teamPlagiarism.setExercise(variant1);
+        teamPlagiarism.setVerdict(PlagiarismVerdict.POINT_DEDUCTION);
+        teamPlagiarism.setVerdictPointDeduction(50);
+
+        List<StudentParticipation> participations = List.of(participation1, participation2);
+        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L, participations, List.of(teamPlagiarism)))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
+        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(2L, participations, List.of(teamPlagiarism)))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
+    }
+
+    private static TextExercise variantExercise(long id, Course course, ExerciseVariantGroup group) {
+        var exercise = new TextExercise();
+        exercise.setId(id);
+        exercise.setCourse(course);
+        exercise.setMaxPoints(5.0);
+        exercise.setBonusPoints(0.0);
+        exercise.setIncludedInOverallScore(IncludedInOverallScore.INCLUDED_COMPLETELY);
+        exercise.setDueDate(ZonedDateTime.parse("2026-01-02T12:00:00Z"));
+        exercise.setExerciseVariantGroup(group);
+        return exercise;
     }
 
     private static StudentParticipation ratedParticipation(TextExercise exercise, long participationId, double score) {

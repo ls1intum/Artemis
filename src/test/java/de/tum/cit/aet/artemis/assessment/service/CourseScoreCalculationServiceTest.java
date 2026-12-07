@@ -45,7 +45,6 @@ import de.tum.cit.aet.artemis.exercise.domain.Exercise;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseType;
 import de.tum.cit.aet.artemis.exercise.domain.ExerciseVariantGroup;
 import de.tum.cit.aet.artemis.exercise.domain.IncludedInOverallScore;
-import de.tum.cit.aet.artemis.exercise.domain.Team;
 import de.tum.cit.aet.artemis.exercise.domain.participation.StudentParticipation;
 import de.tum.cit.aet.artemis.exercise.dto.CourseGradeScoreDTO;
 import de.tum.cit.aet.artemis.exercise.participation.util.ParticipationFactory;
@@ -523,36 +522,6 @@ class CourseScoreCalculationServiceTest extends AbstractSpringIntegrationIndepen
                 List.of(ratedParticipation(variant1, 100.0), ratedParticipation(variant2, 100.0)), List.of(deduction));
 
         assertThat(perGroup).containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
-    }
-
-    @Test
-    void achievedPointsPerVariantGroupApplyTeamPlagiarismDeductionToEveryMember() {
-        ExerciseVariantGroup group = cappedGroup(200L, 100.0);
-        Course variantCourse = variantScoringCourse();
-        TextExercise variant1 = variantExercise(101L, variantCourse, group);
-        TextExercise variant2 = variantExercise(102L, variantCourse, group);
-        User firstStudent = new User();
-        firstStudent.setId(1L);
-        User secondStudent = new User();
-        secondStudent.setId(2L);
-        Team team = new Team();
-        team.setStudents(Set.of(firstStudent, secondStudent));
-
-        StudentParticipation participation1 = ratedParticipation(variant1, 100.0);
-        participation1.setParticipant(team);
-        StudentParticipation participation2 = ratedParticipation(variant2, 100.0);
-        participation2.setParticipant(team);
-        PlagiarismCase teamPlagiarism = new PlagiarismCase();
-        teamPlagiarism.setTeam(team);
-        teamPlagiarism.setExercise(variant1);
-        teamPlagiarism.setVerdict(PlagiarismVerdict.POINT_DEDUCTION);
-        teamPlagiarism.setVerdictPointDeduction(50);
-
-        List<StudentParticipation> participations = List.of(participation1, participation2);
-        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(1L, participations, List.of(teamPlagiarism)))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
-        assertThat(courseScoreCalculationService.calculateAchievedPointsPerVariantGroup(2L, participations, List.of(teamPlagiarism)))
-                .containsExactlyInAnyOrderEntriesOf(Map.of(200L, 7.5));
     }
 
     @Test
