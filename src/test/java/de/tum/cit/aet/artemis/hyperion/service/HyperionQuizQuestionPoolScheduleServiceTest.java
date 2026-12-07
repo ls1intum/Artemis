@@ -24,6 +24,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -388,6 +389,22 @@ class HyperionQuizQuestionPoolScheduleServiceTest {
         finally {
             threads.shutdownNow();
         }
+    }
+
+    @Test
+    void buildEnabledPools_startsEveryLaneThatTheCoursesFillEvenWhenAStartedLaneTakesACourseAtOnce() {
+        // every lane runs on the submitting thread, so it has worked the whole queue before the next lane is submitted
+        AtomicInteger startedLanes = new AtomicInteger();
+        TaskExecutor runAtOnce = task -> {
+            startedLanes.incrementAndGet();
+            task.run();
+        };
+        scheduler = scheduler(runAtOnce, 3, 12, Duration.ZERO);
+        enabledCourses(1L, 2L, 3L);
+        when(buildService.buildAndRelease(anyLong(), any(), anyLong(), any(), any(), anyInt())).thenReturn(outcome(StopReason.COMPLETED));
+
+        assertThat(scheduler.buildEnabledPools(now, openDeadline)).isEqualTo(3);
+        assertThat(startedLanes).as("the lanes besides the one of the calling thread").hasValue(2);
     }
 
     @Test

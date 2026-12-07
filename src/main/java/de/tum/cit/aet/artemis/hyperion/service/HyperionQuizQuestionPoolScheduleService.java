@@ -177,7 +177,9 @@ public class HyperionQuizQuestionPoolScheduleService {
         publishQueue(run);
         try {
             List<CompletableFuture<Void>> otherLanes = new ArrayList<>();
-            for (int lane = 2; lane <= Math.min(lanes, queue.size()); lane++) {
+            // counted before the first lane starts: a started lane takes a course from the queue, which would otherwise keep the next lane from starting
+            int lanesToStart = Math.min(lanes, queue.size());
+            for (int lane = 2; lane <= lanesToStart; lane++) {
                 try {
                     otherLanes.add(CompletableFuture.runAsync(() -> runLane(run), executor));
                 }
