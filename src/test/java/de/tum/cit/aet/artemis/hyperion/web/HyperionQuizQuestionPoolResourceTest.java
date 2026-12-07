@@ -1052,6 +1052,23 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
 
     @Test
     @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
+    void shouldMarkAQuestionWhoseEditIsRevertedWhileTheUneditedQuestionsOfItsUnitAreReplaced() {
+        QuizQuestionPoolItem unedited = saveItemInUse(SINGLE_CHOICE, 0);
+        QuizQuestionPoolItem edited = saveItemInUse(SINGLE_CHOICE, 1);
+        itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(), ZonedDateTime.now());
+        itemRepository.deleteUneditedByLectureUnit(courseId, firstTextUnit.getId());
+        // the instructor reverts the edit before the questions left are marked
+        edited = itemRepository.findByIdElseThrow(edited.getId());
+        assertThat(itemRepository.revertEditedQuestion(edited.getId(), edited.getVersion(), edited.getOriginalQuestion(), ZonedDateTime.now())).isEqualTo(1);
+
+        itemRepository.markMaterialChangedOfRemainingItems(courseId, firstTextUnit.getId(), ZonedDateTime.now());
+
+        assertThat(itemRepository.findById(unedited.getId())).isEmpty();
+        assertThat(itemRepository.findByIdElseThrow(edited.getId()).isMaterialChanged()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = TEST_PREFIX + "instructor1", roles = "USER")
     void shouldFindTheTestedLinesOnlyOfTheQuestionsForUse() {
         withTestedLines(withFlaggedDecision(saveItemInUse(SINGLE_CHOICE, 0)), "p1.1", "p1.2");
         withTestedLines(saveItemInUse(SINGLE_CHOICE, 1), "p2.1");
@@ -1066,7 +1083,9 @@ class HyperionQuizQuestionPoolResourceTest extends AbstractSpringIntegrationLoca
         withTestedLines(edited, "p6.1");
         edited = itemRepository.findByIdElseThrow(edited.getId());
         itemRepository.updateEditedQuestion(edited.getId(), edited.getVersion(), edited.getQuestion(), edited.getQuestion(), edited.getTestedLines(), ZonedDateTime.now());
-        assertThat(itemRepository.markMaterialChangedOfEditedItems(courseId, firstTextUnit.getId(), ZonedDateTime.now())).isEqualTo(1);
+        edited = itemRepository.findByIdElseThrow(edited.getId());
+        ReflectionTestUtils.setField(edited, "materialChanged", true);
+        itemRepository.save(edited);
 
         assertThat(itemRepository.findTestedLinesOfItemsForUseByCourseId(courseId)).containsExactlyInAnyOrder(
                 new QuizQuestionPoolTestedLinesDTO(firstTextUnit.getId(), List.of("p1.1", "p1.2")), new QuizQuestionPoolTestedLinesDTO(firstTextUnit.getId(), List.of("p2.1")));

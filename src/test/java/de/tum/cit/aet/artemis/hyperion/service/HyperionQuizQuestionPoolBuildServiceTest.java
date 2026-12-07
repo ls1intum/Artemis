@@ -2451,7 +2451,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // marked as edited before the change, the others are deleted first, so that a question edited in between is either gone or marked
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
         order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
-        order.verify(itemRepository).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).updateBuildState(anyLong(), anyLong(), any(), any(), any());
@@ -2463,7 +2463,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         TextUnit unit = textUnit(4L);
         stubCompetencyWithUnit(9L, unit, "fp-2");
         when(lectureUnitRepository.findAllByCourseId(5L)).thenReturn(List.of(record(4L, "fp-1", false)));
-        when(itemRepository.markMaterialChangedOfEditedItems(eq(5L), eq(4L), any())).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
+        when(itemRepository.markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any())).thenThrow(new IllegalStateException("database unavailable")).thenReturn(1);
 
         assertThatThrownBy(() -> service.enqueue(course, "lease")).isInstanceOf(IllegalStateException.class);
         // the record still names the earlier material, so the next build replaces the questions again before it records the new material
@@ -2471,7 +2471,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         service.enqueue(course, "lease");
 
         verify(itemRepository, times(2)).deleteUneditedByLectureUnit(5L, 4L);
-        verify(itemRepository, times(2)).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
+        verify(itemRepository, times(2)).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), eq("fp-2"), eq(UNIT_SLIDES), any(ZonedDateTime.class));
     }
 
@@ -2488,7 +2488,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         // the questions an instructor edited are kept and marked as edited before the change
         InOrder order = inOrder(lectureUnitRepository, itemRepository);
         order.verify(itemRepository).deleteUneditedByLectureUnit(5L, 4L);
-        order.verify(itemRepository).markMaterialChangedOfEditedItems(eq(5L), eq(4L), any(ZonedDateTime.class));
+        order.verify(itemRepository).markMaterialChangedOfRemainingItems(eq(5L), eq(4L), any(ZonedDateTime.class));
         order.verify(lectureUnitRepository).replaceMaterial(eq(5L), eq(4L), isNull(), isNull(), any(ZonedDateTime.class));
         verify(itemRepository, never()).deleteAllByLectureUnit(anyLong(), anyLong());
         verify(lectureUnitRepository, never()).replaceMaterial(eq(5L), eq(6L), any(), any(), any());
@@ -2557,7 +2557,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         verify(materialService, never()).slideCount(any());
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-1"), eq(20), any(ZonedDateTime.class));
         verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
-        verify(itemRepository, never()).markMaterialChangedOfEditedItems(anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
     }
 
@@ -2572,7 +2572,7 @@ class HyperionQuizQuestionPoolBuildServiceTest {
         service.enqueue(course, "lease");
 
         verify(itemRepository, never()).deleteUneditedByLectureUnit(anyLong(), anyLong());
-        verify(itemRepository, never()).markMaterialChangedOfEditedItems(anyLong(), anyLong(), any());
+        verify(itemRepository, never()).markMaterialChangedOfRemainingItems(anyLong(), anyLong(), any());
         verify(lectureUnitRepository, never()).replaceMaterial(anyLong(), anyLong(), any(), any(), any());
         // the 20 slides were counted under the earlier fingerprint, so the slides are counted again from the material the current one names
         verify(lectureUnitRepository).updateBuildState(eq(5L), eq(4L), eq("fp-current"), eq(UNIT_SLIDES), any(ZonedDateTime.class));

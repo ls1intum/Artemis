@@ -430,15 +430,15 @@ public class HyperionQuizQuestionPoolPlanService {
     /**
      * Deletes the unit's items, which were generated from its earlier material, so the next build generates its questions anew. A question an
      * instructor edited is kept, since that work must not be lost when the slides are uploaded again, and is marked as edited before the material
-     * changed. The edited questions are marked after the others are deleted, so that a question whose first edit is stored in between is either
-     * deleted before the edit or marked after it. The caller records the new material afterwards with
+     * changed. The questions left are marked after the others are deleted, so that a question whose first edit is stored in between is either
+     * deleted before the edit or marked after it, and a question whose edit is reverted in between is marked as well. The caller records the new material afterwards with
      * {@link QuizQuestionPoolLectureUnitRepository#replaceMaterial}, which also clears what was read from the earlier material: each write
      * commits on its own, and a failure in between leaves the earlier fingerprint, so the next build finds the change again and repeats the
      * replacement, which deletes and marks only what is left.
      */
     private void replaceQuestions(long courseId, long unitId, ZonedDateTime now, String reason) {
         int deleted = itemRepository.deleteUneditedByLectureUnit(courseId, unitId);
-        int kept = itemRepository.markMaterialChangedOfEditedItems(courseId, unitId, now);
+        int kept = itemRepository.markMaterialChangedOfRemainingItems(courseId, unitId, now);
         log.info("Lecture unit [{}] of course [{}] {}: {} items deleted, {} edited questions kept", unitId, courseId, reason, deleted, kept);
     }
 

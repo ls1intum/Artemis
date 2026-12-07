@@ -695,22 +695,24 @@ public interface QuizQuestionPoolItemRepository extends ArtemisJpaRepository<Qui
     int deleteUneditedByLectureUnit(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId);
 
     /**
-     * Records on the edited questions of a lecture unit that the unit's material changed after the edit. The version is incremented, so that an
-     * edit or revert that read the item before the change fails, and the instructor sees that the question was written for the earlier material.
+     * Records on the questions a lecture unit keeps after its unedited ones were deleted (see {@link #deleteUneditedByLectureUnit}) that the
+     * unit's material changed: the edited questions, and a question whose edit was reverted in between, whose original was generated from the
+     * earlier material as well. The version is incremented, so that an edit or revert that read the item before the change fails, and the
+     * instructor sees that the question was written for the earlier material.
      *
      * @param courseId      the course
      * @param lectureUnitId the lecture unit
      * @param now           the update time
-     * @return the number of edited questions
+     * @return the number of questions kept
      */
     @Modifying
     @Transactional // ok because of the update
     @Query("""
             UPDATE QuizQuestionPoolItem item
             SET item.materialChanged = TRUE, item.updatedAt = :now, item.version = item.version + 1
-            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId AND item.editedAt IS NOT NULL
+            WHERE item.course.id = :courseId AND item.lectureUnitId = :lectureUnitId
             """)
-    int markMaterialChangedOfEditedItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
+    int markMaterialChangedOfRemainingItems(@Param("courseId") long courseId, @Param("lectureUnitId") long lectureUnitId, @Param("now") ZonedDateTime now);
 
     /**
      * Stores an instructor's edit of a question, unless another write changed the item since the caller read it. The edit is written against
