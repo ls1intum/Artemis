@@ -480,7 +480,8 @@ final class HyperionQuizQuestionPoolMaterial {
     /**
      * Renders whole pages in order into {@code rendered} as long as they fit, see {@link #render}.
      *
-     * @return the number of lines of the pages shown in full
+     * @return the number of lines shown: those of the pages shown in full, or of a first page that alone exceeds the budget, the lines up to the
+     *         last one shown
      */
     private static int renderWithin(List<MaterialLine> lines, int maxCharacters, Map<String, String> notAssessable, List<String> rendered) {
         int used = 0;
@@ -490,22 +491,22 @@ final class HyperionQuizQuestionPoolMaterial {
             while (end < lines.size() && lines.get(end).page() == lines.get(index).page() && lines.get(end).part() == lines.get(index).part()) {
                 end++;
             }
-            List<String> page = renderPage(lines.subList(index, end), notAssessable);
+            List<Integer> ends = new ArrayList<>();
+            List<String> page = renderPage(lines.subList(index, end), notAssessable, ends);
             int pageLength = page.stream().mapToInt(line -> line.length() + 1).sum();
             if (used + pageLength > maxCharacters) {
+                int shown = 0;
                 if (rendered.isEmpty()) {
-                    for (String line : page) {
-                        if (used + line.length() + 1 > maxCharacters) {
-                            break;
-                        }
-                        rendered.add(line);
-                        used += line.length() + 1;
+                    for (int line = 0; line < page.size() && used + page.get(line).length() + 1 <= maxCharacters; line++) {
+                        rendered.add(page.get(line));
+                        used += page.get(line).length() + 1;
+                        shown = ends.get(line);
                     }
                     if (rendered.isEmpty()) {
                         rendered.add(prefixOf(page.getFirst(), maxCharacters - 1));
                     }
                 }
-                return index;
+                return index + shown;
             }
             rendered.addAll(page);
             used += pageLength;
@@ -547,7 +548,12 @@ final class HyperionQuizQuestionPoolMaterial {
         return pages;
     }
 
-    private static List<String> renderPage(List<MaterialLine> page, Map<String, String> notAssessable) {
+    /**
+     * Renders the lines of one page, a run of lines with the same note as one marker line.
+     *
+     * @param ends receives, for every rendered line, the number of the page's lines up to the last one it shows
+     */
+    private static List<String> renderPage(List<MaterialLine> page, Map<String, String> notAssessable, List<Integer> ends) {
         List<String> rendered = new ArrayList<>();
         int index = 0;
         while (index < page.size()) {
@@ -556,6 +562,7 @@ final class HyperionQuizQuestionPoolMaterial {
             if (note == null) {
                 rendered.add("[" + line.id() + "] " + line.text());
                 index++;
+                ends.add(index);
                 continue;
             }
             int end = index;
@@ -565,6 +572,7 @@ final class HyperionQuizQuestionPoolMaterial {
             String span = end == index ? line.id() : line.id() + "–" + page.get(end).id();
             rendered.add("[" + span + "] [not assessable] " + note);
             index = end + 1;
+            ends.add(index);
         }
         return rendered;
     }

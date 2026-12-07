@@ -177,6 +177,20 @@ class HyperionQuizQuestionPoolMaterialTest {
     }
 
     @Test
+    void render_showsTheCopyOfARepeatedBlockInFullOnAFirstPageThatTheBudgetCuts() {
+        String code = "int total = 0;\nfor (int value : values) {\n    total += value;\n}";
+        // the first slide alone exceeds the budget with the explanation after its code, so neither slide is shown whole
+        List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberSlides(
+                List.of("Summing\n" + code + "\n" + "Every value is added once. ".repeat(20), "Summing explained\n" + code + "\n" + "The loop visits each value. ".repeat(20)));
+        Map<String, String> notes = HyperionQuizQuestionPoolMaterial.screenedOut(null, lines);
+        assertThat(notes).containsEntry("p1.2", "repeat of page 2");
+
+        String rendered = HyperionQuizQuestionPoolMaterial.render(lines, 200, notes);
+
+        assertThat(rendered).contains("[p1.2] int total = 0;").contains("[p1.5] }").doesNotContain("repeat of page 2").doesNotContain("[p2.");
+    }
+
+    @Test
     void render_keepsTheIdAndAPrefixOfAFirstLineThatAloneExceedsTheBudget() {
         List<MaterialLine> lines = HyperionQuizQuestionPoolMaterial.numberText("A".repeat(100) + "\nSecond line");
 
