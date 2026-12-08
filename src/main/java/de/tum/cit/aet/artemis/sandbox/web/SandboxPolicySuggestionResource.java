@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import de.tum.cit.aet.artemis.account.domain.User;
 import de.tum.cit.aet.artemis.account.repository.UserRepository;
 import de.tum.cit.aet.artemis.core.domain.FeatureInteraction;
-import de.tum.cit.aet.artemis.core.exception.AccessForbiddenException;
+import de.tum.cit.aet.artemis.core.exception.AccessForbiddenAlertException;
 import de.tum.cit.aet.artemis.core.security.annotations.enforceRoleInExercise.EnforceAtLeastInstructorInExercise;
 import de.tum.cit.aet.artemis.core.service.featureusage.FeatureUsage;
 import de.tum.cit.aet.artemis.core.service.featureusage.UsageInteraction;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicySuggestionDTO;
 import de.tum.cit.aet.artemis.sandbox.dto.SandboxSuggestionSaveResultDTO;
+import de.tum.cit.aet.artemis.sandbox.service.SandboxConfigurationService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicyService;
 import de.tum.cit.aet.artemis.sandbox.service.SandboxPolicySuggestionService;
 
@@ -139,7 +140,8 @@ public class SandboxPolicySuggestionResource {
         ProgrammingExercise exercise = programmingExerciseRepository.findByIdElseThrow(exerciseId);
         User user = userRepository.getUserWithAuthorities();
         if (!user.getLogin().equals(reviewedBy)) {
-            throw new AccessForbiddenException("The change was reviewed by another user, so it is not saved under this one.");
+            throw new AccessForbiddenAlertException("The change was reviewed by another user, so it is not saved under this one.", SandboxConfigurationService.ENTITY_NAME,
+                    "sandboxReviewedByAnotherUser");
         }
         // Coordinates with live saves and generation runs that change the same repositories.
         try (var _ = mutationGuard.claimExternalMutation(exerciseId)) {
