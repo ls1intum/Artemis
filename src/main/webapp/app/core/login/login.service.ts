@@ -26,10 +26,10 @@ export class LoginService {
      * from who is signed in alone: no account is signed in either while the client reads the identity again.
      *
      * Each sign-out reports its own reason, whatever {@link logoutWasForceful} says by the time it has finished. While a sign-out that the account asked
-     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well.
+     * for is under way, a sign-out that the server forces meanwhile counts as asked for as well: the account is leaving either way.
      */
     readonly lastLogout = signal<{ forceful: boolean } | undefined>(undefined);
-    /** How many sign-outs that the account asked for wait for the answer of the server. */
+    /** How many sign-outs that the account asked for wait for the answer of the server, of the session this client is in. */
     private ownLogoutsUnderWay = 0;
 
     /**
@@ -40,6 +40,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.login(credentials).subscribe({
                 next: () => {
+                    this.onSignedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -61,6 +62,7 @@ export class LoginService {
         return new Promise<void>((resolve, reject) => {
             this.authServerProvider.loginSAML2(rememberMe).subscribe({
                 next: () => {
+                    this.onSignedIn();
                     void this.accountService.identity(true).then(() => {
                         resolve();
                     });
@@ -148,8 +150,14 @@ export class LoginService {
         this.authServerProvider.clearCaches().subscribe();
         this.lastLogout.set({ forceful: forceful && this.ownLogoutsUnderWay === 0 });
         if (!forceful) {
-            this.ownLogoutsUnderWay--;
+            // A sign-out of a session this client left long ago may still arrive; it says nothing about the session it is in now.
+            this.ownLogoutsUnderWay = Math.max(0, this.ownLogoutsUnderWay - 1);
         }
+    }
+
+    /** A new session starts: no sign-out of the session before it, however late its answer arrives, says anything about this one. */
+    private onSignedIn(): void {
+        this.ownLogoutsUnderWay = 0;
     }
 
     lastLogoutWasForceful(): boolean {

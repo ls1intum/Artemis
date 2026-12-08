@@ -169,6 +169,28 @@ describe('LoginService', () => {
             expect(loginService.lastLogout()).toEqual({ forceful: true });
         });
 
+        it('should report a forced logout of a new session as forced although a logout of the session before is still under way', async () => {
+            navigateByUrlStub.mockReturnValue(Promise.resolve(true));
+            const serverLogout = new Subject<object>();
+            authServerProviderLogoutStub.mockReturnValue(serverLogout);
+            vi.spyOn(authServerProvider, 'login').mockReturnValue(of({}));
+            vi.spyOn(accountService, 'identity').mockResolvedValue({ id: 1 } as any);
+
+            loginService.logout(true);
+            loginService.logout(false);
+            expect(loginService.lastLogout()).toEqual({ forceful: false });
+            // Someone signs in again before the answer to the logout from before arrives.
+            await loginService.login(new Credentials('testuser', 'password', true));
+            loginService.logout(false);
+            const inTheNewSession = loginService.lastLogout();
+            serverLogout.complete();
+            loginService.logout(false);
+
+            expect(inTheNewSession).toEqual({ forceful: true });
+            // The answer of the logout from before does not make a later forced sign-out count as one the account asked for either.
+            expect(loginService.lastLogout()).toEqual({ forceful: true });
+        });
+
         it('should report the logout after a failed login as forceful, although the forceful flag is reset afterwards', async () => {
             navigateByUrlStub.mockReturnValue(Promise.resolve(true));
             vi.spyOn(authServerProvider, 'login').mockReturnValue(throwError(() => new Error('bad credentials')));
