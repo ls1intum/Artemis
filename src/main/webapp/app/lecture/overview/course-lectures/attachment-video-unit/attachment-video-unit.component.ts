@@ -49,6 +49,7 @@ import { ArtemisTranslatePipe } from 'app/foundation/pipes/artemis-translate.pip
 import { TranslateDirective } from 'app/foundation/language/translate.directive';
 import { addPublicFilePrefix } from 'app/app.constants';
 import { SafeResourceUrlPipe } from 'app/foundation/pipes/safe-resource-url.pipe';
+import { InteractiveSlidesViewerComponent } from 'app/lecture/overview/course-lectures/interactive-slides/interactive-slides-viewer.component';
 import { FileService } from 'app/foundation/service/file.service';
 import { ScienceService } from 'app/foundation/science/science.service';
 import { ScienceEventType } from 'app/foundation/science/science.model';
@@ -90,6 +91,7 @@ const UNDETECTED_DISPLAY_PAGE_NUMBER = -1;
         ArtemisTranslatePipe,
         TranslateDirective,
         SafeResourceUrlPipe,
+        InteractiveSlidesViewerComponent,
         VideoPlayerComponent,
         YouTubePlayerComponent,
         PdfViewerComponent,

@@ -1,0 +1,98 @@
+---
+id: interactive-slides
+title: Interactive Slides
+sidebar_label: Interactive Slides
+last_reviewed: 2026-12-08
+---
+
+import Callout from "../../../src/components/Callout/Callout";
+import {CalloutVariant} from "../../../src/components/Callout/Callout.types";
+
+Interactive slides let students use an HTML presentation in the browser instead of a PDF. A deck can contain
+animations, live demos and other interactive elements that a PDF cannot show. Artemis serves the deck only to people
+who can see the lecture unit, and runs it in a sandbox that has no access to the account of the student.
+
+You attach one deck to an attachment video unit. The deck is shown on the lecture page below the description of the
+unit. Students can open it on the page, reload it, or open it in a new tab.
+
+## Prepare the Deck
+
+Artemis supports decks exported as a web app, for example from [open-slide](https://github.com/1weiho/open-slide).
+Such an export is not a single `index.html` with everything inlined. It is a small web app with an `index.html`, scripts,
+stylesheets and assets, and these files refer to each other by URL.
+
+Artemis serves every deck below its own path, so the deck must be built with the base path `/__artemis_deck__/`.
+Artemis replaces this placeholder with the real address when it serves the files. A deck built with another base path
+that starts with a slash would ask Artemis for files at the wrong place, so Artemis
+rejects it on upload when the start page of the deck refers to files this way.
+
+1. Set the base path of the build to `/__artemis_deck__/`.
+2. Turn off the slide browser of the deck if it has one (`showSlideBrowser: false` in open-slide), because it only works
+   while you author the deck.
+3. Build the deck and put the build output into a zip archive. The `index.html` can be in the root of the archive or in
+   a single folder that contains everything.
+
+A bundle holds one deck. If you want to show several decks, use one attachment video unit for each.
+
+## Upload the Deck
+
+1. Edit the attachment video unit.
+2. Under **Interactive slides**, select **Choose zip archive** and pick the archive.
+3. If the deck should open on a specific page, enter its path under **Start page inside the archive (optional)**, for
+   example `s/my-deck`. Leave the field empty to open `index.html`.
+4. Select **Upload**.
+
+Artemis checks the archive and shows the reason if it cannot use it. After a successful upload, students see the deck
+from then on. To change the deck, upload another archive with **Replace slides**. **Remove slides** deletes the deck.
+Replacing or removing a deck takes effect at once, also for students who still have the old page open and for links
+they copied.
+
+### Limits
+
+| Limit                 | Value                                  |
+| --------------------- | -------------------------------------- |
+| Size of the archive   | 20 MB                                  |
+| Number of files       | 5000                                   |
+| Size of a single file | 150 MB after unpacking                 |
+| Size of all files     | 400 MB after unpacking                 |
+
+Artemis accepts these file types: pages, scripts, stylesheets and their source maps, JSON and web manifests, images
+(including SVG), fonts, audio, video, text and subtitle files. An archive with any other file type, with duplicate files, or with
+file paths that leave the deck folder is rejected as a whole.
+
+Artemis replaces the base path placeholder in pages, scripts, stylesheets and JSON files up to 16 MB. A larger file is
+served as it is, so keep such files free of the placeholder.
+
+## What Students See
+
+Students open the lecture and expand the unit. The deck appears in a frame below the description. **Reload** loads the
+deck again, and **Open in new tab** opens it on its own page, which is the best way to present it on a large screen. The
+deck can use the fullscreen mode of the browser.
+
+## Security Model
+
+A deck is code that runs in the browser of every student, so Artemis treats it as untrusted.
+
+- **Access:** Only users who can see the unit receive the address of the deck. The address contains a signed token
+  that is valid for two to three hours. A student who loses access to the course cannot load new files once the
+  token has expired, and a new token is issued every time the page is opened. When you replace or remove the deck,
+  the old tokens stop working immediately. A later release date of the unit or a removed enrollment does not end links
+  that were already issued before the token expires. The token names no user.
+- **Sandbox:** The server sends every file with a content security policy that sandboxes the page. Scripts run, but
+  the page gets an opaque origin: it cannot read cookies, local storage or the pages of Artemis, and it cannot send
+  requests to Artemis that carry the session of the student.
+- **Framing:** Only Artemis itself can embed the deck in a frame. The referrer is not sent along with requests.
+- **Archive checks:** The upload rejects paths that leave the deck folder, archives that expand to an unreasonable size,
+  and file types outside the list above.
+
+<Callout variant={CalloutVariant.warning}>
+
+  The token is part of the address. Anyone who has the address of the deck can open it until the token expires or you
+  replace or remove the deck. Do not publish the address outside the course. A deck can also contact public endpoints
+  on the internet, because a sandbox does not stop network requests, so only upload decks you created or trust.
+
+</Callout>
+
+A deck built in development mode can try to reach helper endpoints of the authoring tool, such as `/__comments` and
+`/__design`. Artemis does not provide them, so such a request fails and the deck works without them. Build the deck
+for production to avoid these requests.

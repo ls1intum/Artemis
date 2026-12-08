@@ -1,0 +1,31 @@
+{
+    "artemisApp": {
+        "interactiveSlides": {
+            "loading": "Loading interactive slides",
+            "loadFailed": "The interactive slides could not be loaded.",
+            "reload": "Reload",
+            "openInNewTab": "Open in new tab",
+            "frameTitle": "Interactive slides",
+            "manage": {
+                "title": "Interactive slides",
+                "description": "An HTML presentation, for example exported from open-slide, that students can use in the browser. Upload one deck as a zip archive. Its files are built with the base path /__artemis_deck__/, so that Artemis can serve them. The slides run in a sandbox without access to the account of the student.",
+                "none": "This unit has no interactive slides.",
+                "current": "{{ files }} files, {{ megabytes }} MB, uploaded {{ date }}",
+                "startPage": "Start page: {{ path }}",
+                "entryPath": "Start page inside the archive (optional)",
+                "entryPathHelp": "The path that opens first, for example s/my-deck. Leave it empty to open index.html.",
+                "chooseZip": "Choose zip archive",
+                "removeFile": "Remove file",
+                "invalidFile": "Choose a zip archive that is not empty and not larger than 20 MB.",
+                "upload": "Upload",
+                "replace": "Replace slides",
+                "remove": "Remove slides",
+                "keep": "Keep",
+                "removeTitle": "Remove interactive slides",
+                "removeQuestion": "Students will no longer see these slides in the unit. Links to the slides stop working at once.",
+                "working": "Working",
+                "uploaded": "The interactive slides were uploaded. Students see them from now on."
+            }
+        }
+    }
+}

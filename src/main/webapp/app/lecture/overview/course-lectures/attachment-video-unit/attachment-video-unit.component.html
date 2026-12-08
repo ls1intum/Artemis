@@ -22,6 +22,12 @@
         </div>
     }
 
+    @if (lectureId(); as interactiveSlidesLectureId) {
+        @if (lectureUnit().id; as interactiveSlidesUnitId) {
+            <jhi-interactive-slides-viewer [lectureId]="interactiveSlidesLectureId" [unitId]="interactiveSlidesUnitId" [title]="lectureUnit().name" [active]="!isCollapsed()" />
+        }
+    }
+
     @if (!hasPdf() && (lectureUnit().attachment?.uploadDate || lectureUnit().attachment?.version || lectureUnit().attachment?.link)) {
         @if (lectureUnit()?.description && !isFullscreen()) {
             <hr />
