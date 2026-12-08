@@ -41,7 +41,7 @@ interface ManifestEntry {
     waitFor?: string;
     /**
      * Actions that bring the page into the state that the image shows, run in order after the page has loaded. A step is an object with exactly one of
-     * `fill` ({selector, value}: types the value into the field), `click` (selector of the element to click), `clickIfPresent` (the same, skipped when the element is not there, for an action that a run before has done already), `check` (selector of a checkbox to tick), `upload` ({selector, file}: chooses the file, a path from the repository root, in a file input), `select` ({selector, label}: picks the
+     * `fill` ({selector, value}: types the value into the field), `click` (selector of the element to click), `clickIfPresent` (the same, skipped when the element is not there, for an action that a run before has done already), `hover` (selector of the element that the pointer rests on, for a tooltip), `check` (selector of a checkbox to tick), `upload` ({selector, file}: chooses the file, a path from the repository root, in a file input), `select` ({selector, label}: picks the
      * option with that label) and `waitFor` (selector that has to be visible). A selector is a Playwright selector, so `text=Start` and `button:has-text("Save")` work.
      */
     steps?: ManifestStep[];
@@ -57,6 +57,7 @@ interface ManifestStep {
     fill?: { selector: string; value: string };
     click?: string;
     clickIfPresent?: string;
+    hover?: string;
     check?: string;
     upload?: { selector: string; file: string };
     select?: { selector: string; label: string };
@@ -226,6 +227,9 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
                 await page.locator(step.fill.selector).first().fill(step.fill.value);
             } else if (step.click) {
                 await page.locator(step.click).first().click();
+            } else if (step.hover) {
+                // For a tooltip that opens while the pointer rests on its control.
+                await page.locator(step.hover).first().hover();
             } else if (step.clickIfPresent) {
                 // For an action that only exists the first time, such as the start of an exercise that a participation of an earlier run has started already.
                 const target = page.locator(step.clickIfPresent).first();
@@ -269,10 +273,20 @@ for (const entry of manifest.screenshots.filter((candidate) => only.length === 0
             const start = page.locator(entry.selector).first();
             await start.scrollIntoViewIfNeeded();
             const startBox = (await start.boundingBox())!;
-            const endBox = (await page.locator(entry.until).first().boundingBox())!;
+            const end = page.locator(entry.until).first();
+            const endBox = (await end.boundingBox())!;
+            // A page with a bar at the bottom shows the bar at the bottom of the window, below an empty area when the window is taller than the content,
+            // so the image of the last section ends where the content of the page ends, not where the bar starts.
+            const contentBottom = await end.evaluate((element) => {
+                const isBar = element.matches('.page-bottom-bar') || element.querySelector('.page-bottom-bar') !== null || element.closest('.page-bottom-bar') !== null;
+                const content = element.closest('.page-scroll-layout')?.querySelector('.page-scroll-layout__content');
+                const last = content?.lastElementChild;
+                return isBar && last ? last.getBoundingClientRect().bottom : undefined;
+            });
+            const endY = Math.min(endBox.y, contentBottom ?? endBox.y);
             await page.screenshot({
                 path: target,
-                clip: { x: startBox.x, y: startBox.y, width: startBox.width, height: endBox.y - startBox.y },
+                clip: { x: startBox.x, y: startBox.y, width: startBox.width, height: endY - startBox.y },
                 animations: 'disabled',
                 mask,
             });
