@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
@@ -51,6 +52,13 @@ public final class PolicySuggestionAnswers {
     private static final String WILDCARD = "*";
 
     private static final String NOT_A_WILDCARD = " must not be the wildcard *, which permits everything.";
+
+    /**
+     * A part of a path that Ares replaces by a directory of the machine that runs the tests, e.g. <code>${PROJECT_ROOT}</code>, <code>${user.home}</code> or
+     * <code>${java.io.tmpdir}</code>. A path that consists of such parts alone permits the directory as a whole. Every part of this form counts, whether the
+     * Ares version of the exercise replaces it or not.
+     */
+    private static final Pattern DIRECTORY_PLACEHOLDER = Pattern.compile("\\$\\{[^}]*}");
 
     /** A language configuration that is valid for every policy, to check the permissions of a test with the rules of a whole document. */
     private static final String ANY_LANGUAGE_CONFIGURATION = "JAVA";
@@ -210,7 +218,8 @@ public final class PolicySuggestionAnswers {
      * @return the path without {@code .} segments, repeated or trailing separators; empty if it is refused
      */
     private static Optional<String> normalizedPath(String path, List<String> problems) {
-        if (path.equals(WILDCARD)) {
+        // Ares takes the path * for every path. It is refused wherever it stands, because "./*" or "*/" would be brought into that form below.
+        if (path.contains(WILDCARD)) {
             problems.add("A path" + NOT_A_WILDCARD);
             return Optional.empty();
         }
@@ -222,6 +231,10 @@ public final class PolicySuggestionAnswers {
         }
         if (segments.isEmpty()) {
             problems.add("The path " + quoted(path) + " names the whole " + (absolute ? "file system" : "project directory") + ". Name the files or a directory below it.");
+            return Optional.empty();
+        }
+        if (segments.stream().allMatch(segment -> DIRECTORY_PLACEHOLDER.matcher(segment).matches())) {
+            problems.add("The path " + quoted(path) + " names a whole directory, e.g. the project directory. Name the files or a directory below it.");
             return Optional.empty();
         }
         return Optional.of((absolute ? "/" : "") + String.join("/", segments));
