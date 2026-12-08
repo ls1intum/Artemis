@@ -1043,6 +1043,27 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(suggestionApi.getPolicySuggestion).toHaveBeenCalledTimes(readsAfterChange);
     });
 
+    it('closes the review of an exercise once the dialog belongs to another one, also if that one cannot be read', () => {
+        const preview = new Subject<SandboxPolicyPreview>();
+        suggestionApi.previewSuggestedPolicies.mockReturnValue(preview);
+        openWith(succeeded());
+        handlers.review();
+        expect(comp.reviewOpen()).toBe(true);
+
+        suggestionApi.getPolicySuggestion.mockReturnValue(refused(500));
+        fixture.componentRef.setInput('exerciseId', EXERCISE_ID + 1);
+        fixture.detectChanges();
+        // The preview of the exercise from before arrives afterwards and is shown nowhere.
+        preview.next(PREVIEW);
+        fixture.detectChanges();
+
+        expect(comp.view()).toBe('loadFailed');
+        expect(comp.reviewOpen()).toBe(false);
+        expect(comp.reviewPreview()).toBeUndefined();
+        expect(comp.reviewAssignments()).toEqual([]);
+        expect(root().querySelectorAll('[data-testid="sandbox-review-file"]')).toHaveLength(0);
+    });
+
     it('counts every access Ares blocked in a build, also those the build does not list', () => {
         openWith(
             succeeded({

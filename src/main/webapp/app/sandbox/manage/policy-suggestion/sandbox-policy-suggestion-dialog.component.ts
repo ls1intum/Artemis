@@ -277,6 +277,8 @@ export class SandboxPolicySuggestionDialogComponent {
         this.suggestion.set(undefined);
         this.loadFailed.set(false);
         this.failure.set(undefined);
+        // A review of the exercise from before does not stay open, whatever reading the new exercise brings.
+        this.closeReview();
         if (this.visible()) {
             this.load();
         } else {
