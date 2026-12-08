@@ -1,0 +1,366 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BinaryOperator;
+import java.util.function.Function;
+
+import org.jspecify.annotations.Nullable;
+
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.Finding;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxTestStructureDTO;
+
+/**
+ * Checks the answer of the language model before anything is built from it. The answer is untrusted input: it may name tests that do not exist, hold values
+ * no policy accepts, or grant far more than a test needs, by mistake or because a text in the repositories told the model to.
+ * <p>
+ * A checked answer names only tests of the tests repository that can use a policy, holds each test once and each resource of a test once, and grants nothing
+ * with a wildcard: Ares reads {@code *} as every path, host, command, thread class or package and the port {@code 0} as every port, which an instructor can
+ * still write into a policy by hand. Everything that is refused is reported as a problem, so that the model can be asked again with the problems.
+ */
+public final class PolicySuggestionAnswers {
+
+    /** More tests, resources or findings than these are refused instead of cut, because a part of an answer is not what the model meant. */
+    static final int MAX_TESTS = 200;
+
+    static final int MAX_ACCESSES_PER_KIND = 30;
+
+    static final int MAX_FINDINGS = 100;
+
+    /** The longest name of a resource, e.g. a path or a command. */
+    static final int MAX_NAME_LENGTH = 500;
+
+    /** Longer reasons and explanations are cut: they are shown to the instructor and change nothing. */
+    static final int MAX_REASON_LENGTH = 600;
+
+    /** The problems reported at most, so that the next request to the model and the error shown to the instructor stay short. */
+    static final int MAX_PROBLEMS = 20;
+
+    private static final String WILDCARD = "*";
+
+    private static final String NOT_A_WILDCARD = " must not be the wildcard *, which permits everything.";
+
+    /** A language configuration that is valid for every policy, to check the permissions of a test with the rules of a whole document. */
+    private static final String ANY_LANGUAGE_CONFIGURATION = "JAVA";
+
+    private PolicySuggestionAnswers() {
+        throw new UnsupportedOperationException("Utility class");
+    }
+
+    /**
+     * An answer after the check.
+     *
+     * @param answer   the answer in the form the policies are built from: without the parts that were refused
+     * @param problems what was refused, one sentence each; empty if the whole answer can be used
+     */
+    public record Checked(PolicySuggestionAnswer answer, List<String> problems) {
+
+        /**
+         * @return whether the whole answer can be used
+         */
+        public boolean isValid() {
+            return problems.isEmpty();
+        }
+    }
+
+    /**
+     * Checks an answer against the tests of the repository and the rules for the values of a policy.
+     *
+     * @param answer    the answer of the model
+     * @param structure the classes of the tests repository with their test cases
+     * @return the checked answer with the problems
+     */
+    public static Checked check(PolicySuggestionAnswer answer, SandboxTestStructureDTO structure) {
+        List<String> problems = new ArrayList<>();
+        Map<String, SandboxTestStructureDTO.TestClassDTO> classes = new LinkedHashMap<>();
+        structure.testClasses().forEach(testClass -> classes.put(testClass.qualifiedName(), testClass));
+        if (answer.tests().size() > MAX_TESTS) {
+            problems.add("The answer lists " + answer.tests().size() + " tests; at most " + MAX_TESTS + " are accepted. Use a test class for all of its test cases.");
+        }
+        // A test the answer lists twice is checked once, with all of its accesses.
+        Map<String, TestPermissions> listed = new LinkedHashMap<>();
+        for (TestPermissions test : answer.tests().stream().limit(MAX_TESTS).toList()) {
+            if (test == null || test.test() == null) {
+                problems.add("An entry of tests names no test.");
+                continue;
+            }
+            String entry = test.test().strip();
+            entryProblem(classes, entry).ifPresentOrElse(problems::add, () -> listed.merge(entry, test, PolicySuggestionAnswers::joined));
+        }
+        List<TestPermissions> tests = new ArrayList<>();
+        listed.forEach((entry, test) -> tests.add(checkedPermissions(entry, test, problems)));
+        tests.removeIf(PolicySuggestionAnswers::grantsNothing);
+        List<Finding> findings = checkedFindings(answer.findings(), classes, problems);
+        return new Checked(new PolicySuggestionAnswer(List.copyOf(tests), findings), problems.stream().limit(MAX_PROBLEMS).toList());
+    }
+
+    /**
+     * @param entry a test class or {@code Class#method}
+     * @return why no policy can be assigned to the entry; empty if one can
+     */
+    private static Optional<String> entryProblem(Map<String, SandboxTestStructureDTO.TestClassDTO> classes, String entry) {
+        SandboxTestStructureDTO.TestClassDTO testClass = classes.get(PolicyAssignments.testClassOf(entry));
+        if (testClass == null || !testClass.testClass()) {
+            return Optional.of("The tests repository has no test " + quoted(entry) + ". Use only the tests that are listed.");
+        }
+        if (testClass.switchedOff()) {
+            return Optional.of("The test class " + testClass.qualifiedName() + " runs without the sandbox, so its tests cannot use a policy.");
+        }
+        int separator = entry.indexOf(PolicyAssignments.METHOD_SEPARATOR);
+        if (separator < 0) {
+            return assignableCases(testClass).isEmpty() ? Optional.of("The test class " + entry + " has no test case that can use a policy.") : Optional.empty();
+        }
+        String testCase = entry.substring(separator + 1);
+        if (!testClass.testCases().contains(testCase) && !testClass.inheritedCases().contains(testCase)) {
+            return Optional.of("The tests repository has no test " + quoted(entry) + ". Use only the tests that are listed.");
+        }
+        if (testClass.fixedCases().contains(testCase)) {
+            return Optional.of("The test " + entry + " runs without the sandbox, so it cannot use a policy.");
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * @param testClass a test class of the repository
+     * @return the test cases of the class a policy can be assigned to, the inherited ones included, in their order
+     */
+    static List<String> assignableCases(SandboxTestStructureDTO.TestClassDTO testClass) {
+        List<String> cases = new ArrayList<>(testClass.testCases());
+        cases.removeAll(testClass.fixedCases());
+        testClass.inheritedCases().stream().filter(inherited -> !cases.contains(inherited)).forEach(cases::add);
+        return cases;
+    }
+
+    private static TestPermissions checkedPermissions(String entry, TestPermissions test, List<String> problems) {
+        List<FileAccess> files = checkedAccesses(entry, "files", test.files(), problems, PolicySuggestionAnswers::checkedFile, FileAccess::path, PolicySuggestionAnswers::merged);
+        List<NetworkAccess> network = checkedAccesses(entry, "network connections", test.network(), problems, PolicySuggestionAnswers::checkedEndpoint,
+                endpoint -> endpoint.host() + ":" + endpoint.port(), PolicySuggestionAnswers::merged);
+        List<CommandAccess> commands = checkedAccesses(entry, "commands", test.commands(), problems, PolicySuggestionAnswers::checkedCommand,
+                command -> List.of(command.command(), command.arguments()), (first, _) -> first);
+        List<ThreadAccess> threads = checkedAccesses(entry, "thread classes", test.threads(), problems, PolicySuggestionAnswers::checkedThread, ThreadAccess::threadClass,
+                (first, second) -> new ThreadAccess(first.threadClass(), Math.max(first.maxThreads(), second.maxThreads()), first.reason()));
+        List<PackageAccess> packages = checkedAccesses(entry, "packages", test.packages(), problems, PolicySuggestionAnswers::checkedPackage, PackageAccess::packageName,
+                (first, _) -> first);
+        TestPermissions checked = new TestPermissions(entry, files, network, commands, threads, packages);
+        // The rules of a policy document check what the checks above leave open, e.g. a host with a blank or a path that grants nothing.
+        PolicyDocuments.validate(PolicySuggestionChanges.documentOf(ANY_LANGUAGE_CONFIGURATION, checked)).forEach(problem -> problems.add(entry + ": " + problem));
+        return checked;
+    }
+
+    /**
+     * Checks one access of a test.
+     *
+     * @param <T> the kind of access
+     */
+    @FunctionalInterface
+    private interface AccessCheck<T> {
+
+        /**
+         * @param problems takes what is wrong with the access, as sentences that follow the name of the test
+         * @return the access in its normalized form; empty if it is refused
+         */
+        Optional<T> check(T access, List<String> problems);
+    }
+
+    /**
+     * Checks the accesses of one kind and keeps each resource once.
+     *
+     * @param identity what makes two accesses name the same resource
+     * @param merge    joins two accesses to the same resource
+     */
+    private static <T> List<T> checkedAccesses(String entry, String kind, List<T> accesses, List<String> problems, AccessCheck<T> check, Function<T, Object> identity,
+            BinaryOperator<T> merge) {
+        if (accesses.size() > MAX_ACCESSES_PER_KIND) {
+            problems.add(entry + ": " + accesses.size() + " " + kind + " are listed; at most " + MAX_ACCESSES_PER_KIND + " are accepted. Name a directory instead of its files.");
+            return List.of();
+        }
+        Map<Object, T> byResource = new LinkedHashMap<>();
+        for (T access : accesses) {
+            if (access == null) {
+                problems.add(entry + ": An entry of the " + kind + " is empty.");
+                continue;
+            }
+            List<String> accessProblems = new ArrayList<>();
+            check.check(access, accessProblems).ifPresent(valid -> byResource.merge(identity.apply(valid), valid, merge));
+            accessProblems.forEach(problem -> problems.add(entry + ": " + problem));
+        }
+        return List.copyOf(byResource.values());
+    }
+
+    private static Optional<FileAccess> checkedFile(FileAccess file, List<String> problems) {
+        Optional<String> path = name(file.path(), "A path", problems).flatMap(name -> normalizedPath(name, problems));
+        return path.map(valid -> new FileAccess(valid, file.read(), file.overwrite(), file.create(), file.execute(), file.delete(), reason(file.reason())));
+    }
+
+    /**
+     * Brings a path into one form, so that the same file is not listed twice, and refuses the paths that permit far more than a test needs.
+     *
+     * @return the path without {@code .} segments, repeated or trailing separators; empty if it is refused
+     */
+    private static Optional<String> normalizedPath(String path, List<String> problems) {
+        if (path.equals(WILDCARD)) {
+            problems.add("A path" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        boolean absolute = path.startsWith("/");
+        List<String> segments = Arrays.stream(path.split("/")).filter(segment -> !segment.isEmpty() && !segment.equals(".")).toList();
+        if (segments.contains("..")) {
+            problems.add("The path " + quoted(path) + " must not contain \"..\".");
+            return Optional.empty();
+        }
+        if (segments.isEmpty()) {
+            problems.add("The path " + quoted(path) + " names the whole " + (absolute ? "file system" : "project directory") + ". Name the files or a directory below it.");
+            return Optional.empty();
+        }
+        return Optional.of((absolute ? "/" : "") + String.join("/", segments));
+    }
+
+    private static Optional<NetworkAccess> checkedEndpoint(NetworkAccess endpoint, List<String> problems) {
+        Optional<String> host = name(endpoint.host(), "A host", problems);
+        if (host.isPresent() && host.get().equals(WILDCARD)) {
+            problems.add("A host" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        if (endpoint.port() == 0) {
+            problems.add("The port 0 of the host " + quoted(host.orElse("")) + " permits every port. Name the port.");
+            return Optional.empty();
+        }
+        return host.map(valid -> new NetworkAccess(valid, endpoint.port(), endpoint.open(), endpoint.send(), endpoint.receive(), reason(endpoint.reason())));
+    }
+
+    private static Optional<CommandAccess> checkedCommand(CommandAccess command, List<String> problems) {
+        Optional<String> name = name(command.command(), "A command", problems);
+        boolean wildcard = name.isPresent() && name.get().equals(WILDCARD) || command.arguments().contains(WILDCARD);
+        if (wildcard) {
+            problems.add("A command and its arguments" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        if (command.arguments().stream().anyMatch(argument -> argument == null || argument.length() > MAX_NAME_LENGTH)) {
+            problems.add("An argument of the command " + quoted(name.orElse("")) + " is missing or longer than " + MAX_NAME_LENGTH + " characters.");
+            return Optional.empty();
+        }
+        return name.map(valid -> new CommandAccess(valid, List.copyOf(command.arguments()), reason(command.reason())));
+    }
+
+    private static Optional<ThreadAccess> checkedThread(ThreadAccess thread, List<String> problems) {
+        Optional<String> threadClass = name(thread.threadClass(), "A thread class", problems);
+        if (threadClass.isPresent() && threadClass.get().equals(WILDCARD)) {
+            problems.add("A thread class" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        return threadClass.map(valid -> new ThreadAccess(valid, thread.maxThreads(), reason(thread.reason())));
+    }
+
+    private static Optional<PackageAccess> checkedPackage(PackageAccess permission, List<String> problems) {
+        Optional<String> packageName = name(permission.packageName(), "A package", problems);
+        if (packageName.isPresent() && packageName.get().equals(WILDCARD)) {
+            problems.add("A package" + NOT_A_WILDCARD);
+            return Optional.empty();
+        }
+        return packageName.map(valid -> new PackageAccess(valid, reason(permission.reason())));
+    }
+
+    /**
+     * @param what what the value names, e.g. {@code A path}, to start the sentence of a problem
+     * @return the value without surrounding blanks; empty if it is missing or too long
+     */
+    private static Optional<String> name(@Nullable String value, String what, List<String> problems) {
+        if (value == null || value.isBlank()) {
+            problems.add(what + " is missing.");
+            return Optional.empty();
+        }
+        if (value.length() > MAX_NAME_LENGTH) {
+            problems.add(what + " is longer than " + MAX_NAME_LENGTH + " characters.");
+            return Optional.empty();
+        }
+        return Optional.of(value.strip());
+    }
+
+    private static @Nullable String reason(@Nullable String reason) {
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        String stripped = reason.strip();
+        return stripped.length() > MAX_REASON_LENGTH ? stripped.substring(0, MAX_REASON_LENGTH) : stripped;
+    }
+
+    private static FileAccess merged(FileAccess first, FileAccess second) {
+        return new FileAccess(first.path(), first.read() || second.read(), first.overwrite() || second.overwrite(), first.create() || second.create(),
+                first.execute() || second.execute(), first.delete() || second.delete(), first.reason());
+    }
+
+    private static NetworkAccess merged(NetworkAccess first, NetworkAccess second) {
+        return new NetworkAccess(first.host(), first.port(), first.open() || second.open(), first.send() || second.send(), first.receive() || second.receive(), first.reason());
+    }
+
+    /**
+     * Joins the accesses of a test that the answer lists twice, before they are checked.
+     */
+    private static TestPermissions joined(TestPermissions first, TestPermissions second) {
+        return new TestPermissions(first.test(), joined(first.files(), second.files()), joined(first.network(), second.network()),
+                joined(first.commands(), second.commands()), joined(first.threads(), second.threads()), joined(first.packages(), second.packages()));
+    }
+
+    private static <T> List<T> joined(List<T> first, List<T> second) {
+        List<T> joined = new ArrayList<>(first);
+        joined.addAll(second);
+        return joined;
+    }
+
+    private static boolean grantsNothing(TestPermissions test) {
+        return test.files().isEmpty() && test.network().isEmpty() && test.commands().isEmpty() && test.threads().isEmpty() && test.packages().isEmpty();
+    }
+
+    private static List<Finding> checkedFindings(List<Finding> findings, Map<String, SandboxTestStructureDTO.TestClassDTO> classes, List<String> problems) {
+        if (findings.size() > MAX_FINDINGS) {
+            problems.add("The answer lists " + findings.size() + " findings; at most " + MAX_FINDINGS + " are accepted.");
+        }
+        List<Finding> checked = new ArrayList<>();
+        for (Finding finding : findings.stream().limit(MAX_FINDINGS).filter(Objects::nonNull).toList()) {
+            String test = finding.test() == null || finding.test().isBlank() ? null : finding.test().strip();
+            if (test != null && !isKnownTest(classes, test)) {
+                problems.add("A finding names the test " + quoted(test) + ", which the tests repository does not have. Use only the tests that are listed, or no test.");
+            }
+            else if (finding.verdict() == null || finding.access() == null || finding.access().isBlank()) {
+                problems.add("A finding does not say what was blocked or why it is not permitted.");
+            }
+            else {
+                checked.add(new Finding(test, shortened(finding.access()), finding.verdict(), reason(finding.explanation())));
+            }
+        }
+        return List.copyOf(checked);
+    }
+
+    /** A finding may also name a test that cannot use a policy, e.g. one that runs without the sandbox. */
+    private static boolean isKnownTest(Map<String, SandboxTestStructureDTO.TestClassDTO> classes, String entry) {
+        SandboxTestStructureDTO.TestClassDTO testClass = classes.get(PolicyAssignments.testClassOf(entry));
+        int separator = entry.indexOf(PolicyAssignments.METHOD_SEPARATOR);
+        if (testClass == null || separator < 0) {
+            return testClass != null;
+        }
+        String testCase = entry.substring(separator + 1);
+        return testClass.testCases().contains(testCase) || testClass.inheritedCases().contains(testCase);
+    }
+
+    private static String shortened(String text) {
+        String stripped = text.strip();
+        return stripped.length() > MAX_NAME_LENGTH ? stripped.substring(0, MAX_NAME_LENGTH) : stripped;
+    }
+
+    /** Quotes a value of the model in a problem and cuts it, so that a huge value does not fill the next request. */
+    private static String quoted(String value) {
+        return "\"" + (value.length() > 120 ? value.substring(0, 120) + "…" : value) + "\"";
+    }
+}

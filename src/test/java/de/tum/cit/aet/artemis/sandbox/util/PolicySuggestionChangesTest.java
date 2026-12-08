@@ -1,0 +1,397 @@
+package de.tum.cit.aet.artemis.sandbox.util;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
+
+import de.tum.cit.aet.artemis.sandbox.domain.BuildFiles;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.CommandAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.FileAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.NetworkAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.PackageAccess;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.TestPermissions;
+import de.tum.cit.aet.artemis.sandbox.domain.PolicySuggestionAnswer.ThreadAccess;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPoliciesDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyChangeDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.FilePermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyDocumentDTO.ThreadPermissionDTO;
+import de.tum.cit.aet.artemis.sandbox.dto.SandboxPolicyPreviewDTO;
+import de.tum.cit.aet.artemis.sandbox.util.PolicySuggestionChanges.AssignmentChange;
+
+/**
+ * Tests that {@link PolicySuggestionChanges} builds a change that gives each test what it needs and no other test more than before, and that the tests
+ * repository accepts the change: every built change is also checked with the rules of the policy editor and applied to the annotations of the test classes.
+ */
+class PolicySuggestionChangesTest {
+
+    private static final String POLICY_PATH = "SecurityPolicy.yaml";
+
+    private static final String SORTING_TEST = "de.example.SortingTest";
+
+    private static final String SORTING_SOURCE = "test/de/example/SortingTest.java";
+
+    /** A build file that pins Ares, from which the build tool of a new policy is read. */
+    private static final String BUILD_FILE = "ext {\n    aresVersion = '2.2.1'\n}\n";
+
+    private static final FileAccess READ_INPUT = new FileAccess("data/input.txt", true, false, false, false, false, "The solution reads the input.");
+
+    private static final FilePermissionDTO READ_INPUT_PERMISSION = new FilePermissionDTO("data/input.txt", true, false, false, false, false);
+
+    /** The files of a tests repository, by their path. */
+    private final Map<String, String> files = new LinkedHashMap<>();
+
+    private static String policyWithFiles(String testClasses, String files) {
+        return """
+                thisPolicyFileCompliesToThePolicyVersion: 1
+                regardingTheSupervisedCode:
+                  theFollowingProgrammingLanguageConfigurationIsUsed: JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ
+                  theSupervisedCodeUsesTheFollowingPackage: "de.example"
+                  theFollowingClassesAreTestClasses:
+                %s  theFollowingResourceAccessesArePermitted:
+                    regardingFileSystemInteractions: %s
+                    regardingNetworkConnections: [ ]
+                    regardingCommandExecutions: [ ]
+                    regardingThreadCreations:
+                      - createTheFollowingNumberOfThreads: 1
+                        ofThisClass: "java.lang.Thread"
+                    regardingPackageImports: [ ]
+                    regardingTimeouts: [ ]
+                """.formatted(testClasses, files);
+    }
+
+    /**
+     * @return the entry of a policy that lets the tests read the input file, and overwrite it if asked for
+     */
+    private static String inputFile(boolean overwrite) {
+        return "\n      - onThisPathAndAllPathsBelow: \"data/input.txt\"\n        readAllFiles: true\n        overwriteAllFiles: " + overwrite
+                + "\n        createAllFiles: false\n        executeAllFiles: false\n        deleteAllFiles: false";
+    }
+
+    private static String policy(String... testClasses) {
+        StringBuilder declared = new StringBuilder();
+        for (String testClass : testClasses) {
+            declared.append("    - \"").append(testClass).append("\"\n");
+        }
+        return policyWithFiles(declared.toString(), "[ ]");
+    }
+
+    /**
+     * @param classPolicy the value of the class annotation; null for an annotation without a policy file
+     * @param body        the test methods
+     */
+    private static String testClass(String name, @Nullable String classPolicy, String body) {
+        return """
+                package de.example;
+
+                import org.junit.jupiter.api.Test;
+
+                @de.tum.cit.ase.ares.api.jupiter.Public
+                @de.tum.cit.ase.ares.api.Policy%s
+                class %s {
+                %s}
+                """.formatted(classPolicy == null ? "" : "(value = \"" + classPolicy + "\")", name, body);
+    }
+
+    private static String testMethod(String name) {
+        return "\n    @Test\n    void " + name + "() {\n    }\n";
+    }
+
+    private static String testMethod(String name, String policyPath) {
+        return "\n    @de.tum.cit.ase.ares.api.Policy(value = \"" + policyPath + "\")\n    @Test\n    void " + name + "() {\n    }\n";
+    }
+
+    private static TestPermissions needs(String test, FileAccess... files) {
+        return new TestPermissions(test, List.of(files), List.of(), List.of(), List.of(), List.of());
+    }
+
+    private Map<String, String> javaSources() {
+        Map<String, String> sources = new LinkedHashMap<>();
+        files.forEach((path, content) -> {
+            if (path.endsWith(".java")) {
+                sources.put(path, content);
+            }
+        });
+        return sources;
+    }
+
+    /** The policies as the policy service reads them from a commit: the files the annotations point to, with the tests that use them. */
+    private SandboxPoliciesDTO policies() {
+        Map<String, List<String>> assignedTests = PolicyAssignments.assignedTestsByPolicy(javaSources());
+        List<SandboxPoliciesDTO.PolicyDTO> policies = new ArrayList<>();
+        files.forEach((path, content) -> {
+            if (path.endsWith(".yaml")) {
+                PolicyDocuments.Parsed parsed = PolicyDocuments.parse(path, content, null);
+                policies.add(new SandboxPoliciesDTO.PolicyDTO(path, content, parsed.document(), parsed.reason(), parsed.errorLine(), assignedTests.getOrDefault(path, List.of())));
+            }
+        });
+        SandboxPolicyDocumentDTO template = PolicyDocuments.newPolicyTemplate(new BuildFiles(files.get("build.gradle"), null), "de.example").orElse(null);
+        return new SandboxPoliciesDTO("0123456789abcdef0123456789abcdef01234567", new SandboxPoliciesDTO.CommitDTO("0123456789abcdef0123456789abcdef01234567", "Ada", ZonedDateTime.now()),
+                "2.2.1", false, policies, template);
+    }
+
+    private PolicySuggestionChanges.Built build(TestPermissions... tests) {
+        return PolicySuggestionChanges.build(policies(), PolicyAssignments.testStructure(javaSources()), List.of(tests), files::containsKey);
+    }
+
+    /**
+     * Checks a built change like a save of the policy editor does and applies it to the test classes.
+     *
+     * @return the policy each test uses after the change, by entry, see {@link PolicyAssignments}
+     */
+    private Map<String, String> assignmentsAfter(SandboxPolicyChangeDTO change) {
+        PolicyChangeRules.requireValidChange(change);
+        Map<String, String> sources = javaSources();
+        for (SandboxPolicyPreviewDTO.FileDTO file : PolicyChanges.rewrittenTestClasses(sources, change)) {
+            sources.put(file.path(), file.after());
+        }
+        Map<String, String> assignments = new LinkedHashMap<>();
+        PolicyAssignments.assignedTestsByPolicy(sources).forEach((path, entries) -> entries.forEach(entry -> assignments.put(entry, path)));
+        return assignments;
+    }
+
+    private void oneClassWithTwoTestCases() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements")));
+    }
+
+    @Test
+    void movesTheTestCaseThatNeedsMoreToANewPolicySoThatTheOtherOneGetsNoMore() {
+        oneClassWithTwoTestCases();
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        assertThat(built.problems()).isEmpty();
+        SandboxPolicyChangeDTO change = built.change();
+        assertThat(change.baseCommitHash()).isEqualTo("0123456789abcdef0123456789abcdef01234567");
+        assertThat(change.removedPolicyPaths()).isEmpty();
+        assertThat(change.policies()).hasSize(2);
+        SandboxPolicyChangeDTO.PolicyChangeDTO kept = change.policies().getFirst();
+        assertThat(kept.previousPolicyPath()).isEqualTo(POLICY_PATH);
+        assertThat(kept.assignedTests()).containsExactly(SORTING_TEST + "#sortsManyElements");
+        assertThat(kept.document().files()).isEmpty();
+        SandboxPolicyChangeDTO.PolicyChangeDTO added = change.policies().getLast();
+        assertThat(added.previousPolicyPath()).isNull();
+        assertThat(added.document().policyPath()).isEqualTo("SecurityPolicy2.yaml");
+        assertThat(added.assignedTests()).containsExactly(SORTING_TEST + "#sorts");
+        // The new policy permits what the test used before and what it needs, and supervises the same code.
+        assertThat(added.document().files()).containsExactly(READ_INPUT_PERMISSION);
+        assertThat(added.document().threads()).containsExactly(new ThreadPermissionDTO("java.lang.Thread", 1));
+        assertThat(added.document().languageConfiguration()).isEqualTo("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ");
+        assertThat(added.document().supervisedPackage()).isEqualTo("de.example");
+        assertThat(added.document().testClasses()).containsExactly(SORTING_TEST);
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(SORTING_TEST + "#sorts", List.of("SecurityPolicy2.yaml")));
+        assertThat(built.assignmentChanges()).containsExactly(new AssignmentChange(SORTING_TEST, POLICY_PATH, false),
+                new AssignmentChange(SORTING_TEST + "#sortsManyElements", POLICY_PATH, true), new AssignmentChange(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml", true));
+        assertThat(assignmentsAfter(change)).containsOnly(Map.entry(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml"), Map.entry(SORTING_TEST + "#sortsManyElements", POLICY_PATH));
+    }
+
+    @Test
+    void changesThePolicyItselfIfAllOfItsTestsNeedTheSame() {
+        oneClassWithTwoTestCases();
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST, READ_INPUT));
+
+        SandboxPolicyChangeDTO.PolicyChangeDTO changed = built.change().policies().getFirst();
+        assertThat(built.change().policies()).hasSize(1);
+        assertThat(changed.previousPolicyPath()).isEqualTo(POLICY_PATH);
+        assertThat(changed.document().policyPath()).isEqualTo(POLICY_PATH);
+        assertThat(changed.document().files()).containsExactly(READ_INPUT_PERMISSION);
+        assertThat(changed.assignedTests()).containsExactly(SORTING_TEST);
+        assertThat(built.assignmentChanges()).isEmpty();
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(SORTING_TEST, List.of(POLICY_PATH)));
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST, POLICY_PATH));
+    }
+
+    @Test
+    void changesNothingIfThePolicyAlreadyPermitsWhatTheTestsNeed() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policyWithFiles("    - \"" + SORTING_TEST + "\"\n", inputFile(true)));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        TestPermissions needs = new TestPermissions(SORTING_TEST + "#sorts", List.of(READ_INPUT), List.of(), List.of(), List.of(new ThreadAccess("java.lang.Thread", 1, null)),
+                List.of());
+
+        PolicySuggestionChanges.Built built = build(needs);
+
+        assertThat(built.change()).isNull();
+        assertThat(built.problems()).isEmpty();
+        assertThat(built.assignmentChanges()).isEmpty();
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(SORTING_TEST + "#sorts", List.of(POLICY_PATH)));
+    }
+
+    @Test
+    void addsToWhatThePolicyPermitsForTheSameResource() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policyWithFiles("    - \"" + SORTING_TEST + "\"\n", inputFile(false)));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        TestPermissions needs = new TestPermissions(SORTING_TEST, List.of(new FileAccess("data/input.txt", false, true, false, false, false, null)),
+                List.of(new NetworkAccess("localhost", 8080, true, false, false, null), new NetworkAccess("localhost", 8080, false, true, false, null)),
+                List.of(new CommandAccess("ls", List.of("-la"), null)), List.of(new ThreadAccess("java.lang.Thread", 3, null)), List.of(new PackageAccess("java.io", null)));
+
+        SandboxPolicyDocumentDTO document = build(needs).change().policies().getFirst().document();
+
+        assertThat(document.files()).containsExactly(new FilePermissionDTO("data/input.txt", true, true, false, false, false));
+        assertThat(document.network()).containsExactly(new SandboxPolicyDocumentDTO.NetworkPermissionDTO("localhost", 8080, true, true, false));
+        assertThat(document.commands()).containsExactly(new SandboxPolicyDocumentDTO.CommandPermissionDTO("ls", List.of("-la")));
+        assertThat(document.threads()).containsExactly(new ThreadPermissionDTO("java.lang.Thread", 3));
+        assertThat(document.packages()).containsExactly(new SandboxPolicyDocumentDTO.PackagePermissionDTO("java.io"));
+    }
+
+    @Test
+    void keepsTheFileForTheLargestGroupIfEveryTestOfAPolicyChanges() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("first") + testMethod("second") + testMethod("third")));
+        FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#first", writeLog), needs(SORTING_TEST + "#second", READ_INPUT), needs(SORTING_TEST + "#third", READ_INPUT));
+
+        assertThat(built.change().policies()).hasSize(2);
+        SandboxPolicyChangeDTO.PolicyChangeDTO kept = built.change().policies().getFirst();
+        assertThat(kept.previousPolicyPath()).isEqualTo(POLICY_PATH);
+        assertThat(kept.document().files()).containsExactly(READ_INPUT_PERMISSION);
+        assertThat(kept.assignedTests()).containsExactly(SORTING_TEST + "#second", SORTING_TEST + "#third");
+        SandboxPolicyChangeDTO.PolicyChangeDTO added = built.change().policies().getLast();
+        assertThat(added.document().files()).containsExactly(new FilePermissionDTO("logs", false, false, true, false, false));
+        assertThat(added.assignedTests()).containsExactly(SORTING_TEST + "#first");
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST + "#first", "SecurityPolicy2.yaml"), Map.entry(SORTING_TEST + "#second", POLICY_PATH),
+                Map.entry(SORTING_TEST + "#third", POLICY_PATH));
+    }
+
+    @Test
+    void movesAWholeClassAsOneEntryIfOtherClassesUseItsPolicyToo() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put("policies/SecurityPolicy.yaml", policy(SORTING_TEST, "de.example.ClientTest", "de.example.TestHelper"));
+        files.put("policies/SecurityPolicy2.yaml", "# taken by another file\n");
+        files.put(SORTING_SOURCE, testClass("SortingTest", "policies/SecurityPolicy.yaml", testMethod("sorts") + testMethod("sortsManyElements")));
+        files.put("test/de/example/ClientTest.java", testClass("ClientTest", "policies/SecurityPolicy.yaml", testMethod("connects")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST, READ_INPUT));
+
+        SandboxPolicyChangeDTO.PolicyChangeDTO kept = built.change().policies().getFirst();
+        assertThat(kept.assignedTests()).containsExactly("de.example.ClientTest");
+        // The helper class stays declared, the class of the moved tests does not.
+        assertThat(kept.document().testClasses()).containsExactly("de.example.ClientTest", "de.example.TestHelper");
+        SandboxPolicyChangeDTO.PolicyChangeDTO added = built.change().policies().getLast();
+        // The new policy lies next to the one the tests used, under the first name that no file of the repository has.
+        assertThat(added.document().policyPath()).isEqualTo("policies/SecurityPolicy3.yaml");
+        assertThat(added.assignedTests()).containsExactly(SORTING_TEST);
+        assertThat(added.document().testClasses()).containsExactly(SORTING_TEST, "de.example.TestHelper");
+        assertThat(built.assignmentChanges()).containsExactly(new AssignmentChange(SORTING_TEST, "policies/SecurityPolicy.yaml", false),
+                new AssignmentChange(SORTING_TEST, "policies/SecurityPolicy3.yaml", true));
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST, "policies/SecurityPolicy3.yaml"),
+                Map.entry("de.example.ClientTest", "policies/SecurityPolicy.yaml"));
+    }
+
+    @Test
+    void groupsTheTestsOfSeveralClassesThatNeedTheSame() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST, "de.example.ClientTest"));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements")));
+        files.put("test/de/example/ClientTest.java", testClass("ClientTest", POLICY_PATH, testMethod("connects") + testMethod("disconnects")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT), needs("de.example.ClientTest#connects", READ_INPUT));
+
+        assertThat(built.change().policies()).hasSize(2);
+        assertThat(built.change().policies().getFirst().assignedTests()).containsExactlyInAnyOrder(SORTING_TEST + "#sortsManyElements", "de.example.ClientTest#disconnects");
+        assertThat(built.change().policies().getLast().assignedTests()).containsExactly(SORTING_TEST + "#sorts", "de.example.ClientTest#connects");
+        assertThat(built.change().policies().getLast().document().testClasses()).containsExactly(SORTING_TEST, "de.example.ClientTest");
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml"),
+                Map.entry("de.example.ClientTest#connects", "SecurityPolicy2.yaml"), Map.entry(SORTING_TEST + "#sortsManyElements", POLICY_PATH),
+                Map.entry("de.example.ClientTest#disconnects", POLICY_PATH));
+    }
+
+    @Test
+    void leavesThePoliciesOfUnaffectedClassesAndTestCasesAsTheyAre() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST, "de.example.ClientTest"));
+        files.put("Stress.yaml", policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements", "Stress.yaml")));
+        files.put("test/de/example/ClientTest.java", testClass("ClientTest", POLICY_PATH, testMethod("connects")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sorts", READ_INPUT));
+
+        // Only the policy the test used is written, with the tests it keeps; the test moves alone.
+        assertThat(built.change().policies()).extracting(policy -> policy.document().policyPath()).containsExactly(POLICY_PATH, "SecurityPolicy2.yaml");
+        assertThat(built.change().policies().getFirst().assignedTests()).containsExactly("de.example.ClientTest");
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST + "#sorts", "SecurityPolicy2.yaml"),
+                Map.entry(SORTING_TEST + "#sortsManyElements", "Stress.yaml"), Map.entry("de.example.ClientTest", POLICY_PATH));
+    }
+
+    @Test
+    void createsAPolicyForATestThatUsesNone() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/ClientTest.java", testClass("ClientTest", null, testMethod("connects")));
+
+        PolicySuggestionChanges.Built built = build(needs("de.example.ClientTest#connects", READ_INPUT));
+
+        SandboxPolicyChangeDTO.PolicyChangeDTO added = built.change().policies().getFirst();
+        assertThat(built.change().policies()).hasSize(1);
+        assertThat(added.previousPolicyPath()).isNull();
+        assertThat(added.document().policyPath()).isEqualTo("SecurityPolicy2.yaml");
+        assertThat(added.document().languageConfiguration()).isEqualTo("JAVA_USING_GRADLE_ARCHUNIT_AND_ASPECTJ");
+        assertThat(added.document().supervisedPackage()).isEqualTo("de.example");
+        assertThat(added.document().files()).containsExactly(READ_INPUT_PERMISSION);
+        assertThat(added.document().threads()).isEmpty();
+        assertThat(added.document().testClasses()).containsExactly("de.example.ClientTest");
+        assertThat(assignmentsAfter(built.change())).containsOnly(Map.entry(SORTING_TEST, POLICY_PATH), Map.entry("de.example.ClientTest#connects", "SecurityPolicy2.yaml"));
+    }
+
+    @Test
+    void reportsWhyATestCannotGetWhatItNeeds() {
+        files.put(POLICY_PATH, policy(SORTING_TEST) + "  theFollowingTestBehaviorIsConfigured:\n    regardingStrictTimeouts:\n      theTimeoutIs: 2\n");
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts")));
+        files.put("test/de/example/ClientTest.java", testClass("ClientTest", null, testMethod("connects")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST, READ_INPUT), needs("de.example.ClientTest", READ_INPUT));
+
+        assertThat(built.change()).isNull();
+        // The editor shows the policy read-only, and without a build file no new policy can be started.
+        assertThat(built.problems()).hasSize(2);
+        assertThat(built.problems().getFirst()).contains(POLICY_PATH, SORTING_TEST + "#sorts", "read-only");
+        assertThat(built.problems().getLast()).contains("de.example.ClientTest#connects", "build tool");
+    }
+
+    @Test
+    void givesTheTestCasesThatFollowTheClassAnnotationWhatAnyOfThemNeeds() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH,
+                testMethod("sorts") + "\n    @Test\n    void sortsDates(int count) {\n    }\n" + "\n    @Test\n    void sortsDates(String name) {\n    }\n" + testMethod("reverses")));
+        FileAccess writeLog = new FileAccess("logs", false, false, true, false, false, null);
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST + "#sortsDates", READ_INPUT), needs(SORTING_TEST + "#reverses", writeLog));
+
+        assertThat(built.problems()).isEmpty();
+        Map<String, String> assignments = assignmentsAfter(built.change());
+        assertThat(assignments).containsEntry(SORTING_TEST + "#sorts", POLICY_PATH).containsEntry(SORTING_TEST + "#sortsDates", "SecurityPolicy2.yaml")
+                .containsEntry(SORTING_TEST + "#reverses", "SecurityPolicy3.yaml");
+    }
+
+    @Test
+    void namesThePoliciesOfATestClassWhoseTestCasesEndUpInSeveral() {
+        files.put("build.gradle", BUILD_FILE);
+        files.put(POLICY_PATH, policy(SORTING_TEST));
+        files.put("Stress.yaml", policy(SORTING_TEST));
+        files.put(SORTING_SOURCE, testClass("SortingTest", POLICY_PATH, testMethod("sorts") + testMethod("sortsManyElements", "Stress.yaml")));
+
+        PolicySuggestionChanges.Built built = build(needs(SORTING_TEST, READ_INPUT));
+
+        // Both policies are used by these test cases only, so each is changed itself.
+        assertThat(built.change().policies()).extracting(SandboxPolicyChangeDTO.PolicyChangeDTO::previousPolicyPath).containsExactly(POLICY_PATH, "Stress.yaml");
+        assertThat(built.policyPathsByTest()).containsExactly(Map.entry(SORTING_TEST, List.of(POLICY_PATH, "Stress.yaml")));
+        assertThat(built.assignmentChanges()).isEmpty();
+        assertThat(Set.copyOf(assignmentsAfter(built.change()).values())).containsExactlyInAnyOrder(POLICY_PATH, "Stress.yaml");
+    }
+}
