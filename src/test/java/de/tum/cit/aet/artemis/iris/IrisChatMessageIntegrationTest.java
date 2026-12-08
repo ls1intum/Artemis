@@ -190,6 +190,10 @@ class IrisChatMessageIntegrationTest extends AbstractIrisChatSessionTest {
             pipelineDone.set(true);
         });
         if (choice == null) {
+            var intermediate = new IrisMessage();
+            intermediate.addContent(new IrisTextMessageContent("Checking the exercise"));
+            intermediate.setIntermediate(true);
+            irisMessageService.saveMessage(intermediate, session, IrisMessageSender.LLM);
             request.postWithoutResponseBody(messagesUrl(session), textRequest("yes please"), HttpStatus.CREATED);
         }
         else {

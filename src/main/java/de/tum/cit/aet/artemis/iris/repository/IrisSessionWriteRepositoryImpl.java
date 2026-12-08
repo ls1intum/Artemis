@@ -83,7 +83,8 @@ public class IrisSessionWriteRepositoryImpl implements IrisSessionWriteRepositor
         }
         else {
             var session = sessions.findByIdWithMessagesAndContents(sessionId);
-            message = session.getMessages().reversed().stream().filter(candidate -> candidate.getSender() != IrisMessageSender.SUMMARY)
+            message = session.getMessages().reversed().stream()
+                    .filter(candidate -> candidate.getSender() != IrisMessageSender.SUMMARY && !Boolean.TRUE.equals(candidate.getIntermediate()))
                     .takeWhile(candidate -> candidate.getSender() != IrisMessageSender.CTXSWAP).dropWhile(candidate -> !response.replyMessageId().equals(candidate.getId())).skip(1)
                     .findFirst().orElse(null);
         }

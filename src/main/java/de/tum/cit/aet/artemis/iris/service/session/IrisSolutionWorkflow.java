@@ -36,12 +36,8 @@ public final class IrisSolutionWorkflow {
      * @return the message with the matching offer, if any
      */
     public static Optional<IrisMessage> offerForReply(List<IrisMessage> messages, IrisChatMode mode, long entityId, @Nullable Long replyMessageId) {
-        var visible = visible(messages);
-        if (visible.isEmpty()) {
-            return Optional.empty();
-        }
-        var latest = visible.getLast();
-        return IrisSolutionOfferDTO.in(latest).filter(offer -> offer.acceptsResponse(replyMessageId) && offer.isFor(mode, entityId)).map(offer -> latest);
+        return messages.reversed().stream().filter(message -> message.getSender() != IrisMessageSender.SUMMARY && !Boolean.TRUE.equals(message.getIntermediate())).findFirst()
+                .filter(message -> IrisSolutionOfferDTO.in(message).filter(offer -> offer.acceptsResponse(replyMessageId) && offer.isFor(mode, entityId)).isPresent());
     }
 
     /**
