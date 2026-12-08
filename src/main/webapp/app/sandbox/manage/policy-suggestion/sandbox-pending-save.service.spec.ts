@@ -279,6 +279,66 @@ describe('SandboxPendingSaveService', () => {
         expect(service.open(EXERCISE_ID)).toEqual(SAVE);
     });
 
+    it('still gives a save back if signing in fails after the page was loaded again while no account was signed in', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        signOut(true);
+
+        // The page is loaded again on the way to signing in, so the save is only in the session storage, and then a failed attempt empties that storage.
+        create();
+        sessionStorage.clear();
+        endedByServer = false;
+        TestBed.tick();
+        expect(service.open(EXERCISE_ID)).toBeUndefined();
+        signIn(LOGIN);
+
+        expect(inStorage()).toContain(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+    });
+
+    it('writes the saves that wait for their account again when the page goes away, because a failed attempt to sign in emptied the session storage', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        signOut(true);
+        sessionStorage.clear();
+        endedByServer = false;
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(inStorage()).toContain(LOGIN);
+        create();
+        signIn(LOGIN);
+        expect(service.open(EXERCISE_ID)).toEqual(SAVE);
+    });
+
+    it('writes nothing when the page goes away right after the account signed out itself or another account signed in', () => {
+        service.keep(EXERCISE_ID, SAVE);
+
+        // The client has signed the account out and emptied the session storage, and the page goes away before this service dealt with it.
+        endedByServer = false;
+        account.set(undefined);
+        sessionStorage.clear();
+        window.dispatchEvent(new Event('pagehide'));
+        expect(inStorage()).toBeNull();
+
+        // The same holds for the saves that wait for their account once another account is signed in.
+        account.set({ login: LOGIN });
+        TestBed.tick();
+        service.keep(EXERCISE_ID, SAVE);
+        signOut(true);
+        sessionStorage.clear();
+        account.set({ login: 'instructor2' });
+        window.dispatchEvent(new Event('pagehide'));
+        expect(inStorage()).toBeNull();
+    });
+
+    it('writes the saves of the account that is signed in again when the page goes away', () => {
+        service.keep(EXERCISE_ID, SAVE);
+        sessionStorage.clear();
+
+        window.dispatchEvent(new Event('pagehide'));
+
+        expect(inStorage()).toContain(LOGIN);
+    });
+
     it('keeps a save while the client only reads again who is signed in', () => {
         service.keep(EXERCISE_ID, SAVE);
 
@@ -340,7 +400,8 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
                 { provide: AccountService, useValue: { userIdentity: account, authenticate: (identity?: { login: string }) => account.set(identity) } },
                 { provide: Router, useClass: MockRouter },
                 MockProvider(AlertService),
-                MockProvider(LtiLoginContinuationService),
+                // Like the real one without a pending launch: it clears what the client kept of the session.
+                { provide: LtiLoginContinuationService, useValue: { preserveForLoginRetry: (clearAuthentication: () => void) => clearAuthentication() } },
             ],
         });
     }
@@ -393,6 +454,28 @@ describe('SandboxPendingSaveService when the client signs an account out', () =>
         account.set({ login: LOGIN });
         TestBed.tick();
         expect(TestBed.inject(SandboxPendingSaveService).open(EXERCISE_ID)).toEqual(SAVE);
+    });
+
+    it('gives a save back after the page was loaded again while signed out and the first attempt to sign in failed', async () => {
+        loginService.logout(false);
+        TestBed.tick();
+        // The page is loaded again: the service is new and takes up the save that waits in the session storage.
+        TestBed.resetTestingModule();
+        configure();
+        const reloaded = TestBed.inject(SandboxPendingSaveService);
+        TestBed.tick();
+
+        // A wrong password: the client clears what it kept, which empties the session storage.
+        const attempt = TestBed.inject(LoginService).login({ username: LOGIN, password: 'wrong', rememberMe: false });
+        TestBed.inject(HttpTestingController).expectOne('api/core/public/authenticate').flush(null, { status: 401, statusText: 'Unauthorized' });
+        await expect(attempt).rejects.toBeDefined();
+        TestBed.tick();
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toBeNull();
+
+        account.set({ login: LOGIN });
+        TestBed.tick();
+        expect(reloaded.open(EXERCISE_ID)).toEqual(SAVE);
+        expect(sessionStorage.getItem(PENDING_SAVE_KEY + EXERCISE_ID)).toContain(LOGIN);
     });
 
     it('keeps no save of an account that signs out itself', () => {

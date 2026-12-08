@@ -754,6 +754,26 @@ describe('SandboxPolicySuggestionDialogComponent', () => {
         expect(comp.pendingSave()).toBeUndefined();
     });
 
+    it('offers the open save again although the page was loaded again while signed out and signing in failed first', () => {
+        suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
+        openWith(succeeded());
+        reviewAndSave();
+        signOut(true);
+
+        reload();
+        TestBed.tick();
+        // A failed attempt to sign in makes the client clear what it kept once more.
+        sessionStorage.clear();
+        endedByServer = false;
+        signIn(LOGIN);
+        recreate();
+        openWith(succeeded({ outdated: true }));
+
+        expect(comp.pendingSave()).toEqual({ change: SENT, startedAt: STARTED_AT, saved: true });
+        expect(element('sandbox-suggestion-pending-save')?.textContent).toContain(`${PREFIX}.unprocessed`);
+        expect(button('sandbox-suggestion-retry-save').disabled).toBe(false);
+    });
+
     it('keeps no open save of an account that signed out itself', () => {
         suggestionApi.saveSuggestedPolicies.mockReturnValue(refused(500, PROCESSING_FAILED));
         openWith(succeeded());

@@ -1,4 +1,5 @@
-import { Service, effect, inject, untracked } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { DestroyRef, Service, effect, inject, untracked } from '@angular/core';
 
 import { AccountService } from 'app/core/auth/account.service';
 import { LoginService } from 'app/core/login/login.service';
@@ -36,7 +37,9 @@ interface KeptSave extends PendingSave {
  * also one that the session storage still holds from before the page was loaded. An account that signs out itself leaves none behind.
  *
  * The application creates this service when it starts, see `app.config.ts`, and not only once a dialog asks for a save: a session can end anywhere in Artemis,
- * and the saves have to be taken up before the client empties the session storage.
+ * and the saves have to be taken up before the client empties the session storage. While no account is signed in, the service also takes up the saves that wait
+ * for their account, and it writes what it keeps once more when the page goes away: a failed attempt to sign in empties the session storage again, of which
+ * the service does not learn.
  */
 @Service()
 export class SandboxPendingSaveService {
@@ -46,12 +49,18 @@ export class SandboxPendingSaveService {
 
     /** The saves kept since the page was loaded, by the id of their exercise. They outlast the session storage, which is emptied when a session ends. */
     private readonly kept = new Map<number, KeptSave>();
+    /** Whether the service has dealt with the sign-out that left no account signed in, so that the saves it still keeps wait for their account. */
+    private waiting = false;
 
     constructor() {
         effect(() => {
             const login = this.accountService.userIdentity()?.login;
             untracked(() => this.onAccountChanged(login));
         });
+        const view = inject(DOCUMENT).defaultView;
+        const beforeThePageGoes = () => this.writeBeforeThePageGoes();
+        view?.addEventListener('pagehide', beforeThePageGoes);
+        inject(DestroyRef).onDestroy(() => view?.removeEventListener('pagehide', beforeThePageGoes));
     }
 
     /**
@@ -105,9 +114,7 @@ export class SandboxPendingSaveService {
      * @param login the login of the account that is signed in now; undefined if none is
      */
     private onAccountChanged(login: string | undefined): void {
-        if (login) {
-            this.takeUpStoredSaves(login);
-        }
+        this.takeUpStoredSaves(login);
         const endedByServer = !login && this.loginService.lastLogoutWasForceful();
         for (const [exerciseId, save] of [...this.kept]) {
             if (endedByServer || save.login === login) {
@@ -121,20 +128,38 @@ export class SandboxPendingSaveService {
                 this.kept.delete(exerciseId);
             }
         }
+        this.waiting = !login;
     }
 
     /**
-     * Goes through what the session storage holds under the key of a save, e.g. from before the page was loaded: the saves of the account that is signed in
-     * are taken up, and everything else is removed, so that nothing of another account stays readable.
+     * Writes the saves again that belong to the account that is signed in or wait for theirs, so that they are in the session storage when the page is loaded
+     * anew, whatever emptied the storage meanwhile. Right after a sign-out that this service has not dealt with yet, nothing is written: the account may have
+     * signed out itself.
      */
-    private takeUpStoredSaves(login: string): void {
+    private writeBeforeThePageGoes(): void {
+        const login = this.accountService.userIdentity()?.login;
+        for (const [exerciseId, save] of this.kept) {
+            if (login ? save.login === login : this.waiting) {
+                this.write(exerciseId, save);
+            }
+        }
+    }
+
+    /**
+     * Goes through what the session storage holds under the key of a save, e.g. from before the page was loaded. The saves of the account that is signed in
+     * are taken up, and everything else is removed, so that nothing of another account stays readable. While no account is signed in, every save is taken up
+     * and none is removed: each waits for its account, and the client may empty the session storage again before that one signed in.
+     */
+    private takeUpStoredSaves(login: string | undefined): void {
         for (const key of this.storedKeys()) {
             const exerciseId = Number(key.substring(PENDING_SAVE_KEY.length));
             const stored = this.read(exerciseId);
-            if (stored?.login !== login) {
+            if (stored && (!login || stored.login === login)) {
+                if (!this.kept.has(exerciseId)) {
+                    this.kept.set(exerciseId, stored);
+                }
+            } else if (login) {
                 this.remove(key);
-            } else if (!this.kept.has(exerciseId)) {
-                this.kept.set(exerciseId, stored);
             }
         }
     }
